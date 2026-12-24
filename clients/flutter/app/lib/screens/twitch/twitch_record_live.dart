@@ -30,6 +30,7 @@ import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_downloads.dart';
 import '../../twitch/twitch_live_recordings.dart';
+import '../../widgets/dialog_option.dart';
 import '../server_owner_session.dart';
 import '../server_twitch_section.dart';
 import 'twitch_archive_screens.dart' show confirmRecordWarning;
@@ -200,7 +201,7 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
       String title,
       String hint,
       ManagedSource? server,
-    ) => SimpleDialogOption(
+    ) => DialogOption(
       key: key,
       onPressed: () => Navigator.of(context).pop((server,)),
       child: Row(

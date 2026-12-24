@@ -319,6 +319,20 @@ pub(crate) fn relative(path: &str) -> String {
     path.trim_start_matches('/').to_owned()
 }
 
+/// A description with plain line breaks (BUG-321). TMDB texts carry
+/// `\r\n`, a lone `\r` or the Unicode separators, and the app's fonts draw
+/// those as an empty box.
+fn plain_breaks(text: Option<String>) -> Option<String> {
+    const ODD: [char; 5] = ['\r', '\u{b}', '\u{85}', '\u{2028}', '\u{2029}'];
+    text.map(|t| {
+        if t.contains(ODD) {
+            t.replace("\r\n", "\n").replace(ODD, "\n")
+        } else {
+            t
+        }
+    })
+}
+
 /// [`relative`] for an optional stored path.
 fn local_rel(path: Option<String>) -> Option<String> {
     path.map(|p| relative(&p)).filter(|p| !p.is_empty())
@@ -444,7 +458,7 @@ fn movie_row(r: &Row<'_>) -> pa_library::rusqlite::Result<Item> {
         title: r.get(1)?,
         original_title: r.get(2)?,
         year: r.get(3)?,
-        overview: r.get(4)?,
+        overview: plain_breaks(r.get(4)?),
         tmdb_id: tmdb_id(r.get(5)?),
         source_id: r.get(6)?,
         local_path: local_path(&uri, &rel),
@@ -475,7 +489,7 @@ fn show_row(r: &Row<'_>) -> pa_library::rusqlite::Result<Item> {
         title: r.get(1)?,
         original_title: r.get(2)?,
         year: r.get(3)?,
-        overview: r.get(4)?,
+        overview: plain_breaks(r.get(4)?),
         tmdb_id: tmdb_id(r.get(5)?),
         source_id: r.get(6)?,
         local_path: local_path(&uri, &rel),
@@ -514,7 +528,7 @@ fn episode_row(r: &Row<'_>) -> pa_library::rusqlite::Result<Item> {
         duration_ms: r.get(8)?,
         match_confidence: r.get(9)?,
         added_at_ms: r.get(10)?,
-        overview: r.get(12)?,
+        overview: plain_breaks(r.get(12)?),
         poster_url: r.get(13)?,
         backdrop_url: r.get(14)?,
         local_poster: None,
@@ -888,6 +902,15 @@ mod tests {
             local_path("file:///C:/Users/me/library", "Movies/Charge (2022)/a.mkv").as_deref(),
             Some(r"C:\Users\me\library\Movies\Charge (2022)\a.mkv")
         );
+    }
+
+    #[test]
+    fn descriptions_get_plain_line_breaks() {
+        let plain = |t: &str| plain_breaks(Some(t.into())).unwrap();
+        assert_eq!(plain("one\r two\r\nthree"), "one\n two\nthree");
+        assert_eq!(plain("a\u{2028}b\u{2029}c\u{85}d\u{b}e"), "a\nb\nc\nd\ne");
+        assert_eq!(plain("as\nit is"), "as\nit is");
+        assert_eq!(plain_breaks(None), None);
     }
 
     #[test]

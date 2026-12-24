@@ -56,6 +56,7 @@ import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../widgets/card_preview.dart';
 import '../widgets/cards.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -68,6 +69,7 @@ import 'episode_marks.dart';
 import 'episode_row.dart';
 import 'season_art.dart';
 import 'fix_match_dialog.dart';
+import 'followed_item.dart';
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
@@ -86,7 +88,7 @@ ValueKey<String> showEpisodeKey(String id) => ValueKey('show-episode-$id');
 const showAllEpisodesKey = ValueKey('show-all-episodes');
 
 /// Show → seasons → episodes.
-class ShowDetailScreen extends StatefulWidget {
+class ShowDetailScreen extends StatelessWidget {
   const ShowDetailScreen({super.key, required this.show, this.initialSeason});
 
   final LibraryItem show;
@@ -96,7 +98,20 @@ class ShowDetailScreen extends StatefulWidget {
   final int? initialSeason;
 
   @override
-  State<ShowDetailScreen> createState() => _ShowDetailScreenState();
+  Widget build(BuildContext context) => FollowedItem(
+    item: show,
+    builder: (show, key) =>
+        _ShowDetail(key: key, show: show, initialSeason: initialSeason),
+  );
+}
+
+class _ShowDetail extends StatefulWidget {
+  const _ShowDetail({super.key, required this.show, this.initialSeason});
+  final LibraryItem show;
+  final int? initialSeason;
+
+  @override
+  State<_ShowDetail> createState() => _ShowDetailState();
 }
 
 /// What the main button plays.
@@ -106,7 +121,7 @@ class _Target {
   final bool resume;
 }
 
-class _ShowDetailScreenState extends State<ShowDetailScreen> {
+class _ShowDetailState extends State<_ShowDetail> {
   Stream<ShowEpisodes>? _episodes;
 
   /// Order picked on this page (v0: kept here only).
@@ -348,7 +363,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         title: Text(l.showEpisodeOrder),
         children: [
           for (final o in eps.available)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('show-order-${o.name}'),
               onPressed: () => Navigator.of(context).pop(o),
               child: Row(
@@ -919,6 +934,14 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                     child: CreditsRow(credits: cast),
                   ),
                 ),
+              // BUG-335: openings, bonus videos, files without a number.
+              if (details.extras.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailExtras,
+                    child: ExtrasRow(item: show, extras: details.extras),
+                  ),
+                ),
               if (techItem != null && (_targetTech != null || _probes))
                 SliverToBoxAdapter(
                   child: DetailSection(
@@ -1436,7 +1459,7 @@ class _EpisodeCard extends StatelessWidget {
               Positioned(
                 top: 6,
                 left: 6,
-                child: OfflineBadge(itemId: e.id, size: 16),
+                child: OfflineBadge(itemId: e.id, size: 16, onArt: true),
               ),
             if (more != null && !horizontal && !d.isCompact(context))
               Positioned(top: 2, right: 2, child: more),

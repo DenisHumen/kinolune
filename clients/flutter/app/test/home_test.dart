@@ -17,6 +17,7 @@ import 'package:kinolune/screens/sources_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
+import 'support/v0_library.dart';
 
 Finder _continue(String id) => find.byKey(ValueKey('continue-$id'));
 Finder _upNext(String id) => find.byKey(ValueKey('up-next-$id'));
@@ -31,6 +32,24 @@ Progress _progress(String id, double f, {bool watched = false}) => Progress(
   updatedAt: DateTime(2030),
   watched: watched,
 );
+
+/// The core puts the next episode of a finished one into «Continue» too, at
+/// its beginning.
+class _CoreRows extends V0Library {
+  _CoreRows(this._fake, this._next) : super(_fake);
+  final FakeLibrary _fake;
+  final String _next;
+
+  @override
+  Stream<List<(LibraryItem, Progress)>> continueWatching() =>
+      _fake.continueWatching().asyncMap(
+        (rows) async =>
+            [(await _fake.item(_next))!]
+                .map((e) => (e, _progress(e.id, 0)))
+                .followedBy(rows)
+                .toList(),
+      );
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -164,6 +183,32 @@ void main() {
     expect(_upNext('show-coastline-s1e3'), findsOneWidget);
   });
 
+  testWidgets('BUG-318: the hero offers the episode after the one just '
+      'finished, then resumes it', (t) async {
+    setSurface(t, const Size(1280, 1100));
+    final services = await demoServices();
+    final library = services.library as FakeLibrary;
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    final hero = find.byKey(const ValueKey('home-hero'));
+    Finder inHero(String text) =>
+        find.descendant(of: hero, matching: find.textContaining(text));
+
+    await library.saveProgress(
+      _progress('show-coastline-s1e2', 1, watched: true),
+    );
+    await settle(t, 6);
+    expect(inHero('Coastline'), findsOneWidget);
+    expect(inHero('E3'), findsOneWidget);
+    expect(inHero('Play'), findsOneWidget);
+    expect(inHero('Resume'), findsNothing);
+
+    await library.saveProgress(_progress('show-coastline-s1e3', .3));
+    await settle(t, 6);
+    expect(inHero('E3'), findsOneWidget);
+    expect(inHero('Resume'), findsOneWidget);
+  });
+
   testWidgets('favorites pinned to Home form a row (LIB-010)', (t) async {
     setSurface(t, const Size(1280, 800));
     final services = await demoServices();
@@ -255,6 +300,32 @@ void main() {
       expect(rows.last.length, rows.first.length + 1);
       await sub.cancel();
       await vods.close();
+    });
+
+    test('BUG-318: the next episode is in one row, as the next one', () async {
+      final fake = FakeLibrary.demo();
+      await fake.saveProgress(
+        _progress('show-coastline-s1e2', 1, watched: true),
+      );
+      final feed = HomeFeed(
+        _CoreRows(fake, 'show-coastline-s1e3'),
+        catalog: homeCatalogFor(fake),
+      );
+      bool third(ContinueEntry e) => e.id == 'show-coastline-s1e3';
+      expect((await feed.continueRow().first).where(third), isEmpty);
+      expect(
+        (await feed.continueRow(withNext: true).first).where(third),
+        hasLength(1),
+      );
+      Future<Iterable<String>> next() async => [
+        for (final e in await feed.upNext().first) e.episode.id,
+      ];
+      expect(await next(), contains('show-coastline-s1e3'));
+
+      // Opened for a second: still the next one, still in one row.
+      await fake.saveProgress(_progress('show-coastline-s1e3', .005));
+      expect((await feed.continueRow().first).where(third), isEmpty);
+      expect(await next(), contains('show-coastline-s1e3'));
     });
 
     test('v0 fallback: no LIB-009 rows, recently added still works', () async {

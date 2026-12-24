@@ -13,6 +13,8 @@ struct DemuxedPacket {
     var dtsUs: Int64
     var durationUs: Int64
     var keyframe: Bool
+    /// The Dolby Vision RPU of the picture, if it came in another track.
+    var rpu: Data?
 
     /// Runs `body` with the packet as the C layer wants it.
     func withPacket<T>(_ body: (UnsafePointer<PAFFPacket>) -> T) -> T {
@@ -29,6 +31,73 @@ struct EmbeddedCue: Equatable {
     var startUs: Int64
     var endUs: Int64
     var text: String
+}
+
+/// The RPUs of a Dolby Vision profile 7 film with its enhancement layer in a
+/// track of its own. Only they are kept of that track, and each goes to the
+/// picture of the same time.
+struct EnhancementTrack {
+    /// What never changes of the track: the demuxer thread reads packets with
+    /// it, without the lock that guards the RPUs.
+    struct Layer {
+        let stream: Int32
+        private let annexB: Bool
+        private let lengthSize: Int
+
+        init(info: PAFFStream) {
+            stream = info.index
+            annexB = info.extradata.map { paff_is_annexb($0, info.extradata_size) } ?? true
+            lengthSize = DolbyVisionConverter.lengthSize(info)
+        }
+
+        /// The RPU of an enhancement layer packet.
+        func rpu(in packet: Data) -> Data? {
+            DolbyVisionConverter.baseLayer(annexB ? VideoFeeder.lengthPrefixed(packet) : packet, lengthSize: lengthSize).rpu
+        }
+    }
+
+    let base: Int32
+    let stream: Int32
+    private var rpus: [Int64: Data] = [:]
+    private var reachedUs: Int64?
+
+    /// The two tracks need not alternate exactly; a picture waits while no
+    /// more than this many others are read behind it.
+    static let slack = 48
+
+    init(base: Int32, stream: Int32) {
+        self.base = base
+        self.stream = stream
+    }
+
+    mutating func restart() {
+        rpus = [:]
+        reachedUs = nil
+    }
+
+    mutating func add(_ rpu: Data?, ptsUs: Int64, dtsUs: Int64) {
+        if let rpu, ptsUs != PAFFNoPTS { rpus[ptsUs] = rpu }
+        let at = dtsUs == PAFFNoPTS ? ptsUs : dtsUs
+        if at != PAFFNoPTS { reachedUs = max(reachedUs ?? at, at) }
+    }
+
+    enum Match: Equatable {
+        case found(Data)
+        /// It may still come.
+        case waiting
+        case missing
+    }
+
+    /// `behind`: pictures already read after this one.
+    mutating func take(ptsUs: Int64, dtsUs: Int64, behind: Int, finished: Bool) -> Match {
+        if let rpu = rpus.removeValue(forKey: ptsUs) { return .found(rpu) }
+        let at = dtsUs == PAFFNoPTS ? ptsUs : dtsUs
+        let passed = reachedUs.map { $0 >= at } ?? false
+        guard finished || passed || behind >= Self.slack else { return .waiting }
+        // What nobody asked for, long ago.
+        if rpus.count > 2048 { rpus = rpus.filter { $0.key > ptsUs - 5_000_000 } }
+        return .missing
+    }
 }
 
 /// Packets of a subtitle stream that is drawn, not shown as text. Each has a
@@ -107,7 +176,9 @@ final class SampleBufferDemuxer: @unchecked Sendable {
     private var readError: String?
     private var cuesByStream: [Int32: [EmbeddedCue]] = [:]
     private var subtitleLogs: [Int32: SubtitleLog] = [:]
+    private var enhancement: EnhancementTrack?
     // Demuxer thread only.
+    private var enhancementLayer: EnhancementTrack.Layer?
     private var textDecoders: [Int32: OpaquePointer] = [:]
 
     private(set) var streams: [PAFFStream] = []
@@ -144,6 +215,7 @@ final class SampleBufferDemuxer: @unchecked Sendable {
         heads = [:]
         lastPts = [:]
         for stream in subtitleLogs.keys { subtitleLogs[stream]!.restart() }
+        enhancement?.restart()
         bytes = 0
         finished = false
         readError = nil
@@ -170,7 +242,17 @@ final class SampleBufferDemuxer: @unchecked Sendable {
         guard let queue = queues[stream], head < queue.count else {
             return finished && seekTo == nil ? .end : .empty
         }
-        let packet = queue[head]
+        var packet = queue[head]
+        if enhancement?.base == stream {
+            // Enough is read, nothing more comes until this picture is taken:
+            // waiting for its RPU would be for ever.
+            let behind = enough() ? EnhancementTrack.slack : queue.count - head - 1
+            switch enhancement!.take(ptsUs: packet.ptsUs, dtsUs: packet.dtsUs, behind: behind, finished: finished) {
+            case let .found(rpu): packet.rpu = rpu
+            case .waiting: return .empty
+            case .missing: break
+            }
+        }
         bytes -= packet.data.count
         // An array used as a queue: compacted now and then.
         if head > 256 {
@@ -265,7 +347,8 @@ final class SampleBufferDemuxer: @unchecked Sendable {
             let target = seekTo
             let subtitle = seekSubtitle
             let current = serial
-            let chosen = wanted
+            var chosen = wanted
+            if let enhancement, chosen.contains(enhancement.base) { chosen.insert(enhancement.stream) }
             seekTo = nil
             condition.unlock()
             if let target {
@@ -321,6 +404,15 @@ final class SampleBufferDemuxer: @unchecked Sendable {
         }
         var pts = packet.pts_us
         if pts == PAFFNoPTS { pts = packet.dts_us }
+        if let enhancementLayer, enhancementLayer.stream == packet.stream {
+            let rpu = enhancementLayer.rpu(in: Data(bytes: packet.data, count: Int(packet.size)))
+            condition.lock()
+            let valid = current == serial
+            if valid { enhancement?.add(rpu, ptsUs: pts, dtsUs: packet.dts_us) }
+            condition.unlock()
+            if valid { onEvent(.data) }
+            return
+        }
         let copy = DemuxedPacket(data: Data(bytes: packet.data, count: Int(packet.size)), ptsUs: pts, dtsUs: packet.dts_us,
                                  durationUs: packet.duration_us, keyframe: packet.keyframe)
         condition.lock()
@@ -391,6 +483,13 @@ final class SampleBufferDemuxer: @unchecked Sendable {
             var stream = PAFFStream()
             guard paff_stream(opened, index, &stream) else { continue }
             streams.append(stream)
+            var layer = PAFFStream()
+            if stream.has_enhancement_stream, enhancementLayer == nil, paff_stream(opened, stream.enhancement_stream, &layer) {
+                enhancementLayer = EnhancementTrack.Layer(info: layer)
+                condition.lock()
+                enhancement = EnhancementTrack(base: stream.index, stream: layer.index)
+                condition.unlock()
+            }
             // All subtitles are read, so that choosing one later shows the
             // line that is already running.
             if stream.kind == PAFF_SUBTITLE, stream.bitmap || stream.styled {

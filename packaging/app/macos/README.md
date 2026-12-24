@@ -77,6 +77,8 @@ packaging/app/macos/package.sh clients/flutter/app/build/macos/Build/Products/Re
 - `package.sh`: в `Mpv.framework` есть `-Dgpl=false` и нет `-Dgpl=true`, ни один Mach-O в бандле не
   ссылается на GPL/nonfree-библиотеки, ядро `pa_frb` на месте, подпись проходит
   `codesign --verify --deep --strict`, entitlements сохранены.
+- Виджет `ContinueWidget.appex` (UI-078) на месте, подписан раньше приложения и сохранил песочницу. Его
+  права — `entitlements/app.kinolune.ContinueWidget.plist`, тот же файл берёт Xcode; App Group не нужен.
 - `tools/flavor/check-artifacts.sh full` на zip.
 - Смоук: распакованное приложение запускается, через 30 с процесс жив, `screencapture` снимает экран.
 

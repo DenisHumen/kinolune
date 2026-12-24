@@ -102,154 +102,159 @@ class _SubtitleSettingsScreenState extends State<SubtitleSettingsScreen>
                 const SizedBox(height: 16),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 760),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _Preview(
-                        appearance: s.resolve(_system),
-                        maxWidth: d.isTv ? 320 : 480,
-                      ),
-                      const SizedBox(height: 16),
-                      _SwitchTile(
-                        key: const ValueKey('subtitles-system'),
-                        title: l.subtitlesSystemStyle,
-                        subtitle: !_systemRead
-                            ? null
-                            : _system == null
-                            ? l.subtitlesSystemStyleNone
-                            : _system!.enabled
-                            ? l.subtitlesSystemStyleOn
-                            : l.subtitlesSystemStyleDisabled,
-                        value: s.useSystemStyle,
-                        onChanged: (v) => set(s.copyWith(useSystemStyle: v)),
-                      ),
-                      if (!s.useSystemStyle) ...[
-                        _Label(l.subtitlesSize),
-                        _Choices<double>(
-                          keyPrefix: 'subtitles-size',
-                          values: SubtitleSettings.scales,
-                          selected: s.scale,
-                          label: (v) => l.subtitlesPercent((v * 100).round()),
-                          onSelected: (v) => set(s.copyWith(scale: v)),
+                  // BUG-338: a screen reader read the page as one heading.
+                  child: Semantics(
+                    explicitChildNodes: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Preview(
+                          appearance: s.resolve(_system),
+                          maxWidth: d.isTv ? 320 : 480,
                         ),
-                        _Label(l.subtitlesFont),
-                        _Choices<SubtitleFont>(
-                          keyPrefix: 'subtitles-font',
-                          values: SubtitleFont.values,
-                          selected: s.font,
-                          label: (f) => _fontName(l, f),
-                          onSelected: (v) => set(s.copyWith(font: v)),
+                        const SizedBox(height: 16),
+                        _SwitchTile(
+                          key: const ValueKey('subtitles-system'),
+                          title: l.subtitlesSystemStyle,
+                          subtitle: !_systemRead
+                              ? null
+                              : _system == null
+                              ? l.subtitlesSystemStyleNone
+                              : _system!.enabled
+                              ? l.subtitlesSystemStyleOn
+                              : l.subtitlesSystemStyleDisabled,
+                          value: s.useSystemStyle,
+                          onChanged: (v) => set(s.copyWith(useSystemStyle: v)),
                         ),
-                        _Label(l.subtitlesTextColor),
-                        _Choices<Color>(
-                          keyPrefix: 'subtitles-color',
-                          values: SubtitleSettings.textColors,
-                          selected: s.textColor,
-                          label: (c) => _colorName(l, c),
-                          swatch: true,
-                          onSelected: (v) => set(s.copyWith(textColor: v)),
-                        ),
-                        _Label(l.subtitlesBackground),
-                        _Choices<SubtitleBackground>(
-                          keyPrefix: 'subtitles-background',
-                          values: SubtitleBackground.values,
-                          selected: s.background,
-                          label: (b) => switch (b) {
-                            SubtitleBackground.none =>
-                              l.subtitlesBackgroundNone,
-                            SubtitleBackground.translucent =>
-                              l.subtitlesBackgroundTranslucent,
-                            SubtitleBackground.opaque =>
-                              l.subtitlesBackgroundOpaque,
-                          },
-                          onSelected: (v) => set(s.copyWith(background: v)),
-                        ),
-                      ],
-                      _Label(l.subtitlesPosition),
-                      Row(
-                        children: [
-                          IconButton(
-                            key: const ValueKey('subtitles-position-down'),
-                            tooltip: l.subtitlesPositionDown,
-                            onPressed:
-                                s.position <= SubtitleSettings.minPosition
-                                ? null
-                                : () => set(
-                                    s.copyWith(
-                                      position:
-                                          s.position -
-                                          SubtitleSettings.positionStep,
-                                    ),
-                                  ),
-                            icon: const Icon(Icons.arrow_downward),
+                        if (!s.useSystemStyle) ...[
+                          _Label(l.subtitlesSize),
+                          _Choices<double>(
+                            keyPrefix: 'subtitles-size',
+                            values: SubtitleSettings.scales,
+                            selected: s.scale,
+                            label: (v) => l.subtitlesPercent((v * 100).round()),
+                            onSelected: (v) => set(s.copyWith(scale: v)),
                           ),
-                          Expanded(
-                            child: Text(
-                              l.subtitlesPositionValue(
-                                (s.position * 100).round(),
-                              ),
-                              key: const ValueKey('subtitles-position'),
-                              textAlign: TextAlign.center,
-                            ),
+                          _Label(l.subtitlesFont),
+                          _Choices<SubtitleFont>(
+                            keyPrefix: 'subtitles-font',
+                            values: SubtitleFont.values,
+                            selected: s.font,
+                            label: (f) => _fontName(l, f),
+                            onSelected: (v) => set(s.copyWith(font: v)),
                           ),
-                          IconButton(
-                            key: const ValueKey('subtitles-position-up'),
-                            tooltip: l.subtitlesPositionUp,
-                            onPressed:
-                                s.position >= SubtitleSettings.maxPosition
-                                ? null
-                                : () => set(
-                                    s.copyWith(
-                                      position:
-                                          s.position +
-                                          SubtitleSettings.positionStep,
-                                    ),
-                                  ),
-                            icon: const Icon(Icons.arrow_upward),
+                          _Label(l.subtitlesTextColor),
+                          _Choices<Color>(
+                            keyPrefix: 'subtitles-color',
+                            values: SubtitleSettings.textColors,
+                            selected: s.textColor,
+                            label: (c) => _colorName(l, c),
+                            swatch: true,
+                            onSelected: (v) => set(s.copyWith(textColor: v)),
+                          ),
+                          _Label(l.subtitlesBackground),
+                          _Choices<SubtitleBackground>(
+                            keyPrefix: 'subtitles-background',
+                            values: SubtitleBackground.values,
+                            selected: s.background,
+                            label: (b) => switch (b) {
+                              SubtitleBackground.none =>
+                                l.subtitlesBackgroundNone,
+                              SubtitleBackground.translucent =>
+                                l.subtitlesBackgroundTranslucent,
+                              SubtitleBackground.opaque =>
+                                l.subtitlesBackgroundOpaque,
+                            },
+                            onSelected: (v) => set(s.copyWith(background: v)),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 8),
-                      // PLAY-006: ASS keeps its own style unless overridden.
-                      _SwitchTile(
-                        key: const ValueKey('subtitles-override-ass'),
-                        title: l.subtitlesOverrideAss,
-                        subtitle: s.overrideAssStyle
-                            ? l.subtitlesOverrideAssOn
-                            : l.subtitlesOverrideAssOff,
-                        value: s.overrideAssStyle,
-                        onChanged: (v) => set(s.copyWith(overrideAssStyle: v)),
-                      ),
-                      _Label(l.subtitlesHdrBrightness),
-                      _Choices<int>(
-                        keyPrefix: 'subtitles-hdr',
-                        values: SubtitleRenderOptions.hdrPeakChoices,
-                        selected: s.hdrPeakNits,
-                        label: l.subtitlesHdrBrightnessValue,
-                        onSelected: (v) => set(s.copyWith(hdrPeakNits: v)),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          l.subtitlesHdrBrightnessHint,
-                          style: Theme.of(context).textTheme.labelSmall,
+                        _Label(l.subtitlesPosition),
+                        Row(
+                          children: [
+                            IconButton(
+                              key: const ValueKey('subtitles-position-down'),
+                              tooltip: l.subtitlesPositionDown,
+                              onPressed:
+                                  s.position <= SubtitleSettings.minPosition
+                                  ? null
+                                  : () => set(
+                                      s.copyWith(
+                                        position:
+                                            s.position -
+                                            SubtitleSettings.positionStep,
+                                      ),
+                                    ),
+                              icon: const Icon(Icons.arrow_downward),
+                            ),
+                            Expanded(
+                              child: Text(
+                                l.subtitlesPositionValue(
+                                  (s.position * 100).round(),
+                                ),
+                                key: const ValueKey('subtitles-position'),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            IconButton(
+                              key: const ValueKey('subtitles-position-up'),
+                              tooltip: l.subtitlesPositionUp,
+                              onPressed:
+                                  s.position >= SubtitleSettings.maxPosition
+                                  ? null
+                                  : () => set(
+                                      s.copyWith(
+                                        position:
+                                            s.position +
+                                            SubtitleSettings.positionStep,
+                                      ),
+                                    ),
+                              icon: const Icon(Icons.arrow_upward),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: KButton(
-                          label: l.subtitlesReset,
-                          icon: Icons.restart_alt,
-                          onPressed: s == const SubtitleSettings()
-                              ? null
-                              : () => set(const SubtitleSettings()),
+                        const SizedBox(height: 8),
+                        // PLAY-006: ASS keeps its own style unless overridden.
+                        _SwitchTile(
+                          key: const ValueKey('subtitles-override-ass'),
+                          title: l.subtitlesOverrideAss,
+                          subtitle: s.overrideAssStyle
+                              ? l.subtitlesOverrideAssOn
+                              : l.subtitlesOverrideAssOff,
+                          value: s.overrideAssStyle,
+                          onChanged: (v) =>
+                              set(s.copyWith(overrideAssStyle: v)),
                         ),
-                      ),
-                      // PLAY-008: «Найти субтитры» in the player.
-                      const SizedBox(height: 24),
-                      const OpenSubtitlesSection(),
-                    ],
+                        _Label(l.subtitlesHdrBrightness),
+                        _Choices<int>(
+                          keyPrefix: 'subtitles-hdr',
+                          values: SubtitleRenderOptions.hdrPeakChoices,
+                          selected: s.hdrPeakNits,
+                          label: l.subtitlesHdrBrightnessValue,
+                          onSelected: (v) => set(s.copyWith(hdrPeakNits: v)),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            l.subtitlesHdrBrightnessHint,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: KButton(
+                            label: l.subtitlesReset,
+                            icon: Icons.restart_alt,
+                            onPressed: s == const SubtitleSettings()
+                                ? null
+                                : () => set(const SubtitleSettings()),
+                          ),
+                        ),
+                        // PLAY-008: «Найти субтитры» in the player.
+                        const SizedBox(height: 24),
+                        const OpenSubtitlesSection(),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -327,7 +332,10 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 8),
-    child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+    ),
   );
 }
 

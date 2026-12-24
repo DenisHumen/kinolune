@@ -95,6 +95,8 @@ class SyntheticTest(unittest.TestCase):
             "clients/flutter/packages/pa_x/pubspec.lock",
             f"{APP}/lib/main.dart",
             f"{APP}/lib/app.dart",
+            f"{APP}/lib/widgets/tv_focus.dart",
+            f"{APP}/lib/tv_mode/gamepad_input.dart",
             f"{APP}/test/support/test_app.dart",
             "clients/flutter/packages/pa_core/lib/src/rust/frb_generated.dart",
             "design/fonts/Inter.ttf",
