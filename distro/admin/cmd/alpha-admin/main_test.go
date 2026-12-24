@@ -3,8 +3,12 @@
 package main
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -36,5 +40,48 @@ func TestRedirect(t *testing.T) {
 func TestSplitList(t *testing.T) {
 	if got := splitList(" wheel, ,alpha-admin "); !slices.Equal(got, []string{"wheel", "alpha-admin"}) {
 		t.Fatal(got)
+	}
+}
+
+// The socket systemd passes is found by its name; the others are closed.
+func TestConsoleFromSystemd(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("descriptors are passed on Linux")
+	}
+	dir := t.TempDir()
+	var files []*os.File
+	for _, n := range []string{"other", "console"} {
+		ln, err := net.Listen("unix", filepath.Join(dir, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		f, err := ln.(*net.UnixListener).File()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	ln, err := consoleFrom(files, []string{"other", "console"})
+	if err != nil || ln == nil || filepath.Base(ln.Addr().String()) != "console" {
+		t.Fatalf("%v %v", ln, err)
+	}
+	ln.Close()
+	if ln, err := consoleFrom(nil, nil); ln != nil || err != nil {
+		t.Fatalf("no descriptors: %v %v", ln, err)
+	}
+}
+
+func TestConsoleSocketPath(t *testing.T) {
+	if ln, err := consoleListener(""); ln != nil || err != nil {
+		t.Fatalf("%v %v", ln, err)
+	}
+	file := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ln, err := consoleListener(file); err == nil {
+		ln.Close()
+		t.Fatal("replaced a file that is not a socket")
 	}
 }

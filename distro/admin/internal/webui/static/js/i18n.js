@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Strings: static/i18n/{ru,en,uk}.json. Russian is the default and the fallback.
+// Strings: distro/i18n/{ru,en,uk}.json, served as /static/i18n/. Russian is the default and the fallback.
 // Locale formatters live here too (ui.js re-exports them), so every number,
 // size, date and duration follows currentLang(), not the browser locale.
 

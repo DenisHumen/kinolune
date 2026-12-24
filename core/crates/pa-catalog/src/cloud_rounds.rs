@@ -23,6 +23,10 @@ pub struct CloudAccess {
     pub account_id: String,
     pub service_token: String,
     pub store: Arc<dyn SecretStore>,
+    /// The number on the open event stream when the round starts: how often
+    /// the other devices wrote. Lets a round skip what did not change
+    /// (BUG-246); `None` (no stream, or a fallback round) looks at all.
+    pub heard: Option<i64>,
 }
 
 impl std::fmt::Debug for CloudAccess {
@@ -42,6 +46,8 @@ pub struct CloudRounds {
     cache: Mutex<(String, SyncCache)>,
     /// Letters read already.
     read: Mutex<HashSet<u64>>,
+    /// One round at a time: two would write the journal at the same place.
+    turn: Mutex<()>,
 }
 
 impl CloudRounds {
@@ -71,6 +77,7 @@ impl CloudRounds {
             pending,
             cache: Mutex::default(),
             read: Mutex::default(),
+            turn: Mutex::default(),
         }
     }
 
@@ -85,6 +92,7 @@ impl CloudRounds {
         if !allowed_backend(&access.base_url) {
             return Err(Error::Sync("the backend must be https".into()));
         }
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let cache = {
             let owner = format!("{} {}", access.base_url, access.account_id);
             let mut kept = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
@@ -98,7 +106,8 @@ impl CloudRounds {
             account_id: access.account_id,
             token: access.service_token,
         };
-        let fs = KinoluneSyncFs::with_cache(access.base_url, Arc::new(auth), cache);
+        let fs = KinoluneSyncFs::with_cache(access.base_url, Arc::new(auth), cache.clone())
+            .heard(access.heard);
         // A change from here on is for the next round: announced again.
         self.pending.store(false, Ordering::Release);
         // SYNC-022: devices that never share a network hear of each other
@@ -110,7 +119,13 @@ impl CloudRounds {
             &mut || peer.family_mail(),
         );
         let trust = peer.folder_trust();
-        let run = catalog.run_cloud_sync(peer.device_id(), trust.as_deref(), &fs)?;
+        let mut run = catalog.run_cloud_sync(peer.device_id(), trust.as_deref(), &fs)?;
+        if run.status.last_error.is_none() {
+            fs.done();
+        }
+        run.status.retry_after_ms = cache
+            .busy_for()
+            .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX).max(1));
         if run.changed > 0 {
             peer.library_changed();
         }

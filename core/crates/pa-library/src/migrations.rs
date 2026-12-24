@@ -84,6 +84,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202702010900, "202702010900_BUG-152_extra_durations"),
     migration!(202702020900, "202702020900_SUB-020_achievements"),
     migration!(202702051000, "202702051000_BUG-232_progress_parts"),
+    migration!(202702052000, "202702052000_UI-036_trailer_refused"),
 ];
 
 impl MigrationFile {

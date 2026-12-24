@@ -332,12 +332,13 @@ struct AddSourceView: View {
     }
 
     private func add(_ address: String) {
+        let visit = router.visit(of: .addSource)
         run {
             error = await setup.add(NewSourceForm(kind: kind, address: address, username: username, password: password))
             // Back to where the progress is.
             if error == nil {
                 password = ""
-                router.pop()
+                router.close(.addSource, in: .settings, visit: visit)
             }
         }
     }
