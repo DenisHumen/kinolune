@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: no text between the firmware and the first picture.
+kargs = ["quiet", "loglevel=3", "vt.global_cursor_default=0"]

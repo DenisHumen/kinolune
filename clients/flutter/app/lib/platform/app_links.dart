@@ -11,6 +11,7 @@
 // * `kinolune://twitch/live/<login>` — a channel's live stream (BUG-028:
 //   opens the player without a Twitch sign-in, as the VOD link does);
 // * `kinolune://search?q=<text>` — Search with the query;
+// * `kinolune://downloads` — «Downloads» (UI-078, the menu of the app's icon);
 // * `kinolune://remote/<device>` — the remote of a device that plays
 //   (UI-050, a tap on the Dynamic Island);
 // * `kinolune://oauth?code=…&state=…` — a cloud sign-in coming back
@@ -40,6 +41,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../files/library_upload.dart' show openDownloadsScreen;
 import '../integration/library.dart';
 import '../remote/remote_ui.dart' show openRemote;
 import '../screens/home_feed.dart' show HomeFeed;
@@ -102,9 +104,14 @@ sealed class AppLink {
               seg.first == 'live' &&
               _twitchLogin.hasMatch(seg[1]):
         return TwitchLiveLink(seg[1].toLowerCase());
+      // UI-078: Search itself, from the menu of the app's icon.
+      case 'search' when seg.isEmpty && !u.hasQuery:
+        return const SearchLink('');
       case 'search' when seg.isEmpty:
         final q = (u.queryParameters['q'] ?? '').trim();
         return q.isEmpty ? null : SearchLink(q);
+      case 'downloads' when seg.isEmpty:
+        return const DownloadsLink();
       case 'remote' when seg.length == 1:
         return RemoteLink(seg.first);
       // BUG-072: «Найдено ваше устройство» told while the app was closed.
@@ -231,6 +238,11 @@ class TwitchLiveLink extends AppLink {
 class RemoteLink extends AppLink {
   const RemoteLink(this.deviceId);
   final String deviceId;
+}
+
+/// «Downloads» (UI-078).
+class DownloadsLink extends AppLink {
+  const DownloadsLink();
 }
 
 /// Home, where the card joins this device with the others (BUG-072).
@@ -391,6 +403,11 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
     return nav;
   }
 
+  // UI-078: these open in the shell, and the player or a dialog covers it.
+  if (link is SearchLink || link is DownloadsLink) {
+    Navigator.of(shell.context, rootNavigator: true).popUntil((r) => r.isFirst);
+  }
+
   switch (link) {
     case OAuthLink(link: final redirect):
       CloudRedirects.deliver(redirect);
@@ -410,6 +427,9 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       // The user opened a film or a dialog meanwhile: nothing covers it.
       if (wasInFront && !inFront()) return;
       await openRemote(shell.context, services.remote, deviceId);
+    case DownloadsLink():
+      final ctx = homeNav()?.context;
+      if (ctx != null && ctx.mounted) openDownloadsScreen(ctx);
     case FamilyJoinLink():
       homeNav();
     case ContinueLink():
@@ -422,6 +442,8 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       final ctx = homeNav()?.context;
       if (item == null || ctx == null || !ctx.mounted) return;
       await playLibraryItem(ctx, item);
+    case SearchLink(query: ''):
+      shell.openSearch();
     case SearchLink(:final query):
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);

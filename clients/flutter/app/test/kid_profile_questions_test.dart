@@ -45,6 +45,9 @@ Future<AppServices> _services({
   profiles: FakeProfiles.demo(kidActive: kid),
 );
 
+String? _shortError(WidgetTester t) =>
+    t.widget<TextField>(_key('personal-new-password')).decoration!.errorText;
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -100,6 +103,29 @@ void main() {
     expect(_key('personal-name'), findsOneWidget);
     // The PIN was for this one action: Settings stay closed.
     expect(s.profileControl.settingsLocked, isTrue);
+  });
+
+  testWidgets('the new library says what is missing (BUG-306)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final s = await _services(kid: false, personal: FakePersonalMedia.demo());
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-create'));
+    await settle(t, 4);
+    await t.tap(_key('personal-lock-ok'));
+    await settle(t, 4);
+    expect(find.text(en.personalNameRequired), findsOneWidget);
+    await t.enterText(_key('personal-name'), 'Trips');
+    await settle(t, 4);
+    expect(find.text(en.personalNameRequired), findsNothing);
+
+    // Another lock does not start with an error.
+    await t.tap(find.text(en.personalLockPassword));
+    await settle(t, 4);
+    expect(_shortError(t), isNull);
+    await t.tap(_key('personal-lock-ok'));
+    await settle(t, 4);
+    expect(_shortError(t), en.personalPasswordShort);
   });
 
   testWidgets('an adult makes a personal library without a PIN', (t) async {

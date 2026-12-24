@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+[Desktop Entry]
+Type=Application
+Name=TV mode
+Name[ru]=Режим ТВ
+Name[uk]=Режим ТВ
+Comment=Close the desktop and open Kinolune on the whole screen
+Comment[ru]=Закрыть рабочий стол и открыть Kinolune на весь экран
+Comment[uk]=Закрити робочий стіл і відкрити Kinolune на весь екран
+Exec=/usr/bin/kinolune-session-select tv
+Icon=video-television
+Categories=System;
+OnlyShowIn=KDE;
+StartupNotify=false

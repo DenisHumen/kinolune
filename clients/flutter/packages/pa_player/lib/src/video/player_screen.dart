@@ -391,6 +391,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// So does the player's own; only where [SystemPip.leavesFullscreen].
   bool _miniFromOwnFullscreen = false;
   bool _enteringPip = false;
+
+  /// Back called off a mini window that was still on its way (BUG-307).
+  bool _callingOffPip = false;
   bool _closing = false;
   Offset? _doubleTapAt;
   PointerDeviceKind? _doubleTapKind;
@@ -632,7 +635,7 @@ class PlayerScreenState extends State<PlayerScreen>
   Future<void> enterPip() async {
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
-    if (_engineUnavailable || _enteringPip) return;
+    if (_engineUnavailable || _enteringPip || _callingOffPip) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
@@ -651,8 +654,12 @@ class PlayerScreenState extends State<PlayerScreen>
         if (!own) keepWindowFullscreen();
       } else {
         await toggleFullscreen();
-        // Closed meanwhile: nobody would make the window large again.
-        if (!mounted) return;
+        // Closed or called off meanwhile: nobody would make the window
+        // large again.
+        if (!mounted || _callingOffPip) {
+          _enteringPip = false;
+          return;
+        }
       }
     }
     final entered = await pip.enter(
@@ -660,8 +667,9 @@ class PlayerScreenState extends State<PlayerScreen>
       height: _videoSize?.$2,
     );
     _enteringPip = false;
-    // Closed meanwhile: [dispose] puts the window back.
-    if (entered || !mounted) return;
+    // Closed meanwhile: [dispose] puts the window back; called off:
+    // [_callOffPip] does.
+    if (entered || !mounted || _callingOffPip) return;
     _miniFromOwnFullscreen = false;
     await _restoreFullscreen();
     if (!mounted) return;
@@ -673,6 +681,13 @@ class PlayerScreenState extends State<PlayerScreen>
       ),
       time: const Duration(seconds: 3),
     );
+  }
+
+  /// Back before the mini window is there: the window becomes what it was.
+  Future<void> _callOffPip() async {
+    _callingOffPip = true;
+    await leaveMiniWindow();
+    _callingOffPip = false;
   }
 
   Future<void> _restoreFullscreen() async {
@@ -1506,6 +1521,12 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
+    // BUG-317: nothing is left after the end. libmpv would forget there that
+    // the item has ended, and the Up Next card would go with it.
+    if (_endHandled && target >= engine.state.value.position) {
+      osd.show();
+      return;
+    }
     engine.seek(target);
     _progress?.onSeek(target);
     osd.show();
@@ -1861,6 +1882,13 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (pip.window && pip.active.value) {
       leaveMiniWindow();
+      return;
+    }
+    // BUG-307: the window still moves. The first press calls the mini window
+    // off, one more before it stands still closes the film.
+    if (_callingOffPip) return exit();
+    if (pip.window && _enteringPip) {
+      _callOffPip();
       return;
     }
     if (ownsWindowFullscreen(this)) {
