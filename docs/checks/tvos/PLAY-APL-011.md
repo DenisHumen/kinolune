@@ -12,10 +12,11 @@
 - [ ] 3. Бета включена. MKV: `engine: ownEngine`. HDR10 в MP4: `systemHdr`.
 - [ ] 4. Бета включена, разрезанный фильм (CD1, CD2): `engine: splitFilm`, обе части играют подряд.
 - [ ] 5. Сериал: серия в MKV, следующая — HDR в MP4. Движок меняется сам, следующая серия играет.
-- [ ] 6. Dolby Vision профиля 7 в MP4: бета выключена — AVPlayer показывает HDR10; включена — свой движок.
+- [ ] 6. Dolby Vision профиля 7 в MP4: бета выключена — AVPlayer показывает HDR10; включена — свой движок (до PLAY-APL-007 тоже HDR10).
 - [ ] 7. Телевизор переходит в HDR или Dolby Vision в шагах 2 и 6.
 
 ## Ожидается
 Причина в журнале и движок совпадают с шагом; фильм играет со звуком и субтитрами. Если нет — новая задача `BUG`.
 
 ## Результат
+Шаги не проверялись. Ночь на 2026-12-24, симулятор Apple TV, общая сборка с другими ветками Apple: прошли автотесты порядка движков и перехода к следующему (`testTheEnginesFollowTheOrderOfTheCore`, `testTheEngineFollowsTheNextEpisode`, `testAFileTheEngineCannotOpenGoesToTheNextOne`). `testTheEngineStaysForTheSameKindOfFile` упал из-за включённой в симуляторе беты, исправлен, повторно не запускался.
