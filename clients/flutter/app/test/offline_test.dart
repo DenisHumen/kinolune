@@ -16,9 +16,11 @@ import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/offline/network_watch.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/offline/offline_ui.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart' show DetailRoundButton;
 import 'package:kinolune/screens/downloads_screen.dart';
+import 'package:kinolune/screens/music/music_widgets.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -285,6 +287,68 @@ void main() {
       expect(_offlineLabel(t), startsWith(text));
       await s.offline!.control(s.offline!.stateOf('m1')!, OfflineAction.retry);
     }
+    await _close(t);
+  });
+
+  testWidgets('a track and a still show the state of the copy (BUG-304)', (
+    t,
+  ) async {
+    final (s, backend, _) = await _services();
+    setSurface(t, const Size(1280, 900));
+    await t.pumpWidget(testApp(s));
+    await settle(t, 4);
+    final track = LibraryItem(
+      id: 't7',
+      kind: ItemKind.track,
+      title: 'Song',
+      filePath: 'smb://nas/media/Music/song.flac',
+    );
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            body: Column(
+              children: [
+                TrackTile(track: track, onTap: () {}),
+                const OfflineBadge(itemId: 'm1', onArt: true),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t, 6);
+    final onTrack = find.byKey(const ValueKey('offline-badge-t7'));
+    final onStill = find.byKey(const ValueKey('offline-badge-m1'));
+    Finder icon(Finder of, IconData i) =>
+        find.descendant(of: of, matching: find.byIcon(i));
+    expect(onTrack, findsNothing);
+    expect(onStill, findsNothing);
+
+    // The queue has the newest first: the track goes first.
+    await s.offline!.download(const OfflineTarget.item('m1'));
+    await s.offline!.download(const OfflineTarget.item('t7'));
+    await settle(t, 4);
+    expect(icon(onTrack, Icons.schedule_rounded), findsOneWidget);
+    // A light still does not hide the mark: it is on a dark disc.
+    expect(
+      find.descendant(of: onStill, matching: find.byType(DecoratedBox)),
+      findsOneWidget,
+    );
+
+    backend.advance(.25);
+    await settle(t, 4);
+    final ring = t.widget<CircularProgressIndicator>(
+      find.descendant(
+        of: onTrack,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+    );
+    expect(ring.value, closeTo(.25, .01));
+    backend.advance(1);
+    await settle(t, 4);
+    expect(icon(onTrack, Icons.download_done_rounded), findsOneWidget);
     await _close(t);
   });
 
