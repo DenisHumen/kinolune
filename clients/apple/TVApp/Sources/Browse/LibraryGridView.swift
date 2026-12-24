@@ -10,7 +10,6 @@ struct LibraryGridView: View {
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
     @StateObject private var dwell = FocusDwell()
-    @State private var pageTop = TopOfPage()
 
     private var items: [TVItem] { tab == .movies ? browse.movies : browse.shows }
     /// The poster focused last, as the list has it now.
@@ -22,17 +21,6 @@ struct LibraryGridView: View {
     )
 
     var body: some View {
-        ScrollViewReader { page in
-            wall(first: CardFocus.from(dwell).keeping(pageTop) { page.toTop(Self.top) })
-        }
-        .background(ItemAmbientBackground(item: shown))
-    }
-
-    private static let top = "grid-top"
-
-    /// `first`: the focus of the first line of posters (BUG-120: it keeps
-    /// the top of the page on screen, so Up goes to the tabs).
-    private func wall(first: CardFocus) -> some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .firstTextBaseline, spacing: 20) {
@@ -68,9 +56,8 @@ struct LibraryGridView: View {
                     ) { Task { await browse.load() } }
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 48) {
-                        let line = Set(items.prefix(columns.count).map(\.id))
                         ForEach(items) { item in
-                            PosterCard(item: item, focus: line.contains(item.id) ? first : .from(dwell)) { router.open(.item(id: item.id)) }
+                            PosterCard(item: item, focus: .from(dwell)) { router.open(.item(id: item.id)) }
                         }
                     }
                     .padding(.vertical, 30)
@@ -79,10 +66,9 @@ struct LibraryGridView: View {
             .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // The margin above the title belongs to the top of the page:
-            // without it the page stops short and cuts the tab bar.
-            .id(Self.top)
         }
         .scrollClipDisabled()
+        .scrollTargetBehavior(TopOfPageBehavior())
+        .background(ItemAmbientBackground(item: shown))
     }
 }

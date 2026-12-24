@@ -55,45 +55,19 @@ struct CardFocus {
     static func from(_ dwell: FocusDwell) -> CardFocus {
         CardFocus(changed: { dwell.changed($0, focused: $1) }, dimmed: { dwell.isDimmed($0) })
     }
-
-    /// The same, for the first line of a page: a card with the focus keeps
-    /// the top of the page on screen.
-    @MainActor
-    func keeping(_ top: TopOfPage, scroll: @escaping @MainActor () -> Void) -> CardFocus {
-        CardFocus(changed: { item, focused in
-            changed(item, focused)
-            top.changed(item.id, focused: focused, scroll: scroll)
-        }, dimmed: dimmed)
-    }
 }
 
-/// Shows the top of a page after the focus engine has scrolled to a card of
-/// its first line. The engine does not tell when it is done, and on a busy
-/// device it ends after our scroll and cuts the tab bar (BUG-298): so once
-/// more a little later, if the card still has the focus.
-@MainActor
-final class TopOfPage {
-    private var card: String?
+/// Keeps the top of a page and the tab bar on screen while the focus is on
+/// the first line, so Up goes to the tabs (BUG-120, BUG-240). The focus
+/// engine asks for the place it scrolls to; a scroll of our own beside its
+/// own is lost while it still moves (BUG-298).
+struct TopOfPageBehavior: ScrollTargetBehavior {
+    /// To show a card of the first line the engine goes 72 points down in the
+    /// grids and up to 212 on Home; to anything below it, 385 and more.
+    static let reach: CGFloat = 300
 
-    func changed(_ id: String, focused: Bool, scroll: @escaping @MainActor () -> Void) {
-        guard focused else {
-            if card == id { card = nil }
-            return
-        }
-        card = id
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(100))
-            scroll()
-            try? await Task.sleep(for: .milliseconds(500))
-            if self?.card == id { scroll() }
-        }
-    }
-}
-
-extension ScrollViewProxy {
-    @MainActor
-    func toTop(_ id: String) {
-        withAnimation(.easeOut(duration: 0.25)) { scrollTo(id, anchor: .top) }
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        if context.axes.contains(.vertical), target.rect.minY < Self.reach { target.rect.origin.y = 0 }
     }
 }
 
