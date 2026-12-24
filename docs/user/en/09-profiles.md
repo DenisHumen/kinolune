@@ -28,7 +28,7 @@ The **parent PIN** is the PIN of any profile without restrictions. Give your own
 - Hide Streams.
 - "Only chosen folders" — the profile sees only the content of the chosen folders ("Add folder").
 
-Leaving a kid profile, or opening Settings in it, needs the parent PIN. A child picks their own profile without a PIN.
+Leaving a kid profile, or opening Settings in it, needs the parent PIN. A child picks their own profile without a PIN. A personal library in a kid profile is also created and changed by a grown-up: the app asks for the parent PIN. Questions for grown-ups (which movie a file is, a new server found, another device) do not appear on the Home of a kid profile.
 
 Settings → Profiles also has:
 
