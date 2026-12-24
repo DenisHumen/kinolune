@@ -32,9 +32,16 @@ Finder _inHero(Finder f) => find.descendant(of: _key('home-hero'), matching: f);
 
 /// Focuses a card (the remote, or Tab): the hero features its title.
 Future<void> _focus(WidgetTester t, Finder card) async {
-  Focus.of(
-    t.element(find.descendant(of: card, matching: find.byType(Text)).first),
-  ).requestFocus();
+  final box = t.element(card);
+  // The card's own node: its caption stands outside of it.
+  FocusManager.instance.rootScope.descendants.firstWhere((n) {
+    if (n is FocusScopeNode || !n.canRequestFocus || n.skipTraversal) {
+      return false;
+    }
+    var inside = false;
+    n.context?.visitAncestorElements((e) => !(inside = e == box));
+    return inside;
+  }).requestFocus();
   await settle(t, 4);
 }
 

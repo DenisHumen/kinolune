@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show BindingBase;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,7 +52,8 @@ import 'package:kinolune/twitch/twitch_downloads.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaPerformanceProfile;
-import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
+import 'package:pa_player/pa_player.dart'
+    show AudioPassthrough, PlayerEngineFactory;
 import 'package:pa_player/testing.dart';
 
 bool _fontsLoaded = false;
@@ -130,6 +132,18 @@ Directory? _materialFontsDir() {
   return null;
 }
 
+/// Windows asks its runner what sound the receiver takes before a film opens
+/// (PLAY-DSK-004). There is none under a test, and the answer never comes on
+/// its clock: the player would not open.
+void _answerPassthrough() {
+  if (!Platform.isWindows || BindingBase.debugBindingType() == null) return;
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+        const MethodChannel(AudioPassthrough.channelName),
+        (_) async => null,
+      );
+}
+
 /// Demo services. Sources go through [FakeSourceManager] (like the Rust
 /// source manager); with [reducedSources] through the v0 fallback
 /// (`LibrarySourceManager`). [discovery] feeds the add flow.
@@ -189,6 +203,7 @@ Future<AppServices> demoServices({
   // SUB-030: the anonymous count of installs, when a test gives one.
   InstallCount? installCount,
 }) async {
+  _answerPassthrough();
   library ??= empty
       ? FakeLibrary(scanStepDelay: Duration.zero)
       : FakeLibrary.demo(scanStepDelay: Duration.zero);
