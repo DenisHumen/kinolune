@@ -121,6 +121,11 @@ class AppShell extends StatefulWidget {
   /// (the update banner, DSN-034) centre on the content beside it.
   static final ValueNotifier<double> chromeLeft = ValueNotifier<double>(0);
 
+  /// How far the floating bar reaches down below the status bar (DSN-053;
+  /// 0: the sidebar, tabs, TV menu, no shell). The update card and the
+  /// notices start under it, or they would cover Search and Settings.
+  static final ValueNotifier<double> chromeTop = ValueNotifier<double>(0);
+
   @override
   State<AppShell> createState() => AppShellState();
 }
@@ -488,6 +493,7 @@ class AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    _current = this;
     if (_section == Section.shows) _lastLibrary = Section.shows;
     HardwareKeyboard.instance.addHandler(_searchKey);
     // Nested navigators grab focus for their first route; on TV the menu tab
@@ -499,11 +505,20 @@ class AppShellState extends State<AppShell> {
     });
   }
 
-  /// Updates [AppShell.chromeLeft] after this frame, when it changed.
-  void _setChromeLeft(double left) {
-    if (AppShell.chromeLeft.value == left) return;
+  /// The shell that speaks for [AppShell.chromeLeft] and
+  /// [AppShell.chromeTop].
+  static AppShellState? _current;
+
+  /// Updates [AppShell.chromeLeft] and [AppShell.chromeTop] after this
+  /// frame, when they changed.
+  void _setChrome({double left = 0, double top = 0}) {
+    if (AppShell.chromeLeft.value == left && AppShell.chromeTop.value == top) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) AppShell.chromeLeft.value = left;
+      if (!mounted) return;
+      AppShell.chromeLeft.value = left;
+      AppShell.chromeTop.value = top;
     });
   }
 
@@ -522,7 +537,14 @@ class AppShellState extends State<AppShell> {
     barsOver.dispose();
     _titlePages.dispose();
     twitchMini.dispose();
-    AppShell.chromeLeft.value = 0;
+    // What listens is told after the frame: the tree is locked now. The shell
+    // of the next profile has said its own by then.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_current != this) return;
+      _current = null;
+      AppShell.chromeLeft.value = 0;
+      AppShell.chromeTop.value = 0;
+    });
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
@@ -731,7 +753,10 @@ class AppShellState extends State<AppShell> {
       builder: (context, inSidebar, _) {
         final sidebar = layout == NavLayout.sidebar && inSidebar;
         // The sidebar reports its own edge: it can shrink to icons.
-        if (!sidebar) _setChromeLeft(0);
+        if (!sidebar) {
+          final bar = layout == NavLayout.sidebar || layout == NavLayout.rail;
+          _setChrome(top: bar ? _BarLayout._top + GlassNavBar.heightOf(d) : 0);
+        }
         return switch (layout) {
           NavLayout.topMenu => _TvLayout(shell: this, content: content),
           NavLayout.sidebar when sidebar => _SidebarLayout(
@@ -1291,8 +1316,8 @@ class _SidebarLayout extends StatelessWidget {
             child: ValueListenableBuilder<bool>(
               valueListenable: collapsed,
               builder: (context, isCollapsed, _) {
-                shell._setChromeLeft(
-                  10 + (isCollapsed ? collapsedWidth : width),
+                shell._setChrome(
+                  left: 10 + (isCollapsed ? collapsedWidth : width),
                 );
                 return AnimatedContainer(
                   duration: motion.normal,

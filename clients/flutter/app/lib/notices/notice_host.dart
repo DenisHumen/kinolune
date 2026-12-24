@@ -34,9 +34,14 @@ class InAppNoticeHost extends StatefulWidget {
     required this.child,
     this.held,
     this.popups,
+    this.top,
   });
 
   final InAppNotices notices;
+
+  /// How far the app's own bar reaches down from the status bar: the card
+  /// in the corner starts under it (DSN-053).
+  final ValueListenable<double>? top;
 
   /// While true no card shows and none hides by itself: they wait for it
   /// to turn false (a video player is open, BUG-016).
@@ -91,12 +96,17 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _notices.addListener(_onChange);
     widget.held?.addListener(_onChange);
     widget.popups?.addListener(_onChange);
+    widget.top?.addListener(_onTop);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onChange());
   }
 
   @override
   void didUpdateWidget(InAppNoticeHost old) {
     super.didUpdateWidget(old);
+    if (old.top != widget.top) {
+      old.top?.removeListener(_onTop);
+      widget.top?.addListener(_onTop);
+    }
     if (old.notices != widget.notices ||
         old.held != widget.held ||
         old.popups != widget.popups) {
@@ -116,7 +126,12 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _notices.removeListener(_onChange);
     widget.held?.removeListener(_onChange);
     widget.popups?.removeListener(_onChange);
+    widget.top?.removeListener(_onTop);
     super.dispose();
+  }
+
+  void _onTop() {
+    if (mounted) setState(() {});
   }
 
   void _onChange() {
@@ -326,7 +341,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
             ),
           )
         : Positioned(
-            top: tv ? 32 : 16,
+            top: tv ? 32 : (widget.top?.value ?? 0) + 16,
             right: tv ? 48 : 16,
             child: SafeArea(
               left: false,

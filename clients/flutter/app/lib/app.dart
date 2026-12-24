@@ -436,6 +436,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
               held: PlayerScreen.anyOpen,
               // BUG-177: and while a dialog or a menu is open.
               popups: PopupRouteWatch.open,
+              // DSN-053: under the floating bar of the sections.
+              top: AppShell.chromeTop,
               // SUB-023: unlocked achievements, over a playing video too.
               child: AchievementWindowHost(
                 controller: _services.achievements,
@@ -655,16 +657,19 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                       children: [
                                         Positioned.fill(child: child!),
                                         if (banners && updates != null)
-                                          ValueListenableBuilder<double>(
-                                            valueListenable:
-                                                AppShell.chromeLeft,
-                                            builder: (_, left, banner) =>
-                                                Positioned(
-                                                  top: 0,
-                                                  left: left,
-                                                  right: 0,
-                                                  child: banner!,
-                                                ),
+                                          ListenableBuilder(
+                                            listenable: Listenable.merge([
+                                              AppShell.chromeLeft,
+                                              AppShell.chromeTop,
+                                            ]),
+                                            // DSN-053: under the floating
+                                            // bar, not on its buttons.
+                                            builder: (_, banner) => Positioned(
+                                              top: AppShell.chromeTop.value,
+                                              left: AppShell.chromeLeft.value,
+                                              right: 0,
+                                              child: banner!,
+                                            ),
                                             child: _updateBanner(
                                               updates,
                                               tv: false,
