@@ -68,6 +68,31 @@ def management(t):
     t.wait("Server management", "F3 command line", timeout=40)
 
 
+USUAL = ("getty@tty1.service", "kmsconvt@tty1.service")
+
+
+def usual_does_not_disturb(unit):
+    """A start of the usual log-in of tty1 (by hand, by getty.target, by logind)
+    while `unit` has the screen: it is skipped, nothing is stopped for it."""
+    pid = ctl("show", "-p", "MainPID", "--value", unit)
+    for how in (["start", "autovt@tty1.service"], ["start", "getty@tty1.service"], ["start", "getty.target"], ["restart", "getty.target"],
+                ["start", "--job-mode=fail", "autovt@tty1.service"]):
+        ctl(*how, check=False)
+        time.sleep(1)
+        if ctl("show", "-p", "MainPID", "--value", unit) != pid or pid == "0":
+            raise Failed(f"systemctl {' '.join(how)}: {unit} lost the screen, it is {ctl('is-active', unit, check=False)}")
+        for u in USUAL:
+            active(u, False)
+
+
+def alone():
+    """The management has the screen and keeps it."""
+    time.sleep(3)
+    active(CONSOLE)
+    for u in USUAL:
+        active(u, False)
+
+
 def main():
     t = Screen()
     for u in ("getty@tty1.service", "kmsconvt@tty1.service", "autovt@tty1.service"):
@@ -82,13 +107,16 @@ def main():
         active(u, False)
     ctl("start", CONSOLE)
     management(t)
+    usual_does_not_disturb(CONSOLE)
     print("OK the management instead of the log-in", flush=True)
 
     t.key("f3")
     t.wait("Log in to use the command line", "login:", gone=["Server management"])
     active(LOGIN)
     active(CONSOLE, False)
+    usual_does_not_disturb(LOGIN)
     log_in(t)
+    usual_does_not_disturb(LOGIN)  # somebody works there
     if "To manage the server, type menu" not in t.screen():
         raise Failed("no line about the menu after the log-in:\n" + t.screen())
     t.key("menu", "enter")
@@ -171,9 +199,45 @@ def main():
     active(CONSOLE, False)
     if "ConditionResult=yes" not in ctl("show", "-p", "ConditionResult", "getty@tty1.service", "kmsconvt@tty1.service"):
         raise Failed("no usual log-in after the management was turned off")
-    for how in (["enable", CONSOLE], ["mask", CONSOLE]):
-        ctl(*how)
-    ctl("stop", "getty@tty1.service", "kmsconvt@tty1.service", check=False)
+    # The way in the header of the unit.
+    ctl("enable", CONSOLE)
+    ctl("stop", *USUAL, check=False)
+    ctl("start", CONSOLE)
+    management(t)
+    ctl("disable", "--now", CONSOLE)
+    ctl("start", "autovt@tty1.service")
+    active(CONSOLE, False)
+    usual = ctl("show", "-p", "ConditionResult", "autovt@tty1.service")
+    if usual != "ConditionResult=yes":
+        raise Failed("no usual log-in after disable --now")
+    # Started by hand while the usual log-in is there: it takes the screen.
+    # And the other way round it keeps it, until somebody stops it.
+    for usual in USUAL:
+        ctl("stop", CONSOLE)
+        ctl("start", usual)
+        time.sleep(3)
+        # kmscon that cannot draw gives way to getty@ by itself.
+        if not any(ctl("is-active", u, check=False) == "active" for u in USUAL):
+            raise Failed(f"nothing on the screen after a start of {usual}")
+        t.clear()
+        ctl("start", CONSOLE)
+        management(t)
+        alone()
+        t.clear()
+        ctl("start", usual)
+        time.sleep(5)
+        management(t)
+        alone()
+    # Turned on again while the usual log-in is there.
+    ctl("stop", CONSOLE)
+    ctl("start", "getty@tty1.service")
+    active("getty@tty1.service")
+    t.clear()
+    ctl("enable", "--now", CONSOLE)
+    management(t)
+    alone()
+    ctl("mask", CONSOLE)
+    ctl("stop", CONSOLE)
     ctl("start", "getty@tty1.service")
     active("getty@tty1.service")
     print("OK disabled or masked: the usual log-in of tty1", flush=True)

@@ -11,13 +11,14 @@
 #
 # On tty1, with keys from the QEMU monitor, the text from /dev/vcsu1 and a
 # picture of every step in ${SHOTS}: the first boot shows the management; the
-# command line, the log-in, menu, back, log out; a broken program and a
+# command line, the log-in, menu, back, log out, none of it disturbed by a start
+# of the usual log-in; a broken program and a
 # stopped alpha-admin lead to the log-in; the log-in on tty2 stays.
 #
 # The address: the VM answers SSH on one port at its first address and on
 # another at the second. Power cut during a trial, nobody confirms, alpha-admin
 # killed and NetworkManager restarted meanwhile: the old address is back each
-# time. Confirmed on the screen, over SSH and in the web at the new address.
+# time. A router that is not there is told before the confirmation. Confirmed on the screen, over SSH and in the web at the new address.
 # SELinux enforcing, no denials.
 #
 # Requirements as distro/tests/vm-switch-rollback.sh. QEMU_EXEC="docker exec <c>" runs
@@ -208,6 +209,9 @@ vm systemctl is-system-running --wait >/dev/null || true
 
 tty1 address "${SECOND}" wait
 back_to_first "nobody confirmed"
+
+tty1 address "${SECOND}" silent
+back_to_first "a router and a name server that are not there"
 
 tty1 address "${SECOND}" start
 vm2 "systemctl kill -s KILL alpha-admin.service" || die "the second address does not answer during the trial"

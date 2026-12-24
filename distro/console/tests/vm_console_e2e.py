@@ -4,7 +4,7 @@
     vm_console_e2e.py STEP [ARG] -- COMMAND...
 
 COMMAND starts kinolune-console over SSH; for tty1 it runs a command in the VM
-(tty1 MONITOR SHOTS screen|broken|address ADDR keep|wait|start).
+(tty1 MONITOR SHOTS screen|broken|address ADDR keep|wait|start|silent).
 """
 
 import os
@@ -265,14 +265,26 @@ class Tty1:
         self.vm("systemctl daemon-reload")
 
 
+def usual_does_not_disturb(t, unit):
+    """A start of the usual log-in of tty1 leaves `unit` on the screen."""
+    pid = t.vm(f"systemctl show -p MainPID --value {unit}").strip()
+    t.vm("systemctl start autovt@tty1.service getty@tty1.service; systemctl restart getty.target; sleep 2")
+    if pid == "0" or t.vm(f"systemctl show -p MainPID --value {unit}").strip() != pid:
+        raise Failed(f"{unit} lost the screen:\n" + t.vm("journalctl -b --no-pager -n 30"))
+
+
 def tty1_screen(t):
     """The first boot shows the management; the way to the command line and back."""
+    t.management()
+    usual_does_not_disturb(t, UNIT)
     t.management()
     t.shot("01-first-boot-management")
     t.key("f3")
     t.wait("Log in to use the command line", "login:", gone=["Server management"])
     t.shot("02-command-line-log-in")
     t.shell()
+    usual_does_not_disturb(t, "kinolune-login@tty1.service")
+    t.wait("To manage the server, type menu", "]$")
     t.shot("03-logged-in")
     t.type("menu\n")
     t.wait("Server management", "Ctrl+C quit")
@@ -332,8 +344,9 @@ def tty1_broken(t):
 
 
 def tty1_address(t, addr, end):
-    """Changes the address on the screen: keep, wait (nobody confirms) or
-    start (the script goes on while the trial runs)."""
+    """Changes the address on the screen: keep, wait (nobody confirms), start
+    (the script goes on while the trial runs) or silent (a router and a name
+    server that are not there: told, and Enter goes back)."""
     t.enter()
     t.type("5\n")
     t.focus("Wired")
@@ -350,13 +363,28 @@ def tty1_address(t, addr, end):
     t.focus("Address ")
     t.key("ctrl-u")
     t.type(addr)
+    if end == "silent":
+        for label in ("Gateway ", "DNS servers"):
+            t.focus(label)
+            t.key("ctrl-u")
+            t.type("10.0.2.99")
     t.shot(f"21-{end}-form")
     t.focus("Next")
     t.key("ret")
     t.wait("Try the new settings?", addr, "> Cancel")
     t.shot(f"22-{end}-question")
     t.key("down", "ret")
-    t.wait("New address: " + addr, "s left", "> Keep the new address")
+    if end == "silent":
+        t.wait("New address: " + addr, "The router 10.0.2.99 does not answer", "The server does not find sites", "> Go back")
+        t.shot("23-silent-countdown")
+        t.key("ret")
+        t.wait("The previous settings are back")
+        t.key("ctrl-c")
+        t.wait("Leave server management?")
+        t.key("down", "ret")
+        t.management()
+        return
+    t.wait("New address: " + addr, "s left", "The router 10.0.2.2 answers", "The server finds sites by name", "> Keep the new address")
     t.shot(f"23-{end}-countdown")
     if end == "start":
         return

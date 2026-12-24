@@ -35,7 +35,7 @@ install -D -m 0755 -t /usr/libexec/alpha /opt/built/alpha-admin "${rootfs}/usr/l
 install -m 0755 /opt/built/kinolune-console /usr/bin/kinolune-console
 ln -sf kinolune-console /usr/bin/menu
 mkdir -p /usr/share/kinolune-os && cp -r /opt/built/screen /usr/share/kinolune-os/
-install -m 0644 "${rootfs}"${units}/alpha-admin{.service,-console.socket} "${rootfs}"${units}/kinolune-{console,login}@.service ${units}/
+install -m 0644 "${rootfs}"${units}/alpha-admin{.service,-console.socket} "${rootfs}"${units}/kinolune-{console,login,screen-free}@.service ${units}/
 for u in getty kmsconvt; do
     install -D -m 0644 -t "${units}/${u}@tty1.service.d" "${rootfs}${units}/${u}@tty1.service.d/50-kinolune.conf"
 done
@@ -48,6 +48,8 @@ ln -sf true /usr/bin/dmesg
 sed -i '/pam_loginuid/d' /etc/pam.d/login
 printf 'LANG=en_US.UTF-8\n' > /etc/locale.conf
 useradd -m anna && echo 'anna:Screen-pass-1' | chpasswd
+# Only containers have it; its /dev/console is the same screen here.
+systemctl mask --now console-getty.service
 systemctl daemon-reload
 systemctl enable --now alpha-admin.service
 EOF

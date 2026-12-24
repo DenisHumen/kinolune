@@ -20,9 +20,9 @@ ConditionPathExists=/dev/tty0
 ConditionPathExists=!/etc/systemd/system/display-manager.service
 # Only the order: a disabled alpha-admin must not come back with this screen.
 After=alpha-admin-console.socket systemd-user-sessions.service plymouth-quit-wait.service
-# Fedora 45 draws the terminals with kmscon; both would take the same screen.
-Conflicts=getty@%i.service kmsconvt@%i.service
-After=getty@%i.service kmsconvt@%i.service
+# No Conflicts= with the usual log-in here, see that unit.
+Wants=kinolune-screen-free@%i.service
+After=kinolune-screen-free@%i.service
 Before=getty.target
 Conflicts=rescue.service emergency.service
 Before=rescue.service emergency.service
