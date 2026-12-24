@@ -900,6 +900,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreChatWordRule dco_decode_box_autoadd_core_chat_word_rule(dynamic raw);
 
   @protected
+  CoreCloudChanged dco_decode_box_autoadd_core_cloud_changed(dynamic raw);
+
+  @protected
   CoreDiscPlayback dco_decode_box_autoadd_core_disc_playback(dynamic raw);
 
   @protected
@@ -1274,6 +1277,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreCloudAuth dco_decode_core_cloud_auth(dynamic raw);
+
+  @protected
+  CoreCloudChanged dco_decode_core_cloud_changed(dynamic raw);
+
+  @protected
+  CoreCloudFile dco_decode_core_cloud_file(dynamic raw);
 
   @protected
   CoreCloudProvider dco_decode_core_cloud_provider(dynamic raw);
@@ -2261,6 +2270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreChatWordRule> dco_decode_list_core_chat_word_rule(dynamic raw);
 
   @protected
+  List<CoreCloudFile> dco_decode_list_core_cloud_file(dynamic raw);
+
+  @protected
   List<CoreCloudProvider> dco_decode_list_core_cloud_provider(dynamic raw);
 
   @protected
@@ -2705,6 +2717,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreChatStatus? dco_decode_opt_box_autoadd_core_chat_status(dynamic raw);
+
+  @protected
+  CoreCloudChanged? dco_decode_opt_box_autoadd_core_cloud_changed(dynamic raw);
 
   @protected
   CoreDiscPlayback? dco_decode_opt_box_autoadd_core_disc_playback(dynamic raw);
@@ -3742,6 +3757,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreCloudChanged sse_decode_box_autoadd_core_cloud_changed(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreDiscPlayback sse_decode_box_autoadd_core_disc_playback(
     SseDeserializer deserializer,
   );
@@ -4258,6 +4278,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreCloudAuth sse_decode_core_cloud_auth(SseDeserializer deserializer);
+
+  @protected
+  CoreCloudChanged sse_decode_core_cloud_changed(SseDeserializer deserializer);
+
+  @protected
+  CoreCloudFile sse_decode_core_cloud_file(SseDeserializer deserializer);
 
   @protected
   CoreCloudProvider sse_decode_core_cloud_provider(
@@ -5493,6 +5519,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreCloudFile> sse_decode_list_core_cloud_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreCloudProvider> sse_decode_list_core_cloud_provider(
     SseDeserializer deserializer,
   );
@@ -6171,6 +6202,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreChatStatus? sse_decode_opt_box_autoadd_core_chat_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreCloudChanged? sse_decode_opt_box_autoadd_core_cloud_changed(
     SseDeserializer deserializer,
   );
 
@@ -7432,6 +7468,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_cloud_changed(
+    CoreCloudChanged self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_disc_playback(
     CoreDiscPlayback self,
     SseSerializer serializer,
@@ -8096,6 +8138,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_cloud_auth(CoreCloudAuth self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_cloud_changed(
+    CoreCloudChanged self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_cloud_file(CoreCloudFile self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_cloud_provider(
@@ -9814,6 +9865,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_cloud_file(
+    List<CoreCloudFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_cloud_provider(
     List<CoreCloudProvider> self,
     SseSerializer serializer,
@@ -10650,6 +10707,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_chat_status(
     CoreChatStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_cloud_changed(
+    CoreCloudChanged? self,
     SseSerializer serializer,
   );
 

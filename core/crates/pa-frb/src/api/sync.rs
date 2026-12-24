@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
 use pa_catalog::Catalog;
-use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
+use pa_catalog::cloud_rounds::{Changed, ChangedFile, CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::input::{InputAction, InputField};
@@ -216,6 +216,38 @@ pub struct CoreFolderSync {
     pub read_only: bool,
     /// Own changes not in the folder yet.
     pub pending: i64,
+}
+
+/// The files the other devices wrote after the number `since`, as the event
+/// stream of the account backend named them (SYNC-025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreCloudChanged {
+    pub since: i64,
+    pub files: Vec<CoreCloudFile>,
+}
+
+/// One file of [`CoreCloudChanged`]: its server path, size and time (Unix ms).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreCloudFile {
+    pub path: String,
+    pub size: i64,
+    pub updated_ms: i64,
+}
+
+/// `None` when a size makes no sense: then none of the names count and the
+/// round looks for itself.
+fn cloud_changed(c: CoreCloudChanged) -> Option<Changed> {
+    let files = c.files.into_iter().map(|f| {
+        Some(ChangedFile {
+            path: f.path,
+            size: u64::try_from(f.size).ok()?,
+            updated_ms: f.updated_ms,
+        })
+    });
+    Some(Changed {
+        since: c.since,
+        files: files.collect::<Option<_>>()?,
+    })
 }
 
 /// Sync through our cloud (SUB-012, Kinolune+): journals sealed with the
@@ -1015,12 +1047,15 @@ impl CoreSync {
     /// few minutes (SUB-012). `heard`: the last number of the open event
     /// stream, so that the round asks only for what changed (BUG-246);
     /// `None` without a stream and for the rounds that look at everything.
+    /// `changed`: the files written up to that number, if the stream named
+    /// them.
     pub fn cloud_sync_now(
         &self,
         base_url: String,
         account_id: String,
         service_token: String,
         heard: Option<i64>,
+        changed: Option<CoreCloudChanged>,
     ) -> SyncResult<CoreCloudSync> {
         if !allowed_backend(&base_url) {
             return Err(CoreSyncError {
@@ -1038,6 +1073,7 @@ impl CoreSync {
             service_token,
             store,
             heard,
+            changed: changed.and_then(cloud_changed),
         };
         Ok(self
             .cloud
@@ -1739,6 +1775,21 @@ mod tests {
     use pa_catalog::pa_sync::proto::Takeover;
 
     use super::*;
+
+    /// SYNC-025: a size that makes no sense is no empty file.
+    #[test]
+    fn names_with_a_negative_size_do_not_count() {
+        let named = |size| CoreCloudChanged {
+            since: 4,
+            files: vec![CoreCloudFile {
+                path: "a".into(),
+                size,
+                updated_ms: 9,
+            }],
+        };
+        assert_eq!(cloud_changed(named(7)).unwrap().files[0].size, 7);
+        assert_eq!(cloud_changed(named(-1)), None);
+    }
 
     fn device(dir: &Path, nas: &Path, name: &str) -> (CoreLibrary, CoreSync, i64) {
         let lib =

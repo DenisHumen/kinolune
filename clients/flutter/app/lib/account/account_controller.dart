@@ -781,7 +781,7 @@ class AccountController extends ChangeNotifier {
 
   /// SYNC-022: "another device wrote to the cloud"
   /// ([AccountBackend.syncEvents]). Throws like [serviceToken].
-  Stream<int> syncEvents() => Stream.fromFuture(serviceToken('sync'))
+  Stream<SyncSignal> syncEvents() => Stream.fromFuture(serviceToken('sync'))
       .asyncExpand((service) {
         final backend = _backend;
         final prove = _prover;
