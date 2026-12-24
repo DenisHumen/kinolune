@@ -14,6 +14,7 @@ import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
+import '../subtitles/subtitle_text.dart';
 import '../system/hdr_window.dart';
 import '../video/texture_size.dart';
 import '../tracks/track_policy.dart';
@@ -253,6 +254,10 @@ class MediaKitEngine
   /// Subtitles added with [addSubtitle], by track title: their flags are
   /// not in mpv's track list.
   final Map<String, ExternalSubtitle> _external = {};
+
+  /// Copies in UTF-8 of the open film's subtitle files (BUG-265); every
+  /// film has its own.
+  SubtitleCopies _copies = SubtitleCopies();
 
   /// The URI last opened with [open]: an `edl://` timeline of parts gets
   /// the subtitles of its later parts shifted onto it ([addSubtitle]).
@@ -676,6 +681,7 @@ class MediaKitEngine
     _publishTracks(t);
     _refreshInfo();
     _readTrackFlags();
+    _recode = _recode.then((_) => _recodeFound());
   }
 
   void _publishTracks(mk.Tracks t) {
@@ -974,6 +980,9 @@ class MediaKitEngine
     bool autoLoadSubtitles = true,
   }) async {
     _external.clear();
+    final oldCopies = _copies;
+    _copies = SubtitleCopies();
+    _findsSubtitles = autoLoadSubtitles && _isVideo;
     _opened = index < uris.length ? uris[index] : null;
     _reportActivity();
     // Until the new file reports its own, nothing of the old one counts:
@@ -1019,6 +1028,7 @@ class MediaKitEngine
         ),
     ];
     await _player.open(mk.Playlist(medias, index: index), play: play);
+    unawaited(oldCopies.clear());
     _probe?.start();
   }
 
@@ -1435,14 +1445,57 @@ class MediaKitEngine
     if (t.isNotEmpty) await _player.setSubtitleTrack(t.first);
   }
 
+  /// mpv looks for subtitle files next to the film; the library names them.
+  bool _findsSubtitles = false;
+  Future<void> _recode = Future.value();
+
+  /// BUG-265: of the files that mpv found by itself, those not in UTF-8 make
+  /// way for their copies.
+  Future<void> _recodeFound() async {
+    final p = _player.platform;
+    final copies = _copies;
+    if (!_findsSubtitles || _disposed || p is! mk.NativePlayer) return;
+    try {
+      final tracks = jsonDecode(await p.getProperty('track-list'));
+      if (tracks is! List) return;
+      for (final track in tracks) {
+        if (track is! Map || track['type'] != 'sub') continue;
+        final file = track['external-filename'];
+        if (file is! String) continue;
+        final copy = await copies.readable(file);
+        if (copy == file) continue;
+        if (_disposed || !identical(copies, _copies)) return;
+        final id = '${track['id']}';
+        final shown = (await p.getProperty('sid')).trim() == id;
+        final title = track['title'];
+        final language = track['lang'];
+        await p.command([
+          'sub-add',
+          copy,
+          shown ? 'select' : 'auto',
+          title is String ? title : file.split(RegExp(r'[/\\]')).last,
+          if (language is String) language,
+        ]);
+        await p.command(['sub-remove', id]);
+      }
+    } catch (e) {
+      debugPrint('pa_player: subtitles next to the film: $e');
+    }
+  }
+
   @override
-  Future<void> addExternalSubtitle(String uri, {String? title}) =>
-      _player.setSubtitleTrack(
-        mk.SubtitleTrack.uri(
-          _normalise(uri),
-          title: title ?? uri.split(RegExp(r'[/\\]')).last,
-        ),
-      );
+  Future<void> addExternalSubtitle(String uri, {String? title}) async {
+    final copies = _copies;
+    final file = await copies.readable(uri, title: title);
+    // Another film was opened meanwhile.
+    if (_disposed || !identical(copies, _copies)) return;
+    await _player.setSubtitleTrack(
+      mk.SubtitleTrack.uri(
+        _normalise(file),
+        title: title ?? uri.split(RegExp(r'[/\\]')).last,
+      ),
+    );
+  }
 
   @override
   Future<void> addSubtitle(
@@ -1453,25 +1506,29 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     _external[subtitle.title] = subtitle;
-    String path(String uri) =>
-        uri.startsWith('file://') ? Uri.parse(uri).toFilePath() : uri;
-    var uri = path(subtitle.uri);
-    if (subtitle.parts case final parts? when parts.length > 1) {
+    final copies = _copies;
+    Future<String> path(String uri) => copies.readable(
+      uri.startsWith('file://') ? Uri.parse(uri).toFilePath() : uri,
+      title: subtitle.title,
+    );
+    final String uri;
+    final parts = subtitle.parts;
+    if (parts != null && parts.length > 1) {
       // LIB-021: the subtitles of a later part (`Movie.cd2.srt`) start
       // where that part starts on the EDL timeline.
-      final joined = await _partSubtitles([
-        for (final p in parts) p == null ? null : path(p),
-      ]);
+      final files = [
+        for (final part in parts) part == null ? null : await path(part),
+      ];
+      final joined = await _partSubtitles(files) ?? files.first;
       if (joined == null) {
-        if (parts.first == null) {
-          debugPrint('pa_player: ${subtitle.title}: no part timeline');
-          return;
-        }
-        uri = path(parts.first!);
-      } else {
-        uri = joined;
+        debugPrint('pa_player: ${subtitle.title}: no part timeline');
+        return;
       }
+      uri = joined;
+    } else {
+      uri = await path(subtitle.uri);
     }
+    if (_disposed || !identical(copies, _copies)) return;
     try {
       await p.command([
         'sub-add',
@@ -1691,6 +1748,7 @@ class MediaKitEngine
       await s.cancel();
     }
     await _player.dispose();
+    unawaited(_copies.clear());
     // MUS-009: the device goes back to the others.
     unawaited(_exclusiveStep.then((_) => _device.give()));
     // BUG-001: hand the freed libmpv memory back to the system on Linux.

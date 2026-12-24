@@ -104,6 +104,9 @@ List<PlayRequest> _tracks(int n) => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The same calls on every computer the tests run on.
+  setUp(() => debugRunnerFullscreen = false);
+  tearDown(() => debugRunnerFullscreen = null);
 
   group('SystemMediaSession', () {
     test('the newest claim is shown; releasing it brings the older back', () {
