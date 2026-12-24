@@ -24,6 +24,11 @@ import 'window_fullscreen.dart';
 /// A Mac also tells when the window went in or out of full screen
 /// ([noteWindowFullscreen]): there the system's own buttons do that too.
 ///
+/// On an iPhone and iPad ([overApp], PLAY-APL-014) the system shows only the
+/// film above everything, the app itself included, so the player keeps its
+/// controls. Only an engine that draws with the system's layer can do it
+/// ([SystemPipEngine]).
+///
 /// Elsewhere (and in tests, unless [enabled]) nothing happens and
 /// [supported] is false.
 class SystemPip {
@@ -33,13 +38,16 @@ class SystemPip {
     bool? window,
     bool? edges,
     bool? leavesFullscreen,
+    bool? overApp,
   }) : _channel = channel ?? const MethodChannel(channelName),
+       overApp = overApp ?? (_iPhone && enabled != true),
        window = window ?? (_desktop && enabled != true),
        edges = edges ?? (_desktop && enabled != true && Platform.isLinux),
        leavesFullscreen =
            leavesFullscreen ??
            (_desktop && enabled != true && Platform.isMacOS),
-       enabled = enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop)) {
+       enabled =
+           enabled ?? (!kIsWeb && (Platform.isAndroid || _desktop || _iPhone)) {
     if (this.enabled) _channel.setMethodCallHandler(_onCall);
   }
 
@@ -48,6 +56,8 @@ class SystemPip {
       (Platform.isMacOS || Platform.isWindows || Platform.isLinux) &&
       // Nobody answers the channel on a test host.
       !Platform.environment.containsKey('FLUTTER_TEST');
+
+  static bool get _iPhone => !kIsWeb && Platform.isIOS;
 
   static const channelName = 'app.kinolune/pip';
 
@@ -59,6 +69,10 @@ class SystemPip {
 
   /// It is a window of this app (a computer), not one of the system.
   final bool window;
+
+  /// The window lies above the app, which stays as it is, and belongs to the
+  /// engine (iOS).
+  final bool overApp;
 
   /// The mini window is sized from edges the player draws: GTK hides the
   /// desktop's frame with the title bar (KDE, sway), and Wayland lets no
@@ -151,9 +165,12 @@ class SystemPip {
   }
 
   /// A computer: the window is as it was. Also calls off an [enter] that
-  /// still waits.
+  /// still waits. [overApp]: the film is back in the app; [active] follows
+  /// when the system says so.
   Future<void> leave() async {
-    if (!enabled || !window || (!active.value && _entering == null)) return;
+    if (!enabled || !(window || overApp)) return;
+    if (!active.value && _entering == null) return;
+    if (overApp) return _call<void>('leave');
     _entering = null;
     _leaving = true;
     await _call<void>('leave');
@@ -220,6 +237,13 @@ class SystemPip {
     active.value = inPip;
     if (dismissed) dismissals.value++;
   }
+}
+
+/// An engine whose film the system can show in its own window
+/// ([SystemPip.overApp]).
+abstract interface class SystemPipEngine {
+  /// It can right now: the film on screen is one the system draws.
+  ValueListenable<bool> get systemPip;
 }
 
 /// An edge or a corner of the mini window, in GDK's `GdkWindowEdge` order.

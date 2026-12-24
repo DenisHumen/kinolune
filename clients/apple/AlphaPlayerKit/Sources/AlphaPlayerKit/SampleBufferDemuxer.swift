@@ -33,6 +33,14 @@ struct EmbeddedCue: Equatable {
     var text: String
 }
 
+/// A chapter of the file.
+public struct FileChapter: Equatable, Sendable {
+    public var startMs: Int64
+    /// `nil`: up to the next one.
+    public var endMs: Int64?
+    public var title: String?
+}
+
 /// The RPUs of a Dolby Vision profile 7 film with its enhancement layer in a
 /// track of its own. Only they are kept of that track, and each goes to the
 /// picture of the same time.
@@ -185,6 +193,7 @@ final class SampleBufferDemuxer: @unchecked Sendable {
     private(set) var container = ""
     private(set) var durationUs: Int64 = 0
     private(set) var bitRate: Int64 = 0
+    private(set) var chapters: [FileChapter] = []
 
     /// `onEvent` runs on the demuxer thread.
     init(uri: String, resolver: ByteSourceResolver, onEvent: @escaping (Event) -> Void) {
@@ -479,6 +488,12 @@ final class SampleBufferDemuxer: @unchecked Sendable {
         container = String(cString: paff_container(opened))
         durationUs = paff_duration_us(opened)
         bitRate = paff_bit_rate(opened)
+        chapters = (0 ..< paff_chapter_count(opened)).compactMap { index in
+            var start: Int64 = 0, end: Int64 = 0
+            var title: UnsafePointer<CChar>?
+            guard paff_chapter(opened, index, &start, &end, &title) else { return nil }
+            return FileChapter(startMs: start / 1000, endMs: end == PAFFNoPTS ? nil : end / 1000, title: title.map { String(cString: $0) })
+        }.sorted { $0.startMs < $1.startMs }
         for index in 0 ..< paff_stream_count(opened) {
             var stream = PAFFStream()
             guard paff_stream(opened, index, &stream) else { continue }

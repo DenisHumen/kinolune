@@ -38,6 +38,8 @@ class MainFlutterWindow: NSWindow {
     LaunchLinks.shared.attach(messenger, window: self)
     // UI-077: the library for Siri, Shortcuts and Spotlight.
     SystemIndexBridge.shared.attach(messenger)
+    // UI-082: the title on screen for the other devices (Handoff).
+    TitleHandoffBridge.shared.attach(messenger)
     // BUG-263: Restart, Shut Down and Log Out wait for Dart.
     SessionEnd.shared.attach(messenger)
     // PLAY-012: AirPlay for the cast button.
