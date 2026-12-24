@@ -3342,13 +3342,27 @@
   "@justWatchContinue": {
     "description": "UI-047: row of started titles on the 'just watch' screen."
   },
-  "justWatchEmptyMessage": "Ask an adult to add films to favourites",
+  "justWatchEmptyMessage": "A grown-up can choose films and shows for this screen",
   "justWatchEmptyTitle": "Nothing to watch yet",
   "justWatchExit": "Leave",
   "@justWatchExit": {
     "description": "UI-047: the only button of the 'just watch' screen; opens the profile picker, leaving needs an adult's PIN."
   },
   "justWatchFavorites": "Favourites",
+  "justWatchPick": "Choose films",
+  "@justWatchPick": {
+    "description": "UI-084: button on the 'just watch' screen for a grown-up; asks for the parent PIN, then opens the list of films and shows to tick."
+  },
+  "justWatchPickDone": "Done",
+  "justWatchPickEmpty": "The library has nothing for this profile yet",
+  "justWatchPickHint": "Ticked films and shows become large cards on this profile's screen",
+  "justWatchPickNothing": "Nothing found",
+  "justWatchPickParentPin": "A grown-up chooses the films",
+  "@justWatchPickParentPin": {
+    "description": "Under the parent PIN title: why it is asked before the films of a 'just watch' profile are chosen"
+  },
+  "justWatchPickSearch": "Find a film or show",
+  "justWatchPickTitle": "What to watch",
   "justWatchUpNext": "One more episode",
   "@justWatchUpNext": {
     "description": "UI-047: row of next episodes on the 'just watch' screen."
@@ -5528,6 +5542,7 @@
     }
   },
   "personalName": "Name",
+  "personalNameRequired": "Enter a name for the library",
   "personalNewCategory": "New category",
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",

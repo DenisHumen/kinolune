@@ -6,14 +6,20 @@
 //! HTTPS stack (`ureq` + rustls, as `pa-metadata`) into the platform cache
 //! directory (`PlatformDirs::cache`, `pa-runtime`) and handed to the UI as
 //! local file paths. The UI decodes them at display size off its UI thread
-//! (Flutter `ResizeImage`), so this crate does no image decoding itself.
+//! (Flutter `ResizeImage`), so this crate decodes nothing but the originals
+//! of [`ImageCache::get_screen`].
 //!
 //! - **Size variants** — provider size URLs ([`size`]): a grid of TMDB
 //!   posters downloads `w185`/`w342`, not the stored `w500`.
+//! - **Whole screen** — [`ImageCache::get_screen`]: a backdrop over the
+//!   whole width of a big screen comes from the provider's original,
+//!   decoded once; a copy as wide as the screen stays on disk (BUG-260).
 //! - **LRU with a size limit** — [`CacheOptions::max_bytes`]; when it is
 //!   exceeded, least recently used files go first, down to 90 % of the
 //!   limit. The order survives restarts: the last access is the file's
-//!   modification time.
+//!   modification time. Originals and whole-screen copies weigh as much as
+//!   dozens of posters, so they share a quarter of the limit and only push
+//!   out each other.
 //! - **Offline** — [`ImageCache::get`] serves a cached copy (of any size
 //!   variant) when the network fails; [`ImageCache::cached`] never touches
 //!   the network.
@@ -46,6 +52,7 @@
 //! ```
 
 pub mod fetch;
+mod shrink;
 pub mod size;
 
 use std::collections::HashMap;
@@ -73,6 +80,10 @@ pub const DEFAULT_MAX_AGE: Duration = Duration::from_secs(180 * 24 * 60 * 60);
 /// A hit refreshes the file's modification time at most this often, so
 /// scrolling a grid does not write to the disk for every frame.
 const TOUCH_INTERVAL_MS: u64 = 10 * 60 * 1000;
+
+/// Originals and whole-screen copies take at most this part of the limit
+/// (BUG-260): 64 MiB of the default, about 25 originals of 2.5 MB.
+const WIDE_SHARE: u64 = 4;
 
 /// Error of a cache call.
 #[derive(Debug, thiserror::Error)]
@@ -137,6 +148,8 @@ struct Entry {
     access_ms: u64,
     /// Last time the file's mtime was set, ms since the epoch.
     touched_ms: u64,
+    /// An original or a whole-screen copy ([`WIDE_SHARE`]).
+    wide: bool,
 }
 
 #[derive(Debug)]
@@ -154,6 +167,8 @@ pub struct ImageCache {
     state: Mutex<State>,
     /// One download per key at a time.
     downloads: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// Held while an original is decoded.
+    decoding: Mutex<()>,
 }
 
 impl std::fmt::Debug for ImageCache {
@@ -186,14 +201,24 @@ fn key_of(url: &str) -> String {
     s
 }
 
-/// Parses `<key>-<fetched_s>.<ext>`.
-fn parse_name(name: &str) -> Option<(String, u64)> {
+/// Cache key of our copy of `original`, `width` pixels wide.
+fn copy_key(original: &str, width: u32) -> String {
+    key_of(&format!("{original}#w{width}"))
+}
+
+/// Parses `<key>-<fetched_s>.<ext>`, with a `w` before the dot when the
+/// file is [`Entry::wide`].
+fn parse_name(name: &str) -> Option<(String, u64, bool)> {
     let (stem, _ext) = name.rsplit_once('.')?;
     let (key, fetched) = stem.split_once('-')?;
     if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    Some((key.to_owned(), fetched.parse().ok()?))
+    let (fetched, wide) = match fetched.strip_suffix('w') {
+        Some(fetched) => (fetched, true),
+        None => (fetched, false),
+    };
+    Some((key.to_owned(), fetched.parse().ok()?, wide))
 }
 
 /// File extension of a known image format, by its magic bytes.
@@ -292,7 +317,7 @@ impl ImageCache {
                 let _ = fs::remove_file(item.path());
                 continue;
             }
-            let Some((key, fetched_s)) = parse_name(&name) else {
+            let Some((key, fetched_s, wide)) = parse_name(&name) else {
                 continue;
             };
             if (now / 1000).saturating_sub(fetched_s) > max_age_s {
@@ -306,6 +331,7 @@ impl ImageCache {
                 fetched_s,
                 access_ms,
                 touched_ms: access_ms,
+                wide,
             };
             // Two files of one key (a crash between rename and delete):
             // keep the newer.
@@ -330,6 +356,7 @@ impl ImageCache {
                 options,
             }),
             downloads: Mutex::new(HashMap::new()),
+            decoding: Mutex::new(()),
         };
         cache.evict(&mut lock(&cache.state), None);
         Ok(cache)
@@ -356,33 +383,88 @@ impl ImageCache {
         }
         let variant = size::variant_url(url, width);
         let key = key_of(&variant);
-        if let Some(p) = self.hit(&key) {
-            return Ok(p);
-        }
-        let slot = Arc::clone(lock(&self.downloads).entry(key.clone()).or_default());
-        let result = {
-            let _download = lock(&slot);
-            match self.hit(&key) {
-                Some(p) => Ok(p),
-                None => self.download(&variant, &key),
-            }
-        };
-        {
-            let mut downloads = lock(&self.downloads);
-            if Arc::strong_count(&slot) <= 2 {
-                downloads.remove(&key);
-            }
-        }
+        let result = self.once(
+            &key,
+            || self.hit(&key).or_else(|| self.copy_of(url)),
+            || self.download(&variant, &key),
+        );
         match result {
             Ok(p) => Ok(p),
-            Err(e @ (Error::Offline(_) | Error::Status(500..))) => self.any_variant(url).ok_or(e),
+            Err(e @ (Error::Offline(_) | Error::Status(500..))) => self
+                .any_variant(url)
+                .or_else(|| self.screen_hit(&size::screen_size(url, size::BACKDROP_MAX + 1)?))
+                .ok_or(e),
             Err(e) => Err(e),
         }
     }
 
+    /// Local path of the image at `url` shown over the whole width of a
+    /// screen `width` physical pixels wide (BUG-260).
+    ///
+    /// Where the ready sizes of the provider are too small
+    /// ([`size::screen_size`]), the original is downloaded and decoded once
+    /// and a copy for the screen is kept instead of it; an original no wider
+    /// than the copy (or one we cannot decode) is kept as it is. For every
+    /// other URL and screen this is [`get`](Self::get).
+    ///
+    /// When the original cannot be had, this is an error even if a smaller
+    /// size is on disk: the caller shows that one ([`cached`](Self::cached),
+    /// [`get`](Self::get)) and must not take it for the sharp picture, or it
+    /// would never ask again.
+    pub fn get_screen(&self, url: &str, width: u32) -> Result<PathBuf> {
+        let Some(screen) = size::screen_size(url, width) else {
+            return self.get(url, Some(width));
+        };
+        // One slot for all widths: the hero and a smaller picture of the same
+        // page share a download.
+        self.once(
+            &key_of(&screen.original),
+            || self.screen_hit(&screen),
+            || self.download_screen(&screen),
+        )
+    }
+
+    /// Cached path for [`get_screen`](Self::get_screen) without touching the
+    /// network. Unlike [`cached`](Self::cached) it never settles for a
+    /// smaller size: a card's `w780` must not stay stretched over the screen.
+    pub fn cached_screen(&self, url: &str, width: u32) -> Option<PathBuf> {
+        if let Some(p) = local_path(url) {
+            return Some(p);
+        }
+        match size::screen_size(url, width) {
+            Some(screen) => self.screen_hit(&screen),
+            None => self
+                .hit(&key_of(&size::variant_url(url, Some(width))))
+                .or_else(|| self.copy_of(url)),
+        }
+    }
+
+    /// `hit`, else `make`, by one thread per `key` at a time.
+    fn once(
+        &self,
+        key: &str,
+        hit: impl Fn() -> Option<PathBuf>,
+        make: impl FnOnce() -> Result<PathBuf>,
+    ) -> Result<PathBuf> {
+        if let Some(p) = hit() {
+            return Ok(p);
+        }
+        let slot = Arc::clone(lock(&self.downloads).entry(key.to_owned()).or_default());
+        let result = {
+            let _download = lock(&slot);
+            hit().map_or_else(make, Ok)
+        };
+        let mut downloads = lock(&self.downloads);
+        if Arc::strong_count(&slot) <= 2 {
+            downloads.remove(key);
+        }
+        result
+    }
+
     /// Cached path for `url` at `width` without touching the network: the
-    /// exact variant, else any cached size of the same image. Local paths
-    /// come back as they are.
+    /// exact variant, else any cached size of the same image (for an
+    /// `original` also the copies made of it). Local paths come back as they
+    /// are.
     pub fn cached(&self, url: &str, width: Option<u32>) -> Option<PathBuf> {
         if let Some(p) = local_path(url) {
             return Some(p);
@@ -392,6 +474,7 @@ impl ImageCache {
         }
         self.hit(&key_of(&size::variant_url(url, width)))
             .or_else(|| self.any_variant(url))
+            .or_else(|| self.copy_of(url))
     }
 
     /// Current size and limit.
@@ -434,10 +517,7 @@ impl ImageCache {
         let path = self.dir.join(&entry.file);
         if (now / 1000).saturating_sub(entry.fetched_s) > max_age_s || !path.is_file() {
             // Expired, or deleted behind our back (OS cache purge).
-            let size = entry.size;
-            s.entries.remove(key);
-            s.total -= size;
-            let _ = fs::remove_file(&path);
+            self.remove(&mut s, key);
             return None;
         }
         entry.access_ms = now.max(entry.access_ms);
@@ -457,20 +537,70 @@ impl ImageCache {
             .find_map(|v| self.hit(&key_of(v)))
     }
 
+    /// A copy made of `url`, when that is an original itself: the original
+    /// was not kept, but it need not be downloaded again for less than a
+    /// wider screen. A `w1280` backdrop does not take one: a card would
+    /// decode a picture many times its size.
+    fn copy_of(&self, url: &str) -> Option<PathBuf> {
+        let screen = size::screen_size(url, size::BACKDROP_MAX + 1)?;
+        (screen.original == url).then(|| self.screen_hit(&screen))?
+    }
+
+    /// The smallest copy wide enough for the screen, else the original.
+    fn screen_hit(&self, screen: &size::ScreenSize) -> Option<PathBuf> {
+        screen
+            .copies
+            .iter()
+            .find_map(|&w| self.hit(&copy_key(&screen.original, w)))
+            .or_else(|| self.hit(&key_of(&screen.original)))
+    }
+
+    fn download_screen(&self, screen: &size::ScreenSize) -> Result<PathBuf> {
+        let (ext, body) = self.fetch(&screen.original)?;
+        if let Some(&width) = screen.copies.first() {
+            // One original in memory at a time: 25 MB decoded for 3840x2160,
+            // at most 50 MB (`shrink::MAX_PIXELS`).
+            let _decode = lock(&self.decoding);
+            if let Some(copy) = shrink::jpeg(&body, width) {
+                let path = self.store(&copy_key(&screen.original, width), "jpg", &copy, true)?;
+                self.drop_copies(&screen.original, width);
+                return Ok(path);
+            }
+        }
+        let path = self.store(&key_of(&screen.original), ext, &body, true)?;
+        self.drop_copies(&screen.original, u32::MAX);
+        Ok(path)
+    }
+
+    /// Deletes the copies of `original` narrower than `width`: the wider
+    /// file just stored serves their screens too.
+    fn drop_copies(&self, original: &str, width: u32) {
+        let mut s = lock(&self.state);
+        for &w in size::SCREEN_COPIES.iter().filter(|&&w| w < width) {
+            self.remove(&mut s, &copy_key(original, w));
+        }
+    }
+
     fn download(&self, url: &str, key: &str) -> Result<PathBuf> {
+        let (ext, body) = self.fetch(url)?;
+        self.store(key, ext, &body, size::is_original(url))
+    }
+
+    fn fetch(&self, url: &str) -> Result<(&'static str, Vec<u8>)> {
         let fetched = self.fetcher.fetch(url).map_err(|e| Error::Offline(e.0))?;
         if !(200..300).contains(&fetched.status) {
             return Err(Error::Status(fetched.status));
         }
         let ext = sniff_image(&fetched.body).ok_or(Error::NotImage)?;
-        self.store(key, ext, &fetched.body)
+        Ok((ext, fetched.body))
     }
 
-    fn store(&self, key: &str, ext: &str, body: &[u8]) -> Result<PathBuf> {
+    fn store(&self, key: &str, ext: &str, body: &[u8], wide: bool) -> Result<PathBuf> {
         static SEQ: AtomicU64 = AtomicU64::new(0);
         let now = now_ms();
         let fetched_s = now / 1000;
-        let name = format!("{key}-{fetched_s}.{ext}");
+        let mark = if wide { "w" } else { "" };
+        let name = format!("{key}-{fetched_s}{mark}.{ext}");
         let tmp = self.dir.join(format!(
             "{key}.tmp{}-{}",
             std::process::id(),
@@ -491,6 +621,7 @@ impl ImageCache {
             fetched_s,
             access_ms: now,
             touched_ms: now,
+            wide,
         };
         s.total += entry.size;
         if let Some(old) = s.entries.insert(key.to_owned(), entry) {
@@ -504,28 +635,47 @@ impl ImageCache {
     }
 
     /// Drops least recently used files until the total is at most 90 % of
-    /// the limit. `keep` (the file just stored) is never dropped.
+    /// the limit, and the wide ones among them at most 90 % of their share.
+    /// `keep` (the file just stored) is never dropped.
     fn evict(&self, s: &mut State, keep: Option<&str>) {
-        if s.total <= s.options.max_bytes {
-            return;
+        let max = s.options.max_bytes;
+        let share = max / WIDE_SHARE;
+        let wide: u64 = s.entries.values().filter(|e| e.wide).map(|e| e.size).sum();
+        if wide > share {
+            self.drop_oldest(s, keep, true, wide - share / 10 * 9);
         }
-        let target = s.options.max_bytes / 10 * 9;
+        if s.total > max {
+            self.drop_oldest(s, keep, false, s.total - max / 10 * 9);
+        }
+    }
+
+    /// Drops least recently used files (only the wide ones with
+    /// `wide_only`) until `excess` bytes are gone.
+    fn drop_oldest(&self, s: &mut State, keep: Option<&str>, wide_only: bool, excess: u64) {
         let mut order: Vec<(u64, String)> = s
             .entries
             .iter()
-            .filter(|(k, _)| Some(k.as_str()) != keep)
+            .filter(|(k, e)| Some(k.as_str()) != keep && (e.wide || !wide_only))
             .map(|(k, e)| (e.access_ms, k.clone()))
             .collect();
         order.sort_unstable();
+        let mut gone = 0;
         for (_, key) in order {
-            if s.total <= target {
+            if gone >= excess {
                 break;
             }
-            if let Some(e) = s.entries.remove(&key) {
-                s.total -= e.size;
-                let _ = fs::remove_file(self.dir.join(&e.file));
-            }
+            gone += self.remove(s, &key);
         }
+    }
+
+    /// Deletes the file of `key`; its size, 0 without one.
+    fn remove(&self, s: &mut State, key: &str) -> u64 {
+        let Some(e) = s.entries.remove(key) else {
+            return 0;
+        };
+        s.total -= e.size;
+        let _ = fs::remove_file(self.dir.join(&e.file));
+        e.size
     }
 }
 
@@ -574,7 +724,11 @@ mod tests {
         assert_eq!(key.len(), 32);
         assert_eq!(
             parse_name(&format!("{key}-1700000000.jpg")),
-            Some((key.clone(), 1_700_000_000))
+            Some((key.clone(), 1_700_000_000, false))
+        );
+        assert_eq!(
+            parse_name(&format!("{key}-1700000000w.jpg")),
+            Some((key.clone(), 1_700_000_000, true))
         );
         assert_eq!(parse_name(&format!("{key}.tmp1-2")), None);
         assert_eq!(parse_name("README"), None);

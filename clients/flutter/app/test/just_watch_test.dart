@@ -18,6 +18,7 @@ import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/just_watch_pick_screen.dart';
 import 'package:kinolune/profiles/just_watch_screen.dart';
 import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
@@ -313,5 +314,96 @@ void main() {
       profileSummary(en, _named(c, 'Sam'), justWatch: true),
       contains(en.profilesJustWatch),
     );
+  });
+
+  // UI-084: the mode has no library, so a grown-up picks its films here.
+  group('choosing films', () {
+    /// Sam in the mode with an empty screen: nothing started, no favourites.
+    Future<(AppServices, FakeLibrary)> empty() async {
+      final library = FakeLibrary.items([
+        for (final (id, title) in [('m1', 'Alpha'), ('m2', 'Beta')])
+          LibraryItem(
+            id: id,
+            kind: ItemKind.movie,
+            title: title,
+            year: 2020,
+            filePath: '/media/$id.mkv',
+          ),
+        const LibraryItem(
+          id: 's1',
+          kind: ItemKind.show,
+          title: 'Gamma',
+          filePath: '',
+        ),
+      ]);
+      final s = await demoServices(
+        library: library,
+        preferences: _prefs(),
+        profiles: FakeProfiles.demo(),
+      );
+      final c = s.profileControl;
+      expect(await c.switchTo(_named(c, 'Sam')), PinCheck.ok);
+      return (s, library);
+    }
+
+    for (final ff in [FormFactor.phone, FormFactor.tv, FormFactor.desktop]) {
+      testWidgets('${ff.name}: the parent PIN, then a tick is a large card', (
+        t,
+      ) async {
+        final (s, library) = await empty();
+        await _open(t, s, ff: ff);
+        expect(_key('just-watch-empty'), findsOneWidget);
+
+        // A wrong PIN opens nothing.
+        await t.ensureVisible(find.byKey(justWatchPickKey));
+        await t.tap(find.byKey(justWatchPickKey));
+        await settle(t, 6);
+        expect(_key('pin-dialog'), findsOneWidget);
+        await _tapPin(t, '0000');
+        expect(find.byType(JustWatchPickScreen), findsNothing);
+        await _tapPin(t, '1234');
+        await settle(t, 6);
+        expect(find.byType(JustWatchPickScreen), findsOneWidget);
+        // The PIN opens this page only: the mode stays on.
+        expect(s.profileControl.justWatchActive, isTrue);
+
+        await t.enterText(_key('just-watch-pick-search'), 'bet');
+        await settle(t, 2);
+        expect(_key('just-watch-pick-m1'), findsNothing);
+        final beta = _key('just-watch-pick-m2');
+        await t.ensureVisible(beta);
+        await settle(t, 2);
+        await t.tap(
+          find.descendant(of: beta, matching: find.byType(AspectRatio)).first,
+        );
+        await settle(t, 4);
+        expect(await library.isFavorite('m2'), isTrue);
+        expect(find.byType(SnackBar), findsNothing);
+        await capture(t, '${ff.name}-just-watch-pick');
+
+        await t.ensureVisible(_key('just-watch-pick-done'));
+        await t.tap(_key('just-watch-pick-done'));
+        await settle(t, 12);
+        expect(find.byType(JustWatchPickScreen), findsNothing);
+        expect(_key('just-watch-empty'), findsNothing);
+        expect(_key('just-watch-fav-m2'), findsOneWidget);
+
+        // The button stays under the cards and asks again.
+        await t.ensureVisible(find.byKey(justWatchPickKey));
+        await settle(t, 2);
+        await t.tap(find.byKey(justWatchPickKey));
+        await settle(t, 6);
+        expect(_key('pin-dialog'), findsOneWidget);
+        await _tapPin(t, '1234');
+        await settle(t, 6);
+        await t.ensureVisible(beta);
+        await settle(t, 2);
+        await t.tap(
+          find.descendant(of: beta, matching: find.byType(AspectRatio)).first,
+        );
+        await settle(t, 4);
+        expect(await library.isFavorite('m2'), isFalse);
+      });
+    }
   });
 }

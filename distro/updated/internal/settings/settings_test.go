@@ -106,6 +106,22 @@ func TestPatch(t *testing.T) {
 	}
 }
 
+func TestStoreDefaultAuto(t *testing.T) {
+	st := Store{Path: filepath.Join(t.TempDir(), "settings.json"), Auto: AutoDownload}
+	s, err := st.Load()
+	if err != nil || s.Auto != AutoDownload || s.Window != Default().Window {
+		t.Fatalf("missing file: %+v %v", s, err)
+	}
+	// A choice of the user wins.
+	s.Auto = AutoInstall
+	if err := st.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.Load(); err != nil || got.Auto != AutoInstall {
+		t.Fatalf("saved: %+v %v", got, err)
+	}
+}
+
 func TestStore(t *testing.T) {
 	dir := t.TempDir()
 	st := Store{Path: filepath.Join(dir, "sub", "settings.json")}

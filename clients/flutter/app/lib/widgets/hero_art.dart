@@ -189,15 +189,18 @@ class HeroArt extends StatelessWidget {
                     )
             : c.maxWidth;
         final width = decodeWidth(context, shown);
-        final provider =
-            providerOf?.call(url, width) ?? artworkProvider(url, width: width);
+        // In full size on a big screen (BUG-260).
+        final art = screenArtworkProvider(context, url, width: width);
+        final provider = providerOf?.call(url, width) ?? art.first;
         // The edges are measured on the same file, decoded small.
         final source =
-            providerOf?.call(url, null) ?? artworkSource(url, width: width);
+            providerOf?.call(url, null) ??
+            screenArtworkSource(context, url, width: width).first;
         return _WideArt(
           key: ValueKey(url),
           url: url,
           provider: provider,
+          sharp: providerOf == null ? art.sharp : null,
           source: source,
           // A poster alone is narrow for sure; a backdrop is measured.
           guess: backdrop == null ? 2 / 3 : null,
@@ -213,6 +216,7 @@ class _WideArt extends StatefulWidget {
     super.key,
     required this.url,
     required this.provider,
+    required this.sharp,
     required this.source,
     required this.guess,
     required this.seed,
@@ -220,6 +224,7 @@ class _WideArt extends StatefulWidget {
 
   final String url;
   final ImageProvider provider;
+  final ImageProvider? sharp;
   final ImageProvider source;
 
   /// The shape until the picture is decoded; null: unknown.
@@ -298,12 +303,8 @@ class _WideArtState extends State<_WideArt> {
     if (_failed) {
       return Artwork(url: null, seed: widget.seed, style: ArtStyle.backdrop);
     }
-    Widget image() => Image(
-      image: widget.provider,
-      fit: BoxFit.cover,
-      excludeFromSemantics: true,
-      gaplessPlayback: true,
-    );
+    Widget image() =>
+        SharpenedImage(first: widget.provider, sharp: widget.sharp);
     final aspect = _aspect ?? widget.guess;
     // Measuring a backdrop: it covers the hero, as it most likely will.
     if (aspect == null) return SizedBox.expand(child: image());

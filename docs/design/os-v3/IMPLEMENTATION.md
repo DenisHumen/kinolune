@@ -35,6 +35,8 @@ WP-9 can be opened first as a docs-only PR so the owner can accept the ADR; it i
 
 Each one is a short note in `docs/checks/linux/` with what was run, on which image, and the result. No product code.
 
+Results (2026-12-23): `docs/checks/linux/DIST-042.md`; the decision they lead to is the proposed ADR `docs/adr/NNNN-kinolune-os-desktop-edition.md`. In short: (а) Orca reads Flutter in cage, gamescope and KWin; (б) the `script` plugin; (в) yes, `bootc loader-entries set-options-for-source`; (г) Plasma Login Manager.
+
 | Id | Question | Decides |
 |---|---|---|
 | (а) | Does Orca read a Flutter app inside cage and inside gamescope, inside the login manager, and inside cog (WPE WebKit)? Which accessibility keys do Flutter and Chromium read under Wayland? | Whether WP-6 uses Orca or the fallback (the app speaks focus itself through speech-dispatcher: name, role, state, position, hint — a separate M-size task). WP-6 does not start before this result. |
