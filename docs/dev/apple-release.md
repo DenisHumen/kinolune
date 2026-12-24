@@ -62,8 +62,9 @@ Settings → Environments → New environment → `store`. Те же **Required 
 | Идентификатор | Что это | Возможности |
 |---|---|---|
 | `group.app.kinolune.tv` (App Group) | общая папка приложения и верхней полки Apple TV | — |
-| `app.kinolune` | приложение для iPhone и iPad | — |
-| `app.kinolune.RemoteActivity` | пульт на экране блокировки | — |
+| `group.app.kinolune` (App Group) | общая папка приложения и виджета iPhone | — |
+| `app.kinolune` | приложение для iPhone и iPad | App Groups → `group.app.kinolune` |
+| `app.kinolune.RemoteActivity` | пульт на экране блокировки и виджет «Продолжить просмотр» | App Groups → `group.app.kinolune` |
 | `app.kinolune.tv` | приложение для Apple TV | App Groups → `group.app.kinolune.tv` |
 | `app.kinolune.tv.topshelf` | верхняя полка Apple TV | App Groups → `group.app.kinolune.tv` |
 

@@ -282,8 +282,13 @@ class SystemMediaSession {
     top._handler(command, position);
   }
 
+  /// What Play starts while nothing is in the session: the music queue of
+  /// the last run, which the app shows but the system does not (BUG-287).
+  void Function()? whenIdle;
+
   /// Play/Pause: pauses what plays, plays what is paused (UI-022).
   void togglePlay() {
+    if (active == null) return whenIdle?.call();
     final info = active?.info;
     send(
       info != null && info.playing

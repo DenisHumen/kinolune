@@ -81,8 +81,10 @@ class StoreCode:
 # and is put into the archive by the step marked "EXT-002" in testflight.yml.
 STORE_CODE: dict[str, tuple[StoreCode, ...]] = {
     "ios": (
-        StoreCode("app.kinolune", "", "APPLE_PROFILE_IOS_APP"),
-        StoreCode("app.kinolune.RemoteActivity", "PlugIns/RemoteActivity.appex", "APPLE_PROFILE_IOS_REMOTE_ACTIVITY"),
+        # The group of the "Continue" widget (UI-040). In the project it is only
+        # for the simulator; a store build gets its rights from here.
+        StoreCode("app.kinolune", "", "APPLE_PROFILE_IOS_APP", ("group.app.kinolune",)),
+        StoreCode("app.kinolune.RemoteActivity", "PlugIns/RemoteActivity.appex", "APPLE_PROFILE_IOS_REMOTE_ACTIVITY", ("group.app.kinolune",)),
     ),
     "tvos": (
         StoreCode("app.kinolune.tv", "", "APPLE_PROFILE_TVOS_APP", ("group.app.kinolune.tv",)),

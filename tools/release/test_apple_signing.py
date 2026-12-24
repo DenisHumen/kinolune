@@ -300,8 +300,19 @@ class Store(unittest.TestCase):
         runner = (REPO / "clients/flutter/app/ios/Runner.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
         ids = set(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", runner)) - {"app.kinolune.RunnerTests"}
         self.assertEqual(ids, {c.bundle_id for c in signing.STORE_CODE["ios"]})
-        # Entitlements of the iOS app appear: say in STORE_CODE which.
-        self.assertEqual("CODE_SIGN_ENTITLEMENTS" in runner, any(c.groups for c in signing.STORE_CODE["ios"]))
+        # Every target with entitlements shares one file, whatever the SDK.
+        blocks = re.findall(r"buildSettings = \{(.*?)\n\t\t\t\};", runner, re.S)
+        rights: dict[str, set[str | None]] = {}
+        for block in blocks:
+            if bundle := re.search(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", block):
+                file = re.search(r'"?CODE_SIGN_ENTITLEMENTS(?:\[[^\]]*\])?"? = "?([^;"]+)"?;', block)
+                rights.setdefault(bundle[1], set()).add(file and file[1])
+        for code in signing.STORE_CODE["ios"]:
+            files = rights[code.bundle_id]
+            self.assertEqual(len(files), 1, f"{code.bundle_id}: configurations differ: {files}")
+            file = files.pop()
+            wanted = plistlib.loads((REPO / "clients/flutter/app/ios" / file).read_bytes()) if file else {}
+            self.assertEqual(wanted, {"com.apple.security.application-groups": list(code.groups)} if code.groups else {})
 
 
 # A stand-in for Apple's tools: writes down its arguments (and, for `security`,

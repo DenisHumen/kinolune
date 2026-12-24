@@ -192,6 +192,7 @@ class SkipSegmentButton extends StatelessWidget {
     required this.onSkip,
     required this.compact,
     required this.osdVisible,
+    this.barHeight,
     this.focusNode,
     this.countdown,
   });
@@ -204,13 +205,21 @@ class SkipSegmentButton extends StatelessWidget {
   final VoidCallback onSkip;
   final bool compact;
   final bool osdVisible;
+
+  /// The bar with the space under it; null: not laid out yet.
+  final double? barHeight;
   final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
     final l = PaPlayerStrings.of(context);
     // Above the bottom bar while the OSD is up, low in the corner otherwise.
-    final bottom = osdVisible ? (compact ? 200.0 : 150.0) : 48.0;
+    final bar = barHeight;
+    final bottom = !osdVisible
+        ? 48.0
+        : bar != null
+        ? bar + 12
+        : (compact ? 200.0 : 150.0);
     return AnimatedPositioned(
       duration: MediaQuery.of(context).disableAnimations
           ? Duration.zero
