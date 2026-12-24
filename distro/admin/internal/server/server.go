@@ -65,6 +65,12 @@ type Network interface {
 	Up(ctx context.Context, uuid string) error
 	Down(ctx context.Context, uuid string) error
 	SetWireless(ctx context.Context, enabled bool) error
+	// The address of the server (DIST-039): tried, then kept or taken back.
+	CheckAddress(ctx context.Context, uuid string, want system.AddressSettings) error
+	ChangeAddress(ctx context.Context, uuid string, want system.AddressSettings) (*system.AddressChange, error)
+	KeepAddress(ctx context.Context) (*system.AddressChange, error)
+	RevertAddress(ctx context.Context) (*system.AddressChange, error)
+	AddressChange(ctx context.Context) *system.AddressChange
 }
 
 // Firewall is the firewalld part (system.Firewalld).
@@ -200,6 +206,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/network/connections/{uuid}/up", s.admin(s.connectionUp))
 	m.HandleFunc("POST /api/v1/network/connections/{uuid}/down", s.admin(s.connectionDown))
 	m.HandleFunc("PUT /api/v1/network/wireless", s.admin(s.wireless))
+	m.HandleFunc("PUT /api/v1/network/connections/{uuid}/address", s.admin(s.changeAddress))
+	m.HandleFunc("POST /api/v1/network/address-change/confirm", s.admin(s.keepAddress))
+	m.HandleFunc("DELETE /api/v1/network/address-change", s.admin(s.revertAddress))
 
 	m.HandleFunc("GET /api/v1/firewall", s.admin(s.firewallStatus))
 	m.HandleFunc("PUT /api/v1/firewall/openings/{name}", s.admin(s.setOpening))
@@ -392,7 +401,12 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 
 // systemError maps errors of internal/system to HTTP.
 func (s *Server) systemError(w http.ResponseWriter, err error) {
+	var ce *system.CodeError
 	switch {
+	case errors.As(err, &ce) && errors.Is(err, system.ErrInvalid):
+		writeError(w, http.StatusBadRequest, ce.Code, ce.Text)
+	case errors.As(err, &ce):
+		writeError(w, http.StatusConflict, ce.Code, ce.Text)
 	case errors.Is(err, system.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, system.ErrForbidden):

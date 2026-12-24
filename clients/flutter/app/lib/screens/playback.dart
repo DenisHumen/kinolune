@@ -22,6 +22,7 @@ import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
+import 'outside_library.dart';
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
@@ -267,6 +268,17 @@ void offerMusicResume(
     });
 }
 
+/// The title of the series [id]: the second line of the system's player
+/// widget under an episode (BUG-281).
+Future<String?> _titleOf(Library library, String id) async {
+  try {
+    return (await library.item(id))?.title;
+  } catch (e) {
+    debugPrint('Title of $id not read: $e');
+    return null;
+  }
+}
+
 Future<PlayRequest> _request(
   AppServices services,
   AppLocalizations l,
@@ -295,6 +307,7 @@ Future<PlayRequest> _request(
     title: item.kind == ItemKind.episode
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title,
+    artist: series == null ? null : await _titleOf(services.library, series),
     startPositionMs: startMs,
     artworkUri: item.backdropUrl ?? item.posterUrl,
     durationMs: item.durationMs,
@@ -793,7 +806,8 @@ PlayRequest trackRequest(LibraryItem t) => PlayRequest(
 
 /// Plays a file outside the library (the file browser, "Open with
 /// Kinolune", UI-022): audio in the music player, video in the fullscreen
-/// player without progress. [after]: what plays next (UI-079).
+/// player without progress ([playOutsideLibrary]). [after]: what plays next
+/// (UI-079).
 Future<void> playLooseFile(
   BuildContext context,
   PlayRequest request, {
@@ -806,28 +820,17 @@ Future<void> playLooseFile(
     services.music.play([request]);
     return;
   }
-  services.music.pause();
   // A title of the library may be among what plays next.
   final known = after.any((f) => f.item != null);
   final reporter = JellyfinReporter(services.jellyfin);
   final trakt = known ? TraktScrobbler(services.trakt) : null;
-  await Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => PlayerScreen(
-        request: request,
-        // A file outside the library has no progress to keep.
-        onProgress: (_, _) {},
-        engineFactory: known
-            ? services.handoff.engineFactory(services.playerEngineFactory)
-            : services.playerEngineFactory,
-        loadNext: _openedLoader(services, l, after, reporter, null, trakt),
-        continuousPlayback: services.continuousPlayback.value,
-        subtitleSettings: services.subtitleSettings,
-        subtitleLanguages: services.subtitleLanguages,
-        seekStep: Duration(seconds: services.skipSeconds.value),
-      ),
-    ),
+  await playOutsideLibrary(
+    context,
+    request,
+    engineFactory: known
+        ? services.handoff.engineFactory(services.playerEngineFactory)
+        : null,
+    loadNext: _openedLoader(services, l, after, reporter, null, trakt),
   );
   if (!known) return;
   reporter.close();

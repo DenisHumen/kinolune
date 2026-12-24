@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MPL-2.0
+# Services of the Desktop edition (DIST-042), applied at build time.
+enable plasmalogin.service
+enable kinolune-session-user.service
+enable NetworkManager.service
+enable bluetooth.service
+enable avahi-daemon.service
+enable firewalld.service
+enable chronyd.service
+enable alpha-updated.service
+enable alpha-updated.socket
+enable alpha-updated-session.socket
+enable alpha-var-restore.service
+enable alpha-ssh-firstboot.service
+enable greenboot-healthcheck.service
+enable greenboot-set-rollback-trigger.service
+# SSH only with keys given at installation (alpha-ssh-firstboot), as on Server.
+disable sshd.service
+disable bootc-fetch-apply-updates.timer
