@@ -793,6 +793,7 @@
   "libUploadNothing": "Здесь нет ничего для медиатеки: подходят видео, музыка, папки Blu-ray и DVD и образы ISO.",
   "libUploadNowhere": "Некуда загружать: добавьте папку сервера или NAS, в которую можно записывать.",
   "libUploadOpenDownloads": "Загрузки",
+  "libUploadParentPin": "Файлы в медиатеку добавляет взрослый",
   "libUploadPickFiles": "Файлы…",
   "libUploadPickFolder": "Папку…",
   "libUploadSectionTitle": "В медиатеку",

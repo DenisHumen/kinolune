@@ -3404,6 +3404,10 @@
   "@libUploadOpenDownloads": {
     "description": "LIB-027: snack bar action that opens the Downloads screen."
   },
+  "libUploadParentPin": "Files are added to the library by a grown-up",
+  "@libUploadParentPin": {
+    "description": "Subtitle of the parent PIN dialog when files are dropped or shared in a kid profile"
+  },
   "libUploadPickFiles": "Files…",
   "@libUploadPickFiles": {
     "description": "LIB-027: menu item — pick files."
