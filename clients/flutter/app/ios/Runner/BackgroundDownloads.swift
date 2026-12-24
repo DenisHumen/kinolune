@@ -251,8 +251,9 @@ final class BackgroundDownloads: NSObject {
     task.setTaskCompleted(success: success)
   }
 
-  /// A launch by the system has no scene, so nothing started Dart.
-  private func startEngineIfNeeded() {
+  /// A launch by the system (or by the watch, WatchBridge.swift) has no
+  /// scene, so nothing started Dart.
+  func startEngineIfNeeded() {
     guard channel == nil, engine == nil, UIApplication.shared.connectedScenes.isEmpty else {
       return
     }

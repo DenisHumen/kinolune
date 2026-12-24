@@ -67,6 +67,7 @@ import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../remote/remote_controller.dart';
 import '../remote/remote_island.dart';
+import '../remote/watch_remote.dart';
 import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
@@ -717,6 +718,13 @@ class AppServices extends ChangeNotifier {
     mayShowTitle: () =>
         defaultTargetPlatform != TargetPlatform.iOS ||
         profileControl.mayLeaveApp,
+    privacy: profileControl,
+  );
+
+  /// EXT-002: the same remote on an Apple Watch.
+  late final WatchRemote watchRemote = WatchRemote(
+    remote,
+    mayShowTitle: () => profileControl.mayLeaveApp,
     privacy: profileControl,
   );
 
@@ -1691,6 +1699,9 @@ class AppServices extends ChangeNotifier {
       // Pairing still works from the Devices screen; sync retries there.
       debugPrint('Sync not started: $e');
     }
+    // The family is known now: a key of the watch that started the app can
+    // find its device.
+    watchRemote.start();
   }
 
   /// Progress or lists changed behind the library's back (another device,
@@ -3063,6 +3074,7 @@ class AppServices extends ChangeNotifier {
     musicHandoff.dispose();
     twitchWatch.dispose();
     remoteIsland.dispose();
+    watchRemote.dispose();
     remote.dispose();
     remoteAllowed.dispose();
     remotePanel.dispose();

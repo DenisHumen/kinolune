@@ -256,6 +256,7 @@
 | [NNNN](NNNN-store-demo-library.md) | Демо-медиатека играет встроенный ролик CC BY, который `tools/demo/clips.py` готовит перед сборкой для стора | Предложен | PKG-013 |
 | [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
+| [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Принят | EXT-001, EXT-002 |
 | [NNNN](NNNN-rare-titles-open-sources.md) | Редкое кино: Wikidata, Википедия, Commons и TVmaze без ключей; поле карточки — по согласию источников, у каждого поля помнится источник; без постера — кадр из файла | Принят | META-043 |
 | [NNNN](NNNN-family-notice-app-closed.md) | «Найдено ваше устройство» с закрытым приложением (агент Linux, проверка Android, `sync/alone.json`); семья отвечает одинокому устройству только общими метками источников | Принят | BUG-072, SRV-023, SYNC-015 |
 | [NNNN](NNNN-apple-auto-engine.md) | Порядок движков на Apple (AVPlayer, свой, libmpv) выбирает одна функция ядра по матрице, с причиной; свой движок остаётся бетой | Предложен | PLAY-APL-011 |

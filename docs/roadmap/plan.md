@@ -72,7 +72,7 @@ project_alpha/
 │   ├── flutter/          # Flutter-приложение: Android, Android TV, iOS, iPadOS, macOS, Windows, Linux
 │   │   └── packages/     # pa_core (FRB), pa_player_android|apple|desktop (плагины плеера)
 │   ├── android/          # Kotlin: Media3-плеер, MediaSession/Auto, TV-каналы
-│   ├── apple/            # Swift: AlphaPlayerKit, TVApp (SwiftUI, tvOS), AudioKit, CarPlay
+│   ├── apple/            # Swift: AlphaPlayerKit, TVApp (SwiftUI, tvOS), WatchApp (watchOS), AudioKit, CarPlay
 │   └── desktop/          # нативный хост libmpv (Win/Linux/macOS)
 ├── distro/               # NAS-ОС: Containerfile, installer (Go), admin (Go + web), updated (Go), tests
 ├── design/               # токены DTCG, иконки, бренд, иллюстрации (Git LFS)

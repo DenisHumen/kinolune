@@ -250,6 +250,7 @@ fn a_phone_sets_up_the_tv() {
             playing: true,
             rate: 1.0,
             volume: 100.0,
+            next: true,
         }))
         .unwrap();
     let mut told = None;
@@ -266,6 +267,7 @@ fn a_phone_sets_up_the_tv() {
     assert_eq!(state["title"], "Amber Road");
     assert_eq!(state["profile"], profile.as_str());
     assert_eq!(state["pos"], 61_000);
+    assert_eq!(state["next"], true);
     assert!(state["poster"].is_null(), "a file of the TV stays here");
     let press = |profile: &str, key: &str| {
         let body =
@@ -279,18 +281,51 @@ fn a_phone_sets_up_the_tv() {
     press(&profile, "eject");
     press(&profile, "skip");
     press(&profile, "skip");
+    press(&profile, "next");
     press(&profile, "ok");
     wait("the key reaches the TV", || {
-        heard.1.lock().unwrap().len() >= 2
+        heard.1.lock().unwrap().len() >= 3
     });
     assert_eq!(
         *heard.1.lock().unwrap(),
         [
             FamilyRemoteCommand::Skip { by_ms: -10_000 },
+            FamilyRemoteCommand::Next,
             FamilyRemoteCommand::Ok
         ],
         "a key sent twice is done once"
     );
+    // «Play it there» (EXT-002): the TV finds what the phone plays by the
+    // family's key; of a device that plays nothing it has no item.
+    let take = |from: &str, id: &str| {
+        let body = serde_json::json!({
+            "v": 1, "profile": profile, "do": "take", "from": from, "id": id
+        });
+        let to = Some(family.service.device_id());
+        phone
+            .remote_send(RemoteAction::Command, to, &body.to_string())
+            .unwrap();
+        wait("the TV is asked to play it", || {
+            matches!(
+                heard.1.lock().unwrap().last(),
+                Some(FamilyRemoteCommand::Take { .. })
+            )
+        });
+        let Some(FamilyRemoteCommand::Take {
+            item_id,
+            position_ms,
+        }) = heard.1.lock().unwrap().pop()
+        else {
+            unreachable!()
+        };
+        (item_id, position_ms)
+    };
+    assert_eq!(take("nobody", "t1"), (None, 0));
+    phone
+        .heartbeat_keys(&profile, &keys, 70_000, Some(5_400_000), PlayState::Playing)
+        .unwrap();
+    let phone_id = phone.device_id().to_owned();
+    assert_eq!(take(&phone_id, "t2"), (Some(item.clone()), 70_000));
     // A source the phone adds later comes over the sync with its password,
     // and waits to be read here.
     lib.catalog

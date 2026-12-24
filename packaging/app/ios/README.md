@@ -51,6 +51,20 @@ cd clients/flutter/app && flutter build ios --simulator --debug
 после первой сборки, выполните `flutter clean` или удалите `ios/Pods`, чтобы CocoaPods пересобрал
 `media_kit_video` уже с libmpv.
 
+## Приложение для Apple Watch (EXT-002)
+
+Обычная сборка iOS пульт на часах не содержит: цель watchOS в `Runner.xcodeproj` ломает
+`flutter build ios --simulator` (ADR-NNNN `docs/adr/NNNN-watch-remote-through-the-phone.md`).
+Его кладёт отдельный шаг после сборки и до подписи:
+
+```sh
+packaging/app/ios/embed-watch.sh <…>/Runner.app <…>/WatchApp.app   # в Runner.app/Watch
+```
+
+Скрипт проверяет, что приложения парные и собраны под одну среду (устройство или симулятор),
+и ставит часам версию iPhone-приложения. Подписывать сначала `WatchApp.app`, потом `Runner.app`.
+Сборка часов — [`clients/apple/WatchApp`](../../../clients/apple/WatchApp/README.md).
+
 ## Манифест приватности и демо (PKG-013)
 
 `smb-framework.sh` кладёт в `smb2.framework` манифест `packaging/app/apple/smb2.xcprivacy`. Перед сборкой для App Store подготовьте ролик демо, иначе проверяющему нечего будет смотреть:

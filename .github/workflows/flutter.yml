@@ -37,6 +37,8 @@ on:
       - "packaging/app/**"
       # BUG-094: packaging/app/ios/mpv-frameworks.sh wraps libmpv with it.
       - "clients/apple/MPVLGPL/scripts/**"
+      # EXT-002: Runner compiles the protocol file of the watch app.
+      - "clients/apple/WatchApp/WatchRemoteKit/Sources/**"
       # BUG-094: the iOS app embeds libmpv from libmpv.yml (its recipes too).
       - ".github/workflows/libmpv.yml"
       - "tools/mpv/**"
@@ -58,6 +60,7 @@ on:
       - "design/scripts/fonts-fetch.mjs"
       - "packaging/app/**"
       - "clients/apple/MPVLGPL/scripts/**"
+      - "clients/apple/WatchApp/WatchRemoteKit/Sources/**"
       - ".github/workflows/libmpv.yml"
       - "tools/mpv/**"
       - "tools/ffmpeg/**"
