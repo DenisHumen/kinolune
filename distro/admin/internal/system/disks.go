@@ -21,6 +21,7 @@ const (
 
 // Drive is a physical disk with its health summary.
 type Drive struct {
+	// ID is never empty and never shared by two drives, see distinctIDs.
 	ID        string   `json:"id"`
 	Vendor    string   `json:"vendor,omitempty"`
 	Model     string   `json:"model"`
@@ -160,10 +161,37 @@ func (u *UDisks) List(ctx context.Context) (DiskReport, error) {
 		for _, b := range d.Blocks {
 			d.Devices = append(d.Devices, b.Device)
 		}
+		if len(d.Devices) > 0 && strings.HasPrefix(d.Devices[0], "/dev/sr") {
+			continue // an optical drive keeps no files of the server
+		}
 		rep.Drives = append(rep.Drives, *d)
 	}
+	distinctIDs(rep.Drives)
 	sort.Slice(rep.Other, func(i, j int) bool { return rep.Other[i].Device < rep.Other[j].Device })
 	return rep, nil
+}
+
+// distinctIDs gives every drive an id of its own. UDisks has none for a disk
+// without a serial number (virtio disks of a VM) and the same one for two USB
+// bridges with one serial. A pool is built, and a disk erased, by this id: it
+// must not name two disks. Such drives get the name of the device added.
+func distinctIDs(drives []Drive) {
+	same := map[string]int{}
+	for _, d := range drives {
+		same[d.ID]++
+	}
+	for i := range drives {
+		d := &drives[i]
+		if len(d.Devices) == 0 || (d.ID != "" && same[d.ID] == 1) {
+			continue
+		}
+		dev := strings.TrimPrefix(d.Devices[0], "/dev/")
+		if d.ID == "" {
+			d.ID = dev
+		} else {
+			d.ID += "@" + dev
+		}
+	}
 }
 
 func (u *UDisks) blocks(m managed) []Block {

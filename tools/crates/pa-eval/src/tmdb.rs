@@ -216,7 +216,14 @@ fn match_work(
     let anidb = local.as_ref().and_then(|l| l.anidb);
     let provider = RefCell::new(provider);
     let mut decision = tmdb_decision(&query, &provider);
-    let mut found = decision.chosen.map(|m| (m.result.id, m.score));
+    let mut found = decision.chosen.as_ref().map(|m| (m.result.id, m.score));
+    // The metadata run lets the local database's own entry decide an
+    // uncertain TMDB match (BUG-256).
+    if let (Some(l), Some(m)) = (&local, &decision.chosen)
+        && pa_catalog::metadata::own_entry(work.kind, m, l, local_db.1).is_some()
+    {
+        found = None;
+    }
     // The title cascade of the metadata run (META-041): another
     // database's names of a Russian title or an anime.
     // A work the local database knows enters it when no list gives its TMDB
@@ -224,6 +231,9 @@ fn match_work(
     let listed = local.as_ref().is_some_and(|l| l.tmdb_tv.is_some());
     if cascade
         && (local.is_none() || (found.is_none() && !listed))
+        && !local
+            .as_ref()
+            .is_some_and(|l| pa_catalog::metadata::stands_alone(&query, l, local_db.1))
         && found.is_none_or(|(_, s)| s < CASCADE_BELOW)
     {
         let mut sources = EvalSources {
@@ -247,8 +257,16 @@ fn match_work(
         // database and the list know the series (META-030).
         None => {
             if let Some(l) = local {
-                let tv = l.tmdb_tv.filter(|_| kind == "tv")?;
-                ids.tmdb = Some(format!("tv:{tv}"));
+                if kind != "tv" {
+                    return None;
+                }
+                match l.tmdb_tv {
+                    Some(tv) => ids.tmdb = Some(format!("tv:{tv}")),
+                    // TMDB has no such series: the metadata run shows the
+                    // entry by its AniList id.
+                    None if l.anilist.is_some() => ids.anidb = l.anidb.map(u64::from),
+                    None => return None,
+                }
                 return Some((ids, l.score, anidb));
             }
             // The last resort, as in the metadata run (META-020): only
@@ -420,7 +438,8 @@ fn evidence(
         }
         if let Some(f) = input.get(path) {
             if let Some(d) = f.duration_ms {
-                ev.durations_ms.push(d);
+                // A file with several episodes, per episode (as the library).
+                ev.durations_ms.push(d / plan.episodes.len().max(1) as u64);
             }
             for l in &f.audio_langs {
                 if !ev.audio_langs.contains(l) {
@@ -581,6 +600,18 @@ impl Recognizer for Tmdb {
                             .get(&f.path)
                             .cloned()
                             .unwrap_or_else(|| numbering(plan));
+                        // A work known by its AniDB entry alone counts in it.
+                        if let (None, Some(entry)) = (&ids.tmdb, ids.anidb) {
+                            for n in &mut p.episodes {
+                                n.anidb = n.tvdb_absolute.map(|number| AnidbEpisode {
+                                    kind: "regular".to_owned(),
+                                    number,
+                                    entry: Some(entry),
+                                });
+                                n.tmdb = None;
+                                n.tvdb_absolute = None;
+                            }
+                        }
                     }
                 }
                 p

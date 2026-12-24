@@ -180,6 +180,9 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 			Autoconnect: true,
 			IPv4Method:  str(s["ipv4"], "method"),
 		}
+		if c.Type == "loopback" {
+			continue // NetworkManager has a profile of "lo" too
+		}
 		if v, ok := s["connection"]["autoconnect"].Value().(bool); ok {
 			c.Autoconnect = v
 		}

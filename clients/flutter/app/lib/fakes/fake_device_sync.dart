@@ -105,6 +105,11 @@ class FakeDeviceSync implements DeviceSync {
   CloudSyncState cloud = CloudSyncState.off;
   final cloudRounds = <(Uri, String, String)>[];
 
+  /// BUG-246: the number of the event stream each round was given, and how
+  /// long the server wants to be left alone.
+  final cloudHeard = <int?>[];
+  Duration? cloudRetryAfter;
+
   /// SYNC-022: a change made here, as the core tells of it.
   void changeHere() => _events.add(const SyncEvent(SyncEventKind.cloudPending));
 
@@ -192,14 +197,17 @@ class FakeDeviceSync implements DeviceSync {
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
   }) async {
     if (!cloud.enabled) return cloud;
     cloudRounds.add((baseUrl, accountId, serviceToken));
+    cloudHeard.add(heard);
     return cloud = CloudSyncState(
       enabled: true,
       lastSync: clock(),
       error: cloudError ?? (paired ? null : FolderSyncError.unpaired),
       devices: paired ? 1 : 0,
+      retryAfter: cloudRetryAfter,
     );
   }
 
