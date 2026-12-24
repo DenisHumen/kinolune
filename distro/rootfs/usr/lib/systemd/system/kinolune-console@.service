@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS management on the server's own screen (DIST-039) instead of the
+# text log-in; the usual log-in stays on tty2 and further (Alt+F2). The program
+# has no rights: alpha-admin asks for an administrator's name and password.
+#
+# Shipped but not enabled: whether tty1 shows it is the owner's decision
+# (docs/design/console-tui-spec.md, section 12). To turn it on:
+#   systemctl mask getty@tty1.service kmsconvt@tty1.service
+#   systemctl enable --now kinolune-console@tty1.service
+[Unit]
+Description=Kinolune OS management on %I
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/console
+ConditionPathExists=/dev/tty0
+# Only the order: a disabled alpha-admin must not come back with this screen.
+After=alpha-admin-console.socket systemd-user-sessions.service plymouth-quit-wait.service
+# Fedora 45 draws the terminals with kmscon; both would take the same screen.
+Conflicts=getty@%i.service kmsconvt@%i.service
+After=getty@%i.service kmsconvt@%i.service
+Before=getty.target
+# Without getty nothing else is on this screen: never give up on it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=idle
+User=kinolune-console
+Environment=TERM=linux LANG=C.UTF-8
+EnvironmentFile=-/etc/locale.conf
+# As root. The kernel writes its messages (audit records among them) over the
+# screen: off while the program has it, they stay in the journal. The font is
+# for this terminal only: the default one lacks some signs. One command: a
+# separate dmesg loses the terminal and dies of SIGHUP.
+ExecStartPre=-+/usr/bin/sh -c '/usr/bin/dmesg --console-off; exec /usr/bin/setfont -C /dev/%I ter-v16n'
+ExecStart=/usr/bin/kinolune-console --screen
+ExecStopPost=-+/usr/bin/dmesg --console-on
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/%I
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Restart=always
+RestartSec=2
+# A password must not end up in a dump.
+LimitCORE=0
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/%I rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+# The socket of alpha-admin; the address of this server for the header.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
+DefaultInstance=tty1

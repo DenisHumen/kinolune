@@ -96,6 +96,9 @@ cargo-c в `build/rust` (свой `~/.cargo` не нужен, Docker-образ�
 `make_samples.sh`; материалов Dolby нет), `check_dovi.py` требует, чтобы `video-params/max-pq-y`/`avg-pq-y`
 дали L1 обеих сцен. Важно: на FFmpeg 9 L1 приходит и из `AVDOVIMetadata` самого FFmpeg, так что этот
 тест проходит и без libdovi; libdovi — второй, независимый разбор RPU (ADR о libdovi).
+Патч `patches/libdovi/0001-…` (BUG-268): C-библиотека собрана с `panic=abort`, и испорченный RPU завершал всю
+программу. Теперь это ошибка разбора, а контрольная сумма сверяется до него. `check_libdovi.c` проверяет это на
+200 000 испорченных RPU с верной суммой.
 
 ```sh
 python3 tools/mpv/tests/dovi/check_dovi.py --lib tools/mpv/out/linux-x86_64/lib/libmpv.so.2

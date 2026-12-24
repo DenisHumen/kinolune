@@ -31,10 +31,35 @@ class _TitleTranslationSettingsState extends State<TitleTranslationSettings> {
         _ => null,
       };
 
+  late final AppServices _services = Services.read(context);
+  var _busy = false;
+
   @override
   void initState() {
     super.initState();
+    _busy = _recognising;
+    _services.addListener(_onWork);
+    _services.recognitionStatus.addListener(_onWork);
     unawaited(_read());
+  }
+
+  @override
+  void dispose() {
+    _services.removeListener(_onWork);
+    _services.recognitionStatus.removeListener(_onWork);
+    super.dispose();
+  }
+
+  bool get _recognising =>
+      _services.scanning ||
+      (_services.recognitionStatus.value?.running ?? false);
+
+  /// A scan or an automatic run downloads the models: what they take is read
+  /// again when it ends (BUG-280).
+  void _onWork() {
+    final busy = _recognising;
+    if (_busy && !busy) unawaited(_read());
+    _busy = busy;
   }
 
   Future<void> _read() async {
