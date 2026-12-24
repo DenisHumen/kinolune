@@ -58,6 +58,7 @@ constexpr gint64 kClickToLoadUs = 10 * G_USEC_PER_SEC;
 constexpr int kInjectTopFrame = 1;
 constexpr int kInjectAtStart = 0;
 constexpr int kLoadCommitted = 2;
+constexpr int kAutoplayAllow = 0;  // WEBKIT_AUTOPLAY_ALLOW
 
 typedef struct _WebKitUserContentManager WebKitUserContentManager;
 typedef struct _WebKitUserScript WebKitUserScript;
@@ -90,6 +91,9 @@ struct WebKit {
   const gchar* (*uri_request_get_uri)(gpointer);
   JSCValue* (*javascript_result_get_js_value)(WebKitJavascriptResult*);
   gchar* (*jsc_value_to_string)(JSCValue*);
+  // WebKitGTK 2.30+; null in an older one.
+  GType (*web_view_get_type)();
+  gpointer (*website_policies_new_with_policies)(const gchar*, ...);
 };
 
 struct State {
@@ -177,6 +181,11 @@ bool load_webkit() {
   if (!ok) {
     g_message("Twitch embed: WebKitGTK lacks %s", dlerror());
     return false;
+  }
+  if (!resolve(lib, "webkit_web_view_get_type", &w.web_view_get_type) ||
+      !resolve(lib, "webkit_website_policies_new_with_policies",
+               &w.website_policies_new_with_policies)) {
+    w.website_policies_new_with_policies = nullptr;
   }
   webkit = w;
   webkit_status = 1;
@@ -330,6 +339,22 @@ gboolean decide_policy_cb(GtkWidget* view, gpointer decision, int type,
   return TRUE;
 }
 
+// `window.open` of the page (the YouTube logo) comes here and not to
+// decide-policy, which sees links only. No second window: a press of the user
+// goes to the browser.
+GtkWidget* create_cb(GtkWidget* view, gpointer action, gpointer data) {
+  if (action == nullptr || !webkit.navigation_action_is_user_gesture(action)) {
+    return nullptr;
+  }
+  gpointer request = webkit.navigation_action_get_request(action);
+  const gchar* uri =
+      request != nullptr ? webkit.uri_request_get_uri(request) : nullptr;
+  if (uri != nullptr && g_str_has_prefix(uri, "https://")) {
+    invoke_string("external", uri);
+  }
+  return nullptr;
+}
+
 void load_changed_cb(GtkWidget* view, int event, gpointer data) {
   if (event != kLoadCommitted || state.base_url == nullptr) {
     return;
@@ -408,6 +433,22 @@ void web_process_terminated_cb(GtkWidget* view, int reason, gpointer data) {
   invoke("failed", nullptr);
 }
 
+// The view that may start a video with sound by itself. WebKitGTK's default
+// policy lets only muted videos start, whatever the user gesture setting
+// says: a trailer waited for a second press, a stream started muted.
+GtkWidget* new_web_view(WebKitUserContentManager* manager) {
+  if (webkit.website_policies_new_with_policies == nullptr) {
+    return webkit.web_view_new_with_user_content_manager(manager);
+  }
+  gpointer policies = webkit.website_policies_new_with_policies(
+      "autoplay", kAutoplayAllow, nullptr);
+  GtkWidget* view = GTK_WIDGET(
+      g_object_new(webkit.web_view_get_type(), "user-content-manager", manager,
+                   "website-policies", policies, nullptr));
+  g_object_unref(policies);
+  return view;
+}
+
 bool create_web_view(const gchar* html, const gchar* base_url) {
   destroy_web_view();
   if (!load_webkit()) {
@@ -427,7 +468,7 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
       g_strdup_printf("script-message-received::%s", kHandler);
   g_signal_connect(manager, signal, G_CALLBACK(script_message_cb), &state);
 
-  GtkWidget* view = webkit.web_view_new_with_user_content_manager(manager);
+  GtkWidget* view = new_web_view(manager);
   g_object_unref(manager);
   webkit.set_media_playback_requires_user_gesture(webkit.get_settings(view),
                                                   FALSE);
@@ -435,6 +476,7 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
   webkit.set_background_color(view, &black);
   g_signal_connect(view, "decide-policy", G_CALLBACK(decide_policy_cb),
                    &state);
+  g_signal_connect(view, "create", G_CALLBACK(create_cb), &state);
   g_signal_connect(view, "load-changed", G_CALLBACK(load_changed_cb), &state);
   g_signal_connect(view, "enter-fullscreen", G_CALLBACK(enter_fullscreen_cb),
                    &state);
