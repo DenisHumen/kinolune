@@ -4085,6 +4085,10 @@
       }
     }
   },
+  "menuAudio": "Audio",
+  "@menuAudio": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the audio tracks of the film (⌥⌘A)."
+  },
   "menuBack": "Back",
   "@menuBack": {
     "description": "macOS menu bar, View: goes back like Esc (⌘[)."
@@ -4117,6 +4121,10 @@
         "example": "Kinolune"
       }
     }
+  },
+  "menuMute": "Mute",
+  "@menuMute": {
+    "description": "Menu bar of macOS and iPadOS, Playback: sound off and on (⌥⌘↓)."
   },
   "menuNext": "Next",
   "@menuNext": {
@@ -4157,6 +4165,14 @@
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
   },
+  "menuSkipBack": "Skip Back",
+  "@menuSkipBack": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds back (⌘J)."
+  },
+  "menuSkipForward": "Skip Forward",
+  "@menuSkipForward": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds forward (⌘L)."
+  },
   "menuSources": "Sources…",
   "@menuSources": {
     "description": "macOS menu bar, File: opens the Sources screen (⇧⌘O)."
@@ -4165,10 +4181,22 @@
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuSubtitles": "Subtitles",
+  "@menuSubtitles": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the subtitles of the film (⌥⌘S)."
+  },
   "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
+  },
+  "menuVolumeDown": "Volume Down",
+  "@menuVolumeDown": {
+    "description": "Menu bar of macOS and iPadOS, Playback: quieter (⌘↓)."
+  },
+  "menuVolumeUp": "Volume Up",
+  "@menuVolumeUp": {
+    "description": "Menu bar of macOS and iPadOS, Playback: louder (⌘↑)."
   },
   "menuWindow": "Window",
   "@menuWindow": {
@@ -8014,6 +8042,19 @@
   "settingsGroupProfile": "Profile",
   "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
   "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
+  "settingsHapticsFilm": "Vibrate with the sound",
+  "@settingsHapticsFilm": {
+    "description": "PLAY-023: a switch; the phone vibrates with the loud bass of a film."
+  },
+  "settingsHapticsFilmLoudOnly": "Loud scenes only",
+  "@settingsHapticsFilmLoudOnly": {
+    "description": "PLAY-023: a switch under «Vibrate with the sound»."
+  },
+  "settingsHapticsFilmStrength": "Vibration strength",
+  "@settingsHapticsFilmStrength": {
+    "description": "PLAY-023: the label of a slider in percent."
+  },
+  "settingsHapticsFilmSubtitle": "Booms and bass in films, felt in your hand.",
   "settingsHapticsIntensity": "Strength",
   "@settingsHapticsIntensity": {
     "description": "UI-062: how strong the haptic feedback is."

@@ -158,6 +158,7 @@ class PlayerScreen extends StatefulWidget {
     this.timelineHeader,
     this.sleepTimer,
     this.sleepEndOfItem = true,
+    this.filmHaptics = false,
   });
 
   final PlayRequest request;
@@ -298,6 +299,10 @@ class PlayerScreen extends StatefulWidget {
 
   /// «В конце этой серии или фильма» is offered (off for Twitch).
   final bool sleepEndOfItem;
+
+  /// The phone may vibrate with the sound (PLAY-023): a film or an episode.
+  /// Whether it does is up to the settings in [FilmHaptics].
+  final bool filmHaptics;
 
   /// Whether a video player is on screen (BUG-016): the app holds its
   /// banners and notice cards until it closes, so nothing covers the
@@ -468,6 +473,11 @@ class PlayerScreenState extends State<PlayerScreen>
   bool get _isDesktop =>
       !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
 
+  /// Systems with a menu bar, where ⌘ combinations are its shortcuts.
+  static bool get _menuBarPlatform =>
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   // ---- PLAY-AND-008: media session and picture-in-picture -----------------
 
   late final MediaSessionClaim _sessionClaim;
@@ -501,6 +511,15 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
       _onSessionCommand,
       debugLabel: 'video',
+      controls: MediaSessionControls(
+        seekBy: ({required forward}) =>
+            seekBy(forward ? widget.seekStep : -widget.seekStep),
+        canSeek: _menuCanSeek,
+        openAudio: () => _menuPanel(OsdPanel.audio),
+        openSubtitles: () => _menuPanel(OsdPanel.subtitles),
+        changeVolume: (by) => setVolume(engine.state.value.volume + by),
+        toggleMute: toggleMute,
+      ),
     );
     pip = widget.pip ?? SystemPip.instance;
     pip.dismissals.addListener(_onPipDismissed);
@@ -523,6 +542,7 @@ class PlayerScreenState extends State<PlayerScreen>
     sleepTimer = (sleep ?? SleepTimerController())..attach(this);
     _startProgress();
     engine.state.addListener(_onEngine);
+    _startFilmHaptics();
     osd.addListener(_onOsd);
     widget.subtitleSettings?.addListener(_onSubtitleSettings);
     _applySubtitleRendering();
@@ -545,6 +565,22 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   bool get _live => widget.liveBar != null;
+
+  bool _menuCanSeek() {
+    if (widget.canSeek?.call() == false) return false;
+    return _live
+        ? widget.onLiveSeek != null
+        : engine.state.value.duration > Duration.zero;
+  }
+
+  /// Audio and Subtitles of the menu bar (UI-081): the panel opens, the
+  /// same item closes it.
+  Future<void> _menuPanel(OsdPanel panel) async {
+    if (playbackError != null) return;
+    if (osd.panel == panel) return closePanel();
+    if (pip.window && pip.active.value) await leaveMiniWindow();
+    if (mounted && !_closing) osd.openPanel(panel);
+  }
 
   /// Publishes the playback to the system: the media session's state and
   /// whether leaving the app enters PiP (only while a picture plays).
@@ -1105,9 +1141,33 @@ class PlayerScreenState extends State<PlayerScreen>
             : null);
   }
 
+  /// PLAY-023: null when this player or its engine does not take part.
+  FilmHapticsSession? _filmHaptics;
+  bool _foreground = true;
+
+  void _startFilmHaptics() {
+    final e = engine;
+    if (!widget.filmHaptics || e is! SoundLevelsEngine) return;
+    final sound = (e as SoundLevelsEngine).soundLevels;
+    if (sound == null) return;
+    _filmHaptics = FilmHapticsSession(source: sound);
+    pip.active.addListener(_syncFilmHaptics);
+  }
+
+  void _syncFilmHaptics() {
+    final s = engine.state.value;
+    _filmHaptics?.update(
+      playing: s.playing && !s.buffering && !s.completed,
+      rate: s.rate,
+      foreground: _foreground,
+      pictureInPicture: pip.active.value,
+    );
+  }
+
   void _onEngine() {
     final s = engine.state.value;
     osd.playing = s.playing;
+    _syncFilmHaptics();
     _syncSystem(s);
     if (!_subtitlesLoaded && s.duration > Duration.zero) {
       _subtitlesLoaded = true;
@@ -1311,6 +1371,11 @@ class PlayerScreenState extends State<PlayerScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Inactive: a call banner or Control Center, the film is still there.
+    _foreground =
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+    _syncFilmHaptics();
     if (state == AppLifecycleState.resumed) {
       // The caption settings may have changed while the app was away.
       _captionsLoaded = _loadCaptionStyle();
@@ -1410,6 +1475,8 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim.release();
     pip.dismissals.removeListener(_onPipDismissed);
     pip.active.removeListener(_syncDimming);
+    pip.active.removeListener(_syncFilmHaptics);
+    unawaited(_filmHaptics?.dispose());
     windowFullscreen.removeListener(_onWindowFullscreen);
     unawaited(pip.configure(autoEnter: false));
     // On a Mac it ends after the window's animation, if there is one.
@@ -1972,6 +2039,10 @@ class PlayerScreenState extends State<PlayerScreen>
       return KeyEventResult.handled;
     }
     sleepTimer.userInput();
+    // UI-081: ⌘ and a key belong to the menu bar (Mac, iPad): ⌘P is not P.
+    if (_menuBarPlatform && HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
     if (sleepTimer.warning &&
         !wasVisible &&
         (k == LogicalKeyboardKey.select ||

@@ -43,6 +43,7 @@ Future<void> playOutsideLibrary(
   await passthrough.prepare();
   if (context.mounted) {
     Widget player(BuildContext context) => PlayerScreen(
+      filmHaptics: true,
       request: request,
       onProgress: onProgress ?? (_, _) {},
       engineFactory: display.wrap(
