@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разметка корпуса</title>
+<link rel="stylesheet" href="/label.css">
+</head>
+<body>
+<nav aria-label="Папки">
+  <header><h1>Разметка корпуса</h1><p id="progress"></p></header>
+  <label class="field">Показать
+    <select id="filter">
+      <option value="todo">Не размеченные</option>
+      <option value="all">Все</option>
+      <option value="disputed">Спорные</option>
+      <option value="draft">Черновики</option>
+    </select>
+  </label>
+  <ol id="cases"></ol>
+</nav>
+<main hidden>
+  <h2 id="name"></h2>
+
+  <section aria-labelledby="works-title">
+    <h3 id="works-title">Фильмы и сериалы в папке</h3>
+    <div id="works"></div>
+    <button type="button" id="add-work">Добавить</button>
+  </section>
+
+  <section aria-labelledby="files-title">
+    <h3 id="files-title">Файлы</h3>
+    <div class="bulk" role="group" aria-label="Для отмеченных файлов">
+      <span>Для отмеченных</span>
+      <select id="bulk-role" aria-label="Роль"></select>
+      <select id="bulk-work" aria-label="Работа"></select>
+      <button type="button" id="bulk-apply">Поставить</button>
+      <span class="gap"></span>
+      <span>Номера из имени в</span>
+      <select id="bulk-scheme" aria-label="Схема">
+        <option value="tmdb">TMDB</option>
+        <option value="anidb">AniDB</option>
+        <option value="tvdb_aired">TVDB</option>
+      </select>
+      <label>сезон <input id="bulk-season" class="short" inputmode="numeric" placeholder="из имени"></label>
+      <label>сдвиг <input id="bulk-shift" class="short" value="0"></label>
+      <button type="button" id="bulk-numbers">Заполнить</button>
+      <span class="gap"></span>
+      <label><input type="checkbox" id="tvdb"> колонки TVDB</label>
+    </div>
+    <div class="scroll"><table id="files"></table></div>
+    <label><input type="checkbox" id="parse-checked"> Разбор имён проверен, записать его в корпус</label>
+  </section>
+
+  <section aria-labelledby="cats-title">
+    <h3 id="cats-title">Чем труден случай</h3>
+    <div id="cats"></div>
+  </section>
+
+  <section>
+    <label class="field">Заметка <textarea id="notes" rows="2"></textarea></label>
+    <ul id="problems" role="status"></ul>
+    <div class="actions">
+      <button type="button" class="primary" data-status="verified">Проверено, дальше</button>
+      <button type="button" data-status="draft">Сохранить черновик</button>
+      <button type="button" data-status="disputed">Спорный случай</button>
+    </div>
+  </section>
+</main>
+<script src="/label.js"></script>
+</body>
+</html>
