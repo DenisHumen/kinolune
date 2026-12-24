@@ -807,10 +807,16 @@ class AppShellState extends State<AppShell> {
         for (final s in Section.values)
           SectionActive(
             active: s == _section,
-            // BUG-015: an inactive section is out of the semantics tree.
-            child: HiddenSemantics(
-              hidden: s != _section,
-              child: _sectionNavigator(s),
+            // BUG-270: an IndexedStack leaves the tickers of its hidden
+            // children on, and a page takes them for "I am on screen": its
+            // trailer went on playing behind the other section.
+            child: TickerMode(
+              enabled: s == _section,
+              // BUG-015: an inactive section is out of the semantics tree.
+              child: HiddenSemantics(
+                hidden: s != _section,
+                child: _sectionNavigator(s),
+              ),
             ),
           ),
       ],
