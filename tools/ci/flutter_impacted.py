@@ -122,6 +122,10 @@ GLOBAL_PATHS = (
     "clients/flutter/app/lib/main.dart",
     "clients/flutter/app/lib/app.dart",
     "clients/flutter/app/lib/shell/",  # app shell and router
+    # Keys and gamepads of every page: app.dart puts them over the whole app,
+    # so its tests reach them only through the hubs (BUG-342).
+    "clients/flutter/app/lib/widgets/tv_focus.dart",
+    "clients/flutter/app/lib/tv_mode/",
     "clients/flutter/app/lib/theme/",
     "clients/flutter/app/lib/l10n/",
     "clients/flutter/app/assets/",
