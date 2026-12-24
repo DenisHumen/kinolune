@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Keep in sync with flutter.yml.
-  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_VERSION: "3.50.4"
 
 jobs:
   linux:

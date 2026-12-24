@@ -4035,6 +4035,10 @@
   "@menuBack": {
     "description": "macOS menu bar, View: goes back like Esc (⌘[)."
   },
+  "menuClearRecent": "Clear Menu",
+  "@menuClearRecent": {
+    "description": "macOS menu bar, File → Open Recent: forgets the files opened before."
+  },
   "menuCloseWindow": "Close Window",
   "@menuCloseWindow": {
     "description": "macOS menu bar, File: closes the window (⌘W)."
@@ -4063,6 +4067,14 @@
   "menuNext": "Next",
   "@menuNext": {
     "description": "macOS menu bar, Playback: next track or episode (⌥⌘→)."
+  },
+  "menuOpen": "Open…",
+  "@menuOpen": {
+    "description": "macOS menu bar, File: chooses video, music or subtitle files to play (⌘O)."
+  },
+  "menuOpenRecent": "Open Recent",
+  "@menuOpenRecent": {
+    "description": "macOS menu bar, File: submenu with the files opened before."
   },
   "menuPaste": "Paste",
   "menuPlayPause": "Play/Pause",
@@ -4093,7 +4105,7 @@
   },
   "menuSources": "Sources…",
   "@menuSources": {
-    "description": "macOS menu bar, File: opens the Sources screen (⌘O)."
+    "description": "macOS menu bar, File: opens the Sources screen (⇧⌘O)."
   },
   "menuStop": "Stop",
   "@menuStop": {
@@ -5389,6 +5401,14 @@
   },
   "onboardingTransfer": "Transfer from another device",
   "onboardingTryDemo": "Try the demo library",
+  "openFilesMissing": "File not found",
+  "@openFilesMissing": {
+    "description": "A file of File → Open Recent is gone or its disk is not connected."
+  },
+  "openFilesNoVideo": "No video next to these subtitles",
+  "@openFilesNoVideo": {
+    "description": "The user opened a subtitle file and no video with its name lies beside it."
+  },
   "osUpdateCurrent": "Installed now: {version}",
   "@osUpdateCurrent": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",
@@ -5536,6 +5556,10 @@
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
   "personalNoSources": "Add a source in Settings first.",
+  "personalParentPin": "Personal libraries are set up by a grown-up",
+  "@personalParentPin": {
+    "description": "Under the parent PIN title: why a restricted profile is asked before a personal library is created or changed"
+  },
   "personalPassword": "Password",
   "personalPasswordMismatch": "The passwords do not match",
   "personalPasswordRepeat": "Repeat the password",
@@ -5881,8 +5905,52 @@
     }
   },
   "profilesRatingCountry": "Rating country",
+  "profilesRatingCountryAu": "Australia",
+  "@profilesRatingCountryAu": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryBr": "Brazil",
+  "@profilesRatingCountryBr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryCa": "Canada",
+  "@profilesRatingCountryCa": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryDe": "Germany",
+  "@profilesRatingCountryDe": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryFr": "France",
+  "@profilesRatingCountryFr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryGb": "United Kingdom",
+  "@profilesRatingCountryGb": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryJp": "Japan",
+  "@profilesRatingCountryJp": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryKr": "South Korea",
+  "@profilesRatingCountryKr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryNl": "Netherlands",
+  "@profilesRatingCountryNl": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryRu": "Russia",
+  "@profilesRatingCountryRu": {
+    "description": "A country in the list of rating countries of a profile"
+  },
   "profilesRatingCountryStrictest": "Strictest",
   "profilesRatingCountrySubtitle": "Whose rating counts; by default the strictest one",
+  "profilesRatingCountryUs": "United States",
+  "@profilesRatingCountryUs": {
+    "description": "A country in the list of rating countries of a profile"
+  },
   "profilesRatingLimit": "Age limit",
   "profilesRatingLimitSubtitle": "Movies and shows rated above it are hidden",
   "profilesRatingNone": "No age limit",
@@ -9985,6 +10053,19 @@
   "tvModeOpen": "Open TV mode",
   "@tvModeOpen": {
     "description": "TV-005: the TV mode of a computer"
+  },
+  "tvModeSize": "Interface size",
+  "@tvModeSize": {
+    "description": "BUG-257: how large the TV mode of a computer is drawn"
+  },
+  "tvModeSizeValue": "{percent}%",
+  "@tvModeSizeValue": {
+    "description": "BUG-257: a size of the interface, 100, 115 or 130 per cent",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
   },
   "tvModeSubtitle": "Full screen, large cards, a gamepad or the arrow keys",
   "@tvModeSubtitle": {

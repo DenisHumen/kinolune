@@ -197,6 +197,7 @@ Future<void> showLibraryItemMenu(
   // picked. «Share» where a system share menu may be: not on a TV.
   final trailers =
       (item.kind == ItemKind.movie || item.kind == ItemKind.show) &&
+      !(services.profileControl.active?.hideArtwork ?? false) &&
       (services.library is LibraryTrailers ||
           services.jellyfin is JellyfinTrailers);
   final started =
