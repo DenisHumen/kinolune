@@ -7,7 +7,12 @@ import 'dart:ui' show AppExitResponse;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_design/pa_design.dart'
-    show PaLiquidGlass, PaPerformanceProfile, PaRoomShader, PaSpectral;
+    show
+        PaCrescentShader,
+        PaLiquidGlass,
+        PaPerformanceProfile,
+        PaRoomShader,
+        PaSpectral;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -148,6 +153,9 @@ Future<void> main(List<String> args) async {
   // DSN-053: the ring of light is a small picture without blur, for all.
   await PaSpectral.preload();
   await PaRoomShader.preload();
+  // DSN-054: the glass moon of the first run. Nothing waits for it: the
+  // light comes up on the moon after the first frame.
+  unawaited(PaCrescentShader.preload());
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
   // UI-065: soft interface sounds, on by default on TV only (Android plays
