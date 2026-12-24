@@ -21,8 +21,8 @@ design/**/*.lottie filter=lfs diff=lfs merge=lfs -text
 design/**/*.penpot filter=lfs diff=lfs merge=lfs -text
 design/**/*.fig filter=lfs diff=lfs merge=lfs -text
 
-# Generated brand exports stay in plain git (DSN-006, DSN-027): byte-reproducible by
-# `npm run brand:v2:export -- glass-crescent` (current, ~16 MiB with the Apple layers) and
+# Generated brand exports stay in plain git (DSN-006, DSN-058): byte-reproducible by
+# `npm run brand:v3:export` (current, ~13 MiB with the Apple layers) and
 # `just design brand` (v1, legacy, < 0.7 MiB), checked by CI and consumed by app builds
 # without `git lfs pull`. Masters are SVG anyway.
 design/brand/export/** -filter -diff -merge binary

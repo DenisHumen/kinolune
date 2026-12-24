@@ -60,6 +60,7 @@ import 'services/preferences.dart';
 import 'services/secret_storage.dart';
 import 'services/secure_store.dart';
 import 'services/startup_probe.dart';
+import 'start/start_screen.dart';
 import 'sources/availability.dart';
 import 'sources/core_discovery.dart';
 import 'sources/server_notice.dart' show ServerNoticeSeen;
@@ -119,6 +120,7 @@ PlayerEngineFactory? debugPlayerEngineFactory;
 
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
+  StartScreen.arm(); // DSN-058: the mark, only if the start takes long.
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
   unawaited(MacAccessibility.startOnMac());
   // BUG-210: names and errors of text fields for VoiceOver.
@@ -749,11 +751,13 @@ Future<void> main(List<String> args) async {
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
   armStartupProbe();
   runApp(
-    KinoluneApp(
-      services: services,
-      formFactor: formFactor,
-      performance: performance,
-      libmpvMissing: libmpvMissing(),
+    StartScreen.over(
+      KinoluneApp(
+        services: services,
+        formFactor: formFactor,
+        performance: performance,
+        libmpvMissing: libmpvMissing(),
+      ),
     ),
   );
 }
@@ -799,6 +803,7 @@ Future<OpenedLibrary> _openLibrary(String dir, FormFactor formFactor) async {
       final retry = Completer<void>();
       final rollback =
           AppConfig.rustCore && await canRestorePreMigrationCopy(dir);
+      StartScreen.dismiss();
       runApp(
         LibraryOpenErrorApp(
           // A new screen each time: «Повторить» is pressable again.
