@@ -21,6 +21,7 @@ distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-p
 distro/admin/tests/vm-admin-e2e.sh                     # ~20 мин: alpha-admin в QEMU против настоящих systemd/NM/firewalld/UDisks2/logind, Samba по SMB снаружи VM (нужен smbclient)
 (cd distro/console && go vet ./... && go test -race ./...) # kinolune-console: экраны и сценарии на поддельном API (DIST-039)
 distro/console/tests/container-e2e.sh                  # kinolune-console в псевдотерминале и демо-сервер (Go, python3, dbus-daemon)
+distro/console/tests/screen-container.sh                 # DIST-039: экран сервера — управление и обычный вход по очереди, systemd в контейнере, ~4 мин
 distro/console/tests/vm-console-e2e.sh                 # ~30 мин: kinolune-console в QEMU по SSH и на tty1
 distro/tests/vm-install.sh                             # ~25 мин: установщик по файлу ответов (OVMF, NVMe), затем снапшот и откат /var (DIST-010)
 VM_SECURE_BOOT=1 VM_TPM=1 VM_HDDS=3 distro/tests/vm-install.sh  # как в CI (DIST-008): Secure Boot, swtpm, 3 HDD
