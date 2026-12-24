@@ -28,6 +28,7 @@ import 'package:webview_windows/webview_windows.dart';
 
 import 'twitch_embed_screen.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../widgets/popup_route_watch.dart';
 
 /// The page's error message: the screen shows "did not load" and retry.
 final _errorMessage = jsonEncode({'event': 'error'}); // l10n-ignore
@@ -322,7 +323,8 @@ class EmbedWaiting extends InheritedWidget {
 }
 
 /// A black box whose place on screen the native view takes; the view
-/// shows only while this route is the top one and no dialog is open.
+/// shows only while this route is the top one and no dialog or menu is
+/// open.
 class _NativeViewport extends StatefulWidget {
   const _NativeViewport({required this.surface});
 
@@ -338,15 +340,27 @@ class _NativeViewportState extends State<_NativeViewport> {
   Rect _rect = Rect.zero;
   Rect _clip = Rect.zero;
 
-  bool get _shown => _routeShown && twitchEmbedCovered.value == 0;
+  ModalRoute<Object?>? _route;
+
+  /// In a trailer's frame, which has a picture under the player.
+  var _overPicture = false;
+
+  bool get _covered =>
+      twitchEmbedCovered.value > 0 || PopupRouteWatch.covers(_route);
+
+  bool get _shown => _routeShown && !_covered;
 
   @override
   void initState() {
     super.initState();
-    twitchEmbedCovered.addListener(_covered);
+    twitchEmbedCovered.addListener(_coverChanged);
+    PopupRouteWatch.open.addListener(_coverChanged);
   }
 
-  void _covered() => _place();
+  void _coverChanged() {
+    _place();
+    setState(() {});
+  }
 
   void _place() {
     final surface = widget.surface;
@@ -361,16 +375,19 @@ class _NativeViewportState extends State<_NativeViewport> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _route = ModalRoute.of(context);
     _routeShown =
-        (ModalRoute.of(context)?.isCurrent ?? true) &&
-        TickerMode.valuesOf(context).enabled;
+        (_route?.isCurrent ?? true) && TickerMode.valuesOf(context).enabled;
     _waiting = EmbedWaiting.of(context);
+    _overPicture =
+        context.getInheritedWidgetOfExactType<EmbedWaiting>() != null;
     _place();
   }
 
   @override
   void dispose() {
-    twitchEmbedCovered.removeListener(_covered);
+    twitchEmbedCovered.removeListener(_coverChanged);
+    PopupRouteWatch.open.removeListener(_coverChanged);
     widget.surface._place(Rect.zero, Rect.zero, false);
     super.dispose();
   }
@@ -382,7 +399,10 @@ class _NativeViewportState extends State<_NativeViewport> {
       _clip = clip;
       _place();
     },
-    child: ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
+    child: ColoredBox(
+      color: _covered && _overPicture ? Colors.transparent : KColors.sunken,
+      child: const SizedBox.expand(),
+    ),
   );
 }
 

@@ -4,14 +4,18 @@
 // TWI-029) instead of the browser; none without the runtime; WebKitGTK's
 // one native view taken in turns by the banner and the full screen.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart' show Trailer, TrailerSource;
 import 'package:kinolune/screens/twitch/twitch_embed_desktop.dart'
     show EmbedWaiting, linuxTwitchWebViewChannel;
 import 'package:kinolune/screens/twitch/twitch_embed_screen.dart'
     show TwitchEmbedSurface, TwitchEmbedSurfaceFactory;
+import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/trailers/trailer_platform.dart';
 import 'package:kinolune/twitch/twitch_embed.dart' show TwitchEmbedEngine;
+import 'package:kinolune/widgets/popup_route_watch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show PlayerEngine;
 
@@ -248,6 +252,88 @@ void main() {
     expect(rects.last['visible'], isTrue);
     expect((rects.last['width'], rects.last['height']), (400, 225));
     await t.pumpWidget(const SizedBox());
+    view.dispose();
+    await t.pump();
+  });
+
+  // BUG-299: a menu or a dialog of the root navigator leaves the page's own
+  // route current; the native view would lie over it.
+  testWidgets('the native view hides while a dialog is open', (t) async {
+    final rects = <Map<Object?, Object?>>[];
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(linuxTwitchWebViewChannel, (call) async {
+      if (call.method == 'rect') {
+        rects.add(call.arguments as Map<Object?, Object?>);
+      }
+      return call.method == 'available' || call.method == 'create'
+          ? true
+          : null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(linuxTwitchWebViewChannel, null),
+    );
+    addTearDown(PopupRouteWatch.reset);
+    await registerDesktopTrailerEmbed(
+      engine: TwitchEmbedEngine.webKitGtk,
+      available: (_) async => true,
+    );
+    final view = TrailerPlatform.desktopWeb!(
+      html: '',
+      baseUrl: Uri.parse('https://example.org/'),
+      onMessage: (_) {},
+      onExternalLink: (_) {},
+    );
+    // The page in a navigator of its own, as in a section of the app.
+    await t.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [PopupRouteWatch()],
+        home: Navigator(
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (_) => EmbedWaiting(
+              waiting: false,
+              child: Builder(builder: view.build),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(rects.last['visible'], isTrue);
+    final box = find.descendant(
+      of: find.byType(EmbedWaiting),
+      matching: find.byType(ColoredBox),
+    );
+    Color color() => t.widget<ColoredBox>(box).color;
+    expect(color(), KColors.sunken);
+
+    unawaited(
+      showDialog<void>(
+        context: t.element(find.byType(EmbedWaiting)),
+        builder: (_) => const Dialog(child: Text('dialog')),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(rects.last['visible'], isFalse);
+    // The picture of the frame shows meanwhile.
+    expect(color(), Colors.transparent);
+
+    Navigator.of(t.element(find.text('dialog'))).pop();
+    await t.pumpAndSettle();
+    expect(rects.last['visible'], isTrue);
+    expect(color(), KColors.sunken);
+
+    // The app goes away with a dialog open (another profile): nobody pops
+    // it, and it must not cover the next page for good.
+    unawaited(
+      showDialog<void>(
+        context: t.element(find.byType(EmbedWaiting)),
+        builder: (_) => const Dialog(child: Text('dialog')),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(PopupRouteWatch.covers(null), isTrue);
+    await t.pumpWidget(const SizedBox());
+    expect(PopupRouteWatch.covers(null), isFalse);
     view.dispose();
     await t.pump();
   });

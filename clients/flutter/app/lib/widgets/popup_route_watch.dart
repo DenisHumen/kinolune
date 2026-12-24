@@ -17,7 +17,11 @@ class PopupRouteWatch extends NavigatorObserver {
 
   static final Set<Route<dynamic>> _routes = {};
 
+  /// A navigator that goes away with a popup open does not report it.
+  static void _forgetGone() => _routes.removeWhere((r) => r.navigator == null);
+
   static void _sync() {
+    _forgetGone();
     if (open.value == _routes.length) return;
     // Pushes and pops are reported during the navigator's build.
     SchedulerBinding.instance
@@ -33,6 +37,13 @@ class PopupRouteWatch extends NavigatorObserver {
   static void _drop(Route<dynamic>? r) {
     if (r != null) _routes.remove(r);
     _sync();
+  }
+
+  /// Whether a popup other than [own] is on top; [own] is the route of the
+  /// widget that asks, which may be a popup itself.
+  static bool covers(Route<dynamic>? own) {
+    _forgetGone();
+    return _routes.isNotEmpty && _routes.last != own;
   }
 
   /// Forgets every route (tests).
