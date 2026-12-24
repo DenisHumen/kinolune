@@ -114,6 +114,7 @@ Future<void> openPersonalFiles(
     dir: target.$2,
     root: target.$2,
     title: library.name,
+    personalLibrary: library.id,
   );
 }
 
