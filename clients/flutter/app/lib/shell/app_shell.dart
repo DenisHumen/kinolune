@@ -75,6 +75,7 @@ import '../widgets/logo.dart';
 import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
+import '../widgets/unsaved_changes.dart';
 import 'breakpoints.dart';
 import 'chrome_veil.dart';
 import 'inline_title.dart';
@@ -238,6 +239,10 @@ class AppShellState extends State<AppShell> {
   void _reselect(Section s) {
     final nav = _navKeys[s]!.currentState;
     if (nav == null) return;
+    if (UnsavedChangesScope.holds(nav)) {
+      nav.maybePop().ignore();
+      return;
+    }
     if (nav.canPop()) {
       // A popped route hands the focus to the page below; a menu item
       // activated by Enter / Space / OK keeps it (the next press scrolls
@@ -717,7 +722,8 @@ class AppShellState extends State<AppShell> {
     }
     final nav = _navKeys[_section]!.currentState;
     if (nav != null && nav.canPop()) {
-      nav.pop();
+      // BUG-336: a page with unsaved changes asks first.
+      UnsavedChangesScope.holds(nav) ? nav.maybePop().ignore() : nav.pop();
       return;
     }
     if (d.isTv && !(_menuFocus[_section]!.hasFocus)) {

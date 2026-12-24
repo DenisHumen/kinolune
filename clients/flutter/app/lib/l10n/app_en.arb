@@ -1560,6 +1560,18 @@
   "@commonUndo": {
     "description": "Snack bar action that brings back what was just removed."
   },
+  "commonUnsavedBody": "Your changes are not saved yet.",
+  "@commonUnsavedBody": {
+    "description": "Dialog when a page is left with unsaved changes"
+  },
+  "commonUnsavedDiscard": "Don't save",
+  "@commonUnsavedDiscard": {
+    "description": "Button: leave the page, drop the changes"
+  },
+  "commonUnsavedTitle": "Save changes?",
+  "@commonUnsavedTitle": {
+    "description": "Title of the dialog when a page is left with unsaved changes"
+  },
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
