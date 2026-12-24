@@ -371,7 +371,10 @@ class FormatBadge extends StatelessWidget {
         label,
         maxLines: 1,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: hiRes ? KColors.textPrimary : KColors.textSecondary,
+          // The grey of the palette is too dark for a plate on a lit page.
+          color: hiRes
+              ? KColors.textPrimary
+              : KColors.textPrimary.withValues(alpha: .76),
           fontWeight: FontWeight.w600,
         ),
       ),

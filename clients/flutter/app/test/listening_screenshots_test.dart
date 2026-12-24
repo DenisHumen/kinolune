@@ -10,6 +10,7 @@
 //   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots \
 //     flutter test --enable-impeller test/listening_screenshots_test.dart
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -138,6 +139,15 @@ class _Library extends FakeLibrary implements LibraryLyrics {
       ..audiobookList.value = _books();
     return lib;
   }
+}
+
+/// A library that is still being read.
+class _Unread extends FakeLibrary {
+  _Unread(super.items) : super.items();
+
+  @override
+  Stream<List<MusicTrack>> musicTracks() =>
+      StreamController<List<MusicTrack>>.broadcast().stream;
 }
 
 LibraryItem _with(LibraryItem i, String? cover) => LibraryItem(
@@ -467,6 +477,34 @@ void main() {
       await _tap(t, find.text('On the road'));
       await _load(t);
       await _frame(t, 'playlist-$name');
+      await _done(t, s);
+    });
+
+    shot('windows with fields, no books, being read, $name', (t) async {
+      var s = await open(t, locale: const Locale('ru'));
+      await _tap(t, _key('music-section-playlists'));
+      await _tap(t, _key('music-playlist-new'));
+      await _load(t);
+      await _frame(t, 'playlist-new-ru-$name');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 20);
+      await _tap(t, _key('music-smart-new'));
+      await _load(t);
+      await _frame(t, 'smart-new-ru-$name');
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 20);
+      await _done(t, s);
+      final demo = FakeLibrary.demo(scanStepDelay: Duration.zero);
+      s = await open(
+        t,
+        section: Section.audiobooks,
+        library: FakeLibrary.items(await demo.movies().first),
+        locale: const Locale('uk'),
+      );
+      await _frame(t, 'books-empty-uk-$name');
+      await _done(t, s);
+      s = await open(t, library: _Unread(await demo.movies().first));
+      await _frame(t, 'music-loading-$name');
       await _done(t, s);
     });
 

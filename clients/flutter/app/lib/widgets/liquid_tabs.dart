@@ -127,6 +127,7 @@ class LiquidTabsState extends State<LiquidTabs>
       _anim.value = 1;
       return;
     }
+    _bringIntoView(next);
     _fromRect = _shown;
     _jumps = (next - from).abs();
     _crossFade = PaMotion.of(context).reduceMotion;
@@ -153,6 +154,25 @@ class LiquidTabsState extends State<LiquidTabs>
     _anim.dispose();
     _layout.dispose();
     super.dispose();
+  }
+
+  /// A long row lies in a horizontal scroll view: the chosen tab comes to
+  /// its middle, so the ones on both sides can be reached (DSN-054).
+  void _bringIntoView(int i) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final row = Scrollable.maybeOf(context, axis: Axis.horizontal);
+      final tab = _keyFor(i).currentContext?.findRenderObject();
+      if (row == null || tab == null || !tab.attached) return;
+      final still = PaMotion.of(context).reduceMotion;
+      // Only this row: the page itself does not move.
+      row.position.ensureVisible(
+        tab,
+        alignment: .5,
+        duration: still ? Duration.zero : const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   GlobalKey _keyFor(int i) {

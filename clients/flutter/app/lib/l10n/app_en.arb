@@ -4087,7 +4087,7 @@
       }
     }
   },
-  "musicAlbumLabel": "ALBUM",
+  "musicAlbumLabel": "Album",
   "@musicAlbumLabel": {
     "description": "Overline above the album title (all caps)."
   },
@@ -4104,7 +4104,7 @@
   "@musicArtistGroup": {
     "description": "Artist page: the artist is a group, orchestra or choir (MusicBrainz)."
   },
-  "musicArtistLabel": "ARTIST",
+  "musicArtistLabel": "Artist",
   "@musicArtistLabel": {
     "description": "Overline above the artist name (all caps)."
   },
@@ -4141,7 +4141,7 @@
   "@musicChipLossless": {
     "description": "Filter chip: FLAC, ALAC, WAV, APE, WavPack."
   },
-  "musicComposerLabel": "COMPOSER",
+  "musicComposerLabel": "Composer",
   "@musicComposerLabel": {
     "description": "Overline above the composer name (all caps)."
   },
@@ -4172,12 +4172,12 @@
       }
     }
   },
-  "musicFolderLabel": "FOLDER",
+  "musicFolderLabel": "Folder",
   "@musicFolderLabel": {
     "description": "Overline above the folder path (all caps)."
   },
   "musicFrequentlyPlayed": "Frequently played",
-  "musicGenreLabel": "GENRE",
+  "musicGenreLabel": "Genre",
   "@musicGenreLabel": {
     "description": "Overline above the genre name (all caps)."
   },
@@ -4297,7 +4297,7 @@
       }
     }
   },
-  "musicMixLabel": "MIX",
+  "musicMixLabel": "Mix",
   "@musicMixLabel": {
     "description": "Overline above the mix name (all caps)."
   },
@@ -4325,7 +4325,7 @@
     }
   },
   "musicPlayNext": "Play next",
-  "musicPlaylistLabel": "PLAYLIST",
+  "musicPlaylistLabel": "Playlist",
   "@musicPlaylistLabel": {
     "description": "Overline above the playlist name (all caps)."
   },
@@ -4383,7 +4383,7 @@
   "musicSectionGenres": "Genres",
   "musicSectionPlaylists": "Playlists",
   "musicSectionTracks": "Tracks",
-  "musicServerPlaylistLabel": "PLAYLIST FROM {server}",
+  "musicServerPlaylistLabel": "Playlist from {server}",
   "@musicServerPlaylistLabel": {
     "description": "Overline of a playlist mirrored from a music server (MUS-012).",
     "placeholders": {
@@ -4405,7 +4405,7 @@
     }
   },
   "musicShuffleAll": "Shuffle all",
-  "musicSingleLabel": "SINGLE",
+  "musicSingleLabel": "Single",
   "@musicSingleLabel": {
     "description": "Overline above the title of a single (MusicBrainz release type, all caps)."
   },

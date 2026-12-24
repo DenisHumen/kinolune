@@ -20,6 +20,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/shell/film_route.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
+import 'package:kinolune/widgets/liquid_tabs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show CoverSwap, NowPlayingScreen;
 
@@ -177,6 +178,28 @@ void main() {
     await t.tap(find.text('Mara Quill'));
     await settle(t, 14);
     expect(find.byType(ArtistScreen), findsOneWidget);
+    await _done(t, s);
+  });
+
+  testWidgets('the chosen section comes to the middle of a long row', (
+    t,
+  ) async {
+    setSurface(t, const Size(360, 720));
+    final s = await demoServices();
+    s.locale.value = const Locale('ru');
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.music),
+    );
+    await settle(t);
+    // The one cut by the edge.
+    await t.tapAt(Offset(350, t.getCenter(_key('music-section-artists')).dy));
+    await settle(t, 14);
+    final tabs = t.widgetList<LiquidTab>(find.byType(LiquidTab));
+    final chosen = tabs.singleWhere((x) => x.selected);
+    expect(chosen.key, isNot(const ValueKey('music-tab-home')));
+    final at = t.getRect(find.byWidget(chosen));
+    expect(at.left, greaterThan(16));
+    expect(at.right, lessThan(344));
     await _done(t, s);
   });
 

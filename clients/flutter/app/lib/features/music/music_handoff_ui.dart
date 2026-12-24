@@ -6,12 +6,14 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../../l10n/l10n.dart';
+import '../../screens/detail_actions.dart' show DetailRoundButton;
 import '../../services/app_services.dart';
 import '../../sync/device_sync.dart';
-import 'music_handoff.dart';
 import '../../widgets/k_overlays.dart';
+import 'music_handoff.dart';
 
 IconData _icon(SyncDeviceKind k) => switch (k) {
   SyncDeviceKind.phone => Icons.smartphone,
@@ -43,6 +45,16 @@ class MusicHandoffButton extends StatelessWidget {
     final services = Services.of(context);
     if (!services.sync.available || !services.sync.paired) {
       return const SizedBox.shrink();
+    }
+    // On a page it is one of its round buttons, in the player a word of the
+    // quiet row.
+    if (color == null) {
+      return DetailRoundButton(
+        key: const ValueKey('music-handoff-button'),
+        icon: Icons.devices_outlined,
+        label: context.l10n.musicHandoffTitle,
+        onPressed: () => unawaited(showMusicHandoffSheet(context)),
+      );
     }
     return IconButton(
       key: const ValueKey('music-handoff-button'),
@@ -88,6 +100,11 @@ class _MusicHandoffSheetState extends State<MusicHandoffSheet> {
     messenger?.showSnackBar(SnackBar(content: Text(ok ? done : failed)));
   }
 
+  /// What the row is, or the ring while its device answers.
+  Widget _lead(String key, IconData icon) => _busy == key
+      ? const SizedBox.square(dimension: 24, child: PaMoonRing(busy: true))
+      : Icon(icon);
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -102,10 +119,11 @@ class _MusicHandoffSheetState extends State<MusicHandoffSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: Text(
                 l.musicHandoffTitle,
-                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
             if (devices.isEmpty)
@@ -116,41 +134,36 @@ class _MusicHandoffSheetState extends State<MusicHandoffSheet> {
               ),
             for (final d in devices) ...[
               if (canSend)
-                ListTile(
+                KChoiceTile(
                   key: ValueKey('music-handoff-to-${d.id}'),
-                  leading: Icon(_icon(d.kind)),
+                  leading: _lead('to-${d.id}', _icon(d.kind)),
                   title: Text(l.musicHandoffContinueOn(d.name)),
-                  trailing: _busy == 'to-${d.id}'
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
-                  enabled: _busy == null,
-                  onTap: () => _run(
-                    'to-${d.id}',
-                    () => h.continueOn(d),
-                    l.musicHandoffSentTitle(d.name),
-                    l.musicHandoffFailed,
-                  ),
+                  selected: false,
+                  onTap: _busy != null
+                      ? null
+                      : () => _run(
+                          'to-${d.id}',
+                          () => h.continueOn(d),
+                          l.musicHandoffSentTitle(d.name),
+                          l.musicHandoffFailed,
+                        ),
                 ),
-              ListTile(
+              KChoiceTile(
                 key: ValueKey('music-handoff-from-${d.id}'),
-                leading: const Icon(Icons.download_for_offline_outlined),
-                title: Text(l.musicHandoffTakeFrom(d.name)),
-                trailing: _busy == 'from-${d.id}'
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : null,
-                enabled: _busy == null,
-                onTap: () => _run(
+                leading: _lead(
                   'from-${d.id}',
-                  () => h.pullFrom(d),
-                  l.musicHandoffReceivedTitle(d.name),
-                  l.musicHandoffNothingThere(d.name),
+                  Icons.download_for_offline_outlined,
                 ),
+                title: Text(l.musicHandoffTakeFrom(d.name)),
+                selected: false,
+                onTap: _busy != null
+                    ? null
+                    : () => _run(
+                        'from-${d.id}',
+                        () => h.pullFrom(d),
+                        l.musicHandoffReceivedTitle(d.name),
+                        l.musicHandoffNothingThere(d.name),
+                      ),
               ),
             ],
           ],

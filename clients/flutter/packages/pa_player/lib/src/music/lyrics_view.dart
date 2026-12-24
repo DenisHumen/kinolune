@@ -118,6 +118,8 @@ class NowPlayingLyrics extends StatelessWidget {
           children: [
             Row(
               children: [
+                // In line with the words under it and the cover above.
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     l.lyrics,
