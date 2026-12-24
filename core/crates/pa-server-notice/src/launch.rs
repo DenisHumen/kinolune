@@ -4,7 +4,9 @@
 //! (the runners, UI-022), so this works whether the app is open or not.
 
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+
+use crate::program;
 
 /// Opens links in the app.
 pub trait Launcher: Send + Sync {
@@ -27,7 +29,7 @@ impl ExeLauncher {
 
 impl Launcher for ExeLauncher {
     fn open(&self, link: &str) -> std::io::Result<()> {
-        let mut child = Command::new(&self.exe)
+        let mut child = program::command(&self.exe)
             .arg(link)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

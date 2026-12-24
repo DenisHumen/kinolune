@@ -25,6 +25,13 @@ polkit.addRule(function (action, subject) {
         // NetworkManager: switch connections, Wi-Fi radio on/off.
         "org.freedesktop.NetworkManager.network-control",
         "org.freedesktop.NetworkManager.enable-disable-wifi",
+        // DIST-039, decided by the owner on 2026-12-23: change the address,
+        // always under a checkpoint that rolls back by itself. NetworkManager
+        // has no smaller right than "change the saved networks of the
+        // system"; what alpha-admin changes in them is in
+        // distro/admin/internal/system/address.go.
+        "org.freedesktop.NetworkManager.settings.modify.system",
+        "org.freedesktop.NetworkManager.checkpoint-rollback",
         // firewalld: read zones, open/close our ports (runtime + permanent).
         "org.fedoraproject.FirewallD1.info",
         "org.fedoraproject.FirewallD1.config",

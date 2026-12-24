@@ -4,6 +4,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -206,6 +207,7 @@ func (s *Server) networkStatus(w http.ResponseWriter, r *http.Request, _ *auth.S
 		s.systemError(w, err)
 		return
 	}
+	st.AddressChange = s.Network.AddressChange(r.Context())
 	writeJSON(w, http.StatusOK, st)
 }
 
@@ -266,6 +268,61 @@ func (s *Server) wireless(w http.ResponseWriter, r *http.Request, sess *auth.Ses
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"enabled": *req.Enabled})
+}
+
+// changeAddress tries new address settings (DIST-039). Two steps like a
+// reboot; then the settings hold for a minute unless keepAddress comes.
+func (s *Server) changeAddress(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	id := r.PathValue("uuid")
+	if !uuidRE.MatchString(id) {
+		writeError(w, http.StatusBadRequest, "bad_request", "connection UUID expected")
+		return
+	}
+	var req struct {
+		system.AddressSettings
+		Confirm string `json:"confirm"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	want := req.AddressSettings
+	// Wrong values are told before the question.
+	if err := s.Network.CheckAddress(r.Context(), id, want); err != nil {
+		s.systemError(w, err)
+		return
+	}
+	// The confirmation is for these values only.
+	values, _ := json.Marshal(want)
+	if !s.confirmedFor(w, r, sess, "network-address", id+" "+string(values), req.Confirm) {
+		return
+	}
+	c, err := s.Network.ChangeAddress(r.Context(), id, want)
+	s.audit(r, sess, "address", err, "uuid", id, "settings", string(values))
+	if err != nil {
+		s.systemError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"address_change": c})
+}
+
+func (s *Server) keepAddress(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	s.endAddress(w, r, sess, "address-keep", s.Network.KeepAddress)
+}
+
+func (s *Server) revertAddress(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	s.endAddress(w, r, sess, "address-revert", s.Network.RevertAddress)
+}
+
+func (s *Server) endAddress(w http.ResponseWriter, r *http.Request, sess *auth.Session, action string, do func(context.Context) (*system.AddressChange, error)) {
+	// Not r.Context(): going back may break this very connection, and half
+	// of it is worse than none.
+	c, err := do(context.WithoutCancel(r.Context()))
+	s.audit(r, sess, action, err)
+	if err != nil {
+		s.systemError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"address_change": c})
 }
 
 // --- firewall ---
@@ -347,6 +404,7 @@ func (s *Server) unmount(w http.ResponseWriter, r *http.Request, sess *auth.Sess
 
 type pendingAction struct {
 	action  string
+	values  string // what exactly was agreed to
 	session string // session CSRF token identifies the session
 	expires time.Time
 }
@@ -398,6 +456,12 @@ func (s *Server) power(w http.ResponseWriter, r *http.Request, sess *auth.Sessio
 // (one use, bound to the session and the action, valid for ConfirmTTL) and
 // what is going on; it returns true only for a token that matches.
 func (s *Server) confirmed(w http.ResponseWriter, r *http.Request, sess *auth.Session, action, token string) bool {
+	return s.confirmedFor(w, r, sess, action, "", token)
+}
+
+// confirmedFor is confirmed for an action with values: a token given for
+// some does not confirm others.
+func (s *Server) confirmedFor(w http.ResponseWriter, r *http.Request, sess *auth.Session, action, values, token string) bool {
 	now := s.now()
 	ttl := s.ConfirmTTL
 	if ttl <= 0 {
@@ -411,7 +475,7 @@ func (s *Server) confirmed(w http.ResponseWriter, r *http.Request, sess *auth.Se
 				delete(s.confirm, k)
 			}
 		}
-		s.confirm[token] = pendingAction{action: action, session: sess.CSRF, expires: now.Add(ttl)}
+		s.confirm[token] = pendingAction{action: action, values: values, session: sess.CSRF, expires: now.Add(ttl)}
 		s.mu.Unlock()
 		inh, err := s.Power.Inhibitors(r.Context())
 		if err != nil {
@@ -432,7 +496,7 @@ func (s *Server) confirmed(w http.ResponseWriter, r *http.Request, sess *auth.Se
 	p, ok := s.confirm[token]
 	delete(s.confirm, token)
 	s.mu.Unlock()
-	if !ok || p.action != action || p.session != sess.CSRF || now.After(p.expires) {
+	if !ok || p.action != action || p.values != values || p.session != sess.CSRF || now.After(p.expires) {
 		writeError(w, http.StatusConflict, "confirmation_invalid", "confirmation expired or does not match, ask again")
 		return false
 	}

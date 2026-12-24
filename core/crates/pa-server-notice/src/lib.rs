@@ -29,6 +29,7 @@ pub mod launch;
 pub mod link;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod linux;
+pub mod program;
 pub mod relay;
 pub mod seen;
 pub mod texts;
