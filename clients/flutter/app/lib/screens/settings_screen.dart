@@ -850,6 +850,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.tvModeSubtitle,
           l.tvModeOpen,
           l.tvModeOnStart,
+          l.tvModeSize,
           'Big Picture',
         ],
       ),
@@ -1352,7 +1353,14 @@ class _SourceTile extends StatelessWidget {
                 context: context,
                 builder: (c) => AlertDialog(
                   title: Text(l.settingsRemoveSourceTitle),
-                  content: Text(l.settingsRemoveSourceBody(source.name)),
+                  content: Text(
+                    [
+                      l.settingsRemoveSourceBody(source.name),
+                      // BUG-234: only network sources have downloads.
+                      if (source.kind != SourceKind.localFolder)
+                        l.sourcesRemoveDownloads,
+                    ].join('\n\n'),
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(c, false),
@@ -1555,9 +1563,10 @@ class _PlaybackSection extends StatelessWidget {
           ),
         ),
         // PLAY-AND-005: frame rate and resolution of the TV.
-        // PLAY-DSK-008: the monitor of a computer; on Linux where the
-        // desktop lets it be changed.
+        // PLAY-DSK-008, PLAY-APL-009: the monitor of a computer; on Linux
+        // where the desktop lets it be changed.
         if (currentDesktopOs == DesktopOs.windows ||
+            currentDesktopOs == DesktopOs.macos ||
             currentDesktopOs == DesktopOs.linux &&
                 WindowDisplayMatcher.available)
           monitorFrameRateTile(context)

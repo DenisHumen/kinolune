@@ -12,10 +12,12 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/fakes/fake_twitch_archive.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
+import 'package:kinolune/features/twitch/chat/chat_panel.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/twitch/channel/channel_links.dart';
 import 'package:kinolune/screens/twitch/twitch_player_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -1109,4 +1111,46 @@ void main() {
       await _close(t);
     });
   });
+
+  // TWI-037: without a Twitch account the app knows only the login; the
+  // chat names the channel, and the panels follow.
+  testWidgets('no account: the panels come once the chat names the channel', (
+    t,
+  ) async {
+    final asked = <String>[];
+    channelPanelsLoader = (id) async {
+      asked.add(id);
+      return ChannelPanelsData(
+        panels: [
+          ChannelPanel(
+            id: '901',
+            title: 'Shop',
+            link: ChannelLink.parse('https://shop.example.com/cozy'),
+          ),
+        ],
+      );
+    };
+    addTearDown(() => channelPanelsLoader = null);
+    setSurface(t, _desktop);
+    final h = await _harness();
+    await _play(t, h, const TwitchPlayTarget.live('stranger'));
+    final tab = find.byKey(const ValueKey('twitch-side-tab-links'));
+    expect(asked, isEmpty);
+    expect(tab, findsNothing);
+    final chat = t.state(find.byType(TwitchChatPanel));
+
+    h.chats.single.channelId = '7777';
+    await t.pump(const Duration(seconds: 1));
+    await settle(t, 4);
+    expect(asked, ['7777']);
+    expect(tab, findsOneWidget);
+    // The chat moved under the tabs, it did not start over.
+    expect(t.state(find.byType(TwitchChatPanel)), same(chat));
+    expect(h.chats, hasLength(1));
+
+    await t.tap(tab);
+    await settle(t, 4);
+    expect(find.byKey(const ValueKey('twitch-panel-901')), findsOneWidget);
+    await _close(t);
+  }, skip: !AppFlavor.twitchNative);
 }

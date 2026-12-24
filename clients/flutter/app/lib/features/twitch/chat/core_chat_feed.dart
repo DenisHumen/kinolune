@@ -66,6 +66,9 @@ class CoreChatFeed implements ChatFeed {
   final String channel;
 
   @override
+  String? get channelId => _chat.channelId();
+
+  @override
   bool get canSend => _chat.canSend();
 
   @override

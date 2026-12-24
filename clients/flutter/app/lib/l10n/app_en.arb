@@ -3557,7 +3557,7 @@
   "@libraryDeleteToTrash": {
     "description": "LIB-029: the default delete button."
   },
-  "libraryDeleteTrashNote": "“Move to trash” keeps the files in the source's trash for 30 days. “Delete permanently” skips the trash and cannot be undone.",
+  "libraryDeleteTrashNote": "Files in the trash are kept for 30 days.",
   "@libraryDeleteTrashNote": {
     "description": "LIB-029: what the two delete buttons do."
   },
@@ -4015,6 +4015,9 @@
   "@menuCloseWindow": {
     "description": "macOS menu bar, File: closes the window (⌘W)."
   },
+  "menuCopy": "Copy",
+  "menuCut": "Cut",
+  "menuEdit": "Edit",
   "menuFile": "File",
   "@menuFile": {
     "description": "macOS menu bar: the File menu."
@@ -4037,6 +4040,7 @@
   "@menuNext": {
     "description": "macOS menu bar, Playback: next track or episode (⌥⌘→)."
   },
+  "menuPaste": "Paste",
   "menuPlayPause": "Play/Pause",
   "@menuPlayPause": {
     "description": "macOS menu bar, Playback: plays or pauses what is playing (⌘P)."
@@ -4049,6 +4053,7 @@
   "@menuPrevious": {
     "description": "macOS menu bar, Playback: previous track or chapter (⌥⌘←)."
   },
+  "menuRedo": "Redo",
   "menuReportIssue": "Report a Problem…",
   "@menuReportIssue": {
     "description": "macOS menu bar, Help: opens a new GitHub issue in the browser."
@@ -4057,6 +4062,7 @@
   "@menuSearch": {
     "description": "macOS menu bar, File: opens Search (⌘F)."
   },
+  "menuSelectAll": "Select All",
   "menuSettings": "Settings…",
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
@@ -4069,6 +4075,7 @@
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
@@ -5459,6 +5466,10 @@
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
   "personalNoSources": "Add a source in Settings first.",
+  "personalParentPin": "Personal libraries are set up by a grown-up",
+  "@personalParentPin": {
+    "description": "Under the parent PIN title: why a restricted profile is asked before a personal library is created or changed"
+  },
   "personalPassword": "Password",
   "personalPasswordMismatch": "The passwords do not match",
   "personalPasswordRepeat": "Repeat the password",
@@ -5804,8 +5815,52 @@
     }
   },
   "profilesRatingCountry": "Rating country",
+  "profilesRatingCountryAu": "Australia",
+  "@profilesRatingCountryAu": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryBr": "Brazil",
+  "@profilesRatingCountryBr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryCa": "Canada",
+  "@profilesRatingCountryCa": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryDe": "Germany",
+  "@profilesRatingCountryDe": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryFr": "France",
+  "@profilesRatingCountryFr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryGb": "United Kingdom",
+  "@profilesRatingCountryGb": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryJp": "Japan",
+  "@profilesRatingCountryJp": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryKr": "South Korea",
+  "@profilesRatingCountryKr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryNl": "Netherlands",
+  "@profilesRatingCountryNl": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryRu": "Russia",
+  "@profilesRatingCountryRu": {
+    "description": "A country in the list of rating countries of a profile"
+  },
   "profilesRatingCountryStrictest": "Strictest",
   "profilesRatingCountrySubtitle": "Whose rating counts; by default the strictest one",
+  "profilesRatingCountryUs": "United States",
+  "@profilesRatingCountryUs": {
+    "description": "A country in the list of rating countries of a profile"
+  },
   "profilesRatingLimit": "Age limit",
   "profilesRatingLimitSubtitle": "Movies and shows rated above it are hidden",
   "profilesRatingNone": "No age limit",
@@ -7587,6 +7642,10 @@
   "@settingsAudioOutputHint": {
     "description": "Playback settings on Android: explanation of the sound choice (PLAY-AND-004)."
   },
+  "settingsAudioOutputHintMac": "Auto sends Dolby Digital untouched to the receiver: the volume is set there, and other apps have no sound during the film.",
+  "@settingsAudioOutputHintMac": {
+    "description": "Playback settings on macOS: explanation of the sound choice (PLAY-DSK-004)."
+  },
   "settingsAudioOutputHintWindows": "Auto sends Dolby (Atmos too) and DTS untouched to a receiver that takes them over HDMI or S/PDIF, and the receiver shows the format. Then other apps have no sound during the film, and the volume is set on the receiver. Always decode turns everything into PCM: right for speakers and headphones.",
   "@settingsAudioOutputHintWindows": {
     "description": "Playback settings on Windows and Linux: explanation of the sound choice (PLAY-DSK-004)."
@@ -7890,9 +7949,9 @@
   "settingsMetadataTitle": "Metadata",
   "settingsMonitorFrameRate": "Match the monitor to the video",
   "@settingsMonitorFrameRate": {
-    "description": "Playback settings on Windows and Linux: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+    "description": "Playback settings on a computer: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
   },
-  "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
+  "settingsMonitorFrameRateSubtitle": "Smoother motion in full screen. The screen goes dark for a second",
   "@settingsMonitorFrameRateSubtitle": {
     "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
   },
@@ -8872,6 +8931,7 @@
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
+  "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
   "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
@@ -9161,6 +9221,7 @@
       }
     }
   },
+  "sourcesRemoveDownloads": "Copies downloaded from it to this device will be deleted.",
   "sourcesRemoveEverywhere": "It will also disappear from your other devices.",
   "@sourcesRemoveEverywhere": {
     "description": "Added to the confirmation of removing a source that syncs between devices."
@@ -9902,6 +9963,19 @@
   "tvModeOpen": "Open TV mode",
   "@tvModeOpen": {
     "description": "TV-005: the TV mode of a computer"
+  },
+  "tvModeSize": "Interface size",
+  "@tvModeSize": {
+    "description": "BUG-257: how large the TV mode of a computer is drawn"
+  },
+  "tvModeSizeValue": "{percent}%",
+  "@tvModeSizeValue": {
+    "description": "BUG-257: a size of the interface, 100, 115 or 130 per cent",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
   },
   "tvModeSubtitle": "Full screen, large cards, a gamepad or the arrow keys",
   "@tvModeSubtitle": {
@@ -10957,6 +11031,10 @@
   "twitchDownloadedLater": "Downloads and recordings arrive in a later version.",
   "twitchDownloads": "Downloads",
   "twitchDownloadsEmpty": "Nothing downloaded yet. Open a past broadcast and choose Download.",
+  "twitchEmbedCodecTitle": "Twitch cannot play in the built-in player",
+  "@twitchEmbedCodecTitle": {
+    "description": "Title in place of the embedded Twitch player (live or VOD) when the Linux system has no H.264 decoder"
+  },
   "twitchEmbedFailed": "The Twitch player did not load. Check the connection or open the video on Twitch.",
   "@twitchEmbedFailed": {
     "description": "The embedded Twitch player failed to load."

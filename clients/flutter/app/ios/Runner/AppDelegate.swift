@@ -47,6 +47,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneWatchRemote") {
       WatchBridge.shared.attach(registrar.messenger())
     }
+    // UI-040: «Continue Watching» on the home screen.
+    if let registrar = registry.registrar(forPlugin: "KinoluneContinueWidget") {
+      ContinueWidgetBridge.shared.attach(registrar.messenger())
+    }
     // SUB-013: APNs token and the pushes received while the app was closed.
     if let registrar = registry.registrar(forPlugin: "KinolunePush") {
       PushBridge.shared.attach(registrar.messenger())

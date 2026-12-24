@@ -57,12 +57,24 @@ class SubtitleOverlay(context: Context) : FrameLayout(context) {
  */
 @OptIn(UnstableApi::class)
 internal class AssOverlayView(context: Context) : View(context) {
-    private class Frame(val releaseNs: Long, val timeMs: Long, val bitmap: Bitmap?, val x: Int, val y: Int, val unchanged: Boolean)
+    /** [bitmap] null: nothing on screen. */
+    private class Picture(val bitmap: Bitmap?, val x: Int, val y: Int)
+
+    private class Released(val ptsMs: Long, val releaseNs: Long, val format: Format)
 
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
     private var render: Handler? = null
     @Volatile private var subtitles: AssSubtitles? = null
+
+    // Playback thread → render thread. A picture that takes longer than a frame skips the frames in between: queued,
+    // they would put the subtitles further and further behind the video (BUG-255).
+    private val released = Newest<Released>()
+
+    /** Runs on the render thread before each picture, for tests: a device slower than the video. */
+    @VisibleForTesting
+    @Volatile
+    internal var beforeRender: (() -> Unit)? = null
 
     // Render thread.
     private var lastPtsMs = Long.MIN_VALUE
@@ -72,10 +84,10 @@ internal class AssOverlayView(context: Context) : View(context) {
     @Volatile private var viewH = 0
 
     // Guarded by queue.
-    private val queue = ArrayDeque<Frame>()
+    private val queue = PictureQueue<Picture>(MAX_QUEUE)
 
     // Main thread.
-    private var shown: Frame? = null
+    private var shown: Picture? = null
     private var vsyncScheduled = false
     private var shownTimeMs = Long.MIN_VALUE
 
@@ -88,7 +100,12 @@ internal class AssOverlayView(context: Context) : View(context) {
     internal val showsPicture: Boolean get() = shown?.bitmap != null
 
     val frameListener = VideoFrameMetadataListener { presentationTimeUs, releaseTimeNs, format, _: MediaFormat? ->
-        render?.post { renderFor(presentationTimeUs / 1000, releaseTimeNs, format) }
+        render?.let { h ->
+            if (released.put(Released(presentationTimeUs / 1000, releaseTimeNs, format))) {
+                val posted = h.post { released.take()?.let { renderFor(it.ptsMs, it.releaseNs, it.format) } }
+                if (!posted) released.clear()
+            }
+        }
     }
 
     @MainThread
@@ -97,6 +114,7 @@ internal class AssOverlayView(context: Context) : View(context) {
         this.subtitles = subtitles ?: return
         val t = HandlerThread("pa-ass-render").also { it.start() }
         thread = t
+        released.clear()
         val h = Handler(t.looper)
         render = h
         subtitles.onChanged = { h.post { rerender() } }
@@ -147,21 +165,18 @@ internal class AssOverlayView(context: Context) : View(context) {
 
     private fun produce(timeMs: Long, releaseNs: Long) {
         val s = subtitles ?: return
-        val frame = when (val r = s.render(timeMs, viewW, viewH, videoW, videoH)) {
-            AssSubtitles.Result.Unchanged -> Frame(releaseNs, timeMs, null, 0, 0, unchanged = true)
-            AssSubtitles.Result.Empty -> Frame(releaseNs, timeMs, null, 0, 0, unchanged = false)
+        beforeRender?.invoke()
+        val picture = when (val r = s.render(timeMs, viewW, viewH, videoW, videoH)) {
+            AssSubtitles.Result.Unchanged -> null
+            AssSubtitles.Result.Empty -> Picture(null, 0, 0)
             is AssSubtitles.Result.Changed -> {
                 val img = r.image
                 val bitmap = Bitmap.createBitmap(img.width, img.height, Bitmap.Config.ARGB_8888)
                 bitmap.copyPixelsFromBuffer(IntBuffer.wrap(img.pixels))
-                Frame(releaseNs, timeMs, bitmap, img.x, img.y, unchanged = false)
+                Picture(bitmap, img.x, img.y)
             }
         }
-        synchronized(queue) {
-            queue.addLast(frame)
-            // A stalled UI must not pile up pictures.
-            while (queue.size > MAX_QUEUE) queue.removeFirst()
-        }
+        synchronized(queue) { queue.add(PictureQueue.Entry(releaseNs, timeMs, picture)) }
         main.post(::scheduleVsync)
     }
 
@@ -184,18 +199,9 @@ internal class AssOverlayView(context: Context) : View(context) {
 
     private fun onVsync(presentNs: Long) {
         vsyncScheduled = false
-        var next: Frame? = null
-        var pending: Boolean
-        synchronized(queue) {
-            val due = AssMath.due(queue.map { it.releaseNs }, presentNs)
-            for (i in 0..due) {
-                val f = queue.removeFirst()
-                if (!f.unchanged) next = f
-                shownTimeMs = f.timeMs
-            }
-            pending = queue.isNotEmpty()
-        }
-        next?.let {
+        val (due, pending) = synchronized(queue) { queue.takeDue(presentNs) to !queue.isEmpty }
+        due?.let { shownTimeMs = it.timeMs }
+        due?.picture?.let {
             shown = it
             invalidate()
         }

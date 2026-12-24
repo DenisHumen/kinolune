@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -41,6 +42,7 @@ type options struct {
 	privSocket    string
 	storageSocket string
 	updatedSocket string
+	consoleSocket string
 	installInfo   string
 	versionFile   string
 	adminGroups   string
@@ -59,6 +61,7 @@ func main() {
 	flag.StringVar(&o.privSocket, "priv-socket", "/run/alpha-admin/priv.sock", "socket of the users/Samba/SSH helper (alpha-admin-priv)")
 	flag.StringVar(&o.storageSocket, "storage-socket", "/run/alpha-admin/storage.sock", "socket of the storage helper (alpha-admin-priv -ops storage, DIST-015)")
 	flag.StringVar(&o.updatedSocket, "updated-socket", updproxy.DefaultSocket, "API socket of alpha-updated")
+	flag.StringVar(&o.consoleSocket, "console-socket", "", "make the socket of the terminal interface here when systemd passes none (development)")
 	flag.StringVar(&o.installInfo, "install-info", server.InstallInfoPath, "install.json written by the installer")
 	flag.StringVar(&o.versionFile, "version-file", "/usr/share/alpha/version", "OS version file")
 	flag.StringVar(&o.adminGroups, "admin-groups", strings.Join(auth.DefaultAdminGroups, ","), "groups whose members are administrators")
@@ -155,8 +158,31 @@ func run(o options, log *slog.Logger) error {
 		MaxHeaderBytes:    64 << 10,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
 	}
-	errs := make(chan error, 2)
+	errs := make(chan error, 3)
 	go func() { errs <- httpsSrv.Serve(tlsLn) }()
+
+	// The terminal interface on this machine (DIST-039): the same API and the
+	// same log-in without the network and the certificate. A client is named
+	// by its uid in the log and in the limiter, nothing more.
+	consoleLn, err := consoleListener(o.consoleSocket)
+	if err != nil {
+		return err
+	}
+	var consoleSrv *http.Server
+	if consoleLn != nil {
+		consoleSrv = &http.Server{
+			Handler:           srv,
+			ConnContext:       server.ConsoleConn,
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      90 * time.Second,
+			IdleTimeout:       120 * time.Second,
+			MaxHeaderBytes:    64 << 10,
+			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+		}
+		go func() { errs <- consoleSrv.Serve(consoleLn) }()
+		log.Info("terminal interface socket", "socket", consoleLn.Addr().String())
+	}
 	log.Info("alpha-admin listening", "https", o.listen, "http", o.httpListen, "lan_only", !o.allowPublic, "extra_networks", fmt.Sprint(extra),
 		"fingerprint", cert.Fingerprint, "pam_helper", o.authSocket)
 
@@ -195,7 +221,52 @@ func run(o options, log *slog.Logger) error {
 	if httpSrv != nil {
 		_ = httpSrv.Shutdown(shutdown)
 	}
+	if consoleSrv != nil {
+		_ = consoleSrv.Shutdown(shutdown)
+	}
 	return httpsSrv.Shutdown(shutdown)
+}
+
+// consoleListener is the socket of the terminal interface: the one systemd
+// passes (alpha-admin-console.socket, FileDescriptorName=console), else one
+// made at path (development; empty: none). nil when there is neither.
+func consoleListener(path string) (net.Listener, error) {
+	if pid, _ := strconv.Atoi(os.Getenv("LISTEN_PID")); pid == os.Getpid() {
+		n, _ := strconv.Atoi(os.Getenv("LISTEN_FDS"))
+		names := strings.Split(os.Getenv("LISTEN_FDNAMES"), ":")
+		os.Unsetenv("LISTEN_PID")
+		os.Unsetenv("LISTEN_FDS")
+		os.Unsetenv("LISTEN_FDNAMES")
+		files := make([]*os.File, n)
+		for i := range files {
+			files[i] = os.NewFile(uintptr(3+i), "socket-activation")
+		}
+		return consoleFrom(files, names)
+	}
+	if path == "" {
+		return nil, nil
+	}
+	// A socket left by a killed process; anything else at path is an error.
+	if st, err := os.Lstat(path); err == nil && st.Mode()&os.ModeSocket != 0 {
+		_ = os.Remove(path)
+	}
+	return net.Listen("unix", path)
+}
+
+// consoleFrom takes the passed socket named "console" and closes the files.
+func consoleFrom(files []*os.File, names []string) (net.Listener, error) {
+	var out net.Listener
+	var err error
+	for i, f := range files {
+		if out == nil && err == nil && i < len(names) && names[i] == "console" {
+			out, err = net.FileListener(f)
+		}
+		f.Close()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("socket activation: %w", err)
+	}
+	return out, nil
 }
 
 // redirect answers /health and /healthz on plain HTTP (greenboot and VM

@@ -90,7 +90,7 @@ concurrency:
 
 env:
   # Keep in sync with release-app.yml.
-  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_VERSION: "3.50.4"
   APP_DIR: clients/flutter/app
   # Test files run in parallel. flutter test defaults to cores / 2, which is 2
   # on a 4-vCPU runner; 4 measured 25-47 % faster (2026-12-02).

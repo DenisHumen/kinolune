@@ -129,6 +129,7 @@ Future<void> playVideo(
   if (androidPlayerChoiceAvailable &&
       services.androidPlayer.value == AndroidPlayer.media3 &&
       media3Plays(request.uri) &&
+      media3PlaysDisc(disc) &&
       await media3Chosen(services.library, item, request.uri) &&
       context.mounted) {
     handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);

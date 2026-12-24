@@ -112,6 +112,11 @@ import 'notices/push_relay.dart';
 import 'sources/plus_relay.dart';
 import 'platform/folder_access.dart';
 
+/// The engine of every player instead of libmpv, for the end-to-end test
+/// (integration_test/journey_test.dart, QA-004); set before [main].
+@visibleForTesting
+PlayerEngineFactory? debugPlayerEngineFactory;
+
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
@@ -492,6 +497,7 @@ Future<void> main(List<String> args) async {
   }
   services = AppServices(
     library: library,
+    playerEngineFactory: debugPlayerEngineFactory,
     secureStore: PlatformSecureStore(),
     v0SourceIds: v0SourceIds,
     movedFolders: movedFolders,
@@ -634,7 +640,7 @@ Future<void> main(List<String> args) async {
     // received while closed are opened and shown here (never re-pushed).
     if (PlatformPushTokens.supported) {
       final tokens = PlatformPushTokens();
-      PushRegistrar(
+      final registrar = PushRegistrar(
         tokens,
         inbox: PushInbox(services.localNotifier, open: services.sync.openPush),
         register: (a) async {
@@ -642,18 +648,24 @@ Future<void> main(List<String> args) async {
           if (account.account == null) return;
           await account.pushTarget(a.platform, a.token);
         },
-      ).start();
-      // BUG-155: only with an account: without one the address went nowhere,
-      // and iOS asked for the permission over the first-run steps.
-      var started = false;
-      void startPush() {
-        if (started || account.account == null) return;
-        started = true;
-        unawaited(tokens.start());
-      }
-
-      account.addListener(startPush);
-      unawaited(account.restored().then((_) => startPush()));
+      )..start();
+      final watch = PushAccountWatch(
+        account,
+        accountId: () => account.account?.id,
+        deviceId: () => account.deviceId,
+        start: () => unawaited(tokens.start()),
+      );
+      unawaited(account.restored().then((_) => watch.check()));
+      account.beforeSignOut = () async {
+        for (final a in [...registrar.known]) {
+          // One the backend refuses does not keep the others there.
+          try {
+            await account.pushTarget(a.platform, a.token, remove: true);
+          } catch (e) {
+            debugPrint('Push address not taken back: $e');
+          }
+        }
+      };
       AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
     }
   }

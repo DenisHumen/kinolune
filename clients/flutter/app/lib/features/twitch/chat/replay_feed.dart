@@ -173,6 +173,9 @@ class ReplayChatFeed implements ChatFeed {
   String get channel => source.channel;
 
   @override
+  String? get channelId => null;
+
+  @override
   bool get canSend => false;
 
   @override

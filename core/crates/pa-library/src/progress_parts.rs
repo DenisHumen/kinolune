@@ -46,6 +46,11 @@ struct Parts {
 pub enum Origin {
     /// Made here and already written into `progress`: it is the newest.
     Local,
+    /// Written here now, but it happened at `at_ms` (Unix ms), long ago: a
+    /// mark of a tracker, the state of a media server. Its op is the newest;
+    /// the row keeps the moment, so the film does not come up as watched
+    /// today, and one hidden since then stays hidden (BUG-236).
+    Past { at_ms: i64 },
     /// Of another device: counts only if it is newer than what is here.
     Remote,
 }
@@ -116,7 +121,8 @@ fn merge(
     if let Some(id) = profile_id {
         take_in_row(conn, id, profile, &key, &mut parts)?;
     }
-    let wins = |held: Option<&PartStamp>| origin == Origin::Local || held.is_none_or(|h| stamp > h);
+    let wins =
+        |held: Option<&PartStamp>| origin != Origin::Remote || held.is_none_or(|h| stamp > h);
     match change {
         ProgressChange::Position {
             kind,
@@ -146,14 +152,24 @@ fn merge(
     }
     if let Some(id) = profile_id {
         write_row(conn, id, &key, &parts)?;
-        if origin == Origin::Local {
+        match origin {
             // The row was hidden by the clock of this device, the stamp is
             // of the family: a change made now is always later.
-            conn.prepare_cached(
-                "UPDATE progress SET hidden_at_ms = NULL
-                 WHERE profile_id = ?1 AND media_key = ?2 AND hidden_at_ms IS NOT NULL",
-            )?
-            .execute(params![id, key])?;
+            Origin::Local => {
+                conn.prepare_cached(
+                    "UPDATE progress SET hidden_at_ms = NULL
+                     WHERE profile_id = ?1 AND media_key = ?2 AND hidden_at_ms IS NOT NULL",
+                )?
+                .execute(params![id, key])?;
+            }
+            Origin::Past { at_ms } => {
+                conn.prepare_cached(
+                    "UPDATE progress SET updated_at_ms = ?3
+                     WHERE profile_id = ?1 AND media_key = ?2",
+                )?
+                .execute(params![id, key, at_ms])?;
+            }
+            Origin::Remote => {}
         }
     }
     Ok(true)

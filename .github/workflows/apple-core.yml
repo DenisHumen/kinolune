@@ -599,7 +599,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     env:
-      FLUTTER_VERSION: "3.50.0"
+      FLUTTER_VERSION: "3.50.4"
       EXAMPLE: clients/flutter/packages/pa_player_apple/example
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,0 +1,127 @@
+From: Kinolune contributors
+Subject: [PATCH] Damaged metadata is an error, not an abort
+
+The C library is built with panic=abort, so every panic ends the program that
+plays the film. An RPU could do that in five ways: linear interpolation
+(unimplemented!), a level 8, 9 or 10 block of an unknown length
+(unreachable!), and a huge number of pivots or metadata blocks (allocation
+failure). They are errors now. The checksum is compared before the parser
+reads the fields, so the metadata of a damaged file is not parsed at all.
+Not sent upstream yet.
+
+--- a/src/rpu/dovi_rpu.rs
++++ b/src/rpu/dovi_rpu.rs
+@@ -135,6 +135,18 @@
+             bail!("Invalid RPU last byte: {}", last_byte);
+         }
+ 
++        // The checksum is always the last field: damaged data is not parsed at all
++        let stored_crc32 = u32::from_be_bytes([
++            data[crc32_start],
++            data[crc32_start + 1],
++            data[crc32_start + 2],
++            data[crc32_start + 3],
++        ]);
++        ensure!(
++            received_crc32 == stored_crc32,
++            "RPU CRC32 does not match the data. Received: {received_crc32}, expected {stored_crc32}"
++        );
++
+         let mut dovi_rpu = DoviRpu::read_rpu_data(&data[..rpu_end])?;
+ 
+         if received_crc32 != dovi_rpu.rpu_data_crc32 {
+--- a/src/rpu/extension_metadata/blocks/level10.rs
++++ b/src/rpu/extension_metadata/blocks/level10.rs
+@@ -40,6 +40,11 @@
+ 
+ impl ExtMetadataBlockLevel10 {
+     pub(crate) fn parse(reader: &mut BsIoSliceReader, length: u64) -> Result<ExtMetadataBlock> {
++        ensure!(
++            matches!(length, 5 | 21),
++            "Invalid L10 block length: {length}"
++        );
++
+         let mut block = Self {
+             length,
+             target_display_index: reader.read::<8, u8>()?,
+--- a/src/rpu/extension_metadata/blocks/level8.rs
++++ b/src/rpu/extension_metadata/blocks/level8.rs
+@@ -54,6 +54,11 @@
+ 
+ impl ExtMetadataBlockLevel8 {
+     pub(crate) fn parse(reader: &mut BsIoSliceReader, length: u64) -> Result<ExtMetadataBlock> {
++        ensure!(
++            matches!(length, 25 | 19 | 13 | 12 | 10),
++            "Invalid L8 block length: {length}"
++        );
++
+         let mut block = Self {
+             length,
+             target_display_index: reader.read::<8, u8>()?,
+--- a/src/rpu/extension_metadata/blocks/level9.rs
++++ b/src/rpu/extension_metadata/blocks/level9.rs
+@@ -58,6 +58,11 @@
+ 
+ impl ExtMetadataBlockLevel9 {
+     pub(crate) fn parse(reader: &mut BsIoSliceReader, length: u64) -> Result<ExtMetadataBlock> {
++        ensure!(
++            matches!(length, 1 | 17),
++            "Invalid L9 block length: {length}"
++        );
++
+         let mut block = Self {
+             length,
+             source_primary_index: reader.read::<8, u8>()?,
+--- a/src/rpu/extension_metadata/cmv29.rs
++++ b/src/rpu/extension_metadata/cmv29.rs
+@@ -20,7 +20,7 @@
+ 
+     fn with_blocks_allocation(num_ext_blocks: u64) -> Self {
+         Self {
+-            ext_metadata_blocks: Vec::with_capacity(num_ext_blocks as usize),
++            ext_metadata_blocks: Vec::with_capacity(num_ext_blocks.min(32) as usize),
+             ..Default::default()
+         }
+     }
+--- a/src/rpu/extension_metadata/cmv40.rs
++++ b/src/rpu/extension_metadata/cmv40.rs
+@@ -20,7 +20,7 @@
+ 
+     fn with_blocks_allocation(num_ext_blocks: u64) -> Self {
+         Self {
+-            ext_metadata_blocks: Vec::with_capacity(num_ext_blocks as usize),
++            ext_metadata_blocks: Vec::with_capacity(num_ext_blocks.min(32) as usize),
+             ..Default::default()
+         }
+     }
+--- a/src/rpu/rpu_data_mapping.rs
++++ b/src/rpu/rpu_data_mapping.rs
+@@ -115,6 +115,10 @@
+             let curve = &mut mapping.curves[cmp];
+ 
+             curve.num_pivots_minus2 = reader.read_ue()?;
++            ensure!(
++                curve.num_pivots_minus2 <= 7,
++                "num_pivots_minus2 should be at most 7"
++            );
+             let num_pivots = (curve.num_pivots_minus2 + 2) as usize;
+ 
+             curve.pivots = vec![0; num_pivots];
+@@ -227,7 +231,7 @@
+                     }
+ 
+                     if poly_order_minus1 == 0 && poly_curve.linear_interp_flag[i] {
+-                        unimplemented!("write: Polynomial interpolation: please open an issue");
++                        bail!("write: Polynomial interpolation is not implemented");
+ 
+                         /*
+                         if header.coefficient_data_type == 0 {
+@@ -412,7 +416,7 @@
+ 
+         if poly_order_minus1 == 0 && linear_interp_flag {
+             // Linear interpolation
+-            unimplemented!("parse: Polynomial interpolation: please open an issue");
++            bail!("parse: Polynomial interpolation is not implemented");
+ 
+             /*if header.coefficient_data_type == 0 {
+                 self.pred_linear_interp_value_int[i] = reader.read_ue()?;
