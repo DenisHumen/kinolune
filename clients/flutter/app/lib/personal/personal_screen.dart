@@ -269,7 +269,7 @@ Future<bool> unlockPersonalLibrary(
       return showPinDialog(
         context,
         title: l.personalUnlockTitle(library.name),
-        // BUG-311: too many wrong PINs: the pad says how long to wait.
+        // BUG-331: too many wrong PINs: the pad says how long to wait.
         limiter: profiles.limiter,
         check: (pin) =>
             profiles.checkCounted(() => personal.unlock(library.id, pin)),

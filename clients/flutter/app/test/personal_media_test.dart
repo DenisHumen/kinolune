@@ -123,7 +123,7 @@ void main() {
   });
 
   testWidgets('too many wrong PINs: the pad says how long to wait '
-      '(BUG-311)', (t) async {
+      '(BUG-331)', (t) async {
     setSurface(t, const Size(1280, 800));
     final personal = FakePersonalMedia.demo();
     final s = await demoServices(personal: personal);
