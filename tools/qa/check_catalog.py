@@ -52,6 +52,9 @@ MENU_RE = re.compile(
 LABEL_RE = re.compile(r"(?:Text\(|\blabel:)\s*(?:l|l10n|context\.l10n)\.(\w+)")
 VALUE_RE = re.compile(r"\bvalue:\s*'([^']*)'")
 LOOP_RE = re.compile(r"for\s*\(\s*(?:final\s+)?(\w+)\s+in\s+(\w+)\.values\s*\)")
+#: Items of a list, labelled by the element: `for (final f in recents)` with
+#: `label: f.name` (UI-079).
+LIST_LOOP_RE = re.compile(r"for\s*\(\s*final\s+(\w+)\s+in\s+(\w+)\s*\)")
 
 #: Catalog marks (the same as tools/roadmap/roadmap.py `catalog_counts`).
 PLATFORMS = ("Android", "Android TV", "iOS", "iPadOS", "tvOS", "macOS", "Windows", "Linux")
@@ -168,12 +171,17 @@ def scan_dart(text: str, path: str) -> list[Element]:
         body = text[m.end() : _call_end(text, m.end())]
         if re.search(r"\bkey:", body):
             continue  # cited by its key
+        before = text[max(0, m.start() - 300) : m.start()]
         if label := LABEL_RE.search(body):
             ident = f"menu:{label.group(1)}"
-        elif (loops := LOOP_RE.findall(text[max(0, m.start() - 300) : m.start()])) and re.search(
+        elif (loops := LOOP_RE.findall(before)) and re.search(
             rf"\bvalue:\s*{loops[-1][0]}\b", body
         ):
             ident = f"menu:{loops[-1][1]}.values"
+        elif (lists := LIST_LOOP_RE.findall(before)) and re.search(
+            rf"\blabel:\s*{lists[-1][0]}\.", body
+        ):
+            ident = f"menu:{lists[-1][1]}"
         elif value := VALUE_RE.search(body):
             ident = f"menu:{value.group(1)}"
         else:

@@ -20,6 +20,7 @@ const (
 	ip4Eth   = dbus.ObjectPath("/org/freedesktop/NetworkManager/IP4Config/2")
 	connWire = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/1")
 	connWifi = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/2")
+	connLo   = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/3")
 
 	// WiredUUID and WifiUUID are the fixture connection UUIDs.
 	WiredUUID = "5b1c3c1e-8f3e-4c39-9c8d-1f2a3b4c5d6e"
@@ -36,6 +37,7 @@ type nmConn struct {
 var nmConns = []nmConn{
 	{connWire, WiredUUID, "Проводное подключение 1", "802-3-ethernet", devEth},
 	{connWifi, WifiUUID, "HomeWiFi", "802-11-wireless", devWifi},
+	{connLo, "4c0b0b5e-1d0c-4c3a-9a53-6f1f0a7f5b10", "lo", "loopback", devLo},
 }
 
 // maxActive bounds activations per test (their objects are exported up front).
@@ -109,7 +111,7 @@ func (f *Fake) networkManager() error {
 	}
 	if err := f.conn.ExportMethodTable(map[string]any{
 		"ListConnections": func() ([]dbus.ObjectPath, *dbus.Error) {
-			return []dbus.ObjectPath{connWire, connWifi}, nil
+			return []dbus.ObjectPath{connWire, connWifi, connLo}, nil
 		},
 		"GetConnectionByUuid": func(uuid string) (dbus.ObjectPath, *dbus.Error) {
 			for _, c := range nmConns {

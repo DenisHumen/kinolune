@@ -22,6 +22,7 @@ pub mod events;
 pub mod files;
 pub mod folder_rules;
 pub mod franchise;
+pub mod hash_dataset;
 pub mod images;
 pub mod jellyfin;
 pub mod knowledge;

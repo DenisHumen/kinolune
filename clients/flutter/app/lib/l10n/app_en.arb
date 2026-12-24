@@ -150,6 +150,14 @@
       }
     }
   },
+  "aboutWikimediaHeading": "Rare films and series",
+  "@aboutWikimediaHeading": {
+    "description": "Heading of the Wikimedia attribution on the About screen"
+  },
+  "aboutWikimediaNotice": "What TMDB does not know is looked up in Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and Wikimedia Commons (free licences, the author is named on the card). Only the title or an id is sent there.",
+  "@aboutWikimediaNotice": {
+    "description": "Attribution of Wikidata, Wikipedia and Wikimedia Commons"
+  },
   "accountBannedForever": "Cloud features are off; everything local works. If this is a mistake, write to us.",
   "accountBannedReason": "Reason: {reason}",
   "@accountBannedReason": {
@@ -2576,6 +2584,10 @@
       }
     }
   },
+  "fieldSourcesTitle": "Where the data comes from",
+  "@fieldSourcesTitle": {
+    "description": "Section on the page that fixes a recognition: which source gave which field"
+  },
   "filesChooseFolder": "Choose a place",
   "@filesChooseFolder": {
     "description": "Folder picker title at the list of sources."
@@ -4015,10 +4027,17 @@
   "@menuBack": {
     "description": "macOS menu bar, View: goes back like Esc (⌘[)."
   },
+  "menuClearRecent": "Clear Menu",
+  "@menuClearRecent": {
+    "description": "macOS menu bar, File → Open Recent: forgets the files opened before."
+  },
   "menuCloseWindow": "Close Window",
   "@menuCloseWindow": {
     "description": "macOS menu bar, File: closes the window (⌘W)."
   },
+  "menuCopy": "Copy",
+  "menuCut": "Cut",
+  "menuEdit": "Edit",
   "menuFile": "File",
   "@menuFile": {
     "description": "macOS menu bar: the File menu."
@@ -4041,6 +4060,15 @@
   "@menuNext": {
     "description": "macOS menu bar, Playback: next track or episode (⌥⌘→)."
   },
+  "menuOpen": "Open…",
+  "@menuOpen": {
+    "description": "macOS menu bar, File: chooses video, music or subtitle files to play (⌘O)."
+  },
+  "menuOpenRecent": "Open Recent",
+  "@menuOpenRecent": {
+    "description": "macOS menu bar, File: submenu with the files opened before."
+  },
+  "menuPaste": "Paste",
   "menuPlayPause": "Play/Pause",
   "@menuPlayPause": {
     "description": "macOS menu bar, Playback: plays or pauses what is playing (⌘P)."
@@ -4053,6 +4081,7 @@
   "@menuPrevious": {
     "description": "macOS menu bar, Playback: previous track or chapter (⌥⌘←)."
   },
+  "menuRedo": "Redo",
   "menuReportIssue": "Report a Problem…",
   "@menuReportIssue": {
     "description": "macOS menu bar, Help: opens a new GitHub issue in the browser."
@@ -4061,18 +4090,20 @@
   "@menuSearch": {
     "description": "macOS menu bar, File: opens Search (⌘F)."
   },
+  "menuSelectAll": "Select All",
   "menuSettings": "Settings…",
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
   },
   "menuSources": "Sources…",
   "@menuSources": {
-    "description": "macOS menu bar, File: opens the Sources screen (⌘O)."
+    "description": "macOS menu bar, File: opens the Sources screen (⇧⌘O)."
   },
   "menuStop": "Stop",
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
@@ -4149,6 +4180,10 @@
   "@musicComposerLabel": {
     "description": "Overline above the composer name (all caps)."
   },
+  "musicComposersEmpty": "The tags of your music name no composers",
+  "@musicComposersEmpty": {
+    "description": "Empty «Composers» section with no filter on: the files' tags have no composer."
+  },
   "musicDisc": "Disc {number}",
   "@musicDisc": {
     "placeholders": {
@@ -4180,6 +4215,10 @@
   "musicGenreLabel": "GENRE",
   "@musicGenreLabel": {
     "description": "Overline above the genre name (all caps)."
+  },
+  "musicGenresEmpty": "The tags of your music name no genres",
+  "@musicGenresEmpty": {
+    "description": "Empty «Genres» section with no filter on: the files' tags have no genre."
   },
   "musicGoToArtist": "Go to artist",
   "@musicGoToArtist": {
@@ -4317,15 +4356,49 @@
     }
   },
   "musicPlayNext": "Play next",
+  "musicPlaylistDeleted": "Playlist “{name}” deleted",
+  "@musicPlaylistDeleted": {
+    "description": "Snack bar after deleting a music playlist, with Undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "musicPlaylistEmpty": "No tracks here yet",
+  "@musicPlaylistEmpty": {
+    "description": "A playlist of a music server with no tracks."
+  },
+  "musicPlaylistEmptyHint": "No tracks here yet. Add them from the menu of a track: “Add to playlist”",
+  "@musicPlaylistEmptyHint": {
+    "description": "The user's own empty playlist; the quoted text is musicAddToPlaylist."
+  },
   "musicPlaylistLabel": "PLAYLIST",
   "@musicPlaylistLabel": {
     "description": "Overline above the playlist name (all caps)."
+  },
+  "musicPlaylistRemoveTrack": "Remove from playlist",
+  "@musicPlaylistRemoveTrack": {
+    "description": "Track menu of the user's own playlist: takes the track out, the file stays."
+  },
+  "musicPlaylistRenameTitle": "Rename playlist",
+  "@musicPlaylistRenameTitle": {
+    "description": "Title of the dialog with the new name of a music playlist."
   },
   "musicPlaylistTrackCount": "{count, plural, one{{count} track} other{{count} tracks}}",
   "@musicPlaylistTrackCount": {
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "musicPlaylistTrackRemoved": "“{title}” removed from the playlist",
+  "@musicPlaylistTrackRemoved": {
+    "description": "Snack bar after taking a track out of a playlist, with Undo.",
+    "placeholders": {
+      "title": {
+        "type": "String"
       }
     }
   },
@@ -4422,6 +4495,10 @@
   "musicSmartMatchAll": "All rules",
   "musicSmartMatchAny": "Any rule",
   "musicSmartNew": "New smart playlist",
+  "musicSmartNoMatches": "No tracks match the rules yet",
+  "@musicSmartNoMatches": {
+    "description": "A smart playlist whose rules match no track."
+  },
   "musicSmartOpAtLeast": "at least",
   "musicSmartOpAtMost": "at most",
   "musicSmartOpContains": "contains",
@@ -5316,6 +5393,14 @@
   },
   "onboardingTransfer": "Transfer from another device",
   "onboardingTryDemo": "Try the demo library",
+  "openFilesMissing": "File not found",
+  "@openFilesMissing": {
+    "description": "A file of File → Open Recent is gone or its disk is not connected."
+  },
+  "openFilesNoVideo": "No video next to these subtitles",
+  "@openFilesNoVideo": {
+    "description": "The user opened a subtitle file and no video with its name lies beside it."
+  },
   "osUpdateCurrent": "Installed now: {version}",
   "@osUpdateCurrent": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036).",
@@ -5463,6 +5548,10 @@
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
   "personalNoSources": "Add a source in Settings first.",
+  "personalParentPin": "Personal libraries are set up by a grown-up",
+  "@personalParentPin": {
+    "description": "Under the parent PIN title: why a restricted profile is asked before a personal library is created or changed"
+  },
   "personalPassword": "Password",
   "personalPasswordMismatch": "The passwords do not match",
   "personalPasswordRepeat": "Repeat the password",
@@ -5808,8 +5897,52 @@
     }
   },
   "profilesRatingCountry": "Rating country",
+  "profilesRatingCountryAu": "Australia",
+  "@profilesRatingCountryAu": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryBr": "Brazil",
+  "@profilesRatingCountryBr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryCa": "Canada",
+  "@profilesRatingCountryCa": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryDe": "Germany",
+  "@profilesRatingCountryDe": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryFr": "France",
+  "@profilesRatingCountryFr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryGb": "United Kingdom",
+  "@profilesRatingCountryGb": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryJp": "Japan",
+  "@profilesRatingCountryJp": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryKr": "South Korea",
+  "@profilesRatingCountryKr": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryNl": "Netherlands",
+  "@profilesRatingCountryNl": {
+    "description": "A country in the list of rating countries of a profile"
+  },
+  "profilesRatingCountryRu": "Russia",
+  "@profilesRatingCountryRu": {
+    "description": "A country in the list of rating countries of a profile"
+  },
   "profilesRatingCountryStrictest": "Strictest",
   "profilesRatingCountrySubtitle": "Whose rating counts; by default the strictest one",
+  "profilesRatingCountryUs": "United States",
+  "@profilesRatingCountryUs": {
+    "description": "A country in the list of rating countries of a profile"
+  },
   "profilesRatingLimit": "Age limit",
   "profilesRatingLimitSubtitle": "Movies and shows rated above it are hidden",
   "profilesRatingNone": "No age limit",
@@ -7808,6 +7941,55 @@
   "@settingsHapticsTitle": {
     "description": "UI-062: Settings section about vibration feedback on phones."
   },
+  "settingsHashDatasetBad": "This file is not a release hash dataset; nothing changed",
+  "settingsHashDatasetFailed": "Could not do it; try again",
+  "settingsHashDatasetForget": "Forget the dataset",
+  "settingsHashDatasetForgotten": "Dataset forgotten; what it recognised stays",
+  "settingsHashDatasetLoad": "Load from a file",
+  "settingsHashDatasetLoaded": "{count, plural, =0{Dataset loaded; none of your files are in it} one{Dataset loaded, {count} file recognised} other{Dataset loaded, {count} files recognised}}",
+  "@settingsHashDatasetLoaded": {
+    "description": "Files of the library the loaded dataset decided.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetNone": "Not loaded. With the dataset, known files are recognised by their hash, without the network and whatever they are named.",
+  "settingsHashDatasetPairs": "{count, plural, one{{count} file in the dataset} other{{count} files in the dataset}}",
+  "@settingsHashDatasetPairs": {
+    "description": "Pairs in the loaded dataset.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetTitle": "Release hash dataset",
+  "settingsHashVotesInside": "{count, plural, one{The file holds a vote for {count} file whose recognition you confirmed. It has no names, folders or titles.} other{The file holds votes for {count} files whose recognition you confirmed. It has no names, folders or titles.}}",
+  "@settingsHashVotesInside": {
+    "description": "Consent text before the votes are saved.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesMake": "Create a file with my votes",
+  "settingsHashVotesNone": "Nothing to vote for yet: confirm or fix a recognition first",
+  "settingsHashVotesNotSent": "The app sends nothing. It saves the file, and you decide whether to share it.",
+  "settingsHashVotesOpen": "{count, plural, one{{count} file is written in the open, as its hash and ID: enough other people have already voted for it.} other{{count} files are written in the open, as their hash and ID: enough other people have already voted for them.}}",
+  "@settingsHashVotesOpen": {
+    "description": "Consent text: pairs that are not hidden.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesRisk": "Someone who has the same file can check whether you voted for it. If you publish the votes under your name, they will know you have that file.",
+  "settingsHashVotesSave": "Save the file",
+  "settingsHashVotesSaved": "File saved",
   "settingsHideSpoilers": "Hide spoilers",
   "settingsHideSpoilersSubtitle": "Blurs the descriptions and stills of episodes you have not started.",
   "settingsHomeLiveEveryMinute": "Every minute",
@@ -7898,9 +8080,9 @@
   "settingsMetadataTitle": "Metadata",
   "settingsMonitorFrameRate": "Match the monitor to the video",
   "@settingsMonitorFrameRate": {
-    "description": "Playback settings on Windows and Linux: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+    "description": "Playback settings on a computer: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
   },
-  "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
+  "settingsMonitorFrameRateSubtitle": "Smoother motion in full screen. The screen goes dark for a second",
   "@settingsMonitorFrameRateSubtitle": {
     "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
   },
@@ -8692,6 +8874,78 @@
   },
   "sourceContentMusic": "Music",
   "sourceContentPersonal": "Personal media",
+  "sourceCredit": "Source of the {field}: {source}, {credit}",
+  "@sourceCredit": {
+    "description": "Credit under the description: the field, its source, the author and licence",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFieldAgreed": "{field} ({count, plural, one{{count} source agrees} other{{count} sources agree}})",
+  "@sourceFieldAgreed": {
+    "description": "A field several sources gave the same value of",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourceFieldBackdrop": "picture",
+  "@sourceFieldBackdrop": {
+    "description": "A field of the card, in a list after the name of its source (its wide picture)"
+  },
+  "sourceFieldGenres": "genres",
+  "@sourceFieldGenres": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldOverview": "description",
+  "@sourceFieldOverview": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPeople": "cast and crew",
+  "@sourceFieldPeople": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPoster": "poster",
+  "@sourceFieldPoster": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldRuntime": "running time",
+  "@sourceFieldRuntime": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldTitle": "title",
+  "@sourceFieldTitle": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldYear": "year",
+  "@sourceFieldYear": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceOpen": "Open the page on {source}",
+  "@sourceOpen": {
+    "description": "Tooltip of the button that opens the page of a data source",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceWikipedia": "Wikipedia",
+  "@sourceWikipedia": {
+    "description": "Name of Wikipedia as a data source"
+  },
   "sourcesAddClouds": "Cloud storage",
   "@sourcesAddClouds": {
     "description": "Add source list: header above MEGA, Google Drive, OneDrive and Dropbox (NET-017)."
@@ -9913,6 +10167,19 @@
   "@tvModeOpen": {
     "description": "TV-005: the TV mode of a computer"
   },
+  "tvModeSize": "Interface size",
+  "@tvModeSize": {
+    "description": "BUG-257: how large the TV mode of a computer is drawn"
+  },
+  "tvModeSizeValue": "{percent}%",
+  "@tvModeSizeValue": {
+    "description": "BUG-257: a size of the interface, 100, 115 or 130 per cent",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "tvModeSubtitle": "Full screen, large cards, a gamepad or the arrow keys",
   "@tvModeSubtitle": {
     "description": "TV-005: the TV mode of a computer"
@@ -10967,6 +11234,10 @@
   "twitchDownloadedLater": "Downloads and recordings arrive in a later version.",
   "twitchDownloads": "Downloads",
   "twitchDownloadsEmpty": "Nothing downloaded yet. Open a past broadcast and choose Download.",
+  "twitchEmbedCodecTitle": "Twitch cannot play in the built-in player",
+  "@twitchEmbedCodecTitle": {
+    "description": "Title in place of the embedded Twitch player (live or VOD) when the Linux system has no H.264 decoder"
+  },
   "twitchEmbedFailed": "The Twitch player did not load. Check the connection or open the video on Twitch.",
   "@twitchEmbedFailed": {
     "description": "The embedded Twitch player failed to load."

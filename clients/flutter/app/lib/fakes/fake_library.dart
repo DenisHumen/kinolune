@@ -36,6 +36,7 @@ class FakeLibrary
         LibraryQueriesProvider,
         LibraryLists,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryMusic,
         LibraryMusicMetadata,
         LibraryEpisodes,
@@ -131,6 +132,12 @@ class FakeLibrary
     return ItemDetails.empty;
   }
 
+  /// META-043: frames of titles without a poster by item id.
+  final titleFrames = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List?> titleFrame(String itemId) async => titleFrames[itemId];
+
   // ---------------------------------------------------------------------
   // trailers (UI-036)
 
@@ -160,8 +167,22 @@ class FakeLibrary
     if (serverUrl != null) {
       return Trailer(source: TrailerSource.server, url: serverUrl);
     }
-    return internet ? onlineTrailers[itemId] : null;
+    if (!internet) return null;
+    return [
+      ?onlineTrailers[itemId],
+      ...?nextTrailers[itemId],
+    ].where((t) => !refusedTrailers.contains(t.videoKey)).firstOrNull;
   }
+
+  /// What comes after [onlineTrailers] when that one is refused; for tests.
+  final Map<String, List<Trailer>> nextTrailers = {};
+
+  /// Video ids of every [refuseTrailer] call.
+  final List<String?> refusedTrailers = [];
+
+  @override
+  Future<void> refuseTrailer(Trailer trailer) async =>
+      refusedTrailers.add(trailer.videoKey);
 
   /// What each [prepareTrailers] call answers, then 0; for tests.
   final List<int> trailerBatches = [];

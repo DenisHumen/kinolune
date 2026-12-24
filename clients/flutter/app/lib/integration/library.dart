@@ -33,6 +33,9 @@ export 'package:pa_library/pa_library.dart'
         RustArtworkCache,
         RustLibrary,
         ScanProgress,
+        // META-022 open dataset of file hashes
+        HashVotes,
+        LibraryHashDataset,
         // META-020 opt-in LLM fallback of recognition
         AiFallbackMode,
         AiFallbackSettings,
@@ -127,9 +130,11 @@ export 'package:pa_library/pa_library.dart'
         CreditPerson,
         ExternalId,
         ExternalRating,
+        FieldSource,
         HdrFormat,
         ItemDetails,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryOriginalLanguage,
         SeasonArt,
         // UI-036 trailers
@@ -180,6 +185,7 @@ export 'package:pa_library/pa_library.dart'
         folderOfPath,
         MusicTrack,
         TracksOnlyMusic,
+        commonParentFolder,
         libraryMusic,
         stableShuffle,
         // LIB-020 discs and split movies

@@ -1,0 +1,67 @@
+{
+  "default_zone": "home",
+  "openings": [
+    {
+      "name": "media",
+      "open": true,
+      "ports": [
+        "8487/tcp"
+      ],
+      "title": "Media server"
+    },
+    {
+      "name": "smb",
+      "open": true,
+      "ports": [
+        "445/tcp"
+      ],
+      "title": "Shared folders (SMB)"
+    },
+    {
+      "name": "discovery",
+      "open": true,
+      "services": [
+        "mdns",
+        "ws-discovery"
+      ],
+      "title": "Network discovery"
+    },
+    {
+      "name": "cockpit",
+      "open": false,
+      "services": [
+        "cockpit"
+      ],
+      "title": "Advanced mode (Cockpit)"
+    },
+    {
+      "name": "ssh",
+      "open": false,
+      "services": [
+        "ssh"
+      ],
+      "title": "SSH"
+    }
+  ],
+  "running": true,
+  "version": "2.3.1",
+  "zones": [
+    {
+      "interfaces": [
+        "enp1s0"
+      ],
+      "name": "home",
+      "ports": [
+        "445/tcp",
+        "8487/tcp"
+      ],
+      "services": [
+        "dhcpv6-client",
+        "http",
+        "https",
+        "mdns",
+        "ws-discovery"
+      ]
+    }
+  ]
+}

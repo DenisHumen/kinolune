@@ -140,6 +140,7 @@ mod folder_sync;
 pub mod frame_search;
 pub mod franchise;
 mod guard;
+pub mod hash_dataset;
 mod import_v0;
 mod index;
 mod items;
@@ -204,7 +205,7 @@ pub use connect::{ClosedFiles, Connector, LocalConnector, SourceOpener, SourcesC
 pub use content_kind::{FolderKind, OwnVideo};
 pub use db_settings::DbSettings;
 pub use delete::{DeleteReport, SourceDeletion};
-pub use details::{Credit, ExternalId, Extra, FileRef, ItemDetails, Rating, TechInfo};
+pub use details::{Credit, ExternalId, Extra, FieldSource, FileRef, ItemDetails, Rating, TechInfo};
 pub use ed2k::{
     ED2K_JOB, Ed2kHandler, Ed2kOptions, Ed2kProgress, Ed2kReport, Ed2kTrigger, ed2k_job,
 };

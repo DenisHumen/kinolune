@@ -87,6 +87,7 @@ import 'title_translation_settings.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
+import 'hash_dataset_settings.dart';
 import 'tv_mode_settings.dart';
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
@@ -850,6 +851,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.tvModeSubtitle,
           l.tvModeOpen,
           l.tvModeOnStart,
+          l.tvModeSize,
           'Big Picture',
         ],
       ),
@@ -1012,6 +1014,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMetadataLanguage,
         l.settingsAnimeDbTitle,
         l.settingsAnimeFrameSearch,
+        l.settingsHashDatasetTitle,
         l.settingsTitleTranslation,
         l.settingsExtraProvidersTitle,
         l.settingsAiTitle,
@@ -1562,9 +1565,10 @@ class _PlaybackSection extends StatelessWidget {
           ),
         ),
         // PLAY-AND-005: frame rate and resolution of the TV.
-        // PLAY-DSK-008: the monitor of a computer; on Linux where the
-        // desktop lets it be changed.
+        // PLAY-DSK-008, PLAY-APL-009: the monitor of a computer; on Linux
+        // where the desktop lets it be changed.
         if (currentDesktopOs == DesktopOs.windows ||
+            currentDesktopOs == DesktopOs.macos ||
             currentDesktopOs == DesktopOs.linux &&
                 WindowDisplayMatcher.available)
           monitorFrameRateTile(context)
@@ -1934,6 +1938,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         ),
         // META-030: the anime database and its daily update.
         const AnimeDbSettings(),
+        // META-022: the open dataset of file hashes.
+        const HashDatasetSettings(),
         // META-041: titles translated on the device for the search.
         const TitleTranslationSettings(),
         // META-012: the optional TheTVDB and Fanart.tv keys.

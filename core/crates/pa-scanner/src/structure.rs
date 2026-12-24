@@ -16,7 +16,8 @@
 //!   gaps;
 //! - **extras** — Plex-style suffixes (`-trailer`, `-featurette`…), extras
 //!   folders (`Featurettes/`, `Extras/`, `Trailers/`…), anime bonus tokens
-//!   (`NCOP`, `NCED`, `Menu01`, `PV`, `CM`, `Preview`) and samples (A10);
+//!   (`NCOP`, `NCED`, `Menu01`, `PV`, `CM`, `Preview`), also inside `SPs/`
+//!   and `Specials/` (BUG-254), and samples (A10);
 //!   optionally a file shorter than [`StructureOptions::short_ratio`] of the
 //!   longest video of its folder is an extra (or, inside a part stack, an
 //!   ignored leftover). Files without a known duration are never judged by
@@ -206,6 +207,17 @@ fn folder_hint(name: &str) -> Option<FolderHint> {
     })
 }
 
+/// `SPs/`, `Specials/`: a folder of special episodes, where fansub releases
+/// also put the bonus videos of the disc (BUG-254). Only a file named as a
+/// bonus (`NCOP01`, `Menu01`) belongs to the parent folder's item there;
+/// `SP01` stays an episode.
+fn is_specials_folder(name: &str) -> bool {
+    matches!(
+        name.trim().to_lowercase().as_str(),
+        "sp" | "sps" | "special" | "specials" | "спешл" | "спешлы" | "спецвыпуски"
+    )
+}
+
 /// A file of the listing with its path split.
 #[derive(Debug)]
 struct Item<'a> {
@@ -315,13 +327,21 @@ pub fn analyze_with(
         // sample, subtitle or art folder.
         let dirs = &it.dirs;
         let mut owner_len = dirs.len();
-        if let Some(last_special) = dirs.iter().rposition(|d| folder_hint(d).is_some()) {
+        let bonus = extra_by_suffix(it.stem)
+            .or_else(|| anime_extra(it.stem))
+            .is_some();
+        let hint_at = |i: usize| {
+            folder_hint(dirs[i]).or_else(|| {
+                (bonus && i > 0 && is_specials_folder(dirs[i])).then_some(FolderHint::AnyExtra)
+            })
+        };
+        if let Some(last_special) = (0..dirs.len()).rev().find(|&i| hint_at(i).is_some()) {
             let mut start = last_special;
-            while start > 0 && folder_hint(dirs[start - 1]).is_some() {
+            while start > 0 && hint_at(start - 1).is_some() {
                 start -= 1;
             }
             owner_len = start;
-            let hint = folder_hint(dirs[last_special]).expect("special folder");
+            let hint = hint_at(last_special).expect("special folder");
             hints.insert(
                 std::ptr::from_ref(it.file),
                 (hint, dirs[last_special + 1..].to_vec()),
@@ -1676,6 +1696,53 @@ mod tests {
         assert!(is_disc_playlist("/X/BDMV/PLAYLIST/00800.mpls"));
         assert!(!is_disc_playlist("/X/BDMV/BACKUP/PLAYLIST/00800.mpls"));
         assert!(!is_disc_playlist("/X/PLAYLIST/00800.mpls"));
+    }
+
+    #[test]
+    fn bonus_videos_in_a_specials_folder_belong_to_the_show() {
+        let show = "/Anime/[G] Show [BD 1080p]";
+        let listing: Vec<ListedFile> = [
+            "[G] Show - 01 [BD].mkv",
+            "[G] Show - 02 [BD].mkv",
+            "SPs/[G] Show - NCOP01 [BD].mkv",
+            "SPs/[G] Show - NCOP01 [BD].ass",
+            "SPs/[G] Show - Menu01 [BD].mkv",
+            "SPs/Extras/[G] Show - PV01 [BD].mkv",
+            "SPs/[G] Show - SP01 [BD].mkv",
+        ]
+        .iter()
+        .map(|n| ListedFile::new(format!("{show}/{n}"), 1))
+        .collect();
+        let g = analyze(&listing, &StructureOptions::default());
+        let of = |name: &str| {
+            let path = format!("{show}/{name}");
+            g.iter()
+                .find_map(|g| {
+                    let e = g.entries.iter().find(|e| e.path == path)?;
+                    Some((g.root.as_str(), e.role, e.extra_type))
+                })
+                .unwrap()
+        };
+        let extra = |t| (show, Role::Extra, Some(t));
+        assert_eq!(
+            of("SPs/[G] Show - NCOP01 [BD].mkv"),
+            extra(ExtraType::Opening)
+        );
+        assert_eq!(of("SPs/[G] Show - Menu01 [BD].mkv"), extra(ExtraType::Menu));
+        assert_eq!(
+            of("SPs/Extras/[G] Show - PV01 [BD].mkv"),
+            extra(ExtraType::Trailer)
+        );
+        assert_eq!(of("SPs/[G] Show - NCOP01 [BD].ass").0, show);
+        let sp = of("SPs/[G] Show - SP01 [BD].mkv");
+        assert_eq!((sp.0, sp.1), (format!("{show}/SPs").as_str(), Role::Main));
+    }
+
+    #[test]
+    fn a_specials_folder_of_the_source_itself_keeps_its_files() {
+        let listing = [ListedFile::new("/SPs/[G] Show - NCOP01 [BD].mkv", 1)];
+        let g = analyze(&listing, &StructureOptions::default());
+        assert_eq!(g[0].root, "/SPs");
     }
 
     #[test]

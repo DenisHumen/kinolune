@@ -182,7 +182,7 @@ fn ask(
         )
         .map_err(|_| ())?;
     let videos = pa_trailers::parse_tmdb_videos(&body).map_err(|_| ())?;
-    let pick = pa_trailers::pick_online(&videos, languages);
+    let pick = pick(catalog, videos, languages);
     let stored = pick.as_ref().map(|t| c::StoredTrailer {
         site: t.site.as_str().into(),
         video_key: t.key.clone(),
@@ -195,10 +195,35 @@ fn ask(
     Ok(pick)
 }
 
+/// The best video that was not refused by its site (UI-036).
+fn pick(
+    catalog: &c::Catalog,
+    mut videos: Vec<pa_trailers::TmdbVideo>,
+    languages: &[String],
+) -> Option<pa_trailers::OnlineTrailer> {
+    loop {
+        let best = pa_trailers::pick_online(&videos, languages)?;
+        if !catalog
+            .is_trailer_refused(best.site.as_str(), &best.key)
+            .unwrap_or(false)
+        {
+            return Some(best);
+        }
+        videos.retain(|v| v.key.trim() != best.key);
+    }
+}
+
 /// Errors in a row after which a batch gives up (offline, no key).
 const MAX_FAILURES: u32 = 3;
 
 impl CoreLibrary {
+    /// UI-036: `source` (`youtube` or `vimeo`) does not play `video_key` in
+    /// its embedded player: [`CoreLibrary::trailer`] picks the next video of
+    /// the title from now on, or none.
+    pub fn refuse_trailer(&self, source: String, video_key: String) -> Result<()> {
+        Ok(self.catalog().refuse_trailer(&source, &video_key)?)
+    }
+
     /// UI-074: picks the internet trailers of up to `limit` titles that
     /// have none stored yet (or an old one), so their pages show them at
     /// once. Returns how many were answered: 0 means nothing is left or
@@ -265,6 +290,30 @@ mod tests {
             tmdb_api_key: None,
             cache_dir: dir.join("cache").to_string_lossy().into(),
         }
+    }
+
+    /// UI-036: a video its site does not embed gives way to the next one.
+    #[test]
+    fn a_refused_video_gives_way_to_the_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = CoreLibrary::open(dir.path().join("l.db").to_string_lossy().into()).unwrap();
+        let video = |lang: &str, key: &str| pa_trailers::TmdbVideo {
+            iso_639_1: Some(lang.into()),
+            key: key.into(),
+            site: "YouTube".into(),
+            video_type: "Trailer".into(),
+            ..Default::default()
+        };
+        let videos = vec![video("en", "enTrailer01"), video("ru", "ruTrailer01")];
+        let languages = pa_trailers::preferred_languages("ru-RU", None);
+        let next = || pick(&lib.catalog(), videos.clone(), &languages).map(|t| t.key);
+        assert_eq!(next().as_deref(), Some("ruTrailer01"));
+        lib.refuse_trailer("youtube".into(), "ruTrailer01".into())
+            .unwrap();
+        assert_eq!(next().as_deref(), Some("enTrailer01"));
+        lib.refuse_trailer("youtube".into(), "enTrailer01".into())
+            .unwrap();
+        assert_eq!(next(), None);
     }
 
     /// Own file first, then the server; without a TMDB id nothing is

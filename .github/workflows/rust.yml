@@ -41,6 +41,7 @@ on:
       - "clients/apple/TVApp/project.yml"
       - "config/**"
       - "tools/remote-config/**"
+      - "tools/hash-dataset/tests/votes.txt"
       - "tools/qa/media/**"
       - "docs/dev/db.md"
       - "tools/ci/prebuilt.sh"

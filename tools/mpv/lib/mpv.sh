@@ -56,7 +56,10 @@ mpv_target_flags() {
             # to libplacebo without a copy (videotoolbox-pl).
             local vk="-Dvulkan=enabled -Dvideotoolbox-pl=enabled"
             case "$TARGET" in
-                macos-*) echo "-Dswift-build=disabled -Dcoreaudio=enabled $vk" ;;
+                # The render API draws in OpenGL: the same without a copy
+                # (videotoolbox-gl, our patch 0006, PLAY-DSK-011).
+                macos-*) echo "-Dswift-build=disabled -Dcoreaudio=enabled \
+-Dvideotoolbox-gl=enabled $vk" ;;
                 # iOS/tvOS have no CoreAudio HAL: AudioUnit (RemoteIO) output.
                 *) echo "-Dswift-build=disabled -Daudiounit=enabled $vk" ;;
             esac ;;

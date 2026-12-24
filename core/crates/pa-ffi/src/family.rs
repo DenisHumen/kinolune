@@ -499,6 +499,8 @@ impl FamilySync {
             account_id,
             service_token,
             store: Arc::clone(&self.store),
+            heard: None,
+            changed: None,
         };
         let status = self
             .cloud
