@@ -27,9 +27,10 @@ use crate::http::{AUTH_QUERY_PARAMS, HttpRequest, HttpResponse, TransportError};
 use crate::key_source::Provider;
 use crate::rate::parse_retry_after;
 
-/// Longest wait for our turn when there is no other way to ask.
+/// Longest wait of one question for its turn, all waits together, when
+/// there is no other way to ask.
 const PATIENCE: Duration = Duration::from_secs(90);
-/// Waits for our turn, one after another.
+/// Waits for our turn, one after another, within [`PATIENCE`].
 const TURNS: u32 = 4;
 /// A service that did not answer is asked again after this.
 const DOWN: Duration = Duration::from_secs(60);
@@ -44,16 +45,33 @@ pub trait ProxySender: Send + Sync {
     fn send(&self, body: &str) -> Result<HttpResponse, TransportError>;
 }
 
-/// Why our service does not help with a provider now.
+/// Why our service does not help with a question now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProxyTrouble {
     /// The subscriber's share for today is used up until `until_unix`.
     Quota {
         /// Unix seconds.
         until_unix: u64,
+        /// Only the subtitle downloads: everything else goes on.
+        downloads: bool,
     },
-    /// The service, or the provider behind it, does not answer.
+    /// The service does not answer.
     Down,
+    /// The service answers, but not for this provider: it does not serve
+    /// it, or the provider is silent or used up.
+    Partly,
+    /// It asked to wait a little. Nothing to tell the user about.
+    Busy,
+}
+
+/// What the service counts apart: a provider, and the downloads of
+/// OpenSubtitles apart from its searches. Trouble with one is no trouble
+/// with the others.
+type Bucket = (Provider, bool);
+
+fn bucket(provider: Provider, path: &str) -> Bucket {
+    let downloads = provider == Provider::OpenSubtitles && path == "/download";
+    (provider, downloads)
 }
 
 /// What came of a question.
@@ -67,10 +85,21 @@ pub enum Proxied {
 }
 
 #[derive(Clone, Copy)]
-struct Blocked {
+struct Noted {
     /// Monotonic time.
     until: Duration,
     why: ProxyTrouble,
+    /// [`Notes::turn`] when it happened.
+    turn: u64,
+}
+
+#[derive(Default)]
+struct Notes {
+    trouble: HashMap<Bucket, Noted>,
+    /// Counts the answers and the troubles.
+    turn: u64,
+    /// The turn of the last word of our service.
+    answered: u64,
 }
 
 /// The way through our service, shared by the clients of the app.
@@ -78,7 +107,7 @@ pub struct ProxyRoute {
     sender: Arc<dyn ProxySender>,
     clock: Arc<dyn Clock>,
     on: AtomicBool,
-    blocked: Mutex<HashMap<Provider, Blocked>>,
+    notes: Mutex<Notes>,
 }
 
 impl std::fmt::Debug for ProxyRoute {
@@ -96,14 +125,14 @@ impl ProxyRoute {
             sender,
             clock,
             on: AtomicBool::new(false),
-            blocked: Mutex::default(),
+            notes: Mutex::default(),
         }
     }
 
     /// The user's switch. Turning it on forgets earlier trouble.
     pub fn set_on(&self, on: bool) {
         if on && !self.on.swap(true, Ordering::Relaxed) {
-            self.blocks().clear();
+            self.notes().trouble.clear();
         }
         self.on.store(on, Ordering::Relaxed);
     }
@@ -121,35 +150,67 @@ impl ProxyRoute {
         )
     }
 
-    fn blocks(&self) -> MutexGuard<'_, HashMap<Provider, Blocked>> {
-        self.blocked.lock().unwrap_or_else(PoisonError::into_inner)
+    fn notes(&self) -> MutexGuard<'_, Notes> {
+        self.notes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// What stands in the way for `provider` now.
-    pub fn trouble(&self, provider: Provider) -> Option<ProxyTrouble> {
+    /// Why it is not worth asking about `bucket` now. Not for a used-up
+    /// share of downloads: a link the service still has costs nothing, and
+    /// a person asks for one file at a time.
+    fn in_vain(&self, bucket: Bucket) -> Option<ProxyTrouble> {
         let now = self.clock.monotonic();
-        self.blocks()
-            .get(&provider)
-            .filter(|b| b.until > now)
-            .map(|b| b.why)
+        self.notes()
+            .trouble
+            .get(&bucket)
+            .filter(|n| n.until > now)
+            .map(|n| n.why)
+            .filter(|why| {
+                !matches!(
+                    why,
+                    ProxyTrouble::Quota {
+                        downloads: true,
+                        ..
+                    }
+                )
+            })
     }
 
-    /// The trouble to tell the user about: a used-up share before a
-    /// service that does not answer.
+    /// The trouble to tell the user about, the one that takes the most
+    /// away first. A service that has answered anything since is not down.
     pub fn status(&self) -> Option<ProxyTrouble> {
-        let all: Vec<ProxyTrouble> = Provider::ALL
-            .into_iter()
-            .filter_map(|p| self.trouble(p))
-            .collect();
-        all.iter()
-            .find(|t| matches!(t, ProxyTrouble::Quota { .. }))
-            .or(all.first())
-            .copied()
+        let now = self.clock.monotonic();
+        let notes = self.notes();
+        notes
+            .trouble
+            .values()
+            .filter(|n| n.until > now)
+            .filter_map(|n| match n.why {
+                ProxyTrouble::Busy => None,
+                ProxyTrouble::Down if notes.answered > n.turn => Some(ProxyTrouble::Partly),
+                why => Some(why),
+            })
+            .min_by_key(|why| match why {
+                ProxyTrouble::Quota {
+                    downloads,
+                    until_unix,
+                } => (2 * u8::from(*downloads), *until_unix),
+                ProxyTrouble::Down => (1, 0),
+                ProxyTrouble::Partly | ProxyTrouble::Busy => (3, 0),
+            })
     }
 
-    fn block(&self, provider: Provider, wait: Duration, why: ProxyTrouble) -> Proxied {
+    fn answered(&self) {
+        let mut notes = self.notes();
+        notes.turn += 1;
+        notes.answered = notes.turn;
+    }
+
+    fn note(&self, bucket: Bucket, wait: Duration, why: ProxyTrouble) -> Proxied {
         let until = self.clock.monotonic() + wait;
-        self.blocks().insert(provider, Blocked { until, why });
+        let mut notes = self.notes();
+        notes.turn += 1;
+        let turn = notes.turn;
+        notes.trouble.insert(bucket, Noted { until, why, turn });
         Proxied::No(why)
     }
 
@@ -174,7 +235,8 @@ impl ProxyRoute {
         params: serde_json::Map<String, serde_json::Value>,
         patient: bool,
     ) -> Proxied {
-        if let Some(why) = self.trouble(provider) {
+        let bucket = bucket(provider, path);
+        if let Some(why) = self.in_vain(bucket) {
             return Proxied::No(why);
         }
         let body = serde_json::json!({
@@ -183,20 +245,23 @@ impl ProxyRoute {
             "params": params,
         })
         .to_string();
+        let enough = self.clock.monotonic() + PATIENCE;
         let mut turns = 0;
         loop {
             let answer = match self.sender.send(&body) {
                 Ok(a) => a,
                 Err(e) => {
                     tracing::info!(provider = provider.as_str(), "Kinolune+ service: {}", e.0);
-                    return self.block(provider, DOWN, ProxyTrouble::Down);
+                    return self.note(bucket, DOWN, ProxyTrouble::Down);
                 }
             };
             if answer.status == 200 {
+                self.answered();
                 return Proxied::Answer(answer);
             }
             let code = error_code(&answer.body);
             if answer.status == 404 && code == "provider_not_found" {
+                self.answered();
                 return Proxied::Answer(answer);
             }
             tracing::info!(
@@ -206,27 +271,48 @@ impl ProxyRoute {
                 "Kinolune+ service gave no answer"
             );
             let wait = parse_retry_after(answer.header("retry-after"));
+            if matches!(
+                code.as_str(),
+                "provider_quota"
+                    | "provider_busy"
+                    | "provider_off"
+                    | "provider_failed"
+                    | "rate_limited"
+                    | "not_allowed"
+            ) {
+                self.answered();
+            }
             match code.as_str() {
                 "provider_quota" => {
                     let wait = wait.unwrap_or(OFF);
-                    let until_unix = self.clock.unix_secs() + wait.as_secs();
-                    return self.block(provider, wait, ProxyTrouble::Quota { until_unix });
+                    let why = ProxyTrouble::Quota {
+                        until_unix: self.clock.unix_secs() + wait.as_secs(),
+                        downloads: bucket.1,
+                    };
+                    return self.note(bucket, wait, why);
                 }
                 "rate_limited" | "provider_busy" => {
-                    let wait = wait.unwrap_or(DOWN);
-                    if patient && wait <= PATIENCE && turns < TURNS {
+                    let wait = wait.unwrap_or(DOWN).max(Duration::from_secs(1));
+                    if patient && turns < TURNS && self.clock.monotonic() + wait <= enough {
                         turns += 1;
                         self.clock.sleep(wait);
                         continue;
                     }
-                    return self.block(provider, wait, ProxyTrouble::Down);
+                    let why = if code == "provider_busy" && wait > PATIENCE {
+                        ProxyTrouble::Partly
+                    } else {
+                        ProxyTrouble::Busy
+                    };
+                    return self.note(bucket, wait, why);
                 }
                 // A question the service does not know: the others go on.
-                "not_allowed" | "malformed" => return Proxied::No(ProxyTrouble::Down),
-                "provider_off" | "plus_required" | "account_banned" | "not_found" => {
-                    return self.block(provider, OFF, ProxyTrouble::Down);
+                "not_allowed" | "malformed" => return Proxied::No(ProxyTrouble::Partly),
+                "provider_off" => return self.note(bucket, OFF, ProxyTrouble::Partly),
+                "provider_failed" => return self.note(bucket, DOWN, ProxyTrouble::Partly),
+                "plus_required" | "account_banned" | "not_found" => {
+                    return self.note(bucket, OFF, ProxyTrouble::Down);
                 }
-                _ => return self.block(provider, DOWN, ProxyTrouble::Down),
+                _ => return self.note(bucket, DOWN, ProxyTrouble::Down),
             }
         }
     }
@@ -327,6 +413,7 @@ mod tests {
         ]);
         let quota = ProxyTrouble::Quota {
             until_unix: 1_800_003_600,
+            downloads: false,
         };
         for _ in 0..3 {
             assert_eq!(route.ask(Provider::Tmdb, &film(), true), Proxied::No(quota));
@@ -358,22 +445,93 @@ mod tests {
         assert_eq!(clock.monotonic() - before, Duration::from_secs(40));
 
         let (script, _, other) = route(vec![busy()]);
-        let no = Proxied::No(ProxyTrouble::Down);
+        let no = Proxied::No(ProxyTrouble::Busy);
         assert_eq!(other.ask(Provider::Tmdb, &film(), false), no);
         assert_eq!(other.ask(Provider::Tmdb, &film(), false), no);
         assert_eq!(script.sent.lock().unwrap().len(), 1);
+        // A short wait is nothing to tell the user about.
+        assert_eq!(other.status(), None);
         // Not for ever.
         let (script, _, other) = route((0..9).map(|_| busy()).collect());
         assert_eq!(other.ask(Provider::Tmdb, &film(), true), no);
         assert_eq!(script.sent.lock().unwrap().len(), 5);
+        // Long waits do not add up: a minute and a half in all.
+        let long = || says(503, r#"{"error":"provider_busy"}"#, Some("60"));
+        let (script, clock, other) = route((0..9).map(|_| long()).collect());
+        let before = clock.monotonic();
+        assert_eq!(other.ask(Provider::Tmdb, &film(), true), no);
+        assert_eq!(script.sent.lock().unwrap().len(), 2);
+        assert_eq!(clock.monotonic() - before, Duration::from_secs(60));
+    }
+
+    fn subtitles(route: &ProxyRoute, path: &str) -> Proxied {
+        route.query(Provider::OpenSubtitles, path, serde_json::Map::new(), true)
     }
 
     #[test]
-    fn every_other_answer_means_another_way() {
+    fn used_up_downloads_do_not_stop_the_search() {
+        let quota = || says(429, r#"{"error":"provider_quota"}"#, Some("36000"));
+        let (_, _, route) = route(vec![
+            quota(),
+            says(200, "{}", None),
+            quota(),
+            says(200, r#"{"link":"kept"}"#, None),
+        ]);
+        let used_up = ProxyTrouble::Quota {
+            until_unix: 1_800_036_000,
+            downloads: true,
+        };
+        assert_eq!(subtitles(&route, "/download"), Proxied::No(used_up));
+        assert!(matches!(
+            subtitles(&route, "/subtitles"),
+            Proxied::Answer(_)
+        ));
+        assert_eq!(route.status(), Some(used_up));
+        // A link the service has kept is still given.
+        assert_eq!(subtitles(&route, "/download"), Proxied::No(used_up));
+        assert!(matches!(subtitles(&route, "/download"), Proxied::Answer(_)));
+    }
+
+    #[test]
+    fn one_silent_provider_is_not_a_silent_service() {
+        for (answer, status) in [
+            (
+                says(503, r#"{"error":"provider_off"}"#, None),
+                Some(ProxyTrouble::Partly),
+            ),
+            (
+                says(502, r#"{"error":"provider_failed"}"#, None),
+                Some(ProxyTrouble::Partly),
+            ),
+            // Our own ceiling of the day.
+            (
+                says(503, r#"{"error":"provider_busy"}"#, Some("36000")),
+                Some(ProxyTrouble::Partly),
+            ),
+            (says(503, r#"{"error":"provider_busy"}"#, Some("30")), None),
+            (says(429, r#"{"error":"rate_limited"}"#, Some("40")), None),
+            (
+                Err(TransportError("a moment without network".into())),
+                Some(ProxyTrouble::Partly),
+            ),
+        ] {
+            let (_, _, route) = route(vec![answer.clone(), says(200, "{}", None)]);
+            assert!(matches!(
+                route.ask(Provider::Fanart, &film(), false),
+                Proxied::No(_)
+            ));
+            assert!(matches!(
+                route.ask(Provider::Tmdb, &film(), false),
+                Proxied::Answer(_)
+            ));
+            assert_eq!(route.status(), status, "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn a_silent_service_means_another_way() {
         for answer in [
             Err(TransportError("offline".into())),
-            says(502, r#"{"error":"provider_failed"}"#, None),
-            says(503, r#"{"error":"provider_off"}"#, None),
             says(403, r#"{"error":"plus_required"}"#, None),
             says(401, r#"{"error":"invalid_token"}"#, None),
             // Not our service at all.
@@ -396,7 +554,7 @@ mod tests {
         let (_, _, route) = route(vec![says(400, r#"{"error":"not_allowed"}"#, None)]);
         assert_eq!(
             route.ask(Provider::Tmdb, &film(), true),
-            Proxied::No(ProxyTrouble::Down)
+            Proxied::No(ProxyTrouble::Partly)
         );
         assert_eq!(route.status(), None);
     }

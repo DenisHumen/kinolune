@@ -730,12 +730,12 @@ impl OpenSubtitlesClient {
                 message: "not found".to_owned(),
             }),
             Proxied::No(_) if !keyless => Ok(None),
-            Proxied::No(ProxyTrouble::Quota { until_unix }) => {
+            Proxied::No(ProxyTrouble::Quota { until_unix, .. }) => {
                 Err(OpenSubtitlesError::QuotaExhausted {
                     reset_time_utc: Some(iso_utc(until_unix)),
                 })
             }
-            Proxied::No(ProxyTrouble::Down) => Err(OpenSubtitlesError::Transport(
+            Proxied::No(_) => Err(OpenSubtitlesError::Transport(
                 "the Kinolune+ service does not answer".to_owned(),
             )),
         }

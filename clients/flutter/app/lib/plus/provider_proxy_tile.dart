@@ -44,16 +44,21 @@ class _ProviderProxyTileState extends State<ProviderProxyTile> {
     super.dispose();
   }
 
+  String _time(ProviderProxyStatus s) =>
+      TimeOfDay.fromDateTime(s.until ?? DateTime.now()).format(context);
+
   String _sentence(BuildContext context, ProviderProxyController c) {
     final l = context.l10n;
     if (!c.enabled) return l.settingsProviderProxyOff;
     final s = _shown = c.status;
     return switch (s.trouble) {
       null => l.settingsProviderProxyOn,
-      ProviderProxyTrouble.quota => l.settingsProviderProxyQuota(
-        TimeOfDay.fromDateTime(s.until ?? DateTime.now()).format(context),
+      ProviderProxyTrouble.quota => l.settingsProviderProxyQuota(_time(s)),
+      ProviderProxyTrouble.downloads => l.settingsProviderProxyDownloads(
+        _time(s),
       ),
       ProviderProxyTrouble.down => l.settingsProviderProxyDown,
+      ProviderProxyTrouble.partly => l.settingsProviderProxyPartly,
     };
   }
 

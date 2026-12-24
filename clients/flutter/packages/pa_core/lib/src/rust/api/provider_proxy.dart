@@ -39,11 +39,12 @@ class CoreProviderProxyStatus {
   /// subscription allows it).
   final bool active;
 
-  /// `quota` (the share for today is used up) or `down` (it does not
-  /// answer); `None`: all is well.
+  /// `quota` (the share for today is used up), `downloads` (only the one
+  /// of subtitle downloads), `down` (it does not answer) or `partly` (it
+  /// does not help with one of the providers); `None`: all is well.
   final String? trouble;
 
-  /// When the share is renewed, Unix ms (`quota`).
+  /// When the share is renewed, Unix ms (`quota`, `downloads`).
   final PlatformInt64? untilMs;
 
   const CoreProviderProxyStatus({

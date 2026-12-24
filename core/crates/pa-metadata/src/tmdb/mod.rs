@@ -582,13 +582,11 @@ impl TmdbClient {
             (None, why) => {
                 return stale.ok_or(match why {
                     None => TmdbError::NoKey,
-                    Some(ProxyTrouble::Quota { until_unix }) => TmdbError::RateLimited {
+                    Some(ProxyTrouble::Quota { until_unix, .. }) => TmdbError::RateLimited {
                         attempts: 1,
                         retry_after: Some(Duration::from_secs(until_unix.saturating_sub(now))),
                     },
-                    Some(ProxyTrouble::Down) => {
-                        TmdbError::Transport("the Kinolune+ service does not answer".into())
-                    }
+                    Some(_) => TmdbError::Transport("the Kinolune+ service does not answer".into()),
                 });
             }
         };

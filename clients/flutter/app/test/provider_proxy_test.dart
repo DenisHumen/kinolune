@@ -2,13 +2,20 @@
 //
 // SUB-014: metadata through Kinolune+ — who may turn it on, when the core
 // gets a token, and the sentence in Settings.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/plus/provider_proxy.dart';
 import 'package:kinolune/plus/provider_proxy_tile.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secure_store.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/fake_account_backend.dart';
+import 'support/fake_device_keys.dart';
 
 class _Core implements ProviderProxyLink {
   final sets = <bool>[];
@@ -124,6 +131,102 @@ void main() {
     expect(await core.access!(false), isNull);
   });
 
+  // The app's own wiring, with nothing bought in a store of this device: a
+  // gift, a purchase on the web or on another device comes with the account.
+  group('with the account of the app', () {
+    late FakeAccountServer server;
+    late MemorySecureStore store;
+
+    setUp(() async {
+      // The widget tests below forbid HTTP, loopback too.
+      HttpOverrides.global = null;
+      server = await FakeAccountServer.start();
+      server.pendingPolls = 0;
+      store = MemorySecureStore();
+    });
+    tearDown(() => server.close());
+
+    AccountController accountController() => AccountController(
+      backend: HttpAccountBackend(server.baseUrl),
+      store: store,
+      entitlements: MemoryEntitlements(),
+      deviceKeys: FakeDeviceKeys(),
+      platform: 'windows',
+    );
+
+    test('a subscription of the account turns it on', () async {
+      final a = accountController();
+      final c = ProviderProxyController.forAccount(core, preferences, a);
+      await c.start();
+      await c.setEnabled(true);
+      expect(c.offered, isFalse);
+
+      server.entitlement = {'plan': 'plus'};
+      expect(await a.signIn(AccountProvider.google, (_) async => true), isTrue);
+      expect(c.offered, isTrue);
+      expect(core.sets.last, isTrue);
+      final access = await core.access!(false);
+      expect(access?.accountId, 'acc-1');
+      expect(server.serviceTokens[access?.token], 'proxy');
+
+      // The next start knows it before the backend is asked.
+      final url = server.baseUrl;
+      await server.close();
+      final offline = AccountController(
+        backend: HttpAccountBackend(url),
+        store: store,
+        entitlements: MemoryEntitlements(),
+      );
+      await offline.restore();
+      expect(offline.offline, isTrue);
+      expect(offline.allowedFeatures, contains('provider_quota'));
+    });
+
+    test('ended Kinolune+ turns it off', () async {
+      final a = accountController();
+      server.entitlement = {'plan': 'plus'};
+      await a.signIn(AccountProvider.google, (_) async => true);
+      final c = ProviderProxyController.forAccount(core, preferences, a);
+      await c.start();
+      await c.setEnabled(true);
+      expect(core.sets.last, isTrue);
+      server.entitlement = {'plan': 'free'};
+      await a.refresh();
+      expect(c.offered, isFalse);
+      expect(core.sets.last, isFalse);
+      expect(await core.access!(false), isNull);
+    });
+
+    test('a backend without a provider is not offered', () async {
+      final a = accountController();
+      final c = ProviderProxyController.forAccount(core, preferences, a);
+      await c.start();
+      await c.setEnabled(true);
+      server.entitlement = {'plan': 'plus'};
+      server.services = const ['remote_relay', 'cloud_sync', 'push', 'ai'];
+      await a.signIn(AccountProvider.google, (_) async => true);
+      expect(c.offered, isFalse);
+      expect(core.sets, everyElement(isFalse));
+      expect(await core.access!(false), isNull);
+      expect(server.serviceTokens, isEmpty);
+      // The rest of Kinolune+ is there.
+      expect(a.allowedFeatures, containsAll(['cloud_sync', 'beta_channel']));
+
+      // A backend that does not say (an earlier one) has none either.
+      server.entitlement = {'plan': 'plus', 'services': null};
+      await a.refresh();
+      expect(c.offered, isFalse);
+      expect(a.allowedFeatures, contains('cloud_sync'));
+
+      // The owner turns a provider on: the app learns with the account.
+      server.entitlement = {'plan': 'plus'};
+      server.services = const ['cloud_sync', 'provider_quota'];
+      await a.refresh();
+      expect(c.offered, isTrue);
+      expect(core.sets.last, isTrue);
+    });
+  });
+
   Future<void> show(
     WidgetTester t,
     ProviderProxyController c, [
@@ -167,6 +270,35 @@ void main() {
     await show(t, c, const Locale('uk'));
     await t.pump();
     expect(find.textContaining('зараз не відповідає'), findsOneWidget);
+    // Part of it works: it does not say that nothing does.
+    for (final (trouble, said) in [
+      (
+        ProviderProxyTrouble.downloads,
+        {
+          'en': 'subtitle downloads are used up until 3:00 AM',
+          'ru': 'Скачивания субтитров через Kinolune+ на сегодня кончились',
+          'uk': 'Завантаження субтитрів через Kinolune+ на сьогодні',
+        },
+      ),
+      (
+        ProviderProxyTrouble.partly,
+        {
+          'en': 'does not give some of the data now',
+          'ru': 'Часть данных Kinolune+ сейчас не отдаёт',
+          'uk': 'Частину даних Kinolune+ зараз не віддає',
+        },
+      ),
+    ]) {
+      core.now = ProviderProxyStatus(
+        trouble: trouble,
+        until: DateTime(2026, 12, 25, 3),
+      );
+      for (final MapEntry(key: locale, value: text) in said.entries) {
+        await show(t, c, Locale(locale));
+        await t.pump();
+        expect(find.textContaining(text), findsOneWidget);
+      }
+    }
   });
 
   testWidgets('nothing is shown without Kinolune+', (t) async {

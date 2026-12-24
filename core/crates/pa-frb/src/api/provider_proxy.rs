@@ -55,10 +55,11 @@ pub struct CoreProviderProxyStatus {
     /// Requests without an own key go through it (turned on, and the
     /// subscription allows it).
     pub active: bool,
-    /// `quota` (the share for today is used up) or `down` (it does not
-    /// answer); `None`: all is well.
+    /// `quota` (the share for today is used up), `downloads` (only the one
+    /// of subtitle downloads), `down` (it does not answer) or `partly` (it
+    /// does not help with one of the providers); `None`: all is well.
     pub trouble: Option<String>,
-    /// When the share is renewed, Unix ms (`quota`).
+    /// When the share is renewed, Unix ms (`quota`, `downloads`).
     pub until_ms: Option<i64>,
 }
 
@@ -200,15 +201,22 @@ pub fn provider_proxy_status() -> CoreProviderProxyStatus {
     CoreProviderProxyStatus {
         enabled: s.route.is_on(),
         active,
-        trouble: trouble.map(|t| {
-            match t {
-                ProxyTrouble::Quota { .. } => "quota",
-                ProxyTrouble::Down => "down",
-            }
-            .to_owned()
+        trouble: trouble.and_then(|t| {
+            Some(
+                match t {
+                    ProxyTrouble::Quota {
+                        downloads: true, ..
+                    } => "downloads",
+                    ProxyTrouble::Quota { .. } => "quota",
+                    ProxyTrouble::Down => "down",
+                    ProxyTrouble::Partly => "partly",
+                    ProxyTrouble::Busy => return None,
+                }
+                .to_owned(),
+            )
         }),
         until_ms: match trouble {
-            Some(ProxyTrouble::Quota { until_unix }) => {
+            Some(ProxyTrouble::Quota { until_unix, .. }) => {
                 i64::try_from(until_unix.saturating_mul(1000)).ok()
             }
             _ => None,

@@ -347,6 +347,26 @@ fn subtitles_come_through_our_service() {
     assert!(s.direct.requests().is_empty());
 }
 
+/// The share of downloads is one thing, searching another.
+#[test]
+fn a_search_goes_on_when_the_downloads_are_used_up() {
+    let s = stand();
+    let c = s.subtitles(Keys::none(), None);
+    let quota = json!({"error": "provider_quota"});
+    s.service.says(429, &[("retry-after", "36000")], quota);
+    assert!(matches!(
+        c.download(1),
+        Err(OpenSubtitlesError::QuotaExhausted { .. })
+    ));
+    s.service.says(200, &[], json!({"data": []}));
+    let query = SearchQuery {
+        tmdb_id: Some(1),
+        ..Default::default()
+    };
+    assert_eq!(c.search(&query), Ok(vec![]));
+    assert_eq!(s.service.asked().len(), 2);
+}
+
 /// Somebody with an account at OpenSubtitles pays with their own
 /// downloads, as before.
 #[test]

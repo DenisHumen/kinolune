@@ -13,15 +13,20 @@ import 'package:pa_core/pa_core.dart' as core;
 import '../account/account_backend.dart';
 import '../account/account_controller.dart';
 import '../services/preferences.dart';
-import '../widgets/kinolune_plus.dart';
 
 /// Why our service does not help now.
 enum ProviderProxyTrouble {
   /// The share of the day is used up.
   quota,
 
+  /// Only the one of subtitle downloads.
+  downloads,
+
   /// It does not answer.
   down,
+
+  /// It answers, but does not help with one of the providers.
+  partly,
 }
 
 /// How our service does now.
@@ -31,7 +36,8 @@ class ProviderProxyStatus {
 
   final ProviderProxyTrouble? trouble;
 
-  /// When the share is renewed ([ProviderProxyTrouble.quota]).
+  /// When the share is renewed ([ProviderProxyTrouble.quota],
+  /// [ProviderProxyTrouble.downloads]).
   final DateTime? until;
 
   @override
@@ -83,7 +89,9 @@ class CoreProviderProxyLink implements ProviderProxyLink {
     return ProviderProxyStatus(
       trouble: switch (s.trouble) {
         'quota' => ProviderProxyTrouble.quota,
+        'downloads' => ProviderProxyTrouble.downloads,
         'down' => ProviderProxyTrouble.down,
+        'partly' => ProviderProxyTrouble.partly,
         _ => null,
       },
       until: until == null ? null : DateTime.fromMillisecondsSinceEpoch(until),
@@ -115,7 +123,10 @@ class ProviderProxyController extends ChangeNotifier {
     token: () async => (await account.serviceToken('proxy')).token,
     dropToken: () => account.dropServiceToken('proxy'),
     baseUrl: () => account.backendUrl,
-    allowed: () => kinolunePlusAllows('provider_quota'),
+    // The account's grant, not the store's ([plusEntitlements]): it also
+    // knows gifts, purchases on the web and on other devices, and whether
+    // the backend has a provider to ask at all.
+    allowed: () => account.allowedFeatures.contains('provider_quota'),
     account: account,
   );
 

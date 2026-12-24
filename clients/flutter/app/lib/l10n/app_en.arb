@@ -8122,6 +8122,16 @@
   "@settingsProviderProxyDown": {
     "description": "Under the switch when the service does not answer."
   },
+  "settingsProviderProxyDownloads": "Today’s Kinolune+ subtitle downloads are used up until {time}: your own key or the usual way is used until then, everything else works.",
+  "@settingsProviderProxyDownloads": {
+    "description": "Under the switch when only the daily subtitle downloads of the service are used up.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "3:00 AM"
+      }
+    }
+  },
   "settingsProviderProxyOff": "Posters, descriptions and subtitles without your own keys. Titles pass through our server; we do not record who looked for what.",
   "@settingsProviderProxyOff": {
     "description": "Under the switch while it is off: what it does and what is sent."
@@ -8129,6 +8139,10 @@
   "settingsProviderProxyOn": "On. A key of your own, if you have entered one, always comes first.",
   "@settingsProviderProxyOn": {
     "description": "Under the switch while it works."
+  },
+  "settingsProviderProxyPartly": "Kinolune+ does not give some of the data now: your own key or the usual way is used for it.",
+  "@settingsProviderProxyPartly": {
+    "description": "Under the switch when the service works, but not for one of the providers."
   },
   "settingsProviderProxyQuota": "Today’s Kinolune+ limit is used up until {time}: your own key or the usual way is used until then.",
   "@settingsProviderProxyQuota": {
