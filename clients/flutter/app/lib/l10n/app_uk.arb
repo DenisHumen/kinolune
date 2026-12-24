@@ -854,6 +854,7 @@
   "libraryMenuMarkUnwatched": "Позначити як непереглянуте",
   "libraryMenuMarkWatched": "Позначити як переглянуте",
   "libraryMenuNoTrailer": "Трейлер не знайдено",
+  "libraryMenuOnDevice": "вже на пристрої",
   "libraryMenuPlaylist": "До плейлиста",
   "libraryMenuRate": "Оцінити",
   "libraryMenuRated": "Ваша оцінка: {stars} з 5",

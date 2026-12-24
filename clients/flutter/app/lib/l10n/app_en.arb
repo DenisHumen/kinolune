@@ -3634,6 +3634,10 @@
   "@libraryMenuNoTrailer": {
     "description": "Long-press menu: snack bar when «Trailer» finds none."
   },
+  "libraryMenuOnDevice": "on this device",
+  "@libraryMenuOnDevice": {
+    "description": "Mark of the context menu entry «Download» on a title whose file is on this device already."
+  },
   "libraryMenuPlaylist": "Add to playlist",
   "libraryMenuRate": "Rate",
   "@libraryMenuRate": {

@@ -854,6 +854,7 @@
   "libraryMenuMarkUnwatched": "Отметить непросмотренным",
   "libraryMenuMarkWatched": "Отметить просмотренным",
   "libraryMenuNoTrailer": "Трейлер не найден",
+  "libraryMenuOnDevice": "уже на устройстве",
   "libraryMenuPlaylist": "В плейлист",
   "libraryMenuRate": "Оценить",
   "libraryMenuRated": "Ваша оценка: {stars} из 5",
