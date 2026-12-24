@@ -318,8 +318,10 @@ class AvatarPicker extends StatelessWidget {
     required String label,
     required VoidCallback onTap,
     required Widget child,
+    bool autofocus = false,
   }) => KFocusable(
     key: key,
+    autofocus: autofocus,
     onActivate: onTap,
     radius: 999,
     light: false,
@@ -392,6 +394,8 @@ class AvatarPicker extends StatelessWidget {
             _choice(
               key: ValueKey('profile-avatar-color-$i'),
               selected: value.color == i,
+              // The name field would open the keyboard over the page.
+              autofocus: KDensity.of(context).isTv && value.color == i,
               label: l.onboardingProfileAvatarItem(i + 1),
               onTap: () => onChanged(value.withColor(i)),
               child: bare(kProfileAvatarColors[i]),

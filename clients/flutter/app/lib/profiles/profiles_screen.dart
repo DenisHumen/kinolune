@@ -106,8 +106,9 @@ class ProfilesScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              for (final p in ctl.all)
+                              for (final (i, p) in ctl.all.indexed)
                                 SettingsTile(
+                                  autofocus: d.isTv && i == 0,
                                   key: ValueKey('profiles-item-${p.id}'),
                                   icon: Icons.person_outline,
                                   leading: ProfileAvatar.of(p, size: 48),
@@ -878,11 +879,10 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
             child: Text(l.settingsNoSources),
           ),
         for (final s in services.managedSources)
-          ListTile(
+          SettingsTile(
             key: ValueKey('profile-folder-source-${s.id}'),
-            leading: const Icon(Icons.storage_outlined),
-            title: Text(s.name),
-            trailing: const Icon(Icons.chevron_right),
+            icon: Icons.storage_outlined,
+            title: s.name,
             onTap: () => _open(s, ''),
           ),
       ];
@@ -908,11 +908,10 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
     } else {
       rows = [
         for (final e in _entries!)
-          ListTile(
+          SettingsTile(
             key: ValueKey('profile-folder-entry-${e.relPath}'),
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(e.name),
-            trailing: const Icon(Icons.chevron_right),
+            icon: Icons.folder_outlined,
+            title: e.name,
             onTap: () => _open(source, e.relPath),
           ),
       ];

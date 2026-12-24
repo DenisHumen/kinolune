@@ -629,8 +629,8 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
         key: const ValueKey('send-setup-waiting'),
         children: [
           const SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            dimension: 20,
+            child: PaMoonRing(busy: true, inset: 1.5),
           ),
           const SizedBox(width: 12),
           Flexible(

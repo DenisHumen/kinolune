@@ -289,6 +289,7 @@ class _AccountScreenState extends State<AccountScreen> {
       _Rows([
         SettingsTile(
           key: const ValueKey('account-sign-in-apple'),
+          autofocus: KDensity.of(context).isTv,
           icon: Icons.apple,
           title: l.accountSignInApple,
           onTap: _c.busy ? null : () => _signIn(AccountProvider.apple),
@@ -365,6 +366,7 @@ class _AccountScreenState extends State<AccountScreen> {
           ],
           SettingsTile(
             key: const ValueKey('account-open-browser'),
+            autofocus: KDensity.of(context).isTv,
             icon: Icons.open_in_new,
             title: codeFirst ? l.accountCopyCodeOpen : l.accountOpenBrowser,
             onTap: () => unawaited(_openPage(url)),
@@ -437,6 +439,7 @@ class _AccountScreenState extends State<AccountScreen> {
         _Rows([
           SettingsTile(
             key: const ValueKey('account-subscription'),
+            autofocus: KDensity.of(context).isTv,
             icon: Icons.workspace_premium_outlined,
             title: _statusText(l, sub),
             subtitle: _c.offline

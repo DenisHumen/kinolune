@@ -127,7 +127,11 @@ class SettingsTile extends StatelessWidget {
     this.toggled,
     this.haptic = HapticEvent.tap,
     this.leading,
+    this.autofocus = false,
   });
+
+  /// The row the remote starts at when the page opens.
+  final bool autofocus;
 
   final IconData icon;
 
@@ -157,6 +161,7 @@ class SettingsTile extends StatelessWidget {
       inMutuallyExclusiveGroup: selected != null,
       child: KFocusable(
         onActivate: onTap,
+        autofocus: autofocus,
         // A row without its own action around its own buttons (a source
         // with Rescan and Remove) is no Tab stop itself (UI-021).
         focusable: onTap != null || trailing == null,
@@ -220,6 +225,8 @@ class SettingsTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                // Words never touch the switch (DSN-054).
+                const SizedBox(width: 12),
                 trailing ??
                     (onTap != null
                         ? Icon(

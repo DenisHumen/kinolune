@@ -5570,7 +5570,7 @@
   "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
-  "plusPaywallPerMonth": "{price} / month",
+  "plusPaywallPerMonth": "{price} / month",
   "@plusPaywallPerMonth": {
     "placeholders": {
       "price": {
@@ -5578,7 +5578,7 @@
       }
     }
   },
-  "plusPaywallPerYear": "{price} / year",
+  "plusPaywallPerYear": "{price} / year",
   "@plusPaywallPerYear": {
     "placeholders": {
       "price": {

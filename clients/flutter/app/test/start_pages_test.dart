@@ -321,6 +321,32 @@ void main() {
       expect(await shift(still: true), 0);
     });
 
+    // A page of a TV without a focus leaves the remote nowhere to start.
+    testWidgets('on a TV the list and the editor open with a focus', (t) async {
+      final s = await family();
+      await _open(t, s, ff: FormFactor.tv, size: const Size(960, 540));
+      final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+      bool focused(String key) => t
+          .widgetList<Focus>(
+            find.descendant(of: _key(key), matching: find.byType(Focus)),
+          )
+          .any((f) => f.focusNode?.hasPrimaryFocus ?? false);
+      nav.push(MaterialPageRoute<void>(builder: (_) => const ProfilesScreen()));
+      await settle(t);
+      final first = s.profileControl.all.first;
+      expect(focused('profiles-item-${first.id}'), isTrue);
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ProfileEditorScreen(profile: first),
+        ),
+      );
+      await settle(t);
+      final colour = AvatarRef.parse(first.avatar).color;
+      expect(focused('profile-avatar-color-$colour'), isTrue);
+      // Not the name: the keyboard would cover the page.
+      expect(t.testTextInput.isVisible, isFalse);
+    });
+
     testWidgets('age steps and the rare limits of the editor', (t) async {
       final s = await family();
       await _open(t, s, size: const Size(1280, 1600));
