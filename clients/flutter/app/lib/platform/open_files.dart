@@ -75,6 +75,9 @@ Future<void> openFiles(
     media.add(film);
   }
 
+  // UI-076: before anything is waited for: a film that waits for the
+  // services gives way to what is opened now.
+  VideoOpening.drop(forVideo: true);
   final known = await _LibraryFiles.read(services);
   final files = await Future.wait(media.map(known.find));
   if (turn != _turn || !shell.mounted) return;
@@ -92,8 +95,6 @@ Future<void> openFiles(
   if (context == null || !context.mounted) return;
 
   if (media.every((f) => FileLink(f).audio)) {
-    // A film that still waits for the services (UI-076) does not stop it.
-    VideoOpening.drop();
     await services.music.play([
       for (final f in files)
         if (f.item case final track? when track.kind == ItemKind.track)
