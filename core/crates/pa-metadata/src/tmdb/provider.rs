@@ -8,6 +8,7 @@
 //! | `search` | `query`, opt. `year`, opt. `kind` (`movie`/`tv`) | normalized: `{"results": [{"kind", "title", "original_title", "year", "popularity", "ids": {"tmdb": "movie:603"}}]}` |
 //! | `details` | `kind`, `id` | TMDB JSON of `/movie/{id}` or `/tv/{id}` |
 //! | `translations`, `alternative_titles`, `external_ids`, `images` | `kind`, `id` | TMDB JSON |
+//! | `titles` | `kind`, `id` | `{"titles": [...]}`: translations and alternative titles together |
 //! | `collection` | `id` | TMDB JSON |
 //! | `season` | `id`, `season` | TMDB JSON |
 //! | `episode_groups` | `id` | TMDB JSON |
@@ -74,6 +75,7 @@ impl TmdbClient {
                 Vec::new(),
                 TtlClass::Stable,
             ),
+            "titles" => Ok(json!({ "titles": self.other_titles(p.kind()?, p.id()?)? })),
             "images" => Ok(serde_json::to_value(self.images(p.kind()?, p.id()?)?)
                 .map_err(|e| ProviderError::Failed(e.to_string()))?),
             "collection" => self.raw(

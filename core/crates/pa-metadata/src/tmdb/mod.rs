@@ -331,6 +331,34 @@ impl TmdbClient {
         self.get_json(&path, Vec::new(), TtlClass::Stable)
     }
 
+    /// The titles of a work in every language TMDB knows: translations and
+    /// alternative titles, each once; a missing list is no titles.
+    pub fn other_titles(&self, kind: MediaKind, id: u64) -> Result<Vec<String>, TmdbError> {
+        fn known<T>(answer: Result<T, TmdbError>) -> Result<Option<T>, TmdbError> {
+            match answer {
+                Ok(v) => Ok(Some(v)),
+                Err(TmdbError::NotFound(_)) => Ok(None),
+                Err(e) => Err(e),
+            }
+        }
+        let translations = known(self.translations(kind, id))?;
+        let alternative = known(self.alternative_titles(kind, id))?;
+        let mut out: Vec<String> = Vec::new();
+        let translated = translations.iter().flat_map(|t| &t.translations);
+        for title in translated.filter_map(|t| t.data.title.as_deref()).chain(
+            alternative
+                .iter()
+                .flat_map(|a| &a.titles)
+                .map(|t| &*t.title),
+        ) {
+            let title = title.trim();
+            if !title.is_empty() && !out.iter().any(|x| x == title) {
+                out.push(title.to_owned());
+            }
+        }
+        Ok(out)
+    }
+
     /// `/{kind}/{id}/external_ids` (IMDb, TVDB, Wikidata).
     pub fn external_ids(&self, kind: MediaKind, id: u64) -> Result<ExternalIds, TmdbError> {
         let path = format!("/{}/{id}/external_ids", kind.as_str());

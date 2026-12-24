@@ -482,13 +482,19 @@ class LaunchLinks {
   static void reset({List<String> initial = const []}) {
     LaunchLinks.initial = initial;
     _initialTaken = false;
+    _current = null;
   }
 
   final Future<void> Function(AppLink link) onLink;
   final MethodChannel channel;
   bool _disposed = false;
 
+  /// Whose handler the channel has now. On a profile switch the new shell
+  /// starts before the old one is disposed (BUG-271).
+  static LaunchLinks? _current;
+
   Future<void> start() async {
+    _current = this;
     channel.setMethodCallHandler(_onCall);
     if (!_initialTaken) {
       _initialTaken = true;
@@ -523,6 +529,8 @@ class LaunchLinks {
 
   void dispose() {
     _disposed = true;
+    if (!identical(_current, this)) return;
+    _current = null;
     channel.setMethodCallHandler(null);
   }
 }

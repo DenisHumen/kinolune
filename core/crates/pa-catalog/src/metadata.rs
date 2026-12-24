@@ -144,7 +144,8 @@ pub const REVIEW: f64 = 0.70;
 /// - `scorer_v7` (META-041): titles nobody knows are translated on the
 ///   device and searched in English;
 /// - `scorer_v8` (BUG-256): an OVA the anime database knows is that entry,
-///   not the series TMDB offers for its name.
+///   not the series TMDB offers for its name; an obscure namesake no
+///   longer wins alone over the work the file means (META-028).
 pub const MODEL_VERSION: &str = "scorer_v8";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
@@ -157,6 +158,22 @@ macro_rules! not_found_matches {
         "(m.state IN ('auto', 'auto_review') AND m.decided_by NOT IN ('user', 'nfo'))"
     };
 }
+
+/// SQL (on `works AS w`): nothing but a doubt that lost the type marker of
+/// the name links the work to its provider title (BUG-258). Files that
+/// joined it by its own names and were not decided yet do not change that.
+macro_rules! lost_marker_doubt {
+    () => {
+        "(EXISTS (SELECT 1 FROM matches m WHERE m.work_id = w.id AND m.state = 'auto_review'
+                    AND m.decided_by = 'scorer' AND json_valid(m.explanation_json)
+                    AND json_extract(m.explanation_json, '$.signals.lost_marker') IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.work_id = w.id
+                    AND (m.state IN ('user_confirmed', 'user_set')
+                         OR m.decided_by IN ('user', 'nfo')
+                         OR (m.state = 'auto' AND m.decided_by = 'scorer'))))"
+    };
+}
+pub(crate) use lost_marker_doubt;
 
 /// Title queries tried per work.
 const MAX_QUERIES: usize = 3;
@@ -440,7 +457,7 @@ pub struct WorkEvidence {
     /// `(season, episode)` of its numbered episodes, as written.
     pub episodes: Vec<(u32, u32)>,
     /// Container durations of its main files (movie: the feature or its
-    /// parts; series: the episodes), milliseconds.
+    /// parts; series: one episode of each file), milliseconds.
     pub durations_ms: Vec<u64>,
     /// Audio languages of its files as probed (`jpn`, `eng`).
     pub audio_langs: Vec<String>,
@@ -976,7 +993,7 @@ fn as_written(
 
 /// What the files of a work say (META-014 pair features): written
 /// episodes, durations (a movie: all its files, the longest one counts; a
-/// series: the files with episodes) and audio languages of its live matches.
+/// series: the files with episodes, per episode) and audio languages of its live matches.
 fn load_evidence(conn: &Connection, work: i64, movie: bool) -> Result<WorkEvidence, Error> {
     let mut ev = WorkEvidence::default();
     let mut stmt = conn.prepare(
@@ -995,7 +1012,7 @@ fn load_evidence(conn: &Connection, work: i64, movie: bool) -> Result<WorkEviden
     }
     let mut stmt = conn.prepare(
         "SELECT f.duration_ms, f.audio_langs,
-                EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id)
+                (SELECT COUNT(*) FROM match_episodes me WHERE me.match_id = m.id)
          FROM matches m JOIN files f ON f.id = m.file_id
          WHERE m.work_id = ?1 AND m.state <> 'rejected'
          ORDER BY f.id",
@@ -1004,15 +1021,16 @@ fn load_evidence(conn: &Connection, work: i64, movie: bool) -> Result<WorkEviden
         Ok((
             r.get::<_, Option<i64>>(0)?,
             r.get::<_, Option<String>>(1)?,
-            r.get::<_, bool>(2)?,
+            r.get::<_, u32>(2)?,
         ))
     })?;
     for row in rows {
-        let (duration, langs, episodic) = row?;
+        let (duration, langs, episodes) = row?;
         if let Some(d) = duration.and_then(|d| u64::try_from(d).ok())
-            && (movie || episodic)
+            && (movie || episodes > 0)
         {
-            ev.durations_ms.push(d);
+            // `S01E06E07` runs as long as two episodes (META-028).
+            ev.durations_ms.push(d / u64::from(episodes.max(1)));
         }
         let langs: Vec<String> = langs
             .and_then(|j| serde_json::from_str(&j).ok())
@@ -1088,17 +1106,21 @@ const TYPE_MARKERS: &[&str] = &[
 /// candidate's `matched` title does not have, if any (META-016). The plural
 /// (`OVAs`) is the same marker.
 fn lost_marker(work: &WorkQuery, matched: &str) -> Option<&'static str> {
+    marker_lost(work.titles.first()?, matched)
+}
+
+/// The type marker of `name` that `title` does not have, if any.
+pub(crate) fn marker_lost(name: &str, title: &str) -> Option<&'static str> {
     let words = |s: &str| -> Vec<String> {
         pa_recognition::title::normalize::fold(s)
             .split_whitespace()
             .map(str::to_owned)
             .collect()
     };
-    let title = words(work.titles.first()?);
-    let matched = words(matched);
+    let (name, title) = (words(name), words(title));
     TYPE_MARKERS.iter().copied().find(|m| {
-        title.iter().any(|w| w == m)
-            && !matched
+        name.iter().any(|w| w == m)
+            && !title
                 .iter()
                 .any(|w| w.strip_suffix('s').unwrap_or(w) == m.trim_end_matches('s'))
     })
@@ -1448,6 +1470,108 @@ pub type TitlesFn<'a, E> = dyn FnMut(MediaKind, u64) -> Result<Vec<String>, E> +
 /// are fetched when nothing ranks [`AUTO`] (META-033).
 const TITLED: usize = 3;
 
+/// How many times more popular (TMDB) than the best result another one is
+/// before it can be the work the file means although it ranks lower
+/// (META-028).
+const POPULAR: f64 = 5.0;
+
+/// TMDB popularity of a work hardly anybody opens.
+const OBSCURE: f64 = 1.0;
+
+/// Results on a full search page: more of them may follow.
+const FULL_PAGE: usize = 20;
+
+/// Largest difference between a film's runtime and the file that still
+/// confirms a match whose year does not.
+const RUNTIME_SLACK: f64 = 0.10;
+
+/// How far below the best result a namesake may rank and still be meant.
+const NAMESAKE: f64 = 0.15;
+
+/// `r` came out in the file's year, give or take one; a file without a
+/// year fits any.
+fn near_year(work: &WorkQuery, r: &SearchResult) -> bool {
+    match (work.year, r.year()) {
+        (Some(a), Some(b)) => a.abs_diff(i64::from(b)) <= 1,
+        (Some(_), None) => false,
+        (None, _) => true,
+    }
+}
+
+/// Results of the page that may carry the file's Latin title under a
+/// foreign original (`Serf` is `Холоп`): a search in Russian shows only
+/// the Russian and the original title, so an unknown namesake looks like
+/// the only match (META-028). Most popular first.
+fn hidden_rivals(work: &WorkQuery, best: &SearchResult, page: &[SearchResult]) -> Vec<u64> {
+    let latin = work
+        .titles
+        .first()
+        .is_some_and(|t| t.chars().any(char::is_alphabetic) && !t.chars().any(is_cyrillic));
+    if !latin || best.popularity <= 0.0 {
+        return Vec::new();
+    }
+    let mut rivals: Vec<&SearchResult> = page
+        .iter()
+        .filter(|r| {
+            r.id != best.id
+                && r.popularity > best.popularity
+                && r.original_language.as_deref().is_some_and(|l| l != "en")
+                && near_year(work, r)
+        })
+        .collect();
+    rivals.sort_by(|a, b| b.popularity.total_cmp(&a.popularity));
+    rivals.into_iter().take(TITLED).map(|r| r.id).collect()
+}
+
+fn is_cyrillic(c: char) -> bool {
+    ('\u{0400}'..='\u{04FF}').contains(&c)
+}
+
+/// The best result has the title but nothing else speaks for it: a far
+/// more popular namesake ranks just below, or neither the year nor the
+/// runtime confirms it (META-028). Such a match asks the user.
+fn unconfirmed(
+    work: &WorkQuery,
+    ranked: &Ranked,
+    results: &[SearchResult],
+    crowded: &HashSet<u64>,
+) -> bool {
+    let best = &results[ranked.best];
+    // Without popularity there is nothing to compare (not a TMDB page).
+    if best.popularity <= 0.0 {
+        return false;
+    }
+    let namesake = ranked
+        .order
+        .iter()
+        .zip(&ranked.scores)
+        .zip(&ranked.signals)
+        .any(|((&i, &score), signals)| {
+            let r = &results[i];
+            i != ranked.best
+                && score >= ranked.score - NAMESAKE
+                && matches!(signals.tier.as_str(), "exact" | "loose" | "compact")
+                && r.popularity >= best.popularity * POPULAR
+                && near_year(work, r)
+        });
+    if namesake {
+        return true;
+    }
+    if work.kind != "movie" {
+        return false;
+    }
+    let runtime = ranked.signals.first().and_then(|s| s.duration_error);
+    let year = work.year.is_some() && best.year().map(i64::from) == work.year;
+    if year {
+        // The film of that year may be on the next page.
+        crowded.contains(&best.id)
+            && best.popularity < OBSCURE
+            && runtime.is_none_or(|e| e > RUNTIME_SLACK)
+    } else {
+        runtime.is_some_and(|e| e > RUNTIME_SLACK) || (work.year.is_some() && best.year().is_none())
+    }
+}
+
 /// TMDB details of a result for the ranking: `(kind, id)` → facts
 /// (`None`: unknown).
 pub type DetailsFn<'a, E> = dyn FnMut(MediaKind, u64) -> Result<Option<ResultFacts>, E> + 'a;
@@ -1515,6 +1639,8 @@ pub fn search_ranked<E>(
     let year = work.year.and_then(|y| u32::try_from(y).ok());
     let mut results: Vec<SearchResult> = Vec::new();
     let mut seen = HashSet::new();
+    // Results of full pages: the work meant may be on the next one.
+    let mut crowded: HashSet<u64> = HashSet::new();
     let mut facts: HashMap<u64, Option<ResultFacts>> = HashMap::new();
     let mut other_titles: HashMap<u64, Vec<String>> = HashMap::new();
     let mut best = None;
@@ -1536,6 +1662,9 @@ pub fn search_ranked<E>(
             let page = search(kind, query, y)?;
             let found = !page.is_empty();
             page_ids = page.iter().map(|r| r.id).collect();
+            if page.len() >= FULL_PAGE {
+                crowded.extend(page.iter().map(|r| r.id));
+            }
             for r in page {
                 if seen.insert(r.id) {
                     results.push(r);
@@ -1584,6 +1713,21 @@ pub fn search_ranked<E>(
             }
         }
         if let Some(r) = &ranked
+            && r.score >= AUTO
+        {
+            let mut asked = false;
+            for id in hidden_rivals(work, &results[r.best], &results) {
+                if let std::collections::hash_map::Entry::Vacant(e) = other_titles.entry(id) {
+                    e.insert(with_heads(titles(kind, id)?));
+                    asked = true;
+                }
+            }
+            if asked {
+                apply(&mut records, &facts, &other_titles);
+                ranked = rank_all(work, &records);
+            }
+        }
+        if let Some(r) = &ranked
             && r.tied
             && !work.evidence.is_empty()
         {
@@ -1599,6 +1743,28 @@ pub fn search_ranked<E>(
                 apply(&mut records, &facts, &other_titles);
                 ranked = rank_all(work, &records);
             }
+        }
+        // The winner's details are read by the run anyway: its runtime
+        // confirms a match the year does not.
+        if let Some(r) = &ranked
+            && r.score >= AUTO
+            && work.kind == "movie"
+            && !work.evidence.durations_ms.is_empty()
+            && results[r.best].popularity > 0.0
+            && (results[r.best].popularity < OBSCURE
+                || work.year.is_none()
+                || results[r.best].year().map(i64::from) != work.year)
+            && let std::collections::hash_map::Entry::Vacant(e) = facts.entry(results[r.best].id)
+        {
+            e.insert(details(kind, results[r.best].id)?);
+            apply(&mut records, &facts, &other_titles);
+            ranked = rank_all(work, &records);
+        }
+        if let Some(r) = &mut ranked
+            && r.score >= AUTO
+            && unconfirmed(work, r, &results, &crowded)
+        {
+            r.score *= AMBIGUOUS;
         }
         if let Some(r) = &ranked
             && seen_best.as_ref().is_none_or(|(s, _, _)| *s < r.score)
@@ -1749,7 +1915,7 @@ fn tmdb_search(client: &TmdbClient, work: &WorkQuery) -> Result<SearchDecision, 
             Err(TmdbError::NotFound(_)) => Ok(None),
             Err(e) => Err(tmdb_failure(e)),
         },
-        &mut |kind, id| tmdb_other_titles(client, kind, id),
+        &mut |kind, id| client.other_titles(kind, id).map_err(tmdb_failure),
     )
 }
 
@@ -1782,37 +1948,6 @@ fn with_heads(titles: Vec<String>) -> Vec<String> {
         }
     }
     out
-}
-
-/// Titles of a TMDB work in every language TMDB knows: translations and
-/// alternative titles (META-033); a missing list is no titles.
-fn tmdb_other_titles(
-    client: &TmdbClient,
-    kind: MediaKind,
-    id: u64,
-) -> Result<Vec<String>, Failure> {
-    let mut out: Vec<String> = Vec::new();
-    let mut push = |t: &str| {
-        let t = t.trim();
-        if !t.is_empty() && !out.iter().any(|x| x == t) {
-            out.push(t.to_owned());
-        }
-    };
-    match client.translations(kind, id) {
-        Ok(tr) => tr
-            .translations
-            .iter()
-            .filter_map(|t| t.data.title.as_deref())
-            .for_each(&mut push),
-        Err(TmdbError::NotFound(_)) => {}
-        Err(e) => return Err(tmdb_failure(e)),
-    }
-    match client.alternative_titles(kind, id) {
-        Ok(alt) => alt.titles.iter().for_each(|t| push(&t.title)),
-        Err(TmdbError::NotFound(_)) => {}
-        Err(e) => return Err(tmdb_failure(e)),
-    }
-    Ok(out)
 }
 
 /// The TMDB id of a work that has only an IMDb or TVDB id (an NFO file).
@@ -2923,6 +3058,74 @@ pub(crate) fn merge_work(tx: &Transaction<'_>, from: i64, into: i64) -> Result<(
     Ok(())
 }
 
+/// The provider id that decides `fetched`: TMDB's, else AniList's.
+fn deciding_id(fetched: &Fetched) -> Option<(&'static str, &'static str, String)> {
+    match (&fetched.tmdb, &fetched.anime) {
+        (Some(t), _) => Some(("tmdb", t.kind.as_str(), t.details.id.to_string())),
+        (None, Some(a)) => Some(("anilist", "", a.media.id.to_string())),
+        (None, None) => None,
+    }
+}
+
+/// A match that lost the type marker of the name (`Fairy Tail` for `Fairy
+/// Tail OVA`) never joins two works (BUG-258). When another work already
+/// has the id `fetched` was decided for:
+///
+/// - `fetched` is such a doubt: `false`, the match is not written. The
+///   files stay a work of their own, for the user to decide, instead of
+///   mixing with the episodes of the series;
+/// - that work is such a doubt and `fetched` is certain: it gives the id
+///   up and waits for the user under its own name;
+/// - otherwise they are joined ([`claim_external`]): a sequel in a folder
+///   of its own is a season of its series.
+fn may_join(
+    tx: &Transaction<'_>,
+    work: i64,
+    fetched: &Fetched,
+    language: &str,
+    now: i64,
+) -> Result<bool, Error> {
+    let Some((provider, ext_kind, ext_id)) = deciding_id(fetched) else {
+        return Ok(true);
+    };
+    let owner: Option<i64> = tx
+        .query_row(
+            "SELECT work_id FROM external_ids
+             WHERE provider = ?1 AND ext_kind = ?2 AND ext_id = ?3 AND work_id <> ?4",
+            params![provider, ext_kind, ext_id, work],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(owner) = owner else {
+        return Ok(true);
+    };
+    let certain = fetched.confidence.is_none_or(|c| c >= AUTO);
+    if !certain {
+        return Ok(fetched.explanation["signals"]["lost_marker"].is_null());
+    }
+    let doubtful: bool = tx.query_row(
+        concat!(
+            "SELECT EXISTS (SELECT 1 FROM works w WHERE w.id = ?1 AND ",
+            lost_marker_doubt!(),
+            ")"
+        ),
+        [owner],
+        |r| r.get(0),
+    )?;
+    if doubtful {
+        crate::review::clear_provider_data(tx, owner, now)?;
+        tx.execute(
+            "UPDATE matches SET state = 'auto', decided_by = 'rule', explanation_json = NULL,
+                                updated_at_ms = ?2
+             WHERE work_id = ?1 AND state = 'auto_review'",
+            params![owner, now],
+        )?;
+        record_state(tx, owner, "not_found", language, None, now)?;
+        set_anime_pending(tx, owner, false)?;
+    }
+    Ok(true)
+}
+
 /// Sets `provider:ext_kind:ext_id` on `work`. If another work owns the id,
 /// `work` is merged into it; returns the work that carries the id now.
 pub(crate) fn claim_external(
@@ -3863,14 +4066,24 @@ impl Catalog {
                 .query_row("SELECT 1 FROM works WHERE id = ?1", [work.id], |_| Ok(()))
                 .optional()?
                 .is_some();
+            // An uncertain match of another work's title is not a match.
+            let apart = match outcome {
+                Outcome::Matched(f) if exists && !may_join(&t, work.id, f, &language, now)? => {
+                    Some((&f.candidates, &f.extras))
+                }
+                Outcome::NotFound(candidates, extras) if exists => Some((candidates, &**extras)),
+                _ => None,
+            };
             match outcome {
-                Outcome::Matched(fetched) => {
+                Outcome::Matched(fetched) if apart.is_none() => {
                     let target = apply(&t, work, fetched, &language, now, &mut report.merged)?;
                     if let (Some(target), Some(pending)) = (target, anime_pending) {
                         set_anime_pending(&t, target, pending)?;
                     }
                 }
-                Outcome::NotFound(candidates, extras) if exists => {
+                Outcome::Matched(_) | Outcome::NotFound(..)
+                    if let Some((candidates, extras)) = apart =>
+                {
                     record_state(&t, work.id, "not_found", &language, None, now)?;
                     // The scorer that found nothing (BUG-009): a newer one
                     // asks again on its first run.
@@ -4127,6 +4340,147 @@ mod tests {
         // Only a remake of another year: penalised below auto.
         let (_, score, _) = rank(&work, vec![rec("Dune", 1984)]).unwrap_or((0, 0.0, String::new()));
         assert!(score < AUTO, "{score}");
+    }
+
+    #[test]
+    fn a_file_with_two_episodes_counts_as_two() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE files (id INTEGER, duration_ms INTEGER, audio_langs TEXT);
+             CREATE TABLE matches (id INTEGER, file_id INTEGER, work_id INTEGER, state TEXT);
+             CREATE TABLE episodes (id INTEGER, season_number INTEGER, episode_number INTEGER);
+             CREATE TABLE match_episodes (match_id INTEGER, episode_id INTEGER);
+             INSERT INTO files VALUES (1, 7200000, NULL), (2, 3600000, NULL), (3, 60000, NULL);
+             INSERT INTO matches VALUES (1, 1, 9, 'auto'), (2, 2, 9, 'auto'), (3, 3, 9, 'auto');
+             INSERT INTO episodes VALUES (1, 1, 6), (2, 1, 7), (3, 1, 8);
+             INSERT INTO match_episodes VALUES (1, 1), (1, 2), (2, 3);",
+        )
+        .unwrap();
+        let ev = load_evidence(&conn, 9, false).unwrap();
+        // `S01E06E07` is two hours of two episodes; the third file has none.
+        assert_eq!(ev.durations_ms, [3_600_000, 3_600_000]);
+        assert_eq!(ev.episodes, [(1, 6), (1, 7), (1, 8)]);
+        // A film's file is taken whole.
+        assert_eq!(load_evidence(&conn, 9, true).unwrap().durations_ms.len(), 3);
+    }
+
+    /// A search result as a Russian page shows it (META-028 tests).
+    fn page_row(id: u64, title: &str, lang: &str, year: &str, popularity: f64) -> SearchResult {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "media_type": "movie", "title": title, "original_title": title, "original_language": lang,
+            "release_date": format!("{year}-01-01"), "popularity": popularity,
+        }))
+        .unwrap()
+    }
+
+    fn film(title: &str, year: Option<i64>, minutes: u64) -> WorkQuery {
+        WorkQuery {
+            kind: "movie".into(),
+            year,
+            titles: vec![title.into()],
+            evidence: WorkEvidence {
+                durations_ms: (minutes > 0)
+                    .then_some(minutes * 60_000)
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// The match of `work` on `page` (given with a year too only when
+    /// `dated`), with TMDB's runtimes and other titles by id.
+    fn chosen(
+        work: &WorkQuery,
+        page: &[SearchResult],
+        dated: bool,
+        runtimes: &[(u64, u32)],
+        other: &[(u64, &str)],
+    ) -> SearchMatch {
+        match_search_titled::<()>(
+            work,
+            &mut |_, _, y| {
+                Ok(if y.is_some() && !dated {
+                    vec![]
+                } else {
+                    page.to_vec()
+                })
+            },
+            &mut |_, id| {
+                let runtime = runtimes.iter().find(|r| r.0 == id).map(|r| r.1);
+                Ok(Some(ResultFacts {
+                    runtime_min: runtime,
+                    ..Default::default()
+                }))
+            },
+            &mut |_, id| {
+                let titles = other.iter().filter(|t| t.0 == id);
+                Ok(titles.map(|t| t.1.to_owned()).collect())
+            },
+        )
+        .unwrap()
+        .unwrap()
+    }
+
+    #[test]
+    fn a_foreign_original_is_found_behind_an_obscure_namesake() {
+        let page = [
+            page_row(1, "SERF", "en", "2019", 0.16),
+            page_row(2, "Холоп", "ru", "2019", 2.2),
+        ];
+        let other = [(2, "Serf")];
+        // The runtime tells the two apart.
+        let m = chosen(
+            &film("Serf", Some(2019), 109),
+            &page,
+            true,
+            &[(2, 109)],
+            &other,
+        );
+        assert_eq!(m.result.id, 2);
+        assert!(m.score >= AUTO, "{}", m.score);
+        // Nothing does: the user is asked.
+        let m = chosen(&film("Serf", Some(2019), 0), &page, true, &[], &other);
+        assert!((ACCEPT..AUTO).contains(&m.score), "{}", m.score);
+    }
+
+    #[test]
+    fn a_film_of_the_next_year_needs_its_runtime() {
+        let page = [page_row(1, "The Twelve Chairs", "en", "1970", 2.2)];
+        let runtime = [(1, 94)];
+        let m = chosen(
+            &film("The Twelve Chairs", Some(1971), 152),
+            &page,
+            false,
+            &runtime,
+            &[],
+        );
+        assert!((ACCEPT..AUTO).contains(&m.score), "{}", m.score);
+        let m = chosen(
+            &film("The Twelve Chairs", Some(1971), 93),
+            &page,
+            false,
+            &runtime,
+            &[],
+        );
+        assert!(m.score >= AUTO, "{}", m.score);
+    }
+
+    #[test]
+    fn a_far_more_popular_namesake_or_a_full_page_is_a_doubt() {
+        let page = [
+            page_row(1, "Godzilla", "en", "1977", 1.2),
+            page_row(2, "Godzilla", "en", "2014", 14.4),
+        ];
+        let runtimes = [(1, 100), (2, 123)];
+        let m = chosen(&film("Godzilla", None, 100), &page, true, &runtimes, &[]);
+        assert!(m.score < AUTO, "{}", m.score);
+
+        let work = film("The Return", Some(2003), 0);
+        let mut page = vec![page_row(1, "The Return", "en", "2003", 0.8)];
+        assert!(chosen(&work, &page, true, &[], &[]).score >= AUTO);
+        page.extend((2..=20).map(|i| page_row(i, "Lost Images", "en", "2003", 0.1)));
+        assert!(chosen(&work, &page, true, &[], &[]).score < AUTO);
     }
 
     #[test]

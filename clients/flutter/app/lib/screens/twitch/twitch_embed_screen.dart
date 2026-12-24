@@ -44,6 +44,7 @@ import '../../features/twitch/chat/chat_model.dart';
 import '../../flavor.dart';
 import '../../integration/player.dart'
     show
+        SystemPip,
         closeWindowFullscreen,
         ownsWindowFullscreen,
         setWindowFullscreen,
@@ -268,6 +269,8 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     _services = Services.read(context);
     _start();
     _services.sleepTimer.attach(this);
+    // BUG-263: a Mac's window was closed, the app stays.
+    SystemPip.instance.dismissals.addListener(sleepPause);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Twitch: the embed is at least 400×300; a phone shows it landscape.
@@ -606,6 +609,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
 
   @override
   void dispose() {
+    SystemPip.instance.dismissals.removeListener(sleepPause);
     // PLAY-022: the timer belongs to this viewing.
     _services.sleepTimer
       ..detach(this)

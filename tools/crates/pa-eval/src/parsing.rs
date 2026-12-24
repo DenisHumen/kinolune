@@ -26,6 +26,36 @@ use serde_json::Value;
 
 use crate::metrics::{ratio, round6};
 
+/// What the parser reads in every file name of unlabelled cases: one line
+/// `{"id", "parses": {path: parse}}` per case, in the order of the input.
+pub fn prelabel(jsonl: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Unlabelled {
+        id: String,
+        input: crate::corpus::CaseInput,
+    }
+    let mut out = String::new();
+    for (i, line) in jsonl.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let case: Unlabelled =
+            serde_json::from_str(line).map_err(|e| format!("line {}: {e}", i + 1))?;
+        let parses: BTreeMap<&str, crate::corpus::ParsedName> = case
+            .input
+            .files
+            .iter()
+            .map(|f| {
+                let parsed = crate::recognizer::from_product_parse(&parse(&f.path).best().parsed);
+                (f.path.as_str(), parsed)
+            })
+            .collect();
+        let line = serde_json::json!({ "id": case.id, "parses": parses });
+        let _ = writeln!(out, "{line}");
+    }
+    Ok(out)
+}
+
 /// Labelled and correct counts of one field.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldCount {

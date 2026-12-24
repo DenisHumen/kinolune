@@ -614,7 +614,16 @@ fn a_killed_metadata_run_is_finished_by_the_next_one() {
     let written: i64 = db(&dir)
         .query_row("SELECT count(*) FROM work_metadata", [], |r| r.get(0))
         .unwrap();
-    assert!(written >= 2, "the killed run kept what it wrote");
+    // One row less when the two were «Dark» and «Тьма»: they are one show.
+    let works: i64 = db(&dir)
+        .query_row("SELECT count(*) FROM works", [], |r| r.get(0))
+        .unwrap();
+    let merged = before.works_waiting as i64 - works;
+    assert!(merged <= 1, "{merged}");
+    assert!(
+        written + merged >= 2,
+        "the killed run kept what it wrote: {written}, merged {merged}"
+    );
 
     // The next run (the app started again) takes exactly what is left.
     let fake = Arc::new(FakeProviders::default());
