@@ -503,7 +503,7 @@ Future<void> main(List<String> args) async {
   services = AppServices(
     library: library,
     playerEngineFactory: debugPlayerEngineFactory,
-    secureStore: PlatformSecureStore(),
+    secureStore: platformSecureStore(),
     v0SourceIds: v0SourceIds,
     movedFolders: movedFolders,
     preferences: preferences,
@@ -591,6 +591,9 @@ Future<void> main(List<String> args) async {
   services.liveNotifications.setPower(
     formFactor == FormFactor.phone ? LivePower.battery : LivePower.plugged,
   );
+  // BUG-259: started in the background on a locked iPhone, the app has no
+  // secrets until it comes to the front. Before `init`, which reads them.
+  AppLifecycleListener(onResume: () => unawaited(services.readMissedSecrets()));
   await services.init();
   unawaited(
     collectAndroidExitReasons(Diagnostics.instance, services.preferences),

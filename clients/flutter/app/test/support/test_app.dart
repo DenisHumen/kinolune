@@ -150,6 +150,8 @@ void _answerPassthrough() {
 Future<AppServices> demoServices({
   bool empty = false,
   bool reducedSources = false,
+  // BUG-259: the keychain, when a test locks it.
+  SecureStore? secureStore,
   SourceDiscovery discovery = const NoSourceDiscovery(),
   DeviceSync? sync,
   TwitchBackend? twitch,
@@ -209,7 +211,7 @@ Future<AppServices> demoServices({
       : FakeLibrary.demo(scanStepDelay: Duration.zero);
   final s = AppServices(
     library: library,
-    secureStore: MemorySecureStore(),
+    secureStore: secureStore ?? MemorySecureStore(),
     playerEngineFactory:
         engineFactory ?? ({bool video = true}) => FakePlayerEngine(),
     sourceManager: reducedSources

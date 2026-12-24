@@ -12,7 +12,7 @@ from term import Failed, Terminal
 EXE, SOCK, LOG = sys.argv[1:]
 PASSWORD = "correct horse"  # of the demo server
 ENV = {"TERM": "xterm-256color", "LANG": "ru_RU.UTF-8", "USER": "anna"}
-SECTIONS = ["Обзор", "Хранилище", "Общие папки", "Службы", "Сеть", "Обновления", "Пользователи", "Журнал", "Питание"]
+SECTIONS = ["Обзор", "Хранилище", "Общие папки", "Службы", "Сеть", "Обновления", "Пользователи", "Журнал", "Питание", "Командная строка"]
 
 
 def start(cols=80, rows=24, args=(), **env):
@@ -44,7 +44,7 @@ def full_screen(cols, rows):
     check(all(not x[:left].strip() for x in lines), "the block is not in the middle", t)
 
     for i, name in enumerate(SECTIONS, 1):
-        t.key(str(i))
+        t.key(str(i % 10))
         s = t.wait("│ " + name, gone=["Загрузка"])
         check("> " + name in s, f"{name} is not chosen in the menu", t)
 
@@ -138,7 +138,7 @@ def plain():
     t = start(rows=200, NO_COLOR="1")
     t.wait("Пароль:")
     t.key(PASSWORD, "enter")
-    t.wait("9) Питание", "Номер:")
+    t.wait("9) Питание", "10) Командная строка", "Номер:")
     t.key("5", "enter")
     t.wait("Сетевые порты", "0) Назад")
     t.key("0", "enter")
@@ -168,9 +168,38 @@ def not_a_terminal():
     check(r.returncode == 2 and not r.stdout, f"a password from a pipe: {r}")
 
 
+def command_line():
+    """The way to the ordinary terminal: the number tells systemd what to do."""
+    t = start(args=["--screen"], TERM="linux")
+    t.wait("F3 командная строка")
+    t.key("\x1b[[C")  # F3 of a Linux console
+    check(t.end() == 3, "F3 before the log-in: the exit code is not 3", t)
+    t = start(args=["--screen"])
+    t.wait("Имя")
+    t.type("anna")
+    t.key("tab")
+    log_in(t)
+    t.key("f3")
+    t.wait("наберите menu", "exit")
+    t.key("enter")
+    check(t.end() == 3, "the exit code is not 3", t)
+    t = start()
+    log_in(t)
+    t.key("0", "enter")
+    t.wait("вы вернётесь в терминал")
+    t.key("enter")
+    check(t.end() == 0 and not t.alt, "over SSH: the exit code is not 0", t)
+    t = start(args=["--screen", "--socket", "/nonexistent"], TERM="linux")
+    t.wait("не отвечает", "F3 командная строка")
+    t.key("ctrl-c")  # the server's own screen does not end like this
+    t.settle(1)
+    t.key("\x1b[[C")
+    check(t.end() == 3, "F3 without the server: the exit code is not 3", t)
+
+
 def main():
     for name, run in [("80x24", lambda: full_screen(80, 24)), ("200x60", lambda: full_screen(200, 60)),
-                      ("signals", signals), ("plain", plain), ("hangups", hangups), ("consoles", consoles), ("not a terminal", not_a_terminal)]:
+                      ("signals", signals), ("plain", plain), ("command line", command_line), ("hangups", hangups), ("consoles", consoles), ("not a terminal", not_a_terminal)]:
         run()
         print("OK", name, flush=True)
 

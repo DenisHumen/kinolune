@@ -9,10 +9,13 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/logo.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/locking_secure_store.dart';
 import 'support/test_app.dart';
 
 void main() {
@@ -268,6 +271,36 @@ void main() {
       expect(account.password, 'p&ss word');
       expect(find.text('AniDB account saved'), findsOneWidget);
     });
+
+    testWidgets('a locked keychain keeps the AniDB account (BUG-259)', (
+      tester,
+    ) async {
+      setSurface(tester, const Size(1280, 800));
+      final store = LockingSecureStore()
+        ..values[SecureStore.anidbUser] = 'viewer'
+        ..values[SecureStore.anidbPassword] = 'kept';
+      final services = await demoServices(
+        advancedSettings: true,
+        secureStore: store,
+      );
+      store.locked = true;
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      final save = find.byKey(const ValueKey('settings-anidb-save'));
+      await Scrollable.ensureVisible(tester.element(save), alignment: .5);
+      await tester.pump();
+      await tester.tap(save);
+      await settle(tester, 3);
+      expect(find.text('AniDB account removed'), findsNothing);
+
+      // The empty fields were never filled: saving reads the account first.
+      store.locked = false;
+      await tester.tap(save);
+      await settle(tester, 3);
+      expect(store.values[SecureStore.anidbUser], 'viewer');
+      expect(store.values[SecureStore.anidbPassword], 'kept');
+    }, skip: !AppServices.anidbAvailable);
   });
 
   group('phone', () {

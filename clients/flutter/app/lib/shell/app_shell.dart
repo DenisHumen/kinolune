@@ -80,6 +80,7 @@ import 'breakpoints.dart';
 import 'glass_nav_bar.dart';
 import 'inline_title.dart';
 import 'liquid_span.dart';
+import 'mini_player_space.dart';
 import 'phone_tab_bar.dart';
 import 'section_active.dart';
 import 'shell_bleed.dart';
@@ -196,6 +197,9 @@ class AppShellState extends State<AppShell> {
 
   /// The minimized Twitch live stream (TWI-051).
   final twitchMini = TwitchMiniPlayerController();
+
+  /// The height of the mini player, for the messages above it (BUG-292).
+  final miniHeight = ValueNotifier<double?>(null);
 
   /// PLAY-AND-009: Watch Next and launcher links on Android TV.
   AndroidTvLauncher? _tv;
@@ -538,6 +542,7 @@ class AppShellState extends State<AppShell> {
     barsBack.dispose();
     barsOver.dispose();
     _titlePages.dispose();
+    miniHeight.dispose();
     twitchMini.dispose();
     // What listens is told after the frame: the tree is locked now. The shell
     // of the next profile has said its own by then.
@@ -1410,6 +1415,8 @@ class _SidebarLayout extends StatelessWidget {
     final collapsed = Services.of(context).sidebarCollapsed;
     return Scaffold(
       key: const ValueKey('nav-sidebar'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 20),
       // DSN-040: the page is drawn under the panel (see [_PanelRow]).
       body: _PanelRow(
         children: [
@@ -1473,14 +1480,17 @@ class _SidebarLayout extends StatelessWidget {
                             network: NetworkStatusButton(),
                           ),
                         ),
-                      const Positioned(
+                      Positioned(
                         left: 24,
                         right: 24,
                         bottom: 20,
                         child: Center(
-                          child: _MiniPlayer(
-                            maxWidth: 1040,
-                            style: MiniPlayerStyle.bar,
+                          child: PlayerBarHeight(
+                            height: shell.miniHeight,
+                            child: const _MiniPlayer(
+                              maxWidth: 1040,
+                              style: MiniPlayerStyle.bar,
+                            ),
                           ),
                         ),
                       ),
@@ -1866,6 +1876,11 @@ class _BarLayout extends StatelessWidget {
     final logo = media.size.width >= _logoFrom;
     return Scaffold(
       key: const ValueKey('nav-desktop'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(
+        height: shell.miniHeight,
+        gap: 20 + media.padding.bottom,
+      ),
       body: Stack(
         children: [
           Positioned.fill(
@@ -1955,30 +1970,34 @@ class _BarLayout extends StatelessWidget {
             left: 24,
             right: 24,
             bottom: 20 + media.padding.bottom,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // What runs in the background, quietly in the corner, over
-                // the mini player when both are there.
-                Align(
-                  alignment: Alignment.centerRight,
-                  heightFactor: 1,
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      right: math.max(d.pageInsets.right - 24, 0),
-                    ),
-                    child: SizedBox(
-                      width: 236,
-                      child: _BackgroundWork(shell: shell),
+            // Messages stand over all of it (BUG-292).
+            child: PlayerBarHeight(
+              height: shell.miniHeight,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // What runs in the background, quietly in the corner, over
+                  // the mini player when both are there.
+                  Align(
+                    alignment: Alignment.centerRight,
+                    heightFactor: 1,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        right: math.max(d.pageInsets.right - 24, 0),
+                      ),
+                      child: SizedBox(
+                        width: 236,
+                        child: _BackgroundWork(shell: shell),
+                      ),
                     ),
                   ),
-                ),
-                const _MiniPlayer(
-                  maxWidth: 1040,
-                  style: MiniPlayerStyle.bar,
-                  above: 12,
-                ),
-              ],
+                  const _MiniPlayer(
+                    maxWidth: 1040,
+                    style: MiniPlayerStyle.bar,
+                    above: 12,
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -2212,6 +2231,8 @@ class _PhoneLayout extends StatelessWidget {
     );
     return Scaffold(
       key: const ValueKey('nav-tabs'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 8),
       // DSN-043: the page runs on under the glass; its scrollables end
       // clear of the bar (KDensity.bottomOf).
       extendBody: true,
@@ -2265,7 +2286,10 @@ class _PhoneLayout extends StatelessWidget {
                 padding: EdgeInsets.only(
                   bottom: 8 + MediaQuery.paddingOf(context).bottom,
                 ),
-                child: const _MiniPlayer(),
+                child: PlayerBarHeight(
+                  height: shell.miniHeight,
+                  child: const _MiniPlayer(),
+                ),
               ),
             ),
           ),
@@ -2337,6 +2361,8 @@ class _TvLayout extends StatelessWidget {
     );
     return Scaffold(
       key: const ValueKey('nav-top-menu'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 24),
       // DSN-053: the picture fills the screen and the menu floats over it.
       body: Stack(
         children: [
@@ -2401,9 +2427,12 @@ class _TvLayout extends StatelessWidget {
             child: Focus(
               focusNode: shell._tvMini,
               onKeyEvent: shell._tvMiniKey,
-              child: const _MiniPlayer(
-                maxWidth: 420,
-                style: MiniPlayerStyle.tv,
+              child: PlayerBarHeight(
+                height: shell.miniHeight,
+                child: const _MiniPlayer(
+                  maxWidth: 420,
+                  style: MiniPlayerStyle.tv,
+                ),
               ),
             ),
           ),
