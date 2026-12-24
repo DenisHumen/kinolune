@@ -43,6 +43,13 @@ enum ProfileChangeError {
   /// none would be left.
   needsParentPin,
 
+  /// The last parent PIN goes, and a restricted or "just watch" profile
+  /// still needs one.
+  lastParentPin,
+
+  /// The last parent PIN goes, and App Lock or Search Lock opens with it.
+  lockNeedsPin,
+
   /// The active profile is not deleted.
   deleteActive,
 
@@ -576,13 +583,23 @@ class ProfileController extends ChangeNotifier {
     if (pin == null &&
         self != null &&
         !isRestricted(self) &&
-        !parents.any((p) => p.id != id) &&
-        (_anyRestricted() || _appLock || _searchLock)) {
-      throw const ProfileChangeException(ProfileChangeError.needsParentPin);
+        !parents.any((p) => p.id != id)) {
+      _lastPinMayGo(restricted: _anyRestricted());
     }
     await _managed(() => store!.setProfilePin(id, pin));
     await _reload();
     notifyListeners();
+  }
+
+  /// Refuses to let the last parent PIN go while something needs it, and
+  /// says what (BUG-323).
+  void _lastPinMayGo({required bool restricted}) {
+    if (restricted) {
+      throw const ProfileChangeException(ProfileChangeError.lastParentPin);
+    }
+    if (_appLock || _searchLock) {
+      throw const ProfileChangeException(ProfileChangeError.lockNeedsPin);
+    }
   }
 
   Future<void> delete(int id) async {
@@ -593,9 +610,8 @@ class ProfileController extends ChangeNotifier {
     if (self != null &&
         !isRestricted(self) &&
         self.hasPin &&
-        !parents.any((p) => p.id != id) &&
-        (_anyRestricted(except: id) || _appLock || _searchLock)) {
-      throw const ProfileChangeException(ProfileChangeError.needsParentPin);
+        !parents.any((p) => p.id != id)) {
+      _lastPinMayGo(restricted: _anyRestricted(except: id));
     }
     await _managed(() => store!.deleteProfile(id));
     if (self != null) {

@@ -246,9 +246,36 @@ pub struct Details {
     /// Number of votes behind [`vote_average`](Self::vote_average).
     #[serde(default)]
     pub vote_count: Option<u32>,
+    /// Images without text on them, asked for with the details (BUG-260).
+    #[serde(default)]
+    pub images: Option<Images>,
 }
 
 impl Details {
+    /// The backdrop to show: one without text on it, wide enough for a big
+    /// screen if there is such a one. TMDB's own choice for the language
+    /// goes first, then the others in TMDB's order (taken to be best rated
+    /// first). Without any textless one, TMDB's choice.
+    pub fn textless_backdrop(&self) -> Option<&str> {
+        /// Narrower ones are soft on a 1080p screen already.
+        const WIDE: u32 = 1920;
+        let own = self.backdrop_path.as_deref();
+        let mut textless: Vec<&Image> = self
+            .images
+            .iter()
+            .flat_map(|i| &i.backdrops)
+            .filter(|b| b.iso_639_1.is_none())
+            .collect();
+        // Stable: only the own choice moves.
+        textless.sort_by_key(|b| Some(b.file_path.as_str()) != own);
+        textless
+            .iter()
+            .find(|b| b.width >= WIDE)
+            .or(textless.first())
+            .map(|b| b.file_path.as_str())
+            .or(own)
+    }
+
     /// Year of release / first air date.
     pub fn year(&self) -> Option<u32> {
         year_of(self.release_date.as_deref())

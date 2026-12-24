@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# Defaults of the desktop for a new user (DIST-042); System Settings changes
+# them per user. The theme proper is DSN-023.
+[General]
+ColorScheme=KinoluneOnyx
+font=Inter Variable,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter Variable,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter Variable,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter Variable,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=Noto Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=breeze-dark
+
+[KDE]
+LookAndFeelPackage=org.kinolune.onyx.desktop
+widgetStyle=Breeze

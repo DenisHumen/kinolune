@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: switching to TV mode ends the desktop, it opens empty next time.
+[General]
+loginMode=emptySession
+confirmLogout=false

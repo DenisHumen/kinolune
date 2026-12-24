@@ -1,0 +1,33 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS Desktop (DIST-042): the app inside the compositor of TV mode.
+# A crash brings the app back on the same screen; three within a minute end
+# the session, and kinolune-session goes on with the next fallback. Closing the
+# app opens the desktop.
+set -u
+# shellcheck source=/dev/null
+. "${KL_LIB:-/usr/libexec/kinolune/session-lib.sh}"
+read -r -a app <<< "${KL_APP:-/usr/bin/kinolune --tv}"
+
+# Portals and services started over D-Bus need the display of this compositor.
+dbus-update-activation-environment --systemd \
+    WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE KINOLUNE_OS_SESSION 2>/dev/null || true
+systemctl --user start kinolune-tv.target 2>/dev/null || true
+# Already running as a rule; the app looks for it once, when it starts.
+systemctl --user start kinolune-keyring.service 2>/dev/null || kl_log "no password storage"
+
+export GDK_BACKEND=wayland
+while :; do
+    "${app[@]}"
+    rc=$?
+    [[ -n "$(kl_end)" ]] && exit 0
+    if ((rc == 0)); then
+        kl_set_end quit
+        exit 0
+    fi
+    if kl_fail "the app ended with ${rc}"; then
+        kl_set_end crash
+        exit 1
+    fi
+    sleep 0.2
+done

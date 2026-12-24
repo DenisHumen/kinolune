@@ -9,6 +9,11 @@
 //! layer chose as the largest useful size. Other URLs (AniList, Shikimori,
 //! unknown hosts) are fetched as they are; the app decodes them at display
 //! size.
+//!
+//! The one exception is a picture over the whole width of a big screen
+//! (BUG-260): [`screen_size`] names the `original` of a stored `w1280`
+//! backdrop, and only [`ImageCache::get_screen`](crate::ImageCache::get_screen)
+//! asks for it. The stored URL stays, so libraries need no new scan.
 
 /// Image base of TMDB, with the trailing slash.
 pub const TMDB_IMAGE_PREFIX: &str = "https://image.tmdb.org/t/p/";
@@ -53,6 +58,48 @@ fn family(stored: Option<u32>) -> &'static [u32] {
         }
         _ => &[],
     }
+}
+
+/// The largest backdrop width with a ready size at TMDB. Above it there is
+/// only the original.
+pub(crate) const BACKDROP_MAX: u32 = 1280;
+
+/// Widths of the copies the cache makes of an original for smaller screens.
+/// A few steps, so resizing a window does not make a copy per step; a wider
+/// screen gets the original itself (TMDB takes backdrops up to 3840 px).
+pub(crate) const SCREEN_COPIES: &[u32] = &[1920, 2560];
+
+/// What a picture over the whole width of a screen is made from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenSize {
+    /// URL of the full size.
+    pub original: String,
+    /// Widths of the copies wide enough for the screen, ascending. The
+    /// first one is made; empty: the original is kept as it is.
+    pub copies: &'static [u32],
+}
+
+/// The full size behind `url` when a screen `width` physical pixels wide
+/// needs more than the ready sizes: a TMDB backdrop (stored as `w1280`) or
+/// an `original` (the still of an episode as a season's backdrop). `None`:
+/// [`variant_url`] is enough, or there is nothing larger.
+pub fn screen_size(url: &str, width: u32) -> Option<ScreenSize> {
+    let t = parse_tmdb(url)?;
+    let original = format!("{TMDB_IMAGE_PREFIX}original{}", t.file);
+    if width <= BACKDROP_MAX || (t.width != Some(BACKDROP_MAX) && original != url) {
+        return None;
+    }
+    let first = SCREEN_COPIES.partition_point(|&w| w < width);
+    Some(ScreenSize {
+        original,
+        copies: &SCREEN_COPIES[first..],
+    })
+}
+
+/// `url` is an image of TMDB in full size.
+pub(crate) fn is_original(url: &str) -> bool {
+    url.strip_prefix(TMDB_IMAGE_PREFIX)
+        .is_some_and(|rest| rest.starts_with("original/"))
 }
 
 fn tmdb_url(width: u32, file: &str) -> String {
@@ -142,6 +189,32 @@ mod tests {
         assert_eq!(variant_url(POSTER_500, None), POSTER_500);
         let nested = "https://image.tmdb.org/t/p/w500/a/b.jpg";
         assert_eq!(variant_url(nested, Some(100)), nested);
+    }
+
+    #[test]
+    fn only_a_wide_screen_needs_the_original() {
+        const ORIGINAL: &str = "https://image.tmdb.org/t/p/original/b.jpg";
+        assert_eq!(screen_size(BACKDROP_1280, 1280), None);
+        for (width, copies) in [
+            (1344, &[1920, 2560][..]),
+            (1920, &[1920, 2560]),
+            (1984, &[2560]),
+            (2560, &[2560]),
+            (3840, &[]),
+        ] {
+            let s = screen_size(BACKDROP_1280, width).unwrap();
+            assert_eq!((s.original.as_str(), s.copies), (ORIGINAL, copies));
+        }
+        assert_eq!(screen_size(ORIGINAL, 3840).unwrap().original, ORIGINAL);
+        // Posters, stills and other sources have no larger backdrop.
+        for url in [
+            POSTER_500,
+            STILL_300,
+            "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/x.jpg",
+            "https://shikimori.io/system/animes/original/1.jpg",
+        ] {
+            assert_eq!(screen_size(url, 3840), None, "{url}");
+        }
     }
 
     #[test]

@@ -17,6 +17,8 @@ class SampleFeeder: @unchecked Sendable {
         /// The renderer refused a stream it was given compressed.
         case refused(String)
         case failed(String)
+        /// The Dolby Vision of a profile 7 film ended: it is HDR10 now.
+        case dolbyVisionLost
     }
 
     let stream: Int32
@@ -136,6 +138,8 @@ class SampleFeeder: @unchecked Sendable {
 
     // MARK: For subclasses, feeder queue
 
+    func send(_ event: Event) { onEvent(event, serial) }
+
     /// Forgets what is decoded halfway.
     func reset() {}
     func close() {}
@@ -231,6 +235,10 @@ class SampleFeeder: @unchecked Sendable {
 final class VideoFeeder: SampleFeeder, @unchecked Sendable {
     let path: VideoPath
     private let format: CMVideoFormatDescription?
+    /// A Dolby Vision profile 7 film: `format` is for its converted pictures,
+    /// `baseFormat` for those without Dolby Vision.
+    private let converter: DolbyVisionConverter?
+    private let baseFormat: CMVideoFormatDescription?
     private let info: PAFFStream
     private let annexB: Bool
     private var decoder: OpaquePointer?
@@ -246,9 +254,17 @@ final class VideoFeeder: SampleFeeder, @unchecked Sendable {
         format = path == .hardware ? SampleBufferFormats.video(info) : nil
         // Headers the chip cannot start with: FFmpeg gets the stream.
         self.path = format == nil ? .software : .hardware
+        let converts = self.path == .hardware && SampleBufferFormats.needsConversion(info)
+        converter = converts ? DolbyVisionConverter(lengthSize: DolbyVisionConverter.lengthSize(info)) : nil
+        baseFormat = converts ? SampleBufferFormats.video(info, baseLayer: true) : nil
         if self.path == .software { decoder = try demuxer.makeDecoder(info.index) }
         super.init(stream: info.index, renderer: layer, demuxer: demuxer, label: "video", onEvent: onEvent)
     }
+
+    /// What becomes of the Dolby Vision of a profile 7 film. Any thread.
+    var dolbyVision: DolbyVisionPicture? { converter?.picture }
+    /// The kind of its enhancement layer, once an RPU was read. Any thread.
+    var enhancement: PAFFEnhancement { converter?.enhancement ?? PAFF_EL_NONE }
 
     override func reset() {
         if let decoder { paff_decoder_flush(decoder) }
@@ -267,10 +283,16 @@ final class VideoFeeder: SampleFeeder, @unchecked Sendable {
     }
 
     override func samples(_ packet: DemuxedPacket?) throws -> [CMSampleBuffer] {
-        guard let format else { return try decode(packet) }
+        guard var format else { return try decode(packet) }
         guard let packet else { return [] }
         var data = packet.data
         if annexB { data = Self.lengthPrefixed(data) }
+        if let converter, let baseFormat {
+            let output = converter.convert(data, rpu: packet.rpu, keyframe: packet.keyframe)
+            data = output.data
+            if !output.dolbyVision { format = baseFormat }
+            if output.gaveUp { send(.dolbyVisionLost) }
+        }
         let duration = packet.durationUs > 0 ? packet.durationUs : frameUs
         let hidden = packet.ptsUs != PAFFNoPTS && packet.ptsUs + duration <= targetUs
         let sample = SampleBufferFormats.sample(data, format: format, ptsUs: packet.ptsUs, dtsUs: packet.dtsUs,
