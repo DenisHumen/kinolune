@@ -850,9 +850,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 title: _filter.isEmpty
                     ? (movies ? l.libraryNoMovies : l.libraryNoShows)
                     : l.libraryNoMatches,
-                message: _filter.isEmpty ? l.libraryEmptyHint : null,
+                message: !_filter.isEmpty
+                    ? null
+                    : (_services.profileControl.restricted
+                          ? l.profilesKidEmptyHint
+                          : l.libraryEmptyHint),
                 // UI-042: back to what was found on the network.
-                action: _filter.isEmpty
+                action: _filter.isEmpty && !_services.profileControl.restricted
                     ? const FindSourcesButton(
                         key: ValueKey('library-find-sources'),
                       )

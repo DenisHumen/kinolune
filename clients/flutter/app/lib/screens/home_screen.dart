@@ -208,41 +208,45 @@ class _HomeScreenState extends State<HomeScreen> {
     final l = context.l10n;
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
+      final restricted = Services.of(context).profileControl.restricted;
       // LIB-025: only the user's own clips — show them, not "empty".
       final empty = HomeOwnVideosOrEmpty(
         empty: EmptyState(
           icon: Icons.video_library_outlined,
           art: EmptyArt.library,
           title: l.homeEmptyTitle,
-          message: l.homeEmptyMessage,
+          // BUG-337: the sources are the parent's to choose.
+          message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
           // DSN-028 №4: one clear way to fix it — add a source; or look
           // on the network again (UI-042). SRV-021: a Kinolune server
           // without an owner, to set up.
-          action: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const GrownUpsOnly(child: ServerFoundBanner()),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  KButton(
-                    key: const ValueKey('home-add-source'),
-                    label: l.homeAddSource,
-                    icon: Icons.add_rounded,
-                    primary: true,
-                    focusNode: _mainAction,
-                    onPressed: () => showAddSourceDialog(context),
-                  ),
-                  const FindSourcesButton(
-                    key: ValueKey('home-find-sources'),
-                    primary: false,
-                  ),
-                ],
-              ),
-            ],
-          ),
+          action: restricted
+              ? null
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ServerFoundBanner(),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        KButton(
+                          key: const ValueKey('home-add-source'),
+                          label: l.homeAddSource,
+                          icon: Icons.add_rounded,
+                          primary: true,
+                          focusNode: _mainAction,
+                          onPressed: () => showAddSourceDialog(context),
+                        ),
+                        const FindSourcesButton(
+                          key: ValueKey('home-find-sources'),
+                          primary: false,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
         ),
       );
       // TWI-046: live streams above an empty library too (a Streams-only
@@ -423,7 +427,8 @@ class _HomeScreenState extends State<HomeScreen> {
             onSeeAll: () => widget.onOpenSection?.call(4),
           ),
         ),
-        const _SourcesRow(key: ValueKey('home-sources')),
+        // BUG-337: all folders of a source and its settings are there.
+        const GrownUpsOnly(child: _SourcesRow(key: ValueKey('home-sources'))),
       ],
     );
     // Phone: the profile, Downloads and network buttons float over the
