@@ -377,7 +377,7 @@ flowchart LR
 | `pa-scrobble` | `core/crates/pa-scrobble` | 6 | Music scrobbling to Last.fm and ListenBrainz (MUS-015): when a play counts, now playing, an offline queue with retries, the desktop sign-in of Last.fm |
 | `pa-secrets` | `core/crates/pa-secrets` | 12 | Secret storage of project_alpha: OS keychains, platform callbacks, encrypted-file fallback, log redaction |
 | `pa-server` | `server` | 24 | Kinolune media server (mode B): axum HTTP on top of the core crates |
-| `pa-server-notice` | `core/crates/pa-server-notice` | 5 | "New Kinolune server found": mDNS watcher, desktop notice agent, setup links and the push relay seam (SRV-023) |
+| `pa-server-notice` | `core/crates/pa-server-notice` | 6 | "New Kinolune server found": mDNS watcher, desktop notice agent, setup links and the push relay seam (SRV-023) |
 | `pa-skip` | `core/crates/pa-skip` | 3 | Intro and credits detection for series: own audio fingerprints matched across a season, credits from black frames and text on black, chapter names, imported Plex/Jellyfin/EDL markers; segments stored in pa-library (PLAY-011, PLAY-015) |
 | `pa-smb2` | `core/crates/pa-smb2` | 2 | Safe Rust wrapper over libsmb2 (LGPL-2.1+) loaded at run time as a shared library (NET-002) |
 | `pa-sources` | `core/crates/pa-sources` | 6 | Source manager: local, SMB, WebDAV, SFTP, FTP, Jellyfin, Emby, Plex, Subsonic, DLNA and playlist sources in the library database, passwords in the OS secret store, status, connection check and speed test (NET-011), sync of the source list with E2E-sealed passwords (SYNC-010) |
