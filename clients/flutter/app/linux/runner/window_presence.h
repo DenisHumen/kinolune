@@ -4,7 +4,7 @@
 
 #include <flutter_linux/flutter_linux.h>
 
-// BUG-310: tells Flutter that the window is not on the screen under Wayland
+// BUG-330: tells Flutter that the window is not on the screen under Wayland
 // (minimized, on another desktop, the screen locked), as Windows, macOS and
 // X11 do: `AppLifecycleState.hidden`.
 void window_presence_register(FlView* view, GtkWindow* window);

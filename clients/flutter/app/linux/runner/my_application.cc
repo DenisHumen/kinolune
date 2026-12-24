@@ -265,7 +265,7 @@ static void my_application_activate(GApplication* application) {
   // PLAY-DSK-008: the monitor a film fills.
   display_window_register(view, window);
 
-  // BUG-310: a minimized window is hidden under Wayland too.
+  // BUG-330: a minimized window is hidden under Wayland too.
   window_presence_register(view, window);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
