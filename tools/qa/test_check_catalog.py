@@ -73,6 +73,13 @@ class ScanTest(unittest.TestCase):
         self.assertNotIn("menu:y", found)
         self.assertTrue(any(i.startswith("menu:?") for i in found))
 
+    def test_platform_menu_items_of_a_list(self):
+        found = ids("""
+            for (final f in recents)
+              PlatformMenuItem(label: f.name, onSelected: () => open(f)),
+        """)
+        self.assertEqual(found, ["menu:recents"])
+
     def test_platform_menu_items(self):
         found = ids("""
             PlatformMenu(label: l.menuFile, menus: [
