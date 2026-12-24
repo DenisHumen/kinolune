@@ -51,6 +51,7 @@ import '../library/library_queries.dart' show combineLatest2;
 import '../library/show_airing.dart';
 import '../services/app_services.dart';
 import '../sources/source_text.dart' show formatAgo;
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
@@ -1397,8 +1398,25 @@ class _EpisodeCard extends StatelessWidget {
   /// press, right click, a held OK, the menu key, «⋯»).
   final ValueChanged<Offset>? onMenu;
 
+  // SYNC-023: the bar moves with another device that plays the episode.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LiveProgress(
+    itemId: episode.item.id,
+    builder: (context, live) => _card(
+      context,
+      // Playing it again does not take its watched mark away.
+      live == null || episode.watched
+          ? episode
+          : ShowEpisode(
+              item: episode.item,
+              tmdbSeason: episode.tmdbSeason,
+              tmdbEpisode: episode.tmdbEpisode,
+              progress: live,
+            ),
+    ),
+  );
+
+  Widget _card(BuildContext context, ShowEpisode episode) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final l = context.l10n;

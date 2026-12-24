@@ -27,6 +27,7 @@ import '../services/preferences.dart';
 import '../shell/app_shell.dart';
 import '../shell/breakpoints.dart';
 import '../shell/inline_title.dart';
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/artwork.dart';
@@ -1684,10 +1685,13 @@ class _ListRow extends StatelessWidget {
                       const SizedBox(height: 6),
                       SizedBox(
                         width: 120,
-                        child: KProgressBar(
-                          key: ValueKey('badge-progress-${item.id}'),
-                          value: p,
-                          height: 3,
+                        child: LiveProgress(
+                          itemId: item.id,
+                          builder: (context, live) => KProgressBar(
+                            key: ValueKey('badge-progress-${item.id}'),
+                            value: live?.fraction ?? p,
+                            height: 3,
+                          ),
                         ),
                       ),
                     ],

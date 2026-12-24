@@ -7530,6 +7530,15 @@
   "@serverSetupTitle": {
     "description": "Title of the server setup screen."
   },
+  "serverSyncBody": "Your devices keep watched marks and your place in a film the same through this server.",
+  "serverSyncConnect": "Turn on sync",
+  "serverSyncErrorInUse": "This server already syncs other devices. Remove them on one of those devices, or pair this device with one of them.",
+  "serverSyncErrorInsecure": "This server works without encryption. Turn TLS on in its settings, then turn sync on.",
+  "serverSyncErrorOther": "Sync was not turned on. Try again.",
+  "serverSyncErrorUnreachable": "The server does not answer. Check that it is on and up to date.",
+  "serverSyncOffline": "No connection to the server now. Changes wait on this device.",
+  "serverSyncOn": "Your devices sync through this server",
+  "serverSyncTitle": "Sync between devices",
   "serverTwitchAdd": "Record",
   "@serverTwitchAdd": {
     "description": "Button next to the channel field."
