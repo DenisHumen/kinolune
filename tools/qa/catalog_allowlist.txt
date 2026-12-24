@@ -20,6 +20,7 @@ availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
 banner-art-*  # BUG-203: picture of the banner per title (crossfade key), cited as LIB-66
+bar-close-disc  # DSN-054: dark disc under the close button of the TV mini player (decoration), cited as MUS-106
 book-chapter-list  # chapter sheet list view container
 book-chapter-title  # current chapter title text
 book-left  # "time left" status text
