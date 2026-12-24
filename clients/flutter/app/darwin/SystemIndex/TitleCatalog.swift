@@ -167,8 +167,10 @@ enum SystemLink {
   static func item(_ id: String) -> String { "kinolune://item/" + escape(id) }
   static func search(_ query: String) -> String { "kinolune://search?q=" + escape(query) }
 
-  /// The page of a title found in Spotlight; nil for other activities.
+  /// The page of a title found in Spotlight, or what another device hands
+  /// over (UI-082); nil for other activities.
   static func of(_ activity: NSUserActivity) -> String? {
+    if let link = HandoffTitle.link(of: activity) { return link }
     guard activity.activityType == TitleSpotlight.activityType,
       let id = activity.userInfo?[TitleSpotlight.activityID] as? String, !id.isEmpty
     else { return nil }

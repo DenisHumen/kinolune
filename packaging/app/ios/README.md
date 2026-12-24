@@ -81,3 +81,18 @@ python3 tools/demo/clips.py check --require
   `clients/apple/AlphaPlayerKit/scripts/check-license.sh binary --store`.
 - Скрипт падает, если артефакт не LGPL (`BUILDINFO.txt`) или в libmpv остались неразрешённые
   `dynamic_lookup`-символы.
+
+## Свой движок Apple (PLAY-APL-014)
+
+После шагов 2 и 3 и перед сборкой:
+
+```sh
+PA_FLAVOR=full tools/bindings/build-xcframework.sh ios ios-sim
+clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks \
+  /tmp/libmpv-ios-arm64 /tmp/libmpv-ios-sim-arm64
+packaging/app/apple-engine.sh on ios && (cd clients/flutter/app && flutter pub get)
+```
+
+В настройках появится «Новый движок плеера». libmpv и FFmpeg приходят вместе с движком, а
+`Mpv.xcframework` только переотдаёт их media_kit. Изменения в `pubspec.lock` и `ios/` после скрипта не
+коммитить. Вернуть как было: `packaging/app/apple-engine.sh off`, шаг 2 и `flutter pub get`.

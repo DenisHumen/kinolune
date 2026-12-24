@@ -139,6 +139,8 @@ Future<void> main(List<String> args) async {
     // goes back (paPlayerAvailable) instead of the red error screen.
     debugPrint('Player unavailable: $e');
   }
+  // PLAY-APL-014: whether this build has our own Apple engine.
+  unawaited(AppleEngine.probe());
   registerAppLicenses();
   // BUG-026: a screen that fails to build inside an ErrorBoundary shows an
   // error with «Повторить» / «Назад», not a gray window.

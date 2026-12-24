@@ -32,6 +32,10 @@ final last = await PaPlayerApple.open([
   (macOS: `{ RegisterGeneratedPlugins(registry: $0) }`);
 - точка входа OSD (`osdMain` по умолчанию) — в главной библиотеке приложения (`lib/main.dart`) с `@pragma('vm:entry-point')`.
 
+## Под экраном плеера Kinolune
+
+Приложение не открывает контроллер плагина: у него свой экран плеера, и движок работает под ним (PLAY-APL-014, [ADR-NNNN](../../../../docs/adr/NNNN-app-on-apple-engine.md)). Нативная сторона — `AppEngineHost` (канал `app.kinolune/apple_engine`) и `EmbeddedPlayer` из AlphaPlayerKit, сторона Dart — `AppleEngine` в [`pa_player`](../pa_player/README.md). Видео лежит под прозрачным Flutter; Now Playing, звонки и наушники остаются за приложением. На iPhone плагин ещё отвечает на канал `app.kinolune/pip`: системная «картинка в картинке» для фильма на экране.
+
 ## OSD-entrypoint
 
 ```dart
@@ -52,7 +56,7 @@ void osdMain() {
 
 Только Swift Package Manager (включён во Flutter по умолчанию): `darwin/pa_player_apple/Package.swift` подключает AlphaPlayerKit по пути в репозитории (переопределение — `PA_ALPHAPLAYERKIT_PATH`), а тот — `PACore` из `tools/bindings/PACore`, поэтому сначала `tools/bindings/build-xcframework.sh` (нужен Mac с Xcode). Минимум — iOS 15 и macOS 12.
 
-libmpv и FFmpeg — наши LGPL-2.1-сборки (пакет [`MPVLGPL`](../../../apple/MPVLGPL/README.md), PLAY-APL-013): перед сборкой примера заполните его `Frameworks/`. В приложение Kinolune плагин пока не подключён: у приложения нет iOS-раннера (UI-038), на macOS экран плеера 0.1 — media_kit (ADR-0012); подключение — вместе с OSD (UI-013).
+libmpv и FFmpeg — наши LGPL-2.1-сборки (пакет [`MPVLGPL`](../../../apple/MPVLGPL/README.md), PLAY-APL-013): перед сборкой примера заполните его `Frameworks/`. В сборку приложения Kinolune плагин добавляет `packaging/app/apple-engine.sh` ([macOS](../../../../packaging/app/macos/README.md), [iOS](../../../../packaging/app/ios/README.md)); без него на его месте пустой пакет `../pa_player_apple_none` с тем же именем.
 
 ## Пример и тесты
 

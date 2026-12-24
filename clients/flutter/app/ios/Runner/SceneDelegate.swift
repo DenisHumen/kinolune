@@ -10,7 +10,7 @@ class SceneDelegate: FlutterSceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     WindowControls.shared.limit(scene)
     LaunchLinks.shared.open(connectionOptions.urlContexts)
-    // UI-077: a title found in Spotlight.
+    // UI-077: a title found in Spotlight; UI-082: one of another device.
     connectionOptions.userActivities.compactMap(SystemLink.of).forEach(SystemLink.open)
     // UI-078: a quick action of the icon that starts the app.
     if let item = connectionOptions.shortcutItem { QuickActions.shared.perform(item) }

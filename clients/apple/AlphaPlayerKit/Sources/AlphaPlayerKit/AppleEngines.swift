@@ -21,6 +21,19 @@ public enum AppleEngines {
         #endif
     }()
 
+    /// The facts of a file from a message of the Flutter app: the names of
+    /// `pa_playback::AppleMediaFacts`, all optional. The parts of a split film
+    /// come as one `edl://` address.
+    public static func facts(_ map: Any?, uri: String) -> AppleMediaFacts {
+        var facts = AppleMediaFacts()
+        if let map = map as? [String: Any], JSONSerialization.isValidJSONObject(map),
+           let data = try? JSONSerialization.data(withJSONObject: map) {
+            facts = appleMediaFactsFromJson(json: String(decoding: data, as: UTF8.self))
+        }
+        facts.split = facts.split || uri.hasPrefix("edl://")
+        return facts
+    }
+
     /// `hosted`: the engines the player has a picture for. `ownEngine`: the
     /// user's setting «Kinolune engine (beta)».
     public static func choose(_ media: AppleMediaFacts, hosted: [EngineKind], ownEngine: Bool) -> AppleEngineChoice {

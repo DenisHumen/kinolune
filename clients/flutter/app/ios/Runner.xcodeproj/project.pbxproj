@@ -52,9 +52,11 @@
 		9A1B2C3D4E5F600000077005 /* TitleSpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077004 /* TitleSpotlight.swift */; };
 		9A1B2C3D4E5F600000077007 /* TitleIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077006 /* TitleIntents.swift */; };
 		9A1B2C3D4E5F600000077009 /* SystemIndexBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */; };
+		9A1B2C3D4E5F600000082003 /* TitleHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000082002 /* TitleHandoff.swift */; };
 		9A1B2C3D4E5F60000007700E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000007700D /* Localizable.strings */; };
 		9A1B2C3D4E5F600000077013 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077012 /* AppShortcuts.strings */; };
 		9A1B2C3D4E5F600000077015 /* SystemIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */; };
+		9A1B2C3D4E5F600000082015 /* TitleHandoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */; };
 		9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */; };
 		9A1B2C3D4E5F60000078B002 /* ContinueIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */; };
 		9A1B2C3D4E5F60000078B004 /* ContinueControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */; };
@@ -171,6 +173,7 @@
 		9A1B2C3D4E5F600000077004 /* TitleSpotlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleSpotlight.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077006 /* TitleIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleIntents.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077008 /* SystemIndexBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemIndexBridge.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000082002 /* TitleHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleHandoff.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000007700A /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000007700B /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000007700C /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -178,6 +181,7 @@
 		9A1B2C3D4E5F600000077010 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077011 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemIndexTests.swift; path = ../darwin/RunnerTests/SystemIndexTests.swift; sourceTree = SOURCE_ROOT; };
+		9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TitleHandoffTests.swift; path = ../darwin/RunnerTests/TitleHandoffTests.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -237,6 +241,7 @@
 				9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */,
 				9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */,
 				9A1B2C3D4E5F600000077014 /* SystemIndexTests.swift */,
+				9A1B2C3D4E5F600000082014 /* TitleHandoffTests.swift */,
 				9A1B2C3D4E5F60000078B009 /* QuickActionsTests.swift */,
 			);
 			path = RunnerTests;
@@ -279,6 +284,7 @@
 				2BEB3805746873A7D07FEAF5 /* Frameworks */,
 				BE2613E8B44CDB6550C41F87 /* RemoteActivity */,
 				9A1B2C3D4E5F600000077001 /* SystemIndex */,
+				9A1B2C3D4E5F600000082001 /* Handoff */,
 			);
 			sourceTree = "<group>";
 		};
@@ -356,6 +362,15 @@
 			);
 			name = SystemIndex;
 			path = ../darwin/SystemIndex;
+			sourceTree = SOURCE_ROOT;
+		};
+		9A1B2C3D4E5F600000082001 /* Handoff */ = {
+			isa = PBXGroup;
+			children = (
+				9A1B2C3D4E5F600000082002 /* TitleHandoff.swift */,
+			);
+			name = Handoff;
+			path = ../darwin/Handoff;
 			sourceTree = SOURCE_ROOT;
 		};
 /* End PBXGroup section */
@@ -609,6 +624,7 @@
 				9A1B2C3D4E5F6000000B2541 /* KeychainServiceTests.swift in Sources */,
 				9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */,
 				9A1B2C3D4E5F600000077015 /* SystemIndexTests.swift in Sources */,
+				9A1B2C3D4E5F600000082015 /* TitleHandoffTests.swift in Sources */,
 				9A1B2C3D4E5F60000078B008 /* QuickActionsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -640,6 +656,7 @@
 				9A1B2C3D4E5F600000077005 /* TitleSpotlight.swift in Sources */,
 				9A1B2C3D4E5F600000077007 /* TitleIntents.swift in Sources */,
 				9A1B2C3D4E5F600000077009 /* SystemIndexBridge.swift in Sources */,
+				9A1B2C3D4E5F600000082003 /* TitleHandoff.swift in Sources */,
 				9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */,
 				9A1B2C3D4E5F60000078B006 /* QuickActions.swift in Sources */,
 			);
