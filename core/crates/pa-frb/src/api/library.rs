@@ -714,8 +714,9 @@ impl From<c::PendingWork> for CorePendingWork {
     }
 }
 
-/// The live providers of a metadata run or a review lookup: TMDB with the
-/// user's or the build's key, AniList, Shikimori, and the META-012
+/// The live providers of a metadata run or a review lookup, each request the
+/// way [`super::provider_proxy::key_source`] says: TMDB with the user's or
+/// the build's key, AniList, Shikimori, and the META-012
 /// providers (TVmaze; TheTVDB with the user's key; Fanart.tv with the
 /// build's project key and/or the user's personal key; OpenSubtitles with
 /// the build's key).
@@ -726,7 +727,8 @@ pub(crate) fn live_providers(
     fn key(k: &Option<String>) -> Option<&str> {
         k.as_deref().map(str::trim).filter(|k| !k.is_empty())
     }
-    let mut providers = c::MetadataProviders::live_with(
+    let mut providers = c::MetadataProviders::live_from(
+        super::provider_proxy::key_source(),
         cache,
         key(&settings.tmdb_api_key),
         key(&settings.tvdb_api_key),

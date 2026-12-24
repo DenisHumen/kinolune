@@ -76,6 +76,7 @@ use pa_library::rusqlite::{Connection, OptionalExtension, Transaction, params};
 use pa_metadata::anilist::{AniListClient, Media};
 use pa_metadata::cache::ProviderCache;
 use pa_metadata::fetch::FetchError;
+use pa_metadata::key_source::ApiKeySource;
 use pa_metadata::shikimori::{RussianInfo, ShikimoriClient};
 use pa_metadata::tmdb::{
     self, Credits, Details, ExternalSource, MediaKind, SearchResult, Season, TmdbClient, TmdbError,
@@ -308,16 +309,37 @@ impl MetadataProviders {
         fanart_personal_key: Option<&str>,
         language: &str,
     ) -> Self {
+        Self::live_from(
+            &ApiKeySource::local_free(),
+            cache,
+            tmdb_user_key,
+            tvdb_key,
+            tvdb_pin,
+            fanart_personal_key,
+            language,
+        )
+    }
+
+    /// [`live_with`](Self::live_with) with the app's key source: for a
+    /// Kinolune+ subscriber who turned it on, requests without a key of
+    /// their own go through our service (SUB-014).
+    pub fn live_from(
+        source: &ApiKeySource,
+        cache: Arc<dyn ProviderCache>,
+        tmdb_user_key: Option<&str>,
+        tvdb_key: Option<&str>,
+        tvdb_pin: Option<&str>,
+        fanart_personal_key: Option<&str>,
+        language: &str,
+    ) -> Self {
         let config = tmdb::TmdbConfig {
             language: language.to_owned(),
             ..Default::default()
         };
         Self {
-            tmdb: Some(Arc::new(TmdbClient::live(
-                config,
-                tmdb_user_key,
-                cache.clone(),
-            ))),
+            tmdb: Some(Arc::new(
+                TmdbClient::live(config, tmdb_user_key, cache.clone()).with_source(source.clone()),
+            )),
             anilist: Some(Arc::new(AniListClient::live(
                 Default::default(),
                 cache.clone(),
@@ -328,7 +350,13 @@ impl MetadataProviders {
             ))),
             anime_mappings: None,
             anime_titles: None,
-            extra: ExtraProviders::live(cache, tvdb_key, tvdb_pin, fanart_personal_key),
+            extra: ExtraProviders::live_from(
+                source,
+                cache,
+                tvdb_key,
+                tvdb_pin,
+                fanart_personal_key,
+            ),
             ai: None,
             translator: None,
         }
@@ -341,9 +369,9 @@ impl MetadataProviders {
             .map_or_else(|| "ru-RU".to_owned(), |t| t.config().language.clone())
     }
 
-    /// TMDB, if it has a key.
+    /// TMDB, if it has a key or our service asks it.
     pub(crate) fn tmdb(&self) -> Option<&TmdbClient> {
-        self.tmdb.as_deref().filter(|t| t.key_source().is_some())
+        self.tmdb.as_deref().filter(|t| t.usable())
     }
 }
 
