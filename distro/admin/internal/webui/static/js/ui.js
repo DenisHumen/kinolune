@@ -1078,7 +1078,7 @@ export async function confirmDialog({ title, text, ok, danger = false, extra, te
  * formDialog({title, intro, fields, submit: {label, kind, testid}, testid, wide, onSubmit}).
  * fields: [{name, label, type ('text'|'password'|'number'|'select'|'checkbox'|'textarea'),
  *   value, hint, placeholder, autocomplete, required, options, validate(value, values) → error text|'',
- *   testid, attrs}].
+ *   testid, attrs, show(values) → false hides the field and leaves it unchecked}].
  * onSubmit(values, {setError(name, text), formError(text)}) may be async; return false (or throw) to keep it open.
  * Resolves with onSubmit's result (or the values when it returns undefined/true), or null when cancelled.
  */
@@ -1107,7 +1107,13 @@ export function formDialog({ title, intro, fields, submit, testid, wide, onSubmi
     wraps[f.name] = w;
     return w;
   });
+  const shown = (f, v) => !f.show || f.show(v);
   const values = () => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? controls[f.name].checked : controls[f.name].value]));
+  const sync = () => { const v = values(); for (const f of fields) if (f.show) wraps[f.name].hidden = !shown(f, v); };
+  if (fields.some((f) => f.show)) {
+    sync();
+    for (const c of Object.values(controls)) c.addEventListener('change', sync);
+  }
   return dialog({
     title, testid, wide,
     body: h('div.stack.form', intro ? h('p', intro) : null, nodes, formErr),
@@ -1120,6 +1126,7 @@ export function formDialog({ title, intro, fields, submit, testid, wide, onSubmi
           formErr.hidden = true;
           const v = values();
           for (const f of fields) {
+            if (!shown(f, v)) continue;
             const val = v[f.name];
             const msg = (f.required && (val === '' || val === undefined) ? t('common.required') : '') || (f.validate ? f.validate(val, v) : '');
             if (msg) { wraps[f.name].setError(msg); return false; }

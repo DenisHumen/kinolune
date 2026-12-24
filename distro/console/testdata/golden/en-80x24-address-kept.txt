@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Network / New address
+  Storage         ■     │
+  Shared folders        │ ● The new address is saved
+  Services        ■     │
+  Network               │ Address  192.168.1.30
+  Updates         ▲     │ Port     enp1s0
+  Users                 │ Web      https://192.168.1.30
+  Log                   │          https://kinolune.local
+  Power                 │
+  Command line          │ The name of the server and its certificate are the
+                        │ same. At the new address the browser warns about the
+                        │ certificate once, as at the first visit.
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ scroll · Esc back · ? help

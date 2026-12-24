@@ -115,7 +115,7 @@ func run(o options, log *slog.Logger) error {
 		Limiter:     auth.NewLimiter(auth.DefaultLimiterConfig, nil),
 		AdminGroups: splitList(o.adminGroups),
 		Services:    &system.Systemd{Bus: bus, Journalctl: o.journalctl},
-		Network:     &system.NetworkManager{Bus: bus},
+		Network:     &system.NetworkManager{Bus: bus, Log: log},
 		Firewall:    &system.Firewalld{Bus: bus},
 		Disks:       &system.UDisks{Bus: bus, SystemUUIDs: install.SystemUUIDs()},
 		Power:       &system.Logind{Bus: bus},
