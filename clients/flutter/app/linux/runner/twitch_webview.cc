@@ -272,6 +272,12 @@ void place_popup(gboolean show) {
                     state.clip.height);
   gtk_window_move(GTK_WINDOW(state.popup), x, y);
   if (!gtk_widget_get_visible(state.popup)) {
+    // GTK does not pass on a move of a hidden popup it has shown before: the
+    // video came back where it was last seen (BUG-299).
+    GdkWindow* hidden = gtk_widget_get_window(state.popup);
+    if (hidden != nullptr) {
+      gdk_window_move(hidden, x, y);
+    }
     // Mapped now, its subsurface goes on top of Flutter's.
     gtk_widget_show(state.popup);
   }
