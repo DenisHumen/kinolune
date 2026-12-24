@@ -635,7 +635,8 @@ impl FamilySync {
                         let Ok(profile) = catalog.sync_profile() else {
                             continue;
                         };
-                        let j = serde_json::from_str(&r.body).unwrap_or_default();
+                        let j: serde_json::Value =
+                            serde_json::from_str(&r.body).unwrap_or_default();
                         // A key sent again because the answer was lost.
                         let id = j["id"].as_str();
                         if id.is_some_and(|id| done.iter().any(|d| d == id)) {
