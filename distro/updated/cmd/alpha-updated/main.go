@@ -31,6 +31,7 @@ import (
 	"github.com/DenisHumen/kinolune/distro/updated/internal/api"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/bootc"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/rollout"
+	"github.com/DenisHumen/kinolune/distro/updated/internal/settings"
 	"github.com/DenisHumen/kinolune/distro/updated/internal/varsnap"
 )
 
@@ -59,6 +60,10 @@ func run() error {
 			"media server activity endpoint that can veto a reboot; empty disables the veto; http:// only for a server without TLS")
 		mediaCert = flag.String("media-cert", envOr("ALPHA_MEDIA_TLS_CERT", "/var/lib/alpha-media/tls/server.crt"),
 			"media server certificate whose SHA-256 is pinned for the activity request")
+		localVeto = flag.Bool("local-session-veto", false,
+			"no automatic reboot while this machine plays sound or its desktop is open (Kinolune OS Desktop, DIST-042)")
+		defaultAuto = flag.String("default-auto", string(settings.AutoInstall),
+			"automatic mode until the user chooses one: off, download or install")
 		rebootCmd = flag.String("reboot-command", "systemctl reboot", "command that reboots the machine")
 		interval  = flag.Duration("check-interval", 6*time.Hour, "time between automatic checks")
 		tick      = flag.Duration("tick", time.Minute, "scheduler step")
@@ -89,6 +94,13 @@ func run() error {
 	if *mediaURL != "" {
 		veto = agent.HTTPVeto{URL: *mediaURL, CertFile: *mediaCert, Logger: log}
 	}
+	if *localVeto {
+		veto = agent.MultiVeto{veto, agent.LocalSessionVeto{Proc: "/proc"}}
+	}
+	auto := settings.Settings{Channel: "stable", Auto: settings.AutoMode(*defaultAuto), Window: settings.Default().Window}
+	if err := auto.Validate(); err != nil {
+		return fmt.Errorf("-default-auto: %w", err)
+	}
 	rebootArgs := strings.Fields(*rebootCmd)
 	if len(rebootArgs) == 0 {
 		return errors.New("-reboot-command is empty")
@@ -103,6 +115,7 @@ func run() error {
 
 	cfg := agent.Config{
 		StateDir:      *state,
+		DefaultAuto:   auto.Auto,
 		CheckInterval: *interval,
 		DefaultRepo:   ver["ALPHA_IMAGE_REPO"],
 		OSVersion:     ver["ALPHA_OS_VERSION"],
@@ -130,7 +143,7 @@ func run() error {
 		return err
 	}
 	attrs := []any{"socket", lns.api.Addr().String(), "socket_activated", lns.activated,
-		"state_dir", *state, "os_version", ver["ALPHA_OS_VERSION"], "media_veto", *mediaURL != ""}
+		"state_dir", *state, "os_version", ver["ALPHA_OS_VERSION"], "media_veto", *mediaURL != "", "local_session_veto", *localVeto}
 	if lns.session != nil {
 		attrs = append(attrs, "session_socket", lns.session.Addr().String())
 	}
