@@ -303,8 +303,7 @@ class _SearchScreenState extends State<SearchScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
       children: [
-        // One axis on a computer: the title, the field, what is said below.
-        PageTitle(l.navSearch, centred: d.isDesktop),
+        PageTitle(l.navSearch),
         Padding(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
@@ -313,9 +312,7 @@ class _SearchScreenState extends State<SearchScreen> {
             24,
           ),
           child: Align(
-            alignment: d.isDesktop
-                ? Alignment.center
-                : AlignmentDirectional.centerStart,
+            alignment: AlignmentDirectional.centerStart,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 // A line to read on a computer; a touch screen has the width
@@ -323,7 +320,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 maxWidth: d.isTv
                     ? 960
                     : d.isDesktop
-                    ? 720
+                    ? _fieldWidth
                     : double.infinity,
               ),
               child: !(_voice && d.isTv) && !phone
@@ -362,12 +359,31 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  /// What the page says while there are no results stands under the middle of
+  /// the field: on a computer the field is a line at the start of the page,
+  /// and the middle of the window would be a second axis (DSN-053).
+  Widget _underField({required double height, required Widget child}) {
+    final d = KDensity.of(context);
+    final box = SizedBox(height: height, child: child);
+    if (!d.isDesktop) return box;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SizedBox(width: _fieldWidth, child: box),
+      ),
+    );
+  }
+
+  /// A line to read on a computer.
+  static const _fieldWidth = 720.0;
+
   Widget _body(BuildContext context, UnifiedSearch search) {
     final l = context.l10n;
     if (_text.text.trim().isEmpty) {
       final history = _history!.value;
       if (history.isEmpty) {
-        return SizedBox(
+        return _underField(
           height: 320,
           child: EmptyState(
             icon: Icons.search,
@@ -385,13 +401,13 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
     if (search.error != null) {
-      return SizedBox(
+      return _underField(
         height: 260,
         child: EmptyState(icon: Icons.error_outline, title: l.searchFailed),
       );
     }
     if (search.isEmptyResult) {
-      return SizedBox(
+      return _underField(
         height: 260,
         child: EmptyState(
           icon: Icons.search_off,

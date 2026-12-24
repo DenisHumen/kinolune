@@ -316,21 +316,12 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
               child: LiquidTabs(
                 key: const ValueKey('jellyfin-mode'),
                 children: [
-                  for (final (mode, label, icon) in [
-                    (
-                      _Mode.password,
-                      l.sourcesJellyfinModePassword,
-                      Icons.password,
-                    ),
-                    (
-                      _Mode.quickConnect,
-                      l.sourcesJellyfinModeQuickConnect,
-                      Icons.pin_outlined,
-                    ),
+                  for (final (mode, label) in [
+                    (_Mode.password, l.sourcesJellyfinModePassword),
+                    (_Mode.quickConnect, l.sourcesJellyfinModeQuickConnect),
                   ])
                     LiquidTab(
                       label: label,
-                      icon: icon,
                       selected: _mode == mode,
                       onTap: () {
                         if (_busy) return;
