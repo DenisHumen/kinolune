@@ -5816,6 +5816,10 @@
   "@profilesKid": {
     "description": "Badge of a kid profile."
   },
+  "profilesKidEmptyHint": "What a grown-up allows shows up here",
+  "@profilesKidEmptyHint": {
+    "description": "Empty library in a kid profile"
+  },
   "profilesKidProfile": "Kid profile",
   "profilesKidProfileSubtitle": "Safe defaults: up to 12+, unrated video hidden, only chosen folders",
   "profilesManage": "Manage profiles",
@@ -9234,6 +9238,10 @@
   "sourcesManageSubtitle": "Status, rescans, connection and speed checks",
   "sourcesNeverScanned": "Not scanned yet",
   "sourcesNotIndexable": "Files from this kind of source cannot be added to the library yet.",
+  "sourcesParentPin": "Sources are changed by a grown-up",
+  "@sourcesParentPin": {
+    "description": "Subtitle of the parent PIN dialog before a source is changed in a kid profile"
+  },
   "sourcesPlaylistAddress": "Playlist link or file path",
   "@sourcesPlaylistAddress": {
     "description": "Label of the address field of an M3U playlist source."
