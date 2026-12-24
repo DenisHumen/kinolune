@@ -150,6 +150,8 @@ void main() {
     final title = t.getRect(_key('music-header-title'));
     expect(title.left, greaterThan(cover.right));
     expect(title.top, lessThan(cover.bottom));
+    // One row of buttons, not a wide one over a second row.
+    expect(t.getSize(_key('detail-actions')).height, lessThan(70));
     await _done(t, s);
   });
 

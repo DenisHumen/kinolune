@@ -742,7 +742,7 @@ class CoverPageHeader extends StatelessWidget {
             child: DetailActionRow(primary: primary, round: round),
           )
         else
-          DetailActionRow(primary: primary, round: round),
+          DetailActionRow(primary: primary, round: round, oneRow: true),
       ],
     );
     final radius = circle ? size / 2 : LiftedCover.coverRadius(size);

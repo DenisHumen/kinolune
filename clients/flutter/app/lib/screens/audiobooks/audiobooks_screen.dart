@@ -326,7 +326,7 @@ class AudiobookScreen extends StatelessWidget {
               primary: true,
               lens: true,
               progress: book.inProgress ? p!.fraction : null,
-              expand: d.isCompact(context),
+              expand: CoverHero.stacked(context),
               autofocus: !d.isPhone,
               onPressed: () async {
                 await service.play(

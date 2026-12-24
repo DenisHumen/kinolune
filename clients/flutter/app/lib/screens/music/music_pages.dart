@@ -304,7 +304,7 @@ Widget _playButton(
     icon: Icons.play_arrow_rounded,
     primary: true,
     lens: true,
-    expand: d.isCompact(context),
+    expand: CoverHero.stacked(context),
     autofocus: !d.isPhone,
     onPressed: tracks.isEmpty
         ? null
