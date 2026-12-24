@@ -27,7 +27,7 @@ type StorageCandidate struct {
 	// Labels of its filesystems. Copies: one we formatted for backups, so
 	// erasing it asks once more (erase_copies).
 	Labels []string `json:"labels,omitempty"`
-	Copies bool     `json:"copies,omitempty"`
+	Copies bool     `json:"copies"`
 }
 
 // takenDisks: filesystems of the pools and of the configured backups. The
