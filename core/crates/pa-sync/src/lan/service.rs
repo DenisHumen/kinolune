@@ -692,6 +692,9 @@ struct Inner {
     /// store answers through the app's main thread, and that thread asks
     /// for [`SyncService::devices`] and the like, which wait for this lock.
     state: Mutex<State>,
+    /// Held while [`ALONE_FILE`] is written: of two notes at once the later
+    /// one must stay on disk. Taken before `state`.
+    alone_file: Mutex<()>,
     /// One change of the saved family at a time; taken before `state`.
     family_io: Mutex<()>,
     mdns: Mutex<Option<Arc<Mdns>>>,
@@ -832,6 +835,7 @@ impl SyncService {
                 store,
                 library,
                 identity,
+                alone_file: Mutex::new(()),
                 state: Mutex::new(State {
                     family,
                     ..State::default()
@@ -2940,6 +2944,7 @@ impl Inner {
 
     /// Keeps [`ALONE_FILE`] in step with the family.
     fn note_alone(&self) {
+        let _writing = lock(&self.alone_file);
         let path = self.config.alone_path();
         let text = {
             let state = lock(&self.state);

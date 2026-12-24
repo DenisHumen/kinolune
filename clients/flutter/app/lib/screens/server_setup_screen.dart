@@ -33,6 +33,7 @@ import '../sources/server_notice.dart';
 import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
@@ -184,7 +185,7 @@ Future<ServerFolderKind?> askServerFolderKind(
       title: Text(l.serverSetupKindTitle(name)),
       children: [
         for (final k in ServerFolderKind.values)
-          SimpleDialogOption(
+          DialogOption(
             key: ValueKey('server-kind-${k.name}'),
             onPressed: () => Navigator.pop(context, k),
             child: Row(

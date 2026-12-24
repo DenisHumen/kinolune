@@ -30,6 +30,7 @@
    ```yaml
    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
    ```
+   Проверки на несколько секунд (план, форматирование, итоговые `flutter-green` и `all-green`) вместо `kinolune-175-pr` ставят `kinolune-175-pr-light` (CI-019): два маленьких слота (2 потока, 3 ГБ), где нет сборок. Уровень доверия, хук и изоляция те же, что у **pr**; тома кэша у них свои. Тяжёлую задачу на эту метку не ставить.
    Это удобство (форк не ждёт раннер, который его всё равно отклонит), а не защита.
 4. **Без секретов и прав на запись.** Подпись релизов, публикация в GHCR/Docker Hub, cosign, ключи Twitch/TMDB и любые другие секреты — только на облачных раннерах; `check_self_hosted.py` в CI это проверяет. Задачам здесь — `GITHUB_TOKEN` на чтение (в репозитории по умолчанию `read`, `can_approve_pull_request_reviews: false`, наши workflow закрепляют действия по SHA, а zizmor это проверяет; настройку `sha_pinning_required` включить нельзя — `subosito/flutter-action` внутри вызывает `actions/cache@v5` по тегу, и все задачи Flutter падают). `progress.yml` (право записи в ветку `progress`) и будущие `workflow_run`/`issue_comment` на этот раннер не ставятся никогда.
 5. **Раздельные кэши по уровням.** У каждого слота свой том кэша (`kinolune-runner-cache-main-N`, `…-pr-N`); том PR-уровня никогда не подключается к main-слоту, так что ветка не может подложить отравленный `cargo`/toolchain задачам `main`. В начале каждой задачи `rustup` и его прокси переустанавливаются из образа, init-скрипты Gradle удаляются, `gradle.properties` пишется заново.
@@ -55,7 +56,7 @@ ssh <server>
 mkdir -p ~/.config/kinolune-runner/gh && chmod 700 ~/.config/kinolune-runner ~/.config/kinolune-runner/gh
 # fine-grained токен (см. «Остаточные риски»); --insecure-storage — файл в 0700, не общий keyring
 GH_CONFIG_DIR=~/.config/kinolune-runner/gh gh auth login -h github.com --with-token --insecure-storage < token-file
-printf 'KR_MAIN_SLOTS=1\nKR_PR_SLOTS=3\nKR_CPUSET=16-31\nKR_MEMORY=12g\n' > ~/.config/kinolune-runner/env
+printf 'KR_MAIN_SLOTS=1\nKR_PR_SLOTS=3\nKR_LIGHT_SLOTS=2\nKR_CPUSET=16-31\nKR_MEMORY=12g\n' > ~/.config/kinolune-runner/env
 cd ~/kinolune-runner && nice -n 10 ./supervisor.sh build
 cp kinolune-runner.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now kinolune-runner

@@ -163,6 +163,7 @@ class PlaybackStats {
     this.maxCll,
     this.maxFall,
     this.dvProfile,
+    this.dvFelLost,
     this.hwDecoder,
     this.decoderDroppedFrames,
     this.outputWidth,
@@ -220,6 +221,10 @@ class PlaybackStats {
 
   /// Dolby Vision profile (5, 7, 8).
   final int? dvProfile;
+
+  /// Profile 7 shown without its enhancement layer: true when that was a
+  /// FEL, whose details are lost; false when nothing was (MEL).
+  final bool? dvFelLost;
 
   /// Hardware decoder in use ("vaapi", "mediacodec").
   final String? hwDecoder;
@@ -316,6 +321,9 @@ class PlaybackStats {
     if (dvProfile != null && range != null && !range.isDolbyVision) {
       return 'dv_profile only for Dolby Vision';
     }
+    if (dvFelLost != null && dvProfile != 7) {
+      return 'dv_fel_lost only for Dolby Vision profile 7';
+    }
     if (networkBps != null && source == PlaybackSource.local) {
       return 'no network speed for a local file';
     }
@@ -364,6 +372,7 @@ class PlaybackStats {
     maxCll: _int(j['max_cll']),
     maxFall: _int(j['max_fall']),
     dvProfile: _int(j['dv_profile']),
+    dvFelLost: _bool(j['dv_fel_lost']),
     hwDecoder: _str(j['hw_decoder']),
     decoderDroppedFrames: _int(j['decoder_dropped_frames']),
     outputWidth: _int(j['output_width']),
@@ -401,6 +410,7 @@ class PlaybackStats {
     'max_cll': maxCll,
     'max_fall': maxFall,
     'dv_profile': dvProfile,
+    'dv_fel_lost': dvFelLost,
     'hw_decoder': hwDecoder,
     'decoder_dropped_frames': decoderDroppedFrames,
     'output_width': outputWidth,
@@ -436,6 +446,7 @@ class PlaybackStats {
       if (maxCll != null) 'MaxCLL $maxCll',
       if (maxFall != null) 'MaxFALL $maxFall',
       if (dvProfile != null && dynamicRange == null) 'DV $dvProfile',
+      if (dvFelLost == true) t('without FEL'),
     ]);
     final output = join([
       size(outputWidth, outputHeight),

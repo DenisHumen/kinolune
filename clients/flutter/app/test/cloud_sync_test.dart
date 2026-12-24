@@ -653,6 +653,9 @@ void main() {
       // comes back in between would ask again, and rightly so.
       await _until('the refusal is read', () => !c.listening);
       server.eventsBusy = null;
+      // The server has refused; the app has to read it before the network
+      // changes, or it asks anew and never learns of the refusal.
+      await _wait(400);
       while (watch.elapsedMilliseconds < 1700) {
         c.onNetwork();
         await _wait(100);
