@@ -25,6 +25,7 @@ import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_embed_screen.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/cloud_link.dart' show CloudRedirects;
 import 'package:kinolune/twitch/twitch_embed.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,6 +108,44 @@ void main() {
       expect(asked, 1);
       expect(q.pending, hasLength(2));
     });
+  });
+
+  // BUG-267: a cloud sign-in comes back while the app has just locked.
+  test('a cloud sign-in neither waits nor is held by other links', () async {
+    final q = AppLinkQueue()..add(const SearchLink('waits'));
+    final got = CloudRedirects.stream.first;
+    q.add(const OAuthLink('kinolune://oauth?code=c&state=s'));
+    expect(await got, 'kinolune://oauth?code=c&state=s');
+    expect(q.pending.single, isA<SearchLink>());
+  });
+
+  testWidgets('a link waits under the App Lock pad (BUG-267)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final prefs = MemoryPreferences()
+      ..values[Preferences.profilesPickerOnStart] = 'false'
+      ..values[Preferences.profilesAppLock] = 'true';
+    final services = await demoServices(
+      preferences: prefs,
+      profiles: FakeProfiles.demo(),
+    );
+    expect(services.profileControl.locked, isTrue);
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    AppLinkQueue.instance.add(const SearchLink('orbit'));
+    await settle(t);
+    // The page of the section itself is built with the shell.
+    final opened = find.byWidgetPredicate(
+      (w) => w is SearchScreen && w.initialQuery == 'orbit',
+      skipOffstage: false,
+    );
+    expect(opened, findsNothing);
+    expect(AppLinkQueue.instance.pending, hasLength(1));
+
+    await services.profileControl.unlockApp('1234');
+    await settle(t);
+    expect(opened, findsOneWidget);
+    expect(_shell(t).section, Section.search);
+    expect(AppLinkQueue.instance.pending, isEmpty);
   });
 
   group('players settled', () {
