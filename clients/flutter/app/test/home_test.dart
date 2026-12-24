@@ -209,6 +209,49 @@ void main() {
     expect(inHero('Resume'), findsOneWidget);
   });
 
+  testWidgets('Up Next offers the next title of the franchise (META-044)', (
+    t,
+  ) async {
+    setSurface(t, const Size(2600, 1400));
+    final services = await demoServices();
+    final library = services.library as FakeLibrary;
+    final shows = await library.shows().first;
+    final over = shows.firstWhere((s) => s.id == 'show-coastline');
+    final last = (await library.episodes(over.id).first).last;
+    final movie = (await library.movies().first).firstWhere(
+      (m) => m.id == 'movie-harbor-lights',
+    );
+    library.franchises[last.id] = FranchiseNext(title: movie, play: movie);
+    await library.saveProgress(_progress(last.id, 1, watched: true));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+
+    final card = _upNext(movie.id);
+    expect(card, findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('Next in the franchise')),
+      findsOneWidget,
+    );
+    await capture(t, 'meta-044-home');
+
+    // Started: it has a card in the Continue row.
+    await library.saveProgress(_progress(movie.id, .3));
+    await settle(t, 6);
+    expect(_upNext(movie.id), findsNothing);
+    expect(_continue(movie.id), findsOneWidget);
+
+    // A show of the franchise that is being watched has its own card.
+    final watched = shows.firstWhere((s) => s.id == 'show-signal-fires');
+    library.franchises[last.id] = FranchiseNext(
+      title: watched,
+      play: (await library.episodes(watched.id).first).first,
+    );
+    await library.saveProgress(_progress(movie.id, 1, watched: true));
+    await settle(t, 6);
+    expect(_upNext('show-signal-fires-s1e4'), findsOneWidget);
+    expect(find.text('Next in the franchise'), findsNothing);
+  });
+
   testWidgets('favorites pinned to Home form a row (LIB-010)', (t) async {
     setSurface(t, const Size(1280, 800));
     final services = await demoServices();

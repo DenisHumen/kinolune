@@ -19,6 +19,7 @@ import 'auto_recognition.dart';
 import 'content_kinds.dart';
 import 'disc.dart';
 import 'episode_order.dart';
+import 'franchise.dart';
 import 'hash_dataset.dart';
 import 'item_details.dart';
 import 'library.dart';
@@ -99,6 +100,7 @@ class RustLibrary
         LibraryAudiobooks,
         LibraryLyrics,
         LibraryAiring,
+        LibraryFranchises,
         LibraryTwitchSources {
   final CoreLibrary _core;
   final String? _tempDir;
@@ -3373,6 +3375,14 @@ class RustLibrary
       checkedAt: DateTime.fromMillisecondsSinceEpoch(a.checkedAtMs),
       offline: a.offline,
     );
+  }
+
+  @override
+  Future<FranchiseNext?> franchiseNext(String itemId) async {
+    final n = await _core.franchiseNext(itemId: itemId);
+    return n == null
+        ? null
+        : FranchiseNext(title: _item(n.title), play: _item(n.play));
   }
 
   @override

@@ -4362,6 +4362,10 @@ impl Catalog {
         if let Some(index) = &providers.anime_mappings {
             self.apply_anime_mappings(index)?;
         }
+        // Franchises (META-044): the same two moments. Local too.
+        if let Some(titles) = &providers.anime_titles {
+            self.apply_franchises(titles, providers.anime_mappings.as_deref())?;
+        }
         // LIB-025: clips the provider found nothing for go to «Мои видео».
         if report.not_found > 0 {
             self.reclassify_not_found()?;

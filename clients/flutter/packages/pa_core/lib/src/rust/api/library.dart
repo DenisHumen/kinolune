@@ -13,6 +13,7 @@ import 'disc.dart';
 import 'episodes.dart';
 import 'files.dart';
 import 'folder_rules.dart';
+import 'franchise.dart';
 import 'hash_dataset.dart';
 import 'knowledge.dart';
 import 'library_labels.dart';
@@ -458,6 +459,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// the app tells the user once, before the first frames leave the
   /// device. Reads nothing from the files and sends nothing.
   Future<int> framesToSend();
+
+  /// The next unfinished title of the franchise of `item_id`, by release
+  /// date; `None` while the show itself goes on, and without a franchise.
+  Future<CoreFranchiseNext?> franchiseNext({required String itemId});
 
   /// Genres of a movie or show item.
   Future<List<String>> genres({required String itemId});

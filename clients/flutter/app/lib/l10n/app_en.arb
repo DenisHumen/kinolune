@@ -3258,6 +3258,10 @@
   "@homeBadgeEpisode": {
     "description": "Type badge on a Continue Watching or Up Next card."
   },
+  "homeBadgeFranchise": "Next in the franchise",
+  "@homeBadgeFranchise": {
+    "description": "Badge on an Up Next card: another title of the franchise of the show that was finished."
+  },
   "homeBadgeMovie": "Movie",
   "@homeBadgeMovie": {
     "description": "Type badge on a Continue Watching card."

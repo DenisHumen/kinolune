@@ -173,11 +173,29 @@ Future<void> playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
+  // PLAY-012: the OSD's cast button reads the engine's position.
+  final engineRef = _EngineRef()..item = item;
+  final loadNext = opened.length > 1
+      ? _openedLoader(
+          services,
+          l,
+          opened.sublist(1),
+          reporter,
+          engineRef,
+          trakt,
+        )
+      : await _nextLoader(
+          services,
+          l,
+          item,
+          reporter,
+          playing: engineRef,
+          trakt: trakt,
+          then: then,
+        );
   if (!context.mounted) return;
   if (wanted != null && !wanted()) return;
   handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-  // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -208,24 +226,7 @@ Future<void> playVideo(
                     ),
                   ),
                 ],
-          loadNext: opened.length > 1
-              ? _openedLoader(
-                  services,
-                  l,
-                  opened.sublist(1),
-                  reporter,
-                  engineRef,
-                  trakt,
-                )
-              : _nextLoader(
-                  services,
-                  l,
-                  item,
-                  reporter,
-                  playing: engineRef,
-                  trakt: trakt,
-                  then: then,
-                ),
+          loadNext: loadNext,
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -676,11 +677,12 @@ class ProgressWriter {
   }
 }
 
-/// Up Next for an episode: the next one of its show, from its saved
-/// position if it is in progress. With continuous playback off (Settings →
+/// Up Next: the next episode of the show, from its saved position if it is
+/// in progress; after the last one, and after a movie, the next title of the
+/// franchise (META-044). With continuous playback off (Settings →
 /// Playback, UI-016) the card still comes, without the countdown (QA-015).
 /// With [then] it is the first of those instead.
-Future<UpNextItem?> Function()? _nextLoader(
+Future<Future<UpNextItem?> Function()?> _nextLoader(
   AppServices services,
   AppLocalizations l,
   LibraryItem item,
@@ -688,19 +690,34 @@ Future<UpNextItem?> Function()? _nextLoader(
   _EngineRef? playing,
   TraktScrobbler? trakt,
   List<LibraryItem>? then,
-}) {
+}) async {
   final library = services.library;
+  final franchises = library is LibraryFranchises
+      ? library as LibraryFranchises
+      : null;
   // A playlist goes on in its own order (UI-083), past what cannot play.
   final rest = then?.skipWhile((i) => i.unplayable != null).toList();
-  if (rest == null ? item.kind != ItemKind.episode : rest.isEmpty) return null;
+  final episode = item.kind == ItemKind.episode;
+  if (rest != null) {
+    if (rest.isEmpty) return null;
+  } else if (!episode &&
+      // Only a movie something follows gets a loader: after any other one the
+      // player plays it again.
+      (item.kind != ItemKind.movie ||
+          await franchises?.franchiseNext(item.id) == null)) {
+    return null;
+  }
   return () async {
-    final next = rest?.first ?? await library.nextEpisode(item.id);
+    final own =
+        rest?.first ?? (episode ? await library.nextEpisode(item.id) : null);
+    final other = own == null ? await franchises?.franchiseNext(item.id) : null;
+    final next = own ?? other?.play;
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
     return UpNextItem(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
-      loadNext: _nextLoader(
+      loadNext: await _nextLoader(
         services,
         l,
         next,
@@ -709,6 +726,7 @@ Future<UpNextItem?> Function()? _nextLoader(
         trakt: trakt,
         then: rest?.sublist(1),
       ),
+      franchiseTitle: other?.title.title,
     );
   };
 }

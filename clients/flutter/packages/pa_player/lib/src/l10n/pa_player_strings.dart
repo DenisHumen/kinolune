@@ -54,6 +54,7 @@ class PaPlayerStrings {
     required this.repeatAll,
     required this.repeatOne,
     required this.upNext,
+    required this.upNextFranchise,
     required this.endOfQueue,
     required this.queueTab,
     required this.historyTab,
@@ -234,6 +235,9 @@ class PaPlayerStrings {
   final String repeatAll;
   final String repeatOne;
   final String upNext;
+
+  /// Over the card of another title of the franchise (META-044).
+  final String upNextFranchise;
   final String endOfQueue;
 
   /// Now Playing tabs (MUS-003).
@@ -531,6 +535,7 @@ class PaPlayerStrings {
     repeatAll: 'Repeat all',
     repeatOne: 'Repeat one',
     upNext: 'Up next',
+    upNextFranchise: 'Next in the franchise',
     endOfQueue: 'End of queue',
     queueTab: 'Queue',
     historyTab: 'History',
@@ -661,6 +666,7 @@ class PaPlayerStrings {
     repeatAll: 'Повтор всех',
     repeatOne: 'Повтор одного',
     upNext: 'Далее',
+    upNextFranchise: 'Дальше по франшизе',
     endOfQueue: 'Конец очереди',
     queueTab: 'Очередь',
     historyTab: 'История',
@@ -866,6 +872,7 @@ class PaPlayerStrings {
     repeatAll: 'Повторювати всі',
     repeatOne: 'Повторювати один',
     upNext: 'Далі',
+    upNextFranchise: 'Далі за франшизою',
     endOfQueue: 'Кінець черги',
     queueTab: 'Черга',
     historyTab: 'Історія',
