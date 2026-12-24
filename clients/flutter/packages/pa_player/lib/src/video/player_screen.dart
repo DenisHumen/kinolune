@@ -1362,6 +1362,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     osd.dispose();
@@ -1410,6 +1411,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     _progress?.close();
@@ -2269,15 +2271,21 @@ class PlayerScreenState extends State<PlayerScreen>
                         _DimLayer(state: this),
                         ValueListenableBuilder<EngineState>(
                           valueListenable: engine.state,
-                          builder: (context, s, _) => SubtitleOverlay(
-                            // Styled ASS and bitmaps are in the video (PLAY-006).
-                            lines:
-                                s.subtitleTrack?.isOff == true ||
-                                    s.subtitleRenderer ==
-                                        SubtitleRenderer.engine
-                                ? const []
-                                : s.subtitleLines,
-                            appearance: subtitleAppearance,
+                          builder: (context, s, _) => _AboveBar(
+                            state: this,
+                            enabled: !inPip,
+                            builder: (clear) => SubtitleOverlay(
+                              // Styled ASS and bitmaps are in the video
+                              // (PLAY-006).
+                              lines:
+                                  s.subtitleTrack?.isOff == true ||
+                                      s.subtitleRenderer ==
+                                          SubtitleRenderer.engine
+                                  ? const []
+                                  : s.subtitleLines,
+                              appearance: subtitleAppearance,
+                              clearBottom: clear,
+                            ),
                           ),
                         ),
                         _BufferingIndicator(engine: engine),
@@ -2476,6 +2484,38 @@ class _DimLayer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The height the visible bar covers at the bottom, for the subtitles
+/// (BUG-288): on pause the bar stays, and the line must stay readable.
+class _AboveBar extends StatelessWidget {
+  const _AboveBar({
+    required this.state,
+    required this.enabled,
+    required this.builder,
+  });
+
+  final PlayerScreenState state;
+  final bool enabled;
+  final Widget Function(double clear) builder;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.osd, state.barHeight]),
+    builder: (context, _) {
+      final bar = state.barHeight.value;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(
+          end: enabled && state.osd.visible && bar != null ? bar + 8 : 0,
+        ),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        builder: (context, clear, _) => builder(clear),
+      );
+    },
+  );
 }
 
 /// The Skip Intro / Credits button while the playhead is in a segment.
