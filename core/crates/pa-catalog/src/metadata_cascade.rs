@@ -1395,6 +1395,7 @@ mod tests {
             episodes: None,
             year: Some(year),
             synonyms: names[1..].iter().map(|s| (*s).to_owned()).collect(),
+            ..Default::default()
         }
     }
 

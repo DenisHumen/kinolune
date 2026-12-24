@@ -176,6 +176,13 @@ fn cloud_addresses() {
         (SourceKind::GoogleDrive, "gdrive:/", "gdrive:/"),
         (SourceKind::OneDrive, "Movies//4K/", "onedrive:/Movies/4K"),
         (SourceKind::Dropbox, "dropbox:/Фильмы", "dropbox:/Фильмы"),
+        // BUG-266: `@` in a folder is no login.
+        (SourceKind::Dropbox, "dropbox:/@new", "dropbox:/@new"),
+        (
+            SourceKind::GoogleDrive,
+            "Films/me@home",
+            "gdrive:/Films/me@home",
+        ),
         (
             SourceKind::Mega,
             "https://mega.nz/folder/AbCd1234#AAAAAAAAAAAAAAAAAAAAAA",
@@ -191,4 +198,5 @@ fn cloud_addresses() {
     }
     assert!(pa_sources::normalize_address(SourceKind::Dropbox, "dropbox:/a/../b").is_err());
     assert!(pa_sources::normalize_address(SourceKind::GoogleDrive, "https://x@y/").is_err());
+    assert!(pa_sources::normalize_address(SourceKind::Mega, "mega:anna@example.org/a").is_err());
 }

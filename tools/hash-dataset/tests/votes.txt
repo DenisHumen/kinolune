@@ -1,0 +1,6 @@
+# file target vote: read by the tests of the app (pa_catalog::hash_dataset) and of the builder
+oshash:8e245d9679d31e12:12909756 tmdb:movie:603 d4d941ee4981b0471080d7394a7c9d37
+ed2k:31d6cfe0d16ae931b73c59d7e0c089c0:734003200 tmdb:movie:603 4d913c8d22360829aadb9e6a7ee7c5f0
+oshash:00000000000300d4:200000 tmdb:episode:1399:0:1 0229bfe1d7113310e70c8a88f17f6c5e
+oshash:61f7751fc2a72bfb:1400000000 tmdb:episode:1399:1:1,tmdb:episode:1399:1:2 73d50b1c9ed8a7bcf6cc0f5b3b9b252a
+oshash:61f7751fc2a72bfb:1400000000 anidb:episode:17617:3 444e0f0d4f2b9281eeb06154a187a02e

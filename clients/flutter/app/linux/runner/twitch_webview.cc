@@ -7,8 +7,12 @@
 // logical pixels of the Flutter view, which are GTK's). Dart hides it while
 // another route (a dialog) is on top.
 //
+// The view is the child of a GtkLayout as large as the part of the
+// rectangle that is on screen (`clip`): a page scrolls the rest away, and it
+// must not hang over other parts of the window or outside it (BUG-299).
+//
 // * X11: the window's child is a GtkOverlay whose main child is the FlView,
-//   and the web view is an overlay child.
+//   and that box is an overlay child.
 // * Wayland (BUG-028): Flutter 3.50 draws the FlView into its own
 //   wl_subsurface (FlViewRendererSubsurface), which the compositor stacks
 //   above the window's surface, so an overlay child stays hidden under
@@ -17,8 +21,11 @@
 //   GTK 3 maps as a wl_subsurface of the window. A new subsurface goes on
 //   top of its siblings, and the popup is mapped after Flutter's surface
 //   (and again on every show), so the web view is above Flutter. It moves
-//   with the window; keys stay with the window (Flutter handles Escape,
-//   Space, F and arrows), clicks reach the player.
+//   with the window. A link at the start of the app opens the player before
+//   the window's first frame, and GTK never attaches a popup shown then
+//   (sound without a picture, BUG-277), so it waits for the window. Keys
+//   stay with the window (Flutter handles Escape, Space, F and arrows),
+//   clicks reach the player.
 //
 // WebKitGTK (LGPL-2.1/BSD) is the system's: libwebkit2gtk-4.1 (GTK 3, like
 // the app), or the older 4.0 ABI, opened with dlopen. Nothing links to it,
@@ -28,7 +35,8 @@
 //
 // Channel `app.kinolune/twitch_webview` (standard codec):
 //   Dart -> native: available -> bool; create {html, baseUrl} -> bool;
-//     rect {x, y, width, height, visible}; runJavaScript {script}; dispose.
+//     rect {x, y, width, height, clipX, clipY, clipWidth, clipHeight,
+//     visible}; runJavaScript {script}; dispose.
 //   native -> Dart: message (string from the page), external (URL that
 //     would leave the page), fullscreen (bool), back (Escape in the view),
 //     failed (the web process died).
@@ -38,6 +46,7 @@
 #include "twitch_webview.h"
 
 #include <dlfcn.h>
+#include <math.h>
 #include <gdk/gdkkeysyms.h>
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/gdkwayland.h>
@@ -51,10 +60,14 @@ constexpr char kChannel[] = "app.kinolune/twitch_webview";
 constexpr char kHandler[] = "KinoluneEmbed";
 
 // WebKitGTK enums (stable ABI of webkit2gtk-4.0/4.1).
+constexpr int kPolicyNavigationAction = 0;
 constexpr int kPolicyNewWindowAction = 1;
+// From a click on a link to its page being committed.
+constexpr gint64 kClickToLoadUs = 10 * G_USEC_PER_SEC;
 constexpr int kInjectTopFrame = 1;
 constexpr int kInjectAtStart = 0;
 constexpr int kLoadCommitted = 2;
+constexpr int kAutoplayAllow = 0;  // WEBKIT_AUTOPLAY_ALLOW
 
 typedef struct _WebKitUserContentManager WebKitUserContentManager;
 typedef struct _WebKitUserScript WebKitUserScript;
@@ -83,21 +96,31 @@ struct WebKit {
   void (*policy_decision_ignore)(gpointer);
   gpointer (*navigation_policy_decision_get_navigation_action)(gpointer);
   gpointer (*navigation_action_get_request)(gpointer);
+  gboolean (*navigation_action_is_user_gesture)(gpointer);
   const gchar* (*uri_request_get_uri)(gpointer);
   JSCValue* (*javascript_result_get_js_value)(WebKitJavascriptResult*);
   gchar* (*jsc_value_to_string)(JSCValue*);
+  // WebKitGTK 2.30+; null in an older one.
+  GType (*web_view_get_type)();
+  gpointer (*website_policies_new_with_policies)(const gchar*, ...);
 };
 
 struct State {
+  // When the user last clicked a link that navigates (monotonic time).
+  gint64 clicked_us = 0;
   FlMethodChannel* channel = nullptr;
   GtkOverlay* overlay = nullptr;
   FlView* view = nullptr;
   GtkWidget* web_view = nullptr;
-  // Wayland: the popup (a subsurface of the window) that holds web_view.
+  // Cuts web_view to `clip`.
+  GtkWidget* box = nullptr;
+  // Wayland: the popup (a subsurface of the window) that holds box.
   GtkWidget* popup = nullptr;
   gchar* base_url = nullptr;
   gchar* html = nullptr;
   GdkRectangle rect = {0, 0, 0, 0};
+  // The part of `rect` on screen, in the same coordinates.
+  GdkRectangle clip = {0, 0, 0, 0};
   gboolean visible = FALSE;
   gboolean fullscreen = FALSE;
 };
@@ -162,6 +185,8 @@ bool load_webkit() {
               &w.navigation_policy_decision_get_navigation_action) &&
       resolve(lib, "webkit_navigation_action_get_request",
               &w.navigation_action_get_request) &&
+      resolve(lib, "webkit_navigation_action_is_user_gesture",
+              &w.navigation_action_is_user_gesture) &&
       resolve(lib, "webkit_uri_request_get_uri", &w.uri_request_get_uri) &&
       resolve(lib, "webkit_javascript_result_get_js_value",
               &w.javascript_result_get_js_value) &&
@@ -169,6 +194,11 @@ bool load_webkit() {
   if (!ok) {
     g_message("Twitch embed: WebKitGTK lacks %s", dlerror());
     return false;
+  }
+  if (!resolve(lib, "webkit_web_view_get_type", &w.web_view_get_type) ||
+      !resolve(lib, "webkit_website_policies_new_with_policies",
+               &w.website_policies_new_with_policies)) {
+    w.website_policies_new_with_policies = nullptr;
   }
   webkit = w;
   webkit_status = 1;
@@ -193,7 +223,9 @@ void destroy_web_view() {
     return;
   }
   GtkWidget* view = state.web_view;
+  GtkWidget* box = state.box;
   state.web_view = nullptr;
+  state.box = nullptr;
   g_signal_handlers_disconnect_matched(view, G_SIGNAL_MATCH_DATA, 0, 0,
                                        nullptr, nullptr, &state);
   if (state.popup != nullptr) {
@@ -201,7 +233,7 @@ void destroy_web_view() {
     state.popup = nullptr;
     gtk_widget_destroy(popup);  // and the web view in it
   } else {
-    gtk_widget_destroy(view);
+    gtk_widget_destroy(box);
   }
   if (state.fullscreen) {
     state.fullscreen = FALSE;
@@ -225,11 +257,14 @@ void place_popup(gboolean show) {
     return;
   }
   GtkWidget* top = gtk_widget_get_toplevel(GTK_WIDGET(state.view));
-  gint x = state.rect.x;
-  gint y = state.rect.y;
+  if (!gtk_widget_get_mapped(top)) {
+    return;  // window_map_cb places it.
+  }
+  gint x = state.clip.x;
+  gint y = state.clip.y;
   if (GTK_IS_WINDOW(top)) {
     gtk_widget_translate_coordinates(GTK_WIDGET(state.view), top,
-                                     state.rect.x, state.rect.y, &x, &y);
+                                     state.clip.x, state.clip.y, &x, &y);
     GdkWindow* window = gtk_widget_get_window(top);
     if (window != nullptr) {
       gint ox = 0;
@@ -239,12 +274,16 @@ void place_popup(gboolean show) {
       y += oy;
     }
   }
-  gtk_widget_set_size_request(state.web_view, state.rect.width,
-                              state.rect.height);
-  gtk_window_resize(GTK_WINDOW(state.popup), state.rect.width,
-                    state.rect.height);
+  gtk_window_resize(GTK_WINDOW(state.popup), state.clip.width,
+                    state.clip.height);
   gtk_window_move(GTK_WINDOW(state.popup), x, y);
   if (!gtk_widget_get_visible(state.popup)) {
+    // GTK does not pass on a move of a hidden popup it has shown before: the
+    // video came back where it was last seen (BUG-299).
+    GdkWindow* hidden = gtk_widget_get_window(state.popup);
+    if (hidden != nullptr) {
+      gdk_window_move(hidden, x, y);
+    }
     // Mapped now, its subsurface goes on top of Flutter's.
     gtk_widget_show(state.popup);
   }
@@ -255,12 +294,18 @@ void apply_rect() {
     return;
   }
   const gboolean show =
-      state.visible && state.rect.width > 0 && state.rect.height > 0;
+      state.visible && state.clip.width > 0 && state.clip.height > 0;
+  if (show) {
+    gtk_widget_set_size_request(state.web_view, state.rect.width,
+                                state.rect.height);
+    gtk_layout_move(GTK_LAYOUT(state.box), state.web_view,
+                    state.rect.x - state.clip.x, state.rect.y - state.clip.y);
+  }
   if (state.popup != nullptr) {
     place_popup(show);
     return;
   }
-  gtk_widget_set_visible(state.web_view, show);
+  gtk_widget_set_visible(state.box, show);
   gtk_widget_queue_resize(GTK_WIDGET(state.overlay));
 }
 
@@ -273,12 +318,22 @@ void overlay_allocate_cb(GtkWidget* widget, GdkRectangle* allocation,
   }
 }
 
+// BUG-277: the window is on the screen (again): a popup asked for before
+// that is shown now, and one that lost its parent surface is attached anew.
+gboolean window_map_cb(GtkWidget* window, GdkEvent* event, gpointer data) {
+  if (state.popup != nullptr) {
+    gtk_widget_hide(state.popup);
+    apply_rect();
+  }
+  return FALSE;
+}
+
 gboolean get_child_position_cb(GtkOverlay* overlay, GtkWidget* widget,
                                GdkRectangle* allocation, gpointer data) {
-  if (widget != state.web_view) {
+  if (widget != state.box) {
     return FALSE;
   }
-  *allocation = state.rect;
+  *allocation = state.clip;
   return TRUE;
 }
 
@@ -293,24 +348,49 @@ void script_message_cb(WebKitUserContentManager* manager,
 }
 
 // Links that open a new window (the Twitch logo, a channel name) go to the
-// browser; the page itself never leaves its base URL.
+// browser, but only on the user's own click (UI-036); the page itself never
+// leaves its base URL.
 gboolean decide_policy_cb(GtkWidget* view, gpointer decision, int type,
                           gpointer data) {
-  if (type != kPolicyNewWindowAction) {
+  if (type != kPolicyNewWindowAction && type != kPolicyNavigationAction) {
     return FALSE;
   }
   gpointer action =
       webkit.navigation_policy_decision_get_navigation_action(decision);
+  const bool clicked =
+      action != nullptr && webkit.navigation_action_is_user_gesture(action);
+  if (type == kPolicyNavigationAction) {
+    if (clicked) {
+      state.clicked_us = g_get_monotonic_time();
+    }
+    return FALSE;
+  }
   gpointer request =
       action != nullptr ? webkit.navigation_action_get_request(action)
                         : nullptr;
   const gchar* uri =
       request != nullptr ? webkit.uri_request_get_uri(request) : nullptr;
-  if (uri != nullptr && g_str_has_prefix(uri, "https://")) {
+  if (clicked && uri != nullptr && g_str_has_prefix(uri, "https://")) {
     invoke_string("external", uri);
   }
   webkit.policy_decision_ignore(decision);
   return TRUE;
+}
+
+// `window.open` of the page (the YouTube logo) comes here and not to
+// decide-policy, which sees links only. No second window: a press of the user
+// goes to the browser.
+GtkWidget* create_cb(GtkWidget* view, gpointer action, gpointer data) {
+  if (action == nullptr || !webkit.navigation_action_is_user_gesture(action)) {
+    return nullptr;
+  }
+  gpointer request = webkit.navigation_action_get_request(action);
+  const gchar* uri =
+      request != nullptr ? webkit.uri_request_get_uri(request) : nullptr;
+  if (uri != nullptr && g_str_has_prefix(uri, "https://")) {
+    invoke_string("external", uri);
+  }
+  return nullptr;
 }
 
 void load_changed_cb(GtkWidget* view, int event, gpointer data) {
@@ -323,8 +403,12 @@ void load_changed_cb(GtkWidget* view, int event, gpointer data) {
     return;
   }
   // The main frame navigated away (a link with target=_top): back to the
-  // player, the link to the browser.
-  if (g_str_has_prefix(uri, "https://")) {
+  // player, the link to the browser if the user clicked it.
+  const bool clicked =
+      state.clicked_us != 0 &&
+      g_get_monotonic_time() - state.clicked_us < kClickToLoadUs;
+  state.clicked_us = 0;
+  if (clicked && g_str_has_prefix(uri, "https://")) {
     invoke_string("external", uri);
   }
   webkit.load_html(view, state.html, state.base_url);
@@ -387,6 +471,24 @@ void web_process_terminated_cb(GtkWidget* view, int reason, gpointer data) {
   invoke("failed", nullptr);
 }
 
+// The view that may start a video with sound by itself. WebKitGTK's default
+// policy lets only muted videos start, whatever the user gesture setting
+// says: a trailer waited for a second press, a stream started muted, and
+// Twitch's ad break, a video of its own with sound, never started and left
+// the player on «Ad (0:00)» (BUG-029).
+GtkWidget* new_web_view(WebKitUserContentManager* manager) {
+  if (webkit.website_policies_new_with_policies == nullptr) {
+    return webkit.web_view_new_with_user_content_manager(manager);
+  }
+  gpointer policies = webkit.website_policies_new_with_policies(
+      "autoplay", kAutoplayAllow, nullptr);
+  GtkWidget* view = GTK_WIDGET(
+      g_object_new(webkit.web_view_get_type(), "user-content-manager", manager,
+                   "website-policies", policies, nullptr));
+  g_object_unref(policies);
+  return view;
+}
+
 bool create_web_view(const gchar* html, const gchar* base_url) {
   destroy_web_view();
   if (!load_webkit()) {
@@ -406,7 +508,7 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
       g_strdup_printf("script-message-received::%s", kHandler);
   g_signal_connect(manager, signal, G_CALLBACK(script_message_cb), &state);
 
-  GtkWidget* view = webkit.web_view_new_with_user_content_manager(manager);
+  GtkWidget* view = new_web_view(manager);
   g_object_unref(manager);
   webkit.set_media_playback_requires_user_gesture(webkit.get_settings(view),
                                                   FALSE);
@@ -414,6 +516,7 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
   webkit.set_background_color(view, &black);
   g_signal_connect(view, "decide-policy", G_CALLBACK(decide_policy_cb),
                    &state);
+  g_signal_connect(view, "create", G_CALLBACK(create_cb), &state);
   g_signal_connect(view, "load-changed", G_CALLBACK(load_changed_cb), &state);
   g_signal_connect(view, "enter-fullscreen", G_CALLBACK(enter_fullscreen_cb),
                    &state);
@@ -423,7 +526,14 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
   g_signal_connect(view, "web-process-terminated",
                    G_CALLBACK(web_process_terminated_cb), &state);
 
+  // A layout asks for no size of its own, so the popup can be smaller than
+  // the view in it.
+  GtkWidget* box = gtk_layout_new(nullptr, nullptr);
+  gtk_container_add(GTK_CONTAINER(box), view);
+  gtk_widget_show(view);
+
   state.web_view = view;
+  state.box = box;
   state.base_url = g_strdup(base_url);
   state.html = g_strdup(html);
   GtkWindow* window = main_window();
@@ -436,12 +546,12 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
     gtk_window_set_decorated(GTK_WINDOW(popup), FALSE);
     gtk_window_set_accept_focus(GTK_WINDOW(popup), FALSE);
     gtk_window_set_skip_taskbar_hint(GTK_WINDOW(popup), TRUE);
-    gtk_container_add(GTK_CONTAINER(popup), view);
-    gtk_widget_show(view);
+    gtk_container_add(GTK_CONTAINER(popup), box);
+    gtk_widget_show(box);
     state.popup = popup;
     g_message("Twitch embed: WebKitGTK in a subsurface (Wayland)");
   } else {
-    gtk_overlay_add_overlay(state.overlay, view);
+    gtk_overlay_add_overlay(state.overlay, box);
   }
   apply_rect();
   webkit.load_html(view, html, base_url);
@@ -475,6 +585,16 @@ double number_arg(FlValue* args, const char* key) {
   }
 }
 
+// A scrolled page puts the rectangle above the window's top: rounded down,
+// not towards zero.
+GdkRectangle rect_args(FlValue* args, const char* x, const char* y,
+                       const char* width, const char* height) {
+  auto round = [args](const char* key) {
+    return static_cast<int>(floor(number_arg(args, key) + 0.5));
+  };
+  return {round(x), round(y), round(width), round(height)};
+}
+
 void method_cb(FlMethodChannel* channel, FlMethodCall* call, gpointer data) {
   const gchar* name = fl_method_call_get_name(call);
   FlValue* args = fl_method_call_get_args(call);
@@ -487,10 +607,8 @@ void method_cb(FlMethodChannel* channel, FlMethodCall* call, gpointer data) {
     result = fl_value_new_bool(html != nullptr && base_url != nullptr &&
                                create_web_view(html, base_url));
   } else if (g_strcmp0(name, "rect") == 0) {
-    state.rect.x = static_cast<int>(number_arg(args, "x") + 0.5);
-    state.rect.y = static_cast<int>(number_arg(args, "y") + 0.5);
-    state.rect.width = static_cast<int>(number_arg(args, "width") + 0.5);
-    state.rect.height = static_cast<int>(number_arg(args, "height") + 0.5);
+    state.rect = rect_args(args, "x", "y", "width", "height");
+    state.clip = rect_args(args, "clipX", "clipY", "clipWidth", "clipHeight");
     FlValue* visible = fl_value_lookup_string(args, "visible");
     state.visible = visible != nullptr &&
                     fl_value_get_type(visible) == FL_VALUE_TYPE_BOOL &&
@@ -536,6 +654,10 @@ void twitch_webview_register(FlView* view, GtkOverlay* overlay) {
                    G_CALLBACK(get_child_position_cb), &state);
   g_signal_connect(overlay, "size-allocate", G_CALLBACK(overlay_allocate_cb),
                    &state);
+  GtkWindow* window = main_window();
+  if (window != nullptr) {
+    g_signal_connect(window, "map-event", G_CALLBACK(window_map_cb), &state);
+  }
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   state.channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)), kChannel,

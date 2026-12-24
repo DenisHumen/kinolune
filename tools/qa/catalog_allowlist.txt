@@ -13,6 +13,7 @@
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
+app-pages  # BUG-275: slot of the pages under the banners
 art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
@@ -189,8 +190,10 @@ smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
+title-*  # rebuilds a title page whose title was corrected, not interactive
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
+title-frame-box-*  # container of the file's frame in place of a poster (META-043), cited as REV-216
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)

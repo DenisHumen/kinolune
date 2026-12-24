@@ -10,6 +10,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../diagnostics/status_screen.dart' show openStatusScreen;
 import '../l10n/l10n.dart';
+import '../profiles/profile_flows.dart';
 import '../screens/about_screen.dart';
 import '../screens/add_source_dialog.dart' show showEditSourceDialog;
 import '../screens/devices_screen.dart';
@@ -34,6 +35,11 @@ Future<void> runErrorFix(
 }) async {
   Future<void> push(Widget page) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  // BUG-337: a restricted profile fixes a source with the parent PIN.
+  if ((fix == ErrorFix.editSource || fix == ErrorFix.openSources) &&
+      (!await ensureSourcesAllowed(context) || !context.mounted)) {
+    return;
+  }
   switch (fix) {
     case ErrorFix.retry:
       await retry?.call();

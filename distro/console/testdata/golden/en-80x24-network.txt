@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Network
+  Storage         ■     │
+  Shared folders        │ ● Internet available
+  Services        ■     │
+  Network               │ Network ports
+  Updates         ▲     │   ● enp1s0   Cable   192.168.1.20/24   Connected
+  Users                 │   ○ wlp2s0   Wi-Fi   —                 Not connected
+  Log                   │ > [x] Wi-Fi on
+  Power                 │
+  Command line          │ Saved networks
+                        │   ● Проводное подключение 1       Active
+                        │   ○ HomeWiFi
+                        │
+                        │ Access from the home network
+                        │   [x] Media server                  8487/tcp
+                        │   [x] Shared folders (SMB)          445/tcp
+                        │   [x] Network discovery             mDNS, WS-Discovery
+                        │   [ ] Cockpit (advanced mode)       9090/tcp
+                        │   [ ] Log-in over SSH               1 key
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Space switch · Esc back · ? help

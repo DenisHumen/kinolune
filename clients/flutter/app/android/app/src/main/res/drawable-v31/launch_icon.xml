@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Android 12+ draws the splash icon on 288dp and shows a circle of 192dp in the middle: the mark
+     keeps its 160dp there, as in launch_background.xml (DSN-058). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="160dp" android:height="160dp" android:gravity="center" android:drawable="@drawable/launch_mark" />
+    <item android:width="288dp" android:height="288dp" android:gravity="center">
+        <shape><solid android:color="#00000000" /></shape>
+    </item>
+</layer-list>

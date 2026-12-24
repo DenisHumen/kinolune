@@ -14,7 +14,7 @@ use pa_catalog::pa_metadata::clock::ManualClock;
 use pa_catalog::pa_metadata::http::{HttpRequest, HttpResponse, HttpTransport, TransportError};
 use pa_catalog::pa_metadata::key::Keys;
 use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
-use pa_catalog::{Catalog, MetadataOptions, MetadataProviders, ReviewState};
+use pa_catalog::{Catalog, ItemRef, MetadataOptions, MetadataProviders, ReviewState};
 use pa_library::rusqlite::Connection;
 use pa_scanner::CancelToken;
 
@@ -451,4 +451,176 @@ fn an_untitled_clip_nobody_knows_goes_to_own_videos() {
             .iter()
             .any(|v| v.rel_path.contains("Birthday"))
     );
+}
+
+/// BUG-258: TMDB offers the series for its OVA, a doubt. Whichever of the
+/// two folders comes first, the OVA is not mixed into the series: the
+/// series is decided alone, the OVA waits with the series as a candidate.
+#[test]
+fn a_doubt_never_joins_a_decided_series() {
+    let series = "Anime/Fairy Tail/[Doki] Fairy Tail - 01 (720p) [11111111].mkv";
+    let ova = "Anime/Fairy Tail OVA/[Doki] Fairy Tail OVA - 01 (720p) [33B1F140].mkv";
+    for order in [[series, ova], [ova, series]] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("media");
+        std::fs::create_dir_all(&root).unwrap();
+        let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+        cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+            .unwrap();
+        let p = providers(&Arc::new(Fake::default()));
+        for (seed, file) in (1..).zip(order) {
+            media(&root, file, seed);
+            cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+            run(&cat, &p);
+        }
+
+        let conn = db(&dir);
+        let work_of = |path: &str| -> (i64, String) {
+            conn.query_row(
+                "SELECT m.work_id, m.state FROM matches m JOIN files f ON f.id = m.file_id
+                 WHERE f.path LIKE '%' || ?1 AND m.state <> 'rejected'",
+                [path],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        };
+        let (show, state) = work_of(series);
+        let (own, _) = work_of(ova);
+        assert_ne!(show, own, "{order:?}");
+        assert_eq!(state, "auto", "{order:?}");
+        let owner: i64 = conn
+            .query_row(
+                "SELECT work_id FROM external_ids WHERE provider = 'tmdb'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(owner, show, "{order:?}");
+
+        // Only the OVA waits, under its own name, with the series offered.
+        let inbox = cat.review_items(10).unwrap();
+        assert_eq!(inbox.len(), 1, "{order:?} {inbox:?}");
+        assert_eq!(inbox[0].work_id, own);
+        assert_eq!(inbox[0].title, "Fairy Tail OVA");
+        assert_eq!(inbox[0].state, ReviewState::Manual);
+        assert!(!inbox[0].candidates.is_empty(), "{order:?}");
+
+        // Another run changes nothing.
+        run(&cat, &p);
+        assert_eq!(work_of(ova).0, own);
+        assert_eq!(work_of(series), (show, "auto".to_owned()));
+    }
+}
+
+/// A library mixed before BUG-258 comes apart on the next scan.
+#[test]
+fn an_ova_mixed_into_its_series_comes_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    let series = "Anime/Fairy Tail/[Doki] Fairy Tail - 01 (720p) [11111111].mkv";
+    let ova = "Anime/Fairy Tail OVA/[Doki] Fairy Tail OVA - 01 (720p) [33B1F140].mkv";
+    media(&root, series, 1);
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    let p = providers(&Arc::new(Fake::default()));
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    run(&cat, &p);
+    media(&root, ova, 2);
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+
+    // As the older version left it: one work, all of it in review.
+    let conn = db(&dir);
+    let show = work_by_local_title(&conn, "Fairy Tail");
+    conn.execute_batch(&format!(
+        "UPDATE match_episodes SET episode_id =
+             (SELECT id FROM episodes WHERE work_id = {show} ORDER BY id LIMIT 1);
+         UPDATE matches SET work_id = {show}, state = 'auto_review', decided_by = 'scorer',
+                            confidence = 0.85;
+         DELETE FROM works WHERE id <> {show};
+         INSERT INTO titles (work_id, text, kind, source)
+             VALUES ({show}, 'Fairy Tail OVA', 'synonym', 'local');
+         UPDATE parse_results SET parser_version = '0.4.2';
+         UPDATE matches SET model_version = 'scorer_v7';"
+    ))
+    .unwrap();
+
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    run(&cat, &p);
+    let decided = |path: &str| -> (i64, String) {
+        conn.query_row(
+            "SELECT m.work_id, m.state FROM matches m JOIN files f ON f.id = m.file_id
+             WHERE f.path LIKE '%' || ?1 AND m.state <> 'rejected'",
+            [path],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+    };
+    assert_eq!(decided(series), (show, "auto".to_owned()));
+    assert_ne!(decided(ova).0, show);
+    let inbox = cat.review_items(10).unwrap();
+    assert_eq!(inbox.len(), 1, "{inbox:?}");
+    assert_eq!(inbox[0].title, "Fairy Tail OVA");
+}
+
+/// BUG-322: what was watched stays watched when the recognition is fixed,
+/// and is there again after going back.
+#[test]
+fn a_fix_keeps_the_progress() {
+    let (dir, cat) = setup();
+    let fake = Arc::new(Fake::default());
+    let p = providers(&fake);
+    run(&cat, &p);
+    let conn = db(&dir);
+    let film = work_by_local_title(&conn, "Inception");
+    let item = ItemRef::Movie(film);
+    let at = |cat: &Catalog, item| {
+        cat.progress(item)
+            .unwrap()
+            .map(|p| (p.position_ms, p.watched))
+    };
+    assert!(cat.save_progress(item, 5_000, 60_000, 1_000, true).unwrap());
+    assert_eq!(at(&cat, item), Some((5_000, true)));
+
+    // Another result, and back.
+    for id in ["212162", "27205"] {
+        assert_eq!(cat.review_choose(film, "tmdb", "movie", id).unwrap(), film);
+        assert_eq!(at(&cat, item), Some((5_000, true)), "{id}");
+    }
+    // An id typed by hand.
+    cat.fix_match(item, None, None, Some(212_162)).unwrap();
+    assert_eq!(at(&cat, item), Some((5_000, true)));
+
+    // A mark taken back stays taken back after the next fix.
+    assert!(cat.mark_unwatched(item, 2_000).unwrap());
+    cat.review_choose(film, "tmdb", "movie", "27205").unwrap();
+    assert_eq!(at(&cat, item).map(|p| p.1), Some(false));
+
+    // The episodes of a series.
+    let show = work_by_local_title(&conn, "Fairy Tail OVA");
+    let first: i64 = conn
+        .query_row(
+            "SELECT min(id) FROM episodes WHERE work_id = ?1",
+            [show],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let first = ItemRef::Episode(first);
+    assert!(
+        cat.save_progress(first, 7_000, 60_000, 1_000, true)
+            .unwrap()
+    );
+    assert_eq!(
+        cat.review_choose(show, "anilist", "", "154587").unwrap(),
+        show
+    );
+    assert_eq!(at(&cat, first), Some((7_000, true)));
+    // The show's page says the same.
+    let page = cat.show_episodes(ItemRef::Show(show), None).unwrap();
+    let watched: Vec<bool> = page
+        .episodes
+        .iter()
+        .map(|e| e.progress.as_ref().is_some_and(|p| p.watched))
+        .collect();
+    assert_eq!(watched, [true, false]);
 }

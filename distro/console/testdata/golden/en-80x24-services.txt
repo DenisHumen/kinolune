@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Services
+  Storage         ■     │
+  Shared folders        │ > ■ Shared folders (SMB)              Not working
+  Services        ■     │   ● Media server                      Running
+  Network               │   ● Web interface                     Running
+  Updates         ▲     │   ● Updates                           Running
+  Users                 │   ● Windows network discovery         Running
+  Log                   │   ● Apple and Linux discovery         Running
+  Power                 │   ● Disk health monitoring            Running
+  Command line          │   ● Clock sync                        Running
+                        │   ● Network                           Running
+                        │   ● Firewall                          Running
+                        │   ○ Remote terminal (SSH)             Stopped
+                        │   ○ Cockpit                           Stopped
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter open · Esc back · ? help

@@ -104,6 +104,9 @@ List<PlayRequest> _tracks(int n) => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The same calls on every computer the tests run on.
+  setUp(() => debugRunnerFullscreen = false);
+  tearDown(() => debugRunnerFullscreen = null);
 
   group('SystemMediaSession', () {
     test('the newest claim is shown; releasing it brings the older back', () {
@@ -252,10 +255,16 @@ void main() {
       await other.play(_tracks(2));
       await music.restore(other.snapshot());
       expect(s.updates, isEmpty);
-      music.resume();
+      // The button of a gamepad, Play in the menu bar of a Mac (BUG-287).
+      s.media.togglePlay();
       await Future<void>.delayed(Duration.zero);
       expect(s.updates, isNotEmpty);
+      expect(s.lastUpdate['playing'], true);
+      s.media.togglePlay();
+      await Future<void>.delayed(Duration.zero);
+      expect(music.playing, isFalse);
       music.dispose();
+      s.media.togglePlay(); // nobody to play: nothing happens
       other.dispose();
     });
   });
@@ -269,6 +278,7 @@ void main() {
       bool edges = false,
       bool mac = false,
       bool alreadyFullscreen = false,
+      bool pushed = false,
     }) async {
       final s = _System(
         window: window || mac,
@@ -280,23 +290,25 @@ void main() {
       final engine = FakePlayerEngine(
         loadedDuration: const Duration(minutes: 30),
       );
-      await t.pumpWidget(
-        MaterialApp(
-          home: PlayerScreen(
-            request: const PlayRequest(
-              uri: '/media/movie.mkv',
-              title: 'Big Buck Bunny',
-              artworkUri: '/media/poster.jpg',
-            ),
-            onProgress: (_, _) {},
-            engineFactory: ({bool video = true}) => engine,
-            mediaSession: s.media,
-            pip: s.pip,
-            liveBar: liveBar,
-            pauseInBackground: pauseInBackground,
-          ),
+      final player = PlayerScreen(
+        request: const PlayRequest(
+          uri: '/media/movie.mkv',
+          title: 'Big Buck Bunny',
+          artworkUri: '/media/poster.jpg',
         ),
+        onProgress: (_, _) {},
+        engineFactory: ({bool video = true}) => engine,
+        mediaSession: s.media,
+        pip: s.pip,
+        liveBar: liveBar,
+        pauseInBackground: pauseInBackground,
       );
+      await t.pumpWidget(MaterialApp(home: pushed ? const SizedBox() : player));
+      if (pushed) {
+        final nav = t.state<NavigatorState>(find.byType(Navigator));
+        unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => player)));
+        await t.pumpAndSettle();
+      }
       await t.pump();
       engine.emit((v) => v.copyWith(videoWidth: 1920, videoHeight: 800));
       await t.pump();
@@ -581,6 +593,31 @@ void main() {
       await t.pump();
       expect(s.pip.active.value, isFalse);
       await t.pump(SystemPip.enterTimeout);
+    });
+
+    testWidgets('BUG-307: Esc calls off a mini window on its way', (t) async {
+      for (final twice in [false, true]) {
+        final (s, _) = await open(t, window: true, pushed: true);
+        final answer = Completer<bool>();
+        s.onEnter = () => answer.future;
+        await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+        await t.pump();
+        // The runner answers `enter` first, `leave` after the animation.
+        final still = Completer<void>();
+        s.onLeave = () => still.future;
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        answer.complete(false);
+        await t.pump();
+        expect(s.pipCalls.last.method, 'leave');
+        expect(find.text('Picture in picture did not open'), findsNothing);
+        if (twice) await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pump();
+        still.complete();
+        await t.pumpAndSettle();
+        expect(find.byType(PlayerScreen), twice ? findsNothing : findsOne);
+        expect(s.pip.active.value, isFalse);
+        await t.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('PLAY-DSK-005: its edges size a frameless mini window', (
