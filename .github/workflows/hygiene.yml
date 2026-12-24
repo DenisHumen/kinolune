@@ -14,7 +14,10 @@
 #              has a run (GitHub's paths filter sees 300 files only;
 #              docs/dev/ci-affected.md)
 #
-# All jobs but large-pr take seconds and run on draft PRs too (CI-015).
+# They take seconds and run on draft PRs too (CI-015), all but large-pr. One job
+# runs them (CI-018): 11 of the 15 seconds of a check were the checkout, and
+# every job takes one of the account's 20 cloud runners. A failed check does not
+# stop the next one. links stays apart: it needs the network and may fail on it.
 name: Hygiene
 
 on:
@@ -36,16 +39,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  reuse:
+  hygiene:
+    name: Hygiene
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
-
-  gitleaks:
-    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # large-pr lists the runs of the head commit
     env:
       GITLEAKS_VERSION: "8.30.1"
       GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
@@ -54,7 +54,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: REUSE licences
+        uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
       - name: Install gitleaks (pinned, checksum-verified)
+        id: gitleaks
+        if: ${{ !cancelled() }}
         run: |
           tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/$tarball" \
@@ -62,6 +66,7 @@ jobs:
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
       - name: Scan commits
+        if: ${{ !cancelled() && steps.gitleaks.outcome == 'success' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -71,37 +76,28 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git --config .github/gitleaks/gitleaks.toml \
             --gitleaks-ignore-path .github/gitleaks/.gitleaksignore --redact --no-banner \
             --log-opts="$range" .
-
-  exec-bits:
-    # PKG-025: every repository script a workflow runs by its path must be
-    # committed as 100755 (alpha.17 failed an hour into the release run on
-    # packaging/linux/import-key.sh without the bit).
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # PKG-025: every repository script a workflow runs by its path must be
+      # committed as 100755 (alpha.17 failed an hour into the release run on
+      # packaging/linux/import-key.sh without the bit).
       - name: Scripts CI runs are executable
+        if: ${{ !cancelled() }}
         run: |
           python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q python3-yaml; }
           python3 -I tools/release/check_ci_exec.py --worktree --list
-
-  large-pr:
-    name: Paths filter saw the whole PR (hygiene)
-    # Stays off on drafts (CI-015): it checks that the path-filtered (heavy)
-    # workflows ran, and those run only on ready PRs.
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
+      - name: Shared append-only files are sorted
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I tools/dev/test_sort_shared_files.py
+          python3 -I tools/dev/sort-shared-files --check
+      - name: kinolune.com only in the constants modules
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -I tools/ci/test_check_domain.py
+          python3 -I tools/ci/check_domain.py
+      # Not on drafts (CI-015): it checks that the path-filtered (heavy)
+      # workflows ran, and those run only on ready PRs.
       - name: Workflows the paths filter skipped
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -114,28 +110,6 @@ jobs:
           gh api --paginate "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
             --jq '.workflow_runs[].path' | sort -u > "$RUNNER_TEMP/ran.txt"
           python3 -I tools/ci/affected.py large-pr --ran "$RUNNER_TEMP/ran.txt"
-
-  shared-files:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Shared append-only files are sorted
-        run: |
-          python3 -I tools/dev/test_sort_shared_files.py
-          python3 -I tools/dev/sort-shared-files --check
-
-  domain:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: kinolune.com only in the constants modules
-        run: |
-          python3 -I tools/ci/test_check_domain.py
-          python3 -I tools/ci/check_domain.py
 
   links:
     runs-on: ubuntu-latest
