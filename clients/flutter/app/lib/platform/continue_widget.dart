@@ -226,7 +226,7 @@ class ContinueWidget {
     _following = true;
     _profile = profile;
     _row = HomeFeed(services.library, hidden: services.continueHidden)
-        .continueRow()
+        .continueRow(withNext: true)
         .listen(
           (row) {
             _cards = continueCards(row);
