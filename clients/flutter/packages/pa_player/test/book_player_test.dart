@@ -37,6 +37,21 @@ const _m4b = AudiobookRequest(
   ],
 );
 
+/// A real engine: a paused seek is reported later, and lands on the audio
+/// frame just before the target.
+class _LateEngine extends FakePlayerEngine {
+  _LateEngine() : super(loadedDuration: const Duration(minutes: 40));
+
+  Duration? target;
+
+  @override
+  Future<void> seek(Duration position) async => target = position;
+
+  void land() => emit(
+    (s) => s.copyWith(position: target! - const Duration(milliseconds: 17)),
+  );
+}
+
 class _Timers {
   final List<(Duration, void Function())> made = [];
   Timer call(Duration d, void Function() f) {
@@ -132,6 +147,37 @@ void main() {
     expect(p.c.position, const Duration(minutes: 10));
     await p.c.jumpToChapter(0);
     expect(p.c.position, Duration.zero);
+  });
+
+  test('paused: chapters step on and a jump is remembered (BUG-340)', () async {
+    final e = _LateEngine();
+    final saved = <int>[];
+    final c = BookPlayerController(
+      engineFactory: ({bool video = false}) => e,
+      mediaSession: SystemMediaSession(enabled: false),
+      onSave: (_, ms, _, {required finished}) async => saved.add(ms),
+    );
+    addTearDown(c.dispose);
+    await c.open(_m4b, play: false);
+    for (final (i, minutes) in [(1, 10), (2, 25)]) {
+      await c.nextChapter();
+      e.land();
+      expect(c.chapterIndex, i);
+      expect(c.position, Duration(minutes: minutes));
+      expect(saved.last, minutes * _min);
+    }
+    await c.previousChapter();
+    e.land();
+    expect(c.chapterIndex, 1);
+    await c.back();
+    expect(saved.last, 10 * _min - 30 * 1000);
+    e.land();
+    expect(c.chapterIndex, 0);
+    // Playing on is not held back.
+    e.emit(
+      (s) => s.copyWith(position: const Duration(minutes: 9, seconds: 31)),
+    );
+    expect(c.position, const Duration(minutes: 9, seconds: 31));
   });
 
   test('speed is 0.5–3×, kept across books', () async {
