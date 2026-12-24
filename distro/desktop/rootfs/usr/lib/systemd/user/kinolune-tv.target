@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+# TV mode of Kinolune OS Desktop (DIST-042). Services of a graphical session,
+# the portals first of all, start only with graphical-session.target, which
+# may not be started by itself. kinolune-tv-app starts this one.
+[Unit]
+Description=Kinolune OS: TV mode
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+Before=graphical-session.target
