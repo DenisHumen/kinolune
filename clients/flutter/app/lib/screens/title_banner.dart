@@ -236,7 +236,7 @@ class _TitleBannerState extends State<TitleBanner> {
           // Motion swaps at once.
           art,
           ?over,
-          const HeroScrim(),
+          HeroScrim(words: d.pageInsets.left + (d.isTv ? 520 : 600)),
         ],
       ),
     );
@@ -328,7 +328,8 @@ class _TitleBannerState extends State<TitleBanner> {
                   SizedBox(height: d.isTv ? 14 : 18),
                   // Wraps on a narrow page (long labels in Russian).
                   Wrap(
-                    spacing: 12,
+                    // The ring of the focus stands off a button.
+                    spacing: d.isTv ? 18 : 12,
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: widget.actions,
@@ -390,7 +391,7 @@ class BannerTitle extends StatelessWidget {
       // The phone's banner is half a screen: a line of text there (UI-072).
       logoUrl: d.isPhone ? null : facts.details?.logoUrl,
       logoHeight: d.isTv ? 64 : 84,
-      style: heroTitleStyle(context, scale: large ? .94 : .72),
+      style: heroTitleStyle(context, scale: large ? .94 : .68),
     );
   }
 }

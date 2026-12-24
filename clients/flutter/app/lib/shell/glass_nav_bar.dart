@@ -19,6 +19,7 @@ import 'package:pa_design/pa_design.dart' show PaDrop, PaGlassDrops;
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/sliding_lens.dart' show KLens;
+import 'breakpoints.dart';
 import 'liquid_span.dart';
 
 /// One place of the bar: a word (a section) or a sign (a tool).
@@ -46,19 +47,45 @@ class GlassNavItem {
   final bool autofocus;
 }
 
-/// Tells the pages under the floating bar how tall it is: «Back» of a film's
-/// page stands in its row, in the place of the logo.
-class ShellBarScope extends InheritedWidget {
-  const ShellBarScope({super.key, required this.height, required super.child});
+/// «Back» of the pages of titles in the row of the floating bar, in the
+/// place of the logo: a page with its own button there would have it under
+/// the shade of the bar. The pages say here that they want one.
+class BarBack extends InheritedWidget {
+  const BarBack({super.key, required this.pages, required super.child});
 
-  final double height;
+  /// Routes of the pages that ask for the button.
+  final Set<ModalRoute<Object?>> pages;
 
-  /// 0 where no bar floats over the page or it has no place for a button.
-  static double heightOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ShellBarScope>()?.height ?? 0;
+  /// Null where no bar floats over the page.
+  static Set<ModalRoute<Object?>>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BarBack>()?.pages;
 
   @override
-  bool updateShouldNotify(ShellBarScope old) => old.height != height;
+  bool updateShouldNotify(BarBack old) => old.pages != pages;
+}
+
+/// A page without a picture (DSN-053): it begins below the bar that floats
+/// over the pages, so nothing scrolled to its edge is hidden there. On a
+/// phone nothing floats at the top and the page keeps its own insets.
+class BelowBar extends StatelessWidget {
+  const BelowBar({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = NavLayout.of(context) == NavLayout.tabs;
+    return Padding(
+      padding: EdgeInsets.only(
+        top: phone ? 0 : MediaQuery.paddingOf(context).top,
+      ),
+      child: MediaQuery.removePadding(
+        context: context,
+        removeTop: !phone,
+        child: child,
+      ),
+    );
+  }
 }
 
 class GlassNavBar extends StatefulWidget {

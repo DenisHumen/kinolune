@@ -404,7 +404,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
     final info = ConstrainedBox(
       constraints: BoxConstraints(
-        maxWidth: d.isCompact(context) ? double.infinity : 760,
+        maxWidth: d.isCompact(context) ? double.infinity : detailColumnWidth(d),
       ),
       child: Column(
         crossAxisAlignment: d.isCompact(context)

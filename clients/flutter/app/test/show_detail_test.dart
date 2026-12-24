@@ -436,7 +436,7 @@ void main() {
     final tile = find.byKey(const ValueKey('settings-hide-spoilers'));
     // DSN-029: in the «playback» group of Settings.
     await openSettingsGroup(t, 'playback');
-    await t.ensureVisible(tile);
+    await showClear(t, tile);
     await settle(t, 4);
     await t.tap(tile);
     await settle(t, 4);

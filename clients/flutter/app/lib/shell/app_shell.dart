@@ -45,6 +45,7 @@ import '../os_update/os_update_ui.dart';
 import '../offline/offline_downloads.dart';
 import '../offline/offline_ui.dart' show formatOfflinePercent;
 import '../personal/personal_screen.dart';
+import '../screens/detail_sections.dart' show GlassBackButton;
 import '../screens/downloads_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/library_grid_screen.dart';
@@ -157,13 +158,28 @@ class AppShellState extends State<AppShell> {
   /// The page is scrolled down: the floating bars step back (DSN-053).
   final barsBack = ValueNotifier<bool>(false);
 
+  /// Pages of titles that want «Back» in the bar ([BarBack]).
+  final _titlePages = <ModalRoute<Object?>>{};
+
+  /// Such a page is on screen.
+  bool get _titleOpen => _titlePages.any(
+    (r) =>
+        r.isActive &&
+        r.isCurrent &&
+        r.navigator == _navKeys[_section]!.currentState,
+  );
+
   /// Something of the page runs under the bars: they get a shade.
   final barsOver = ValueNotifier<bool>(false);
 
   /// [barsOver] of the page that is on screen now.
   void _syncScrolled() {
-    final nav = _navKeys[_section]!.currentState;
-    final page = nav == null ? null : _pageScrollable(nav.context);
+    // The page on top, not the one still leaving under it.
+    final root = switch (_observers[_section]!.top) {
+      final ModalRoute<Object?> r when r.isActive => r.subtreeContext,
+      _ => null,
+    };
+    final page = root == null ? null : _pageScrollable(root);
     barsOver.value =
         page != null && page.position.pixels > BarsStepBack.scrolledFrom;
   }
@@ -313,7 +329,7 @@ class AppShellState extends State<AppShell> {
             box is RenderBox &&
             box.hasSize) {
           final area = box.size.width * box.size.height;
-          if (area > bestArea) {
+          if (area >= bestArea) {
             best = state;
             bestArea = area;
           }
@@ -542,8 +558,13 @@ class AppShellState extends State<AppShell> {
         observers: [_observers[s]!, _popupWatch[s]!],
         routeDirectionalTraversalEdgeBehavior:
             TraversalEdgeBehavior.parentScope,
-        onGenerateRoute: (_) =>
-            MaterialPageRoute<void>(builder: (_) => _rootFor(s)),
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          builder: (_) => switch (s) {
+            // Their pictures run on under the bar.
+            Section.home || Section.movies || Section.shows => _rootFor(s),
+            _ => BelowBar(child: _rootFor(s)),
+          },
+        ),
       ),
     );
     return switch (s) {
@@ -785,13 +806,20 @@ class _RebuildObserver extends NavigatorObserver {
   _RebuildObserver(this.onChange);
   final VoidCallback onChange;
 
-  void _later() =>
-      WidgetsBinding.instance.addPostFrameCallback((_) => onChange());
+  /// The route on top of the section.
+  Route<dynamic>? top;
+
+  void _later(Route<dynamic>? now) {
+    top = now;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChange());
+  }
 
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _later(route);
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _later();
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _later(previousRoute);
 }
 
 /// Mini player docked over the content when music is queued, or a book is
@@ -1696,7 +1724,7 @@ class _BarLayout extends StatelessWidget {
               data: media.copyWith(
                 padding: media.padding.copyWith(top: top + _top + bar),
               ),
-              child: ShellBarScope(height: bar, child: content),
+              child: BarBack(pages: shell._titlePages, child: content),
             ),
           ),
           const _StatusBarScrim(),
@@ -1717,30 +1745,44 @@ class _BarLayout extends StatelessWidget {
             right: d.pageInsets.right,
             top: top + _top,
             child: FocusTraversalGroup(
-              child: GlassNavBar(
-                key: const ValueKey('nav-desktop-bar'),
-                back: shell.barsBack,
-                lead: logo ? 150 : (shell._nestedCanPop ? bar : 0),
-                tabs: [for (final s in tabs) item(s)],
-                tools: [
-                  item(Section.search),
-                  touch
-                      ? item(
-                          Section.settings,
-                          label: l.navProfile,
-                          sign: _ProfileSign(size: bar - 22),
-                        )
-                      : item(Section.settings),
-                  if (tv.supported)
-                    GlassNavItem(
-                      key: const ValueKey('nav-tv-mode'),
-                      icon: Icons.tv_rounded,
-                      label: l.tvModeTitle,
-                      onTap: tv.toggle,
+              child: Stack(
+                children: [
+                  GlassNavBar(
+                    key: const ValueKey('nav-desktop-bar'),
+                    back: shell.barsBack,
+                    lead: logo ? 150 : (shell._titleOpen ? bar : 0),
+                    tabs: [for (final s in tabs) item(s)],
+                    tools: [
+                      item(Section.search),
+                      touch
+                          ? item(
+                              Section.settings,
+                              label: l.navProfile,
+                              sign: _ProfileSign(size: bar - 22),
+                            )
+                          : item(Section.settings),
+                      if (tv.supported)
+                        GlassNavItem(
+                          key: const ValueKey('nav-tv-mode'),
+                          icon: Icons.tv_rounded,
+                          label: l.tvModeTitle,
+                          onTap: tv.toggle,
+                        ),
+                    ],
+                    selectedTab: at < 0 ? null : at,
+                    selectedTool: tool < 0 ? null : tool,
+                  ),
+                  if (shell._titleOpen)
+                    GlassBackButton(
+                      size: bar,
+                      tooltip: l.commonBack,
+                      onPressed: () => shell
+                          ._navKeys[shell._section]!
+                          .currentState
+                          ?.maybePop()
+                          .ignore(),
                     ),
                 ],
-                selectedTab: at < 0 ? null : at,
-                selectedTool: tool < 0 ? null : tool,
               ),
             ),
           ),
@@ -1822,14 +1864,13 @@ class _BarShade extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               // Eased by hand: a straight ramp shows where it ends.
+              // Behind the logo and the sections nearly solid: words of the
+              // page never mix with theirs.
               colors: [
-                KColors.bgBase.withValues(alpha: .88),
-                KColors.bgBase.withValues(alpha: .74),
-                KColors.bgBase.withValues(alpha: .4),
-                KColors.bgBase.withValues(alpha: .13),
-                KColors.bgBase.withValues(alpha: 0),
+                for (final a in const [.97, .95, .86, .52, .16, 0.0])
+                  KColors.bgBase.withValues(alpha: a),
               ],
-              stops: const [0, .3, .58, .8, 1],
+              stops: const [0, .34, .56, .76, .9, 1],
             ),
           ),
         ),
@@ -1848,7 +1889,7 @@ class _StepAside extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedOpacity(
     opacity: away ? 0 : 1,
-    duration: PaMotion.of(context).fast,
+    duration: PaMotion.of(context).instant,
     child: child,
   );
 }

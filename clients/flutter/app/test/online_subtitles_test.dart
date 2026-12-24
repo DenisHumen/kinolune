@@ -106,13 +106,13 @@ void main() {
       final style = find.text('Стиль субтитров').last;
       // DSN-029: in the «playback» group of Settings.
       await openSettingsGroup(t, 'playback');
-      await t.ensureVisible(style);
+      await showClear(t, style);
       await settle(t, 4);
       await t.tap(style);
       await settle(t);
 
       final login = find.byKey(const ValueKey('opensubtitles-login'));
-      await t.ensureVisible(login);
+      await showClear(t, login);
       await settle(t, 4);
       expect(find.text('Субтитры из интернета'), findsOneWidget);
       await t.enterText(login, 'viewer');
@@ -121,7 +121,7 @@ void main() {
         'secret',
       );
       final save = find.byKey(const ValueKey('opensubtitles-save'));
-      await t.ensureVisible(save);
+      await showClear(t, save);
       await settle(t, 4);
       await t.tap(save);
       await settle(t);
@@ -133,7 +133,7 @@ void main() {
         await services.secureStore.read(OpenSubtitlesKeys.username),
         'viewer',
       );
-      await t.ensureVisible(find.text('Субтитры из интернета'));
+      await showClear(t, find.text('Субтитры из интернета'));
       await settle(t, 4);
       await capture(t, '02-settings-account-$name');
 

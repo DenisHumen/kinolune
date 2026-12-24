@@ -13,7 +13,8 @@
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaDrop, PaGlassDrops;
+import 'package:pa_design/pa_design.dart'
+    show PaDrop, PaDropsClipper, PaGlassDrops;
 
 import '../theme/kinolune_theme.dart';
 import '../widgets/sliding_lens.dart' show KLens;
@@ -173,22 +174,35 @@ class _PhoneTabBarState extends State<PhoneTabBar>
         (1 - (lens.center.dx - gap).abs() / (_h / 2 + _inset)).clamp(0.0, 1.0) *
         fade;
 
+    final drops = [PaDrop.capsule(capsule), PaDrop.capsule(search)];
+    final blend = 5 + 34 * near;
     return PaGlassDrops(
       key: const ValueKey('nav-tabs-glass'),
-      blend: 5 + 34 * near,
-      drops: [PaDrop.capsule(capsule), PaDrop.capsule(search)],
+      blend: blend,
+      drops: drops,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           if (lensOn > 0)
-            Positioned.fromRect(
-              rect: lens,
+            Positioned.fill(
               child: IgnorePointer(
-                child: Opacity(
-                  opacity: lensOn,
-                  child: KLens(
-                    key: const ValueKey('nav-tabs-lens'),
-                    radius: lens.height / 2,
+                // On its way over the gap the lens stays inside the glass.
+                child: ClipPath(
+                  clipBehavior: _lens.moving ? Clip.antiAlias : Clip.none,
+                  clipper: PaDropsClipper(drops, blend),
+                  child: Stack(
+                    children: [
+                      Positioned.fromRect(
+                        rect: lens,
+                        child: Opacity(
+                          opacity: lensOn,
+                          child: KLens(
+                            key: const ValueKey('nav-tabs-lens'),
+                            radius: lens.height / 2,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

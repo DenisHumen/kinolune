@@ -11,7 +11,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
@@ -25,6 +24,7 @@ import 'folder_rules_section.dart';
 import 'knowledge_section.dart';
 import '../widgets/empty_art.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/k_panel.dart';
 
 /// Sites an id can come from (UI-012); brand names, not translated.
 const reviewSourceNames = {
@@ -408,8 +408,7 @@ class _EntryRow extends StatelessWidget {
       radius: KDensity.of(context).panelRadius * .75,
       semanticLabel: entry.title,
       // DSN-030: a row of glass, the poster with the card radius.
-      builder: (context, focused) => PaGlass(
-        level: PaGlassLevel.thin,
+      builder: (context, focused) => KPanel(
         padding: const EdgeInsets.all(10),
         borderRadius: BorderRadius.circular(
           KDensity.of(context).panelRadius * .75,

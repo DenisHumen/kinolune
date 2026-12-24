@@ -198,7 +198,7 @@ class PaGlassDrops extends StatelessWidget {
       glass = opaque
           ? paint
           : ClipPath(
-              clipper: _DropsClipper(drops, blend),
+              clipper: PaDropsClipper(drops, blend),
               child: BackdropFilter(
                 filter: PaGlass.backdropFilterOf(t),
                 child: paint,
@@ -218,16 +218,23 @@ class PaGlassDrops extends StatelessWidget {
   }
 }
 
-class _DropsClipper extends CustomClipper<Path> {
-  const _DropsClipper(this.drops, this.blend);
+/// Clips to the outline of [drops]: for what moves inside the glass, a lens
+/// on its way from one drop to another.
+class PaDropsClipper extends CustomClipper<Path> {
+  /// The outline of [drops] joined over [blend] px.
+  const PaDropsClipper(this.drops, this.blend);
+
+  /// The shapes.
   final List<PaDrop> drops;
+
+  /// Reach of the neck, as in [PaGlassDrops.blend].
   final double blend;
 
   @override
   Path getClip(Size size) => PaDrop.outline(drops, blend);
 
   @override
-  bool shouldReclip(_DropsClipper old) =>
+  bool shouldReclip(PaDropsClipper old) =>
       old.blend != blend || !listEquals(old.drops, drops);
 }
 

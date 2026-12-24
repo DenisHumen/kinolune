@@ -314,7 +314,8 @@ class _KFocusableState extends State<KFocusable>
       towards: hoverEdge && !still
           ? Offset(_pointer.dx * 2 - 1, _pointer.dy * 2 - 1)
           : PaLight.rest,
-      quiet: PaSpectralDecoration.quietOf(context),
+      // A flat row in a panel: a plain line inside it, nothing to clip.
+      quiet: !widget.shadow || PaSpectralDecoration.quietOf(context),
       dark: PaSpectralDecoration.darkOf(context),
     );
 

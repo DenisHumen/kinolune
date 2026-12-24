@@ -394,7 +394,7 @@ class _PaMoonRingState extends State<PaMoonRing>
                 width: .95 * widget.scale,
                 spread: 1.0 * widget.scale,
                 gain: 1.1 * gain,
-                base: (p == null ? .2 : .13) * gain,
+                base: .2 * gain,
                 reach: 1.7,
                 arc: p,
                 inset: widget.inset,

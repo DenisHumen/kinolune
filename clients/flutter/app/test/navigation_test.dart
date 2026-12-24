@@ -60,14 +60,14 @@ void main() {
   group('shell layout', () {
     final cases = <(String, FormFactor, Size, String)>[
       ('phone', FormFactor.phone, _phone, 'tabs'),
-      ('tablet portrait', FormFactor.phone, _tablet, 'top-tabs'),
+      ('tablet portrait', FormFactor.phone, _tablet, 'desktop'),
       (
         'small desktop window',
         FormFactor.desktop,
         const Size(820, 700),
         'desktop',
       ),
-      ('tablet landscape', FormFactor.phone, const Size(1180, 820), 'sidebar'),
+      ('tablet landscape', FormFactor.phone, const Size(1180, 820), 'desktop'),
       (
         'narrow desktop window',
         FormFactor.desktop,
@@ -182,7 +182,7 @@ void main() {
       expect(find.text('Streams'), findsNothing);
       // DSN-029: in the «twitch» group of Settings.
       await openSettingsGroup(t, 'twitch');
-      await t.ensureVisible(find.text('Show Twitch'));
+      await showClear(t, find.text('Show Twitch'));
       await settle(t, 4);
       await t.tap(find.text('Show Twitch'));
       await settle(t, 4);

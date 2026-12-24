@@ -329,7 +329,7 @@ void main() {
   // Tab goes round without a trap, every stop is on screen and named.
   group('Tab order in dialogs and sub-pages', () {
     Future<void> openSetting(WidgetTester t, String text) async {
-      await t.ensureVisible(find.text(text).last);
+      await showClear(t, find.text(text).last);
       await settle(t, 4);
       await t.tap(find.text(text).last);
       await settle(t, 10);

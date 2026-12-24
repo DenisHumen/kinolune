@@ -695,7 +695,7 @@ void textScaleTests(Locale locale, List<String> surfaces) {
           await capture(t, 'text200-$tag-$surface-onboarding');
           for (var i = 0; i < 2; i++) {
             final next = find.byKey(const ValueKey('onboarding-next'));
-            await t.ensureVisible(next);
+            await showClear(t, next);
             await settle(t, 4);
             await t.tap(next);
             await settle(t, 6);

@@ -27,7 +27,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaTokens;
+import 'package:pa_design/pa_design.dart' show PaSpectralDecoration, PaTokens;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -220,7 +220,7 @@ Future<void> _play(WidgetTester t, int e) async {
 
 /// Brings the episode row into the window.
 Future<void> _showRow(WidgetTester t) async {
-  await t.ensureVisible(find.byKey(episodeRowKey, skipOffstage: false));
+  await showClear(t, find.byKey(episodeRowKey, skipOffstage: false));
   await settle(t, 4);
 }
 
@@ -487,23 +487,19 @@ void main() {
     expect(lifted.center.dx, closeTo(plain.center.dx, .1));
 
     // The ring stands off the still by the token and clear of the text.
-    final ring =
-        (t
-                    .widgetList<AnimatedContainer>(
-                      find.descendant(
-                        of: _card(2),
-                        matching: find.byType(AnimatedContainer),
-                      ),
-                    )
-                    .map((c) => c.foregroundDecoration)
-                    .whereType<BoxDecoration>()
-                    .first
-                    .border!
-                as Border)
-            .top;
-    expect(-ring.strokeInset, PaTokens.focusRingGap / 2);
+    final ring = t
+        .widgetList<AnimatedContainer>(
+          find.descendant(
+            of: _card(2),
+            matching: find.byType(AnimatedContainer),
+          ),
+        )
+        .map((c) => c.foregroundDecoration)
+        .whereType<PaSpectralDecoration>()
+        .firstWhere((d) => d.opacity > 0);
+    expect(ring.gap, greaterThanOrEqualTo(PaTokens.focusRingGap / 2));
     expect(
-      lifted.bottom + ring.strokeOutset * PaTokens.focusScaleCard,
+      lifted.bottom + (ring.gap + 2) * PaTokens.focusScaleCard,
       lessThan(
         t
             .getRect(
@@ -554,7 +550,8 @@ void main() {
     // Season 2 (one episode): ↓ to its card, ↑ back to its tab.
     final tab = find.byKey(const ValueKey('show-season-2'));
     await settle(t, 4);
-    await t.ensureVisible(tab);
+    // Near the top, clear of the menu: the row of the season is in view.
+    await Scrollable.ensureVisible(t.element(tab), alignment: .15);
     await settle(t, 4);
     await t.tap(tab);
     await settle(t, 6);
@@ -718,7 +715,7 @@ void main() {
       await _showRow(t);
       expect(_built(t), lessThan(16));
       expect(find.text('951–1000'), findsOneWidget);
-      await t.ensureVisible(find.byKey(episodeRangeKey(951)));
+      await showClear(t, find.byKey(episodeRangeKey(951)));
       await settle(t, 2);
       await t.tap(find.byKey(episodeRangeKey(951)));
       await settle(t, 6);
@@ -739,9 +736,7 @@ void main() {
     testWidgets('$name: «Все серии» opens the grid, its last episode is '
         'reached and played (BUG-019)', (t) async {
       await _open(t, ff, size);
-      await t.ensureVisible(
-        find.byKey(showAllEpisodesKey, skipOffstage: false),
-      );
+      await showClear(t, find.byKey(showAllEpisodesKey, skipOffstage: false));
       await settle(t, 2);
       await t.tap(find.byKey(showAllEpisodesKey));
       await settle(t, 8);
@@ -760,7 +755,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 50));
       }
       await settle(t, 4);
-      await t.ensureVisible(_card(_long));
+      await showClear(t, _card(_long));
       await settle(t, 4);
       _expectInView(t, _card(_long), size);
       await _play(t, _long);
@@ -780,7 +775,7 @@ void main() {
       await _open(t, ff, size);
       final tab = find.byKey(const ValueKey('show-season-$_seasons'));
       await t.scrollUntilVisible(tab, 200, scrollable: _page);
-      await t.ensureVisible(tab);
+      await showClear(t, tab);
       await settle(t, 2);
       _expectInView(t, tab, size);
       await t.tap(tab);

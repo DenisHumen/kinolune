@@ -491,7 +491,7 @@ class _PhoneTopFade extends StatefulWidget {
 
   /// The band under the buttons (they sit 4 px below the status bar and
   /// are 48 px tall) and the ramp below it.
-  static const _band = 40.0, _ramp = 24.0;
+  static const _band = 54.0, _ramp = 26.0;
 
   /// Scrolled this far the fade is at full strength.
   static const _fullAt = 96.0;

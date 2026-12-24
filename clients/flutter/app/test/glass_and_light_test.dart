@@ -6,13 +6,17 @@
 // and the quiet version has no light and no blur.
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/room.dart';
+import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/hero_art.dart' show HeroFadeOut;
+import 'package:kinolune/widgets/hero_scrim.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
@@ -146,17 +150,134 @@ void main() {
     );
   }
 
-  testWidgets('«Reduce transparency»: an even page, no lamp', (t) async {
-    PaRoomField.clear();
+  testWidgets('light off («Reduce transparency»): an even page', (t) async {
     await _pump(t); // The tests' own mode: light off.
     await _load(t);
-    expect(PaRoomField.pending, 0);
-    final room = KRoom.maybeOf(
-      t.element(find.byType(KRoomSource, skipOffstage: false).first),
-    )!;
-    expect(room.lamps, (null, null));
+    final box = find
+        .descendant(
+          of: find.byType(KRoomBackdrop),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    expect(t.renderObject(box), paints..rect(color: KColors.bgBase));
     await _close(t);
   });
+
+  // Words of a hero over the worst picture there is: a white one.
+  for (final (name, ff, size, hero, from, words) in [
+    // Name, form, window, height of the hero, share where its fade begins,
+    // where the words stand (px across, shares of the height).
+    (
+      'Home, computer',
+      FormFactor.desktop,
+      const Size(1440, 900),
+      666.0,
+      .42,
+      const Rect.fromLTRB(32, .58, 632, .9),
+    ),
+    (
+      'film, computer',
+      FormFactor.desktop,
+      const Size(1440, 900),
+      756.0,
+      .62,
+      const Rect.fromLTRB(32, .66, 732, .99),
+    ),
+    (
+      'Home, TV',
+      FormFactor.tv,
+      const Size(960, 540),
+      400.0,
+      .42,
+      const Rect.fromLTRB(40, .58, 560, .95),
+    ),
+    (
+      'film, TV',
+      FormFactor.tv,
+      const Size(960, 540),
+      486.0,
+      .62,
+      const Rect.fromLTRB(40, .6, 640, .99),
+    ),
+    (
+      'Home, phone',
+      FormFactor.phone,
+      const Size(390, 844),
+      506.0,
+      .42,
+      const Rect.fromLTRB(16, .74, 374, .99),
+    ),
+    (
+      'film, phone',
+      FormFactor.phone,
+      const Size(390, 844),
+      540.0,
+      .62,
+      const Rect.fromLTRB(16, .66, 374, .99),
+    ),
+  ]) {
+    testWidgets('words over a white picture keep 4.5:1, $name', (t) async {
+      setSurface(t, size);
+      final key = GlobalKey();
+      await t.pumpWidget(
+        FormFactorScope(
+          formFactor: ff,
+          child: MaterialApp(
+            theme: buildKinoluneTheme(ff),
+            home: RepaintBoundary(
+              key: key,
+              child: ColoredBox(
+                color: KColors.bgBase,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    height: hero,
+                    width: size.width,
+                    child: HeroFadeOut(
+                      from: from,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const ColoredBox(color: Colors.white),
+                          HeroScrim(words: words.right),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final data = await t.runAsync(() async {
+        final image = await boundary.toImage();
+        return image.toByteData();
+      });
+      var worst = double.infinity;
+      var at = Offset.zero;
+      for (var y = words.top; y <= words.bottom; y += .02) {
+        for (var x = words.left; x <= words.right; x += 12) {
+          final px = x.round(), py = (y * hero).round();
+          final o = (py * size.width.round() + px) * 4;
+          final c = Color.fromARGB(
+            255,
+            data!.getUint8(o),
+            data.getUint8(o + 1),
+            data.getUint8(o + 2),
+          );
+          final r = PaContrast.ratio(textOnHero, c);
+          if (r < worst) {
+            worst = r;
+            at = Offset(x, y);
+          }
+        }
+      }
+      expect(worst, greaterThanOrEqualTo(4.5), reason: '$worst at $at');
+    });
+  }
 
   testWidgets('the ring of the main button is the watched share', (t) async {
     await _pump(t);

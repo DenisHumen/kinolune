@@ -287,12 +287,8 @@ void main() {
     expect(pos.maxScrollExtent, greaterThan(0));
     pos.jumpTo(pos.maxScrollExtent);
     await settle(t, 2);
-    // DSN-053: scrolled down the bar is one drop; a tap opens it and keeps
-    // the place on the page, the next one goes to the top.
+    // DSN-053: scrolled down the bar is one drop, the sign of the section.
     await t.tap(find.byKey(const ValueKey('nav-tab-1')));
-    await settle(t, 8);
-    expect(pos.pixels, greaterThan(0));
-    await t.tap(find.text('Library'));
     await settle(t, 8);
     expect(pos.pixels, pos.minScrollExtent);
 

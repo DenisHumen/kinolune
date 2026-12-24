@@ -16,7 +16,12 @@ Color get textOnHero =>
     Color.lerp(KColors.textSecondary, KColors.textPrimary, .72)!;
 
 class HeroScrim extends StatelessWidget {
-  const HeroScrim({super.key});
+  const HeroScrim({super.key, required this.words});
+
+  /// How far from the start edge of the page the words reach, logical px:
+  /// up to there they keep 4.5:1 over a white picture, beyond the picture is
+  /// clear. A phone held upright has them all across.
+  final double words;
 
   @override
   Widget build(BuildContext context) {
@@ -44,9 +49,9 @@ class HeroScrim extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) {
         final total = c.maxWidth;
-        double at(double share) => total.isFinite && total > bleed
-            ? (bleed + (total - bleed) * share) / total
-            : share;
+        double at(double share) => total.isFinite && total > 0
+            ? ((bleed + words * share) / total).clamp(0.0, 1.0)
+            : (share / 2).clamp(0.0, 1.0);
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -56,15 +61,13 @@ class HeroScrim extends StatelessWidget {
                   begin: AlignmentDirectional.centerStart,
                   end: AlignmentDirectional.centerEnd,
                   colors: [
-                    // Under the glass of the sidebar, which darkens too.
-                    shade(bleed > 0 ? .5 : .74),
-                    shade(.74),
-                    shade(.64),
-                    shade(.34),
-                    shade(.1),
-                    shade(0),
+                    for (final a in const [.6, .58, .5, .34, .15, .04, 0.0])
+                      shade(a),
                   ],
-                  stops: [0, at(0), at(.2), at(.44), at(.6), at(.76)],
+                  stops: [
+                    0,
+                    for (final x in const [.6, 1.0, 1.25, 1.5, 1.7, 1.9]) at(x),
+                  ],
                 ),
               ),
             ),
@@ -74,11 +77,14 @@ class HeroScrim extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    // The navigation stands on the picture.
-                    for (final a in const [.6, .5, .28, .1, .02, 0.0, .3])
+                    // The navigation stands on the top of the picture, the
+                    // words on its lower half.
+                    for (final a in const [
+                      .6, .5, .28, .1, .02, 0.0, .2, .42, .56, .62, //
+                    ])
                       shade(a),
                   ],
-                  stops: const [0, .06, .14, .22, .3, .55, 1],
+                  stops: const [0, .06, .14, .22, .3, .4, .52, .62, .76, 1],
                 ),
               ),
             ),

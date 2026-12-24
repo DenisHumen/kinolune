@@ -627,6 +627,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             autofocus: !d.isPhone,
             primary: true,
             lens: true,
+            progress: t.resume ? tp?.fraction : null,
             expand: d.isCompact(context),
             icon: Icons.play_arrow_rounded,
             label: t.resume
@@ -684,7 +685,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
     final info = ConstrainedBox(
       constraints: BoxConstraints(
-        maxWidth: d.isCompact(context) ? double.infinity : 760,
+        maxWidth: d.isCompact(context) ? double.infinity : detailColumnWidth(d),
       ),
       child: Column(
         crossAxisAlignment: d.isCompact(context)

@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaCardRow, PaGlass, PaGlassLevel;
@@ -19,8 +20,8 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
-import '../shell/film_route.dart' show filmWords;
-import '../shell/glass_nav_bar.dart' show ShellBarScope;
+import '../shell/film_route.dart' show FilmWords;
+import '../shell/glass_nav_bar.dart' show BarBack;
 import '../shell/shell_bleed.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
@@ -34,6 +35,7 @@ import '../widgets/focusable.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
+import '../widgets/k_panel.dart';
 import 'season_art.dart';
 
 // ------------------------------------------------------------------ badges
@@ -347,9 +349,6 @@ class _DetailHeroState extends State<DetailHero> {
   ValueListenable<TickerModeData>? _ticker;
   double _heroHeight = 0;
 
-  /// DSN-053: the words come after the picture of a page that grows.
-  Animation<double>? _words;
-
   TrailerController? get _trailer => widget.trailer;
 
   @override
@@ -379,10 +378,17 @@ class _DetailHeroState extends State<DetailHero> {
 
   /// TV: the banner pauses when the focus leaves the top part; when it
   /// comes back the page scrolls up so the banner shows whole again.
+  ///
+  /// DSN-053: with the keys of a computer too the page goes back to its top
+  /// with the focus: the picture and «Назад» are above the buttons.
   void _onFocus(bool has, bool tv) {
     final trailer = _trailer;
-    if (!tv || trailer == null) return;
-    trailer.setFocusAway(!has);
+    if (tv) {
+      if (trailer == null) return;
+      trailer.setFocusAway(!has);
+    } else if (!KFocusLook.shownIn(context)) {
+      return;
+    }
     final s = _scroll;
     if (has && s != null && s.hasPixels && s.pixels > 0) {
       if (MediaQuery.disableAnimationsOf(context)) return s.jumpTo(0);
@@ -569,10 +575,8 @@ class _DetailHeroState extends State<DetailHero> {
                   canRequestFocus: false,
                   skipTraversal: true,
                   onFocusChange: (has) => _onFocus(has, d.isTv),
-                  child: FadeTransition(
+                  child: FilmWords(
                     key: _info,
-                    opacity: _words ??= filmWords(context),
-                    alwaysIncludeSemantics: true,
                     // DSN-030: the poster beside the title on tablets and
                     // desktops. Not on phones (the title runs across the
                     // artwork) and not on TVs: there the backdrop is the
@@ -673,7 +677,7 @@ class DetailBackdrop extends StatelessWidget {
               ),
               child: v.build(context),
             ),
-          const HeroScrim(),
+          HeroScrim(words: detailWordsWidth(context, item)),
         ],
       ),
     );
@@ -732,29 +736,89 @@ class DetailPoster extends StatelessWidget {
 
 /// The page of a movie or a show: «Назад» stays in its corner while [child]
 /// scrolls under it (BUG-244).
-class DetailPageBody extends StatelessWidget {
+class DetailPageBody extends StatefulWidget {
   const DetailPageBody({super.key, required this.child});
   final Widget child;
 
   @override
+  State<DetailPageBody> createState() => _DetailPageBodyState();
+}
+
+class _DetailPageBodyState extends State<DetailPageBody> {
+  Set<ModalRoute<Object?>>? _bar;
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // DSN-053: under the floating bar the button stands in its row.
+    _bar?.remove(_route);
+    _bar = BarBack.maybeOf(context);
+    _route = ModalRoute.of(context);
+    if (_route case final r?) _bar?.add(r);
+  }
+
+  @override
+  void dispose() {
+    _bar?.remove(_route);
+    super.dispose();
+  }
+
+  /// Up from the first row of a scrolled page: «Назад» stays over the page
+  /// and may lie beside that row, out of reach. The page goes to its top
+  /// first, then the focus goes up.
+  KeyEventResult _up(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (node == null || ctx == null || !ctx.mounted) {
+      return KeyEventResult.ignored;
+    }
+    final page = Scrollable.maybeOf(ctx, axis: Axis.vertical)?.position;
+    if (page == null || page.pixels <= page.minScrollExtent) {
+      return KeyEventResult.ignored;
+    }
+    final above = node.nearestScope?.traversalDescendants.any(
+      (n) =>
+          !identical(n, node) &&
+          (n.context?.mounted ?? false) &&
+          Scrollable.maybeOf(n.context!, axis: Axis.vertical)?.position ==
+              page &&
+          n.rect.bottom <= node.rect.top,
+    );
+    if (above ?? true) return KeyEventResult.ignored;
+    page.jumpTo(page.minScrollExtent);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (node.hasPrimaryFocus) node.focusInDirection(TraversalDirection.up);
+    });
+    return KeyEventResult.handled;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    if (d.isTv || !Navigator.of(context).canPop()) return child;
-    // DSN-053: under the floating bar the button stands in its row.
-    final bar = ShellBarScope.heightOf(context);
+    if (d.isTv || _bar != null || !Navigator.of(context).canPop()) {
+      return widget.child;
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
-        child,
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _up,
+          child: widget.child,
+        ),
         Positioned(
-          left: d.pageInsets.left - (bar > 0 ? 0 : 8),
-          top: bar > 0 ? -bar - 8 : 0,
+          left: d.pageInsets.left - 8,
+          top: 0,
           child: SafeArea(
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.only(top: 8),
               child: GlassBackButton(
-                size: bar > 0 ? bar : 48,
                 tooltip: context.l10n.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
@@ -792,6 +856,17 @@ class GlassBackButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The widest column of words on the page of a title.
+double detailColumnWidth(KDensity d) => d.isTv ? 600 : 700;
+
+/// How far that column reaches from the start edge of the page: a show has
+/// its poster before it.
+double detailWordsWidth(BuildContext context, LibraryItem item) {
+  final d = KDensity.of(context);
+  final poster = item.kind != ItemKind.movie && !d.isTv && !d.isPhone;
+  return d.pageInsets.left + detailColumnWidth(d) + (poster ? 232 : 0);
 }
 
 /// The one large line of a page with a picture (DSN-053): calm, tight and
@@ -874,26 +949,28 @@ class DetailSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    return Padding(
-      padding: EdgeInsets.only(top: d.isTv ? 28 : 32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsets.only(
-              left: d.pageInsets.left,
-              right: d.pageInsets.right,
-              bottom: d.isTv ? 6 : 10,
+    return FilmWords(
+      child: Padding(
+        padding: EdgeInsets.only(top: d.isTv ? 28 : 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(
+                left: d.pageInsets.left,
+                right: d.pageInsets.right,
+                bottom: d.isTv ? 6 : 10,
+              ),
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleLarge,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          child,
-        ],
+            child,
+          ],
+        ),
       ),
     );
   }
@@ -1007,7 +1084,7 @@ class _Avatar extends StatelessWidget {
         .map((w) => w.characters.first.toUpperCase())
         .join();
     return ColoredBox(
-      color: KColors.bgElevated2,
+      color: KColors.overlay(.1),
       child: Center(
         child: Text(
           initials,
@@ -1240,13 +1317,12 @@ class TechInfoSection extends StatelessWidget {
         left: d.pageInsets.left,
         right: d.pageInsets.right,
       ),
-      // DSN-030: the file's facts on a glass panel.
+      // DSN-053: the file's facts on a matte panel.
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 920),
-          child: PaGlass(
-            level: PaGlassLevel.thin,
+          child: KPanel(
             borderRadius: BorderRadius.circular(d.panelRadius),
             padding: EdgeInsets.fromLTRB(
               d.isPhone ? 16 : 20,

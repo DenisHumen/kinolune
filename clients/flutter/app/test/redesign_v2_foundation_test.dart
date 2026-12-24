@@ -156,7 +156,9 @@ void main() {
     await settle(t, 2);
   });
 
-  testWidgets('TV: the remote focus opens the preview too', (t) async {
+  testWidgets('TV: the picture above is the preview, no window over it', (
+    t,
+  ) async {
     setSurface(t, const Size(960, 540));
     await t.pumpWidget(
       testApp(
@@ -169,8 +171,8 @@ void main() {
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     await settle(t, 35);
-    expect(find.byKey(_preview), findsOneWidget);
-    // The popup never takes the focus: the D-pad goes on along the row.
+    // DSN-053: a window here covered the neighbours and «Details».
+    expect(find.byKey(_preview), findsNothing);
     final before = FocusManager.instance.primaryFocus;
     await pressKey(t, LogicalKeyboardKey.arrowRight);
     expect(FocusManager.instance.primaryFocus, isNot(before));

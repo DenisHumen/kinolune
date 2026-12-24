@@ -105,9 +105,14 @@ class _SubtitleSettingsScreenState extends State<SubtitleSettingsScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Preview(
-                        appearance: s.resolve(_system),
-                        maxWidth: d.isTv ? 320 : 480,
+                      // As wide as it asks for: stretched it took the
+                      // whole first screen.
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _Preview(
+                          appearance: s.resolve(_system),
+                          maxWidth: d.isTv ? 320 : 480,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       _SwitchTile(

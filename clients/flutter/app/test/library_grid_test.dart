@@ -114,7 +114,7 @@ Future<void> _pump(
 
 Future<void> _tapKey(WidgetTester t, String key) async {
   final f = find.byKey(ValueKey(key));
-  await t.ensureVisible(f);
+  await showClear(t, f);
   await settle(t, 2);
   await t.tap(f);
   await settle(t, 6);

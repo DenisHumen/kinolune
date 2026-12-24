@@ -194,7 +194,7 @@ void main() {
           (w) => w is PosterCard && w.item.title == 'Cosmos Laundromat',
         );
         await t.scrollUntilVisible(
-          poster.first,
+          poster,
           200,
           scrollable: pageScrollables().first,
         );
@@ -228,7 +228,7 @@ void main() {
       });
     }
 
-    film('movies, show and search, $name', (t) async {
+    film('movies, $name', (t) async {
       setSurface(t, size, dpr: dpr);
       await t.pumpWidget(
         testApp(await _services(), formFactor: ff, section: Section.movies),
@@ -237,23 +237,34 @@ void main() {
       if (tv) await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
       await _load(t);
       await _frame(t, 'movies-$name');
-      final shell = t.state<AppShellState>(find.byType(AppShell));
-      shell.select(Section.shows);
-      await settle(t, 14);
+      await _done(t);
+    });
+
+    film('show, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      await t.pumpWidget(
+        testApp(await _services(), formFactor: ff, section: Section.shows),
+      );
+      await settle(t, 20);
       await t.tap(find.byType(PosterCard).hitTestable().first);
       await settle(t, 20);
       await _load(t);
       await _frame(t, 'show-$name');
-      shell.select(Section.search);
-      await settle(t, 14);
-      await _load(t);
-      await _frame(t, 'search-$name');
-      shell.select(Section.music);
-      await settle(t, 14);
-      await _load(t);
-      await _frame(t, 'music-$name');
       await _done(t);
     });
+
+    for (final s in [Section.search, Section.music]) {
+      film('${s.name}, $name', (t) async {
+        setSurface(t, size, dpr: dpr);
+        await t.pumpWidget(
+          testApp(await _services(), formFactor: ff, section: s),
+        );
+        await settle(t, 20);
+        await _load(t);
+        await _frame(t, '${s.name}-$name');
+        await _done(t);
+      });
+    }
 
     film('film and player, $name', (t) async {
       setSurface(t, size, dpr: dpr);

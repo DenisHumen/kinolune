@@ -14,7 +14,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../features/music/music_handoff_ui.dart';
 import '../features/music/smart_playlists.dart';
@@ -34,6 +33,7 @@ import 'music/music_widgets.dart';
 import 'music/playlist_io.dart';
 import 'music/smart_playlist_pages.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/k_panel.dart';
 
 export 'music/music_widgets.dart' show TrackTile;
 
@@ -691,9 +691,8 @@ class _TrackColumns extends StatelessWidget {
             ].join(' · '),
           )
         : const SizedBox.shrink();
-    // DSN-030: the most played tracks sit on a glass panel.
-    return PaGlass(
-      level: PaGlassLevel.thin,
+    // DSN-030: the most played tracks sit on a matte panel.
+    return KPanel(
       borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
       padding: const EdgeInsets.all(6),
       child: Column(

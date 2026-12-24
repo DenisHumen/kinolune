@@ -342,7 +342,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     if (d.isPhone) return 0;
     final screen = MediaQuery.sizeOf(context).height;
     if (d.isTv) return (screen * .4).floorToDouble();
-    return screen < 600 ? 0 : (screen * .42).clamp(300.0, 460.0);
+    return screen < 600 ? 0 : (screen * .38).clamp(300.0, 460.0);
   }
 
   /// The banner with the chosen title, the first one until then.
@@ -1571,15 +1571,16 @@ class _NewLabel extends StatelessWidget {
     decoration: BoxDecoration(
       // DSN-051: the accent means «act» or «selected»; «New» is news,
       // a quiet neutral tag (color.md).
-      color: KColors.textPrimary.withValues(alpha: .14),
-      borderRadius: BorderRadius.circular(4),
+      // On a dark veil it reads on a white poster too.
+      color: KColors.sunken.withValues(alpha: .62),
+      borderRadius: BorderRadius.circular(5),
     ),
     child: Text(
       context.l10n.libraryBadgeNew,
       // A tag on the art, not text to read: it must not cover the poster.
       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
       style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: KColors.textPrimary, fontWeight: FontWeight.w700),
+          ?.copyWith(color: KColors.onArt, fontWeight: FontWeight.w700),
     ),
   );
 }
@@ -1815,6 +1816,7 @@ class _LibraryBanner extends StatelessWidget {
             label: show ? l.homeEpisodes : l.commonPlay,
             icon: show ? Icons.list : Icons.play_arrow_rounded,
             primary: true,
+            lens: true,
             onPressed: () =>
                 show ? openItem(context, item) : playVideo(context, item),
           ),
@@ -1823,6 +1825,7 @@ class _LibraryBanner extends StatelessWidget {
               key: const ValueKey('library-banner-details'),
               label: l.homeDetails,
               icon: Icons.info_outline,
+              tall: true,
               onPressed: () => openItem(context, item),
             ),
         ],

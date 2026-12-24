@@ -557,6 +557,11 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
   await settle(tester, 2);
 }
 
+/// Scrolls [finder] into view clear of the bar that floats over the top of
+/// the page (DSN-053): what stands at the very edge is under it.
+Future<void> showClear(WidgetTester tester, Finder finder) =>
+    Scrollable.ensureVisible(tester.element(finder), alignment: .4);
+
 /// Opens the UI-063 menu of a source card («Ещё»): of source [id], or of
 /// the first card.
 Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {

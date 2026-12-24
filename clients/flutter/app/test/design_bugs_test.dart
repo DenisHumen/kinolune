@@ -78,12 +78,12 @@ void main() {
     final l = lookupAppLocalizations(const Locale('en'));
     // DSN-029: in the «about» group of Settings.
     await openSettingsGroup(t, 'about');
-    await t.ensureVisible(find.text(l.settingsAboutApp('Kinolune')));
+    await showClear(t, find.text(l.settingsAboutApp('Kinolune')));
     await settle(t, 4);
     await t.tap(find.text(l.settingsAboutApp('Kinolune')));
     await settle(t);
     // PKG-018: the Updates section above pushes the button down.
-    await t.ensureVisible(find.text(l.aboutLicenses));
+    await showClear(t, find.text(l.aboutLicenses));
     await settle(t, 4);
     await t.tap(find.text(l.aboutLicenses));
     // LicensePage collects entries asynchronously.

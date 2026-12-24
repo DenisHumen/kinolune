@@ -242,7 +242,7 @@ Future<void> _tap(WidgetTester t, Finder f) async {
     t.state<PlayerScreenState>(player.first).osd.show();
     await settle(t, 3);
   }
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 4);

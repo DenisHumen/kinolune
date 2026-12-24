@@ -131,7 +131,7 @@ Future<void> _close(WidgetTester t) async {
 
 Future<void> _openMore(WidgetTester t) async {
   final more = find.byKey(detailMoreKey);
-  await t.ensureVisible(more);
+  await showClear(t, more);
   await settle(t, 2);
   await t.tap(more);
   await settle(t, 8);

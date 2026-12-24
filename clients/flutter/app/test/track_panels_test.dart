@@ -207,7 +207,7 @@ void main() {
     _player(t).osd.openPanel(OsdPanel.subtitles);
     await settle(t, 6);
     final more = find.byKey(const ValueKey('sub-size-more'));
-    await t.ensureVisible(more);
+    await showClear(t, more);
     await settle(t, 4);
     await t.tap(more);
     await settle(t, 4);

@@ -2,7 +2,7 @@
 //
 // A film opens out of its poster (DSN-053). The poster that was touched
 // grows into the page: its corners straighten, its picture gives way to the
-// picture of the page, then the words come ([filmWords]); the list sinks
+// picture of the page, then the words come ([FilmWords]); the list sinks
 // into the dark underneath. Going back the page folds into the same poster. One spring drives all of it, so «Back»
 // in the middle turns it round where it is, and on a touch screen a swipe
 // from the edge moves it by hand. With Reduce Motion, or when the poster is
@@ -166,7 +166,19 @@ class FilmRoute<T> extends PageRoute<T> {
     Widget page,
   ) {
     final whole = Offset.zero & size;
-    final rect = from == null ? whole : Rect.lerp(from, whole, v)!;
+    var rect = from == null ? whole : Rect.lerp(from, whole, v)!;
+    if (from != null && v < 1) {
+      // Taller than the page is at this width there would be a dark band
+      // under it: by the time the poster is gone the shape is the page's.
+      final fit = Curves.easeOut.transform((v / .4).clamp(0.0, 1.0));
+      final h = rect.width * size.height / size.width;
+      rect = Rect.fromLTWH(
+        rect.left,
+        rect.top,
+        rect.width,
+        rect.height + (h - rect.height) * fit,
+      );
+    }
     final done = v >= 1;
     // The page keeps its layout and is only drawn smaller, as wide as the
     // window: nothing of it is cut off on the way.
@@ -310,17 +322,46 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
   );
 }
 
-/// How far the words of the page of [context] are there: on a page that
-/// grows out of its poster they come after the picture and leave before it,
-/// so nothing half transparent lies over the poster. 1 on any other page.
-Animation<double> filmWords(BuildContext context) =>
-    switch (ModalRoute.of(context)) {
-      final FilmRoute<Object?> r => CurvedAnimation(
+/// The words of a page that grows out of its poster: they come after the
+/// picture and leave before it, so nothing half transparent lies over the
+/// poster. On any other page they are simply there.
+class FilmWords extends StatefulWidget {
+  const FilmWords({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<FilmWords> createState() => _FilmWordsState();
+}
+
+class _FilmWordsState extends State<FilmWords> {
+  CurvedAnimation? _words;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_words != null) return;
+    if (ModalRoute.of(context) case final FilmRoute<Object?> r) {
+      _words = CurvedAnimation(
         parent: r.animation!,
         curve: const Interval(.5, .92, curve: Curves.easeOut),
-      ),
-      _ => kAlwaysCompleteAnimation,
-    };
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _words?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _words ?? kAlwaysCompleteAnimation,
+    alwaysIncludeSemantics: true,
+    child: widget.child,
+  );
+}
 
 /// The route of a title's page: out of its poster when it was just
 /// activated, the usual one otherwise.

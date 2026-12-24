@@ -22,7 +22,6 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../flavor.dart';
@@ -38,6 +37,7 @@ import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
+import '../widgets/k_panel.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
 import 'twitch/twitch_channel_screen.dart';
@@ -847,8 +847,7 @@ class _UpcomingCard extends StatelessWidget {
         light: false,
         radius: 12,
         semanticLabel: upcoming.channel.displayName,
-        builder: (context, focused) => PaGlass(
-          level: PaGlassLevel.thin,
+        builder: (context, focused) => KPanel(
           padding: const EdgeInsets.all(10),
           borderRadius: BorderRadius.circular(12),
           child: Row(
