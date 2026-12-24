@@ -55,6 +55,7 @@ ARG ALPHA_OS_VERSION=0.0.0-dev
 RUN cd /src/console && \
     CGO_ENABLED=0 go build -ldflags="-s -X main.version=${ALPHA_OS_VERSION}" -o /out/kinolune-console ./cmd/kinolune-console && \
     KINOLUNE_CONSOLE_FONTS=/usr/lib/kbd/consolefonts CGO_ENABLED=0 go test -run TestFonts ./kit && \
+    go run ./cmd/screen-texts /out/screen && \
     go list -deps -f '{{if not .Standard}}{{with .Module}}{{.Path}} {{.Dir}}{{end}}{{end}}' \
         ./cmd/kinolune-console | sort -u | grep -v '^github.com/DenisHumen/' | \
     while read -r mod dir; do \
@@ -130,6 +131,7 @@ COPY --from=admin-build /out/alpha-admin /out/alpha-admin-auth /out/alpha-admin-
 # Terminal interface (DIST-039), see distro/console/README.md.
 COPY --from=console-build /out/kinolune-console /usr/bin/kinolune-console
 COPY --from=console-build /out/licenses/ /usr/share/licenses/kinolune-console/
+COPY --from=console-build /out/screen/ /usr/share/kinolune-os/screen/
 # Media server and its FFmpeg (DIST-019), see the stages above.
 COPY --from=media-build /out/alpha-media /usr/libexec/alpha/alpha-media
 COPY --from=media-ffmpeg /out/alpha-media /usr/lib/alpha-media
@@ -151,6 +153,9 @@ ARG ALPHA_SIGNATURE_POLICY=auto
 
 RUN set -eux; \
     chmod 0755 /usr/libexec/alpha/*; \
+    # The easy name of the terminal interface, in both layouts (DIST-039).
+    ln -s kinolune-console /usr/bin/menu; \
+    ln -s kinolune-console /usr/bin/меню; \
     # Our configuration files must not be group-writable whatever the umask
     # of the checkout was (sshd and Samba read them as root).
     chmod -R go-w /etc/samba /etc/ssh/sshd_config.d /etc/selinux/targeted/contexts/files/file_contexts.local; \

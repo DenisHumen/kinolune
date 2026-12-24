@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Network / New address
+  Storage         ■     │
+  Shared folders        │ ▲ New address: 192.168.1.30
+  Services        ■     │
+  Network         ■     │ 45 s left, then the previous settings come back.
+  Updates         ▲     │
+  Users                 │ Check that the server opens at the new address:
+  Log                   │ https://192.168.1.30. Log in and confirm there, or
+  Power                 │ confirm here.
+  Command line          │
+                        │ ● The router 192.168.1.1 answers
+                        │ ● The server finds sites by name
+                        │
+                        │ > Keep the new address
+                        │   Go back to the previous settings
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter confirm · Esc back · ? help
