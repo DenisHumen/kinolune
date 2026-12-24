@@ -152,4 +152,44 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('fake-chat')), findsOneWidget);
   });
+
+  testWidgets('links that come later do not start the chat over', (t) async {
+    final built = <int>[];
+    Widget side(ChannelLinksData? links) => _harness(
+      TwitchChatWithLinks(
+        chat: _CountingChat(built),
+        links: links,
+        channelUrl: 'https://www.twitch.tv/cozy',
+      ),
+    );
+    await t.pumpWidget(side(null));
+    await t.pumpAndSettle();
+    await t.pumpWidget(
+      side(ChannelLinksData.of('https://shop.example.com/cozy', null)),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('twitch-side-tab-links')), findsOneWidget);
+    expect(built, [1]);
+  });
+}
+
+/// Notes each time its state starts.
+class _CountingChat extends StatefulWidget {
+  const _CountingChat(this.started);
+
+  final List<int> started;
+
+  @override
+  State<_CountingChat> createState() => _CountingChatState();
+}
+
+class _CountingChatState extends State<_CountingChat> {
+  @override
+  void initState() {
+    super.initState();
+    widget.started.add(1);
+  }
+
+  @override
+  Widget build(BuildContext context) => const Text('chat lines');
 }
