@@ -106,6 +106,15 @@ Future<void> _close(WidgetTester t) async {
 }
 
 void main() {
+  // On Windows the player asks which formats go to the receiver untouched,
+  // and in a test nobody answers.
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AudioPassthrough.channelName),
+          (_) async => '',
+        );
+  });
   tearDown(() {
     AppLinkQueue.instance.reset();
     LaunchLinks.reset();
