@@ -348,6 +348,9 @@ class PlayerScreenState extends State<PlayerScreen>
   ProgressReporter? _progress;
   late final UpNextController upNext;
 
+  /// The height of the bar with the space under it, once laid out.
+  final barHeight = ValueNotifier<double?>(null);
+
   /// What is playing now: [PlayerScreen.request] or an Up Next item.
   late PlayRequest request;
   late ProgressCallback _onProgress;
@@ -623,9 +626,11 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  /// The user closed the PiP window: the video stops, as in other apps.
+  /// The user closed the window with the video: it stops, as in other apps.
   void _onPipDismissed() {
     if (!mounted || _closing) return;
+    // The film may be over: the next episode must not start by itself.
+    upNext.stopCountdown();
     engine.pause();
     _progress?.report();
   }
@@ -1367,6 +1372,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     osd.dispose();
@@ -1415,6 +1421,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     _progress?.close();
@@ -2274,15 +2281,21 @@ class PlayerScreenState extends State<PlayerScreen>
                         _DimLayer(state: this),
                         ValueListenableBuilder<EngineState>(
                           valueListenable: engine.state,
-                          builder: (context, s, _) => SubtitleOverlay(
-                            // Styled ASS and bitmaps are in the video (PLAY-006).
-                            lines:
-                                s.subtitleTrack?.isOff == true ||
-                                    s.subtitleRenderer ==
-                                        SubtitleRenderer.engine
-                                ? const []
-                                : s.subtitleLines,
-                            appearance: subtitleAppearance,
+                          builder: (context, s, _) => _AboveBar(
+                            state: this,
+                            enabled: !inPip,
+                            builder: (clear) => SubtitleOverlay(
+                              // Styled ASS and bitmaps are in the video
+                              // (PLAY-006).
+                              lines:
+                                  s.subtitleTrack?.isOff == true ||
+                                      s.subtitleRenderer ==
+                                          SubtitleRenderer.engine
+                                  ? const []
+                                  : s.subtitleLines,
+                              appearance: subtitleAppearance,
+                              clearBottom: clear,
+                            ),
                           ),
                         ),
                         _BufferingIndicator(engine: engine),
@@ -2306,7 +2319,7 @@ class PlayerScreenState extends State<PlayerScreen>
                           ),
                           _SkipButtonLayer(state: this),
                           ListenableBuilder(
-                            listenable: upNext,
+                            listenable: Listenable.merge([upNext, barHeight]),
                             builder: (context, _) => upNext.visible
                                 ? _UpNextCard(state: this)
                                 : const SizedBox.shrink(),
@@ -2483,6 +2496,38 @@ class _DimLayer extends StatelessWidget {
   }
 }
 
+/// The height the visible bar covers at the bottom, for the subtitles
+/// (BUG-288): on pause the bar stays, and the line must stay readable.
+class _AboveBar extends StatelessWidget {
+  const _AboveBar({
+    required this.state,
+    required this.enabled,
+    required this.builder,
+  });
+
+  final PlayerScreenState state;
+  final bool enabled;
+  final Widget Function(double clear) builder;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.osd, state.barHeight]),
+    builder: (context, _) {
+      final bar = state.barHeight.value;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(
+          end: enabled && state.osd.visible && bar != null ? bar + 8 : 0,
+        ),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        builder: (context, clear, _) => builder(clear),
+      );
+    },
+  );
+}
+
 /// The Skip Intro / Credits button while the playhead is in a segment.
 class _SkipButtonLayer extends StatelessWidget {
   const _SkipButtonLayer({required this.state});
@@ -2499,6 +2544,7 @@ class _SkipButtonLayer extends StatelessWidget {
         state.engine.state,
         state.osd,
         state.upNext,
+        state.barHeight,
       ]),
       builder: (context, _) {
         final seg = state.skipSegmentOf(state.engine.state.value);
@@ -2515,6 +2561,7 @@ class _SkipButtonLayer extends StatelessWidget {
               onSkip: state.skipSegment,
               compact: _isCompactOsd(MediaQuery.sizeOf(context).width),
               osdVisible: state.osd.visible,
+              barHeight: state.barHeight.value,
               focusNode: state._skipFocus,
             ),
           ],
@@ -2552,7 +2599,12 @@ class _UpNextCard extends StatelessWidget {
     final seconds = (controller.remaining.inMilliseconds / 1000).ceil();
     return Positioned(
       right: compact ? 16 : 48,
-      bottom: compact ? 168 : 132,
+      // Above the bar also while the bar is hidden: the mouse on its way to
+      // the card brings the bar, and the card must not jump from under it.
+      bottom: switch (state.barHeight.value) {
+        final h? => h + 12,
+        null => compact ? 168 : 132,
+      },
       child: SafeArea(
         child: SizedBox(
           key: const ValueKey('up-next'),
@@ -2998,17 +3050,20 @@ class _Osd extends StatelessWidget {
             ignoring: !visible,
             child: SafeArea(
               top: false,
-              child: Padding(
-                padding: layout.margin(size),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: layout.maxWidth),
-                    child: _BottomBar(
-                      state: state,
-                      engine: engine,
-                      layout: layout,
-                      visible: visible,
+              child: PlayerBarHeight(
+                height: state.barHeight,
+                child: Padding(
+                  padding: layout.margin(size),
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: layout.maxWidth),
+                      child: _BottomBar(
+                        state: state,
+                        engine: engine,
+                        layout: layout,
+                        visible: visible,
+                      ),
                     ),
                   ),
                 ),

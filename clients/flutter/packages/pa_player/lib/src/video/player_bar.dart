@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:pa_design/pa_design.dart'
     show PaDrop, PaGlass, PaGlassDrops, PaGlassLevel, PaMotion;
 
@@ -537,4 +538,40 @@ class _PlayerVolumeState extends State<PlayerVolume> {
       borderRadius: BorderRadius.circular(5),
     ),
   );
+}
+
+/// Tells the height of the bar with the space under it, so that what stands
+/// over the picture stands above the bar: its height depends on the layout
+/// and on the text size (BUG-288).
+class PlayerBarHeight extends SingleChildRenderObjectWidget {
+  const PlayerBarHeight({super.key, required this.height, super.child});
+
+  final ValueNotifier<double?> height;
+
+  @override
+  RenderPlayerBarHeight createRenderObject(BuildContext context) =>
+      RenderPlayerBarHeight(height);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderPlayerBarHeight renderObject,
+  ) => renderObject.height = height;
+}
+
+class RenderPlayerBarHeight extends RenderProxyBox {
+  RenderPlayerBarHeight(this.height);
+
+  ValueNotifier<double?> height;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final now = size.height;
+    if (now == height.value) return;
+    // Its listeners build: not during layout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached) height.value = now;
+    });
+  }
 }

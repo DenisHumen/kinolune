@@ -76,7 +76,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         case sidecar(Int)
     }
 
-    private enum Sidecar {
+    enum Sidecar {
         case text(SidecarSubtitles)
         /// An ASS or SSA file in UTF-8.
         case styled(Data)
@@ -265,6 +265,10 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         let streams = demuxer.streams
         let videos = streams.filter { $0.kind == PAFF_VIDEO && !$0.attached_picture }
         videoInfo = videos.first { $0.is_default } ?? videos.first
+        if let info = videoInfo, let reason = SampleBufferFormats.unshown(info) {
+            loadFailed(reason)
+            return
+        }
         for stream in streams where stream.kind == PAFF_AUDIO {
             audioTracks.append(Listed(track: Self.track(stream, id: .audio(audioTracks.count)), source: .stream(stream.index)))
             if stream.is_default, selectedAudio == nil { selectedAudio = stream.index }
@@ -652,12 +656,11 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         }.resume()
     }
 
-    private static func parse(_ data: Data, _ uri: String) throws -> Sidecar {
+    static func parse(_ data: Data, _ uri: String) throws -> Sidecar {
         do {
             return .text(try SidecarSubtitles.parse(data: data))
         } catch SidecarSubtitleError.unsupportedFormat("ass") {
-            let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
-            return .styled(Data(text.utf8))
+            return .styled(Data(SubtitleText.decode(data).utf8))
         } catch SidecarSubtitleError.unsupportedFormat(let format) {
             throw EngineError.Unsupported(details: "\(format) sidecar subtitles: \(uri)")
         } catch {

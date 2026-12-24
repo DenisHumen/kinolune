@@ -37,6 +37,7 @@ import 'platform/app_menu.dart';
 import 'platform/continue_widget.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
+import 'platform/system_bars.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -692,9 +693,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
           ),
         ),
       );
-      return _services.tvMode.supported
-          ? TvModeScale(enabled: _services.tvMode.on, child: page)
-          : page;
+      // BUG-276: under the bars on every Android, not only from 15 on.
+      return AndroidSystemBars(
+        enabled: !tv,
+        child: _services.tvMode.supported
+            ? TvModeScale(enabled: _services.tvMode.on, child: page)
+            : page,
+      );
     },
     home: ListenableBuilder(
       listenable: _services,

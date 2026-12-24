@@ -25,6 +25,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../integration/player.dart' show SystemPip;
 import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
 import '../../../services/app_services.dart';
@@ -242,6 +243,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
   @override
   void initState() {
     super.initState();
+    SystemPip.instance.dismissals.addListener(_onWindowClosed);
     if (!_codecsMissing) {
       final factory =
           widget.surface ?? twitchEmbedSurfaceFor(twitchEmbedEngine!);
@@ -284,12 +286,27 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
     }
   }
 
+  /// BUG-263: a Mac's window was closed and the app stays. Twitch's clip
+  /// frame has no pause: it goes at once, the screen with the next frame.
+  void _onWindowClosed() {
+    final surface = _surface;
+    if (surface != null) {
+      unawaited(
+        surface.runJavaScript(
+          "document.getElementById('clip').remove();", // l10n-ignore
+        ),
+      );
+    }
+    _back();
+  }
+
   void _back() {
     if (mounted) unawaited(Navigator.of(context).maybePop());
   }
 
   @override
   void dispose() {
+    SystemPip.instance.dismissals.removeListener(_onWindowClosed);
     if (_phone) unawaited(SystemChrome.setPreferredOrientations(const []));
     _surface?.dispose();
     super.dispose();

@@ -22,7 +22,7 @@ import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show MediaSessionInfo, MediaSessionKind;
+    show MediaSessionInfo, MediaSessionKind, debugRunnerFullscreen;
 
 import 'support/test_app.dart';
 
@@ -637,11 +637,14 @@ void main() {
         calls.add(c);
         return null;
       });
+      // Windows and Linux, whatever computer the test runs on.
+      debugRunnerFullscreen = false;
       final quit = ShellMenuActions.quitApp;
       ShellMenuActions.quitApp = () async =>
           calls.add(const MethodCall('System.exitApplication'));
       addTearDown(() {
         ShellMenuActions.quitApp = quit;
+        debugRunnerFullscreen = null;
         m.setMockMethodCallHandler(SystemChannels.menu, null);
         m.setMockMethodCallHandler(mkv, null);
       });

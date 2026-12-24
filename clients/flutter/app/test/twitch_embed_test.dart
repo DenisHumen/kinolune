@@ -18,7 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
-import 'package:kinolune/integration/player.dart' show PlaybackActivity;
+import 'package:kinolune/integration/player.dart'
+    show PlaybackActivity, SystemPip;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/twitch_embed_desktop.dart';
@@ -510,6 +511,11 @@ void main() {
       expect(page.scripts.last, 'window.kinolune.seek(610);');
       await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       expect(page.scripts.last, 'window.kinolune.seek(590);');
+
+      // BUG-263: a Mac's window was closed, the app stays.
+      page.scripts.clear();
+      SystemPip.instance.dismissals.value++;
+      expect(page.scripts, ['window.kinolune.pause();']);
 
       // F or the bar's button: the player fills the window, no bar.
       expect(
