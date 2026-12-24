@@ -13,6 +13,7 @@ import 'disc.dart';
 import 'episodes.dart';
 import 'files.dart';
 import 'folder_rules.dart';
+import 'hash_dataset.dart';
 import 'knowledge.dart';
 import 'library_labels.dart';
 import 'library_lists.dart';
@@ -172,6 +173,9 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// there). `true` if the whole log was written.
   Future<bool> checkpoint();
 
+  /// Forgets the loaded dataset; what it recognised stays.
+  Future<void> clearHashDataset();
+
   /// Forgets where a video of an unlocked library was left.
   Future<bool> clearPersonalProgress({
     required PlatformInt64 id,
@@ -268,6 +272,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Episodes of a show item.
   Future<List<CoreItem>> episodes({required String showId});
+
+  /// Votes for the matches the user confirmed. Makes the text only;
+  /// nothing is sent anywhere.
+  Future<CoreHashExport> exportHashVotes();
 
   /// «Записать NFO»: Kodi/Jellyfin NFO files next to the work's files.
   /// An existing file stays unless `replace`; with `replace` it goes to
@@ -453,6 +461,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Genres of a movie or show item.
   Future<List<String>> genres({required String itemId});
+
+  /// Pairs in the loaded dataset; 0 — none is loaded.
+  Future<int> hashDatasetLen();
+
+  /// Replaces the loaded dataset with `bytes`, all or nothing, and looks
+  /// the library up in it.
+  Future<CoreHashImport> importHashDataset({required List<int> bytes});
 
   /// Imports a `pa_library` v0 database (read-only; renaming it is the
   /// caller's job). Safe to repeat.
@@ -791,6 +806,14 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<int> refreshAiringDue({
     required CoreMetadataSettings settings,
     required PlatformInt64 nowMs,
+  });
+
+  /// UI-036: `source` (`youtube` or `vimeo`) does not play `video_key` in
+  /// its embedded player: [`CoreLibrary::trailer`] picks the next video of
+  /// the title from now on, or none.
+  Future<void> refuseTrailer({
+    required String source,
+    required String videoKey,
   });
 
   Future<bool> removeFromCollection({

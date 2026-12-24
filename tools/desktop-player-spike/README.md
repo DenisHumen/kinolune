@@ -17,7 +17,8 @@
 - `lib/main.dart` — экран: видео + красная плашка «FLUTTER OSD», авто-выход и печать метрик `SPIKE_RESULT {json}`;
 - `docker/Dockerfile` — окружение сборки и тестов (Ubuntu 26.04, Flutter 3.50.0, libmpv 0.41, sway, Xwayland, Xvfb);
 - `tools/run-in-docker.sh` — точка входа на хосте; `tools/bench-headless.sh` — прогон матрицы внутри контейнера;
-- `tools/summarize.py` — таблица из `out/results.jsonl`.
+- `tools/summarize.py` — таблица из `out/results.jsonl`;
+- `macos/glprobe.c` — путь текстуры на Mac без окна и звука (PLAY-DSK-011): CPU, показанные кадры, последний кадр в файл.
 
 ## Как запустить
 

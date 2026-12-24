@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
 import 'dart:io' show File, Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -13,7 +14,9 @@ import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
 import '../subtitles/subtitle_policy.dart';
 import '../subtitles/subtitle_rendering.dart';
+import '../subtitles/subtitle_text.dart';
 import '../system/hdr_window.dart';
+import '../video/texture_size.dart';
 import '../tracks/track_policy.dart';
 import '../video/osd_model.dart';
 import 'adaptive_buffer.dart';
@@ -133,6 +136,7 @@ class MediaKitEngine
           enableHardwareAcceleration: gpuVideoOutputAvailable(),
         ),
       );
+      if (!kIsWeb && Platform.isWindows) unawaited(_sizeTexture());
     }
     _live.add(this);
     EngineShutdown.ensureListening();
@@ -250,6 +254,10 @@ class MediaKitEngine
   /// Subtitles added with [addSubtitle], by track title: their flags are
   /// not in mpv's track list.
   final Map<String, ExternalSubtitle> _external = {};
+
+  /// Copies in UTF-8 of the open film's subtitle files (BUG-265); every
+  /// film has its own.
+  SubtitleCopies _copies = SubtitleCopies();
 
   /// The URI last opened with [open]: an `edl://` timeline of parts gets
   /// the subtitles of its later parts shifted onto it ([addSubtitle]).
@@ -673,6 +681,7 @@ class MediaKitEngine
     _publishTracks(t);
     _refreshInfo();
     _readTrackFlags();
+    _recode = _recode.then((_) => _recodeFound());
   }
 
   void _publishTracks(mk.Tracks t) {
@@ -767,6 +776,7 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     final generation = ++_chapterGeneration;
+    final parts = partsOf(_opened ?? '') ?? const <String>[];
     try {
       final count = int.tryParse(await p.getProperty('chapter-list/count'));
       final out = <PlaybackChapter>[];
@@ -779,7 +789,7 @@ class MediaKitEngine
         out.add(
           PlaybackChapter(
             start: Duration(milliseconds: (time * 1000).round()),
-            title: title.trim().isEmpty ? null : title.trim(),
+            title: chapterTitle(title, parts),
           ),
         );
       }
@@ -970,6 +980,9 @@ class MediaKitEngine
     bool autoLoadSubtitles = true,
   }) async {
     _external.clear();
+    final oldCopies = _copies;
+    _copies = SubtitleCopies();
+    _findsSubtitles = autoLoadSubtitles && _isVideo;
     _opened = index < uris.length ? uris[index] : null;
     _reportActivity();
     // Until the new file reports its own, nothing of the old one counts:
@@ -995,7 +1008,7 @@ class MediaKitEngine
     _retryExclusive();
     await _ready;
     await _startBuffer(_opened);
-    // Linux: the device is being taken for passthrough (PLAY-DSK-004).
+    // Linux and macOS: the device is being taken for passthrough (PLAY-DSK-004).
     if (_exclusive.passthrough) await _exclusiveStep;
     final p = _player.platform;
     if (!_disposed &&
@@ -1015,6 +1028,7 @@ class MediaKitEngine
         ),
     ];
     await _player.open(mk.Playlist(medias, index: index), play: play);
+    unawaited(oldCopies.clear());
     _probe?.start();
   }
 
@@ -1351,7 +1365,7 @@ class MediaKitEngine
     // Diagnostics overrides (mpvOptions) win.
     if (_disposed || p is! mk.NativePlayer) return;
     if (mpvOptions.containsKey('audio-spdif')) return;
-    if (_device is LinuxExclusiveDevice) {
+    if (_device is! MpvExclusiveDevice) {
       _receiver = codecs;
       _exclusive.retry();
       // First of all: [open] waits for the device.
@@ -1367,14 +1381,14 @@ class MediaKitEngine
     }
   }
 
-  /// Given codecs on Windows and Linux: there libmpv stops without sound
+  /// Given codecs on the desktops: there libmpv stops without sound
   /// when the device refuses them.
   final PassthroughGuard _passthrough = PassthroughGuard();
 
-  /// Linux: what the receiver takes. The sound server does not pass it on
-  /// unless the user has set it up, so the player goes to the device itself,
-  /// but only for a track that is one of these; the others stay in the
-  /// desktop's mix, with its volume.
+  /// Linux and macOS: what the receiver takes. The system's mix does not pass
+  /// it on (on Linux unless the user has set it up), so the player goes to the
+  /// device itself, but only for a track that is one of these; the others stay
+  /// in the mix, with its volume.
   String _receiver = '';
   bool _spdifSet = false;
 
@@ -1431,14 +1445,57 @@ class MediaKitEngine
     if (t.isNotEmpty) await _player.setSubtitleTrack(t.first);
   }
 
+  /// mpv looks for subtitle files next to the film; the library names them.
+  bool _findsSubtitles = false;
+  Future<void> _recode = Future.value();
+
+  /// BUG-265: of the files that mpv found by itself, those not in UTF-8 make
+  /// way for their copies.
+  Future<void> _recodeFound() async {
+    final p = _player.platform;
+    final copies = _copies;
+    if (!_findsSubtitles || _disposed || p is! mk.NativePlayer) return;
+    try {
+      final tracks = jsonDecode(await p.getProperty('track-list'));
+      if (tracks is! List) return;
+      for (final track in tracks) {
+        if (track is! Map || track['type'] != 'sub') continue;
+        final file = track['external-filename'];
+        if (file is! String) continue;
+        final copy = await copies.readable(file);
+        if (copy == file) continue;
+        if (_disposed || !identical(copies, _copies)) return;
+        final id = '${track['id']}';
+        final shown = (await p.getProperty('sid')).trim() == id;
+        final title = track['title'];
+        final language = track['lang'];
+        await p.command([
+          'sub-add',
+          copy,
+          shown ? 'select' : 'auto',
+          title is String ? title : file.split(RegExp(r'[/\\]')).last,
+          if (language is String) language,
+        ]);
+        await p.command(['sub-remove', id]);
+      }
+    } catch (e) {
+      debugPrint('pa_player: subtitles next to the film: $e');
+    }
+  }
+
   @override
-  Future<void> addExternalSubtitle(String uri, {String? title}) =>
-      _player.setSubtitleTrack(
-        mk.SubtitleTrack.uri(
-          _normalise(uri),
-          title: title ?? uri.split(RegExp(r'[/\\]')).last,
-        ),
-      );
+  Future<void> addExternalSubtitle(String uri, {String? title}) async {
+    final copies = _copies;
+    final file = await copies.readable(uri, title: title);
+    // Another film was opened meanwhile.
+    if (_disposed || !identical(copies, _copies)) return;
+    await _player.setSubtitleTrack(
+      mk.SubtitleTrack.uri(
+        _normalise(file),
+        title: title ?? uri.split(RegExp(r'[/\\]')).last,
+      ),
+    );
+  }
 
   @override
   Future<void> addSubtitle(
@@ -1449,25 +1506,29 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     _external[subtitle.title] = subtitle;
-    String path(String uri) =>
-        uri.startsWith('file://') ? Uri.parse(uri).toFilePath() : uri;
-    var uri = path(subtitle.uri);
-    if (subtitle.parts case final parts? when parts.length > 1) {
+    final copies = _copies;
+    Future<String> path(String uri) => copies.readable(
+      uri.startsWith('file://') ? Uri.parse(uri).toFilePath() : uri,
+      title: subtitle.title,
+    );
+    final String uri;
+    final parts = subtitle.parts;
+    if (parts != null && parts.length > 1) {
       // LIB-021: the subtitles of a later part (`Movie.cd2.srt`) start
       // where that part starts on the EDL timeline.
-      final joined = await _partSubtitles([
-        for (final p in parts) p == null ? null : path(p),
-      ]);
+      final files = [
+        for (final part in parts) part == null ? null : await path(part),
+      ];
+      final joined = await _partSubtitles(files) ?? files.first;
       if (joined == null) {
-        if (parts.first == null) {
-          debugPrint('pa_player: ${subtitle.title}: no part timeline');
-          return;
-        }
-        uri = path(parts.first!);
-      } else {
-        uri = joined;
+        debugPrint('pa_player: ${subtitle.title}: no part timeline');
+        return;
       }
+      uri = joined;
+    } else {
+      uri = await path(subtitle.uri);
     }
+    if (_disposed || !identical(copies, _copies)) return;
     try {
       await p.command([
         'sub-add',
@@ -1533,6 +1594,20 @@ class MediaKitEngine
     }
   }
 
+  /// PLAY-DSK-010: the texture has the pixels of the screen, not the film's.
+  final TextureSizer _sizer = TextureSizer();
+
+  Future<void> _sizeTexture() async {
+    try {
+      final c = await _controller!.platform.future;
+      if (_disposed) return;
+      c.textureSize = _sizer.of;
+      _sizer.onChanged = c.updateTextureSize;
+    } catch (_) {
+      // No video output: the controller has logged it.
+    }
+  }
+
   @override
   Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) {
     final c = _controller;
@@ -1556,11 +1631,15 @@ class MediaKitEngine
       child: texture,
       builder: (context, window, child) {
         if (window != null) unawaited(_fitWindow(fit));
+        _sizer.fit = fit;
         return Stack(
           fit: StackFit.expand,
           children: [
             child!,
-            if (window != null) VideoHole(onPlaced: window.place),
+            if (window != null)
+              VideoHole(onPlaced: window.place)
+            else if (!kIsWeb && Platform.isWindows)
+              VideoHole.placeOnly(onPlaced: (r) => _sizer.box = r.size),
           ],
         );
       },
@@ -1587,7 +1666,13 @@ class MediaKitEngine
     try {
       final vid = await p.getProperty('vid');
       await p.setProperty('wid', '${target.handle}');
-      await p.setProperty('gpu-api', 'd3d11');
+      if (Platform.isMacOS) {
+        // The Metal layer, through MoltenVK.
+        await p.setProperty('gpu-api', 'vulkan');
+        await p.setProperty('gpu-context', 'moltenvk');
+      } else {
+        await p.setProperty('gpu-api', 'd3d11');
+      }
       // The film's own colours and brightness go to the monitor.
       await p.setProperty('target-colorspace-hint', 'yes');
       await p.setProperty('vo', 'gpu-next');
@@ -1655,6 +1740,7 @@ class MediaKitEngine
     _live.remove(this);
     PlaybackActivity.forget(this);
     _probe?.cancel();
+    _sizer.dispose();
     _statsTimer?.cancel();
     _bufferTimer?.cancel();
     _release?.cancel();
@@ -1662,6 +1748,7 @@ class MediaKitEngine
       await s.cancel();
     }
     await _player.dispose();
+    unawaited(_copies.clear());
     // MUS-009: the device goes back to the others.
     unawaited(_exclusiveStep.then((_) => _device.give()));
     // BUG-001: hand the freed libmpv memory back to the system on Linux.
@@ -1673,7 +1760,8 @@ class MediaKitEngine
 /// Channel `app.kinolune/engine`, method `shutdown` (ADR-0068): the Android
 /// host destroys a Flutter engine that outlived its activity only after the
 /// libmpv players in it are gone; a player left running would call back
-/// into the dead isolate and crash the process.
+/// into the dead isolate and crash the process. A computer asks before it
+/// quits (BUG-253), with the same end if a film is still on.
 class EngineShutdown {
   EngineShutdown._();
 
@@ -1681,8 +1769,13 @@ class EngineShutdown {
   static bool _listening = false;
 
   static void ensureListening() {
-    if (_listening || kIsWeb || !Platform.isAndroid) return;
+    if (_listening || kIsWeb || Platform.isIOS) return;
+    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     _listening = true;
+    if (!Platform.isAndroid) {
+      onExit(MediaKitEngine.disposeAll);
+      return;
+    }
     const MethodChannel(channelName).setMethodCallHandler((call) async {
       if (call.method != 'shutdown') return null;
       debugPrint(
@@ -1692,6 +1785,23 @@ class EngineShutdown {
       return null;
     });
   }
+
+  /// Runs [dispose] before the app quits. One that hangs, on a dead network
+  /// folder say, does not keep the app open longer than [limit].
+  @visibleForTesting
+  static AppLifecycleListener onExit(
+    Future<void> Function() dispose, {
+    Duration limit = const Duration(seconds: 3),
+  }) => AppLifecycleListener(
+    onExitRequested: () async {
+      try {
+        await dispose().timeout(limit);
+      } catch (e) {
+        debugPrint('engine: players at the exit: $e');
+      }
+      return AppExitResponse.exit;
+    },
+  );
 }
 
 /// Flags of one track in mpv's `track-list`.

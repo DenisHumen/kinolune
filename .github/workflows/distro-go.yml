@@ -2,7 +2,8 @@
 # Go checks for the NAS OS Go modules: the installer (DIST-004+, unit tests on
 # recorded lsblk/udev fixtures), the update agent alpha-updated (DIST-009,
 # tests on a fake bootc) and the admin backend alpha-admin (DIST-013, tests on
-# fake D-Bus services on a private bus). Nothing here touches real disks,
+# fake D-Bus services on a private bus) and the terminal interface
+# kinolune-console (DIST-039, screens against a fake alpha-admin). Nothing here touches real disks,
 # bootc or the system bus.
 
 name: Distro Go
@@ -16,6 +17,8 @@ on:
       - "distro/installer/**"
       - "distro/updated/**"
       - "distro/admin/**"
+      - "distro/console/**"
+      - "distro/i18n/**"
       - "design/tokens/generated/web/**"
   schedule:
     - cron: "15 1 * * *"
@@ -90,3 +93,26 @@ jobs:
       - run: go test -race ./...
         env:
           ALPHA_ADMIN_REQUIRE_DBUS: "1"
+
+  console:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: distro/console
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: distro/console/go.mod
+          cache-dependency-path: |
+            distro/console/go.sum
+            distro/admin/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l . ../i18n)" || { gofmt -l . ../i18n; exit 1; }
+      - run: go vet ./... && (cd ../i18n && go vet ./... && go test ./...)
+      - run: go test -race ./...
+      - name: The program in a terminal against the demo server
+        run: tests/container-e2e.sh

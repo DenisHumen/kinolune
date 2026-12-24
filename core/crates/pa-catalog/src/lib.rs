@@ -139,6 +139,7 @@ pub mod folder_rules;
 mod folder_sync;
 pub mod frame_search;
 mod guard;
+pub mod hash_dataset;
 mod import_v0;
 mod index;
 mod items;

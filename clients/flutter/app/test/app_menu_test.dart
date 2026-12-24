@@ -22,7 +22,7 @@ import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show MediaSessionInfo, MediaSessionKind;
+    show MediaSessionInfo, MediaSessionKind, debugRunnerFullscreen;
 
 import 'support/test_app.dart';
 
@@ -134,7 +134,7 @@ void main() {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.macOS);
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    test('Kinolune · File · View · Playback · Window · Help', () {
+    test('Kinolune · File · Edit · View · Playback · Window · Help', () {
       final menus = buildAppMenus(
         l: _en,
         actions: _Recorder(),
@@ -142,7 +142,7 @@ void main() {
       );
       expect(
         [for (final m in menus) m.label],
-        ['Kinolune', 'File', 'View', 'Playback', 'Window', 'Help'],
+        ['Kinolune', 'File', 'Edit', 'View', 'Playback', 'Window', 'Help'],
       );
       // The system's own items: Services, Hide, Quit, Full Screen, Minimize.
       final provided = <PlatformProvidedMenuItemType>[];
@@ -180,6 +180,12 @@ void main() {
         'Sources…': '⌘O',
         'Search': '⌘F',
         'Close Window': '⌘W',
+        'Undo': '⌘Z',
+        'Redo': '⇧⌘Z',
+        'Cut': '⌘X',
+        'Copy': '⌘C',
+        'Paste': '⌘V',
+        'Select All': '⌘A',
         'Home': '⌘1',
         'Movies': '⌘2',
         'TV Shows': '⌘3',
@@ -203,7 +209,7 @@ void main() {
           actions: _Recorder(),
           sections: sections,
         );
-        return _items((menus[2] as PlatformMenu).menus).keys
+        return _items((_items(menus)['View']! as PlatformMenu).menus).keys
             .where((k) => k != 'Back' && k != 'TV mode')
             .toList();
       }
@@ -403,6 +409,79 @@ void main() {
     expect(_sentItems(sent.last), contains('Streams'));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('Edit works on the text field in focus (BUG-273)', (t) async {
+    final sent = <Object?>[];
+    String? clipboard;
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.menu, (call) async {
+      if (call.method == 'Menu.setMenus') sent.add(call.arguments);
+      return null;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      switch (call.method) {
+        case 'Clipboard.setData':
+          clipboard = (call.arguments as Map)['text'] as String?;
+        case 'Clipboard.getData':
+          return {'text': clipboard};
+        case 'Clipboard.hasStrings':
+          return {'value': clipboard != null};
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger
+        ..setMockMethodCallHandler(SystemChannels.menu, null)
+        ..setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    final text = TextEditingController(text: 'nas.local');
+    addTearDown(text.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: PlatformMenuBar(
+          menus: buildAppMenus(
+            l: _en,
+            actions: _Recorder(),
+            sections: const [],
+            enabled: false,
+          ),
+          child: Scaffold(body: TextField(controller: text)),
+        ),
+      ),
+    );
+    final items = _sentItems(sent.last);
+    Future<void> pick(String label) async {
+      await messenger.handlePlatformMessage(
+        SystemChannels.menu.name,
+        SystemChannels.menu.codec.encodeMethodCall(
+          MethodCall('Menu.selectedCallback', items[label]),
+        ),
+        (_) {},
+      );
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    // Nothing in focus: nothing happens.
+    await pick('Select All');
+    expect(text.text, 'nas.local');
+
+    await t.tap(find.byType(TextField));
+    await t.pump(const Duration(seconds: 1));
+    await pick('Select All');
+    expect(text.selection.textInside(text.text), 'nas.local');
+    await pick('Copy');
+    expect(clipboard, 'nas.local');
+    await pick('Cut');
+    expect(text.text, isEmpty);
+    await pick('Undo');
+    expect(text.text, 'nas.local');
+    await pick('Redo');
+    expect(text.text, isEmpty);
+    await pick('Paste');
+    await pick('Paste');
+    expect(text.text, 'nas.localnas.local');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   group('Ctrl shortcuts (Windows, Linux)', () {
     String label(ShortcutActivator a) {
       final s = a as SingleActivator;
@@ -558,11 +637,14 @@ void main() {
         calls.add(c);
         return null;
       });
+      // Windows and Linux, whatever computer the test runs on.
+      debugRunnerFullscreen = false;
       final quit = ShellMenuActions.quitApp;
       ShellMenuActions.quitApp = () async =>
           calls.add(const MethodCall('System.exitApplication'));
       addTearDown(() {
         ShellMenuActions.quitApp = quit;
+        debugRunnerFullscreen = null;
         m.setMockMethodCallHandler(SystemChannels.menu, null);
         m.setMockMethodCallHandler(mkv, null);
       });
@@ -661,6 +743,17 @@ void main() {
         DesktopOs.macos => isEmpty,
       });
     }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('F11 leaves the full screen that the player entered at once '
+        '(BUG-233)', (t) async {
+      final calls = await pumpDesktop(t, DesktopOs.windows);
+      // The player's F key.
+      unawaited(setWindowFullscreen(true));
+      await t.sendKeyEvent(LogicalKeyboardKey.f11);
+      await settle(t);
+      expect(methods(calls).last, 'Utils.ExitNativeFullscreen');
+      expect(windowFullscreen.value, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('not on TV: no mouse Back of ours (the remote has Back)', (
       t,

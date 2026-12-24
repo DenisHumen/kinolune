@@ -19,6 +19,7 @@ import 'auto_recognition.dart';
 import 'content_kinds.dart';
 import 'disc.dart';
 import 'episode_order.dart';
+import 'hash_dataset.dart';
 import 'item_details.dart';
 import 'library.dart';
 import 'library_labels.dart';
@@ -86,6 +87,7 @@ class RustLibrary
         LibraryTrickplay,
         LibraryPreviewFrames,
         LibraryAnimeDb,
+        LibraryHashDataset,
         LibraryTitleTranslation,
         LibraryProfiles,
         LibraryRepairs,
@@ -508,6 +510,32 @@ class RustLibrary
     if (_anidbUser != null && _anidbPassword != null && _watchSub != null) {
       _queueFinish();
     }
+  }
+
+  @override
+  Future<int> hashDatasetLength() => _core.hashDatasetLen();
+
+  @override
+  Future<({int records, int matched})> importHashDataset(
+    Uint8List bytes,
+  ) async {
+    final r = await _core.importHashDataset(bytes: bytes);
+    if (r.matched > 0) _notify();
+    return (records: r.records, matched: r.matched);
+  }
+
+  @override
+  Future<void> clearHashDataset() => _core.clearHashDataset();
+
+  @override
+  Future<HashVotes> exportHashVotes() async {
+    final e = await _core.exportHashVotes();
+    return HashVotes(
+      text: e.text,
+      files: e.files,
+      votes: e.votes,
+      open: e.open,
+    );
   }
 
   /// Notices the user has not seen yet (META-011): a file whose name said
@@ -1619,6 +1647,13 @@ class RustLibrary
       language: t.language,
       videoType: t.videoType,
     );
+  }
+
+  @override
+  Future<void> refuseTrailer(Trailer trailer) async {
+    final key = trailer.videoKey;
+    if (!trailer.source.online || key == null) return;
+    await _core.refuseTrailer(source: trailer.source.name, videoKey: key);
   }
 
   @override

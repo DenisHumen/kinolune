@@ -23,10 +23,14 @@
 //   this device there; they show up in the library unrecognized.
 // * Every library locks again when the app goes to the background
 //   ([PersonalPrivacy]); the screen is covered while the app is not in
-//   front, so the app switcher shows no preview.
+//   front, so the app switcher shows no preview. What was opened from a
+//   library (a video, its sheet, its files) closes with it
+//   ([PersonalLockGuard]).
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -541,6 +545,10 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   StreamSubscription<void>? _filesSub;
   List<PersonalVideo>? _videos;
 
+  /// Nothing to search, sort or filter: the library holds no videos (or is
+  /// not read yet).
+  bool _bare = true;
+
   /// UI-033: «Продолжить» of this library (only while it is open).
   List<PersonalVideo> _continue = const [];
   List<MediaCategory> _categories = const [];
@@ -596,6 +604,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         _close();
         return;
       }
+      final all = _filter.isEmpty;
       final videos = await personal.videos(id, filter: _filter, sort: _sort);
       final resume = await personal.continueWatching(id);
       final categories = await personal.categories(id);
@@ -604,6 +613,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       setState(() {
         _library = current;
         _videos = videos;
+        if (all) _bare = videos.isEmpty;
         _continue = resume;
         _categories = categories;
         _tags = tags;
@@ -642,7 +652,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final musicInterrupted = services.music.pauseForVideo();
     final id = _library.id;
     await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
+      _PersonalVideoRoute(
+        libraryId: id,
         fullscreenDialog: true,
         builder: (_) => PlayerScreen(
           request: PlayRequest(
@@ -789,7 +800,6 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       content = EmptyState(
         icon: Icons.video_library_outlined,
         title: f.isEmpty ? l.personalEmptyLibrary : l.personalNoMatches,
-        message: f.isEmpty ? l.personalEmptyLibraryHint : null,
         action: f.isEmpty
             ? KButton(
                 primary: true,
@@ -890,20 +900,21 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           actions: [
-            PopupMenuButton<PersonalSort>(
-              key: const ValueKey('personal-sort'),
-              tooltip: l.personalSort,
-              icon: const Icon(Icons.sort),
-              initialValue: _sort,
-              onSelected: (s) {
-                setState(() => _sort = s);
-                _load();
-              },
-              itemBuilder: (_) => [
-                for (final s in PersonalSort.values)
-                  PopupMenuItem(value: s, child: Text(_sortLabel(l, s))),
-              ],
-            ),
+            if (!_bare)
+              PopupMenuButton<PersonalSort>(
+                key: const ValueKey('personal-sort'),
+                tooltip: l.personalSort,
+                icon: const Icon(Icons.sort),
+                initialValue: _sort,
+                onSelected: (s) {
+                  setState(() => _sort = s);
+                  _load();
+                },
+                itemBuilder: (_) => [
+                  for (final s in PersonalSort.values)
+                    PopupMenuItem(value: s, child: Text(_sortLabel(l, s))),
+                ],
+              ),
             if (Services.of(context).filesControl != null)
               IconButton(
                 key: const ValueKey('personal-files'),
@@ -939,48 +950,52 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                4,
-                d.pageInsets.right,
-                4,
-              ),
-              child: NamedField(
-                name: l.personalSearch,
-                controller: _search,
-                child: TextField(
-                  key: const ValueKey('personal-search'),
+            if (!_bare)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  4,
+                  d.pageInsets.right,
+                  4,
+                ),
+                child: NamedField(
+                  name: l.personalSearch,
                   controller: _search,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: l.personalSearch,
-                    isDense: true,
-                  ),
-                  onChanged: (t) => _setFilter(
-                    PersonalFilter(
-                      categories: f.categories,
-                      tags: f.tags,
-                      ratings: f.ratings,
-                      text: t,
+                  child: TextField(
+                    key: const ValueKey('personal-search'),
+                    controller: _search,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search),
+                      hintText: l.personalSearch,
+                      isDense: true,
+                    ),
+                    onChanged: (t) => _setFilter(
+                      PersonalFilter(
+                        categories: f.categories,
+                        tags: f.tags,
+                        ratings: f.ratings,
+                        text: t,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              height: 48,
-              child: BackdropGroup(
-                child: ListView.separated(
-                  key: const ValueKey('personal-filters'),
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-                  itemCount: chips.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => Center(child: chips[i]),
+            if (!_bare)
+              SizedBox(
+                height: 48,
+                child: BackdropGroup(
+                  child: ListView.separated(
+                    key: const ValueKey('personal-filters'),
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: d.pageInsets.left,
+                    ),
+                    itemCount: chips.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) => Center(child: chips[i]),
+                  ),
                 ),
               ),
-            ),
             Expanded(child: content),
           ],
         ),
@@ -1051,13 +1066,21 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     await pickAndUploadToLibrary(context, _library, media: from == 'gallery');
   }
 
+  /// BUG-267: the sheet names the video, so it closes with the library.
+  Future<String?> _videoActions({required WidgetBuilder builder}) {
+    final id = _library.id;
+    return showKSheet<String>(
+      context: context,
+      builder: (c) => PersonalLockGuard(libraryId: id, child: builder(c)),
+    );
+  }
+
   Future<void> _videoSheet(PersonalVideo v) async {
     final personal = _personal!;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final labelId = v.labelId;
-    final action = await showKSheet<String>(
-      context: context,
+    final action = await _videoActions(
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -1147,6 +1170,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         title: l.personalTags,
         label: l.personalTagsHint,
         initial: v.tags.join(', '),
+        libraryId: id,
       );
       if (text == null) return;
       final tags = [
@@ -1159,8 +1183,10 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       if (!mounted) return;
       return showKDialog<void>(
         context: context,
-        builder: (_) =>
-            _CategoriesDialog(personal: personal, libraryId: id, video: v),
+        builder: (_) => PersonalLockGuard(
+          libraryId: id,
+          child: _CategoriesDialog(personal: personal, libraryId: id, video: v),
+        ),
       );
     }
     if (action == 'back') {
@@ -1168,6 +1194,26 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       messenger?.showSnackBar(SnackBar(content: Text(l.personalMovedBack)));
     }
   }
+}
+
+/// The player over a personal library: it closes with the library (BUG-267).
+class _PersonalVideoRoute extends MaterialPageRoute<void> {
+  _PersonalVideoRoute({
+    required this.libraryId,
+    required super.builder,
+    super.fullscreenDialog,
+  });
+
+  final int libraryId;
+
+  @override
+  Widget buildContent(BuildContext context) => PersonalLockGuard(
+    libraryId: libraryId,
+    // A computer plays on in a hidden window, and no frame comes there to
+    // take the player away.
+    onLocked: () => SystemMediaSession.instance.send(MediaSessionCommand.pause),
+    child: super.buildContent(context),
+  );
 }
 
 /// Where the player starts [v]: where it was left, unless it was watched
@@ -1466,31 +1512,36 @@ Future<String?> _askText(
   required String title,
   required String label,
   String initial = '',
+  // The text is of this personal library: the dialog closes with it.
+  int? libraryId,
 }) {
   final controller = TextEditingController(text: initial);
   return showKDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(title),
-      content: TextField(
-        key: const ValueKey('personal-text'),
-        controller: controller,
-        autofocus: true,
-        decoration: InputDecoration(labelText: label),
-        onSubmitted: (t) => Navigator.pop(c, t),
+    builder: (c) => PersonalLockGuard.around(
+      libraryId,
+      AlertDialog(
+        titleTextStyle: Theme.of(context).textTheme.titleLarge,
+        title: Text(title),
+        content: TextField(
+          key: const ValueKey('personal-text'),
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(labelText: label),
+          onSubmitted: (t) => Navigator.pop(c, t),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: Text(context.l10n.commonCancel),
+          ),
+          FilledButton(
+            key: const ValueKey('personal-text-ok'),
+            onPressed: () => Navigator.pop(c, controller.text),
+            child: Text(context.l10n.commonSave),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c),
-          child: Text(context.l10n.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('personal-text-ok'),
-          onPressed: () => Navigator.pop(c, controller.text),
-          child: Text(context.l10n.commonSave),
-        ),
-      ],
     ),
   ).whenComplete(controller.dispose);
 }
@@ -1818,7 +1869,8 @@ Future<void> returnFolderToLibrary(
 
 /// Locks every personal library when the app leaves the foreground and
 /// covers the app while it is not in front, so the app switcher shows no
-/// preview of a personal library (UI-025). Wraps the whole app.
+/// preview of a personal library (UI-025) or of what App Lock hides
+/// (BUG-267). Wraps the whole app.
 class PersonalPrivacy extends StatefulWidget {
   const PersonalPrivacy({super.key, required this.child});
 
@@ -1832,9 +1884,19 @@ class _PersonalPrivacyState extends State<PersonalPrivacy>
     with WidgetsBindingObserver {
   bool _covered = false;
 
-  /// Whether a personal library is open on screen (the cover is only
-  /// needed then).
+  /// Whether a personal library is open on screen.
   static final active = ValueNotifier<bool>(false);
+
+  /// What is on screen is not for the app switcher: a personal library, or
+  /// anything under App Lock (BUG-267). The second only on iOS: a computer
+  /// says `inactive` when another window is clicked, and covering Android's
+  /// Recents (FLAG_SECURE) forbids screenshots too.
+  bool get _private {
+    if (active.value) return true;
+    if (defaultTargetPlatform != TargetPlatform.iOS) return false;
+    return Services.read(context).profileControl.locksOnLeave &&
+        !SystemPip.instance.active.value;
+  }
 
   @override
   void initState() {
@@ -1855,11 +1917,11 @@ class _PersonalPrivacyState extends State<PersonalPrivacy>
       case AppLifecycleState.resumed:
         if (_covered) setState(() => _covered = false);
       case AppLifecycleState.inactive:
-        if (active.value && !_covered) setState(() => _covered = true);
+        if (_private && !_covered) setState(() => _covered = true);
       case AppLifecycleState.hidden ||
           AppLifecycleState.paused ||
           AppLifecycleState.detached:
-        if (active.value && !_covered) setState(() => _covered = true);
+        if (_private && !_covered) setState(() => _covered = true);
         personal?.lockAll();
     }
   }
@@ -1885,6 +1947,102 @@ class _PersonalPrivacyState extends State<PersonalPrivacy>
         ),
     ],
   );
+}
+
+/// A page, a sheet or the player opened from a personal library (BUG-267):
+/// goes away when the library locks or is deleted, and stays out of the app
+/// switcher until then.
+class PersonalLockGuard extends StatefulWidget {
+  const PersonalLockGuard({
+    super.key,
+    required this.libraryId,
+    this.onLocked,
+    required this.child,
+  });
+
+  final int libraryId;
+
+  /// Runs just before the route goes.
+  final VoidCallback? onLocked;
+  final Widget child;
+
+  /// [child] closes with personal library [libraryId]; null: as it is.
+  static Widget around(int? libraryId, Widget child) => libraryId == null
+      ? child
+      : PersonalLockGuard(libraryId: libraryId, child: child);
+
+  /// The personal library the page of [context] closes with; null: none.
+  static int? libraryOf(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<PersonalLockGuard>()?.libraryId;
+
+  static final _held = ValueNotifier<int>(0);
+
+  /// Keeps guarded pages while [action] runs: Android's file picker is
+  /// another app, so asking for a file locks the libraries, and the page
+  /// must still be there to take the answer.
+  static Future<T> hold<T>(Future<T> Function() action) async {
+    _held.value++;
+    try {
+      return await action();
+    } finally {
+      _held.value--;
+    }
+  }
+
+  @override
+  State<PersonalLockGuard> createState() => _PersonalLockGuardState();
+}
+
+class _PersonalLockGuardState extends State<PersonalLockGuard> {
+  PersonalMedia? _personal;
+  StreamSubscription<void>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    PersonalLockGuard._held.addListener(_check);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final personal = Services.of(context).personal;
+    if (identical(personal, _personal)) return;
+    _sub?.cancel();
+    _personal = personal;
+    _sub = personal?.changes.listen((_) => _check());
+    _check();
+  }
+
+  @override
+  void dispose() {
+    PersonalLockGuard._held.removeListener(_check);
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    final personal = _personal;
+    if (personal == null || PersonalLockGuard._held.value > 0) return;
+    final bool open;
+    try {
+      open = (await personal.libraries()).any(
+        (l) => l.id == widget.libraryId && !l.locked,
+      );
+    } catch (e) {
+      debugPrint('Personal lock not read: $e');
+      return;
+    }
+    if (open || !mounted || PersonalLockGuard._held.value > 0) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    widget.onLocked?.call();
+    Navigator.of(context).removeRoute(route);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PersonalSecureScope(child: widget.child);
 }
 
 /// Marks a personal library as open on screen while [child] is shown, and

@@ -501,61 +501,63 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       item: item,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: hero),
-            // SUB-023: only where this title has achievements.
-            SliverToBoxAdapter(
-              child: ItemAchievements(
-                itemId: item.id,
-                section: (title, strip) =>
-                    DetailSection(title: title, child: strip),
-              ),
-            ),
-            if (cast.isNotEmpty)
+        body: DetailPageBody(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: hero),
+              // SUB-023: only where this title has achievements.
               SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailCastCrew,
-                  // People pages are P1 (UI-009): no onPerson yet.
-                  child: CreditsRow(credits: cast),
+                child: ItemAchievements(
+                  itemId: item.id,
+                  section: (title, strip) =>
+                      DetailSection(title: title, child: strip),
                 ),
               ),
-            if (details.extras.isNotEmpty || _discExtras.isNotEmpty)
+              if (cast.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailCastCrew,
+                    // People pages are P1 (UI-009): no onPerson yet.
+                    child: CreditsRow(credits: cast),
+                  ),
+                ),
+              if (details.extras.isNotEmpty || _discExtras.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailExtras,
+                    child: ExtrasRow(
+                      item: item,
+                      extras: [...details.extras, ..._discExtras],
+                    ),
+                  ),
+                ),
+              if (collection != null)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailCollection(collection.$1.name),
+                    child: CollectionRow(
+                      items: collection.$2,
+                      current: item.id,
+                      onOpen: _openCollectionItem,
+                    ),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: DetailSection(
-                  title: l.detailExtras,
-                  child: ExtrasRow(
+                  title: l.detailTechInfo,
+                  child: TechInfoSection(
                     item: item,
-                    extras: [...details.extras, ..._discExtras],
+                    tech: details.tech,
+                    version: _defaultVersion,
+                    notProbedHint: _probes && details.tech == null,
                   ),
                 ),
               ),
-            if (collection != null)
               SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailCollection(collection.$1.name),
-                  child: CollectionRow(
-                    items: collection.$2,
-                    current: item.id,
-                    onOpen: _openCollectionItem,
-                  ),
-                ),
+                child: SizedBox(height: d.bottomOf(context) + 24),
               ),
-            SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailTechInfo,
-                child: TechInfoSection(
-                  item: item,
-                  tech: details.tech,
-                  version: _defaultVersion,
-                  notProbedHint: _probes && details.tech == null,
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(height: d.bottomOf(context) + 24),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

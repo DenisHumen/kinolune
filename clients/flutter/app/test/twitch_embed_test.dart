@@ -18,6 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
+import 'package:kinolune/integration/player.dart'
+    show PlaybackActivity, SystemPip;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/twitch_embed_desktop.dart';
@@ -31,8 +33,10 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_embed.dart';
 import 'package:kinolune/twitch/twitch_embed_watchdog.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/twitch/webkit_codecs.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show SleepTimerOption;
+import 'package:pa_player/pa_player.dart'
+    show SleepTimerOption, setWindowFullscreen, windowFullscreen;
 
 import 'support/test_app.dart';
 
@@ -108,6 +112,10 @@ Future<void> _tap(WidgetTester t, Finder f) async {
 }
 
 void main() {
+  // BUG-278: the same answer on every machine, with or without the plugin.
+  setUp(() => debugWebKitH264Available = true);
+  tearDown(() => debugWebKitH264Available = null);
+
   group('embed page', () {
     test('live: channel and the parent domain', () {
       const target = TwitchPlayTarget.live('pixelheron');
@@ -276,6 +284,8 @@ void main() {
       await _tap(t, find.byKey(const ValueKey('twitch-vod-9101')));
       expect(find.byKey(const ValueKey('twitch-embed')), findsOneWidget);
       expect(find.byKey(const ValueKey('fake-embed-webview')), findsOneWidget);
+      // BUG-235: a silent update waits for the official player, too.
+      expect(PlaybackActivity.busy.value, isTrue);
       final page = FakeEmbedSurface.created.single;
       expect(page.html, contains('"video":"v9101"'));
       expect(page.html, contains('"parent":["$twitchEmbedParent"]'));
@@ -311,6 +321,7 @@ void main() {
       );
       await settle(t);
       expect(find.byKey(const ValueKey('twitch-embed')), findsNothing);
+      expect(PlaybackActivity.busy.value, isFalse);
       expect(
         (await services.library.progress('twitch:vod:9101'))?.positionMs,
         1300000,
@@ -379,6 +390,33 @@ void main() {
       expect(opened.single.login, 'pixelheron');
       expect(opened.single.isLive, isTrue);
       expect(find.byType(TwitchEmbedScreen), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('BUG-278: no H.264 decoder for WebKitGTK: what to install '
+        'instead of a black player', (t) async {
+      debugWebKitH264Available = false;
+      setSurface(t, _desktop);
+      final services = await twitchServices();
+      services.twitch.embedPlayer = (context, target) =>
+          openTwitchEmbed(context, target, engine: TwitchEmbedEngine.webKitGtk);
+      await t.pumpWidget(testApp(services, section: Section.twitch));
+      await settle(t);
+      await _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+      await _tap(t, find.byKey(const ValueKey('twitch-watch-live')));
+      await settle(t, 4);
+      expect(find.byType(TwitchEmbedScreen), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('twitch-clip-codec-missing')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Twitch cannot play in the built-in player'),
+        findsOneWidget,
+      );
+      await _tap(t, find.byKey(const ValueKey('twitch-clip-codec-open')));
+      expect(find.textContaining('twitch.tv/pixelheron'), findsWidgets);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
@@ -506,6 +544,11 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       expect(page.scripts.last, 'window.kinolune.seek(590);');
 
+      // BUG-263: a Mac's window was closed, the app stays.
+      page.scripts.clear();
+      SystemPip.instance.dismissals.value++;
+      expect(page.scripts, ['window.kinolune.pause();']);
+
       // F or the bar's button: the player fills the window, no bar.
       expect(
         find.byKey(const ValueKey('twitch-embed-fullscreen')),
@@ -535,6 +578,54 @@ void main() {
       expect(page.disposed, isTrue);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
+    });
+
+    testWidgets('desktop: the app\'s full screen (F11, TV mode) stays when '
+        'the embed leaves its own (BUG-233)', (t) async {
+      setSurface(t, _desktop);
+      addTearDown(() => unawaited(setWindowFullscreen(false)));
+      final services = await twitchServices();
+      services.twitch.embedPlayer = (context, target) => openTwitchEmbed(
+        context,
+        target,
+        surface: FakeEmbedSurface.factory,
+        engine: TwitchEmbedEngine.webView2,
+      );
+      await t.pumpWidget(testApp(services, section: Section.twitch));
+      await settle(t);
+      await _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+      await _tap(t, find.byKey(const ValueKey('twitch-vod-9101')));
+      final page = FakeEmbedSurface.created.single;
+      page.post('play', position: 600, duration: 5400);
+      await settle(t, 2);
+      final bar = find.byKey(const ValueKey('twitch-embed-open'));
+
+      // The embed's own: the window follows the page's button and F.
+      page.onFullscreen!(true);
+      expect(windowFullscreen.value, isTrue);
+      page.onFullscreen!(false);
+      expect(windowFullscreen.value, isFalse);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      expect(windowFullscreen.value, isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(windowFullscreen.value, isFalse);
+
+      // The app's.
+      unawaited(setWindowFullscreen(true));
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await settle(t, 2);
+      expect(bar, findsNothing);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 2);
+      expect(bar, findsOneWidget);
+      expect(windowFullscreen.value, isTrue);
+      page.onFullscreen!(true);
+      page.onFullscreen!(false);
+      expect(windowFullscreen.value, isTrue);
+      page.onFullscreen!(true);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+      expect(windowFullscreen.value, isTrue);
     });
 
     testWidgets('phones have no fullscreen button of their own', (t) async {

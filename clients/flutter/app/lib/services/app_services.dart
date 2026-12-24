@@ -707,7 +707,14 @@ class AppServices extends ChangeNotifier {
   late final RemoteController remote = RemoteController(sync, clock: clock);
 
   /// The same remote in the Dynamic Island and on the Lock Screen.
-  late final RemoteIsland remoteIsland = RemoteIsland(remote);
+  late final RemoteIsland remoteIsland = RemoteIsland(
+    remote,
+    // The panel of a Mac is on the user's own desktop, not a lock screen.
+    mayShowTitle: () =>
+        defaultTargetPlatform != TargetPlatform.iOS ||
+        profileControl.mayLeaveApp,
+    privacy: profileControl,
+  );
 
   /// UI-051: the remote outside the window of a Mac.
   final ValueNotifier<bool> remotePanel = ValueNotifier(true);
@@ -1592,6 +1599,7 @@ class AppServices extends ChangeNotifier {
       _sourcesDirty = false;
       try {
         await refreshSources();
+        await _dropLeftDownloads();
         _scanArrived();
       } catch (_) {
         // The next change or the Sources screen reads them again.
@@ -1604,6 +1612,24 @@ class AppServices extends ChangeNotifier {
       }
     } while (_sourcesDirty);
     _sourcesBusy = false;
+  }
+
+  /// Sources read so far whose downloads were not dropped yet. Kept apart
+  /// from [_managed]: any read may be the first without a removed source.
+  final Set<String> _withDownloads = {};
+
+  /// BUG-234: a source removed on another device leaves its downloads here
+  /// as one removed by [deleteSource] does.
+  Future<void> _dropLeftDownloads() async {
+    final gone = _withDownloads.difference({for (final m in _managed) m.id});
+    if (gone.isEmpty) return;
+    try {
+      await offline?.sourceRemoved();
+      _withDownloads.removeAll(gone);
+    } catch (e) {
+      // The next change or the next start deletes them.
+      debugPrint('Downloads of removed sources not deleted: $e');
+    }
   }
 
   /// Sources scanned here because they came with sync, and whether they had
@@ -1690,6 +1716,7 @@ class AppServices extends ChangeNotifier {
   Future<void> _loadManaged() async {
     try {
       _managed = await sourceManager.list();
+      _withDownloads.addAll(_managed.map((m) => m.id));
       _managedError = null;
     } catch (e) {
       _managedError = e;
@@ -1702,10 +1729,22 @@ class AppServices extends ChangeNotifier {
   /// Adds a source through [sourceManager]. Its password stays in the
   /// core's secret store only (LIB-018): the core reads the share itself.
   Future<ManagedSource> createSource(SourceDraft draft) async {
-    if (draft.scanIntoLibrary && _sourceHolding(draft).$1 != null) {
+    if (draft.scanIntoLibrary) _refuseOverlap(draft);
+    return _addSource(draft);
+  }
+
+  /// Throws when a library source other than [except] (the one being
+  /// edited) holds the local folder of [draft] or lies in it.
+  void _refuseOverlap(SourceDraft draft, {String? except}) {
+    if (_sourceHolding(draft, except: except).$1 != null) {
       throw SourceException(SourceErrorCode.alreadyAdded, draft.address);
     }
-    return _addSource(draft);
+    if (_sourceInside(draft, except: except) case final inner?) {
+      throw SourceException(
+        SourceErrorCode.holdsAdded,
+        displayLocalPath(inner.address),
+      );
+    }
   }
 
   Future<ManagedSource> _addSource(SourceDraft draft) async {
@@ -1719,39 +1758,126 @@ class AppServices extends ChangeNotifier {
   /// The library source whose folder is the local folder of [draft] or
   /// holds it: added once more, every file would be there twice (BUG-217).
   /// `same`: it is that very folder.
-  (ManagedSource?, {bool same}) _sourceHolding(SourceDraft draft) {
+  (ManagedSource?, {bool same}) _sourceHolding(
+    SourceDraft draft, {
+    String? except,
+  }) {
     if (draft.type != SourceType.local) return (null, same: false);
-    // iOS calls one folder both `/var/…` and `/private/var/…`.
-    String plain(String address) =>
-        displayLocalPath(address)
-            .replaceFirst(RegExp('^/private/var/'), '/var/');
-    final folder = plain(draft.address);
-    for (final m in _managed) {
-      if (m.type != SourceType.local || !m.scanIntoLibrary) continue;
-      final root = plain(m.address);
+    final folder = _plainFolder(draft.address);
+    for (final m in _libraryFolders) {
+      if (m.id == except) continue;
+      final root = _plainFolder(m.address);
       if (p.equals(root, folder)) return (m, same: true);
       if (p.isWithin(root, folder)) return (m, same: false);
     }
     return (null, same: false);
   }
 
-  /// BUG-216: sources whose folder iOS keeps at another path now.
+  /// The library source whose folder lies in the local folder of [draft]:
+  /// with both, every file of the inner one would be there twice
+  /// (BUG-234).
+  ManagedSource? _sourceInside(SourceDraft draft, {String? except}) {
+    if (draft.type != SourceType.local) return null;
+    final folder = _plainFolder(draft.address);
+    return _libraryFolders
+        .where(
+          (m) => m.id != except && p.isWithin(folder, _plainFolder(m.address)),
+        )
+        .firstOrNull;
+  }
+
+  Iterable<ManagedSource> get _libraryFolders =>
+      _managed.where((m) => m.type == SourceType.local && m.scanIntoLibrary);
+
+  /// iOS calls one folder both `/var/…` and `/private/var/…`.
+  static String _plainFolder(String address) =>
+      displayLocalPath(address).replaceFirst(RegExp('^/private/var/'), '/var/');
+
+  /// BUG-216: sources whose folder iOS keeps at another path now, and the
+  /// folders of the Twitch archive (BUG-262). The runner is told of a folder
+  /// only when all that is known to use it has the new path: until then
+  /// every start brings the move again.
   Future<void> _followMovedFolders() async {
     if (movedFolders.isEmpty) return;
-    var all = true;
+    final done = Map.of(movedFolders);
+    final sources = <String>{};
     for (final m in List.of(_managed)) {
       if (m.type != SourceType.local) continue;
-      final now = movedFolders[displayLocalPath(m.address)];
+      final was = displayLocalPath(m.address);
+      final now = movedFolders[was];
       if (now == null) continue;
+      sources.add(was);
       try {
         await sourceManager.update(m.id, draftOf(m, address: now));
       } catch (e) {
-        all = false;
+        done.remove(was);
         debugPrint('Source ${m.id} is not at its new folder: $e');
       }
     }
-    if (all) await FolderAccess.instance.followed(movedFolders);
+    if (!await _followArchiveFolders(done)) {
+      // The archive may keep files in the folders no source has.
+      done.removeWhere((was, _) => !sources.contains(was));
+    }
+    if (done.isNotEmpty) await FolderAccess.instance.followed(done);
     await _loadManaged();
+  }
+
+  /// Moves the folders of Twitch downloads and recordings along; one that
+  /// could not be saved leaves [done]. False when the archive cannot say
+  /// where they are (a full build signed out of Twitch).
+  Future<bool> _followArchiveFolders(Map<String, String> done) async {
+    final archive = twitchArchive;
+    if (archive == null) return !AppFlavor.twitchArchive;
+    final TwitchArchiveSettings s;
+    try {
+      s = await archive.settings();
+    } catch (e) {
+      debugPrint('Twitch folders not read: $e');
+      return false;
+    }
+    final downloads = displayLocalPath(s.downloadsDir);
+    final recordings = displayLocalPath(s.recordingsDir);
+    final next = s.copyWith(
+      downloadsDir: movedFolders[downloads],
+      recordingsDir: movedFolders[recordings],
+    );
+    if (next.downloadsDir == s.downloadsDir &&
+        next.recordingsDir == s.recordingsDir) {
+      return true;
+    }
+    try {
+      await archive.setSettings(next);
+    } catch (e) {
+      done
+        ..remove(downloads)
+        ..remove(recordings);
+      debugPrint('Twitch folders are not at their new place: $e');
+    }
+    return true;
+  }
+
+  /// Whether another source or the Twitch archive uses the folder [path] of
+  /// the removed source [gone]: then the app still needs access to it.
+  Future<bool> _folderInUse(String path, {required String gone}) async {
+    if (_managed.any(
+      (m) =>
+          m.id != gone &&
+          m.type == SourceType.local &&
+          displayLocalPath(m.address) == path,
+    )) {
+      return true;
+    }
+    try {
+      final s = await twitchArchive?.settings();
+      return s != null &&
+          [
+            s.downloadsDir,
+            s.recordingsDir,
+          ].map(displayLocalPath).contains(path);
+    } catch (e) {
+      debugPrint('Twitch folders not read: $e');
+      return true;
+    }
   }
 
   /// A Jellyfin or Emby server was signed in to and added by [jellyfin]
@@ -1781,7 +1907,20 @@ class AppServices extends ChangeNotifier {
 
   /// Saves edited settings; [SourceDraft.password] null keeps the password,
   /// empty removes it. The watcher follows the new auto-scan setting.
+  /// A new folder, or one that goes into the library now, must not overlap
+  /// another source (BUG-234); sources that overlap since before can still
+  /// be edited.
   Future<ManagedSource> updateSource(String id, SourceDraft draft) async {
+    final before = managedSource(id);
+    if (draft.scanIntoLibrary &&
+        (before == null ||
+            !before.scanIntoLibrary ||
+            !p.equals(
+              _plainFolder(before.address),
+              _plainFolder(draft.address),
+            ))) {
+      _refuseOverlap(draft, except: id);
+    }
     final saved = await sourceManager.update(id, draft);
     await refreshSources();
     unawaited(startWatching(scanOnStart: false));
@@ -1832,14 +1971,25 @@ class AppServices extends ChangeNotifier {
     await _loadManaged();
   }
 
-  /// Removes a source: its settings and password, then its library items.
+  /// Removes a source: its settings and password, then its library items
+  /// and the copies downloaded from it.
   Future<void> deleteSource(String id) async {
     final gone = managedSource(id);
     await sourceManager.delete(id);
     if (gone != null && gone.type == SourceType.local) {
-      await FolderAccess.instance.forget(displayLocalPath(gone.address));
+      final path = displayLocalPath(gone.address);
+      if (!await _folderInUse(path, gone: id)) {
+        await FolderAccess.instance.forget(path);
+      }
     }
     await removeSource(id);
+    try {
+      await offline?.sourceRemoved();
+      _withDownloads.remove(id);
+    } catch (e) {
+      // The next start deletes them.
+      debugPrint('Downloads of source $id not deleted: $e');
+    }
   }
 
   /// Checks a source; the new status is in [managedSources].
@@ -1909,12 +2059,21 @@ class AppServices extends ChangeNotifier {
     try {
       for (final s in targets) {
         String? sourceError;
+        // The source that did not let in or answer (BUG-230): told before the
+        // last update, which has no error of its own then.
+        String? refused;
         await for (final p in library.scan(sourceId: s.id)) {
           _scan = p;
           sourceError ??= p.error;
+          if (p.phase == ScanPhase.connecting) refused ??= p.error;
           if (p.isDone) {
             found += p.filesFound;
-            if (p.error != null) errors.add('${s.name}: ${p.error}');
+            if (p.error != null) {
+              errors.add('${s.name}: ${p.error}');
+            } else if (refused != null) {
+              // The core has put the source's name in front.
+              errors.add(refused);
+            }
           }
           notifyListeners();
         }

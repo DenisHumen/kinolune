@@ -276,12 +276,43 @@ void main() {
       },
     );
 
-    test('Linux: AppImage updates itself; packages only notify', () async {
-      const exe = '/usr/lib/kinolune/kinolune';
-      final appImage = await detect(
+    test('Linux: the AppImage of another program is never ours', () async {
+      // Started from a terminal of an editor that is an AppImage itself.
+      const foreign = {
+        'APPIMAGE': '/home/u/Editor.AppImage',
+        'APPDIR': '/tmp/.mount_EditorAbCdEf',
+      };
+      const exe = '/opt/kinolune/kinolune';
+      final deb = await detect(
         'linux',
         exe,
-        env: {'APPIMAGE': '/home/u/Kinolune.AppImage'},
+        env: {...foreign, 'SNAP': '/snap/term/1', 'FLATPAK_ID': 'x'},
+        read: {'/opt/kinolune/package-type': 'deb'},
+      );
+      expect(deb.kind, UpdateKind.linuxPackage);
+      expect(deb.packageType, 'deb');
+      expect(deb.appImagePath, isNull);
+      expect(deb.appliesQuietly, isFalse);
+      final archive = await detect('linux', '/home/u/k/kinolune', env: foreign);
+      expect(archive.kind, UpdateKind.linuxArchive);
+      // Neither without the folder, nor in one that only starts the same.
+      for (final dir in ['', '/', '/opt/kino']) {
+        final target = await detect(
+          'linux',
+          exe,
+          env: {'APPIMAGE': '/home/u/Editor.AppImage', 'APPDIR': dir},
+        );
+        expect(target.kind, UpdateKind.linuxArchive, reason: dir);
+      }
+    });
+
+    test('Linux: AppImage updates itself; packages only notify', () async {
+      const exe = '/usr/lib/kinolune/kinolune';
+      const mount = '/tmp/.mount_KinoluAbCdEf';
+      final appImage = await detect(
+        'linux',
+        '$mount$exe',
+        env: {'APPIMAGE': '/home/u/Kinolune.AppImage', 'APPDIR': mount},
       );
       expect(appImage.kind, UpdateKind.appImage);
       expect(appImage.assetIn(release)?.name, 'kinolune-$ver-x86_64.AppImage');
@@ -315,9 +346,9 @@ void main() {
       // An arm64 machine never gets the x86_64 file (PKG-026).
       final armImage = await detect(
         'linux',
-        exe,
+        '$mount$exe',
         abi: Abi.linuxArm64,
-        env: {'APPIMAGE': '/home/u/Kinolune.AppImage'},
+        env: {'APPIMAGE': '/home/u/Kinolune.AppImage', 'APPDIR': mount},
       );
       expect(armImage.kind, UpdateKind.appImage);
       expect(armImage.assetIn(release)?.name, 'kinolune-$ver-aarch64.AppImage');
@@ -468,6 +499,32 @@ void main() {
         expect(launched.single, contains('/VERYSILENT'));
       },
     );
+
+    test('Windows: the installer leaves a reopened app alone (BUG-235)', () {
+      // No Inno Setup here: the script's own words. The behaviour is
+      // checked by the installer smoke test of release-app.yml.
+      final iss = File('../../../packaging/app/windows/kinolune.iss')
+          .readAsStringSync();
+      String part(String from, String to) {
+        final start = iss.indexOf(from);
+        expect(start, isNonNegative, reason: from);
+        return iss.substring(start, iss.indexOf(to, start));
+      }
+
+      final rule = part('function ReopenedByUser', '\nend;');
+      expect(rule, contains('not RelaunchRequested'));
+      expect(rule, contains('CheckForMutexes'));
+      // After the wait for the old copy, and again for a few seconds after
+      // it has quit: a new copy may start only then.
+      final init = part('function InitializeSetup', '\nend;');
+      final afterWait = init.substring(init.indexOf('Sleep(500)'));
+      expect('if ReopenedByUser then'.allMatches(afterWait), hasLength(2));
+      expect('Result := False'.allMatches(afterWait), hasLength(2));
+      // And right before running apps are closed and files replaced.
+      final step = part('procedure CurStepChanged', '\nend;');
+      expect(step, contains('(CurStep = ssInstall) and ReopenedByUser'));
+      expect(step, contains('Abort'));
+    });
 
     test(
       'notify only: the release is offered, nothing is downloaded',

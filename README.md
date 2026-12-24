@@ -61,6 +61,12 @@
     <td width="25%"><img alt="Библиотека на iPhone" src="docs/screenshots/readme/phone-library.png"></td>
     <td width="25%"><img alt="Музыка на iPhone" src="docs/screenshots/readme/phone-music.png"></td>
   </tr>
+  <tr>
+    <td width="25%"><img alt="Главная на Android" src="docs/screenshots/readme/android-home.png"></td>
+    <td width="25%"><img alt="Страница фильма на Android" src="docs/screenshots/readme/android-movie-detail.png"></td>
+    <td width="25%"><img alt="Библиотека на Android" src="docs/screenshots/readme/android-library.png"></td>
+    <td width="25%"><img alt="Музыка на Android" src="docs/screenshots/readme/android-music.png"></td>
+  </tr>
 </table>
 
 ## Скачать
@@ -95,7 +101,7 @@ Kinolune OS — система для домашнего сервера. Её с
 
 ## Участвовать
 
-[Как помочь](.github/CONTRIBUTING.md) · [задачи](docs/tasks/) · [план и прогресс](docs/roadmap/plan.md) · [обсуждения](https://github.com/DenisHumen/kinolune/discussions) · [устройство проекта](docs/dev/architecture.md) · [правила для AI-агентов](AGENTS.md)
+[Как помочь](.github/CONTRIBUTING.md) · [собрать самому](docs/dev/setup.md) · [задачи](docs/tasks/) · [план и прогресс](docs/roadmap/plan.md) · [обсуждения](https://github.com/DenisHumen/kinolune/discussions) · [устройство проекта](docs/dev/architecture.md) · [правила для AI-агентов](AGENTS.md)
 
 ---
 

@@ -244,8 +244,9 @@ abstract interface class OfflineBackend {
   Future<void> setWifiOnly(bool on);
   Future<void> setDeleteWatched(int? days);
 
-  /// Marks watched copies and applies "delete watched"; returns how many
-  /// copies were deleted.
+  /// Deletes what removed sources left (BUG-234), marks watched copies and
+  /// applies "delete watched"; returns how many watched copies were
+  /// deleted.
   Future<int> cleanup();
   Future<void> setNetwork(OfflineNetwork network);
 
@@ -342,8 +343,8 @@ class CoreOfflineBackend implements OfflineBackend {
 
   final core.CoreOffline _core;
 
-  /// Opens offline copies of [library] with copies in [folder]; null if
-  /// the core cannot.
+  /// Opens offline copies of [library]; they go to [folder] until the user
+  /// chooses another one. Null if the core cannot.
   static Future<CoreOfflineBackend?> open({
     required core.CoreLibrary library,
     required String folder,
@@ -713,6 +714,16 @@ class OfflineController extends ChangeNotifier {
     final n = await backend.cleanup();
     if (n > 0) await refresh();
     return n;
+  }
+
+  /// A source was removed: the core deletes the copies and downloads it
+  /// left (BUG-234), and the list follows.
+  Future<void> sourceRemoved() async {
+    try {
+      await backend.cleanup();
+    } finally {
+      await refresh();
+    }
   }
 
   /// The network last reported by [setNetwork] (DSN-037: no frames and no

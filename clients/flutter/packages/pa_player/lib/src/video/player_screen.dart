@@ -7,13 +7,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:pa_design/pa_design.dart'
     show PaGlass, PaGlassLevel, PaGlassSettings, PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
 import '../engine/media_kit_engine.dart';
+import '../engine/playback_error.dart';
 import '../engine/playback_stats.dart';
 import '../engine/player_engine.dart';
 import '../l10n/pa_player_strings.dart';
@@ -25,6 +25,7 @@ import '../subtitles/subtitle_style.dart';
 import '../system/hdr_window.dart';
 import '../system/media_session.dart';
 import '../system/pip.dart';
+import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
 import '../ui/focus_button.dart';
 import '../ui/player_glyphs.dart';
@@ -40,6 +41,7 @@ import 'player_unavailable.dart';
 import 'progress_reporter.dart';
 import 'screen_brightness.dart';
 import 'sleep_timer.dart';
+import 'sleep_timer_strings.dart';
 import 'sleep_timer_widgets.dart';
 import 'up_next.dart';
 
@@ -323,7 +325,7 @@ class PlayerScreenState extends State<PlayerScreen>
     implements SleepTimerHost {
   late final PlayerEngine engine;
 
-  /// PLAY-DSK-003: an HDR film in full screen, on Windows.
+  /// PLAY-DSK-003: an HDR film on Windows and macOS.
   final HdrWindow _hdr = HdrWindow();
 
   /// The sleep timer and «Вы ещё смотрите?» (PLAY-022).
@@ -337,6 +339,9 @@ class PlayerScreenState extends State<PlayerScreen>
   bool _sleepHeldEnd = false;
   ProgressReporter? _progress;
   late final UpNextController upNext;
+
+  /// The height of the bar with the space under it, once laid out.
+  final barHeight = ValueNotifier<double?>(null);
 
   /// What is playing now: [PlayerScreen.request] or an Up Next item.
   late PlayRequest request;
@@ -375,7 +380,17 @@ class PlayerScreenState extends State<PlayerScreen>
   /// the next episode of the same series starts with them.
   TrackMemory? _sessionMemory;
   String? _sessionSeries;
-  bool _fullscreen = false;
+
+  /// The app's window fills the screen, whoever made it (F here, F11, TV
+  /// mode, the green button of a Mac).
+  bool get _fullscreen => _isDesktop && windowFullscreen.value;
+
+  /// The app's full screen (F11, TV mode) waits for the mini window to end.
+  bool _miniFromFullscreen = false;
+
+  /// So does the player's own; only where [SystemPip.leavesFullscreen].
+  bool _miniFromOwnFullscreen = false;
+  bool _enteringPip = false;
   bool _closing = false;
   Offset? _doubleTapAt;
 
@@ -482,6 +497,9 @@ class PlayerScreenState extends State<PlayerScreen>
     );
     pip = widget.pip ?? SystemPip.instance;
     pip.dismissals.addListener(_onPipDismissed);
+    pip.active.addListener(_syncDimming);
+    windowFullscreen.addListener(_onWindowFullscreen);
+    if (_fullscreen) _syncDimming();
     pip.supported().then((v) {
       if (mounted && v != pipSupported) setState(() => pipSupported = v);
     });
@@ -538,7 +556,7 @@ class PlayerScreenState extends State<PlayerScreen>
         position: s.position,
         playing: s.playing,
         buffering: s.buffering,
-        ended: s.completed,
+        ended: _ended(s),
         rate: s.rate,
         hasNext: _next != null,
         seekable: !_live && widget.canSeek?.call() != false,
@@ -600,31 +618,77 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  /// The user closed the PiP window: the video stops, as in other apps.
+  /// The user closed the window with the video: it stops, as in other apps.
   void _onPipDismissed() {
     if (!mounted || _closing) return;
+    // The film may be over: the next episode must not start by itself.
+    upNext.stopCountdown();
     engine.pause();
     _progress?.report();
   }
 
-  /// Enters PiP now (the OSD button).
+  /// Enters PiP now (the OSD button); says so when it did not work.
   Future<void> enterPip() async {
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
-    if (_engineUnavailable) return;
+    if (_engineUnavailable || _enteringPip) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
     if (w > 0 && h > 0) _videoSize = (w, h);
     osd.hide();
-    if (_fullscreen) await toggleFullscreen();
-    await pip.enter(width: _videoSize?.$1, height: _videoSize?.$2);
+    _enteringPip = true;
+    // The mini window is made of an ordinary one: on Linux the desktop
+    // takes it off the full screen and nothing puts it back (BUG-233). A
+    // Mac's leaves full screen itself (BUG-237).
+    final small = pip.window && pip.active.value;
+    if (_fullscreen && !small) {
+      final own = ownsWindowFullscreen(this);
+      _miniFromFullscreen = !own;
+      if (pip.leavesFullscreen) {
+        _miniFromOwnFullscreen = own;
+        if (!own) keepWindowFullscreen();
+      } else {
+        await toggleFullscreen();
+        // Closed meanwhile: nobody would make the window large again.
+        if (!mounted) return;
+      }
+    }
+    final entered = await pip.enter(
+      width: _videoSize?.$1,
+      height: _videoSize?.$2,
+    );
+    _enteringPip = false;
+    // Closed meanwhile: [dispose] puts the window back.
+    if (entered || !mounted) return;
+    _miniFromOwnFullscreen = false;
+    await _restoreFullscreen();
+    if (!mounted) return;
+    osd.show();
+    showFeedback(
+      OsdFeedback(
+        icon: Icons.picture_in_picture_alt_rounded,
+        label: PlayerBarStrings.of(context).pictureInPictureFailed,
+      ),
+      time: const Duration(seconds: 3),
+    );
+  }
+
+  Future<void> _restoreFullscreen() async {
+    if (!_miniFromFullscreen) return;
+    _miniFromFullscreen = false;
+    await restoreAppFullscreen(this);
   }
 
   /// A computer's mini window becomes the large one again.
   Future<void> leaveMiniWindow() async {
+    final own = _miniFromOwnFullscreen;
+    _miniFromOwnFullscreen = false;
     await pip.leave();
-    if (mounted) _rootFocus.requestFocus();
+    await _restoreFullscreen();
+    if (!mounted) return;
+    _rootFocus.requestFocus();
+    if (own && !_fullscreen) await toggleFullscreen();
   }
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -656,8 +720,9 @@ class PlayerScreenState extends State<PlayerScreen>
     return (left.inMilliseconds + 999) ~/ 1000;
   }
 
-  /// Opens [request] in the engine with its subtitle delay.
-  Future<void> _openCurrent() {
+  /// Opens [request] in the engine with its subtitle delay, at [at] or
+  /// where the request starts.
+  Future<void> _openCurrent({Duration? at}) {
     _subtitleGeneration++;
     _autoSelectTimer?.cancel();
     _autoSelectPending = false;
@@ -672,7 +737,7 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     final opened = engine.open(
       [request.uri],
-      start: Duration(milliseconds: request.startPositionMs),
+      start: at ?? Duration(milliseconds: request.startPositionMs),
       autoLoadSubtitles: request.subtitles == null,
     );
     // sub-delay is an option of the player, not of the file: set it for
@@ -807,6 +872,7 @@ class PlayerScreenState extends State<PlayerScreen>
     setState(() {
       request = request.withUri(uri, startPositionMs: at.inMilliseconds);
     });
+    _retryAt = null;
     await _openCurrent();
   }
 
@@ -997,6 +1063,29 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// The item played to its end. libmpv also says «completed» when it can
+  /// read no more (the share or the drive is gone, BUG-233): that is an end
+  /// only near the duration, which some files overstate a little. Once
+  /// ended, it stays so until the engine plays again (seeking back).
+  bool _ended(EngineState s) =>
+      s.completed &&
+      s.duration > Duration.zero &&
+      (_endHandled || _live || s.nearEnd);
+
+  /// The source was lost in the middle of the item.
+  bool _brokeOff(EngineState s) =>
+      s.completed && !s.playing && s.duration > Duration.zero && !_ended(s);
+
+  /// Why playback cannot go on, for the screen: the engine's error, or the
+  /// source lost in the middle.
+  PlaybackError? get playbackError {
+    final s = engine.state.value;
+    return s.error ??
+        (_brokeOff(s)
+            ? const PlaybackError(PlaybackErrorCode.interrupted)
+            : null);
+  }
+
   void _onEngine() {
     final s = engine.state.value;
     osd.playing = s.playing;
@@ -1011,15 +1100,21 @@ class PlayerScreenState extends State<PlayerScreen>
       _autoSelectAudio();
     }
     _checkSidecarsListed();
-    if (s.completed && !_finished && s.duration > Duration.zero) {
+    final ended = _ended(s);
+    if (ended && !_finished) {
       _finished = true;
       _progress?.report(position: s.duration);
       osd.show();
       widget.onFinished?.call();
     }
-    final ended = s.completed && s.duration > Duration.zero;
     _sleepProgress(s, ended);
+    if (_brokeOff(s)) {
+      upNext.hide();
+      return;
+    }
     _checkCredits(s, ended);
+    // BUG-233: a pause during the credits is a pause of the countdown too.
+    if (!ended) s.playing ? upNext.resumeCountdown() : upNext.pauseCountdown();
     if (!ended) _checkAutoSkip(s);
     if (ended && !_endHandled) {
       _endHandled = true;
@@ -1059,7 +1154,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_engineUnavailable) return;
     if (!mounted || _closing) return;
     upNext.hide();
-    if (engine.state.value.completed) _sleepHeldEnd = true;
+    if (_ended(engine.state.value)) _sleepHeldEnd = true;
     engine.pause();
     _progress?.report();
     osd.show();
@@ -1158,6 +1253,11 @@ class PlayerScreenState extends State<PlayerScreen>
   void playNext(UpNextItem next, {bool auto = false}) {
     if (_engineUnavailable) return;
     if (_closing || !mounted) return;
+    // BUG-233: however it was started, the card has done its work; its
+    // countdown would open the same item again.
+    upNext.hide();
+    _next = null;
+    _retryAt = null;
     if (auto) sleepTimer.autoAdvanced();
     _markWatchedFromCredits();
     _progress?.close();
@@ -1264,6 +1364,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     osd.dispose();
@@ -1287,8 +1388,11 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_ownSleepTimer) sleepTimer.dispose();
     _sessionClaim.release();
     pip.dismissals.removeListener(_onPipDismissed);
+    pip.active.removeListener(_syncDimming);
+    windowFullscreen.removeListener(_onWindowFullscreen);
     unawaited(pip.configure(autoEnter: false));
-    unawaited(pip.leave());
+    // On a Mac it ends after the window's animation, if there is one.
+    final large = pip.leave();
     unawaited(pip.fullscreen(false));
     osd.removeListener(_onOsd);
     widget.subtitleSettings?.removeListener(_onSubtitleSettings);
@@ -1309,6 +1413,7 @@ class PlayerScreenState extends State<PlayerScreen>
     brightness.dispose();
     feedback.dispose();
     holding.dispose();
+    barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
     _progress?.close();
@@ -1323,7 +1428,14 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
-    if (_fullscreen) mkv.defaultExitNativeFullscreen();
+    // Not now: its listeners may not rebuild while the tree is locked.
+    unawaited(
+      large.then(
+        (_) => _miniFromFullscreen
+            ? _restoreFullscreen()
+            : closeWindowFullscreen(this),
+      ),
+    );
     super.dispose();
   }
 
@@ -1351,6 +1463,10 @@ class PlayerScreenState extends State<PlayerScreen>
   /// (a movie, a loose file) plays again from the start.
   void resume() {
     if (_engineUnavailable) return;
+    if (_brokeOff(engine.state.value)) {
+      retry();
+      return;
+    }
     if (engine.state.value.completed) {
       if (upNext.visible) {
         upNext.playNow();
@@ -1573,13 +1689,13 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   /// Shows [f] in the pill for a moment.
-  void showFeedback(OsdFeedback f) {
+  void showFeedback(
+    OsdFeedback f, {
+    Duration time = const Duration(milliseconds: 900),
+  }) {
     _feedbackTimer?.cancel();
     feedback.value = f;
-    _feedbackTimer = Timer(
-      const Duration(milliseconds: 900),
-      () => feedback.value = null,
-    );
+    _feedbackTimer = Timer(time, () => feedback.value = null);
   }
 
   void setVolume(double v) {
@@ -1707,12 +1823,18 @@ class PlayerScreenState extends State<PlayerScreen>
 
   Future<void> toggleFullscreen() async {
     if (!_isDesktop) return;
-    setState(() => _fullscreen = !_fullscreen);
-    _fullscreen
-        ? await mkv.defaultEnterNativeFullscreen()
-        : await mkv.defaultExitNativeFullscreen();
-    await pip.fullscreen(_fullscreen);
+    await setWindowFullscreen(!_fullscreen, viewer: this);
   }
+
+  void _onWindowFullscreen() {
+    _syncDimming();
+    if (mounted) setState(() {});
+  }
+
+  /// The other monitors are dark while the film fills this one.
+  void _syncDimming() => unawaited(
+    pip.fullscreen(_fullscreen && !(pip.window && pip.active.value)),
+  );
 
   void closePanel() {
     osd.closePanel();
@@ -1720,7 +1842,8 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   /// Back/Esc: back from a subtitle page to the subtitles tab, else close
-  /// the panel, else leave fullscreen (desktop), else exit.
+  /// the panel, else leave the player's own fullscreen (desktop), else
+  /// exit.
   void handleBack() {
     if (osd.panel.isSubtitlePage) {
       osd.openPanel(OsdPanel.subtitles);
@@ -1738,24 +1861,26 @@ class PlayerScreenState extends State<PlayerScreen>
       leaveMiniWindow();
       return;
     }
-    if (_fullscreen) {
+    if (ownsWindowFullscreen(this)) {
       toggleFullscreen();
       return;
     }
     exit();
   }
 
+  /// Where [retry] opens the item: kept while it does not open.
+  Duration? _retryAt;
+
   /// Opens the current item again after a playback error (BUG-003), from
-  /// where it stopped if it had played.
+  /// where it stopped if it had played. The engine opens it there: a
+  /// moment at the start would be saved as the progress (BUG-233).
   Future<void> retry() {
     if (_engineUnavailable) return Future.value();
-    final at = engine.state.value.position;
-    final start = Duration(milliseconds: request.startPositionMs);
-    final opened = _openCurrent();
-    if (at > start) {
-      return opened.then((_) => engine.seek(at));
+    final s = engine.state.value;
+    if (s.duration > Duration.zero && s.position > Duration.zero) {
+      _retryAt = s.position;
     }
-    return opened;
+    return _openCurrent(at: _retryAt);
   }
 
   void exit() {
@@ -1832,7 +1957,7 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     // BUG-003: over a playback error, Back leaves the player and the
     // other keys move between and press its buttons.
-    if (engine.state.value.error != null) {
+    if (playbackError != null) {
       if (k == LogicalKeyboardKey.escape ||
           k == LogicalKeyboardKey.goBack ||
           k == LogicalKeyboardKey.browserBack ||
@@ -2002,7 +2127,9 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (k == LogicalKeyboardKey.keyF) {
       if (pip.window && pip.active.value) {
-        leaveMiniWindow().then((_) => toggleFullscreen());
+        leaveMiniWindow().then((_) {
+          if (mounted && !_fullscreen) toggleFullscreen();
+        });
         return KeyEventResult.handled;
       }
       toggleFullscreen();
@@ -2146,15 +2273,21 @@ class PlayerScreenState extends State<PlayerScreen>
                         _DimLayer(state: this),
                         ValueListenableBuilder<EngineState>(
                           valueListenable: engine.state,
-                          builder: (context, s, _) => SubtitleOverlay(
-                            // Styled ASS and bitmaps are in the video (PLAY-006).
-                            lines:
-                                s.subtitleTrack?.isOff == true ||
-                                    s.subtitleRenderer ==
-                                        SubtitleRenderer.engine
-                                ? const []
-                                : s.subtitleLines,
-                            appearance: subtitleAppearance,
+                          builder: (context, s, _) => _AboveBar(
+                            state: this,
+                            enabled: !inPip,
+                            builder: (clear) => SubtitleOverlay(
+                              // Styled ASS and bitmaps are in the video
+                              // (PLAY-006).
+                              lines:
+                                  s.subtitleTrack?.isOff == true ||
+                                      s.subtitleRenderer ==
+                                          SubtitleRenderer.engine
+                                  ? const []
+                                  : s.subtitleLines,
+                              appearance: subtitleAppearance,
+                              clearBottom: clear,
+                            ),
                           ),
                         ),
                         _BufferingIndicator(engine: engine),
@@ -2178,7 +2311,7 @@ class PlayerScreenState extends State<PlayerScreen>
                           ),
                           _SkipButtonLayer(state: this),
                           ListenableBuilder(
-                            listenable: upNext,
+                            listenable: Listenable.merge([upNext, barHeight]),
                             builder: (context, _) => upNext.visible
                                 ? _UpNextCard(state: this)
                                 : const SizedBox.shrink(),
@@ -2355,6 +2488,38 @@ class _DimLayer extends StatelessWidget {
   }
 }
 
+/// The height the visible bar covers at the bottom, for the subtitles
+/// (BUG-288): on pause the bar stays, and the line must stay readable.
+class _AboveBar extends StatelessWidget {
+  const _AboveBar({
+    required this.state,
+    required this.enabled,
+    required this.builder,
+  });
+
+  final PlayerScreenState state;
+  final bool enabled;
+  final Widget Function(double clear) builder;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.osd, state.barHeight]),
+    builder: (context, _) {
+      final bar = state.barHeight.value;
+      return TweenAnimationBuilder<double>(
+        tween: Tween(
+          end: enabled && state.osd.visible && bar != null ? bar + 8 : 0,
+        ),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        builder: (context, clear, _) => builder(clear),
+      );
+    },
+  );
+}
+
 /// The Skip Intro / Credits button while the playhead is in a segment.
 class _SkipButtonLayer extends StatelessWidget {
   const _SkipButtonLayer({required this.state});
@@ -2371,6 +2536,7 @@ class _SkipButtonLayer extends StatelessWidget {
         state.engine.state,
         state.osd,
         state.upNext,
+        state.barHeight,
       ]),
       builder: (context, _) {
         final seg = state.skipSegmentOf(state.engine.state.value);
@@ -2387,6 +2553,7 @@ class _SkipButtonLayer extends StatelessWidget {
               onSkip: state.skipSegment,
               compact: _isCompactOsd(MediaQuery.sizeOf(context).width),
               osdVisible: state.osd.visible,
+              barHeight: state.barHeight.value,
               focusNode: state._skipFocus,
             ),
           ],
@@ -2424,7 +2591,12 @@ class _UpNextCard extends StatelessWidget {
     final seconds = (controller.remaining.inMilliseconds / 1000).ceil();
     return Positioned(
       right: compact ? 16 : 48,
-      bottom: compact ? 168 : 132,
+      // Above the bar also while the bar is hidden: the mouse on its way to
+      // the card brings the bar, and the card must not jump from under it.
+      bottom: switch (state.barHeight.value) {
+        final h? => h + 12,
+        null => compact ? 168 : 132,
+      },
       child: SafeArea(
         child: SizedBox(
           key: const ValueKey('up-next'),
@@ -2544,7 +2716,7 @@ class _PlaybackErrorLayer extends StatelessWidget {
     return ValueListenableBuilder<EngineState>(
       valueListenable: state.engine.state,
       builder: (context, s, _) {
-        final error = s.error;
+        final error = state.playbackError;
         if (error == null) return const SizedBox.shrink();
         final l = PaPlayerStrings.of(context);
         final theme = Theme.of(context);
@@ -2834,34 +3006,37 @@ class _Osd extends StatelessWidget {
                     child: SafeArea(
                       top: false,
                       // DSN-047: one dark bar that floats over the picture.
-                      child: Padding(
-                        padding: layout.margin(size),
-                        child: Center(
-                          heightFactor: 1,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: layout.maxWidth,
-                            ),
-                            // The surface is a background, not a wrapper:
-                            // the timeline's preview rises above the bar.
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Positioned.fill(
-                                  child: PlayerBarSurface(
-                                    key: const ValueKey('osd-bar'),
-                                    radius: layout.radius,
+                      child: PlayerBarHeight(
+                        height: state.barHeight,
+                        child: Padding(
+                          padding: layout.margin(size),
+                          child: Center(
+                            heightFactor: 1,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: layout.maxWidth,
+                              ),
+                              // The surface is a background, not a wrapper:
+                              // the timeline's preview rises above the bar.
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned.fill(
+                                    child: PlayerBarSurface(
+                                      key: const ValueKey('osd-bar'),
+                                      radius: layout.radius,
+                                    ),
                                   ),
-                                ),
-                                Padding(
-                                  padding: layout.padding,
-                                  child: _BottomBar(
-                                    state: state,
-                                    engine: engine,
-                                    layout: layout,
+                                  Padding(
+                                    padding: layout.padding,
+                                    child: _BottomBar(
+                                      state: state,
+                                      engine: engine,
+                                      layout: layout,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),

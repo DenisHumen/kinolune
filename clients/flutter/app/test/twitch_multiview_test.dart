@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/twitch/twitch_embed_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_multiview_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -32,6 +33,16 @@ const _tv = Size(1920, 1080);
 const _phone = Size(390, 844);
 
 const _four = ['alpha', 'bravo', 'charlie', 'delta'];
+
+/// The web view of an embed tile.
+class _FakeSurface implements TwitchEmbedSurface {
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+  @override
+  Future<void> runJavaScript(String script) async {}
+  @override
+  void dispose() {}
+}
 
 class _FakeStream implements MultiviewStream {
   _FakeStream(this.login, {required this.muted, required this.quality});
@@ -141,6 +152,29 @@ Future<void> _close(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('silent updates wait for embed tiles (BUG-235)', (t) async {
+    final tile = EmbedMultiviewStream(
+      'alpha',
+      muted: true,
+      quality: 'auto',
+      surface: ({
+        required html,
+        required baseUrl,
+        required onMessage,
+        required onExternalLink,
+        onFullscreen,
+        onBack,
+      }) => _FakeSurface(),
+    );
+    addTearDown(tile.dispose);
+    await t.pumpWidget(Builder(builder: tile.build));
+    await t.pump();
+    expect(PlaybackActivity.busy.value, isTrue);
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+    expect(PlaybackActivity.busy.value, isFalse);
+  });
+
   group('layouts', () {
     test('which layouts fit how many streams', () {
       expect(multiviewLayoutsFor(1), [MultiviewLayout.pair]);
@@ -349,6 +383,21 @@ void main() {
       await t.tap(find.byKey(const ValueKey('video-bravo')));
       await settle(t, 4);
       expect(streams.heard, ['bravo']);
+      await _close(t);
+    });
+
+    testWidgets('BUG-263: silent while a Mac\'s window is closed', (t) async {
+      setSurface(t, _desktop);
+      final streams = _Streams();
+      await _open(t, await _services(), streams, initial: ['alpha', 'bravo']);
+      final closed = SystemPip.instance.windowClosed;
+      addTearDown(() => closed.value = false);
+      expect(streams.heard, ['alpha']);
+      closed.value = true;
+      expect(streams.heard, isEmpty);
+      // The app stays active: no lifecycle state tells of either.
+      closed.value = false;
+      expect(streams.heard, ['alpha']);
       await _close(t);
     });
 

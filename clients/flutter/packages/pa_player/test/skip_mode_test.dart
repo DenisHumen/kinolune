@@ -3,6 +3,7 @@
 // PLAY-011: what the player does in an intro or credits segment — the
 // button, an automatic skip after 3 s with a countdown, at once, or nothing.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
@@ -50,9 +51,23 @@ class _Harness {
     await t.pump();
   }
 
+  /// [seconds] of the clock, second by second.
+  Future<void> wait(WidgetTester t, int seconds) async {
+    for (var i = 0; i < seconds; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+  }
+
+  int get opens => engine.calls.where((c) => c.startsWith('open:')).length;
+
   List<String> get seeks =>
       engine.calls.where((c) => c.startsWith('seek:')).toList();
 }
+
+Future<UpNextItem?> _episode2() async => UpNextItem(
+  request: const PlayRequest(uri: '/m/e2.mkv', title: 'Episode 2'),
+  onProgress: (_, _) {},
+);
 
 Future<void> _close(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
@@ -110,6 +125,61 @@ void main() {
     expect(h.engine.uris, ['/m/e2.mkv']);
     await _close(t);
   });
+
+  testWidgets('instant: the next episode is opened once, without the card '
+      '(BUG-233)', (t) async {
+    final h = _Harness(SkipMode.instant)..loadNext = _episode2;
+    await h.open(t, startMs: 27 * 60000);
+    await h.engine.seek(const Duration(minutes: 27, seconds: 59));
+    await h.advance(t, const Duration(seconds: 2));
+    expect(h.engine.uris, ['/m/e2.mkv']);
+    expect(find.byKey(const ValueKey('up-next')), findsNothing);
+    await h.wait(t, 12);
+    expect(h.opens, 2, reason: 'each episode once');
+    await _close(t);
+  });
+
+  testWidgets('the media Next key during the credits: the old countdown does '
+      'not start the episode again (BUG-233)', (t) async {
+    final h = _Harness(SkipMode.button)..loadNext = _episode2;
+    await h.open(t);
+    await h.engine.seek(const Duration(minutes: 28, seconds: 5));
+    await t.pump();
+    expect(find.byKey(const ValueKey('up-next')), findsOneWidget);
+    SystemMediaSession.instance.send(MediaSessionCommand.next);
+    await t.pump();
+    expect(h.engine.uris, ['/m/e2.mkv']);
+    expect(find.byKey(const ValueKey('up-next')), findsNothing);
+    await h.wait(t, 12);
+    expect(h.opens, 2, reason: 'each episode once');
+    await _close(t);
+  });
+
+  for (final media in [false, true]) {
+    testWidgets('a pause during the credits stops the countdown, play goes on '
+        'with it (${media ? 'media key' : 'Space'}, BUG-233)', (t) async {
+      final h = _Harness(SkipMode.button)..loadNext = _episode2;
+      await h.open(t);
+      await h.engine.seek(const Duration(minutes: 28, seconds: 5));
+      await t.pump();
+      await h.wait(t, 4);
+      media
+          ? SystemMediaSession.instance.send(MediaSessionCommand.pause)
+          : await t.sendKeyEvent(LogicalKeyboardKey.space);
+      await t.pump();
+      expect(h.engine.state.value.playing, isFalse);
+      await h.wait(t, 12);
+      expect(h.engine.uris, ['/m/e1.mkv']);
+      expect(find.byKey(const ValueKey('up-next')), findsOneWidget);
+      expect(find.byKey(const ValueKey('up-next-countdown')), findsNothing);
+      await h.engine.play();
+      await h.wait(t, 4);
+      expect(h.engine.uris, ['/m/e1.mkv']);
+      await h.wait(t, 3);
+      expect(h.engine.uris, ['/m/e2.mkv']);
+      await _close(t);
+    });
+  }
 
   testWidgets('off: no button, no skip', (t) async {
     final h = _Harness(SkipMode.off);

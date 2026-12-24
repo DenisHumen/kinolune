@@ -21,6 +21,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../services/preferences.dart';
 import '../sources/server_notice.dart';
+import 'app_image.dart';
 
 /// File name of the XDG Autostart entry.
 const kNoticeAgentAutostart = 'app.kinolune.notice-agent.desktop';
@@ -79,7 +80,7 @@ class LinuxNoticeAgent implements NoticeBackground {
         (env['HOME'] == null ? null : '${env['HOME']}/.config');
     if (config == null) return null;
     return LinuxNoticeAgent(
-      executable: env['APPIMAGE'] ?? Platform.resolvedExecutable,
+      executable: ownAppImage() ?? Platform.resolvedExecutable,
       dataDir: dataDir,
       autostartDir: '$config/autostart',
     );

@@ -268,7 +268,8 @@ shows:
   - {t: "Battlestar Galactica", y: 2004, tags: [remake:battlestar-galactica]}
   - {t: "Battlestar Galactica", y: 1978, tags: [remake:battlestar-galactica]}
   - {t: "House of Cards", y: 2013, tags: [remake:house-of-cards]}
-  - {t: "House of Cards", y: 1990, tags: [remake:house-of-cards]}
+  # TMDB keeps the two sequels as series of their own.
+  - {t: "House of Cards", y: 1990, tags: [remake:house-of-cards], seasons: [1]}
   - {t: "Shameless", y: 2011, tags: [remake:shameless]}
   - {t: "Shameless", y: 2004, tags: [remake:shameless]}
   - {t: "True Detective", y: 2014}
@@ -329,7 +330,7 @@ daily:
   - {t: "The Late Show with Stephen Colbert", y: 2015}
   - {t: "Conan", y: 2010}
   - {t: "Last Week Tonight with John Oliver", y: 2014}
-  - {t: "Jeopardy!", y: 1984}
+  - {t: "Jeopardy!", y: 1984, wd: Q499767}
   - {t: "WWE Raw", y: 1993}
   - {t: "The View", y: 1997}
   - {t: "Real Time with Bill Maher", y: 2003}
@@ -342,6 +343,8 @@ daily:
 #   tmdb_season   TMDB season that holds the entry (maintainer knowledge,
 #                 marked as such in record notes; records stay draft)
 #   tmdb_offset   episodes of that TMDB season that precede this entry
+#   tmdb_open     the TMDB season goes on after this entry (later parts that
+#                 are not listed here)
 # Per franchise:
 #   abs           tvdb_absolute = regular episodes of previous entries + n
 #   tmdb_shared   every entry belongs to the TMDB series of the first entry
@@ -454,7 +457,7 @@ anime:
     abs: true
     entries:
       - {aid: 15275, tmdb_season: 1}
-      - {aid: 17196, tmdb_season: 2, names: {romaji: "Jujutsu Kaisen 2nd Season", en: "Jujutsu Kaisen Season 2"}}
+      - {aid: 17196, tmdb_season: 1, tmdb_offset: 24, tmdb_open: true, names: {romaji: "Jujutsu Kaisen 2nd Season", en: "Jujutsu Kaisen Season 2"}}
   - key: aot
     names: {romaji: "Shingeki no Kyojin", en: "Attack on Titan", ru: "Атака титанов"}
     abs: true
@@ -487,9 +490,9 @@ anime:
     entries:
       - {aid: 14107, tmdb_season: 1}
       - {aid: 16803, tmdb_season: 2, names: {romaji: "Kimetsu no Yaiba - Mugen Ressha-hen", en: "Demon Slayer - Mugen Train Arc"}}
-      - {aid: 16054, tmdb_season: 2, tmdb_offset: 7, names: {romaji: "Kimetsu no Yaiba - Yuukaku-hen", en: "Demon Slayer - Entertainment District Arc"}}
-      - {aid: 17198, tmdb_season: 3, names: {romaji: "Kimetsu no Yaiba - Katanakaji no Sato-hen", en: "Demon Slayer - Swordsmith Village Arc"}}
-      - {aid: 18067, tmdb_season: 4, names: {romaji: "Kimetsu no Yaiba - Hashira Geiko-hen", en: "Demon Slayer - Hashira Training Arc"}}
+      - {aid: 16054, tmdb_season: 3, names: {romaji: "Kimetsu no Yaiba - Yuukaku-hen", en: "Demon Slayer - Entertainment District Arc"}}
+      - {aid: 17198, tmdb_season: 4, names: {romaji: "Kimetsu no Yaiba - Katanakaji no Sato-hen", en: "Demon Slayer - Swordsmith Village Arc"}}
+      - {aid: 18067, tmdb_season: 5, names: {romaji: "Kimetsu no Yaiba - Hashira Geiko-hen", en: "Demon Slayer - Hashira Training Arc"}}
   - key: mob
     names: {romaji: "Mob Psycho 100", ru: "Моб Психо 100"}
     abs: true
@@ -521,8 +524,8 @@ anime:
     names: {romaji: "Re Zero kara Hajimeru Isekai Seikatsu", en: "Re ZERO -Starting Life in Another World-", ru: "Re:Zero. Жизнь с нуля в альтернативном мире"}
     entries:
       - {aid: 11370, tmdb_season: 1}
-      - {aid: 14792, tmdb_season: 2, names: {romaji: "Re Zero kara Hajimeru Isekai Seikatsu 2nd Season"}}
-      - {aid: 15593, tmdb_season: 2, tmdb_offset: 13, names: {romaji: "Re Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2"}}
+      - {aid: 14792, tmdb_season: 1, tmdb_offset: 25, names: {romaji: "Re Zero kara Hajimeru Isekai Seikatsu 2nd Season"}}
+      - {aid: 15593, tmdb_season: 1, tmdb_offset: 38, tmdb_open: true, names: {romaji: "Re Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2"}}
   - key: kaguya
     names: {romaji: "Kaguya-sama wa Kokurasetai", en: "Kaguya-sama - Love is War", ru: "Госпожа Кагуя: в любви как на войне"}
     abs: true
@@ -566,7 +569,7 @@ anime:
   - key: frieren
     names: {romaji: "Sousou no Frieren", en: "Frieren - Beyond Journey's End", ru: "Провожающая в последний путь Фрирен"}
     abs: true
-    entries: [{aid: 17617, tmdb_season: 1}]
+    entries: [{aid: 17617, tmdb_season: 1, tmdb_open: true}]
   # single-season works: TMDB season 1 == the AniDB entry
   - key: cowboy-bebop
     names: {romaji: "Cowboy Bebop", ru: "Ковбой Бибоп"}
@@ -624,7 +627,7 @@ anime:
   - key: eighty-six
     names: {romaji: "86", en: "86 Eighty-Six", ru: "86: Восемьдесят шесть"}
     digits: true
-    entries: [{aid: 15441, tmdb_season: 1}]
+    entries: [{aid: 15441, tmdb_season: 1, tmdb_open: true}]
   - key: ninety-one-days
     names: {romaji: "91 Days", ru: "91 день"}
     digits: true

@@ -48,7 +48,13 @@ final class AppRouter: ObservableObject {
         }
     }
 
+    /// Closes the full screens that belong to no page (Now Playing): a page
+    /// opened under one would not be seen (BUG-261).
+    var onReset: (() -> Void)?
+
     private let sound: (UISound) -> Void
+    /// How many times each page was opened.
+    private var visits: [AppRoute: Int] = [:]
 
     init(selection: AppTab = .home, sound: ((UISound) -> Void)? = nil) {
         self.selection = selection
@@ -69,6 +75,7 @@ final class AppRouter: ObservableObject {
     /// Opens `route` in `tab` (default: the current tab) and selects that tab.
     func open(_ route: AppRoute, in tab: AppTab? = nil) {
         let target = tab ?? selection
+        visits[route, default: 0] += 1
         paths[target, default: []].append(route)
         selection = target
     }
@@ -83,6 +90,16 @@ final class AppRouter: ObservableObject {
         return true
     }
 
+    /// Which opening of `route` is the last one, for ``close(_:in:visit:)``.
+    func visit(of route: AppRoute) -> Int { visits[route, default: 0] }
+
+    /// Closes `route` if it is still the top page of `tab` and was not
+    /// opened anew since `visit`: work it started may end after the user has
+    /// left it (BUG-261).
+    func close(_ route: AppRoute, in tab: AppTab, visit: Int) {
+        if stack(of: tab).last == route, visit == self.visit(of: route) { pop(in: tab) }
+    }
+
     func popToRoot(in tab: AppTab? = nil) {
         paths[tab ?? selection] = []
     }
@@ -90,6 +107,7 @@ final class AppRouter: ObservableObject {
     /// TV-011: another profile sees another library: every tab back to its
     /// root, Home selected.
     func resetAll() {
+        onReset?()
         paths = [:]
         selection = .home
     }

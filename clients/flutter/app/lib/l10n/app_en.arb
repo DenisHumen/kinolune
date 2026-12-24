@@ -3569,7 +3569,7 @@
   "@libraryDeleteToTrash": {
     "description": "LIB-029: the default delete button."
   },
-  "libraryDeleteTrashNote": "“Move to trash” keeps the files in the source's trash for 30 days. “Delete permanently” skips the trash and cannot be undone.",
+  "libraryDeleteTrashNote": "Files in the trash are kept for 30 days.",
   "@libraryDeleteTrashNote": {
     "description": "LIB-029: what the two delete buttons do."
   },
@@ -4027,6 +4027,9 @@
   "@menuCloseWindow": {
     "description": "macOS menu bar, File: closes the window (⌘W)."
   },
+  "menuCopy": "Copy",
+  "menuCut": "Cut",
+  "menuEdit": "Edit",
   "menuFile": "File",
   "@menuFile": {
     "description": "macOS menu bar: the File menu."
@@ -4049,6 +4052,7 @@
   "@menuNext": {
     "description": "macOS menu bar, Playback: next track or episode (⌥⌘→)."
   },
+  "menuPaste": "Paste",
   "menuPlayPause": "Play/Pause",
   "@menuPlayPause": {
     "description": "macOS menu bar, Playback: plays or pauses what is playing (⌘P)."
@@ -4061,6 +4065,7 @@
   "@menuPrevious": {
     "description": "macOS menu bar, Playback: previous track or chapter (⌥⌘←)."
   },
+  "menuRedo": "Redo",
   "menuReportIssue": "Report a Problem…",
   "@menuReportIssue": {
     "description": "macOS menu bar, Help: opens a new GitHub issue in the browser."
@@ -4069,6 +4074,7 @@
   "@menuSearch": {
     "description": "macOS menu bar, File: opens Search (⌘F)."
   },
+  "menuSelectAll": "Select All",
   "menuSettings": "Settings…",
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
@@ -4081,6 +4087,7 @@
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
@@ -5437,7 +5444,6 @@
     }
   },
   "personalEmptyLibrary": "Nothing here yet",
-  "personalEmptyLibraryHint": "Add a folder or a source of the “Personal media” type, or move a movie here from the library.",
   "personalEmptyTitle": "No personal libraries yet",
   "personalFolderChoose": "Use this folder",
   "personalFolderListFailed": "Could not open this folder. Check that the source is reachable.",
@@ -7600,6 +7606,10 @@
   "@settingsAudioOutputHint": {
     "description": "Playback settings on Android: explanation of the sound choice (PLAY-AND-004)."
   },
+  "settingsAudioOutputHintMac": "Auto sends Dolby Digital untouched to the receiver: the volume is set there, and other apps have no sound during the film.",
+  "@settingsAudioOutputHintMac": {
+    "description": "Playback settings on macOS: explanation of the sound choice (PLAY-DSK-004)."
+  },
   "settingsAudioOutputHintWindows": "Auto sends Dolby (Atmos too) and DTS untouched to a receiver that takes them over HDMI or S/PDIF, and the receiver shows the format. Then other apps have no sound during the film, and the volume is set on the receiver. Always decode turns everything into PCM: right for speakers and headphones.",
   "@settingsAudioOutputHintWindows": {
     "description": "Playback settings on Windows and Linux: explanation of the sound choice (PLAY-DSK-004)."
@@ -7714,7 +7724,7 @@
   "@settingsDimWatched": {
     "description": "Switch (UI-068): cards of fully watched movies, shows and episodes are a little greyer until focused."
   },
-  "settingsDimWatchedSubtitle": "Watched movies, shows and episodes look a little greyer, so it's easy to see what's left. In full colour when selected.",
+  "settingsDimWatchedSubtitle": "Watched titles look a little greyer",
   "@settingsDimWatchedSubtitle": {
     "description": "Explanation under the «Dim watched» switch."
   },
@@ -7813,6 +7823,55 @@
   "@settingsHapticsTitle": {
     "description": "UI-062: Settings section about vibration feedback on phones."
   },
+  "settingsHashDatasetBad": "This file is not a release hash dataset; nothing changed",
+  "settingsHashDatasetFailed": "Could not do it; try again",
+  "settingsHashDatasetForget": "Forget the dataset",
+  "settingsHashDatasetForgotten": "Dataset forgotten; what it recognised stays",
+  "settingsHashDatasetLoad": "Load from a file",
+  "settingsHashDatasetLoaded": "{count, plural, =0{Dataset loaded; none of your files are in it} one{Dataset loaded, {count} file recognised} other{Dataset loaded, {count} files recognised}}",
+  "@settingsHashDatasetLoaded": {
+    "description": "Files of the library the loaded dataset decided.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetNone": "Not loaded. With the dataset, known files are recognised by their hash, without the network and whatever they are named.",
+  "settingsHashDatasetPairs": "{count, plural, one{{count} file in the dataset} other{{count} files in the dataset}}",
+  "@settingsHashDatasetPairs": {
+    "description": "Pairs in the loaded dataset.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetTitle": "Release hash dataset",
+  "settingsHashVotesInside": "{count, plural, one{The file holds a vote for {count} file whose recognition you confirmed. It has no names, folders or titles.} other{The file holds votes for {count} files whose recognition you confirmed. It has no names, folders or titles.}}",
+  "@settingsHashVotesInside": {
+    "description": "Consent text before the votes are saved.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesMake": "Create a file with my votes",
+  "settingsHashVotesNone": "Nothing to vote for yet: confirm or fix a recognition first",
+  "settingsHashVotesNotSent": "The app sends nothing. It saves the file, and you decide whether to share it.",
+  "settingsHashVotesOpen": "{count, plural, one{{count} file is written in the open, as its hash and ID: enough other people have already voted for it.} other{{count} files are written in the open, as their hash and ID: enough other people have already voted for them.}}",
+  "@settingsHashVotesOpen": {
+    "description": "Consent text: pairs that are not hidden.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesRisk": "Someone who has the same file can check whether you voted for it. If you publish the votes under your name, they will know you have that file.",
+  "settingsHashVotesSave": "Save the file",
+  "settingsHashVotesSaved": "File saved",
   "settingsHideSpoilers": "Hide spoilers",
   "settingsHideSpoilersSubtitle": "Blurs the descriptions and stills of episodes you have not started.",
   "settingsHomeLiveEveryMinute": "Every minute",
@@ -7903,9 +7962,9 @@
   "settingsMetadataTitle": "Metadata",
   "settingsMonitorFrameRate": "Match the monitor to the video",
   "@settingsMonitorFrameRate": {
-    "description": "Playback settings on Windows and Linux: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
+    "description": "Playback settings on a computer: a switch, the monitor takes the frame rate of a full-screen video (PLAY-DSK-008)."
   },
-  "settingsMonitorFrameRateSubtitle": "In full screen the monitor switches to the film’s frame rate, so motion is smoother. The screen goes dark for a second or two.",
+  "settingsMonitorFrameRateSubtitle": "Smoother motion in full screen. The screen goes dark for a second",
   "@settingsMonitorFrameRateSubtitle": {
     "description": "Explanation under the monitor frame rate switch (PLAY-DSK-008)."
   },
@@ -8048,7 +8107,7 @@
   "@settingsReduceTransparencyOn": {
     "description": "«Reduce transparency» choice: always on (opaque panels)."
   },
-  "settingsReduceTransparencySubtitle": "Panels become solid, without blur or background light — easier to read and lighter on slow devices.",
+  "settingsReduceTransparencySubtitle": "No glass: text is easier to read",
   "@settingsReduceTransparencySubtitle": {
     "description": "Explanation in the «Reduce transparency» choice dialog."
   },
@@ -8493,7 +8552,7 @@
   "@settingsWatchedLast": {
     "description": "Settings → Appearance switch: list fully watched movies and shows last (UI-069)."
   },
-  "settingsWatchedLastSubtitle": "In Movies, Shows and smart shelves, fully watched titles come after the rest, whatever the sort order. Continue Watching and search stay as they are.",
+  "settingsWatchedLastSubtitle": "In every section and shelf",
   "@settingsWatchedLastSubtitle": {
     "description": "Explanation under the «Watched at the end» switch."
   },
@@ -8957,6 +9016,7 @@
   "@sourcesErrorDetails": {
     "description": "Expands the technical error message."
   },
+  "sourcesErrorHoldsAdded": "A folder inside this one is already in the library as a separate source. Remove that source first, then add this folder.",
   "sourcesErrorHostKeyChanged": "The server's key has changed, so the connection was refused and the password was not sent. If the server was reinstalled, clear the server key in the source settings; otherwise someone may be intercepting the connection.",
   "sourcesErrorInvalid": "The source settings were not accepted. Check the address and the options.",
   "sourcesErrorInvalidPath": "The path contains characters this source does not allow.",
@@ -9246,6 +9306,7 @@
       }
     }
   },
+  "sourcesRemoveDownloads": "Copies downloaded from it to this device will be deleted.",
   "sourcesRemoveEverywhere": "It will also disappear from your other devices.",
   "@sourcesRemoveEverywhere": {
     "description": "Added to the confirmation of removing a source that syncs between devices."
@@ -11042,6 +11103,10 @@
   "twitchDownloadedLater": "Downloads and recordings arrive in a later version.",
   "twitchDownloads": "Downloads",
   "twitchDownloadsEmpty": "Nothing downloaded yet. Open a past broadcast and choose Download.",
+  "twitchEmbedCodecTitle": "Twitch cannot play in the built-in player",
+  "@twitchEmbedCodecTitle": {
+    "description": "Title in place of the embedded Twitch player (live or VOD) when the Linux system has no H.264 decoder"
+  },
   "twitchEmbedFailed": "The Twitch player did not load. Check the connection or open the video on Twitch.",
   "@twitchEmbedFailed": {
     "description": "The embedded Twitch player failed to load."

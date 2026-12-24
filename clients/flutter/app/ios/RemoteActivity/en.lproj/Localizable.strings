@@ -19,3 +19,9 @@
 "Remote key" = "Remote key";
 "Device" = "Device";
 "Key" = "Key";
+/* UI-040 */
+"Continue Watching" = "Continue Watching";
+"Started films and episodes." = "Started films and episodes.";
+"Open Kinolune" = "Open Kinolune";
+"Not available in this build" = "Not available in this build";
+"S%lld · E%lld" = "S%lld · E%lld";

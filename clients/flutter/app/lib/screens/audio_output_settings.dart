@@ -3,7 +3,7 @@
 // «Звук: авто / всегда декодировать» (PLAY-AND-004, ADR-0163): Dolby and
 // DTS go untouched to a receiver that takes them over HDMI, or are always
 // decoded to PCM. Where the player can ask the output what it takes:
-// Android, Windows and Linux (PLAY-DSK-004).
+// Android and the desktops (PLAY-DSK-004).
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +19,7 @@ bool get audioPassthroughAvailable =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.linux &&
             LinuxExclusiveDevice.available);
 
@@ -34,9 +35,11 @@ List<Widget> audioOutputTiles(BuildContext context) {
         key: const ValueKey('settings-audio-output'),
         icon: Icons.surround_sound_outlined,
         title: l.settingsAudioOutput,
-        hint: defaultTargetPlatform == TargetPlatform.android
-            ? l.settingsAudioOutputHint
-            : l.settingsAudioOutputHintWindows,
+        hint: switch (defaultTargetPlatform) {
+          TargetPlatform.android => l.settingsAudioOutputHint,
+          TargetPlatform.macOS => l.settingsAudioOutputHintMac,
+          _ => l.settingsAudioOutputHintWindows,
+        },
         value: mode,
         options: AudioOutputMode.values,
         label: (m) => switch (m) {

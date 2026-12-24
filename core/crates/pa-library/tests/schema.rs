@@ -38,6 +38,8 @@ const TABLES: &[&str] = &[
     "folder_rules",
     "frame_searches",
     "group_assets",
+    "hash_dataset",
+    "hash_dataset_wanted",
     "import_v0_progress",
     "jobs",
     "label_sync",
@@ -98,6 +100,7 @@ const TABLES: &[&str] = &[
     "taste_weights",
     "titles",
     "trailer_choice",
+    "trailer_refused",
     "twitch_assets",
     "twitch_auth_last",
     "twitch_categories",
@@ -591,6 +594,8 @@ fn build_graph(conn: &Connection) -> Graph {
             VALUES (30, 'airing', 1, 4, '2026-12-01', 'tmdb', {now});
         INSERT INTO trailer_choice (work_id, languages, tmdb_id, site, video_key, video_type, checked_at_ms)
             VALUES (30, 'ru,en', 1399, 'youtube', 'vKQi3bBA1y8', 'trailer', {now});
+        INSERT INTO trailer_refused (site, video_key, refused_at_ms)
+            VALUES ('youtube', 'xKQi3bBA1y8', {now});
         INSERT INTO season_artwork (work_id, season_number, kind, provider, url)
             VALUES (30, 2, 'poster', 'tmdb', 'https://image.tmdb.org/t/p/w500/s2.jpg');
         INSERT INTO skip_segments (file_id, kind, origin, start_ms, end_ms, confidence, updated_at_ms)
@@ -730,7 +735,10 @@ fn build_graph(conn: &Connection) -> Graph {
     .unwrap();
     // META-011: an AniDB answer by ed2k, a notice and the client's pause.
     conn.execute_batch(
-        "INSERT INTO anidb_files (ed2k, size_bytes, checked_at_ms, fid, aid, eid, gid, epno,
+        "INSERT INTO hash_dataset (hash, size_bytes, ns, target, votes)
+             VALUES ('8e245d9679d31e12', 12909756, 'tmdb', 'tmdb:movie:603', 3);
+         INSERT INTO hash_dataset_wanted (vote) VALUES ('00112233445566778899aabbccddeeff');
+         INSERT INTO anidb_files (ed2k, size_bytes, checked_at_ms, fid, aid, eid, gid, epno,
                                   anime_title, anime_type, year)
          VALUES ('0123456789abcdef0123456789abcdef', 1000, 0, 1, 17617, 2, 3, '05',
                  'Frieren', 'TV Series', 2023);
