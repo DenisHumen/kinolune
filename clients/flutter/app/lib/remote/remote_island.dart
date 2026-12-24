@@ -64,6 +64,7 @@ class RemoteIsland {
   /// The app is in front again: what still says nothing has ended.
   void onWake() {
     _waking?.cancel();
+    if (_shown == null) return;
     _waking = Timer(const Duration(seconds: 8), _onChange);
   }
 
