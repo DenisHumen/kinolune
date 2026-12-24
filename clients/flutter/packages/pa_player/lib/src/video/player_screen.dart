@@ -2813,9 +2813,8 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: PaTokens.textSecondary);
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: PaTokens.textSecondary);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3293,18 +3292,30 @@ class _BottomBar extends StatelessWidget {
               else
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 4),
-                  child: Scrubber(
-                    key: const ValueKey('osd-scrubber'),
-                    inline: true,
-                    scale: layout.scale,
-                    focusNode: state._scrubberFocus,
-                    position: s.position,
-                    duration: s.duration,
-                    buffer: s.buffer,
-                    onSeek: state.seekTo,
-                    trickplay: state.request.trickplay,
-                    chapters: chapters,
-                    chapterName: (i) => chapterTitle(chapters, i, l),
+                  child: ValueListenableBuilder<double?>(
+                    valueListenable: state.barHeight,
+                    builder: (context, height, _) => Scrubber(
+                      key: const ValueKey('osd-scrubber'),
+                      inline: true,
+                      scale: layout.scale,
+                      // Above the whole bar, not over its buttons.
+                      previewBottom: height == null
+                          ? null
+                          : height -
+                                layout
+                                    .margin(MediaQuery.sizeOf(context))
+                                    .bottom -
+                                layout.padding.bottom +
+                                8,
+                      focusNode: state._scrubberFocus,
+                      position: s.position,
+                      duration: s.duration,
+                      buffer: s.buffer,
+                      onSeek: state.seekTo,
+                      trickplay: state.request.trickplay,
+                      chapters: chapters,
+                      chapterName: (i) => chapterTitle(chapters, i, l),
+                    ),
                   ),
                 ),
             ],
@@ -3359,9 +3370,8 @@ class _ChapterLine extends StatelessWidget {
               ),
             if (ends)
               Text(
-                PlayerBarStrings.of(
-                  context,
-                ).endsAt(endsAtLabel(state.now.value, s)),
+                PlayerBarStrings.of(context)
+                    .endsAt(endsAtLabel(state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),
