@@ -56,24 +56,44 @@ struct CardFocus {
         CardFocus(changed: { dwell.changed($0, focused: $1) }, dimmed: { dwell.isDimmed($0) })
     }
 
-    /// The same, and `action` when a card takes the focus.
+    /// The same, for the first line of a page: a card with the focus keeps
+    /// the top of the page on screen.
     @MainActor
-    func onFocus(_ action: @escaping @MainActor () -> Void) -> CardFocus {
+    func keeping(_ top: TopOfPage, scroll: @escaping @MainActor () -> Void) -> CardFocus {
         CardFocus(changed: { item, focused in
             changed(item, focused)
-            if focused { action() }
+            top.changed(item.id, focused: focused, scroll: scroll)
         }, dimmed: dimmed)
     }
 }
 
+/// Shows the top of a page after the focus engine has scrolled to a card of
+/// its first line. The engine does not tell when it is done, and on a busy
+/// device it ends after our scroll and cuts the tab bar (BUG-298): so once
+/// more a little later, if the card still has the focus.
+@MainActor
+final class TopOfPage {
+    private var card: String?
+
+    func changed(_ id: String, focused: Bool, scroll: @escaping @MainActor () -> Void) {
+        guard focused else {
+            if card == id { card = nil }
+            return
+        }
+        card = id
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(100))
+            scroll()
+            try? await Task.sleep(for: .milliseconds(500))
+            if self?.card == id { scroll() }
+        }
+    }
+}
+
 extension ScrollViewProxy {
-    /// Shows the top of the page, after the focus engine has scrolled to
-    /// the card that took the focus.
     @MainActor
     func toTop(_ id: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            withAnimation(.easeOut(duration: 0.25)) { scrollTo(id, anchor: .top) }
-        }
+        withAnimation(.easeOut(duration: 0.25)) { scrollTo(id, anchor: .top) }
     }
 }
 

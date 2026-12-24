@@ -10,6 +10,7 @@ struct LibraryGridView: View {
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
     @StateObject private var dwell = FocusDwell()
+    @State private var pageTop = TopOfPage()
 
     private var items: [TVItem] { tab == .movies ? browse.movies : browse.shows }
     /// The poster focused last, as the list has it now.
@@ -22,7 +23,7 @@ struct LibraryGridView: View {
 
     var body: some View {
         ScrollViewReader { page in
-            wall(first: CardFocus.from(dwell).onFocus { page.toTop(Self.top) })
+            wall(first: CardFocus.from(dwell).keeping(pageTop) { page.toTop(Self.top) })
         }
         .background(ItemAmbientBackground(item: shown))
     }

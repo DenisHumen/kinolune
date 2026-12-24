@@ -11,6 +11,7 @@ struct HomeView: View {
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
+    @State private var pageTop = TopOfPage()
 
     /// The item of the plaque and the backdrop: the focused card, else the
     /// hero; none where a note takes the place of the rows.
@@ -87,7 +88,7 @@ struct HomeView: View {
         let focus = CardFocus.from(dwell)
         // BUG-120: the first row keeps the top of the page (and the tab
         // bar) on screen, so Up goes to the tabs.
-        let first = focus.onFocus(toTop)
+        let first = focus.keeping(pageTop, scroll: toTop)
         let moviesFirst = home.continueWatching.isEmpty
         let showsFirst = moviesFirst && home.recentMovies.isEmpty
         if !home.continueWatching.isEmpty {
