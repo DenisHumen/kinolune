@@ -267,7 +267,8 @@ void main() {
     setUp(() async {
       w = await _watch(
         library: FakeLibrary.items([
-          for (var n = 1; n <= 45; n++) _movie(n),
+          // Newest first, as the core gives them: the fake does not sort.
+          for (var n = 45; n >= 1; n--) _movie(n),
           _show(),
           for (var n = 1; n <= 32; n++) _episode(1, n),
           _episode(0, 1),
