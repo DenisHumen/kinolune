@@ -31,9 +31,12 @@ impl Entitlements for Plus {
     }
 }
 
+/// Status, headers, body; status 0: no answer at all.
+type Answer = (u16, Vec<(String, String)>, Value);
+
 /// Our service: answers every question with the same.
 struct Service {
-    answer: Mutex<(u16, Vec<(String, String)>, Value)>,
+    answer: Mutex<Answer>,
     asked: Mutex<Vec<Value>>,
 }
 

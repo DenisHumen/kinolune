@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-use pa_cloud::kinolune::{KinoluneSyncFs, SyncAuth, SyncCache};
+use pa_cloud::kinolune::{KinoluneSyncFs, ProxyHttp, SyncAuth, SyncCache, proxy_query};
 use pa_vfs::{Vfs, VfsError, VfsPath};
 
 #[derive(Debug)]
@@ -316,4 +316,59 @@ fn the_relay_grant_is_asked_with_the_token_and_a_proof() {
     // Without Kinolune+ the backend says no.
     let e = pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &[]).unwrap_err();
     assert_eq!(e.kind(), pa_vfs::ErrorKind::PermissionDenied);
+}
+
+/// SUB-014: the question goes as it is, with the token and a proof over its
+/// bytes; every status is an answer, with the headers the app needs.
+#[test]
+fn a_proxy_question_carries_the_token_and_a_proof() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}/", l.local_addr().unwrap());
+    let body = "{\"path\":\"/movie/1\",\"provider\":\"tmdb\"}";
+    let server = std::thread::spawn(move || {
+        for (status, headers, out) in [
+            (200, "age: 7200\r\n", "{\"title\":\"Фильм\"}"),
+            (429, "retry-after: 60\r\n", "{\"error\":\"provider_quota\"}"),
+        ] {
+            let (mut s, _) = l.accept().unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            let (mut head, mut len) = (String::new(), 0);
+            loop {
+                let mut h = String::new();
+                r.read_line(&mut h).unwrap();
+                if h.trim().is_empty() {
+                    break;
+                }
+                let h = h.to_ascii_lowercase();
+                if let Some(n) = h.strip_prefix("content-length:") {
+                    len = n.trim().parse().unwrap();
+                }
+                head.push_str(&h);
+            }
+            let mut got = vec![0; len];
+            r.read_exact(&mut got).unwrap();
+            assert_eq!(got, body.as_bytes());
+            for want in [
+                "post /v1/proxy/query http/1.1".to_owned(),
+                "authorization: bearer tok".to_owned(),
+                format!("kinolune-proof: post /v1/proxy/query {len} tok"),
+            ] {
+                assert!(head.contains(&want), "{want}: {head}");
+            }
+            let head = format!(
+                "HTTP/1.1 {status} X\r\n{headers}content-length: {}\r\nconnection: close\r\n\r\n",
+                out.len()
+            );
+            s.write_all(head.as_bytes()).unwrap();
+            s.write_all(out.as_bytes()).unwrap();
+        }
+    });
+    let http = ProxyHttp::default();
+    let a = proxy_query(&http, &base, &Auth, body).unwrap();
+    assert_eq!((a.status, a.age, a.retry_after), (200, Some(7200), None));
+    assert_eq!(a.body, "{\"title\":\"Фильм\"}");
+    let a = proxy_query(&http, &base, &Auth, body).unwrap();
+    assert_eq!((a.status, a.age, a.retry_after), (429, None, Some(60)));
+    server.join().unwrap();
+    assert!(proxy_query(&http, "http://127.0.0.1:1", &Auth, body).is_err());
 }
