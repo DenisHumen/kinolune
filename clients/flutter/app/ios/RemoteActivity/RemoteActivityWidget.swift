@@ -7,9 +7,13 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+/// Every widget of the app is in this one extension (ADR-NNNN).
 @main
 struct RemoteActivityBundle: WidgetBundle {
-  var body: some Widget { RemoteActivityWidget() }
+  var body: some Widget {
+    RemoteActivityWidget()
+    ContinueWidget()
+  }
 }
 
 struct RemoteActivityWidget: Widget {
