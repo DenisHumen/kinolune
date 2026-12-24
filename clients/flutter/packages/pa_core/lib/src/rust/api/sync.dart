@@ -37,6 +37,21 @@ abstract class CoreSync implements RustOpaqueInterface {
     CoreCloudChanged? changed,
   });
 
+  /// Connects the user's own server (SYNC-023): its device id, the
+  /// address and the pinned certificate of the source, and the code of an
+  /// invitation the owner opened
+  /// ([`CoreServerAdmin::device_invite`](crate::api::server_admin::CoreServerAdmin::device_invite)).
+  /// Alone, this device joins the server's family; with other devices the
+  /// server joins theirs. For a server of the family only the address is
+  /// kept. `server_in_use`: both have devices of their own. `insecure`: a
+  /// server without TLS that is not on this device.
+  Future<CoreSyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  });
+
   /// This device's id.
   String deviceId();
 
@@ -1000,8 +1015,8 @@ class CoreSyncDevice {
 /// Error of a sync call; Dart receives it as an exception.
 class CoreSyncError implements FrbException {
   /// `invalid_code`, `wrong_code`, `expired`, `not_found`,
-  /// `already_paired`, `refused`, `unknown_device`, `io`, `pairing`,
-  /// `secrets`.
+  /// `already_paired`, `refused`, `unknown_device`, `server_in_use`,
+  /// `io`, `pairing`, `secrets`.
   final String code;
 
   /// Human-readable message (no secrets, no codes).

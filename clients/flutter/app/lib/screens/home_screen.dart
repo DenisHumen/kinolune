@@ -28,6 +28,7 @@ import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -673,86 +674,87 @@ class _ContinueRow extends StatelessWidget {
         height: _landscapeRowHeight(d, MediaQuery.textScalerOf(context)),
         itemBuilder: (context, i) {
           final e = entries[i];
-          final item = e.item;
-          final remaining = formatRemaining(l, e.progress);
-          final vod = e.kind == ContinueKind.twitchVod;
-          // A VOD known only by its position, or titled as its channel,
-          // is «Запись Twitch»: the channel's name is on the still.
-          final vodTitle = !vod
-              ? null
-              : (e.title.isEmpty || e.title == e.channelName)
-              ? l.homeBadgeTwitchVod
-              : e.title;
-          return LandscapeCard(
+          // SYNC-023: the card moves with the device that plays it now.
+          return LiveProgress(
             key: ValueKey('continue-${e.id}'),
-            width: d.landscapeWidth,
-            seed: e.id,
-            imageUrl: e.imageUrl,
-            art: vod && (e.imageUrl ?? '').isEmpty
-                ? ContinueVodArt(entry: e)
-                : null,
-            title: vodTitle ?? e.title,
-            subtitle: switch (e.kind) {
-              ContinueKind.episode when item != null =>
-                '${episodeCode(l, item)} · $remaining',
-              ContinueKind.twitchVod => continueVodCaption(context, e),
-              // UI-056: the same formula as the movie page.
-              ContinueKind.movie => formatMovieProgress(l, e.progress),
-              _ => remaining,
-            },
-            badge: vod
-                ? (e.channelName ??
-                      (vodTitle == l.homeBadgeTwitchVod
-                          ? null
-                          : l.homeBadgeTwitchVod))
-                : _kindBadge(l, e.kind),
-            badgeLeading: vod && e.channelName != null
-                ? ContinueVodAvatar(
-                    key: ValueKey('continue-vod-avatar-${e.id}'),
-                    entry: e,
-                    size: d.isTv ? 26 : 20,
-                  )
-                : null,
-            progress: e.progress.fraction,
-            remaining: watchedLeft(l, e.progress),
-            // DSN-030: the glass preview after 3 s on desktop and TV.
-            previewItem: e.show ?? item,
-            onDetails: item == null
-                ? null
-                : () => openItem(context, e.show ?? item),
-            onFocus: item == null ? null : (f) => onFocus(e, f),
-            onContextMenu: item == null
-                ? null
-                // UI-063: an episode gets its own menu (with its show).
-                : (p) => showLibraryItemMenu(
-                    context,
-                    item,
-                    position: p,
-                    show: e.show,
-                    continueAt: e.updatedAt,
-                  ),
-            // TWI-013: Twitch VODs play by the TWI-004 decision.
-            onTap: item == null
-                ? (e.kind == ContinueKind.twitchVod
-                      ? () => playTwitch(
-                          context,
-                          TwitchPlayTarget.vod(
-                            e.id.replaceFirst('twitch:vod:', ''), // l10n-ignore
-                            title: e.title,
-                            startAt: Duration(
-                              milliseconds: e.progress.positionMs,
-                            ),
-                          ),
-                        )
-                      : null)
-                : () => playVideo(
-                    context,
-                    item,
-                    startPositionMs: e.progress.positionMs,
-                  ),
+            itemId: e.progress.itemId,
+            builder: (context, live) => _card(context, e, live ?? e.progress),
           );
         },
       ),
+    );
+  }
+
+  Widget _card(BuildContext context, ContinueEntry e, Progress progress) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final item = e.item;
+    final remaining = formatRemaining(l, progress);
+    final vod = e.kind == ContinueKind.twitchVod;
+    // A VOD known only by its position, or titled as its channel,
+    // is «Запись Twitch»: the channel's name is on the still.
+    final vodTitle = !vod
+        ? null
+        : (e.title.isEmpty || e.title == e.channelName)
+        ? l.homeBadgeTwitchVod
+        : e.title;
+    return LandscapeCard(
+      width: d.landscapeWidth,
+      seed: e.id,
+      imageUrl: e.imageUrl,
+      art: vod && (e.imageUrl ?? '').isEmpty ? ContinueVodArt(entry: e) : null,
+      title: vodTitle ?? e.title,
+      subtitle: switch (e.kind) {
+        ContinueKind.episode when item != null =>
+          '${episodeCode(l, item)} · $remaining',
+        ContinueKind.twitchVod => continueVodCaption(context, e),
+        // UI-056: the same formula as the movie page.
+        ContinueKind.movie => formatMovieProgress(l, progress),
+        _ => remaining,
+      },
+      badge: vod
+          ? (e.channelName ??
+                (vodTitle == l.homeBadgeTwitchVod
+                    ? null
+                    : l.homeBadgeTwitchVod))
+          : _kindBadge(l, e.kind),
+      badgeLeading: vod && e.channelName != null
+          ? ContinueVodAvatar(
+              key: ValueKey('continue-vod-avatar-${e.id}'),
+              entry: e,
+              size: d.isTv ? 26 : 20,
+            )
+          : null,
+      progress: progress.fraction,
+      remaining: watchedLeft(l, progress),
+      // DSN-030: the glass preview after 3 s on desktop and TV.
+      previewItem: e.show ?? item,
+      onDetails: item == null ? null : () => openItem(context, e.show ?? item),
+      onFocus: item == null ? null : (f) => onFocus(e, f),
+      onContextMenu: item == null
+          ? null
+          // UI-063: an episode gets its own menu (with its show).
+          : (p) => showLibraryItemMenu(
+              context,
+              item,
+              position: p,
+              show: e.show,
+              continueAt: e.updatedAt,
+            ),
+      // TWI-013: Twitch VODs play by the TWI-004 decision.
+      onTap: item == null
+          ? (e.kind == ContinueKind.twitchVod
+                ? () => playTwitch(
+                    context,
+                    TwitchPlayTarget.vod(
+                      e.id.replaceFirst('twitch:vod:', ''), // l10n-ignore
+                      title: e.title,
+                      startAt: Duration(milliseconds: progress.positionMs),
+                    ),
+                  )
+                : null)
+          : () =>
+                playVideo(context, item, startPositionMs: progress.positionMs),
     );
   }
 }
@@ -1093,22 +1095,27 @@ class _Hero extends StatelessWidget {
               ],
               if (resume != null) ...[
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: d.isTv ? 200 : 160,
-                      child: KProgressBar(value: resume.progress.fraction),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        formatRemaining(l, resume.progress),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium,
+                LiveProgress(
+                  itemId: resume.progress.itemId,
+                  builder: (context, live) => Row(
+                    children: [
+                      SizedBox(
+                        width: d.isTv ? 200 : 160,
+                        child: KProgressBar(
+                          value: (live ?? resume.progress).fraction,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          formatRemaining(l, live ?? resume.progress),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ],

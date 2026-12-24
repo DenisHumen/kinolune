@@ -249,6 +249,33 @@ class FakeDeviceSync implements DeviceSync {
     return invite;
   }
 
+  /// SYNC-023: servers connected here, and the error the next one gets.
+  final servers = <({String id, String address, String code})>[];
+  SyncErrorCode? serverError;
+
+  @override
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  }) async {
+    if (serverError case final e?) throw SyncException(e);
+    servers.add((id: serverId, address: address, code: code));
+    final known = _family.where((d) => d.id == serverId).firstOrNull;
+    if (known != null) return known;
+    final server = SyncDevice(
+      id: serverId,
+      name: 'Kinolune server', // l10n-ignore
+      kind: SyncDeviceKind.server,
+      fingerprint: '19c4 77e0 d2ab',
+      online: true,
+    );
+    _family = [if (_family.isEmpty) _self else ..._family, server];
+    _events.add(const SyncEvent(SyncEventKind.devicesChanged));
+    return server;
+  }
+
   @override
   Future<SyncDevice> join(String input) async {
     if (!available) throw const SyncException(SyncErrorCode.unavailable);
