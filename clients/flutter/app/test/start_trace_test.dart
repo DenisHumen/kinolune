@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/start/first_frame.dart';
 import 'package:kinolune/start/start_picture.dart';
@@ -108,6 +109,57 @@ void main() {
       await t.pump();
     });
 
+    testWidgets('waits for the parts Home reads itself', (t) async {
+      final b = t.binding..resetFirstFrameSent();
+      final t0 = trace();
+      final first = Completer<int>(), second = Completer<int>();
+      var done = false;
+      unawaited(
+        drawFirstScreen(() {
+          t0.mark('home');
+          runApp(_Part(first.future, brings: _Part(second.future)));
+        }, trace: t0).then((_) => done = true),
+      );
+      await t.pump(const Duration(milliseconds: 40));
+      expect(done, isFalse);
+      // The first one brings another one with it.
+      first.complete(1);
+      await t.pump(const Duration(milliseconds: 40));
+      expect(done, isFalse);
+      expect(b.sendFramesToEngine, isFalse);
+      second.complete(2);
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 4));
+      }
+      expect(done, isTrue);
+      expect(FirstFramePart.allRead, isTrue);
+      await t.pump();
+      expect(find.byType(_Part), findsNWidgets(2));
+    });
+
+    testWidgets('does not wait long for a slow part', (t) async {
+      final t0 = trace();
+      var done = false;
+      t.binding.resetFirstFrameSent();
+      unawaited(
+        drawFirstScreen(() {
+          t0.mark('home');
+          runApp(_Part(Completer<int>().future));
+        }, trace: t0).then((_) => done = true),
+      );
+      final steps = firstFramePartsAtMost.inMilliseconds ~/ 4;
+      for (var i = 0; i < steps - 5; i++) {
+        await t.pump(const Duration(milliseconds: 4));
+      }
+      expect(done, isFalse);
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 4));
+      }
+      expect(done, isTrue);
+      await t.pumpWidget(const SizedBox());
+      expect(FirstFramePart.allRead, isTrue, reason: 'gone parts let go');
+    });
+
     testWidgets('comes anyway when the library is slow', (t) async {
       final b = t.binding..resetFirstFrameSent();
       var done = false;
@@ -146,4 +198,32 @@ void main() {
       expect(shown, 1);
     });
   });
+}
+
+/// A part of the screen that shows [brings] once [read] is done.
+class _Part extends StatefulWidget {
+  const _Part(this.read, {this.brings});
+
+  final Future<int> read;
+  final Widget? brings;
+
+  @override
+  State<_Part> createState() => _PartState();
+}
+
+class _PartState extends State<_Part> with FirstFramePart {
+  bool _known = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.read.then((_) {
+      partRead();
+      if (mounted) setState(() => _known = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _known ? widget.brings ?? const SizedBox() : const SizedBox();
 }

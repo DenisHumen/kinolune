@@ -67,6 +67,7 @@ import '../platform/app_menu.dart';
 import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_locks.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
@@ -125,7 +126,7 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => AppShellState();
 }
 
-class AppShellState extends State<AppShell> {
+class AppShellState extends State<AppShell> with FirstFramePart {
   late Section _section = widget.initialSection;
   final _navKeys = {
     for (final s in Section.values) s: GlobalKey<NavigatorState>(),
@@ -374,6 +375,8 @@ class AppShellState extends State<AppShell> {
       _services?.audiobooks.shown.removeListener(_onShowBooks);
       services.audiobooks.shown.addListener(_onShowBooks);
       _showBooks = services.audiobooks.shown.value;
+      // UI-076: «Аудиокниги» is in the menu from the first frame.
+      unawaited(services.audiobooks.known.then((_) => partRead()));
       _services = services..twitchShown.addListener(_onShowTwitch);
       services.profileControl.addListener(_onShowTwitch);
       services.profileControl.addListener(_onLock);

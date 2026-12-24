@@ -312,9 +312,21 @@ class HomeFeed {
       (p.durationMs > 0 && p.positionMs / p.durationMs > continueWatchingMax);
 
   /// Poster rows: recently added, pinned smart shelves, genres.
-  Stream<List<HomeShelf>> shelves() => latestOnChange(_changes(), _shelves);
+  Stream<List<HomeShelf>> shelves() => latestOnChange(
+    _changes(),
+    () async => [...await _recentShelves(), ...await _moreShelves()],
+  );
 
-  Future<List<HomeShelf>> _shelves() async {
+  /// The first of [shelves] alone: Home shows them near the top, and the
+  /// others take a dozen queries (UI-076).
+  Stream<List<HomeShelf>> recentShelves() =>
+      latestOnChange(_changes(), _recentShelves);
+
+  /// The rest of [shelves].
+  Stream<List<HomeShelf>> moreShelves() =>
+      latestOnChange(_changes(), _moreShelves);
+
+  Future<List<HomeShelf>> _recentShelves() async {
     const none = <LibraryItem>[];
     final out = <HomeShelf>[];
     for (final (kind, shelf) in const [
@@ -327,6 +339,12 @@ class HomeFeed {
       );
       if (items.isNotEmpty) out.add(HomeShelf(kind: shelf, items: items));
     }
+    return out;
+  }
+
+  Future<List<HomeShelf>> _moreShelves() async {
+    const none = <LibraryItem>[];
+    final out = <HomeShelf>[];
     final pinned = await _safe(
       () => catalog.pinnedShelves(
         rowLimit,

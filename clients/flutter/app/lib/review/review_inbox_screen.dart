@@ -17,6 +17,7 @@ import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/focusable.dart';
@@ -1320,7 +1321,8 @@ class HomeReviewBanner extends StatefulWidget {
   State<HomeReviewBanner> createState() => _HomeReviewBannerState();
 }
 
-class _HomeReviewBannerState extends State<HomeReviewBanner> {
+class _HomeReviewBannerState extends State<HomeReviewBanner>
+    with FirstFramePart {
   ReviewInbox? _inbox;
   List<ReviewEntry> _entries = const [];
   StreamSubscription<void>? _sub;
@@ -1338,6 +1340,7 @@ class _HomeReviewBannerState extends State<HomeReviewBanner> {
       _sub = inbox?.changes.listen((_) => _load());
       _load();
     }
+    if (inbox == null) partRead();
   }
 
   @override
@@ -1353,6 +1356,7 @@ class _HomeReviewBannerState extends State<HomeReviewBanner> {
     } catch (_) {
       entries = const [];
     }
+    partRead();
     if (mounted) setState(() => _entries = entries);
   }
 

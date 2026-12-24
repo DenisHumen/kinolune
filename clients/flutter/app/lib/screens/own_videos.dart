@@ -15,6 +15,7 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import 'sources_screen.dart';
 import '../widgets/focusable.dart';
@@ -107,7 +108,8 @@ class _OwnVideosLoader extends StatefulWidget {
   State<_OwnVideosLoader> createState() => _OwnVideosLoaderState();
 }
 
-class _OwnVideosLoaderState extends State<_OwnVideosLoader> {
+class _OwnVideosLoaderState extends State<_OwnVideosLoader>
+    with FirstFramePart {
   List<OwnVideo>? _videos;
   StreamSubscription<void>? _sub;
   StreamSubscription<void>? _personalSub;
@@ -146,6 +148,7 @@ class _OwnVideosLoaderState extends State<_OwnVideosLoader> {
     } catch (_) {
       // The library closed meanwhile: keep what is shown.
     }
+    partRead();
   }
 
   @override

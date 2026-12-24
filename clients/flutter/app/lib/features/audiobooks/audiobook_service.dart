@@ -36,8 +36,10 @@ class AudiobookService extends ChangeNotifier {
       _onBooks,
       onError: (Object e) {
         debugPrint('audiobooks: $e');
+        _knownNow();
       },
     );
+    if (_books == null) _knownNow();
     _loadSpeed();
   }
 
@@ -49,6 +51,14 @@ class AudiobookService extends ChangeNotifier {
 
   /// The library has books: the section is in the navigation.
   final ValueNotifier<bool> shown = ValueNotifier(false);
+
+  /// Done once [books] and [shown] have been read (or cannot be).
+  Future<void> get known => _known.future;
+  final _known = Completer<void>();
+
+  void _knownNow() {
+    if (!_known.isCompleted) _known.complete();
+  }
 
   List<Audiobook> _list = const [];
 
@@ -73,6 +83,7 @@ class AudiobookService extends ChangeNotifier {
   void _onBooks(List<Audiobook> books) {
     _list = books;
     shown.value = books.isNotEmpty;
+    _knownNow();
     notifyListeners();
   }
 

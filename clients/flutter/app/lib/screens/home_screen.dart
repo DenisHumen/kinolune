@@ -25,6 +25,7 @@ import '../services/app_services.dart';
 import '../shell/breakpoints.dart';
 import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
+import '../start/first_frame.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
 import '../start/start_trace.dart';
@@ -100,7 +101,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// UI-076: the Continue row was read (or failed): the hero is known.
   bool _continueRead = false;
-  final _shelves = ValueNotifier<List<HomeShelf>>(const []);
+
+  /// Null until they are read.
+  final _recent = ValueNotifier<List<HomeShelf>?>(null);
+  final _shelves = ValueNotifier<List<HomeShelf>?>(null);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
 
   /// The hero's main button, or «Добавить источник» of an empty Home: the
@@ -108,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// menu, 01 §4.2, and Down lands here).
   final _mainAction = FocusNode(debugLabel: 'home-main-action');
   StreamSubscription<List<ContinueEntry>>? _continueSub;
-  StreamSubscription<List<HomeShelf>>? _shelvesSub;
+  StreamSubscription<List<HomeShelf>>? _recentSub, _shelvesSub;
   Library? _lib;
   late HomeFeed _feed;
   Stream<List<LibraryItem>>? _movies, _shows, _tracks;
@@ -149,21 +153,35 @@ class _HomeScreenState extends State<HomeScreen> {
             _continueKnown();
           }, onError: (Object _) => _continueKnown());
       unawaited(_shelvesSub?.cancel());
-      _shelves.value = const [];
-      _shelvesSub = _feed.shelves().listen((v) => _shelves.value = v);
+      unawaited(_recentSub?.cancel());
+      _recentSub = _follow(_feed.recentShelves(), _recent);
+      _shelvesSub = _follow(_feed.moreShelves(), _shelves);
     }
   }
 
   @override
   void dispose() {
     unawaited(_continueSub?.cancel());
+    unawaited(_recentSub?.cancel());
     unawaited(_shelvesSub?.cancel());
     _debounce.dispose();
     _featured.dispose();
     _continue.dispose();
+    _recent.dispose();
     _shelves.dispose();
     _mainAction.dispose();
     super.dispose();
+  }
+
+  static StreamSubscription<List<HomeShelf>> _follow(
+    Stream<List<HomeShelf>> rows,
+    ValueNotifier<List<HomeShelf>?> to,
+  ) {
+    to.value = null;
+    return rows.listen(
+      (v) => to.value = v,
+      onError: (Object _) => to.value ??= const [],
+    );
   }
 
   void _continueKnown() {
@@ -333,19 +351,22 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         // One «Недавно добавленные» row of movies and shows.
-        ValueListenableBuilder<List<HomeShelf>>(
+        ValueListenableBuilder<List<HomeShelf>?>(
           key: const ValueKey('home-shelves-recent'),
-          valueListenable: _shelves,
+          valueListenable: _recent,
           builder: (context, shelves, _) {
-            final recent = homeRecentlyAdded(shelves);
-            return recent.isEmpty
-                ? const SizedBox.shrink()
-                : _PosterShelf(
-                    key: const ValueKey('home-shelf-recent'),
-                    title: l.homeRecentlyAdded,
-                    items: recent,
-                    onFocus: _featureItem,
-                  );
+            final recent = homeRecentlyAdded(shelves ?? const []);
+            return _HomePart(
+              read: shelves != null,
+              child: recent.isEmpty
+                  ? const SizedBox.shrink()
+                  : _PosterShelf(
+                      key: const ValueKey('home-shelf-recent'),
+                      title: l.homeRecentlyAdded,
+                      items: recent,
+                      onFocus: _featureItem,
+                    ),
+            );
           },
         ),
         _Watch<List<LibraryItem>>(
@@ -366,6 +387,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _Watch<List<LibraryItem>>(
             key: const ValueKey('home-trakt-watchlist'),
             identity: trakt,
+            local: false,
             create: () =>
                 traktWatchlistShelf(trakt, Services.read(context).library),
             builder: (context, items) => (items == null || items.isEmpty)
@@ -395,22 +417,23 @@ class _HomeScreenState extends State<HomeScreen> {
             onFocus: _featureItem,
           ),
         // Smart shelves pinned to Home, then genres.
-        ValueListenableBuilder<List<HomeShelf>>(
+        ValueListenableBuilder<List<HomeShelf>?>(
           key: const ValueKey('home-shelves'),
           valueListenable: _shelves,
-          builder: (context, shelves, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final s in shelves)
-                if (s.kind == HomeShelfKind.smart ||
-                    s.kind == HomeShelfKind.genre)
+          builder: (context, shelves, _) => _HomePart(
+            read: shelves != null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final s in shelves ?? const <HomeShelf>[])
                   _PosterShelf(
                     key: ValueKey('home-shelf-${s.key}'),
                     title: s.name ?? '',
                     items: s.items,
                     onFocus: _featureItem,
                   ),
-            ],
+              ],
+            ),
           ),
         ),
         // LIB-025: footage from phones and cameras, never recognized.
@@ -642,18 +665,28 @@ class _Watch<T> extends StatefulWidget {
     required this.identity,
     required this.create,
     required this.builder,
+    this.local = true,
   });
 
   final Object identity;
   final Stream<T> Function() create;
+
+  /// It is read from this device: the first frame waits for it.
+  final bool local;
   final Widget Function(BuildContext context, T? value) builder;
 
   @override
   State<_Watch<T>> createState() => _WatchState<T>();
 }
 
-class _WatchState<T> extends State<_Watch<T>> {
+class _WatchState<T> extends State<_Watch<T>> with FirstFramePart {
   late Stream<T> _stream = widget.create();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.local) partRead();
+  }
 
   @override
   void didUpdateWidget(_Watch<T> old) {
@@ -664,8 +697,31 @@ class _WatchState<T> extends State<_Watch<T>> {
   @override
   Widget build(BuildContext context) => StreamBuilder<T>(
     stream: _stream,
-    builder: (context, snap) => widget.builder(context, snap.data),
+    builder: (context, snap) {
+      if (snap.connectionState != ConnectionState.waiting) partRead();
+      return widget.builder(context, snap.data);
+    },
   );
+}
+
+/// A row Home reads itself ([read] once it has): the first frame waits for
+/// it when it is on the screen ([FirstFramePart]).
+class _HomePart extends StatefulWidget {
+  const _HomePart({required this.read, required this.child});
+
+  final bool read;
+  final Widget child;
+
+  @override
+  State<_HomePart> createState() => _HomePartState();
+}
+
+class _HomePartState extends State<_HomePart> with FirstFramePart {
+  @override
+  Widget build(BuildContext context) {
+    if (widget.read) partRead();
+    return widget.child;
+  }
 }
 
 double _landscapeRowHeight(KDensity d, TextScaler scaler) =>
