@@ -155,6 +155,21 @@ void main() {
       ]);
       expect(links.map((l) => l.runtimeType), [SearchLink, FileLink]);
     });
+
+    test('files given together are one link (UI-079)', () {
+      final links = AppLink.fromArguments([
+        '/a/b.mp4',
+        'kinolune://search?q=orbit',
+        '/a/c.mp4',
+        'file:///a/c.srt',
+      ]);
+      expect(links.map((l) => l.runtimeType), [FileLink, SearchLink]);
+      expect((links.first as FileLink).paths, [
+        '/a/b.mp4',
+        '/a/c.mp4',
+        '/a/c.srt',
+      ]);
+    });
   });
 
   group('LaunchLinks (single instance hand-over)', () {

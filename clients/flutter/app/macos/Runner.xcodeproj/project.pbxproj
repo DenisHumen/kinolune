@@ -26,6 +26,8 @@
 		9A1B2C3D4E5F600000000021 /* RemotePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000022 /* RemotePanel.swift */; };
 		D5C003000000000000000021 /* VideoLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5C003000000000000000022 /* VideoLayer.swift */; };
 		9A1B2C3D4E5F600000000023 /* RemotePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000024 /* RemotePanelView.swift */; };
+		9A1B2C3D4E5F600000007901 /* OpenFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000007902 /* OpenFiles.swift */; };
+		9A1B2C3D4E5F600000007903 /* OpenFilesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000007904 /* OpenFilesTests.swift */; };
 		A91009000000000000000021 /* DisplayRate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A91009000000000000000022 /* DisplayRate.swift */; };
 		9A1B2C3D4E5F60000078A001 /* DockMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078A011 /* DockMenu.swift */; };
 		9A1B2C3D4E5F60000078A002 /* ContinueWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078A012 /* ContinueWidgetBridge.swift */; };
@@ -104,6 +106,8 @@
 		9A1B2C3D4E5F600000000022 /* RemotePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemotePanel.swift; sourceTree = "<group>"; };
 		D5C003000000000000000022 /* VideoLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLayer.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000024 /* RemotePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemotePanelView.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000007902 /* OpenFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenFiles.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000007904 /* OpenFilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenFilesTests.swift; sourceTree = "<group>"; };
 		A91009000000000000000022 /* DisplayRate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayRate.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000078A011 /* DockMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockMenu.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F60000078A012 /* ContinueWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ContinueWidgetBridge.swift; path = ../../ios/Runner/ContinueWidgetBridge.swift; sourceTree = "<group>"; };
@@ -179,6 +183,7 @@
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F60000078A019 /* ContinueStoreTests.swift */,
 				9A1B2C3D4E5F60000078A018 /* DockMenuTests.swift */,
+				9A1B2C3D4E5F600000007904 /* OpenFilesTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -247,6 +252,7 @@
 				A91009000000000000000022 /* DisplayRate.swift */,
 				9A1B2C3D4E5F60000078A012 /* ContinueWidgetBridge.swift */,
 				9A1B2C3D4E5F60000078A011 /* DockMenu.swift */,
+				9A1B2C3D4E5F600000007902 /* OpenFiles.swift */,
 				9A1B2C3D4E5F600000000024 /* RemotePanelView.swift */,
 				9A1B2C3D4E5F600000000022 /* RemotePanel.swift */,
 				D5C003000000000000000022 /* VideoLayer.swift */,
@@ -561,6 +567,7 @@
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F60000078A00B /* ContinueStoreTests.swift in Sources */,
 				9A1B2C3D4E5F60000078A00A /* DockMenuTests.swift in Sources */,
+				9A1B2C3D4E5F600000007903 /* OpenFilesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -574,6 +581,7 @@
 				9A1B2C3D4E5F60000078A002 /* ContinueWidgetBridge.swift in Sources */,
 				9A1B2C3D4E5F60000078A003 /* ContinueShared.swift in Sources */,
 				9A1B2C3D4E5F60000078A001 /* DockMenu.swift in Sources */,
+				9A1B2C3D4E5F600000007901 /* OpenFiles.swift in Sources */,
 				9A1B2C3D4E5F600000000023 /* RemotePanelView.swift in Sources */,
 				9A1B2C3D4E5F600000000021 /* RemotePanel.swift in Sources */,
 				D5C003000000000000000021 /* VideoLayer.swift in Sources */,
