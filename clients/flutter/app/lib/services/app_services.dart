@@ -1536,10 +1536,15 @@ class AppServices extends ChangeNotifier {
       });
       // META-011: the AniDB account (desktops only).
       if (anidbAvailable) {
-        final anidb = await anidbAccount();
-        if (anidb.user != null && anidb.password != null) {
-          await lib.setAnidbAccount(user: anidb.user, password: anidb.password);
-        }
+        await _secretLoads.run('AniDB', () async {
+          final anidb = await anidbAccount();
+          if (anidb.user != null && anidb.password != null) {
+            await lib.setAnidbAccount(
+              user: anidb.user,
+              password: anidb.password,
+            );
+          }
+        });
       }
     }
     _loaded = true;

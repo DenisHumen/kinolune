@@ -2106,17 +2106,28 @@ class _AnidbAccountState extends State<_AnidbAccount> {
   final _password = TextEditingController();
   bool _loaded = false;
 
+  /// The kept account was not read (yet): empty fields do not mean there is
+  /// none (BUG-259).
+  bool _unread = true;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_loaded) return;
     _loaded = true;
-    Services.read(context).anidbAccount().then((a) {
-      if (!mounted) return;
-      setState(() {
-        _user.text = a.user ?? '';
-        _password.text = a.password ?? '';
-      });
+    unawaited(
+      _read(Services.read(context))
+          .catchError((Object _) {}, test: (e) => e is SecureStoreException),
+    );
+  }
+
+  Future<void> _read(AppServices services) async {
+    final a = await services.anidbAccount();
+    _unread = false;
+    if (!mounted) return;
+    setState(() {
+      if (_user.text.isEmpty) _user.text = a.user ?? '';
+      if (_password.text.isEmpty) _password.text = a.password ?? '';
     });
   }
 
@@ -2167,9 +2178,17 @@ class _AnidbAccountState extends State<_AnidbAccount> {
             key: const ValueKey('settings-anidb-save'),
             label: l.commonSave,
             onPressed: () async {
-              await Services.read(context)
-                  .setAnidbAccount(user: _user.text, password: _password.text);
-              if (!context.mounted) return;
+              final services = Services.read(context);
+              final saved = await saveSecret(context, () async {
+                if (_unread) await _read(services);
+                // Closed meanwhile: the fields were not filled.
+                if (!mounted) return;
+                await services.setAnidbAccount(
+                  user: _user.text,
+                  password: _password.text,
+                );
+              });
+              if (!saved || !context.mounted) return;
               final cleared =
                   _user.text.trim().isEmpty || _password.text.isEmpty;
               _say(
