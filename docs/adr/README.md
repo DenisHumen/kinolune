@@ -259,8 +259,9 @@
 | [NNNN](NNNN-family-notice-app-closed.md) | «Найдено ваше устройство» с закрытым приложением (агент Linux, проверка Android, `sync/alone.json`); семья отвечает одинокому устройству только общими метками источников | Принят | BUG-072, SRV-023, SYNC-015 |
 | [NNNN](NNNN-cluster-compaction-and-catch-up.md) | Кластер сжимает журналы, отставший сервер догоняет по кадру `base`; «забыть» сервер — не отзыв доступа | Предложен | SYNC-019 |
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
-| [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
 | [NNNN](NNNN-own-audio-engine-on-apple.md) | Музыка на iPhone, iPad и Mac через `pa-audio`: одно ядро, C-интерфейс в `pa_frb`, `AVAudioSourceNode` тянет кадры; при сбое — libmpv | Предложен | MUS-011 |
+| [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
+| [NNNN](NNNN-film-haptics-from-mpv-levels.md) | Вибрация в такт звуку: уровни меряет фильтр libmpv и отдаёт через канал, анализ и план — в Dart, играет Core Haptics | Предложен | PLAY-023 |
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |
 | [NNNN](NNNN-devices-sync-through-own-server.md) | Устройства синхронизируются через свой сервер: сервер — член семьи, вход по одноразовому коду, `nonce` хаба привязан к сертификату | Предложен | SYNC-023 |
