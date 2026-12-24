@@ -326,11 +326,15 @@ void main() {
       final s = await family();
       await _open(t, s, ff: FormFactor.tv, size: const Size(960, 540));
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);
-      bool focused(String key) => t
-          .widgetList<Focus>(
-            find.descendant(of: _key(key), matching: find.byType(Focus)),
+      bool focused(String key) => find
+          .ancestor(
+            of: find.byElementPredicate(
+              (e) => e == FocusManager.instance.primaryFocus?.context,
+            ),
+            matching: _key(key),
           )
-          .any((f) => f.focusNode?.hasPrimaryFocus ?? false);
+          .evaluate()
+          .isNotEmpty;
       nav.push(MaterialPageRoute<void>(builder: (_) => const ProfilesScreen()));
       await settle(t);
       final first = s.profileControl.all.first;
