@@ -201,8 +201,23 @@ void main() {
     expect(s.copyWith(clearError: true).error, isNull);
   });
 
+  test('which names are made up by the server', () {
+    const base = 'http://127.0.0.1:4000/t/2';
+    expect(serverHidesName('$base/Movies/W3EAY0~Q/W3EAY0~Q.MKV'), isTrue);
+    expect(serverHidesName('$base/DUZIB7~O'), isTrue);
+    expect(serverHidesName('$base/Movies/W3EAY0~Q/film.mkv'), isFalse);
+    expect(serverHidesName('$base/Heat%20(1995).mkv'), isFalse);
+    expect(serverHidesName('$base/a~b.mkv'), isFalse);
+    expect(serverHidesName('/media/W3EAY0~Q.MKV'), isFalse);
+    expect(serverHidesName(''), isFalse);
+  });
+
   group('player screen', () {
-    Future<FakePlayerEngine> open(WidgetTester t, {Locale? locale}) async {
+    Future<FakePlayerEngine> open(
+      WidgetTester t, {
+      Locale? locale,
+      String uri = '/media/gone.mkv',
+    }) async {
       final engine = FakePlayerEngine();
       await t.pumpWidget(
         MaterialApp(
@@ -218,10 +233,7 @@ void main() {
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => PlayerScreen(
-                      request: const PlayRequest(
-                        uri: '/media/gone.mkv',
-                        title: 'Gone',
-                      ),
+                      request: PlayRequest(uri: uri, title: 'Gone'),
                       onProgress: (_, _) {},
                       engineFactory: ({bool video = true}) => engine,
                     ),
@@ -281,6 +293,24 @@ void main() {
       );
       expect(engine.state.value.error, isNull);
       expect(find.byKey(const ValueKey('player-error')), findsNothing);
+    });
+
+    // BUG-316: «Проверьте, что файл на месте» about a file that is there.
+    testWidgets('a name the server hides is named as the reason', (t) async {
+      final engine = await open(
+        t,
+        uri: 'http://127.0.0.1:4000/t/2/Movies/W3EAY0~Q/W3EAY0~Q.MKV',
+      );
+      engine.emit(
+        (s) => s.copyWith(
+          buffering: true,
+          error: const PlaybackError(PlaybackErrorCode.openFailed),
+        ),
+      );
+      await t.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.textContaining('hides the real name'), findsOneWidget);
+      expect(find.textContaining('is reachable'), findsNothing);
     });
 
     testWidgets('Back on the error screen leaves the player', (t) async {

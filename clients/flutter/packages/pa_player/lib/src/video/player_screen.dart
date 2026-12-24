@@ -391,6 +391,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// So does the player's own; only where [SystemPip.leavesFullscreen].
   bool _miniFromOwnFullscreen = false;
   bool _enteringPip = false;
+
+  /// Back called off a mini window that was still on its way (BUG-307).
+  bool _callingOffPip = false;
   bool _closing = false;
   Offset? _doubleTapAt;
   PointerDeviceKind? _doubleTapKind;
@@ -450,6 +453,9 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Most refreshes per item (with the default period, ten minutes).
   static const _maxSegmentRefreshes = 40;
+
+  /// Questions in the first [PlayerScreen.skipSegmentsRefresh].
+  static const _earlySegmentPolls = 5;
 
   /// The segment an automatic skip counts down in and the position the
   /// count started at; segments already skipped automatically are not
@@ -632,7 +638,7 @@ class PlayerScreenState extends State<PlayerScreen>
   Future<void> enterPip() async {
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
-    if (_engineUnavailable || _enteringPip) return;
+    if (_engineUnavailable || _enteringPip || _callingOffPip) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
@@ -651,8 +657,12 @@ class PlayerScreenState extends State<PlayerScreen>
         if (!own) keepWindowFullscreen();
       } else {
         await toggleFullscreen();
-        // Closed meanwhile: nobody would make the window large again.
-        if (!mounted) return;
+        // Closed or called off meanwhile: nobody would make the window
+        // large again.
+        if (!mounted || _callingOffPip) {
+          _enteringPip = false;
+          return;
+        }
       }
     }
     final entered = await pip.enter(
@@ -660,8 +670,9 @@ class PlayerScreenState extends State<PlayerScreen>
       height: _videoSize?.$2,
     );
     _enteringPip = false;
-    // Closed meanwhile: [dispose] puts the window back.
-    if (entered || !mounted) return;
+    // Closed meanwhile: [dispose] puts the window back; called off:
+    // [_callOffPip] does.
+    if (entered || !mounted || _callingOffPip) return;
     _miniFromOwnFullscreen = false;
     await _restoreFullscreen();
     if (!mounted) return;
@@ -673,6 +684,13 @@ class PlayerScreenState extends State<PlayerScreen>
       ),
       time: const Duration(seconds: 3),
     );
+  }
+
+  /// Back before the mini window is there: the window becomes what it was.
+  Future<void> _callOffPip() async {
+    _callingOffPip = true;
+    await leaveMiniWindow();
+    _callingOffPip = false;
   }
 
   Future<void> _restoreFullscreen() async {
@@ -1237,6 +1255,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (seg.kind == SkipKind.credits &&
         toEnd &&
         next != null &&
+        !next.franchise &&
         !sleepTimer.holdsUpNext) {
       playNext(next, auto: true);
       return;
@@ -1506,6 +1525,12 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
+    // BUG-317: nothing is left after the end. libmpv would forget there that
+    // the item has ended, and the Up Next card would go with it.
+    if (_endHandled && target >= engine.state.value.position) {
+      osd.show();
+      return;
+    }
     engine.seek(target);
     _progress?.onSeek(target);
     osd.show();
@@ -1553,22 +1578,32 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Polls [PlayRequest.refreshSkipSegments] of the current request every
   /// [PlayerScreen.skipSegmentsRefresh] (BUG-084): the season of an
   /// episode is analysed while it plays, and the first episodes of a
-  /// season would never get their opening otherwise. Stops once the
-  /// segments it got stay the same twice, after
+  /// season would never get their opening otherwise. The first round is
+  /// asked in [_earlySegmentPolls] steps (BUG-339): what the chapters of a
+  /// new episode say is stored within seconds, and an opening often starts
+  /// at once. Stops once the
+  /// segments it got stay the same for three rounds, after
   /// [_maxSegmentRefreshes], or when another item plays.
   void _watchSkipSegments() {
     _segmentsTimer?.cancel();
     _segmentsTimer = null;
     final refresh = request.refreshSkipSegments;
     if (refresh == null || widget.skipMode == SkipMode.off) return;
+    var ticks = 0;
     var polls = 0;
     var same = 0;
     var busy = false;
     late final Timer timer;
-    timer = Timer.periodic(widget.skipSegmentsRefresh, (_) async {
-      if (busy) return;
+    timer = Timer.periodic(widget.skipSegmentsRefresh ~/ _earlySegmentPolls, (
+      _,
+    ) async {
+      ticks++;
+      // Only these count for stopping: the chapters are there long before
+      // the rest of the season is heard.
+      final round = ticks % _earlySegmentPolls == 0;
+      if (busy || (ticks > _earlySegmentPolls && !round)) return;
       busy = true;
-      polls++;
+      if (round) polls++;
       List<SkipSegment> found;
       try {
         found = await refresh();
@@ -1580,7 +1615,7 @@ class PlayerScreenState extends State<PlayerScreen>
       }
       if (!mounted || _closing || _segmentsTimer != timer) return;
       if (listEquals(found, request.skipSegments)) {
-        if (found.isNotEmpty && ++same >= 2) timer.cancel();
+        if (round && found.isNotEmpty && ++same >= 3) timer.cancel();
       } else if (found.isNotEmpty) {
         same = 0;
         setState(() => request = request.withSkipSegments(found));
@@ -1818,7 +1853,9 @@ class PlayerScreenState extends State<PlayerScreen>
     final next = _next;
     if (next == null) return null;
     return (
-      tooltip: PaPlayerStrings.of(context).nextEpisode,
+      tooltip: next.franchise
+          ? PaPlayerStrings.of(context).upNextFranchise
+          : PaPlayerStrings.of(context).nextEpisode,
       run: () => playNext(next),
     );
   }
@@ -1861,6 +1898,13 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (pip.window && pip.active.value) {
       leaveMiniWindow();
+      return;
+    }
+    // BUG-307: the window still moves. The first press calls the mini window
+    // off, one more before it stands still closes the film.
+    if (_callingOffPip) return exit();
+    if (pip.window && _enteringPip) {
+      _callOffPip();
       return;
     }
     if (ownsWindowFullscreen(this)) {
@@ -2623,12 +2667,12 @@ class _UpNextCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  l.upNext,
+                  item.franchise ? l.upNextFranchise : l.upNext,
                   style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  item.request.title,
+                  item.franchiseTitle ?? item.request.title,
                   key: const ValueKey('up-next-title'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -2638,6 +2682,20 @@ class _UpNextCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (item.franchise &&
+                    item.franchiseTitle != item.request.title) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    item.request.title,
+                    key: const ValueKey('up-next-episode'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: PaTokens.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
                 if (controller.phase == UpNextPhase.countdown) ...[
                   const SizedBox(height: 4),
                   Text(
@@ -2658,7 +2716,11 @@ class _UpNextCard extends StatelessWidget {
                       key: const ValueKey('up-next-play'),
                       onPressed: controller.playNow,
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(credits == null ? l.playNow : l.nextEpisode),
+                      label: Text(
+                        credits == null || item.franchise
+                            ? l.playNow
+                            : l.nextEpisode,
+                      ),
                     ),
                     if (afterCredits)
                       TextButton(
@@ -2761,7 +2823,10 @@ class _PlaybackErrorLayer extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          l.playbackErrorHint(error.code),
+                          error.code == PlaybackErrorCode.openFailed &&
+                                  serverHidesName(state.request.uri)
+                              ? l.errorHiddenNameHint
+                              : l.playbackErrorHint(error.code),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: PaTokens.textSecondary,
@@ -2863,7 +2928,8 @@ class _BufferingIndicator extends StatelessWidget {
     return IgnorePointer(
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
-        builder: (context, s, _) => s.buffering
+        // Nothing loads any more behind the error screen (BUG-316).
+        builder: (context, s, _) => s.buffering && s.error == null
             ? Center(
                 child: SizedBox(
                   width: 56,
@@ -3307,18 +3373,30 @@ class _BottomBar extends StatelessWidget {
               else
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 4),
-                  child: Scrubber(
-                    key: const ValueKey('osd-scrubber'),
-                    inline: true,
-                    scale: layout.scale,
-                    focusNode: state._scrubberFocus,
-                    position: s.position,
-                    duration: s.duration,
-                    buffer: s.buffer,
-                    onSeek: state.seekTo,
-                    trickplay: state.request.trickplay,
-                    chapters: chapters,
-                    chapterName: (i) => chapterTitle(chapters, i, l),
+                  child: ValueListenableBuilder<double?>(
+                    valueListenable: state.barHeight,
+                    builder: (context, height, _) => Scrubber(
+                      key: const ValueKey('osd-scrubber'),
+                      inline: true,
+                      scale: layout.scale,
+                      // Above the whole bar, not over its buttons.
+                      previewBottom: height == null
+                          ? null
+                          : height -
+                                layout
+                                    .margin(MediaQuery.sizeOf(context))
+                                    .bottom -
+                                layout.padding.bottom +
+                                8,
+                      focusNode: state._scrubberFocus,
+                      position: s.position,
+                      duration: s.duration,
+                      buffer: s.buffer,
+                      onSeek: state.seekTo,
+                      trickplay: state.request.trickplay,
+                      chapters: chapters,
+                      chapterName: (i) => chapterTitle(chapters, i, l),
+                    ),
                   ),
                 ),
             ],

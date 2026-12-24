@@ -339,6 +339,11 @@ impl Roster {
         now_ms: u64,
     ) -> Result<Member> {
         self.active_sponsor(sponsor)?;
+        // New keys under the sponsor's own id would revoke the sponsor:
+        // somebody relays its two sides of a pairing to each other.
+        if device_id == sponsor.device_id() && keys != sponsor.public() {
+            return Err(Error::Invalid("the sponsor's own device id"));
+        }
         if self.revoked.contains_key(&keys.sign) {
             return Err(Error::Revoked(device_id.to_owned()));
         }

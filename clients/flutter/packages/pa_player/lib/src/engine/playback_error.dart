@@ -115,3 +115,17 @@ class PlaybackErrorTracker {
     return null;
   }
 }
+
+/// Whether the network file at [uri] is listed under a made-up name.
+///
+/// BUG-316: Samba lists a file whose name Windows does not allow as eight
+/// characters with `~` before the last one (`W3EAY0~Q.MKV`), and refuses to
+/// open it when the real name has `?`, `*`, `<`, `>` or `"`.
+bool serverHidesName(String uri) {
+  final u = Uri.tryParse(uri);
+  if (u == null || !u.isScheme('http')) return false;
+  final name = u.pathSegments.isEmpty ? '' : u.pathSegments.last;
+  return _madeUpName.hasMatch(name);
+}
+
+final _madeUpName = RegExp(r'^[0-9A-Z_]{6}~[0-9A-Z](\.[^.]{1,3})?$');
