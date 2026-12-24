@@ -787,7 +787,10 @@ class _GroupSign extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(height: MediaQuery.sizeOf(context).height * .14),
+          // Air over the sign: long words of a larger interface take it.
+          Flexible(
+            child: SizedBox(height: MediaQuery.sizeOf(context).height * .14),
+          ),
           SizedBox.square(
             dimension: disc,
             child: PaSpectralEdge(
