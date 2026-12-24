@@ -114,6 +114,7 @@ class PaPlayerStrings {
     required this.errorDetails,
     required this.errorOpenFailed,
     required this.errorOpenFailedHint,
+    required this.errorHiddenNameHint,
     required this.errorUnsupported,
     required this.errorUnsupportedHint,
     required this.errorNothingToPlay,
@@ -370,6 +371,10 @@ class PaPlayerStrings {
   final String errorDetails;
   final String errorOpenFailed;
   final String errorOpenFailedHint;
+
+  /// [errorOpenFailedHint] of a file whose real name a Samba server hides
+  /// ([serverHidesName], BUG-316).
+  final String errorHiddenNameHint;
   final String errorUnsupported;
   final String errorUnsupportedHint;
   final String errorNothingToPlay;
@@ -589,6 +594,10 @@ class PaPlayerStrings {
     errorOpenFailedHint:
         'Check that the file is still there and that the network folder '
         'or server is reachable.',
+    errorHiddenNameHint:
+        'The server hides the real name of this file: it has a character '
+        'Windows does not allow (? * < > | : "). Rename the file on the '
+        'server.',
     errorUnsupported: "This file can't be played",
     errorUnsupportedHint:
         "The file is damaged or isn't a video. Try another copy.",
@@ -714,6 +723,9 @@ class PaPlayerStrings {
     errorOpenFailedHint:
         'Проверьте, что файл на месте, а сетевая папка или сервер '
         'доступны.',
+    errorHiddenNameHint:
+        'Сервер скрыл настоящее имя файла: в нём есть знак, запрещённый в '
+        'Windows (? * < > | : "). Переименуйте файл на сервере.',
     errorUnsupported: 'Этот файл не воспроизводится',
     errorUnsupportedHint:
         'Файл повреждён или это не видео. Попробуйте другую копию.',
@@ -916,6 +928,9 @@ class PaPlayerStrings {
     errorOpenFailedHint:
         'Перевірте, чи файл на місці, а мережева папка або сервер '
         'доступні.',
+    errorHiddenNameHint:
+        'Сервер приховав справжнє імʼя файлу: у ньому є знак, заборонений у '
+        'Windows (? * < > | : "). Перейменуйте файл на сервері.',
     errorUnsupported: 'Цей файл не відтворюється',
     errorUnsupportedHint:
         'Файл пошкоджений або це не відео. Спробуйте іншу копію.',

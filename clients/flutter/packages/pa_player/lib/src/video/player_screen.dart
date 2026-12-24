@@ -2761,7 +2761,10 @@ class _PlaybackErrorLayer extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          l.playbackErrorHint(error.code),
+                          error.code == PlaybackErrorCode.openFailed &&
+                                  serverHidesName(state.request.uri)
+                              ? l.errorHiddenNameHint
+                              : l.playbackErrorHint(error.code),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: PaTokens.textSecondary,
