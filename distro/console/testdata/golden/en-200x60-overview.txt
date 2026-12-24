@@ -9,7 +9,7 @@
                                                               Users                 │   ▲ Disk sdc is wearing out
                                                               Log                   │   ▲ /srv/media is almost full
                                                               Power                 │   ▲ Update 45.20261218.1 is available
-                                                                                    │
+                                                              Command line          │
                                                                                     │ CPU         25 %   ████░░░░░░░░░░░░  4 cores
                                                                                     │ Memory      25 %   ████░░░░░░░░░░░░  4.1 of 16 GB
                                                                                     │ media       70 %   ███████████░░░░░  1.2 TB free
@@ -57,4 +57,4 @@
                                                                                     │
                                                                                     │
                                                             ────────────────────────────────────────────────────────────────────────────────
-                                                            ↑↓ select · Enter open · 1-9 section · F2 language · ? help
+                                                            ↑↓ select · Enter open · 0-9 section · F2 language · ? help
