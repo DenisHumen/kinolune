@@ -341,6 +341,28 @@ void main() {
     await _close(t);
   });
 
+  // BUG-270: the shell keeps the page alive behind the other section.
+  testWidgets('pauses while another section of the shell is open', (t) async {
+    final (s, _) = await _services();
+    await _open(t, s, 'Arrival');
+    await settle(t, 12);
+    final banner = _platform.banner!;
+    expect(banner.playing, isTrue);
+
+    Future<void> section(String name) async {
+      await t.tap(find.text(name).first);
+      await settle(t, 6);
+    }
+
+    await section('Settings');
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    expect(banner.playing, isFalse, reason: 'another section is open');
+    await section('Movies');
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
+    expect(banner.playing, isTrue);
+    await _close(t);
+  });
+
   testWidgets('Battery Saver and reduce motion: no autoplay', (t) async {
     _platform.saver = true;
     final (s, _) = await _services();

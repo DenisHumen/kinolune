@@ -6,6 +6,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart' show Trailer, TrailerSource;
+import 'package:kinolune/screens/twitch/twitch_embed_desktop.dart'
+    show EmbedWaiting, linuxTwitchWebViewChannel;
 import 'package:kinolune/screens/twitch/twitch_embed_screen.dart'
     show TwitchEmbedSurface, TwitchEmbedSurfaceFactory;
 import 'package:kinolune/trailers/trailer_platform.dart';
@@ -186,5 +188,67 @@ void main() {
     expect(made[0].disposed, isFalse);
     await banner.dispose();
     expect(made[0].disposed, isTrue);
+  });
+
+  // BUG-270: WebKitGTK's view lies above Flutter, so nothing of it may show
+  // before the video starts; a hidden view would not start it.
+  testWidgets('the native view is a dot until the video plays', (t) async {
+    final rects = <Map<Object?, Object?>>[];
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(linuxTwitchWebViewChannel, (call) async {
+      if (call.method == 'rect') {
+        rects.add(call.arguments as Map<Object?, Object?>);
+      }
+      return call.method == 'available' || call.method == 'create'
+          ? true
+          : null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(linuxTwitchWebViewChannel, null),
+    );
+    await registerDesktopTrailerEmbed(
+      engine: TwitchEmbedEngine.webKitGtk,
+      available: (_) async => true,
+    );
+    final view = TrailerPlatform.desktopWeb!(
+      html: '',
+      baseUrl: Uri.parse('https://example.org/'),
+      onMessage: (_) {},
+      onExternalLink: (_) {},
+    );
+    Future<void> show({required bool waiting, bool active = true}) async {
+      await t.pumpWidget(
+        TickerMode(
+          enabled: active,
+          child: Center(
+            child: SizedBox(
+              width: 400,
+              height: 225,
+              child: EmbedWaiting(
+                waiting: waiting,
+                child: Builder(builder: view.build),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+    }
+
+    await show(waiting: true);
+    expect(rects.last['visible'], isTrue);
+    expect((rects.last['width'], rects.last['height']), (1, 1));
+    await show(waiting: false);
+    expect(rects.last['visible'], isTrue);
+    expect((rects.last['width'], rects.last['height']), (400, 225));
+    await show(waiting: false, active: false);
+    expect(rects.last['visible'], isFalse);
+    // Back on the page, not playing yet: WebKitGTK would not go on in a dot.
+    await show(waiting: true);
+    expect(rects.last['visible'], isTrue);
+    expect((rects.last['width'], rects.last['height']), (400, 225));
+    await t.pumpWidget(const SizedBox());
+    view.dispose();
+    await t.pump();
   });
 }
