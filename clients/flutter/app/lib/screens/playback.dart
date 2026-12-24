@@ -72,6 +72,8 @@ import '../widgets/k_overlays.dart';
 /// devices where the title is; a newer position of another device wins
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
+/// [positionAtMs] is when [startPositionMs] was true, if another device
+/// handed it over (UI-082): anything saved later wins.
 ///
 /// Without [askVersion] a movie with several versions plays its default one:
 /// another device asked for it (EXT-002).
@@ -89,6 +91,7 @@ Future<void> playVideo(
   bool Function()? wanted,
   int startPositionMs = 0,
   bool fromStart = false,
+  int? positionAtMs,
   ServerTranscode? transcode,
   bool askVersion = true,
   List<LibraryItem>? then,
@@ -119,6 +122,7 @@ Future<void> playVideo(
     item,
     startPositionMs,
     fromStart: fromStart,
+    requestedAtMs: positionAtMs,
   );
   if (!context.mounted) return;
   var request = await _request(

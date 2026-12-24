@@ -706,6 +706,7 @@
   "frameSearchNoticeTitle": "Розпізнавання аніме за кадрами",
   "frameSearchNoticeTurnOff": "Вимкнути",
   "frameSearchNoticeWhere": "Вимкнути можна будь-коли: Налаштування → Медіатека та джерела → Метадані → «Розпізнавати аніме за кадрами».",
+  "handoffNotHere": "У цій медіатеці такої назви немає",
   "healthAddSource": "Додати",
   "healthAreaSources": "Джерела",
   "healthAreaStorage": "Місце",

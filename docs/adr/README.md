@@ -267,6 +267,7 @@
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |
 | [NNNN](NNNN-apple-system-index.md) | Siri, «Команды» и Spotlight на iPhone, iPad и Mac: каталог названий на нативной стороне, работа — ссылкой `kinolune://`; под блокировками каталога нет | Предложен | UI-077 |
+| [NNNN](NNNN-apple-title-handoff.md) | Handoff между iPhone, iPad и Mac: одна `NSUserActivity` с ключом синхронизации, позицией и её временем; новее побеждает, под блокировками её нет; нужен один Team ID | Предложен | UI-082 |
 | [NNNN](NNNN-devices-sync-through-own-server.md) | Устройства синхронизируются через свой сервер: сервер — член семьи, вход по одноразовому коду, `nonce` хаба привязан к сертификату | Предложен | SYNC-023 |
 | [NNNN](NNNN-open-hash-dataset.md) | Открытый набор «хэш → ID»: текстовые файлы в git, голоса вместо хэшей, пока пару не подтвердили трое | Предложен | META-022 |
 | [NNNN](NNNN-macos-widget-without-app-group.md) | Виджет на Mac читает папку приложения по исключению песочницы, без App Group: одинаково для ad-hoc и Developer ID | Предложен | UI-078 |
