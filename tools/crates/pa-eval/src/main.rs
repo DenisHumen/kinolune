@@ -66,7 +66,7 @@ const USAGE: &str = "usage:
               [--parses PARSES.jsonl] [--predictions PRED.jsonl] [--name NAME]
               [--misses OUT.jsonl] CORPUS.jsonl...
   pa-eval compare --baseline BASE.json --current CUR.json
-              [--max-silent-regression-pp 0.2] [--md OUT.md]
+              [--max-silent-regression-pp 0.2] [--brief] [--md OUT.md]
   pa-eval candidates [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--k 1,3,5,10]
               [--no-validate] [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
   pa-eval errors --baseline BASE.json --current CUR.json [--categories A2,A3,A8]
@@ -405,7 +405,7 @@ fn cmd_compare(args: &[String]) -> Result<ExitCode, String> {
             "--max-silent-regression-pp",
             "--md",
         ],
-        &[],
+        &["--brief"],
     )?;
     if !rest.is_empty() {
         return Err(USAGE.to_owned());
@@ -424,7 +424,7 @@ fn cmd_compare(args: &[String]) -> Result<ExitCode, String> {
             .ok_or("--max-silent-regression-pp must be a non-negative number")?,
         None => 0.2,
     };
-    let cmp = pa_eval::compare(&baseline, &current, max_pp);
+    let cmp = pa_eval::compare(&baseline, &current, max_pp, opt(&opts, "--brief").is_some());
     match opt(&opts, "--md") {
         Some(path) => write(path, &cmp.markdown)?,
         None => print!("{}", cmp.markdown),
