@@ -39,8 +39,8 @@ func TestContract(t *testing.T) {
 	for name, v := range map[string]any{
 		"session": client.Session{}, "info": client.Info{}, "system": client.System{}, "history": client.History{},
 		"notices": client.Notices{}, "storage": client.Storage{}, "plan": client.PlanAnswer{}, "disks": client.Disks{},
-		"sharing": client.Sharing{}, "services": client.Services{}, "journal": client.Journal{}, "network": client.Network{},
-		"connections": client.Connections{}, "firewall": client.Firewall{}, "ssh": client.SSH{}, "users": client.Users{}, "update": client.Update{},
+		"sharing": client.Sharing{}, "services": client.Services{}, "journal": client.Journal{}, "network-trial": client.Network{},
+		"connections-fixed": client.Connections{}, "firewall": client.Firewall{}, "ssh": client.SSH{}, "users": client.Users{}, "update": client.Update{},
 	} {
 		b, err := os.ReadFile(filepath.Join(fake.Dir(), name+".json"))
 		if err != nil {
