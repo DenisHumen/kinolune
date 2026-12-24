@@ -38,7 +38,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
-import 'focusable.dart' show clearOfBar;
+import 'focusable.dart' show clearOfBar, wholeOnTv;
 
 /// Turns the TV focus engine on for everything below (the app on TV).
 class TvFocusEngine extends StatefulWidget {
@@ -283,6 +283,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         return;
       }
       _moved = now;
+      _up = intent.direction == TraversalDirection.up;
       UiSounds.play(UiSound.focus);
       _keepInView(now, 2);
     });
@@ -291,6 +292,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
 
   /// The element the last D-pad move focused.
   static FocusNode? _moved;
+
+  /// That move went up the page.
+  static bool _up = false;
 
   /// A long page built lazily (Home) places the rows it builds again above
   /// the view by estimate and corrects them on the next layout, which moved
@@ -308,6 +312,7 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       }
       if (frames > 1) return _keepInView(node, frames - 1);
       clearOfBar(node);
+      wholeOnTv(node, up: _up);
     });
     WidgetsBinding.instance.scheduleFrame();
   }

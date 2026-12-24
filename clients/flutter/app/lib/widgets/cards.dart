@@ -773,13 +773,22 @@ class _SeeAllTile extends StatelessWidget {
 
 /// Screen title used at the top of root screens.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.text, {super.key, this.trailing, this.top});
+  const PageTitle(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.top,
+    this.centred = false,
+  });
 
   final String text;
   final Widget? trailing;
 
   /// Room above; by default that of the first thing on a page.
   final double? top;
+
+  /// In the middle, over a page that is one column (Search on a computer).
+  final bool centred;
 
   @override
   Widget build(BuildContext context) {
@@ -794,7 +803,11 @@ class PageTitle extends StatelessWidget {
       // The actions move under the title when both do not fit in a line
       // (large text, QA-009).
       child: trailing == null
-          ? Text(text, style: Theme.of(context).textTheme.headlineLarge)
+          ? Text(
+              text,
+              textAlign: centred ? TextAlign.center : null,
+              style: Theme.of(context).textTheme.headlineLarge,
+            )
           : OverflowBar(
               alignment: MainAxisAlignment.spaceBetween,
               overflowSpacing: 8,

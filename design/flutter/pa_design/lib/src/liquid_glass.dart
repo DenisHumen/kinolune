@@ -147,7 +147,7 @@ class PaLiquidOptics {
       rim: 0.1,
       fresnel: 0.2,
       spectral: 0.8,
-      ceiling: 0.34);
+      ceiling: 0.29);
 
   /// Sheets and dialogs: text sits on it, so more frost and less bend.
   static const thick = PaLiquidOptics(
@@ -231,6 +231,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
     required this.tint,
     this.drops = const [],
     this.blend = 0,
+    this.bleed = EdgeInsets.zero,
     super.child,
   });
 
@@ -240,7 +241,12 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
   /// Reach of the neck between two drops, logical px.
   final double blend;
 
-  /// Corner radius (one for all corners).
+  /// How far the glass goes on past the box, logical px: a sheet at the
+  /// bottom of the window is the upper part of a larger pane, so its lower
+  /// corners and their rim lie out of sight. The box clips it.
+  final EdgeInsets bleed;
+
+  /// Corner radius (one for all corners of the pane).
   final double radius;
 
   /// The lens.
@@ -267,6 +273,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       )
         ..drops = drops
         ..blend = blend
+        ..bleed = bleed
         ..light = PaLightScope.maybeOf(context);
 
   @override
@@ -279,6 +286,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       ..tint = tint
       ..drops = drops
       ..blend = blend
+      ..bleed = bleed
       ..light = PaLightScope.maybeOf(context)
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
   }
@@ -327,6 +335,9 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   double _blend = 0;
   set blend(double v) => _set(_blend != v, () => _blend = v);
+
+  EdgeInsets _bleed = EdgeInsets.zero;
+  set bleed(EdgeInsets v) => _set(_bleed != v, () => _bleed = v);
 
   /// The light of the scene: the edge leans to it.
   PaLight? _light;
@@ -377,10 +388,10 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   @override
   bool get alwaysNeedsCompositing => true;
 
-  /// This box in physical pixels of the view.
+  /// The pane of glass in physical pixels of the view.
   Rect _globalRect() {
-    final r =
-        MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+    final r = MatrixUtils.transformRect(
+        getTransformTo(null), _bleed.inflateRect(Offset.zero & size));
     return Rect.fromLTRB(
         r.left * _dpr, r.top * _dpr, r.right * _dpr, r.bottom * _dpr);
   }
@@ -412,10 +423,25 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
       needsCompositing,
       offset,
       local,
-      RRect.fromRectAndRadius(
-          local, Radius.circular(math.min(_radius, size.shortestSide / 2))),
+      _bleed == EdgeInsets.zero
+          ? RRect.fromRectAndRadius(
+              local, Radius.circular(math.min(_radius, size.shortestSide / 2)))
+          : _corners(local),
       body,
       oldLayer: _clip.layer,
+    );
+  }
+
+  /// The corners of the pane that lie inside the box.
+  RRect _corners(Rect local) {
+    final r = Radius.circular(math.min(_radius, size.shortestSide / 2));
+    Radius at(double x, double y) => x > 0 || y > 0 ? Radius.zero : r;
+    return RRect.fromRectAndCorners(
+      local,
+      topLeft: at(_bleed.left, _bleed.top),
+      topRight: at(_bleed.right, _bleed.top),
+      bottomLeft: at(_bleed.left, _bleed.bottom),
+      bottomRight: at(_bleed.right, _bleed.bottom),
     );
   }
 
@@ -425,7 +451,8 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     final known = _lens;
     if (known != null && global == _lensRect) return known;
     _lensRect = global;
-    final scale = size.height > 0 ? global.height / (size.height * _dpr) : 1.0;
+    final own = size.height + _bleed.vertical;
+    final scale = own > 0 ? global.height / (own * _dpr) : 1.0;
     final r = math.min(_radius, size.shortestSide / 2);
     return _lens = PaLiquidGlass.debugFilter ??
         _imageFilter(PaLiquidGlass._program!, global, r * _dpr * scale, scale);

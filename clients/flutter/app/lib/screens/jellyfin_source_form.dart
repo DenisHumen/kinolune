@@ -21,6 +21,7 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import '../widgets/calm_error.dart';
+import '../widgets/liquid_tabs.dart';
 
 /// The server address as typed, normalized: `http://` added when no scheme
 /// is given, no trailing slash.
@@ -307,27 +308,41 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
       if (!_editing) ...[
         if (!_emby) gap,
         if (!_emby)
-          SegmentedButton<_Mode>(
-            key: const ValueKey('jellyfin-mode'),
-            segments: [
-              ButtonSegment(
-                value: _Mode.password,
-                label: Text(l.sourcesJellyfinModePassword),
-                icon: const Icon(Icons.password),
+          // The switch of the app, as over the seasons of a show (DSN-053).
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: LiquidTabs(
+                key: const ValueKey('jellyfin-mode'),
+                children: [
+                  for (final (mode, label, icon) in [
+                    (
+                      _Mode.password,
+                      l.sourcesJellyfinModePassword,
+                      Icons.password,
+                    ),
+                    (
+                      _Mode.quickConnect,
+                      l.sourcesJellyfinModeQuickConnect,
+                      Icons.pin_outlined,
+                    ),
+                  ])
+                    LiquidTab(
+                      label: label,
+                      icon: icon,
+                      selected: _mode == mode,
+                      onTap: () {
+                        if (_busy) return;
+                        setState(() {
+                          _mode = mode;
+                          _error = null;
+                        });
+                      },
+                    ),
+                ],
               ),
-              ButtonSegment(
-                value: _Mode.quickConnect,
-                label: Text(l.sourcesJellyfinModeQuickConnect),
-                icon: const Icon(Icons.pin_outlined),
-              ),
-            ],
-            selected: {_mode},
-            onSelectionChanged: _busy
-                ? null
-                : (m) => setState(() {
-                    _mode = m.first;
-                    _error = null;
-                  }),
+            ),
           ),
         if (_mode == _Mode.password) ...[
           gap,

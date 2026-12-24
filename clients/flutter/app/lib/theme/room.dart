@@ -112,10 +112,13 @@ class KRoom extends ChangeNotifier {
       if (!_dark) _move(screen, quiet ? quietGain : _gainOf(screen));
       return;
     }
+    final wasDark = _dark;
     _dark = false;
     // Settings after a film page: the light that was on, not Home's. A light
-    // still being worked out comes too late: its film is not on screen.
-    if (quiet && _to != null) {
+    // still being worked out comes too late: its film is not on screen. A
+    // film without a picture left the page dark; what `_to` holds then is the
+    // light of the one before it.
+    if (quiet && _to != null && !wasDark) {
       _key = key;
       ++_ticket;
       _swap(PaRoomLamp(field: _to!.field, screen: screen, gain: quietGain));

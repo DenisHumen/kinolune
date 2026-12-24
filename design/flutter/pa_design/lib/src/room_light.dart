@@ -645,7 +645,11 @@ class PaRoomLightPainter extends CustomPainter {
     canvas
       ..drawRect(box, Paint()..color = base)
       ..save()
-      ..clipRect(box);
+      ..clipRect(box)
+      // A layer of its own holds no less than black, so the light can only
+      // add to the page: without it the dark ends of the field took the page
+      // down to pure black and left a line where they stop.
+      ..saveLayer(box, Paint()..blendMode = BlendMode.plus);
     for (final l in lamps) {
       final src = Rect.fromLTWH(
         0,
@@ -665,7 +669,9 @@ class PaRoomLightPainter extends CustomPainter {
           ..colorFilter = ColorFilter.matrix(_down(l.gain * .28)),
       );
     }
-    canvas.restore();
+    canvas
+      ..restore()
+      ..restore();
   }
 
   static List<double> _down(double k) => <double>[

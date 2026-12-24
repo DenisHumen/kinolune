@@ -130,6 +130,13 @@ float heightAt(vec2 p, float bevel) {
   return sqrt(1.0 - (1.0 - t) * (1.0 - t));
 }
 
+// Even noise without texture: a value for a pixel, the same in every frame.
+float grain(vec2 px) {
+  vec3 q = fract(vec3(px.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
 void main() {
   vec2 frag = FlutterFragCoord().xy;
   vec2 centerPx = uRect.xy + uRect.zw * 0.5;
@@ -177,7 +184,9 @@ void main() {
   if (uCeiling != 0.0) {
     float m = abs(uCeiling);
     vec3 g = uCeiling > 0.0 ? glass : 1.0 - glass;
-    float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
+    // As bright as it looks (about linear light): the plain sum of the sRGB
+    // values let a pure green or cyan through brighter than white.
+    float l = sqrt(dot(g * g, vec3(0.2126, 0.7152, 0.0722)));
     g *= m * (1.0 - exp(-l / m)) / max(l, 1e-4);
     g = min(g, vec3(m * 1.35));
     glass = uCeiling > 0.0 ? g : 1.0 - g;
@@ -242,6 +251,10 @@ void main() {
     glass *= 1.0 - 0.34 * line(d + 2.2, 1.9);
     glass += uSpectral * (rgb * gather * (0.42 + 0.5 * env) + line(d, 0.6) * (0.10 + 0.08 * env));
   }
+
+  // A wide blur has fewer than 256 steps: a grain of one step hides them,
+  // or a dark sheet shows contour lines.
+  glass += (grain(frag) + grain(frag + 57.0) - 1.0) / 255.0;
 
   // Antialiased edge against the plain backdrop.
   float aa = 1.0 / uUnit;

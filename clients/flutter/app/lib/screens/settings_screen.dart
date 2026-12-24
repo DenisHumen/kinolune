@@ -291,7 +291,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }
             Widget column(Widget child) => Padding(
               padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-              // The full width of the page: its edges are the edges of the bar.
               child: child,
             );
             if (d.isTv) {
@@ -306,26 +305,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
             // focus traversal (TV remote) and by `ensureVisible`.
             return SingleChildScrollView(
               padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PageTitle(l.navSettings),
-                  // SUB-002: the account place, hidden until M13.
-                  column(const KinolunePlusAccountSlot()),
-                  column(search),
-                  // First run: the main action stays on the first screen
-                  // (it lives in the Library group otherwise).
-                  if (query.isEmpty && Services.of(context).sources.isEmpty)
-                    column(const _FirstSourceButton()),
-                  column(
-                    found ??
-                        _GroupList(
-                          groups: groups,
-                          onOpen: (g) =>
-                              _push(context, SettingsGroupScreen(group: g)),
-                        ),
-                  ),
-                ],
+              child: _readable(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PageTitle(l.navSettings),
+                    // SUB-002: the account place, hidden until M13.
+                    column(const KinolunePlusAccountSlot()),
+                    column(search),
+                    // First run: the main action stays on the first screen
+                    // (it lives in the Library group otherwise).
+                    if (query.isEmpty && Services.of(context).sources.isEmpty)
+                      column(const _FirstSourceButton()),
+                    column(
+                      found ??
+                          _GroupList(
+                            groups: groups,
+                            onOpen: (g) =>
+                                _push(context, SettingsGroupScreen(group: g)),
+                          ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
@@ -333,6 +334,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     );
   }
+
+  /// A list of short rows is a column in the middle of a tablet, not lines
+  /// across all of it (DSN-053).
+  Widget _readable(Widget child) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 700),
+      child: child,
+    ),
+  );
 
   /// A TV (DSN-053): the group under the remote stands large on the left,
   /// the list on the right, so the whole screen speaks and not one corner.
@@ -510,7 +521,8 @@ class SettingsGroupScreen extends StatelessWidget {
             d.bottomOf(context) + 90,
           ),
           child: Align(
-            alignment: Alignment.topLeft,
+            // On a tablet in the middle, as the list it was opened from.
+            alignment: d.isPhone ? Alignment.topCenter : Alignment.topLeft,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
@@ -675,6 +687,7 @@ class _GroupTile extends StatelessWidget {
         focusScale: 1.0,
         light: false,
         shadow: false,
+        frame: !d.isTv,
         radius: d.controlRadius,
         // What is inside is said by the large sign beside the list on a TV,
         // which a screen reader skips.
@@ -688,17 +701,13 @@ class _GroupTile extends StatelessWidget {
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
-            // On a TV the white plaque stands off the line of the focus by
-            // the same dark gap as everywhere (DSN-053).
             margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
             padding: EdgeInsets.symmetric(
               horizontal: d.isTv ? 12 - tvPlaqueGap : 12,
               vertical: d.isTv ? 12 - tvPlaqueGap : 10,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(
-                d.controlRadius - (d.isTv ? tvPlaqueGap - 1 : 0),
-              ),
+              borderRadius: BorderRadius.circular(d.controlRadius),
               color: plaque
                   ? KColors.focusFill
                   : focused

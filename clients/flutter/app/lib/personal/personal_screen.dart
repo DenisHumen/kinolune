@@ -978,17 +978,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             if (!_bare)
               SizedBox(
                 height: 48,
-                child: BackdropGroup(
-                  child: ListView.separated(
-                    key: const ValueKey('personal-filters'),
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: d.pageInsets.left,
-                    ),
-                    itemCount: chips.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, i) => Center(child: chips[i]),
-                  ),
+                child: ListView.separated(
+                  key: const ValueKey('personal-filters'),
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+                  itemCount: chips.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => Center(child: chips[i]),
                 ),
               ),
             Expanded(child: content),

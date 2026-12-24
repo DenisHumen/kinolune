@@ -1158,54 +1158,51 @@ class _Toolbar extends StatelessWidget {
     ];
     // The row is wider than the page on desktop: fade its right edge so it
     // reads as scrollable instead of cut off.
-    // One backdrop capture for the whole row of frosted chips.
     return FocusTraversalGroup(
-      child: BackdropGroup(
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (r) => const LinearGradient(
-            colors: [KColors.onArt, KColors.onArt, Colors.transparent],
-            stops: [0, 0.94, 1],
-          ).createShader(r),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.hardEdge,
-            child: Row(
-              children: [
-                _IconPill(
-                  key: const ValueKey('layout-grid'),
-                  icon: Icons.grid_view_rounded,
-                  label: l.libraryViewGrid,
-                  selected: !list,
-                  onTap: () => onList(false),
-                ),
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => const LinearGradient(
+          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
+          stops: [0, 0.94, 1],
+        ).createShader(r),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.hardEdge,
+          child: Row(
+            children: [
+              _IconPill(
+                key: const ValueKey('layout-grid'),
+                icon: Icons.grid_view_rounded,
+                label: l.libraryViewGrid,
+                selected: !list,
+                onTap: () => onList(false),
+              ),
+              const SizedBox(width: 4),
+              _IconPill(
+                key: const ValueKey('layout-list'),
+                icon: Icons.view_list_rounded,
+                label: l.libraryViewList,
+                selected: list,
+                onTap: () => onList(true),
+              ),
+              if (onSearch case final search?) ...[
                 const SizedBox(width: 4),
                 _IconPill(
-                  key: const ValueKey('layout-list'),
-                  icon: Icons.view_list_rounded,
-                  label: l.libraryViewList,
-                  selected: list,
-                  onTap: () => onList(true),
+                  key: const ValueKey('library-open-search'),
+                  icon: Icons.search,
+                  label: l.navSearch,
+                  selected: false,
+                  onTap: search,
                 ),
-                if (onSearch case final search?) ...[
-                  const SizedBox(width: 4),
-                  _IconPill(
-                    key: const ValueKey('library-open-search'),
-                    icon: Icons.search,
-                    label: l.navSearch,
-                    selected: false,
-                    onTap: search,
-                  ),
-                ],
-                const SizedBox(width: 12),
-                _SortButton(value: sort, onChanged: onSort),
-                if (filters && chips.isNotEmpty) ...[
-                  const SizedBox(width: 16),
-                  for (final c in chips) ...[c, const SizedBox(width: 8)],
-                  const SizedBox(width: 24),
-                ],
               ],
-            ),
+              const SizedBox(width: 12),
+              _SortButton(value: sort, onChanged: onSort),
+              if (filters && chips.isNotEmpty) ...[
+                const SizedBox(width: 16),
+                for (final c in chips) ...[c, const SizedBox(width: 8)],
+                const SizedBox(width: 24),
+              ],
+            ],
           ),
         ),
       ),
@@ -1612,7 +1609,7 @@ class _NewLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
     decoration: BoxDecoration(
       // DSN-051: the accent means «act» or «selected»; «New» is news,
       // a quiet neutral tag (color.md).
@@ -1624,8 +1621,12 @@ class _NewLabel extends StatelessWidget {
       context.l10n.libraryBadgeNew,
       // A tag on the art, not text to read: it must not cover the poster.
       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-      style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: KColors.onArt, fontWeight: FontWeight.w700),
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: KColors.onArt,
+        fontSize: KDensity.of(context).type.caption2 - 1,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
     ),
   );
 }

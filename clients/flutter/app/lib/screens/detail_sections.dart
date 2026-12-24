@@ -203,7 +203,7 @@ class DetailFacts extends StatelessWidget {
           if (facts.isNotEmpty)
             Text(
               // A fact breaks only where it must: «17 ч 50 мин» stays whole.
-              [for (final f in facts) f.replaceAll(' ', '\u00a0')].join(' · '),
+              [for (final f in facts) _whole(context, f)].join(' · '),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -244,10 +244,8 @@ class DetailFacts extends StatelessWidget {
           Text(
             // A length stays whole («17 h 50 min»); a list of genres may
             // break after its commas.
-            [
-              for (final f in facts)
-                f.contains(',') ? f : f.replaceAll(' ', '\u00a0'),
-            ].join(' · '),
+            [for (final f in facts) f.contains(',') ? f : _whole(context, f)]
+                .join(' · '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -269,6 +267,13 @@ class DetailFacts extends StatelessWidget {
     );
   }
 }
+
+/// [fact] on one line; at large text it may be wider than the page, and then
+/// it breaks between its words, not inside one.
+String _whole(BuildContext context, String fact) =>
+    MediaQuery.textScalerOf(context).scale(10) >= 15
+    ? fact
+    : fact.replaceAll(' ', '\u00a0');
 
 // ----------------------------------------------------------------- ratings
 

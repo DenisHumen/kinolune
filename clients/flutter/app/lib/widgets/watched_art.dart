@@ -507,6 +507,9 @@ class PosterWatchMarks extends StatelessWidget {
   /// Unwatched episodes of a show, when known.
   final int? episodesLeft;
 
+  /// A poster carries its own title, often at the top: the mark is small.
+  static const _onPoster = 18.0;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -538,6 +541,7 @@ class PosterWatchMarks extends StatelessWidget {
                   ? WatchMark(
                       key: ValueKey('badge-watched-$itemId'),
                       state: WatchArt.watched,
+                      size: _onPoster,
                     )
                   : left != null
                   ? EpisodesLeftMark(
@@ -547,6 +551,7 @@ class PosterWatchMarks extends StatelessWidget {
                   : WatchMark(
                       key: ValueKey('badge-inProgress-$itemId'),
                       state: WatchArt.started,
+                      size: _onPoster,
                     ),
             ),
             if (!allWatched && f != null)

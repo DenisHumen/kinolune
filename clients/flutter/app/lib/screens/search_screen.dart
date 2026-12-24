@@ -303,7 +303,8 @@ class _SearchScreenState extends State<SearchScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
       children: [
-        PageTitle(l.navSearch),
+        // One axis on a computer: the title, the field, what is said below.
+        PageTitle(l.navSearch, centred: d.isDesktop),
         Padding(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
@@ -312,7 +313,9 @@ class _SearchScreenState extends State<SearchScreen> {
             24,
           ),
           child: Align(
-            alignment: AlignmentDirectional.centerStart,
+            alignment: d.isDesktop
+                ? Alignment.center
+                : AlignmentDirectional.centerStart,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 // A line to read on a computer; a touch screen has the width

@@ -5,12 +5,13 @@
 // picture of the page, then the words come ([FilmWords]); the list sinks
 // into the dark underneath. Going back the page folds into the same poster.
 // One spring drives all of it, so «Back» in the middle turns it round where
-// it is, and on a touch screen a swipe from the edge moves it by hand. With Reduce Motion, or when the poster is
-// not known (a search result, a link), the page opens as any other.
+// it is, and on a touch screen a swipe from the edge moves it by hand. With
+// Reduce Motion, or when the poster is not known (a search result, a link),
+// the page opens as any other.
 
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaGlassStill, PaMotion;
 
 import '../theme/kinolune_theme.dart';
 
@@ -360,13 +361,24 @@ class _FilmWordsState extends State<FilmWords> {
       _words = CurvedAnimation(
         parent: r.animation!,
         curve: const Interval(.5, .92, curve: Curves.easeOut),
-      );
+      )..addListener(_faded);
+      _fading = _words!.value < 1;
     }
+  }
+
+  /// While the words fade in, glass among them has no page to bend.
+  bool _fading = false;
+
+  void _faded() {
+    final fading = _words!.value < 1;
+    if (fading != _fading) setState(() => _fading = fading);
   }
 
   @override
   void dispose() {
-    _words?.dispose();
+    _words
+      ?..removeListener(_faded)
+      ..dispose();
     super.dispose();
   }
 
@@ -374,7 +386,7 @@ class _FilmWordsState extends State<FilmWords> {
   Widget build(BuildContext context) => FadeTransition(
     opacity: _words ?? kAlwaysCompleteAnimation,
     alwaysIncludeSemantics: true,
-    child: widget.child,
+    child: PaGlassStill(still: _fading, child: widget.child),
   );
 }
 

@@ -1,18 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Chips of redesign v2 (DSN-030): the frosted capsule ([FrostedSurface]),
+// Chips of redesign v2 (DSN-030): the matte capsule ([MatteSurface]),
 // its chip states ([GlassPillSurface]) and the text chip ([FilterPill]).
 // Filters, sort, tabs, toggles and recent searches of every page use them,
 // so the chips of the app look alike (docs/design/design-system-v2.md §1).
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show
-        PaGlass,
-        PaGlassLevel,
-        PaGlassMode,
-        PaGlassSchemeLevel,
-        PaGlassSettings;
+    show PaGlass, PaGlassMode, PaGlassSettings;
 
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
@@ -85,7 +80,7 @@ class FilterPill extends StatelessWidget {
   }
 }
 
-/// The capsule of a chip: frosted glass at rest, a lens when selected
+/// The capsule of a chip: matte at rest, a lens when selected
 /// (DSN-053: as in the navigation), the focus fill under the pointer or the
 /// remote's focus. White is the focus only: on a TV two white capsules would
 /// not say which one the remote is on.
@@ -104,7 +99,7 @@ class GlassPillSurface extends StatelessWidget {
   final Widget child;
 
   /// Text and icon colour on the capsule.
-  /// At rest the primary text colour: the frosted capsule is faint on the
+  /// At rest the primary text colour: the capsule is faint on the
   /// dark backdrop, the label is what reads as a chip.
   static Color foreground({required bool focused, required bool selected}) =>
       focused ? KColors.focusLabel : KColors.textPrimary;
@@ -112,7 +107,7 @@ class GlassPillSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = BorderRadius.circular(999);
-    return FrostedSurface(
+    return MatteSurface(
       borderRadius: shape,
       child: AnimatedContainer(
         duration: KMotion.focus,
@@ -140,46 +135,27 @@ class GlassPillSurface extends StatelessWidget {
   }
 }
 
-/// Frosted glass for small controls with text (chips, the search field):
-/// the blur and tint of the `glass.<level>` tokens like [PaGlass], without
-/// its rim and sheen — on a 30 px chip they outweigh the label (and the
-/// contrast check reads them as the text colour; so would a hairline
-/// border). Opaque where [PaGlass] is (weak device, «Уменьшить
-/// прозрачность», high contrast).
-///
-/// The blur is [BackdropFilter.grouped]: put a [BackdropGroup] above a row
-/// of chips and the engine captures the backdrop once for the whole row.
-class FrostedSurface extends StatelessWidget {
-  const FrostedSurface({
+/// The matte capsule of a chip (DSN-053). Chips lie on the page or on a
+/// sheet, over almost even colour: a blur there costs a pass for every chip
+/// and shows nothing. Glass is for what floats over the content.
+class MatteSurface extends StatelessWidget {
+  const MatteSurface({
     super.key,
     required this.borderRadius,
     required this.child,
-    this.level = PaGlassLevel.thin,
   });
 
   final BorderRadius borderRadius;
-  final PaGlassLevel level;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final t = PaGlassSettings.schemeOf(context).level(level);
-    final opaque = PaGlassSettings.modeOf(context) == PaGlassMode.opaque;
-    final box = DecoratedBox(
-      decoration: BoxDecoration(
-        color: opaque ? t.fallback : t.tint,
-        borderRadius: borderRadius,
-      ),
-      child: child,
-    );
-    if (opaque) return box;
-    return ClipRRect(
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: PaGlassSettings.modeOf(context) == PaGlassMode.opaque
+          ? PaGlassSettings.schemeOf(context).thin.fallback
+          : PaGlass.matteOf(context),
       borderRadius: borderRadius,
-      child: BackdropFilter.grouped(
-        // DSN-034: the same blur and saturation as PaGlass.
-        filter: PaGlass.backdropFilterOf(t),
-        child: box,
-      ),
-    );
-  }
+    ),
+    child: child,
+  );
 }

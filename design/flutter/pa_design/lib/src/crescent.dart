@@ -59,20 +59,24 @@ class _CrescentPainter extends CustomPainter {
       Path()..addOval(bite),
     );
     final play = _play(Offset(s * .72, s * .42), s * .135);
-    for (final shape in [crescent, play]) {
+    for (final (shape, from, to) in [
+      (crescent, Offset(0, s * .1), Offset(s * .5, s)),
+      (play, Offset(s * .62, s * .28), Offset(s * .8, s * .56)),
+    ]) {
       canvas.drawPath(
         shape,
         Paint()
           ..shader = ui.Gradient.linear(
-            Offset(0, s * .1),
-            Offset(s * .5, s),
+            from,
+            to,
             dark
                 ? [
                     PaTokens.bgSunken.withValues(alpha: .1),
                     PaTokens.bgSunken.withValues(alpha: .04),
                   ]
                 : [
-                    Color.lerp(PaTokens.bgSunken, PaTokens.spectralCore, .1)!,
+                    Color.lerp(PaTokens.bgSunken, PaTokens.spectralCore,
+                        shape == play ? .2 : .1)!,
                     PaTokens.bgSunken,
                   ],
           ),
@@ -94,13 +98,23 @@ class _CrescentPainter extends CustomPainter {
     // and hardly anywhere else.
     canvas
       ..save()
-      ..clipPath(crescent);
+      ..clipPath(crescent)
+      // A thread of light round all of it carries the shape to both tips.
+      ..drawPath(
+        crescent,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..blendMode = BlendMode.plus
+          ..strokeWidth = math.max(1.6, s * .014)
+          ..color = PaTokens.spectralCore.withValues(alpha: .2),
+      );
     _edge(canvas, moon, s, at: math.pi * .93, reach: 1.0, gain: .75, out: 1);
     _edge(canvas, moon, s, at: math.pi * .36, reach: .6, gain: .6, out: 1);
     _edge(canvas, bite, s,
         at: math.pi * .82, reach: .74, gain: 1, out: -1, wide: 1.5);
     canvas.restore();
-    // The play sign: a hair of light all round, stronger towards the moon.
+    // The play sign: a hair of light all round, stronger towards the moon,
+    // where it catches one highlight.
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..blendMode = BlendMode.plus;
@@ -112,19 +126,42 @@ class _CrescentPainter extends CustomPainter {
       canvas.drawPath(
         play.shift(Offset(by * s * .005, by * s * .003)),
         line
-          ..strokeWidth = s * .009
+          ..strokeWidth = math.max(1.3, s * .011)
           ..shader = ui.Gradient.linear(
             Offset(s * .6, s * .3),
             Offset(s * .84, s * .5),
             [
               colour.withValues(alpha: alpha),
-              colour.withValues(alpha: alpha * .3),
+              colour.withValues(alpha: alpha * .4),
               colour.withValues(alpha: alpha * .85),
             ],
             const [0, .5, 1],
           ),
       );
     }
+    final gleam = play.getBounds();
+    canvas
+      ..save()
+      ..clipPath(play)
+      ..drawPath(
+        play,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..blendMode = BlendMode.plus
+          ..strokeWidth = s * .05
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * .012)
+          ..shader = ui.Gradient.radial(
+            Offset(gleam.left, gleam.top + gleam.height * .22),
+            s * .12,
+            [
+              PaTokens.spectralCore.withValues(alpha: .8),
+              PaTokens.spectralOuter.withValues(alpha: .35),
+              PaTokens.spectralOuter.withValues(alpha: 0),
+            ],
+            const [0, .45, 1],
+          ),
+      )
+      ..restore();
     canvas.restore();
   }
 

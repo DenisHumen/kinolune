@@ -13,6 +13,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
@@ -53,7 +54,12 @@ class KFocusable extends StatefulWidget {
     this.shadow = true,
     this.frame = true,
     this.below,
+    this.centred = false,
   });
+
+  /// The element stands over the middle of [below] (a round picture and its
+  /// name), not over its start.
+  final bool centred;
 
   final Widget Function(BuildContext context, bool focused) builder;
 
@@ -259,7 +265,9 @@ class _KFocusableState extends State<KFocusable>
   Widget _withBelow(Widget element) => switch (widget.below) {
     null => element,
     final below => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: widget.centred
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [element, below],
     ),
@@ -840,6 +848,91 @@ void clearOfBar(FocusNode node) {
   WidgetsBinding.instance.scheduleFrame();
 }
 
+/// DSN-053: on a TV the focused element is the lamp of the screen, so all of
+/// it is in the picture: its ring and, in a row of cards, the caption under
+/// it, inside the area no TV cuts off. Going [up] the heading of a row comes
+/// with it, and from the first line of a page the page goes back to its start,
+/// so the banner stands whole again.
+void wholeOnTv(FocusNode node, {bool up = false}) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final ctx = node.context;
+    if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    final d = KDensity.of(ctx);
+    final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
+    if (!d.isTv || page == null || !page.position.hasContentDimensions) return;
+    Rect? rectOf(BuildContext c) {
+      final box = c.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+      return MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      );
+    }
+
+    final view = rectOf(page.context);
+    if (view == null) return;
+    final row = Scrollable.maybeOf(ctx, axis: Axis.horizontal);
+    // The row holds the cards with their captions.
+    final own = node.rect.inflate(_ringReach);
+    final rowRect = row == null ? null : rectOf(row.context);
+    final bottom = math.max(own.bottom, rowRect?.bottom ?? own.bottom);
+    final p = page.position;
+    final floor = math.min(
+      view.bottom,
+      MediaQuery.sizeOf(ctx).height - d.pageInsets.bottom,
+    );
+    final ceiling = math.max(
+      view.top,
+      MediaQuery.paddingOf(page.context).top + 8,
+    );
+    var to = p.pixels;
+    if (bottom > floor) {
+      to += math.min(bottom - floor, math.max(0, own.top - ceiling));
+    } else if (up) {
+      if (_firstOnPage(node, page)) {
+        to = p.minScrollExtent;
+      } else if (row != null) {
+        // The heading of the row clear of the bar, not only its cards.
+        to -= math.max(0, ceiling + _rowHeading - own.top);
+      }
+    }
+    to = to.clamp(p.minScrollExtent, p.maxScrollExtent);
+    if ((to - p.pixels).abs() < .5) return;
+    final motion = PaMotion.of(ctx);
+    if (motion.reduceMotion) {
+      p.jumpTo(to);
+    } else {
+      unawaited(
+        p.animateTo(to, duration: KMotion.page, curve: motion.standard),
+      );
+    }
+  });
+  WidgetsBinding.instance.scheduleFrame();
+}
+
+/// How far the ring of a focused card reaches past it.
+const _ringReach = 10.0;
+
+/// Height of the heading over a row of cards on a TV.
+const _rowHeading = 40.0;
+
+/// Whether nothing on [page] above [node] takes the focus.
+bool _firstOnPage(FocusNode node, ScrollableState page) {
+  final top = node.rect.top;
+  for (final n
+      in node.nearestScope?.traversalDescendants ?? const <FocusNode>[]) {
+    final ctx = n.context;
+    if (identical(n, node) || ctx == null || !ctx.mounted) continue;
+    if (n is FocusScopeNode || n.rect.isEmpty || n.rect.center.dy >= top) {
+      continue;
+    }
+    if (identical(Scrollable.maybeOf(ctx, axis: Axis.vertical), page)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// Flutter's own Tab action, after a note of the move (UI-060).
 class _TabAction<T extends Intent> extends Action<T> {
   _TabAction(this.inner, this.before);
@@ -1013,6 +1106,8 @@ extension on _KButtonState {
     // As wide as the page (a phone), the words stand in its middle, under
     // the title and over the row below; the ring stays at the start.
     final wide = widget.expand;
+    // Large text goes on to a second line rather than lose its end.
+    final lines = scale > 1.05 ? 2 : 1;
     final label = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: wide
@@ -1021,8 +1116,9 @@ extension on _KButtonState {
       children: [
         Text(
           widget.label,
-          maxLines: 1,
+          maxLines: lines,
           overflow: TextOverflow.ellipsis,
+          textAlign: wide ? TextAlign.center : TextAlign.start,
           style: theme.textTheme.labelLarge?.copyWith(
             color: fg,
             fontSize: d.isTv ? null : 16,
@@ -1033,8 +1129,9 @@ extension on _KButtonState {
         if (widget.detail case final detail?)
           Text(
             detail,
-            maxLines: 1,
+            maxLines: lines,
             overflow: TextOverflow.ellipsis,
+            textAlign: wide ? TextAlign.center : TextAlign.start,
             style: theme.textTheme.labelSmall?.copyWith(
               color: fg.withValues(alpha: .72),
               height: 1.25,
@@ -1081,15 +1178,80 @@ extension on _KButtonState {
               ),
             ),
             SizedBox(width: d.isTv ? 11 : 13),
-            if (wide) ...[
-              Expanded(child: Center(child: label)),
-              // The other side of the ring, so the middle is the middle.
-              SizedBox(width: disc + 13),
-            ] else
+            if (wide)
+              Expanded(
+                child: _MiddleOfPill(before: disc + 13, child: label),
+              )
+            else
               Flexible(child: label),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The words of a wide main button: in the middle of the whole pill, whose
+/// ring takes [before] of it at the start. Words that do not fit there move
+/// towards the end and take all the room the ring leaves.
+class _MiddleOfPill extends SingleChildRenderObjectWidget {
+  const _MiddleOfPill({required this.before, super.child});
+
+  final double before;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMiddleOfPill(before, Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMiddleOfPill r) => r
+    ..before = before
+    ..direction = Directionality.of(context);
+}
+
+class _RenderMiddleOfPill extends RenderShiftedBox {
+  _RenderMiddleOfPill(this._before, this._direction) : super(null);
+
+  /// Kept free at the round end of the pill.
+  static const _end = 12.0;
+
+  double _before;
+  set before(double v) {
+    if (v == _before) return;
+    _before = v;
+    markNeedsLayout();
+  }
+
+  TextDirection _direction;
+  set direction(TextDirection v) {
+    if (v == _direction) return;
+    _direction = v;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _inner(BoxConstraints c) =>
+      BoxConstraints(maxWidth: math.max(0, c.maxWidth - _end));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final s = child?.getDryLayout(_inner(constraints)) ?? Size.zero;
+    return constraints.constrain(Size(constraints.maxWidth, s.height));
+  }
+
+  @override
+  void performLayout() {
+    final c = child;
+    if (c == null) {
+      size = constraints.smallest;
+      return;
+    }
+    c.layout(_inner(constraints), parentUsesSize: true);
+    size = constraints.constrain(Size(constraints.maxWidth, c.size.height));
+    final room = math.max(0.0, size.width - _end - c.size.width);
+    final x = ((size.width - _before - c.size.width) / 2).clamp(0.0, room);
+    (c.parentData! as BoxParentData).offset = Offset(
+      _direction == TextDirection.ltr ? x : size.width - x - c.size.width,
+      (size.height - c.size.height) / 2,
     );
   }
 }

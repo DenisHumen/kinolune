@@ -483,7 +483,8 @@ class LiquidTab extends StatelessWidget {
             ? KColors.focusLabel
             : switch ((art, selected)) {
                 (true, true) => KColors.onArt,
-                (true, false) => KColors.textSecondary,
+                // Grey does not keep 4.5:1 on thin glass over a bright picture.
+                (true, false) => KColors.textPrimary,
                 (false, _) => KColors.textPrimary,
               };
         final style = art

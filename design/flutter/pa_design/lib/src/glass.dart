@@ -18,6 +18,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/widgets.dart';
 
 import 'liquid_glass.dart';
+import 'spectral.dart';
 import 'tokens.g.dart';
 
 /// Thickness of the glass: `thin` for OSD and chips, `regular` for panels
@@ -195,32 +196,90 @@ class PaGlass extends StatelessWidget {
         PaGlassLevel.thick => PaLiquidOptics.thick,
       };
 
+  /// The pane [r] is cut from: its radius and how far it goes on past the
+  /// straight side. Null for corners a lens cannot have.
+  static (double, EdgeInsets)? _paneOf(BorderRadius r) {
+    final top = r.topLeft, bottom = r.bottomLeft;
+    if (top != r.topRight || bottom != r.bottomRight) return null;
+    if (top.x != top.y || bottom.x != bottom.y) return null;
+    if (top == bottom) return (top.x, EdgeInsets.zero);
+    // Past the bevel (1.2 radii), so none of the far rim shows.
+    if (bottom == Radius.zero) {
+      return (top.x, EdgeInsets.only(bottom: top.x * 1.5));
+    }
+    if (top == Radius.zero) {
+      return (bottom.x, EdgeInsets.only(top: bottom.x * 1.5));
+    }
+    return null;
+  }
+
+  /// Whether [context] is already on a panel of glass (DSN-053: no glass on
+  /// glass). A second lens there has nothing to bend: the engine gives it
+  /// the empty layer of the first one, and it comes out as a black hole.
+  static bool isOn(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OnGlass>() != null;
+
+  /// The fill of a control that lies on glass: a quiet matte track in the
+  /// text colour of the palette.
+  static Color matteOf(BuildContext context) => PaGlassSettings.schemeOf(
+        context,
+      ).regular.highlight.withValues(alpha: .1);
+
   @override
   Widget build(BuildContext context) {
     final t = PaGlassSettings.schemeOf(context).level(level);
     final opaque =
         (mode ?? PaGlassSettings.modeOf(context)) == PaGlassMode.opaque;
+    // Only a pane without content: the lens takes its place at the end of the
+    // fade, and content would lose its state (the focus) in the change.
+    if (!opaque && mode == null && child == null && PaGlassStill.of(context)) {
+      // Nothing behind to bend: the body and the edge of the lens over a
+      // dark page, so the lens that takes its place does not jump out.
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: t.tint,
+          borderRadius: borderRadius,
+        ),
+        child: PaSpectralEdge(
+          radius: borderRadius.topLeft.x,
+          light: PaEdgeLight.quiet,
+          child: const SizedBox.expand(),
+        ),
+      );
+    }
+    if (!opaque && mode == null && isOn(context)) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: matteOf(context),
+          borderRadius: borderRadius,
+        ),
+        child: Padding(padding: padding, child: child),
+      );
+    }
+    final inside = _OnGlass(
+      child: Padding(padding: padding, child: child),
+    );
 
     // Liquid glass (DSN-050): the backdrop seen through a lens that
     // magnifies the middle, bends the rim and catches the light on it,
     // with a little of the frost and the veil of the tokens. One corner
-    // radius for the lens; panels with mixed corners keep the recipe below.
-    final radius = borderRadius.topLeft;
-    final uniform = radius.x == radius.y &&
-        borderRadius.topRight == radius &&
-        borderRadius.bottomLeft == radius &&
-        borderRadius.bottomRight == radius;
-    if (!opaque && uniform && PaLiquidGlass.available) {
+    // radius for the lens: a panel with a straight side (a sheet at the
+    // bottom of the window) is a part of a larger pane; other mixed corners
+    // keep the recipe below.
+    final pane = opaque ? null : _paneOf(borderRadius);
+    if (pane != null && PaLiquidGlass.available) {
+      final (radius, bleed) = pane;
       final optics = opticsOf(level).over(t.tint).lit(edge);
       return CustomPaint(
         painter: _OutsideShadowPainter(t.shadow, borderRadius),
         child: PaLiquidBackdrop(
-          radius: radius.x,
+          radius: radius,
+          bleed: bleed,
           optics: optics,
           blurSigma: sigmaOf(t.blur) * optics.frost,
           saturation: t.saturation,
           tint: t.tint,
-          child: Padding(padding: padding, child: child),
+          child: inside,
         ),
       );
     }
@@ -238,7 +297,7 @@ class PaGlass extends StatelessWidget {
         radius: borderRadius,
       ),
       foregroundPainter: _RimPainter(t.highlight, borderRadius),
-      child: Padding(padding: padding, child: child),
+      child: inside,
     );
 
     if (!opaque) {
@@ -253,6 +312,33 @@ class PaGlass extends StatelessWidget {
       child: panel,
     );
   }
+}
+
+/// Glass below is drawn without a lens while [still]: inside a layer that
+/// fades in the lens is given the empty layer instead of the page, and the
+/// panel is black until the fade ends (DSN-053).
+class PaGlassStill extends InheritedWidget {
+  /// Marks [child].
+  const PaGlassStill({super.key, required this.still, required super.child});
+
+  /// The layer is fading.
+  final bool still;
+
+  /// Whether glass at [context] has no page behind it now.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaGlassStill>()?.still ??
+      false;
+
+  @override
+  bool updateShouldNotify(PaGlassStill oldWidget) => oldWidget.still != still;
+}
+
+/// Marks what lies on a [PaGlass].
+class _OnGlass extends InheritedWidget {
+  const _OnGlass({required super.child});
+
+  @override
+  bool updateShouldNotify(_OnGlass oldWidget) => false;
 }
 
 /// Fill and sheen of the glass (behind the content).

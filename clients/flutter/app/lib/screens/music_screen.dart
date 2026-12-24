@@ -648,21 +648,18 @@ class _PillRow extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      // One backdrop capture for the whole row of frosted chips.
-      child: BackdropGroup(
-        child: FocusTraversalGroup(
-          child: scroll
-              ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  padding: musicPagePadding(d),
-                  child: row,
-                )
-              : Padding(
-                  padding: musicPagePadding(d),
-                  child: Align(alignment: Alignment.centerLeft, child: row),
-                ),
-        ),
+      child: FocusTraversalGroup(
+        child: scroll
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: musicPagePadding(d),
+                child: row,
+              )
+            : Padding(
+                padding: musicPagePadding(d),
+                child: Align(alignment: Alignment.centerLeft, child: row),
+              ),
       ),
     );
   }

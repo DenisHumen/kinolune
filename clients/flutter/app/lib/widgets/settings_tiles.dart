@@ -20,9 +20,10 @@ import 'k_overlays.dart';
 import 'k_panel.dart';
 import 'k_switch.dart';
 
-/// Space between the light plaque of a focused row on a TV and the line of
-/// the focus round it.
-const tvPlaqueGap = 4.0;
+/// Space round the light plaque of a focused row on a TV. The plaque is the
+/// focus of a row in a panel, as in the navigation and in menus: no line
+/// round it (DSN-053); the ring is for what stands by itself.
+const tvPlaqueGap = 1.0;
 
 /// A titled panel of settings rows.
 class SettingsSection extends StatelessWidget {
@@ -162,6 +163,7 @@ class SettingsTile extends StatelessWidget {
         focusScale: 1.0,
         light: false,
         shadow: false,
+        frame: !d.isTv,
         radius: d.controlRadius,
         semanticLabel: title,
         toggled: toggled,
@@ -173,17 +175,13 @@ class SettingsTile extends StatelessWidget {
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
-            // On a TV the white plaque stands off the line of the focus by
-            // the same dark gap as everywhere (DSN-053).
             margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
             padding: EdgeInsets.symmetric(
               horizontal: d.isTv ? 12 - tvPlaqueGap : 12,
               vertical: d.isTv ? 12 - tvPlaqueGap : 10,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(
-                d.controlRadius - (d.isTv ? tvPlaqueGap - 1 : 0),
-              ),
+              borderRadius: BorderRadius.circular(d.controlRadius),
               color: plaque
                   ? KColors.focusFill
                   : focused

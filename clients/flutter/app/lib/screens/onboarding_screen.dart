@@ -333,25 +333,23 @@ class _WelcomeStep extends StatelessWidget {
       // DSN-030: the v2 chips (glass capsules), one blur for the row.
       ValueListenableBuilder<Locale?>(
         valueListenable: services.locale,
-        builder: (context, current, _) => BackdropGroup(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (locale, name) in <(Locale?, String)>[
-                (null, l.settingsLanguageSystem),
-                (const Locale('en'), l.settingsLanguageEnglish),
-                (const Locale('ru'), l.settingsLanguageRussian),
-                (const Locale('uk'), l.settingsLanguageUkrainian),
-              ])
-                FilterPill(
-                  key: ValueKey('onboarding-language-${locale ?? 'system'}'),
-                  label: name,
-                  selected: current == locale,
-                  onTap: () => services.setLocale(locale),
-                ),
-            ],
-          ),
+        builder: (context, current, _) => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (locale, name) in <(Locale?, String)>[
+              (null, l.settingsLanguageSystem),
+              (const Locale('en'), l.settingsLanguageEnglish),
+              (const Locale('ru'), l.settingsLanguageRussian),
+              (const Locale('uk'), l.settingsLanguageUkrainian),
+            ])
+              FilterPill(
+                key: ValueKey('onboarding-language-${locale ?? 'system'}'),
+                label: name,
+                selected: current == locale,
+                onTap: () => services.setLocale(locale),
+              ),
+          ],
         ),
       ),
     ];

@@ -27,6 +27,7 @@ import 'package:kinolune/shell/section_active.dart';
 import 'package:kinolune/theme/backdrop.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/theme/room.dart';
+import 'package:kinolune/widgets/artwork.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/hero_scrim.dart';
 import 'package:kinolune/widgets/k_panel.dart';
@@ -127,6 +128,193 @@ void main() {
       }
       await _close(t);
     });
+  });
+
+  testWidgets('the focused card of a TV stands whole on the screen', (t) async {
+    await _open(t, FormFactor.tv, const Size(960, 540));
+    final page = t.state<ScrollableState>(pageScrollables().first).position;
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    final button = FocusManager.instance.primaryFocus!;
+    expect(page.pixels, 0);
+    for (var row = 0; row < 3; row++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t, 14);
+      final node = FocusManager.instance.primaryFocus!;
+      // The row holds the caption of its cards.
+      final box =
+          Scrollable.of(
+                node.context!,
+                axis: Axis.horizontal,
+              ).context.findRenderObject()!
+              as RenderBox;
+      final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+      expect(bottom, lessThanOrEqualTo(540 - 24), reason: 'row $row');
+      expect(node.rect.top, greaterThan(60), reason: 'row $row');
+    }
+    // Back at the banner it is whole again.
+    await pressKey(t, LogicalKeyboardKey.arrowUp, times: 3);
+    await settle(t, 14);
+    expect(FocusManager.instance.primaryFocus, button);
+    expect(page.pixels, 0);
+    await _close(t);
+  });
+
+  for (final lang in const ['uk', 'ru', 'en']) {
+    for (final width in const [320.0, 360.0, 390.0]) {
+      testWidgets('the main button of a film keeps its words, '
+          '$lang ${width.round()}', (t) async {
+        setSurface(t, Size(width, 844));
+        final services = await demoServices(
+          library: FakeLibrary.demo(
+            scanStepDelay: Duration.zero,
+            openFilms: true,
+          ),
+        );
+        services.locale.value = Locale(lang);
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpWidget(
+          testApp(
+            services,
+            formFactor: FormFactor.phone,
+            section: Section.movies,
+          ),
+        );
+        await settle(t, 20);
+        await _openFilm(t);
+        final label = find.descendant(
+          of: find.byKey(detailPlayKey),
+          matching: find.byType(RichText),
+        );
+        for (final scale in const [1.0, 1.15, 1.3, 1.5, 1.75, 2.0]) {
+          t.platformDispatcher.textScaleFactorTestValue = scale;
+          await settle(t, 6);
+          final words = [
+            for (final e in label.evaluate())
+              if ((e.widget as RichText).text.toPlainText().contains(':')) e,
+          ].single;
+          final text = words.renderObject! as RenderParagraph;
+          expect(
+            text.didExceedMaxLines,
+            isFalse,
+            reason: '${text.text.toPlainText()} at $scale',
+          );
+          final pill = t.getRect(find.byKey(detailPlayKey));
+          final at = text.localToGlobal(Offset.zero) & text.size;
+          expect(at.right, lessThanOrEqualTo(pill.right), reason: '$scale');
+          if (scale == 1) {
+            expect(at.center.dx, moreOrLessEquals(pill.center.dx, epsilon: 1));
+          }
+        }
+        await _close(t);
+      });
+    }
+  }
+
+  testWidgets('the title of a drawn poster stays readable', (t) async {
+    double sizeOf(String title) => t
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(ValueKey(title)),
+            matching: find.byType(Text),
+          ),
+        )
+        .style!
+        .fontSize!;
+    const cases = {
+      '千と千尋の神隠しとても長い日本語の題名です': 110.0,
+      'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunter': 110.0,
+      'Перепідпорядкування': 60.0,
+      'the.quiet.orbit.2024.1080p.web.x265': 110.0,
+    };
+    await t.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Wrap(
+          children: [
+            for (final MapEntry(key: title, value: w) in cases.entries)
+              SizedBox(
+                key: ValueKey(title),
+                width: w,
+                height: w * 1.5,
+                child: GeneratedArt(
+                  seed: title,
+                  style: ArtStyle.poster,
+                  title: title,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    for (final title in cases.keys) {
+      expect(sizeOf(title), greaterThanOrEqualTo(8), reason: title);
+    }
+    // Script without spaces and joined words keep the usual size.
+    expect(sizeOf(cases.keys.first), 110 * .115);
+    expect(sizeOf(cases.keys.last), 110 * .115);
+  });
+
+  test('the hills of drawn art reach the edge at any width', () async {
+    for (final w in const [205.0, 300.0, 333.0, 410.0]) {
+      final rec = ui.PictureRecorder();
+      paintGeneratedArt(Canvas(rec), Size(w, 120), 'orbit', ArtStyle.backdrop);
+      final image = await rec.endRecording().toImage(w.toInt(), 120);
+      final data = (await image.toByteData())!;
+      int at(int x, int channel) =>
+          data.getUint8((118 * image.width + x) * 4 + channel);
+      // Low down the front hill covers everything: one even colour.
+      for (var c = 0; c < 3; c++) {
+        expect(
+          at(image.width - 1, c),
+          closeTo(at(image.width ~/ 2, c), 3),
+          reason: '$w',
+        );
+      }
+      image.dispose();
+    }
+  });
+
+  testWidgets('the name under a round picture is not cut, Twitch', (t) async {
+    for (final (ff, size) in const [
+      (FormFactor.desktop, Size(1440, 900)),
+      (FormFactor.phone, Size(390, 844)),
+    ]) {
+      setSurface(t, size);
+      for (final lang in const ['en', 'ru', 'uk']) {
+        final services = await twitchServices();
+        services.locale.value = Locale(lang);
+        await t.pumpWidget(
+          testApp(services, formFactor: ff, section: Section.twitch),
+        );
+        await settle(t, 20);
+        final add = find.byKey(const ValueKey('twitch-favorite-add'));
+        await t.scrollUntilVisible(
+          add,
+          120,
+          scrollable: find.descendant(
+            of: find.byKey(const ValueKey('twitch-row-favorites')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        final words = find.descendant(of: add, matching: find.byType(Text));
+        expect(
+          find.ancestor(
+            of: words,
+            matching: find.descendant(
+              of: add,
+              matching: find.byType(ClipRRect),
+            ),
+          ),
+          findsNothing,
+          reason: '$lang $ff: the round clip of the picture',
+        );
+        final text = t.renderObject<RenderParagraph>(
+          find.descendant(of: words, matching: find.byType(RichText)),
+        );
+        expect(text.didExceedMaxLines, isFalse, reason: '$lang $ff');
+        await _close(t);
+      }
+    }
   });
 
   testWidgets('a gamepad shows the focus it moves', (t) async {
