@@ -123,8 +123,7 @@ void main() {
     await close(t);
   });
 
-  // BUG-269: the shell keeps Settings alive, so the size was read once.
-  testWidgets('models downloaded while Settings is open can be deleted', (
+  testWidgets('models a scan downloads appear without opening Settings again', (
     t,
   ) async {
     setSurface(t, const Size(1280, 800));
@@ -135,12 +134,10 @@ void main() {
     );
     await open(t, services);
     expect(delete, findsNothing);
-
-    library
-      ..bytes = 18046308
-      ..recognitionStatus = library.recognitionStatus.copyWith(
-        lastCheck: DateTime(2026, 12, 23),
-      );
+    library.bytes = 18046308;
+    final scan = services.scan();
+    await settle(t, 10);
+    await scan;
     await settle(t, 4);
     expect(find.text(ru.settingsTitleModelsSize('18 МБ')), findsOneWidget);
     await close(t);

@@ -6,13 +6,11 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
-import '../shell/section_active.dart';
 import '../widgets/settings_tiles.dart';
 import 'detail_sections.dart' show formatSize;
 
@@ -26,7 +24,6 @@ class TitleTranslationSettings extends StatefulWidget {
 
 class _TitleTranslationSettingsState extends State<TitleTranslationSettings> {
   TitleModels? _models;
-  ValueListenable<Object?>? _recognition;
 
   LibraryTitleTranslation? get _library =>
       switch (Services.read(context).library) {
@@ -34,28 +31,36 @@ class _TitleTranslationSettingsState extends State<TitleTranslationSettings> {
         _ => null,
       };
 
+  late final AppServices _services = Services.read(context);
+  var _busy = false;
+
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // The shell keeps Settings alive while hidden, and a recognition run
-    // downloads the models: read again when the page is shown and when the
-    // state of recognition changes (BUG-269).
-    final shown = SectionActive.of(context);
-    final recognition = Services.of(context).recognitionStatus;
-    if (!identical(recognition, _recognition)) {
-      _recognition?.removeListener(_readNow);
-      _recognition = recognition..addListener(_readNow);
-    }
-    if (shown) _readNow();
+  void initState() {
+    super.initState();
+    _busy = _recognising;
+    _services.addListener(_onWork);
+    _services.recognitionStatus.addListener(_onWork);
+    unawaited(_read());
   }
 
   @override
   void dispose() {
-    _recognition?.removeListener(_readNow);
+    _services.removeListener(_onWork);
+    _services.recognitionStatus.removeListener(_onWork);
     super.dispose();
   }
 
-  void _readNow() => unawaited(_read());
+  bool get _recognising =>
+      _services.scanning ||
+      (_services.recognitionStatus.value?.running ?? false);
+
+  /// A scan or an automatic run downloads the models: what they take is read
+  /// again when it ends (BUG-280).
+  void _onWork() {
+    final busy = _recognising;
+    if (_busy && !busy) unawaited(_read());
+    _busy = busy;
+  }
 
   Future<void> _read() async {
     try {
