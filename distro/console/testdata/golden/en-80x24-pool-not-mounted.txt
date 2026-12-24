@@ -9,7 +9,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Users                 │ Layout  Mirror (btrfs raid1)
   Log                   │
   Power                 │
-                        │
+  Command line          │
                         │
                         │
                         │

@@ -421,6 +421,11 @@ class _LockDialogState extends State<_LockDialog> {
     return null;
   }
 
+  /// The errors follow the text once they are shown.
+  void _edited() {
+    if (_submitted) setState(() {});
+  }
+
   void _submit() {
     final l = context.l10n;
     setState(() => _submitted = true);
@@ -455,9 +460,10 @@ class _LockDialogState extends State<_LockDialog> {
                   decoration: InputDecoration(
                     labelText: l.personalName,
                     errorText: _submitted && _name.text.trim().isEmpty
-                        ? l.personalName
+                        ? l.personalNameRequired
                         : null,
                   ),
+                  onChanged: (_) => _edited(),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -480,7 +486,11 @@ class _LockDialogState extends State<_LockDialog> {
                   ),
                 ],
                 selected: {_lock},
-                onSelectionChanged: (s) => setState(() => _lock = s.first),
+                // Another lock asks for other things: no old errors.
+                onSelectionChanged: (s) => setState(() {
+                  _lock = s.first;
+                  _submitted = false;
+                }),
               ),
               if (_lock == PersonalLock.password) ...[
                 const SizedBox(height: 12),
@@ -495,6 +505,7 @@ class _LockDialogState extends State<_LockDialog> {
                     helperText: l.personalPasswordShort,
                     errorText: _passwordError(l),
                   ),
+                  onChanged: (_) => _edited(),
                 ),
                 // The label of this field sits on its top edge: room for it
                 // under the hint of the field above.
@@ -509,6 +520,7 @@ class _LockDialogState extends State<_LockDialog> {
                     labelText: l.personalPasswordRepeat,
                     errorText: _repeatError(l),
                   ),
+                  onChanged: (_) => _edited(),
                   onSubmitted: (_) => _submit(),
                 ),
               ],

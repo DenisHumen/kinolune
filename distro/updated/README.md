@@ -31,7 +31,7 @@
 | Поле | Значения | По умолчанию |
 |---|---|---|
 | `channel` | `stable`, `beta` | канал, с которого установлено устройство (тег образа), иначе `stable` |
-| `auto` | `off` — только проверять и показывать «есть обновление»; `download` — ещё и скачивать в фоне; `install` — скачать и поставить в окне обслуживания. Можно передать `true`/`false` (= `install`/`off`) | `install` |
+| `auto` | `off` — только проверять и показывать «есть обновление»; `download` — ещё и скачивать в фоне; `install` — скачать и поставить в окне обслуживания. Можно передать `true`/`false` (= `install`/`off`) | `install`; в издании Desktop — `download` (флаг `-default-auto`, DIST-042): человек сидит за самой машиной |
 | `window` | `"HH:MM-HH:MM"` по местному времени устройства, может переходить через полночь (`"23:30-01:00"`), конец не включается | `"03:00-05:00"` |
 
 В `state.json` рядом — время последней проверки, запрос «поставить в окно», последняя ошибка и запись о последнем применении (`pending` → `booted` или `not-booted`, если после перезагрузки загрузилась старая версия: откат greenboot или выбор в меню загрузки).
@@ -114,6 +114,10 @@ GET https://127.0.0.1:8487/api/v1/system/activity
 
 Plain HTTP — только запасной путь для сервера без TLS: его определяют по отсутствию сертификата или по HTTP-ответу на TLS-рукопожатие. URL с `http://` в настройке выключает TLS и пиннинг совсем.
 
+## Вето машины, за которой сидят (DIST-042)
+
+В издании Desktop медиасервера нет, вместо него — `-local-session-veto` (`agent.LocalSessionVeto`). Установка «ночью» ждёт, пока на звуковой карте идёт воспроизведение (`/proc/asound/…/status` в состоянии `RUNNING`: фильм, музыка, звонок) или открыт рабочий стол (`plasmashell`), где может быть несохранённая работа. Режим ТВ без звука перезагрузку не держит. На паузе звук не идёт, поэтому фильм на паузе вето не ставит.
+
 ## API (unix-сокет)
 
 Сокет `/run/alpha-updated/api.sock`, его создаёт `alpha-updated.socket`: владелец `root:alpha-admin`, права `0660`. Подключаться могут только root и члены группы `alpha-admin` (её получает `alpha-admin.service` через `SupplementaryGroups=`, группа задана в `/usr/lib/sysusers.d/alpha.conf`). Наружу API не открыт: веб-админка (DIST-013) проксирует его как `/api/system/update…` (05 §4.1). Каждый изменяющий запрос пишется в журнал с uid, gid и pid клиента (`SO_PEERCRED`).
@@ -177,7 +181,7 @@ journalctl -b -u alpha-var-restore
 | `/usr/lib/systemd/system/alpha-var-restore.service` | ранний откат `/var` к снапшоту (`alpha-updated var-restore`), включён preset-ом |
 | `@var-snapshots/` (верхний уровень корневого btrfs) | снапшоты `@var`, `pending.json`, `last-restore.json` |
 
-Флаги: `-socket`, `-socket-group` (если запускать без systemd), `-state-dir`, `-bootc`, `-version-file`, `-media-activity-url`, `-media-cert`, `-reboot-command`, `-check-interval`, `-tick`, `-start-delay`, `-log-level`, `-var-snapshots` (по умолчанию `true`), `-var-keep` (по умолчанию 3). Подкоманда `var-restore` — ранний шаг загрузки (см. выше).
+Флаги: `-socket`, `-socket-group` (если запускать без systemd), `-state-dir`, `-bootc`, `-version-file`, `-media-activity-url`, `-media-cert`, `-local-session-veto`, `-default-auto`, `-reboot-command`, `-check-interval`, `-tick`, `-start-delay`, `-log-level`, `-var-snapshots` (по умолчанию `true`), `-var-keep` (по умолчанию 3). Подкоманда `var-restore` — ранний шаг загрузки (см. выше).
 
 ## Разработка и тесты
 
