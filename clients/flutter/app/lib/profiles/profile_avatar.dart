@@ -354,10 +354,11 @@ class AvatarPicker extends StatelessWidget {
                 ?.copyWith(color: KColors.textSecondary),
           ),
           const SizedBox(height: 10),
+          // On a TV the line of the focus stands clear of the neighbours.
           Wrap(
             alignment: WrapAlignment.center,
-            spacing: 6,
-            runSpacing: 6,
+            spacing: KDensity.of(context).isTv ? 14 : 6,
+            runSpacing: KDensity.of(context).isTv ? 14 : 6,
             children: children,
           ),
         ],

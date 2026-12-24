@@ -399,7 +399,9 @@ class _AccountScreenState extends State<AccountScreen> {
     final wide = qr && room >= 640;
     final centred = !wide;
     final align = centred ? TextAlign.center : TextAlign.start;
-    final moon = d.isTv ? 96.0 : (wide ? 170.0 : 150.0);
+    // Large text takes the room of the moon, not of the code.
+    final large = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.35;
+    final moon = (d.isTv ? 96.0 : (wide ? 170.0 : 150.0)) * (large ? .6 : 1);
     final picture = url == null || !qr
         ? null
         : QrCodeView(data: url.toString(), size: d.isTv ? 210 : 220);
@@ -431,10 +433,6 @@ class _AccountScreenState extends State<AccountScreen> {
           SizedBox(height: d.isTv ? 14 : 26),
           _code(l, code, centred: centred),
         ],
-        if (centred && picture != null) ...[
-          const SizedBox(height: 22),
-          picture,
-        ],
         SizedBox(height: d.isTv ? 16 : 26),
         Wrap(
           alignment: centred ? WrapAlignment.center : WrapAlignment.start,
@@ -460,6 +458,11 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           ],
         ),
+        // Under the action: it is for another device.
+        if (centred && picture != null) ...[
+          const SizedBox(height: 26),
+          picture,
+        ],
       ],
     );
     return Padding(
