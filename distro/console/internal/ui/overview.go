@@ -215,6 +215,18 @@ func (m *Model) noticeWords(n client.Notice) (string, string) {
 		return m.t("notice.scrub_errors.title", "pool", p("pool")), m.t("node.n_scrub_text", "errors", p("errors"))
 	case "raid_disk_failed", "raid_degraded", "raid_rebuilt":
 		return m.t("notice."+n.Code+".title", "array", p("array")), m.t("notice."+n.Code+".text", "disk", shortDev(p("disk")))
+	case "snapshot_failed", "snapshots_pruned", "snapshots_floor", "mass_change", "pool_full_of_files", "clock_wrong", "backup_key_waits",
+		"backup_failed", "backup_stale", "backup_check_failed", "backup_disk_done", "restore_done", "restore_failed":
+		// Versions of files and backups (DIST-027).
+		var vals []any
+		for _, k := range []string{"pool", "percent", "count", "files", "now", "last", "name", "where"} {
+			vals = append(vals, k, p(k))
+		}
+		text := m.t("notice."+n.Code+".text", vals...)
+		if e := n.Params["error"]; e != "" {
+			text += "\n" + e
+		}
+		return m.t("notice."+n.Code+".title", vals...), text
 	}
 	return m.t("node.n_other"), n.Code
 }

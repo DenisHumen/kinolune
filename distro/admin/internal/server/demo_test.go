@@ -41,6 +41,16 @@ func TestDemoServer(t *testing.T) {
 		t.Skip("ALPHA_ADMIN_DEMO is not set")
 	}
 	e := demoEnv(t)
+	// Only here: the fixtures of the console and its screens are made without them.
+	store := e.srv.Notices
+	_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
+		Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
+	_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
+		Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
+	_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
+		Params: map[string]string{"pool": "media", "percent": "91"}})
+	_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
+		Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
 	// Shorter than a minute for container-e2e.sh.
 	if ttl, err := time.ParseDuration(os.Getenv("ALPHA_ADMIN_DEMO_ADDRESS_TTL")); err == nil {
 		e.srv.Network.(*system.NetworkManager).AddressTTL = ttl
@@ -84,14 +94,6 @@ func demoEnv(t *testing.T) *env {
 		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})
 	_, _, _ = store.Add(notify.Notice{Key: "space:media", Code: notify.CodeSpaceLow, Level: notify.Warning,
 		Params: map[string]string{"path": "/srv/media", "percent": "87", "free": "512 GB"}})
-	_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
-		Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
-	_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
-		Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
-	_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
-		Params: map[string]string{"pool": "media", "percent": "91"}})
-	_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
-		Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
 	e.srv.Notices = store
 	e.srv.Updates = updproxy.New(demoUpdated(t))
 	e.srv.Metrics = demoMetrics()

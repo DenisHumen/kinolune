@@ -34,6 +34,8 @@ dnf -y -q install --setopt=install_weak_deps=False golang gcc pam-devel samba sa
 export GOTOOLCHAIN=local GOFLAGS="-trimpath -mod=readonly -buildvcs=false" GOCACHE=/var/lab/gocache GOPATH=/var/lab/gopath TMPDIR=/var/lab/tmp
 mkdir -p "${TMPDIR}" /var/lab/s3/bucket
 cp -a /src/distro/admin /var/lab/admin
+# go.mod replaces the shared strings module with ../i18n.
+cp -a /src/distro/i18n /var/lab/i18n
 (rclone serve s3 --auth-key AKTEST,SKTEST1234567890 --addr 127.0.0.1:8098 /var/lab/s3 >/var/lab/s3.log 2>&1 &)
 sleep 2
 cd /var/lab/admin
