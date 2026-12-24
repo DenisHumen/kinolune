@@ -862,7 +862,7 @@ class AppShellState extends State<AppShell> {
             child: HiddenSemantics(
               hidden: false,
               // DIST-036: «a Kinolune OS update is out», top right.
-              child: OsUpdateNoticeHost(child: body),
+              child: OsUpdateNoticeHost(child: AppMenuCover(child: body)),
             ),
           ),
         ),

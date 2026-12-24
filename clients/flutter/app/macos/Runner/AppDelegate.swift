@@ -31,6 +31,16 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  /// UI-077: a title found in Spotlight opens its page.
+  override func application(
+    _ application: NSApplication, continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void
+  ) -> Bool {
+    guard let link = SystemLink.of(userActivity) else { return false }
+    SystemLink.open(link)
+    return true
+  }
+
   /// UI-078: started titles, Search and Play/Pause above the system's items.
   override func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
     return DockMenu.shared.menu()
