@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B6DA94E367A91C19027436 /* RemoteIsland.swift */; };
+		E80200000000000000000001 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000002 /* WatchBridge.swift */; };
+		E80200000000000000000003 /* WatchWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000004 /* WatchWire.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		31E4D4D27943BB9C880DD95D /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5809950DC2C62BAE78F5971 /* Pods_Runner.framework */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -120,6 +122,8 @@
 		6DFEF665535E945232498D88 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		7101CD022BD85AEEBD5C4434 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		72B6DA94E367A91C19027436 /* RemoteIsland.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RemoteIsland.swift; sourceTree = "<group>"; };
+		E80200000000000000000002 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
+		E80200000000000000000004 /* WatchWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchWire.swift; path = ../../../../apple/WatchApp/WatchRemoteKit/Sources/WatchRemoteKit/WatchWire.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		75BF88B2AD7721A03D2CA57D /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -313,6 +317,8 @@
 				9A1B2C3D4E5F6000000E1409 /* Runner.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				72B6DA94E367A91C19027436 /* RemoteIsland.swift */,
+				E80200000000000000000002 /* WatchBridge.swift */,
+				E80200000000000000000004 /* WatchWire.swift */,
 				9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */,
 				9A1B2C3D4E5F60000078B007 /* QuickActions.swift */,
 				9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */,
@@ -626,6 +632,8 @@
 				9A1B2C3D4E5F6000000E1405 /* CarPlayModel.swift in Sources */,
 				D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */,
 				0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */,
+				E80200000000000000000001 /* WatchBridge.swift in Sources */,
+				E80200000000000000000003 /* WatchWire.swift in Sources */,
 				9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */,
 				9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */,
 				9A1B2C3D4E5F600000077003 /* TitleCatalog.swift in Sources */,

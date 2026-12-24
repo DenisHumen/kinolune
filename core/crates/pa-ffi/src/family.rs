@@ -239,6 +239,9 @@ pub struct FamilyPlaying {
     pub rate: f64,
     /// 0 to 100.
     pub volume: f64,
+    /// [`FamilyRemoteCommand::Next`] works: there is a next episode
+    /// (EXT-002).
+    pub next: bool,
 }
 
 impl FamilyPlaying {
@@ -256,13 +259,14 @@ impl FamilyPlaying {
             "playing": self.playing,
             "rate": self.rate,
             "volume": self.volume.round(),
+            "next": self.next,
         })
         .to_string()
     }
 }
 
 /// A key of the remote on a phone (UI-050).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum FamilyRemoteCommand {
     Play,
     Pause,
@@ -283,12 +287,28 @@ pub enum FamilyRemoteCommand {
     Skip {
         by_ms: i64,
     },
+    /// The next episode.
+    Next,
+    /// Play here what another device of the family plays, from its place
+    /// (EXT-002). `None`: this library does not have it, or that device
+    /// plays nothing now; the phone has to hear «no»
+    /// ([`FamilySync::tell_playing`] with `None`).
+    Take {
+        item_id: Option<String>,
+        /// Where that device is.
+        position_ms: u64,
+    },
 }
 
 impl FamilyRemoteCommand {
     /// `None`: not a command, one this version does not know, or one of
-    /// another profile.
-    fn from_json(j: &serde_json::Value, profile: &str) -> Option<Self> {
+    /// another profile. `playing_on`: the item a device plays
+    /// now and its position.
+    fn from_json(
+        j: &serde_json::Value,
+        profile: &str,
+        playing_on: impl FnOnce(&str) -> Option<(String, u64)>,
+    ) -> Option<Self> {
         if j["profile"].as_str() != Some(profile) {
             return None;
         }
@@ -310,6 +330,14 @@ impl FamilyRemoteCommand {
             "skip" => Self::Skip {
                 by_ms: j["ms"].as_i64()?,
             },
+            "next" => Self::Next,
+            "take" => {
+                let (item_id, position_ms) = playing_on(j["from"].as_str()?).unzip();
+                Self::Take {
+                    item_id,
+                    position_ms: position_ms.unwrap_or(0),
+                }
+            }
             _ => return None,
         })
     }
@@ -607,15 +635,36 @@ impl FamilySync {
                         let Ok(profile) = catalog.sync_profile() else {
                             continue;
                         };
-                        let j = serde_json::from_str(&r.body).unwrap_or_default();
-                        let Some(command) = FamilyRemoteCommand::from_json(&j, &profile) else {
+                        let j: serde_json::Value =
+                            serde_json::from_str(&r.body).unwrap_or_default();
+                        // A key sent again because the answer was lost.
+                        let id = j["id"].as_str();
+                        if id.is_some_and(|id| done.iter().any(|d| d == id)) {
+                            continue;
+                        }
+                        let playing_on = |device: &str| {
+                            // Its heartbeat (one a second) may be on the way.
+                            for i in 0..5 {
+                                if i > 0 {
+                                    std::thread::sleep(Duration::from_millis(400));
+                                }
+                                let all = service.upgrade()?.playing_elsewhere();
+                                let mut all = all.iter();
+                                if let Some(u) =
+                                    all.find(|u| u.hlc.device == device && u.profile == profile)
+                                {
+                                    let item = catalog.item_for_keys(&u.key, &u.aliases);
+                                    return Some((item.ok()??.to_string(), u.position_ms));
+                                }
+                            }
+                            None
+                        };
+                        let Some(command) =
+                            FamilyRemoteCommand::from_json(&j, &profile, playing_on)
+                        else {
                             continue;
                         };
-                        // A key sent again because the answer was lost.
-                        if let Some(id) = j["id"].as_str() {
-                            if done.iter().any(|d| d == id) {
-                                continue;
-                            }
+                        if let Some(id) = id {
                             done.push_back(id.to_owned());
                             if done.len() > 32 {
                                 done.pop_front();

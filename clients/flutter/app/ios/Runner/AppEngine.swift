@@ -5,9 +5,10 @@ import UIKit
 /// The one Dart engine of the app (NET-022, ADR-0261; MUS-014, ADR-NNNN).
 ///
 /// Usually the window of the phone brings it (Main.storyboard). iOS also
-/// starts the app without a window: for downloads, or from the car. Then the
-/// engine is started here, and a window that opens later shows it: a second
-/// one would open the library, the queue and the player twice.
+/// starts the app without a window: for downloads, from the car, or for a
+/// message of the watch (EXT-002). Then the engine is started here, and a
+/// window that opens later shows it: a second one would open the library, the
+/// queue and the player twice.
 /// Main thread only.
 final class AppEngine: NSObject {
   static let shared = AppEngine()
