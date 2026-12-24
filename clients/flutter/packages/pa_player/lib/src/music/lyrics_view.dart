@@ -707,7 +707,10 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                     ),
                   SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      // Inside the safe area of a TV.
+                      padding: widget.tv
+                          ? const EdgeInsets.fromLTRB(48, 24, 48, 24)
+                          : const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       child: Column(
                         children: [
                           Row(

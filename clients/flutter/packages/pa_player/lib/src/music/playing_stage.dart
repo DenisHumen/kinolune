@@ -672,7 +672,11 @@ class _PlayingStageState extends State<PlayingStage>
           ? c.maxWidth * .05
           : math.max(32.0, c.maxWidth * .04);
       // Large text in a low window: the page scrolls.
-      final least = 56 + 180 + 150 * _scale + 130 * layout.scale;
+      final least =
+          (widget.tv ? 26 : 56) +
+          (widget.tv ? 130 : 180) +
+          (widget.tv ? 120 : 150) * _scale +
+          130 * layout.scale;
       final height = math.max(c.maxHeight, least);
       final open = t.clamp(0.0, 1.0);
       return SingleChildScrollView(
