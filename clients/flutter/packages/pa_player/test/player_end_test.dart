@@ -109,6 +109,41 @@ void main() {
         (_) {},
       );
 
+  group('BUG-317: seeking forward after the end', () {
+    testWidgets('keeps Up Next, and the next episode starts', (t) async {
+      final h = _Harness()..next = true;
+      await h.open(t);
+      h.engine.emit((s) => s.copyWith(position: const Duration(hours: 2)));
+      h.engine.finish();
+      await t.pump();
+      expect(_key('up-next-countdown'), findsOneWidget);
+      final seeks = h.engine.calls.where((c) => c.startsWith('seek:')).length;
+      for (var i = 0; i < 3; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await t.pump();
+      }
+      expect(h.engine.calls.where((c) => c.startsWith('seek:')).length, seeks);
+      expect(_key('up-next-countdown'), findsOneWidget);
+      for (var i = 0; i < 11; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(h.engine.uris, ['/m/e2.mkv']);
+      await _close(t);
+    });
+
+    testWidgets('seeking back still plays on from there', (t) async {
+      final h = _Harness()..next = true;
+      await h.open(t);
+      h.engine.emit((s) => s.copyWith(position: const Duration(hours: 2)));
+      h.engine.finish();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await t.pump();
+      expect(h.engine.calls.last, startsWith('seek:71'));
+      await _close(t);
+    });
+  });
+
   group('BUG-263: a Mac', () {
     testWidgets('a closed window stops the film, a hidden one does not', (
       t,

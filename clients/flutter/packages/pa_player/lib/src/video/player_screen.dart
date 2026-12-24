@@ -1506,6 +1506,12 @@ class PlayerScreenState extends State<PlayerScreen>
       osd.show();
       return;
     }
+    // BUG-317: nothing is left after the end. libmpv would forget there that
+    // the item has ended, and the Up Next card would go with it.
+    if (_endHandled && target >= engine.state.value.position) {
+      osd.show();
+      return;
+    }
     engine.seek(target);
     _progress?.onSeek(target);
     osd.show();
