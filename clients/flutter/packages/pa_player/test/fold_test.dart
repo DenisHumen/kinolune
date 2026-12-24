@@ -107,6 +107,7 @@ void main() {
     );
     await t.pump(const Duration(milliseconds: 300));
     final osd = t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd;
+    await engine.setSubtitleTrack(const MediaTrack(id: '1', language: 'eng'));
     engine.showSubtitle(['A line']);
     osd.hide();
     await t.pump();
