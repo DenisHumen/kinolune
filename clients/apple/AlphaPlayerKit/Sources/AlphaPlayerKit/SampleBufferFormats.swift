@@ -38,6 +38,16 @@ enum SampleBufferFormats {
         }
     }
 
+    /// Why libmpv has to show a stream (BUG-265); `nil`: the engine can. The
+    /// layer takes frames as they are stored, turned or in half-frames.
+    static func unshown(_ stream: PAFFStream) -> String? {
+        if stream.rotation % 360 != 0 { return "rotated picture" }
+        // libmpv joins only half-frames that FFmpeg has decoded: with those
+        // of the chip the change of engine would win nothing.
+        if stream.interlaced, path(stream) == .software { return "interlaced picture" }
+        return nil
+    }
+
     /// The Dolby Vision profile the engine plays a stream as: 5, 8 and 10
     /// as they are; profile 7 has an enhancement layer Apple does not decode,
     /// so its base layer plays as HDR10. `nil`: not Dolby Vision.

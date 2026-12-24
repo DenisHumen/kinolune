@@ -135,6 +135,8 @@ impl Verdict {
 pub struct Check {
     pub verdict: Verdict,
     pub problems: Vec<String>,
+    /// A series season: the episodes that differ, when TMDB has the season.
+    pub episodes: Vec<u32>,
     /// Why it stayed unchecked (not written to the verdict file).
     pub error: Option<String>,
 }
@@ -149,6 +151,7 @@ impl Check {
         Self {
             verdict,
             problems,
+            episodes: Vec::new(),
             error: None,
         }
     }
@@ -157,6 +160,7 @@ impl Check {
         Self {
             verdict: Verdict::Unchecked,
             problems: Vec::new(),
+            episodes: Vec::new(),
             error: Some(error),
         }
     }
@@ -204,7 +208,14 @@ pub fn check(plan: &Plan, provider: &mut dyn Provider) -> Outcome {
         let checks = out.shows.entry(show.tmdb.clone()).or_default();
         for (season, claimed) in seasons {
             let check = match tmdb_season(provider, &show.tmdb, season) {
-                Ok(Some(tmdb)) => Check::of(show_problems(season, &claimed, &tmdb)),
+                Ok(Some(tmdb)) => {
+                    let (episodes, problems) =
+                        show_problems(season, &claimed, &tmdb).into_iter().unzip();
+                    Check {
+                        episodes,
+                        ..Check::of(problems)
+                    }
+                }
                 Ok(None) => Check::of(vec![format!("TMDB has no season {season}")]),
                 Err(e) => Check::unchecked(e),
             };
@@ -222,17 +233,22 @@ pub fn check(plan: &Plan, provider: &mut dyn Provider) -> Outcome {
     out
 }
 
-fn show_problems(season: u32, claimed: &[(u32, Option<&str>)], tmdb: &Episodes) -> Vec<String> {
+/// The claimed episodes TMDB does not confirm: number and what differs.
+fn show_problems(
+    season: u32,
+    claimed: &[(u32, Option<&str>)],
+    tmdb: &Episodes,
+) -> Vec<(u32, String)> {
     let mut problems = Vec::new();
     for (number, date) in claimed {
         let code = format!("S{season:02}E{number:02}");
         match tmdb.get(number) {
-            None => problems.push(format!("{code} is missing in TMDB")),
+            None => problems.push((*number, format!("{code} is missing in TMDB"))),
             Some(tmdb_date) => {
                 if let (Some(a), Some(b)) = (*date, tmdb_date.as_deref())
                     && !dates_close(a, b)
                 {
-                    problems.push(format!("{code} aired {a} (TVmaze), {b} (TMDB)"));
+                    problems.push((*number, format!("{code} aired {a} (TVmaze), {b} (TMDB)")));
                 }
             }
         }
@@ -425,8 +441,12 @@ pub fn verdicts(outcome: &Outcome, checked: &str) -> Value {
     let mut shows = Map::new();
     for (tmdb, seasons) in &outcome.shows {
         let mut verdicts = Map::new();
+        let mut episodes = Map::new();
         let mut notes = Vec::new();
         for (season, check) in seasons {
+            if !check.episodes.is_empty() {
+                episodes.insert(season.to_string(), json!(check.episodes));
+            }
             verdicts.insert(season.to_string(), check.verdict.as_str().into());
             if let Some(n) = check.note() {
                 notes.push(n);
@@ -434,6 +454,9 @@ pub fn verdicts(outcome: &Outcome, checked: &str) -> Value {
         }
         let mut row = Map::new();
         row.insert("seasons".into(), Value::Object(verdicts));
+        if !episodes.is_empty() {
+            row.insert("episodes".into(), Value::Object(episodes));
+        }
         if !notes.is_empty() {
             row.insert("notes".into(), notes.join("; ").into());
         }
