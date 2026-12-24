@@ -27,6 +27,8 @@
 		9A1B2C3D4E5F600000000021 /* RemotePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000022 /* RemotePanel.swift */; };
 		D5C003000000000000000021 /* VideoLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5C003000000000000000022 /* VideoLayer.swift */; };
 		9A1B2C3D4E5F600000000023 /* RemotePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000000024 /* RemotePanelView.swift */; };
+		9A1B2C3D4E5F600000007901 /* OpenFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000007902 /* OpenFiles.swift */; };
+		9A1B2C3D4E5F600000007903 /* OpenFilesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000007904 /* OpenFilesTests.swift */; };
 		A91009000000000000000021 /* DisplayRate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A91009000000000000000022 /* DisplayRate.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
 		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
@@ -77,6 +79,8 @@
 		9A1B2C3D4E5F600000000022 /* RemotePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemotePanel.swift; sourceTree = "<group>"; };
 		D5C003000000000000000022 /* VideoLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLayer.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000000024 /* RemotePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemotePanelView.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000007902 /* OpenFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenFiles.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000007904 /* OpenFilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenFilesTests.swift; sourceTree = "<group>"; };
 		A91009000000000000000022 /* DisplayRate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayRate.swift; sourceTree = "<group>"; };
 		33CC10F02044A3C60003C045 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		33CC10F22044A3C60003C045 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Runner/Assets.xcassets; sourceTree = "<group>"; };
@@ -130,6 +134,7 @@
 			children = (
 				331C80D7294CF71000263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F6000000B2842 /* TestRunTests.swift */,
+				9A1B2C3D4E5F600000007904 /* OpenFilesTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -194,6 +199,7 @@
 			children = (
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				A91009000000000000000022 /* DisplayRate.swift */,
+				9A1B2C3D4E5F600000007902 /* OpenFiles.swift */,
 				9A1B2C3D4E5F600000000024 /* RemotePanelView.swift */,
 				9A1B2C3D4E5F600000000022 /* RemotePanel.swift */,
 				D5C003000000000000000022 /* VideoLayer.swift */,
@@ -460,6 +466,7 @@
 			files = (
 				331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2841 /* TestRunTests.swift in Sources */,
+				9A1B2C3D4E5F600000007903 /* OpenFilesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -470,6 +477,7 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				A91009000000000000000021 /* DisplayRate.swift in Sources */,
+				9A1B2C3D4E5F600000007901 /* OpenFiles.swift in Sources */,
 				9A1B2C3D4E5F600000000023 /* RemotePanelView.swift in Sources */,
 				9A1B2C3D4E5F600000000021 /* RemotePanel.swift in Sources */,
 				D5C003000000000000000021 /* VideoLayer.swift in Sources */,
@@ -518,7 +526,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.kinolune.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/kinolune.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/kinolune";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kinolune.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kinolune";
 			};
 			name = Debug;
 		};
@@ -533,7 +541,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.kinolune.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/kinolune.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/kinolune";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kinolune.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kinolune";
 			};
 			name = Release;
 		};
@@ -548,7 +556,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = app.kinolune.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/kinolune.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/kinolune";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kinolune.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Kinolune";
 			};
 			name = Profile;
 		};

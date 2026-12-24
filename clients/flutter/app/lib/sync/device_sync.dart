@@ -13,6 +13,8 @@ import 'package:flutter/foundation.dart'
     show debugPrint, immutable, visibleForTesting;
 import 'package:pa_core/pa_core.dart';
 
+import '../account/sync_events.dart';
+
 export 'package:pa_core/pa_core.dart' show CoreDeviceClass;
 
 /// What kind of device a family member is.
@@ -679,12 +681,14 @@ abstract class DeviceSync {
   /// token for `sync` of [accountId] (the core signs each request with
   /// this device's key). [heard]: the last number of the open event stream,
   /// so that only what changed is asked for (BUG-246); null looks at
-  /// everything.
+  /// everything. [changed]: the files written up to it, if the stream named
+  /// them (SYNC-025).
   Future<CloudSyncState> cloudSyncNow({
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
     int? heard,
+    SyncChanged? changed,
   });
 
   /// One round of folder sync now (rounds also run on their own: every
@@ -894,6 +898,7 @@ class NoDeviceSync implements DeviceSync {
     required String accountId,
     required String serviceToken,
     int? heard,
+    SyncChanged? changed,
   }) async => CloudSyncState.off;
   @override
   Future<int> outboxPending() async => 0;
@@ -1255,6 +1260,7 @@ class CoreDeviceSync implements DeviceSync {
     required String accountId,
     required String serviceToken,
     int? heard,
+    SyncChanged? changed,
   }) => _call(
     () async => _cloud(
       await _core.cloudSyncNow(
@@ -1262,6 +1268,19 @@ class CoreDeviceSync implements DeviceSync {
         accountId: accountId,
         serviceToken: serviceToken,
         heard: heard,
+        changed: changed == null
+            ? null
+            : CoreCloudChanged(
+                since: changed.since,
+                files: [
+                  for (final f in changed.files)
+                    CoreCloudFile(
+                      path: f.path,
+                      size: f.size,
+                      updatedMs: f.updatedMs,
+                    ),
+                ],
+              ),
       ),
     ),
   );
