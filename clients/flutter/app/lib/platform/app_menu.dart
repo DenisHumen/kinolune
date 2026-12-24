@@ -267,6 +267,8 @@ List<PlatformMenuItem> _system(List<PlatformProvidedMenuItemType> types) {
   return [if (members.isNotEmpty) PlatformMenuItemGroup(members: members)];
 }
 
+const _typed = SelectionChangedCause.keyboard;
+
 SingleActivator _cmd(
   LogicalKeyboardKey key, {
   bool alt = false,
@@ -369,6 +371,55 @@ List<PlatformMenuItem> buildAppMenus({
               label: l.menuCloseWindow,
               shortcut: _cmd(LogicalKeyboardKey.keyW),
               onSelected: actions.closeWindow,
+            ),
+          ],
+        ),
+      ],
+    ),
+    // BUG-273: on a real Mac the text fields do not get ⌘A, ⌘C and the
+    // rest by themselves; the standard Edit menu brings them there.
+    PlatformMenu(
+      label: l.menuEdit,
+      menus: [
+        PlatformMenuItemGroup(
+          members: [
+            PlatformMenuItem(
+              label: l.menuUndo,
+              shortcut: _cmd(LogicalKeyboardKey.keyZ),
+              onSelectedIntent: const UndoTextIntent(_typed),
+            ),
+            PlatformMenuItem(
+              label: l.menuRedo,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyZ,
+                meta: true,
+                shift: true,
+              ),
+              onSelectedIntent: const RedoTextIntent(_typed),
+            ),
+          ],
+        ),
+        PlatformMenuItemGroup(
+          members: [
+            PlatformMenuItem(
+              label: l.menuCut,
+              shortcut: _cmd(LogicalKeyboardKey.keyX),
+              onSelectedIntent: const CopySelectionTextIntent.cut(_typed),
+            ),
+            PlatformMenuItem(
+              label: l.menuCopy,
+              shortcut: _cmd(LogicalKeyboardKey.keyC),
+              onSelectedIntent: CopySelectionTextIntent.copy,
+            ),
+            PlatformMenuItem(
+              label: l.menuPaste,
+              shortcut: _cmd(LogicalKeyboardKey.keyV),
+              onSelectedIntent: const PasteTextIntent(_typed),
+            ),
+            PlatformMenuItem(
+              label: l.menuSelectAll,
+              shortcut: _cmd(LogicalKeyboardKey.keyA),
+              onSelectedIntent: const SelectAllTextIntent(_typed),
             ),
           ],
         ),

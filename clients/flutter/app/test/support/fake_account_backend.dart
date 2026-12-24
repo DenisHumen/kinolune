@@ -106,6 +106,9 @@ class FakeAccountServer {
   final eventStreams = <HttpResponse>[];
   int writes = 0;
 
+  /// The stream is refused with 429 and this `Retry-After`.
+  String? eventsBusy;
+
   Future<void> wake() async {
     writes++;
     for (final s in eventStreams) {
@@ -222,12 +225,17 @@ class FakeAccountServer {
       return;
     }
     switch ((req.method, path)) {
-      case ('POST', 'v1/push/targets') when authed:
+      case ('POST' || 'DELETE', 'v1/push/targets') when authed:
         if (deviceError() case final error?) {
           json(401, {'error': error});
         } else {
           final t = jsonDecode(body) as Map;
-          pushTargets.add('${t['platform']} ${t['token']}');
+          final target = '${t['platform']} ${t['token']}';
+          if (req.method == 'POST') {
+            pushTargets.add(target);
+          } else {
+            pushTargets.remove(target);
+          }
           res.statusCode = 204;
         }
       case ('GET', 'v1/sync/events'):
@@ -235,6 +243,9 @@ class FakeAccountServer {
           json(401, {'error': 'invalid_token'});
         } else if (deviceError() case final error?) {
           json(401, {'error': error});
+        } else if (eventsBusy case final after?) {
+          res.headers.set(HttpHeaders.retryAfterHeader, after);
+          json(429, {'error': 'rate_limited'});
         } else {
           res.headers.contentType = ContentType('text', 'event-stream');
           res.bufferOutput = false;
