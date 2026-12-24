@@ -9,6 +9,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
 import 'package:kinolune/notices/notifier.dart';
@@ -178,6 +179,56 @@ void main() {
     phone.dispose();
     await t.pump(const Duration(minutes: 1));
   });
+
+  // TWI-037: the TV plays without a Twitch account, so it sends no id.
+  testWidgets('phone: the chat names the channel, the links follow', (t) async {
+    final asked = <String>[];
+    channelPanelsLoader = (id) async {
+      asked.add(id);
+      return ChannelPanelsData(
+        panels: [
+          ChannelPanel(
+            id: '901',
+            title: 'Shop',
+            link: ChannelLink.parse('https://shop.example.com/cozy'),
+          ),
+        ],
+      );
+    };
+    setSurface(t, const Size(390, 844), dpr: 2);
+    final (tvSync, phoneSync) = await _pair();
+    final services = await twitchServices();
+    final tv = TwitchWatchController(tvSync);
+    final phone = TwitchWatchController(phoneSync)..start();
+    tv.startWatching(
+      const TwitchWatchState(login: 'stranger', displayName: 'Stranger'),
+    );
+    ManualChatFeed? feed;
+    await t.pumpWidget(
+      _shell(
+        TwitchRemoteChatScreen(
+          controller: phone,
+          deviceId: 'ktv',
+          chat: (context, login) async => feed = await _feed(login),
+        ),
+        ff: FormFactor.phone,
+        services: services,
+      ),
+    );
+    await settle(t);
+    final tab = find.byKey(const ValueKey('twitch-side-tab-links'));
+    expect(tab, findsNothing);
+    feed!.channelId = '7777';
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    expect(asked, ['7777']);
+    expect(tab, findsOneWidget);
+
+    await t.pumpWidget(const SizedBox());
+    tv.dispose();
+    phone.dispose();
+    await t.pump(const Duration(minutes: 1));
+  }, skip: !AppFlavor.twitchNative);
 
   testWidgets('computer: the chat of the TV stream', (t) async {
     setSurface(t, const Size(1280, 800));
