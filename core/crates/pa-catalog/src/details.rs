@@ -44,6 +44,25 @@ pub struct ItemDetails {
     /// META-042): the frames agreed on its AniList entry, or the user chose
     /// it among the entries they named. The card says so.
     pub recognized_by_frames: bool,
+    /// Which provider each field of the card came from (META-043), in the
+    /// order of the card.
+    pub field_sources: Vec<FieldSource>,
+}
+
+/// The source of one field of a card (META-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldSource {
+    /// `title`, `year`, `runtime`, `overview`, `genres`, `people`,
+    /// `poster`, `backdrop`.
+    pub field: String,
+    /// `tmdb`, `wikidata`, `wikipedia`, `commons`, `tvmaze`, `anilist`…
+    pub provider: String,
+    /// Page of the source.
+    pub url: Option<String>,
+    /// Author and licence the source asks to name.
+    pub credit: Option<String>,
+    /// Sources that gave the same value, this one included.
+    pub agreed: u32,
 }
 
 /// A file of a source.
@@ -402,6 +421,21 @@ fn work_details(conn: &Connection, work: i64, out: &mut ItemDetails) -> Result<(
                 provider: r.get(0)?,
                 kind: r.get(1)?,
                 id: r.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut stmt = conn.prepare_cached(
+        "SELECT field, provider, url, credit, agreed FROM work_field_sources WHERE work_id = ?1
+         ORDER BY instr('title year runtime overview genres people poster backdrop', field)",
+    )?;
+    out.field_sources = stmt
+        .query_map([work], |r| {
+            Ok(FieldSource {
+                field: r.get(0)?,
+                provider: r.get(1)?,
+                url: r.get(2)?,
+                credit: r.get(3)?,
+                agreed: r.get(4)?,
             })
         })?
         .collect::<Result<_, _>>()?;

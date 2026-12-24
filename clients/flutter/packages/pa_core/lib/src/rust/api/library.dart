@@ -1226,6 +1226,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// that was not taken yet (LIB-030): tell the user, then scan.
   CoreRepairSummary? takeRepair();
 
+  /// The frame shown instead of the missing poster of a movie or show
+  /// item (META-043): of the file it plays, of a show's first episode.
+  /// `None` before the providers were asked about it.
+  Future<Uint8List?> titleFrame({required String itemId});
+
   /// The title translation models on the device (META-041).
   Future<CoreTitleModels> titleModels();
 

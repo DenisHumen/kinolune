@@ -77,6 +77,7 @@ class RustLibrary
         LibrarySubtitles,
         LibraryOnlineSubtitles,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryOriginalLanguage,
         LibraryMusic,
         LibraryParts,
@@ -1706,6 +1707,16 @@ class RustLibrary
           ),
       ],
       recognizedByFrames: d.recognizedByFrames,
+      fieldSources: [
+        for (final s in d.fieldSources)
+          FieldSource(
+            field: s.field,
+            provider: s.provider,
+            url: s.url,
+            credit: s.credit,
+            agreed: s.agreed,
+          ),
+      ],
       extras: [for (final e in d.extras) ?_extra(e)],
       tech: t == null
           ? null
@@ -2072,6 +2083,10 @@ class RustLibrary
         part.localPath ?? streamUrl(base!, video.sourceId, part.relPath),
     ];
   }
+
+  @override
+  Future<Uint8List?> titleFrame(String itemId) =>
+      _core.titleFrame(itemId: itemId);
 
   @override
   Future<Uint8List?> ownVideoFrame(OwnVideo video) =>

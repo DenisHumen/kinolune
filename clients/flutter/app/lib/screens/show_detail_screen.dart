@@ -43,6 +43,7 @@ import 'package:material_ui/material_ui.dart';
 import '../achievements/achievements_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/field_sources.dart';
 import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
@@ -791,6 +792,8 @@ class _ShowDetailState extends State<_ShowDetail> {
               ),
             ),
           ],
+          // META-043: free texts and pictures name their author.
+          SourceCredits(sources: details.fieldSources),
         ],
       ),
     );

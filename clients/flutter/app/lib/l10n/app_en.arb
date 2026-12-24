@@ -150,6 +150,14 @@
       }
     }
   },
+  "aboutWikimediaHeading": "Rare films and series",
+  "@aboutWikimediaHeading": {
+    "description": "Heading of the Wikimedia attribution on the About screen"
+  },
+  "aboutWikimediaNotice": "What TMDB does not know is looked up in Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and Wikimedia Commons (free licences, the author is named on the card). Only the title or an id is sent there.",
+  "@aboutWikimediaNotice": {
+    "description": "Attribution of Wikidata, Wikipedia and Wikimedia Commons"
+  },
   "accountBannedForever": "Cloud features are off; everything local works. If this is a mistake, write to us.",
   "accountBannedReason": "Reason: {reason}",
   "@accountBannedReason": {
@@ -2587,6 +2595,10 @@
         "type": "int"
       }
     }
+  },
+  "fieldSourcesTitle": "Where the data comes from",
+  "@fieldSourcesTitle": {
+    "description": "Section on the page that fixes a recognition: which source gave which field"
   },
   "filesChooseFolder": "Choose a place",
   "@filesChooseFolder": {
@@ -8941,6 +8953,78 @@
   },
   "sourceContentMusic": "Music",
   "sourceContentPersonal": "Personal media",
+  "sourceCredit": "Source of the {field}: {source}, {credit}",
+  "@sourceCredit": {
+    "description": "Credit under the description: the field, its source, the author and licence",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFieldAgreed": "{field} ({count, plural, one{{count} source agrees} other{{count} sources agree}})",
+  "@sourceFieldAgreed": {
+    "description": "A field several sources gave the same value of",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourceFieldBackdrop": "picture",
+  "@sourceFieldBackdrop": {
+    "description": "A field of the card, in a list after the name of its source (its wide picture)"
+  },
+  "sourceFieldGenres": "genres",
+  "@sourceFieldGenres": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldOverview": "description",
+  "@sourceFieldOverview": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPeople": "cast and crew",
+  "@sourceFieldPeople": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPoster": "poster",
+  "@sourceFieldPoster": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldRuntime": "running time",
+  "@sourceFieldRuntime": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldTitle": "title",
+  "@sourceFieldTitle": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldYear": "year",
+  "@sourceFieldYear": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceOpen": "Open the page on {source}",
+  "@sourceOpen": {
+    "description": "Tooltip of the button that opens the page of a data source",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceWikipedia": "Wikipedia",
+  "@sourceWikipedia": {
+    "description": "Name of Wikipedia as a data source"
+  },
   "sourcesAddClouds": "Cloud storage",
   "@sourcesAddClouds": {
     "description": "Add source list: header above MEGA, Google Drive, OneDrive and Dropbox (NET-017)."

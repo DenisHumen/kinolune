@@ -36,6 +36,7 @@ class FakeLibrary
         LibraryQueriesProvider,
         LibraryLists,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryMusic,
         LibraryMusicMetadata,
         LibraryEpisodes,
@@ -129,6 +130,12 @@ class FakeLibrary
     }
     return ItemDetails.empty;
   }
+
+  /// META-043: frames of titles without a poster by item id.
+  final titleFrames = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List?> titleFrame(String itemId) async => titleFrames[itemId];
 
   // ---------------------------------------------------------------------
   // trailers (UI-036)

@@ -17,6 +17,7 @@ import '../screens/quick_look.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
+import 'poster_art.dart';
 import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
@@ -153,13 +154,7 @@ class PosterCard extends StatelessWidget {
                 final art = WatchedDim(
                   watched: watched,
                   highlighted: active,
-                  child: Artwork(
-                    url: item.posterUrl,
-                    seed: item.id,
-                    style: ArtStyle.poster,
-                    title: item.title,
-                    subtitle: item.year?.toString(),
-                  ),
+                  child: PosterArt(item: item, subtitle: item.year?.toString()),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
                 final airing = item.kind == ItemKind.show
