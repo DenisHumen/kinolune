@@ -88,6 +88,23 @@ enum LibraryItemAction {
   hideContinue,
   markPrevious,
   markSeason,
+  playlistRemove,
+  playlistUp,
+  playlistDown,
+}
+
+/// Where the item stands in the user's playlist whose page opened its menu
+/// (UI-083): the menu takes it out or moves it by one.
+class PlaylistPlace {
+  const PlaylistPlace({required this.onRemove, this.onUp, this.onDown});
+
+  final VoidCallback onRemove;
+
+  /// Null at the top.
+  final VoidCallback? onUp;
+
+  /// Null at the end.
+  final VoidCallback? onDown;
 }
 
 /// Actions that need [LibraryLists] (LIB-010).
@@ -106,7 +123,7 @@ const _notForKids = {
 /// chosen action. For an episode, [show] is its show when the caller has
 /// it (the preview names it, «Go to show» opens it). [continueAt] is the
 /// progress time of a «Continue watching» or «Up next» card: the menu then
-/// offers to hide it from Home.
+/// offers to hide it from Home. [playlist]: opened on a playlist's page.
 Future<void> showLibraryItemMenu(
   BuildContext context,
   LibraryItem item, {
@@ -114,6 +131,7 @@ Future<void> showLibraryItemMenu(
   ItemBadge? badge,
   LibraryItem? show,
   DateTime? continueAt,
+  PlaylistPlace? playlist,
 }) async {
   final l = context.l10n;
   final services = Services.read(context);
@@ -270,6 +288,11 @@ Future<void> showLibraryItemMenu(
         if (continueAt != null) LibraryItemAction.hideContinue,
       ]),
       group([
+        if (playlist?.onUp != null) LibraryItemAction.playlistUp,
+        if (playlist?.onDown != null) LibraryItemAction.playlistDown,
+        if (playlist != null) LibraryItemAction.playlistRemove,
+      ]),
+      group([
         LibraryItemAction.playlist,
         if (labels != null) LibraryItemAction.rate,
         if (traktShown) LibraryItemAction.traktWatchlist,
@@ -359,6 +382,12 @@ Future<void> showLibraryItemMenu(
         item,
         season: chosen == LibraryItemAction.markSeason,
       );
+    case LibraryItemAction.playlistRemove:
+      playlist?.onRemove();
+    case LibraryItemAction.playlistUp:
+      playlist?.onUp?.call();
+    case LibraryItemAction.playlistDown:
+      playlist?.onDown?.call();
     case LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
         LibraryItemAction.playlist ||
@@ -772,6 +801,9 @@ IconData _icon(
   LibraryItemAction.hideContinue => Icons.visibility_off_outlined,
   LibraryItemAction.markPrevious => Icons.done_all,
   LibraryItemAction.markSeason => Icons.playlist_add_check_rounded,
+  LibraryItemAction.playlistRemove => Icons.playlist_remove_rounded,
+  LibraryItemAction.playlistUp => Icons.arrow_upward_rounded,
+  LibraryItemAction.playlistDown => Icons.arrow_downward_rounded,
 };
 
 String _label(
@@ -806,6 +838,9 @@ String _label(
   LibraryItemAction.hideContinue => l.libraryMenuHideContinue,
   LibraryItemAction.markPrevious => l.showMarkPreviousWatched,
   LibraryItemAction.markSeason => l.showMarkSeasonWatched,
+  LibraryItemAction.playlistRemove => l.musicPlaylistRemoveTrack,
+  LibraryItemAction.playlistUp => l.libraryPlaylistMoveUp,
+  LibraryItemAction.playlistDown => l.libraryPlaylistMoveDown,
 };
 
 /// Plays a movie from its saved position; a show from its episode in
