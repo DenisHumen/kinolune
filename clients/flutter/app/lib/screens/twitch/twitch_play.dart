@@ -112,7 +112,7 @@ Future<void> playTwitchFile(
   final services = Services.read(context);
   final source = plan.source;
   final uri = source.uri!;
-  VideoOpening.drop();
+  VideoOpening.drop(forVideo: true);
   final archive = services.visibleArchive;
   TwitchSavedFile? saved;
   if (archive != null && source.route == TwitchSourceRoute.device) {

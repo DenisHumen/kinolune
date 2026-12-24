@@ -15,6 +15,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
+import 'package:kinolune/features/music/music_extras_settings.dart';
 import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/features/music/scrobbling.dart';
 import 'package:kinolune/integration/android_player.dart';
@@ -28,6 +29,7 @@ import 'package:kinolune/screens/ai_fallback_settings.dart';
 import 'package:kinolune/screens/episode_marks.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
 import 'package:kinolune/screens/library_lists_ui.dart';
+import 'package:kinolune/screens/playback.dart' show playVideo;
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -151,6 +153,7 @@ AppServices _services({
   LateDeviceSync? sync,
   FakeLibrary? library,
   LateSourceManager? sources,
+  ScrobbleBackend? scrobbles,
   void Function()? onChange,
 }) => AppServices(
   library: library ?? FakeLibrary.demo(scanStepDelay: Duration.zero),
@@ -161,6 +164,7 @@ AppServices _services({
   sourceManager: sources ?? LateSourceManager(),
   sync: sync ?? LateDeviceSync(),
   onRemoteLibraryChange: onChange,
+  scrobbleBackend: scrobbles,
 );
 
 Future<void> _show(
@@ -609,6 +613,86 @@ void main() {
     });
   });
 
+  group('a film dropped after the music was paused for it', () {
+    late AppServices s;
+
+    Future<void> open(WidgetTester t) async {
+      s = _services(sync: _SlowHint());
+      await s.initFirst();
+      await _show(t, s);
+      (s.sourceManager as LateSourceManager).attach(
+        FakeSourceManager(s.library),
+      );
+      unawaited(s.initRest());
+      for (var i = 0; i < 40 && !s.joined; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(s.joined, isTrue);
+      unawaited(s.music.play([_track('song')]));
+      await settle(t, 4);
+      expect(s.music.playing, isTrue);
+      await t.tap(_play);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(s.music.playing, isFalse);
+      expect(_players, findsNothing);
+    }
+
+    final offer = find.byKey(const ValueKey('music-resume-offer'));
+
+    testWidgets('by another section: the music is offered back', (t) async {
+      await open(t);
+      t.state<AppShellState>(find.byType(AppShell)).select(Section.settings);
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(_players, findsNothing);
+      expect(offer, findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('music-resume')));
+      await settle(t, 4);
+      expect(s.music.playing, isTrue);
+      await _end(t);
+    });
+
+    testWidgets('by another video: nothing is offered over it', (t) async {
+      await open(t);
+      unawaited(
+        openAppLink(
+          t.state<AppShellState>(find.byType(AppShell)),
+          const FileLink('/videos/clip.mkv'),
+        ),
+      );
+      // The link waits for a frame, then drops the film.
+      await t.pump();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(_players, findsOneWidget);
+      expect(offer, findsNothing);
+      expect(s.music.playing, isFalse);
+      await _end(t);
+    });
+
+    testWidgets('by another film: offered once, after that one', (t) async {
+      await open(t);
+      final film = (await s.library.item('movie-harbor-lights'))!;
+      unawaited(
+        playVideo(
+          t.element(find.byKey(const ValueKey('home-hero'))),
+          film,
+          fromStart: true,
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(_players, findsOneWidget);
+      expect(offer, findsNothing);
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await settle(t, 6);
+      expect(offer, findsOneWidget);
+      await t.pump(const Duration(seconds: 10));
+      await _end(t);
+    });
+  });
+
   group('the servers hear of it when they are there', () {
     late FakeJellyfinLink jellyfin;
     late AppServices s;
@@ -726,6 +810,41 @@ void main() {
     await _end(t);
   });
 
+  testWidgets('scrobbling waits for the saved accounts', (t) async {
+    final store = _SlowStore()
+      ..values[scrobbleAccountsKey('default')] = jsonEncode(
+        const ScrobbleAccounts(lastfmName: 'me', lastfmSession: 'k').toJson(),
+      );
+    final s = _services(store: store, scrobbles: _Scrobbles());
+    await s.initFirst();
+    setSurface(t, const Size(900, 1400));
+    await t.pumpWidget(
+      Services(
+        services: s,
+        child: MaterialApp(
+          localizationsDelegates: kLocalizationsDelegates,
+          home: const Scaffold(
+            body: SingleChildScrollView(child: ScrobbleSettingsSection()),
+          ),
+        ),
+      ),
+    );
+    unawaited(s.scrobbling.load());
+    await settle(t, 2);
+    Iterable<bool> enabled() =>
+        t.widgetList<TextButton>(find.byType(TextButton)).map((b) => b.enabled);
+    expect(enabled(), [false, false]);
+    expect(find.text(l.scrobbleNotConnected), findsNothing);
+    final before = t.getSize(find.byType(ScrobbleSettingsSection));
+    store.answered.complete();
+    await settle(t, 2);
+    expect(enabled(), [true, true]);
+    expect(find.text(l.scrobbleConnectedAs('me')), findsOneWidget);
+    expect(t.getSize(find.byType(ScrobbleSettingsSection)), before);
+    s.scrobbling.dispose();
+    await _end(t);
+  });
+
   testWidgets('Sources do not say «none» before they are read', (t) async {
     final s = _services();
     await s.initFirst();
@@ -751,6 +870,19 @@ void main() {
     expect(manager.checked, isNotEmpty, reason: 'checked on opening');
     await _end(t);
   });
+}
+
+/// The other devices do not answer in the time they are given.
+class _SlowHint extends LateDeviceSync {
+  _SlowHint() {
+    giveUp();
+  }
+
+  @override
+  Future<ResumeHint?> resumeHint(
+    String itemId, {
+    Duration timeout = Duration.zero,
+  }) => Future.delayed(timeout, () => null);
 }
 
 typedef _LastPlayback = ({String tag, Map<String, Object?> state})?;

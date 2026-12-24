@@ -314,9 +314,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
                         ),
                         // TWI-045: the Twitch sign-in of the family.
                         if (services.twitchVisible)
-                          _TwitchSignInPanel(
-                            auth: widget.twitchAuth ?? twitchAuthSync.value,
-                            devices: devices,
+                          // It may come after the screen (UI-076).
+                          ValueListenableBuilder(
+                            valueListenable: twitchAuthSync,
+                            builder: (_, shared, _) => _TwitchSignInPanel(
+                              auth: widget.twitchAuth ?? shared,
+                              devices: devices,
+                            ),
                           ),
                         _Panel(
                           title: l.devicesAddTitle,

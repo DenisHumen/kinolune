@@ -24,7 +24,7 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
-import 'playback.dart' show offerMusicResume;
+import 'playback.dart' show offerMusicResume, pauseMusicForVideo;
 import 'video_opening.dart';
 import '../widgets/k_overlays.dart';
 
@@ -69,13 +69,13 @@ Future<void> playOwnVideo(
   final l = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final navigator = Navigator.of(context, rootNavigator: true);
-  VideoOpening.drop();
+  VideoOpening.drop(forVideo: true);
   final uris = await kinds.ownVideoPlayUris(video);
   if (uris.isEmpty) {
     messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));
     return;
   }
-  final musicInterrupted = services.music.pauseForVideo();
+  final musicInterrupted = pauseMusicForVideo(services.music);
   await navigator.push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,

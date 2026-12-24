@@ -51,7 +51,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
     collectAndroidExitReasons(Diagnostics.instance, services.preferences),
   );
   _startLive(services);
-  unawaited(services.serverNotices?.start());
+  followOwnServer(services);
   _familyNotices(start);
   // LIB-024: sources are checked when the app comes back and when the
   // network returns; no manual rescan.
@@ -89,6 +89,19 @@ void followOffline(AppServices services) {
   unawaited(
     BackgroundDownloads(offline, preferences: services.preferences).start(),
   );
+}
+
+/// What follows the own Kinolune server (SRV-006): from [followServices], or
+/// when a late one is there. [account]: this build has our backend.
+void followOwnServer(AppServices services, {bool? account}) {
+  unawaited(services.serverNotices?.start());
+  if (!(account ?? AppConfig.accountBackendUrl.isNotEmpty)) return;
+  // SUB-011: our relay lets in this device and the own servers on it; once
+  // for a link.
+  if (services.remoteAccess case final CoreRemoteAccessLink link
+      when link.onPlusServer == null) {
+    watchPlusRelay(link, sharedAccountController(services.secureStore));
+  }
 }
 
 /// The system may ask about notifications here: nothing waits for it, and
@@ -151,10 +164,6 @@ void _familyNotices(AppStart start) {
 void _followAccount(AppServices services) {
   final account = sharedAccountController(services.secureStore);
   watchCloudSync(services.sync, account);
-  // SUB-011: our relay lets in this device and the own servers on it.
-  if (services.remoteAccess case final CoreRemoteAccessLink link) {
-    watchPlusRelay(link, account);
-  }
   // SUB-013: this device's push address goes to the backend; pushes received
   // while closed are opened and shown here (never re-pushed).
   if (!PlatformPushTokens.supported) return;

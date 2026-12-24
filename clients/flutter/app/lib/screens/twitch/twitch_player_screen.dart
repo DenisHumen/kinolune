@@ -190,7 +190,7 @@ Future<void> openTwitchNative(
   TwitchReplayFactory? replay,
 }) {
   Services.read(context).music.pause();
-  VideoOpening.drop();
+  VideoOpening.drop(forVideo: true);
   // TWI-051: a live stream can go into the shell's mini window.
   final mini = TwitchMiniPlayerController.maybeOf(context);
   if (target.isLive &&

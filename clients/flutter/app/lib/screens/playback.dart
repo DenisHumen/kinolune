@@ -90,6 +90,10 @@ Future<void> playVideo(
     transcode,
   ));
   if (opening == null) return;
+  // MUS-003: music is global state; a video pauses it and offers it back.
+  final services = Services.read(context);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final l = context.l10n;
   try {
     await _playVideo(
       context,
@@ -101,6 +105,8 @@ Future<void> playVideo(
     );
   } finally {
     opening.end();
+    // After the film, and when it was dropped or failed on the way (UI-076).
+    if (!opening.gaveWay) offerMusicResume(services, messenger, l);
   }
 }
 
@@ -138,12 +144,7 @@ Future<void> _playVideo(
     return showUnplayable(context, Unplayable.protectedDisc);
   }
   final l = context.l10n;
-  // MUS-003: music is global state; a video pauses it and offers it back.
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final music = services.music;
-  // UI-076: or for the film this one took the place of.
-  final musicInterrupted =
-      (music.interruptedByVideo && !music.playing) || music.pauseForVideo();
+  pauseMusicForVideo(services.music);
   final handoff = services.handoff;
   final start = await handoff.startPosition(
     item,
@@ -187,7 +188,6 @@ Future<void> _playVideo(
       handoff.end();
       reporter.close();
       trakt.close();
-      if (musicInterrupted) offerMusicResume(services, messenger, l);
       return;
     }
     if (!context.mounted || !opening.wanted) return;
@@ -258,8 +258,12 @@ Future<void> _playVideo(
   reporter.close();
   trakt.close();
   await display.restore();
-  if (musicInterrupted) offerMusicResume(services, messenger, l);
 }
+
+/// A video starts: true when it paused the music, or takes the place of a
+/// film that did (UI-076).
+bool pauseMusicForVideo(MusicPlayerController music) =>
+    (music.interruptedByVideo && !music.playing) || music.pauseForVideo();
 
 /// After a video that paused the music: "Music paused · Resume".
 void offerMusicResume(
@@ -269,7 +273,7 @@ void offerMusicResume(
 ) {
   final music = services.music;
   if (!music.interruptedByVideo) return;
-  if (messenger == null) {
+  if (messenger == null || !messenger.mounted) {
     music.dismissInterruption();
     return;
   }
@@ -733,7 +737,7 @@ Future<void> playLooseFile(
     services.music.play([request]);
     return;
   }
-  VideoOpening.drop();
+  VideoOpening.drop(forVideo: true);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

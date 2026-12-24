@@ -24,6 +24,7 @@ class VideoOpening {
   final Object _what;
   final _since = Stopwatch()..start();
   bool _dropped = false;
+  bool _gaveWay = false;
   OverlayEntry? _busy;
   Timer? _soon;
 
@@ -34,23 +35,28 @@ class VideoOpening {
         when now._what == what && now._since.elapsed < _patience) {
       return null;
     }
-    drop();
+    drop(forVideo: true);
     return _now = VideoOpening._(what);
   }
 
   /// The person did something else: the film does not open. True when there
-  /// was one waiting.
-  static bool drop() {
+  /// was one waiting. [forVideo]: another video plays in its place.
+  static bool drop({bool forVideo = false}) {
     final now = _now;
     if (now == null) return false;
     final waited = waits.value;
-    now._dropped = true;
+    now
+      .._dropped = true
+      .._gaveWay = forVideo;
     now.end();
     return waited;
   }
 
   /// Nobody did something else since.
   bool get wanted => !_dropped;
+
+  /// Another video took the place: the music it paused stays paused.
+  bool get gaveWay => _gaveWay;
 
   /// Shows that the press was heard, when it takes a while.
   void waiting(BuildContext context) {
@@ -91,6 +97,9 @@ class VideoOpening {
 class VideoOpeningWatch extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is PageRoute && previousRoute != null) VideoOpening.drop();
+    if (route is PageRoute && previousRoute != null) {
+      // Players are the full-screen dialogs.
+      VideoOpening.drop(forVideo: route.fullscreenDialog);
+    }
   }
 }

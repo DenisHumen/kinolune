@@ -175,6 +175,8 @@ class ScrobbleSettingsSection extends StatelessWidget {
       builder: (context, _) {
         final a = s.accounts;
         final st = s.status;
+        // UI-076: not «not connected» before the saved accounts are read.
+        final waits = s.waits;
         String pending(int n) => n > 0 ? ' · ${l.scrobblePending(n)}' : '';
         return SettingsSection(
           key: const ValueKey('settings-section-scrobble'),
@@ -187,16 +189,20 @@ class ScrobbleSettingsSection extends StatelessWidget {
                 key: const ValueKey('scrobble-lastfm'),
                 icon: Icons.radio_outlined,
                 title: 'Last.fm', // l10n-ignore
-                subtitle: st.lastfmNeedsAuth && a.lastfmConnected
+                subtitle: waits
+                    ? '…' // l10n-ignore
+                    : st.lastfmNeedsAuth && a.lastfmConnected
                     ? l.scrobbleReconnect
                     : a.lastfmConnected
                     ? l.scrobbleConnectedAs(a.lastfmName ?? '') +
                           pending(st.lastfmPending)
                     : l.scrobbleNotConnected,
                 trailing: TextButton(
-                  onPressed: () => a.lastfmConnected && !st.lastfmNeedsAuth
-                      ? unawaited(s.disconnectLastfm())
-                      : unawaited(_connectLastfm(context, s)),
+                  onPressed: waits
+                      ? null
+                      : () => a.lastfmConnected && !st.lastfmNeedsAuth
+                            ? unawaited(s.disconnectLastfm())
+                            : unawaited(_connectLastfm(context, s)),
                   child: Text(
                     a.lastfmConnected && !st.lastfmNeedsAuth
                         ? l.scrobbleDisconnect
@@ -214,7 +220,9 @@ class ScrobbleSettingsSection extends StatelessWidget {
                     ? l.scrobbleLastfmKeyHint
                     : l.scrobbleLastfmKeySet,
                 subtitleLines: 2,
-                onTap: () => unawaited(_editLastfmKey(context, s)),
+                onTap: waits
+                    ? null
+                    : () => unawaited(_editLastfmKey(context, s)),
               ),
               SettingsTile(
                 key: const ValueKey('scrobble-listenbrainz'),
@@ -228,10 +236,12 @@ class ScrobbleSettingsSection extends StatelessWidget {
                     : l.scrobbleListenbrainzHint,
                 subtitleLines: 2,
                 trailing: TextButton(
-                  onPressed: () =>
-                      a.listenbrainzConnected && !st.listenbrainzNeedsAuth
-                      ? unawaited(s.disconnectListenbrainz())
-                      : unawaited(_connectListenbrainz(context, s)),
+                  onPressed: waits
+                      ? null
+                      : () =>
+                            a.listenbrainzConnected && !st.listenbrainzNeedsAuth
+                            ? unawaited(s.disconnectListenbrainz())
+                            : unawaited(_connectListenbrainz(context, s)),
                   child: Text(
                     a.listenbrainzConnected && !st.listenbrainzNeedsAuth
                         ? l.scrobbleDisconnect
@@ -353,7 +363,12 @@ Future<void> _editLastfmKey(
   final sec = secret.text;
   key.dispose();
   secret.dispose();
-  if (ok == true) await s.setLastfmKey(k, sec);
+  if (ok != true) return;
+  try {
+    await s.setLastfmKey(k, sec);
+  } catch (e) {
+    if (context.mounted) _snack(context, _error(l, e));
+  }
 }
 
 Future<void> _connectListenbrainz(

@@ -63,7 +63,7 @@ import '../twitch/twitch_auth_sync.dart';
 import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_native.dart';
 import 'app_start.dart';
-import 'follow_services.dart' show followOffline;
+import 'follow_services.dart' show followOffline, followOwnServer;
 import 'running_time.dart';
 import 'start_trace.dart';
 
@@ -327,8 +327,8 @@ Future<void> _ownServerLate(
 ) async {
   await _ownServer(start, library, own);
   unawaited(start.services.serverFamily?.refreshAll());
-  // Else followServices starts them.
-  if (start.services.joined) await start.services.serverNotices?.start();
+  // Else followServices does.
+  if (start.services.joined) followOwnServer(start.services);
 }
 
 /// The family of devices and what is reachable now.
@@ -339,9 +339,8 @@ Future<void> _family(AppStart start, RustLibrary library) async {
   CoreDeviceSync? sync;
   Future<void> syncThere(CoreDeviceSync opened) async {
     sync = opened;
-    start.sync.attach(opened);
     monitor?.attachSync(opened.core);
-    await openStep('multicast', () => holdMulticastLock(true));
+    await deviceSyncThere(start, library, opened);
   }
 
   // UI-019: pairing and LAN sync over the same database. A late one is taken
@@ -385,6 +384,21 @@ Future<void> _family(AppStart start, RustLibrary library) async {
   if (availability != null) monitorThere(availability);
 }
 
+/// Device sync takes its place; what else needs it and was there first
+/// (Twitch, when the sync is late) gets it now.
+@visibleForTesting
+Future<void> deviceSyncThere(
+  AppStart start,
+  RustLibrary library,
+  CoreDeviceSync opened,
+) async {
+  start.sync.attach(opened);
+  await openStep('multicast', () => holdMulticastLock(true));
+  if (start.twitch.opened case final CoreTwitchBackend backend) {
+    await twitchFamilySignIn(start, library, backend);
+  }
+}
+
 /// The Streams section, its native player and recordings.
 Future<void> _twitch(
   AppStart start,
@@ -409,14 +423,14 @@ Future<void> _twitch(
       backend.chaptersConfig = chapters;
       start.twitch.attach(backend);
       await services.twitch.initAccount();
-      await _twitchAccount(start, library, backend);
+      await twitchFamilySignIn(start, library, backend);
       await _twitchArchive(start, library, backend);
       if (services.joined) await services.initArchive();
     }()),
   );
   if (backend != null) {
     start.twitch.attach(backend);
-    await _twitchAccount(start, library, backend);
+    await twitchFamilySignIn(start, library, backend);
   } else {
     start.twitch.giveUp();
   }
@@ -455,14 +469,17 @@ Future<void> _twitch(
   if (backend != null) await _twitchArchive(start, library, backend);
 }
 
-/// TWI-045: the Twitch sign-in on all of the family's devices.
-Future<void> _twitchAccount(
+/// TWI-045: the Twitch sign-in on all of the family's devices. Called when
+/// Twitch is there and when device sync is; the later one opens it, once.
+@visibleForTesting
+Future<void> twitchFamilySignIn(
   AppStart start,
   RustLibrary library,
   CoreTwitchBackend backend,
 ) async {
   final family = start.sync.opened;
-  if (family is! CoreDeviceSync) return;
+  if (family is! CoreDeviceSync || start.twitchFamily) return;
+  start.twitchFamily = true;
   void there(CoreTwitchAuthSyncService service) =>
       twitchAuthSync.value = service;
   final service = await openStep(

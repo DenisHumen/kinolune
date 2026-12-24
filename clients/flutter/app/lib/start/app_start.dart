@@ -135,6 +135,9 @@ class AppStart {
   /// The recording queue's look at the live monitor (TWI-019).
   void Function(CoreTwitchLive live)? followLive;
 
+  /// The family's Twitch sign-in (TWI-045) is being opened, or was.
+  bool twitchFamily = false;
+
   /// The Twitch players are registered (or cannot be): a stream asked for
   /// by then waits for them (BUG-061).
   final twitchPlayers = Completer<void>();

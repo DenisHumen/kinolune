@@ -44,7 +44,7 @@ import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
 import '../profiles/profile_controller.dart' show PinCheck;
 import '../shell/above_tab_bar.dart';
-import '../screens/playback.dart' show offerMusicResume;
+import '../screens/playback.dart' show offerMusicResume, pauseMusicForVideo;
 import '../screens/video_opening.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
@@ -644,14 +644,14 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final personal = _personal!;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    VideoOpening.drop();
+    VideoOpening.drop(forVideo: true);
     final uris = await personal.playUris(_library.id, v);
     if (!mounted) return;
     if (uris.isEmpty) {
       messenger?.showSnackBar(SnackBar(content: Text(l.personalCannotPlay)));
       return;
     }
-    final musicInterrupted = services.music.pauseForVideo();
+    final musicInterrupted = pauseMusicForVideo(services.music);
     final id = _library.id;
     await Navigator.of(context, rootNavigator: true).push(
       _PersonalVideoRoute(
