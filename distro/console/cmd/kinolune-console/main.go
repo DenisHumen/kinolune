@@ -122,13 +122,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "kinolune-console: the input is not a terminal")
 		os.Exit(2)
 	}
-	if err := run(f, pick(f, os.Getenv, term.IsTerminal(os.Stdout.Fd()))); err != nil {
+	code, err := run(f, pick(f, os.Getenv, term.IsTerminal(os.Stdout.Fd())))
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "kinolune-console:", err)
-		os.Exit(1)
+		code = 1
 	}
+	os.Exit(code)
 }
 
-func run(f flags, how mode) error {
+func run(f flags, how mode) (int, error) {
 	// SIGHUP: the SSH connection broke.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -144,7 +146,7 @@ func run(f flags, how mode) error {
 	}
 	m := ui.New(o)
 	if how.plain {
-		return talk(ctx, m, o.User)
+		return 0, talk(ctx, m, o.User)
 	}
 	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithContext(ctx), tea.WithoutSignalHandler()}
 	if how.serial {
@@ -156,9 +158,9 @@ func run(f flags, how mode) error {
 	}
 	_, err := tea.NewProgram(m, opts...).Run()
 	if ctx.Err() != nil {
-		return nil
+		return 0, nil
 	}
-	return err
+	return m.Code(), err
 }
 
 // talk is the plain mode. A signal cannot interrupt the reading of a line, so

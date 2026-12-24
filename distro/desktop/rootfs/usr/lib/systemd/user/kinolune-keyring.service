@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+# Password storage of Kinolune OS Desktop (DIST-042), opened without a question:
+# see /usr/libexec/kinolune/kinolune-keyring. A service of the user, not of a
+# session: it lives on when TV mode and the desktop change places. It needs no
+# screen, hence the offscreen platform.
+[Unit]
+Description=Kinolune OS: password storage
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
+ConditionUser=!@system
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.secrets
+Environment=QT_QPA_PLATFORM=offscreen
+ExecStart=/usr/libexec/kinolune/kinolune-keyring
+Restart=on-failure
+Slice=session.slice
+
+[Install]
+WantedBy=default.target
