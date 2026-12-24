@@ -611,7 +611,7 @@ class _WelcomeStep extends StatelessWidget {
     const family = FamilyJoinOffer(gapAfter: 12);
     if (!fit.wide) {
       final side = math
-          .min(height * (fit.large ? .22 : .41), fit.size.width * .8)
+          .min(height * (fit.large ? .22 : .41), fit.size.width * .74)
           .clamp(84.0, 440.0);
       return Center(
         child: ConstrainedBox(
