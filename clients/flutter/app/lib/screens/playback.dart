@@ -18,6 +18,7 @@ import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
@@ -629,7 +630,7 @@ Future<void> playWithServerTranscode(
           child: Text(l.detailTranscodeHint),
         ),
         for (final (i, bitrate) in serverTranscodeSteps.indexed)
-          SimpleDialogOption(
+          DialogOption(
             key: ValueKey('server-transcode-$i'),
             onPressed: () =>
                 Navigator.pop(context, ServerTranscode(maxBitrate: bitrate)),

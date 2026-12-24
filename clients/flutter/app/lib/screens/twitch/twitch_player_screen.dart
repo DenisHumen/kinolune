@@ -85,6 +85,7 @@ import '../../twitch/twitch_skip_chatting.dart';
 import '../../twitch/twitch_watch_host.dart'
     show twitchPlayLinkKind, twitchReplyLinkKind;
 import '../../twitch/twitch_watch_remote.dart';
+import '../../widgets/dialog_option.dart';
 import '../../widgets/error_boundary.dart';
 import '../../widgets/k_slider.dart';
 import 'channel/channel_links.dart'
@@ -1396,13 +1397,13 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         builder: (context) => SimpleDialog(
           title: Text(l.twitchDownload),
           children: [
-            SimpleDialogOption(
+            DialogOption(
               key: const ValueKey('twitch-download-whole'),
               onPressed: () => Navigator.pop(context, (null,)),
               child: Text(l.twitchDownloadWhole),
             ),
             for (final (i, c) in chapters.indexed)
-              SimpleDialogOption(
+              DialogOption(
                 key: ValueKey('twitch-download-chapter-$i'),
                 onPressed: () => Navigator.pop(context, (c,)),
                 child: Text(c.gameName ?? c.gameId),
@@ -1445,7 +1446,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         title: Text(l.twitchPlayerQuality),
         children: [
           for (final q in stream.qualities)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('twitch-quality-${q.id}'),
               onPressed: () => Navigator.pop(context, q),
               child: Row(
@@ -1531,7 +1532,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         title: Text(l.twitchPlayerLatencyMode),
         children: [
           for (final m in LiveLatencyMode.values)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('twitch-mode-${m.name}'),
               onPressed: () => Navigator.pop(context, m),
               child: Row(
