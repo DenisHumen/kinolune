@@ -5846,6 +5846,8 @@
   },
   "profilesKidProfile": "Kid profile",
   "profilesKidProfileSubtitle": "Safe defaults: up to 12+, unrated video hidden, only chosen folders",
+  "profilesLastParentPin": "This is the last parent PIN. Set one on another profile without limits first.",
+  "profilesLockNeedsPin": "Turn off App Lock and Search Lock first: they open with this PIN.",
   "profilesManage": "Manage profiles",
   "profilesManageSubtitle": "Add profiles, kid profiles, PINs and limits",
   "profilesName": "Name",

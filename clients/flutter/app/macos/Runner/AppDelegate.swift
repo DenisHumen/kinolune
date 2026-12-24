@@ -31,6 +31,11 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  /// UI-078: started titles, Search and Play/Pause above the system's items.
+  override func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    return DockMenu.shared.menu()
+  }
+
   /// UI-079: files from the Finder and the Dock icon, and `kinolune://` links.
   override func application(_ application: NSApplication, open urls: [URL]) {
     LaunchLinks.shared.open(urls: urls)

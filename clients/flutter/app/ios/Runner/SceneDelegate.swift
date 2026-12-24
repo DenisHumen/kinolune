@@ -10,6 +10,21 @@ class SceneDelegate: FlutterSceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     WindowControls.shared.limit(scene)
     LaunchLinks.shared.open(connectionOptions.urlContexts)
+    // UI-078: a quick action of the icon that starts the app.
+    if let item = connectionOptions.shortcutItem { QuickActions.shared.perform(item) }
+  }
+
+  // UI-078: a quick action while the app runs.
+  override func windowScene(
+    _ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    if QuickActions.shared.perform(shortcutItem) {
+      completionHandler(true)
+    } else {
+      super.windowScene(
+        windowScene, performActionFor: shortcutItem, completionHandler: completionHandler)
+    }
   }
 
   // A link or file while the app runs.
