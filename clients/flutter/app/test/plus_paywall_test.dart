@@ -324,7 +324,8 @@ void main() {
         ),
       ]);
     await open(t);
-    expect(find.text(ru.plusPaywallPerMonth('79,99 ₴')), findsOneWidget);
+    // One piece: the sign of the currency stays with its number.
+    expect(find.text(ru.plusPaywallPerMonth('79,99\u00A0₴')), findsOneWidget);
     expect(_text(t, 'plus-paywall-buy'), ru.plusPaywallSubscribe);
     expect(_text(t, 'plus-paywall-legal'), ru.plusPaywallLegalPlayStore);
   });

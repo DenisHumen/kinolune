@@ -1016,6 +1016,12 @@ class _SourcesStepState extends State<_SourcesStep> {
             _Panel(children: [for (final s in others) _AddedRow(id: s.id)]),
             const SizedBox(height: 20),
           ],
+          // Beside what was added, so that a failure is in sight on a TV too.
+          if (services.sources.isNotEmpty && services.scanProgress != null)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 20),
+              child: _ScanLine(inset: 4, gap: 0),
+            ),
           if (found.isNotEmpty) _ListTitle(l.onboardingFindOther),
           if (alone) ...[
             KButton(
@@ -1059,7 +1065,6 @@ class _SourcesStepState extends State<_SourcesStep> {
                 ),
             ],
           ),
-          const _ScanLine(inset: 4),
         ],
       ),
     );
@@ -1265,11 +1270,11 @@ class _FoundRow extends StatelessWidget {
         focusNode: focusNode,
         primary: main && !d.isTv,
         // On a phone and on a TV the name of the source needs the room.
-        icon: d.isTv
+        icon: d.isTv || d.isCompact(context)
             ? null
             : added != null
             ? Icons.check_rounded
-            : (d.isCompact(context) ? null : Icons.add_rounded),
+            : Icons.add_rounded,
         label: added != null ? l.onboardingFindAdded : l.onboardingFindAdd,
         onPressed: added != null || busy ? null : onAdd,
       ),
@@ -1409,7 +1414,15 @@ class _SourceRow extends StatelessWidget {
 
 /// What the scan of the added sources does, in one line.
 class _ScanLine extends StatelessWidget {
-  const _ScanLine({this.centred = false, this.inset = 0, this.done = false});
+  const _ScanLine({
+    this.centred = false,
+    this.inset = 0,
+    this.gap = 14,
+    this.done = false,
+  });
+
+  /// Over the line.
+  final double gap;
 
   /// On the last step: what was found, not that it is up to date.
   final bool done;
@@ -1438,7 +1451,7 @@ class _ScanLine extends StatelessWidget {
           : l.settingsScanUpToDate(p.filesFound);
     }
     return Padding(
-      padding: EdgeInsets.only(left: inset, top: 14),
+      padding: EdgeInsets.only(left: inset, top: gap),
       child: Align(
         alignment: centred
             ? Alignment.center

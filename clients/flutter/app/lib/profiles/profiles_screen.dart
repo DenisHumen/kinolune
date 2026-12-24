@@ -872,11 +872,15 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
   bool _init = false;
 
   /// The first row of every level: there the remote starts.
-  final _first = FocusNode(debugLabel: 'profile-folder-first');
+  FocusNode _first = FocusNode(debugLabel: 'profile-folder-first');
 
   void _startAtFirst() {
     if (!KDensity.of(context).isTv) return;
+    // A node of its own for every level: the old one goes with its row.
+    final old = _first;
+    setState(() => _first = FocusNode(debugLabel: 'profile-folder-first'));
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      old.dispose();
       if (mounted && _first.context != null) _first.requestFocus();
     });
   }
@@ -894,7 +898,9 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
     _init = true;
     final s = Services.read(context);
     _browser = SourceBrowser.of(s.library, s.sourceManager);
-    _startAtFirst();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startAtFirst();
+    });
   }
 
   Future<void> _open(ManagedSource source, String dir) async {

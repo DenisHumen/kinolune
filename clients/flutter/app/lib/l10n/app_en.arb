@@ -310,7 +310,7 @@
   },
   "accountGiftExpired": "This code has expired",
   "accountGiftField": "Code",
-  "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1–3 months",
+  "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1⁠–⁠3 months",
   "accountGiftInvalid": "A code is 16 letters and digits, like ABCD-EFGH-JKLM-NPQR",
   "accountGiftRedeem": "Redeem a gift code",
   "accountGiftTooMany": "Too many tries — try again in an hour",

@@ -97,7 +97,7 @@
   "accountGiftDone": "Kinolune+ подключена до {date}",
   "accountGiftExpired": "Срок действия кода истёк",
   "accountGiftField": "Код",
-  "accountGiftHint": "Код из розыгрыша или подарка — Kinolune+ на 1–3 месяца",
+  "accountGiftHint": "Код из розыгрыша или подарка — Kinolune+ на 1⁠–⁠3 месяца",
   "accountGiftInvalid": "Код — 16 букв и цифр, например ABCD-EFGH-JKLM-NPQR",
   "accountGiftRedeem": "Активировать подарочный код",
   "accountGiftTooMany": "Слишком много попыток — попробуйте через час",

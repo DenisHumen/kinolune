@@ -301,7 +301,7 @@ void main() {
       expect(focused('onboarding-add-dlna-192.168.1.40'), !moved);
       expect(focused('onboarding-address'), moved);
       await t.pumpWidget(const SizedBox());
-      await found.close();
+      unawaited(found.close());
     }
   });
 
@@ -463,6 +463,47 @@ void main() {
       await settle(t);
       expect(find.text(_en.profilesFoldersEmpty), findsOneWidget);
       expect(_key('profile-add-folder'), findsOneWidget);
+    });
+
+    testWidgets('the folder window: the remote starts at the first row of '
+        'every level', (t) async {
+      final s = await family();
+      await _open(t, s, ff: FormFactor.tv, size: const Size(960, 540));
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ProfileEditorScreen(kid: true),
+            ),
+          );
+      await settle(t);
+      await t.scrollUntilVisible(
+        _key('profile-add-folder'),
+        200,
+        scrollable: find
+            .descendant(
+              of: _key('profile-editor'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.ensureVisible(_key('profile-add-folder'));
+      await settle(t);
+      await t.tap(_key('profile-add-folder'));
+      await settle(t);
+      bool at(String part) => find
+          .ancestor(
+            of: find.byElementPredicate(
+              (e) => e == FocusManager.instance.primaryFocus?.context,
+            ),
+            matching: find.byWidgetPredicate((w) => '${w.key}'.contains(part)),
+          )
+          .evaluate()
+          .isNotEmpty;
+      expect(at('profile-folder-source-'), isTrue);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t);
+      expect(at('profile-folder-entry-'), isTrue);
     });
 
     testWidgets('a wrong PIN shakes the dots, not with Reduce Motion', (
