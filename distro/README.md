@@ -9,6 +9,7 @@
 | Путь | Что |
 |---|---|
 | `Containerfile` | образ ОС: `FROM ghcr.io/denishumen/fedora-bootc:45@sha256:…` (пин по digest из нашего зеркала, см. ниже), пакеты, сервисы, firewall, `bootc container lint` |
+| `desktop/` | издание Desktop (DIST-042): Plasma, режим ТВ и переключение между ними; цель `desktop` того же `Containerfile`, см. [desktop/README.md](desktop/README.md) |
 | `packages.txt` | пакеты поверх базы (Samba, wsdd, Avahi, firewalld, smartmontools, mdadm, btrfs-progs, greenboot, Cockpit) |
 | `rootfs/` | файлы, копируемые в образ: юниты наших сервисов, preset, `tmpfiles.d`, `smb.conf` и сгенерированный по умолчанию `smb.conf.d/kinolune.conf`, `sshd_config.d`, `file_contexts.local` |
 | `scripts/build-image.sh` | сборка образа (`podman`, если есть, иначе `docker`) |
@@ -31,6 +32,7 @@
 | `tests/build-iso-helper.sh` | DIST-007: `build-iso.sh` на фейковом движке контейнеров — helper, оставленный `KEEP=1`, переиспользуется только с теми же монтированиями, с другим `OUT_DIR` пересоздаётся (секунды, без контейнеров) |
 | `tests/vm-switch-rollback.sh` | сценарий фазы 0: switch → rollback → upgrade → rollback → digest-пин и возврат на тег |
 | `tests/vm-greenboot.sh` | DIST-011: обновление N-1 → N проходит проверки greenboot; плохое обновление (медиасервер не стартует) три раза не проходит их, система сама возвращается на прошлую версию, остаётся на ней после ещё одной перезагрузки, диагностика сохранена. В CI — job `vm-greenboot` в `distro.yml` (ночью, на main, вручную) |
+| `tests/vm-desktop.sh`, `tests/vm_screen.py` | DIST-042: издание Desktop в QEMU с виртуальным экраном — вход в режим ТВ, переключение, падения, пароли, пульт по CEC, обновление и откат, загрузка без экрана, автооткат. В CI — job `vm-desktop` (ночью, на main, вручную) |
 | `tests/vm-os-update.sh` | DIST-035, DIST-019: установленная система с v1; первый администратор медиасервера; через `/api/v1/system/update` — проверка видит v2, «установить» перезагружает в v2, «откатить» — обратно в v1 |
 | `tests/vm-install.sh` | DIST-005, DIST-008: установка `alpha-installer` по файлу ответов на виртуальный NVMe (UEFI), загрузка установленной системы, проверки по SSH (`bootc status`, `/health` медиасервера и `/healthz` админки, `smbclient`), `bootc upgrade --check` против реестра. `VM_SECURE_BOOT=1` — OVMF с Secure Boot и ключами Microsoft, `VM_TPM=1` — TPM 2.0 из swtpm, `VM_HDDS=3` — три пустых SATA-диска рядом с NVMe (установщик их не трогает). В CI — job `vm-install` в `distro.yml`: ночью, на main и вручную |
 | `tests/wifi-hwsim.sh`, `tests/wifi-hwsim-vm.sh` | DIST-032: Wi-Fi приложения (клиент NetworkManager, `tool/nm_probe.dart`) в VM Fedora Cloud с `mac80211_hwsim` — точки WPA2 и открытая, пользователь группы `kinolune` без root |
@@ -69,7 +71,7 @@
 | `/etc/issue`, `/etc/issue.net` | `\S` (agetty подставляет `PRETTY_NAME`), версия Kinolune OS |
 | `/usr/lib/motd.d/10-kinolune-os` | «Kinolune OS … — based on Fedora Linux 45» после входа по SSH |
 | загрузчик | заголовки BLS ostree берутся из `PRETTY_NAME` («Kinolune OS … (ostree:0)»); в статическом `grub.cfg` bootupd бренда Fedora нет |
-| иконки | `kinolune-logo-icon` в `hicolor` (копии логотипа v2 в палитре «Оникс» из `design/brand/export`, `branding/sync-assets.sh`) |
+| иконки | `kinolune-logo-icon` в `hicolor` (копии логотипа v3 из `design/brand/export`, `branding/sync-assets.sh`) |
 | `fastfetch` | `/etc/xdg/fastfetch/config.jsonc` для всех пользователей: логотип-знак Kinolune (`/usr/share/kinolune-os/fastfetch-logo.txt`, цвета бренда) и «OS: Kinolune OS …» |
 
 Что остаётся «fedora» сознательно — это технические идентификаторы, по которым инструменты узнают семейство и релиз:
@@ -78,9 +80,9 @@
 - `/etc/fedora-release` и `/etc/redhat-release` → `fedora-release`: файлы, по имени которых семейство определяют python `distro`, факты ansible и сторонние установщики;
 - имена пакетов, репозитории `/etc/yum.repos.d`, ключи, каталог `EFI/fedora` (там подписанный shim).
 
-Чего нет в базе и поэтому не нужно менять: `fedora-logos` (тест падает, если пакет появится, — тогда `dnf swap fedora-logos generic-logos`), plymouth (headless NAS, заставки нет; своя тема — вместе с графической сессией, DIST-028), `/etc/default/grub` и `grub2-mkconfig` (bootc использует статический конфиг bootupd + BLS), `lsb_release`.
+Чего нет в базе и поэтому не нужно менять: `fedora-logos` (тест падает, если пакет появится, — тогда `dnf swap fedora-logos generic-logos`), plymouth (headless NAS, заставки нет; готовая тема лежит в `branding/plymouth/kinolune`, подключает её DIST-037), `/etc/default/grub` и `grub2-mkconfig` (bootc использует статический конфиг bootupd + BLS), `lsb_release`.
 
-Логотип для терминала: `python3 distro/branding/gen-fastfetch-logo.py` рисует знак (луна и «плей») полублоками по геометрии `design/brand/src/mark.svg`; после правки бренда — `distro/branding/sync-assets.sh` (CI проверяет `--check`). Снимок — [docs/screenshots/progress/dist-003](../docs/screenshots/progress/dist-003/).
+Логотип для терминала: `python3 distro/branding/gen-fastfetch-logo.py` рисует знак (луна и «плей») полублоками по геометрии `design/brand/v3/mark-small.svg`; после правки бренда — `distro/branding/sync-assets.sh` (CI проверяет `--check`). Снимок — [docs/screenshots/progress/dist-003](../docs/screenshots/progress/dist-003/).
 
 ## Сборка
 

@@ -1,0 +1,58 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS Desktop (DIST-042): who the machine logs in. The first person in
+# the group "kinolune"; without one a local user "viewer" joins it, created with
+# a locked password and no administrator rights. The installer does not know the
+# group yet: it has to put its user there (step 9 of the ADR), or "viewer" is
+# logged in instead.
+# KINOLUNE_AUTOLOGIN=no in /etc/kinolune/session.conf shows the login screen. It
+# is ignored while nobody has a password: the screen could not be passed.
+# KL_ETC and KL_RUNDIR: other folders for the test.
+set -euo pipefail
+conf="${KL_ETC:-/etc}/plasmalogin.conf.d/50-kinolune-user.conf"
+nolock="${KL_RUNDIR:-/run}/kinolune/nolock"
+KINOLUNE_AUTOLOGIN=yes
+if [[ -r "${KL_ETC:-/etc}/kinolune/session.conf" ]]; then
+    # shellcheck source=/dev/null
+    . "${KL_ETC:-/etc}/kinolune/session.conf"
+fi
+
+people() { getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $3, $1 }' | sort -n; }
+has_password() { [[ "$(getent shadow "$1" | cut -d: -f2)" == \$* ]]; }
+
+user=""
+while read -r _ name; do
+    if id -nG "${name}" | tr ' ' '\n' | grep -qx kinolune; then
+        user="${name}"
+        break
+    fi
+done < <(people)
+if [[ -z "${user}" ]]; then
+    user=viewer
+    if getent passwd viewer > /dev/null; then
+        usermod --append --groups kinolune viewer
+    else
+        useradd --create-home --comment Kinolune --groups kinolune viewer
+    fi
+fi
+
+# Screen locking stays off only for those who could not unlock it (kinolune-session).
+rm -rf "${nolock}"
+anyone=no
+while read -r uid name; do
+    if has_password "${name}"; then
+        anyone=yes
+    else
+        mkdir -p "${nolock}/${uid}"
+        printf '[KDE Action Restrictions][$i]\naction/lock_screen=false\n' > "${nolock}/${uid}/kdeglobals"
+    fi
+done < <(people)
+
+if [[ "${KINOLUNE_AUTOLOGIN}" == no && "${anyone}" == no ]]; then
+    echo "KINOLUNE_AUTOLOGIN=no is ignored: no user has a password" >&2
+    KINOLUNE_AUTOLOGIN=yes
+fi
+[[ "${KINOLUNE_AUTOLOGIN}" == no ]] && user=""
+mkdir -p "${conf%/*}"
+printf '[Autologin]\nUser=%s\n' "${user}" > "${conf}.new"
+mv -f "${conf}.new" "${conf}"

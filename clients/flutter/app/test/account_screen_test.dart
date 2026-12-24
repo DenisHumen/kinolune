@@ -71,8 +71,10 @@ class _Backend implements AccountBackend {
   Future<CloudAccount> account(String token) async => _account;
 
   @override
-  Stream<int> syncEvents(String serviceToken, {required RequestProver prove}) =>
-      const Stream.empty();
+  Stream<SyncSignal> syncEvents(
+    String serviceToken, {
+    required RequestProver prove,
+  }) => const Stream.empty();
 
   @override
   Future<void> pushTarget(

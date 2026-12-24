@@ -9,7 +9,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Users                 │   sdd      4.0 TB   WD40EFRX         S/N …9012
   Log                   │       the disk is empty
   Power                 │
-                        │ > Pool name      [                         ]
+  Command line          │ > Pool name      [                         ]
                         │
                         │ To confirm, type the names of the disks: sdc sdd
                         │   Disk names     [                         ]

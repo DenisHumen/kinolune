@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: no splash with a foreign logo between the sessions.
+[KSplash]
+Engine=none
+Theme=None

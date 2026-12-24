@@ -270,6 +270,14 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   /// (BUG-004), saved with the source while [_host] is that IP.
   ({String host, String name})? _picked;
 
+  /// The name that server had in «В этой сети» (BUG-301).
+  ({String host, String name})? _shown;
+
+  /// How the later steps call the server: the name it was found by, or the
+  /// address that was typed.
+  String get _hostLabel =>
+      _shown?.host == _host && _shown!.name.isNotEmpty ? _shown!.name : _host;
+
   /// Share and folder typed in step 1, for `smbFind`.
   String _typedShare = '';
   String _typedFolder = '';
@@ -293,6 +301,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   void _pick(DiscoveredSource d, String host) {
     final name = d.stableName;
     _picked = name == null || name.isEmpty ? null : (host: host, name: name);
+    _shown = (host: host, name: d.name.trim());
   }
 
   @override
@@ -414,7 +423,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
     final theme = Theme.of(context);
     final (index, heading) = switch (_step) {
       _Step.server => (1, l.sourcesSmbSetupServerHeading),
-      _Step.login => (2, l.sourcesSmbSetupLoginHeading(_host)),
+      _Step.login => (2, l.sourcesSmbSetupLoginHeading(_hostLabel)),
       _Step.folder => (3, l.sourcesSmbSetupFolderHeading),
     };
     final back = switch (_step) {
@@ -463,6 +472,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
             _Step.server => _serverStep(l, theme),
             _Step.login => _loginStep(l, theme),
             _Step.folder => SmbFolderBrowser(
+              serverLabel: _hostLabel,
               key: const ValueKey('smb-browser'),
               login: _login,
               shares: _shares,
@@ -703,9 +713,13 @@ class SmbFolderBrowser extends StatefulWidget {
     this.hintShare = '',
     this.hintFolder = '',
     this.actionLabel,
+    this.serverLabel,
   });
 
   final SmbLogin login;
+
+  /// The server's name over the folders; its address by default.
+  final String? serverLabel;
 
   /// The share list if already loaded (the add flow loads it to check the
   /// logon).
@@ -1027,7 +1041,7 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  smbPlaceLabel(widget.login.server, at),
+                  smbPlaceLabel(widget.serverLabel ?? widget.login.server, at),
                   key: const ValueKey('smb-location'),
                   style: theme.textTheme.titleSmall,
                   maxLines: 2,

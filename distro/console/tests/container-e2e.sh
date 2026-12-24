@@ -19,7 +19,7 @@ go build -o "${work}/kinolune-console" ./cmd/kinolune-console
 (cd ../admin && go test -c -o "${work}/demo" ./internal/server)
 # Its fixtures are found from the directory of the package.
 cd ../admin/internal/server
-ALPHA_ADMIN_DEMO=127.0.0.1:0 ALPHA_ADMIN_DEMO_CONSOLE="${work}/console.sock" \
+ALPHA_ADMIN_DEMO=127.0.0.1:0 ALPHA_ADMIN_DEMO_ADDRESS_TTL=12s ALPHA_ADMIN_DEMO_CONSOLE="${work}/console.sock" \
     "${work}/demo" -test.run '^TestDemoServer$' -test.timeout 0 > "${work}/server.log" 2>&1 &
 server=$!
 cd - >/dev/null
@@ -30,7 +30,8 @@ done
 [[ -S "${work}/console.sock" ]] || { cat "${work}/server.log"; echo "the demo server did not start" >&2; exit 1; }
 python3 -B tests/container_e2e.py "${work}/kinolune-console" "${work}/console.sock" "${work}/server.log"
 # The steps of vm-console-e2e.sh that the demo can do, so that they do not rot.
-for step in "opening off" "opening on" journal "update 45.20261218.1"; do
+for step in "opening off" "opening on" journal "address keep 192.168.1.30 24 192.168.1.1" \
+    "address wait 192.168.1.31 24 192.168.1.1" "update 45.20261218.1"; do
     read -r -a args <<< "${step}"
     E2E_PASSWORD="correct horse" LANG=en_US.UTF-8 USER=anna python3 -B tests/vm_console_e2e.py "${args[@]}" -- \
         "${work}/kinolune-console" --socket "${work}/console.sock"
