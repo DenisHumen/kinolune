@@ -118,6 +118,9 @@ final class PlayerModel: ObservableObject {
     private var engineItem: String?
     /// `stop` was called: nothing may open after it.
     private var cancelled = false
+    /// The app is not in front: nothing starts to play, also not a film
+    /// that was being prepared when it left.
+    private var inBackground = false
     private var previewTask: Task<Void, Never>?
     private let saveQueue = DispatchQueue(label: "app.kinolune.tv.player.progress", qos: .utility)
     private(set) var previews: SeekPreviews?
@@ -281,8 +284,9 @@ final class PlayerModel: ObservableObject {
             waitingForLoad = reused
             try backend.open(OpenRequest(
                 items: [MediaSource(uri: Self.mediaURI(target.uris), title: target.title)],
-                index: 0, startPositionMs: target.startPositionMs, play: true
+                index: 0, startPositionMs: target.startPositionMs, play: !inBackground
             ))
+            if inBackground { backend.setVideoSuspended(true) }
             for sub in target.subtitles {
                 try? backend.addSidecarSubtitle(uri: sub.uri, title: sub.title, language: sub.language)
             }
@@ -360,17 +364,21 @@ final class PlayerModel: ObservableObject {
     /// another app): pause, save the place now and stop drawing video
     /// (no GPU work in the background, PLAY-APL-004).
     func enterBackground() {
-        guard phase == .playing, let backend else { return }
-        try? backend.pause()
-        saveProgress(force: true)
+        inBackground = true
+        guard let backend else { return }
+        if phase == .playing {
+            try? backend.pause()
+            saveProgress(force: true)
+        }
         backend.setVideoSuspended(true)
     }
 
     /// Back in the foreground: the picture again, paused with the OSD.
     func enterForeground() {
-        guard phase == .playing, let backend else { return }
+        inBackground = false
+        guard let backend else { return }
         backend.setVideoSuspended(false)
-        showOSD(autoHide: false)
+        if phase == .playing { showOSD(autoHide: false) }
     }
 
     // MARK: Engine events
@@ -387,7 +395,9 @@ final class PlayerModel: ObservableObject {
             }
         }
         if case .loaded = event { fileOpened = true }
-        positionMs = state.positionMs
+        // A file that opens is at 0 for the engine until its first report of
+        // a position: the place to start from stays on screen and in saves.
+        if case .position = event { positionMs = state.positionMs }
         if state.durationMs > 0 { durationMs = state.durationMs }
         bufferedMs = state.bufferedMs
         buffering = state.buffering
@@ -477,6 +487,11 @@ final class PlayerModel: ObservableObject {
 
     private func saveProgress(force: Bool, watched: Bool = false) {
         guard let target, phase == .playing || watched, durationMs > 0 || positionMs > 0 else { return }
+        // While the file opens the engine reports 0: the stored place stays.
+        guard fileOpened || watched else { return }
+        // The engine says «at the end» also of a file that stopped short; the
+        // library would mark it watched for good. `ended` saves the real place.
+        if !watched, durationMs > 0, positionMs >= durationMs, !reachedTheEnd { return }
         let t = now()
         if !force, let last = lastSave, t.timeIntervalSince(last) < autosaveInterval { return }
         // Nothing watched yet: the start position is already stored.
@@ -527,10 +542,10 @@ final class PlayerModel: ObservableObject {
 
     func select() {
         guard phase == .playing else { return }
-        if upNextVisible {
-            playNext()
-        } else if let scrub = scrubMs {
+        if let scrub = scrubMs {
             commitScrub(scrub)
+        } else if upNextVisible {
+            playNext()
         } else if let skip = activeSkip, playing {
             skipSegment(skip)
         } else {
@@ -544,7 +559,7 @@ final class PlayerModel: ObservableObject {
             commitScrub(scrub)
             return
         }
-        if playing { try? backend.pause() } else { try? backend.play() }
+        if playing { try? backend.pause() } else if !inBackground { try? backend.play() }
         showOSD(autoHide: !playing)
     }
 
@@ -652,7 +667,7 @@ final class PlayerModel: ObservableObject {
     func setPlaying(_ on: Bool) {
         guard phase == .playing, let backend else { return }
         if let scrub = scrubMs { commitScrub(scrub) }
-        if on { try? backend.play() } else { try? backend.pause() }
+        if on, !inBackground { try? backend.play() } else { try? backend.pause() }
         showOSD(autoHide: on)
     }
 
@@ -734,6 +749,12 @@ final class PlayerModel: ObservableObject {
     }
 
     private func updateUpNext() {
+        // Moved back before the credits: the card goes and may come again.
+        if upNextVisible, let start = upNextStartMs, positionMs < start {
+            countdownTask?.cancel()
+            upNextVisible = false
+            return
+        }
         guard phase == .playing, target?.itemId == itemID, !upNextDismissed, !upNextVisible,
               let start = upNextStartMs, positionMs >= start, !ended else { return }
         upNextVisible = true

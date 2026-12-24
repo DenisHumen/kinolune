@@ -4,6 +4,33 @@ import Testing
 
 @testable import Runner
 
+/// BUG-262: a key of the island in a process without the app's engine.
+struct RemoteKeyIntentTests {
+  @available(iOS 17.0, *)
+  @MainActor
+  @Test func aKeyNobodyTakesEndsTheRemote() async throws {
+    let press = RemoteKeyIntent.press
+    let tries = RemoteKeyIntent.tries
+    let unheard = RemoteKeyIntent.unheard
+    defer {
+      RemoteKeyIntent.press = press
+      RemoteKeyIntent.tries = tries
+      RemoteKeyIntent.unheard = unheard
+    }
+    var taken = 0
+    var ended = 0
+    RemoteKeyIntent.press = nil
+    RemoteKeyIntent.tries = 0
+    RemoteKeyIntent.unheard = { ended += 1 }
+    _ = try await RemoteKeyIntent(device: "tv", key: "pause").perform()
+    #expect(ended == 1)
+
+    RemoteKeyIntent.press = { _, _ in taken += 1 }
+    _ = try await RemoteKeyIntent(device: "tv", key: "pause").perform()
+    #expect(taken == 1 && ended == 1)
+  }
+}
+
 /// NET-022: what the download queue asks of the system.
 struct DownloadPolicyTests {
   private func snapshot(_ map: [String: Any]) -> DownloadSnapshot { DownloadSnapshot(map) }

@@ -12,8 +12,9 @@ struct HomeView: View {
     @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
 
-    /// The item of the plaque and the backdrop: the focused card, else the hero.
-    private var shown: TVItem? { dwell.shown ?? browse.home.hero }
+    /// The item of the plaque and the backdrop: the focused card, else the
+    /// hero; none where a note takes the place of the rows.
+    private var shown: TVItem? { isEmpty ? nil : browse.home.shown(focused: dwell.shown) }
 
     var body: some View {
         ScrollViewReader { page in

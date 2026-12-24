@@ -15,7 +15,9 @@ import 'package:pa_design/pa_design.dart'
         PaPalette,
         PaPerformanceProfile;
 
+import 'account/account_controller.dart';
 import 'branding.dart';
+import 'config.dart';
 import 'fakes/demo_clips.dart';
 import 'fakes/fake_library.dart';
 import 'fakes/fake_personal_media.dart';
@@ -33,6 +35,7 @@ import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_menu.dart';
+import 'platform/continue_widget.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
 import 'profiles/just_watch_screen.dart';
@@ -119,6 +122,22 @@ class _KinoluneAppState extends State<KinoluneApp> {
   final _popupWatch = PopupRouteWatch();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
+  /// UI-040: the Continue row on the home screen of an iPhone or iPad.
+  late ContinueWidget _continueWidget = _newContinueWidget(_services);
+
+  static ContinueWidget _newContinueWidget(AppServices services) {
+    final account = AppConfig.demo || AppConfig.accountBackendUrl.isEmpty
+        ? null
+        : sharedAccountController(services.secureStore);
+    return ContinueWidget(
+      services,
+      account: account,
+      signedIn: account == null
+          ? null
+          : () => account.phase == AccountPhase.signedIn,
+    );
+  }
+
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
   DateTime? _hiddenAt;
@@ -154,15 +173,42 @@ class _KinoluneAppState extends State<KinoluneApp> {
     registerAppLicenses();
     _lifecycle;
     _noticeFeeds.start();
+    _continueWidget.start().ignore();
     // PKG-021: release smoke test, only with KINOLUNE_SMOKE_PLAY set.
     armSmokePlay(_navigatorKey, () => _services);
     // QA-015: a tap on "X is live" opens the channel.
     NotificationTaps.instance.listen(_onNotificationTap);
   }
 
+  /// BUG-267: taps that came under the App Lock pad or «Who is watching?».
+  /// Not in [AppLinkQueue]: a "just watch" profile has no shell to take them.
+  final _waitingTaps = <String>[];
+
+  bool get _tapsWait {
+    final profiles = _services.profileControl;
+    return profiles.locked || profiles.pickerPending;
+  }
+
+  /// Opens them once a person who may see the app is there: after the frame
+  /// that shows the shell of the picked profile.
+  void _openWaitingTaps() {
+    if (_waitingTaps.isEmpty || _tapsWait) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tapsWait) return;
+      final taps = [..._waitingTaps];
+      _waitingTaps.clear();
+      taps.forEach(_onNotificationTap);
+    });
+  }
+
   /// A tap on one of the app's notifications: `twitch/channel/<login>`
   /// opens that channel's page over whatever is on screen.
   void _onNotificationTap(String payload) {
+    // «Mute channel» opens nothing and works at once.
+    if (_tapsWait && LiveNotificationLink.parse(payload) is! LiveMuteLink) {
+      _waitingTaps.add(payload);
+      return;
+    }
     // TWI-050: "Watch", "Mute channel" and a group of live channels.
     if (LiveNotificationLink.parse(payload) case final live?) {
       _onLiveNotification(live, payload);
@@ -282,6 +328,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   void dispose() {
     NotificationTaps.instance.unlisten(_onNotificationTap);
     _noticeFeeds.dispose();
+    _continueWidget.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
     _leaveDemoFocus.dispose();
@@ -341,6 +388,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
   void _switchTo(AppServices services) {
     _noticeFeeds.dispose();
     _noticeFeeds = NoticeFeeds(services)..start();
+    _continueWidget.dispose();
+    _continueWidget = _newContinueWidget(services)..start().ignore();
     setState(() => _services = services);
   }
 
@@ -544,6 +593,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       PlayerScreen.anyOpen,
                     ]),
                     builder: (context, _) {
+                      _openWaitingTaps();
                       final l = context.l10n;
                       // BUG-014: episodes without a title of their own are named
                       // in the UI language («Серия 13»).

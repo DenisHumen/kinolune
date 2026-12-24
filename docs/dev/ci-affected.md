@@ -13,7 +13,7 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 **Полный набор, как раньше:** push в `main`, расписание (ночные прогоны), ручной запуск
 (`workflow_dispatch`), `merge_group` и вызов из другого workflow (`release-app.yml`,
 `prebuilt.yml`, `apple-core.yml` → `libmpv.yml`). Фильтры путей у push не менялись. У workflow
-без push-триггера (`android-core`, `linux-packages`, `soak`, `site`) сети после
+без push-триггера (`android`, `android-core`, `linux-packages`, `soak`, `site`) сети после
 слияния нет, их защищают проверки ниже: «CI paths in sync» и проверка лимита 300 файлов.
 `apple-core` с CI-014 идёт целиком каждую ночь.
 
@@ -208,7 +208,7 @@ pa-player-io (prebuilt libmpv), pa-secrets (Secret Service), pa-server-notice (D
 |---|---|---|---|
 | Приложение Flutter | `clients/flutter/**`, `design/flutter/**`, `design/fonts/**`, `packaging/app/**` | `flutter` (внутри — только затронутое); `flavors` — только входы сборки; `soak`, `netem` — только движок плеера (`pa_player/lib/src/engine`), `app/linux`, soak-инструменты; `pa-core` — только `packages/pa_core` | `roadmap` (`app/lib`, `pa_player/lib`), `legal` (`app/assets`, `pubspec.lock`) |
 | Ядро, общее для всех клиентов | крейты из замыкания `crate:pa-ffi` | `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server` (если крейт в `crate:pa-server`), `rust` | `deps` (только `Cargo.toml`) |
-| Ядро, только Flutter и сервер (Twitch, библиотека, синхронизация, метаданные…) | крейт вне `crate:pa-ffi` | `pa-core`, `flavors`, `rust`, `server` (если в `crate:pa-server`), `fuzz` (парсеры из его списка), `libsmb2` (`pa-smb2`, `pa-vfs-smb`) | `parser-external` (`pa-recognition`) |
+| Ядро, только Flutter и сервер (Twitch, библиотека, синхронизация, метаданные…) | крейт вне `crate:pa-ffi` | `pa-core`, `flavors`, `rust`, `server` (если в `crate:pa-server`), `fuzz` (парсеры из его списка), `libsmb2` (`pa-smb2`, `pa-vfs-smb`) | `parser-external` (`pa-recognition`), `recognition-eval` (крейты и файлы распознавания) |
 | Сервер | `server/**`, `packaging/server/**` | `server`, `rust`, `fuzz` (парсеры сервера) | `openapi` (`docs/api/**`), `site` |
 | Зависимости Rust | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/**` | все, что собирают Rust: `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server`, `rust` | `deps`, `legal`, `workflow-lint` (блоки `crate:`) |
 | Apple | `clients/apple/**`, `clients/flutter/packages/pa_player_apple/**`, `design/*/generated/apple/**` | `apple-core` | `legal` (`clients/apple/**`) |
