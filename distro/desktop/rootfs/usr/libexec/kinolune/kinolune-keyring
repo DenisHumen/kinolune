@@ -1,0 +1,68 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MPL-2.0
+"""Kinolune OS Desktop (DIST-042): password storage without a question.
+
+The machine logs in by itself, so there is no login password that could open
+the wallet, and a TV has no keyboard to type one. The key is made once and kept
+in a file only the user can read: that protects the passwords from other users,
+not from someone who takes the disk (disk encryption is DIST-006's business).
+
+ksecretd takes the key the way pam_kwallet hands it over: 56 bytes in a pipe,
+then the environment over a socket. Both are filled before it starts, so this
+process simply becomes ksecretd (kinolune-keyring.service).
+"""
+
+import os
+import socket
+import sys
+
+KEY_LEN = 56
+
+
+def key() -> bytes:
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    folder = os.path.join(data, "kinolune-session")
+    path = os.path.join(folder, "keyring.key")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    try:
+        with open(path, "rb") as f:
+            found = f.read()
+        if len(found) == KEY_LEN:
+            return found
+    except FileNotFoundError:
+        pass
+    new = os.urandom(KEY_LEN)
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(new)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".new", path)
+    return new
+
+
+def main() -> int:
+    sock_path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "kinolune-keyring.socket")
+    read_end, write_end = os.pipe()
+    os.write(write_end, key())
+    os.close(write_end)
+    if os.path.exists(sock_path):
+        os.unlink(sock_path)
+    server = socket.socket(socket.AF_UNIX)
+    os.umask(0o077)
+    server.bind(sock_path)
+    server.listen(1)
+    with socket.socket(socket.AF_UNIX) as client:
+        client.connect(sock_path)
+        lines = (f"{k}={v}\n" for k, v in os.environ.items() if "\n" not in v)
+        client.sendall("".join(lines).encode())
+    os.unlink(sock_path)
+    # ksecretd looks for the key only when this name is set.
+    os.environ["PAM_KWALLET5_LOGIN"] = sock_path
+    for fd in (read_end, server.fileno()):
+        os.set_inheritable(fd, True)
+    os.execv("/usr/bin/ksecretd", ["ksecretd", "--pam-login", str(read_end), str(server.fileno())])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
