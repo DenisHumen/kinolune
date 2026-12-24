@@ -381,14 +381,14 @@ fn a_dropped_file_shows_on_every_device_with_live_progress() {
     let invite = src.service.invite().unwrap();
     let mut server = Child::spawn("server", &invite.qr);
     // No mDNS on loopback: everybody is told where the others are.
-    let src_addr = src.service.sync_addr().unwrap().to_string();
-    src.service.peer_up(
-        &server.id,
-        DeviceClass::Server,
-        server.addr.parse().unwrap(),
-    );
-    src.service
-        .peer_up(&phone.id, DeviceClass::Mobile, phone.addr.parse().unwrap());
+    // The second device to join restarts the node of the source: for a
+    // moment it has no address, and it comes back on the same port.
+    let mut src_addr = None;
+    wait("source running with both", || {
+        src_addr = src.service.sync_addr();
+        src_addr.is_some()
+    });
+    let src_addr = src_addr.unwrap().to_string();
     let (sid, saddr, pid, paddr) = (
         server.id.clone(),
         server.addr.clone(),
@@ -402,6 +402,11 @@ fn a_dropped_file_shows_on_every_device_with_live_progress() {
     phone.cmd(&format!("PEER {sid} server {saddr}"));
     // The server outranks the others: it is the hub.
     wait("source links to the server", || {
+        // Every time: a node that restarts forgets what it was told.
+        src.service
+            .peer_up(&sid, DeviceClass::Server, saddr.parse().unwrap());
+        src.service
+            .peer_up(&pid, DeviceClass::Mobile, paddr.parse().unwrap());
         src.service.hub().as_deref() == Some(sid.as_str())
     });
     wait("phone links to the server", || {
