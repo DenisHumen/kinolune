@@ -418,6 +418,35 @@ fn a_title_nobody_knows_is_found_by_its_translation() {
     assert_eq!(dictionary.0.lock().unwrap().len(), 2, "one title, one run");
 }
 
+/// TMDB has no title in the interface's language: the film is called as its
+/// file is, never as the folder of many films it lies in (BUG-269).
+#[test]
+fn a_film_is_not_named_after_the_folder_it_lies_in() {
+    for folder in ["Фільми", "Хорошее кино"] {
+        let cyborgs = format!("{folder}/Тестові кіборги (2017).mkv");
+        let comet = format!("{folder}/Test.Comet.2016.mkv");
+        let (dir, cat) =
+            library_of(&[&cyborgs, &comet, &format!("{folder}/Other Film (2001).mkv")]);
+        let mut p = providers(&Arc::new(Fake::default()), true);
+        p.translator = Some(Arc::new(Dictionary::default()));
+        assert_eq!(run(&cat, &p).matched, 2, "{folder}");
+        let conn = Connection::open(dir.path().join("library.db")).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT title FROM works ORDER BY year DESC")
+            .unwrap();
+        let titles: Vec<String> = stmt
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(
+            titles,
+            ["Тестові кіборги", "Test Comet", "Other Film"],
+            "{folder}"
+        );
+    }
+}
+
 /// A film without a year may be a live-action one of the same name: the
 /// local database alone does not decide it.
 #[test]
