@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+name: pa_player_apple
+description: "Our own Apple engine of this build (PLAY-APL-014). This default variant has none: the app needs no Apple artifacts to build. packaging/app/apple-engine.sh swaps in ../pa_player_apple (same package name) with a pubspec_overrides.yaml."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0

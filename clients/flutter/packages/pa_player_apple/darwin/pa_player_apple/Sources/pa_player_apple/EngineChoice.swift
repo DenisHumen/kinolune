@@ -23,10 +23,6 @@ extension PlayerRequest {
     /// The probe's facts of the first file to play; JSON object `facts` of a
     /// playlist item, the names of `pa_playback::AppleMediaFacts`.
     static func facts(of item: [String: Any]) -> AppleMediaFacts {
-        guard let facts = item["facts"] as? [String: Any],
-              let data = try? JSONSerialization.data(withJSONObject: facts),
-              let json = String(data: data, encoding: .utf8)
-        else { return AppleMediaFacts() }
-        return appleMediaFactsFromJson(json: json)
+        AppleEngines.facts(item["facts"], uri: item["uri"] as? String ?? "")
     }
 }

@@ -172,6 +172,9 @@ abstract class Preferences {
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
 
+  /// PLAY-APL-014: 'true' — films play on our own Apple engine (Mac, iPhone).
+  static const appleEngine = 'experimental_apple_engine';
+
   /// SUB-023: 'false' — no window / no sound of an unlocked achievement.
   static const achievementWindow = 'achievement_window';
   static const achievementSound = 'achievement_sound';

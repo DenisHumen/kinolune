@@ -689,6 +689,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
               onError: (Object _) {},
             ),
       ),
+      // PLAY-APL-014: the window of iOS would show the video over the home
+      // screen after its library has locked.
+      pip:
+          _library.lock != PersonalLock.none &&
+              defaultTargetPlatform == TargetPlatform.iOS
+          ? SystemPip(enabled: false, overApp: false)
+          : null,
       route: (builder) => _PersonalVideoRoute(
         libraryId: id,
         fullscreenDialog: true,
@@ -1950,8 +1957,9 @@ class _PersonalPrivacyState extends State<PersonalPrivacy>
   bool get _private {
     if (active.value) return true;
     if (defaultTargetPlatform != TargetPlatform.iOS) return false;
-    return Services.read(context).profileControl.locksOnLeave &&
-        !SystemPip.instance.active.value;
+    // Also while a film is in the system's window: it shows only the film,
+    // and the app behind it is as open as ever (PLAY-APL-014).
+    return Services.read(context).profileControl.locksOnLeave;
   }
 
   @override
