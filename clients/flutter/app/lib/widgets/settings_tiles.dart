@@ -15,6 +15,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'dialog_option.dart';
 import 'focusable.dart';
 import 'k_overlays.dart';
 import 'k_panel.dart';
@@ -321,7 +322,7 @@ class SettingsChoiceTile<T> extends StatelessWidget {
         title: Text(title),
         children: [
           for (final (i, o) in options.indexed)
-            SimpleDialogOption(
+            DialogOption(
               key: prefix == null ? null : ValueKey('$prefix-$i'),
               onPressed: () => Navigator.of(context).pop((o,)),
               child: Semantics(

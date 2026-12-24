@@ -13,6 +13,10 @@
 //! `server_notice_agent = "false"` to its `preferences.json`, and the agent
 //! reads it at start and every [`AgentConfig::settings_every`] and quits.
 //! One agent per data directory (`notice-agent.lock`).
+//!
+//! An update of the app replaces its file while the agent runs: the agent
+//! then starts the new version of itself and quits; without the file it
+//! just quits (BUG-285, [`crate::program`]).
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -28,6 +32,7 @@ use pa_runtime::{Notice, Notifier, NotifyError};
 use crate::family::{self, Alone};
 use crate::launch::{ExeLauncher, Launcher};
 use crate::link::setup_link;
+use crate::program::{self, Change};
 use crate::seen::SeenStore;
 use crate::texts;
 use crate::watch::NewServerWatcher;
@@ -55,6 +60,8 @@ pub struct AgentConfig {
     pub settings_every: Duration,
     /// Whether the app runs: then it tells about other devices itself.
     pub app_running: fn() -> bool,
+    /// The file the agent was started from, watched for updates.
+    pub program: Option<PathBuf>,
 }
 
 impl AgentConfig {
@@ -64,6 +71,7 @@ impl AgentConfig {
             data_dir: data_dir.into(),
             settings_every: Duration::from_secs(60),
             app_running,
+            program: None,
         }
     }
 }
@@ -88,6 +96,10 @@ pub enum Exit {
     TurnedOff,
     /// Another agent runs for this data directory.
     AlreadyRunning,
+    /// The app was updated: the new version takes over.
+    Replaced,
+    /// The app was removed.
+    Removed,
 }
 
 /// Agent failure.
@@ -127,6 +139,7 @@ pub fn run(
     let events = discovery.subscribe();
     discovery.browse([ServiceKind::Server])?;
     let mut watcher = NewServerWatcher::new(Vec::<String>::new());
+    let mut program = config.program.as_ref().map(program::Watch::new);
     let mut next_check = Instant::now() + config.settings_every;
     loop {
         if stop.load(Ordering::Relaxed) {
@@ -164,6 +177,11 @@ pub fn run(
         if Instant::now() >= next_check {
             if !prefs.enabled() {
                 return Ok(Exit::TurnedOff);
+            }
+            match program.as_mut().and_then(program::Watch::look) {
+                Some(Change::Replaced) => return Ok(Exit::Replaced),
+                Some(Change::Removed) => return Ok(Exit::Removed),
+                None => {}
             }
             tell_of_devices(config, &prefs, discovery, notifier, &seen)?;
             next_check = Instant::now() + config.settings_every;
@@ -222,19 +240,22 @@ pub fn main() -> i32 {
         eprintln!("notice agent: --data-dir is missing");
         return 2;
     };
-    let config = AgentConfig::new(data_dir);
+    let mut config = AgentConfig::new(data_dir);
     let prefs = Prefs::in_dir(&config.data_dir);
     if !prefs.enabled() {
         return 0;
     }
-    let exe = match std::env::current_exe() {
+    #[cfg(target_os = "linux")]
+    program::keep_files_private();
+    let exe = match program::current() {
         Ok(exe) => exe,
         Err(e) => {
             eprintln!("notice agent: {e}");
             return 1;
         }
     };
-    let launcher: Arc<dyn Launcher> = Arc::new(ExeLauncher::new(exe));
+    config.program = Some(exe.clone());
+    let launcher: Arc<dyn Launcher> = Arc::new(ExeLauncher::new(&exe));
     let notifier = match system_notifier(launcher, &prefs.locale()) {
         Ok(n) => n,
         Err(e) => {
@@ -252,6 +273,14 @@ pub fn main() -> i32 {
     let discovery = Discovery::new(backend, Vec::<String>::new());
     let stop = AtomicBool::new(false);
     match run(&config, &discovery, notifier.as_ref(), &stop) {
+        // The lock is free again: the new version takes it.
+        Ok(Exit::Replaced) => match program::command(&exe).args(&args[1..]).spawn() {
+            Ok(_) => 0,
+            Err(e) => {
+                eprintln!("notice agent: cannot start the updated app: {e}");
+                1
+            }
+        },
         Ok(_) => 0,
         Err(e) => {
             eprintln!("notice agent: {e}");
@@ -627,6 +656,44 @@ mod tests {
         )
         .unwrap();
         assert_eq!(agent.join().unwrap().unwrap(), Exit::TurnedOff);
+    }
+
+    /// BUG-285: an updated or removed app does not leave the old agent.
+    #[test]
+    fn quits_when_its_program_is_replaced_or_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("kinolune");
+        let start = || {
+            let lan = Lan::default();
+            let discovery = Discovery::new(lan.clone(), Vec::<String>::new());
+            let config = AgentConfig {
+                settings_every: Duration::from_millis(30),
+                program: Some(app.clone()),
+                ..AgentConfig::new(dir.path())
+            };
+            let agent = std::thread::spawn(move || {
+                run(
+                    &config,
+                    &discovery,
+                    &pa_runtime::NoNotifier,
+                    &AtomicBool::new(false),
+                )
+            });
+            wait(|| lan.started());
+            // The first look is over: the file as it was is remembered.
+            std::thread::sleep(Duration::from_millis(400));
+            assert!(!agent.is_finished());
+            agent
+        };
+        std::fs::write(&app, "1").unwrap();
+        let agent = start();
+        std::fs::write(dir.path().join("new"), "2").unwrap();
+        std::fs::rename(dir.path().join("new"), &app).unwrap();
+        assert_eq!(agent.join().unwrap().unwrap(), Exit::Replaced);
+        // The lock is free for the new version.
+        let agent = start();
+        std::fs::remove_file(&app).unwrap();
+        assert_eq!(agent.join().unwrap().unwrap(), Exit::Removed);
     }
 
     #[test]

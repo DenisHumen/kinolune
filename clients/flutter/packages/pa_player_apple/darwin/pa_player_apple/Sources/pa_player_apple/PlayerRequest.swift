@@ -75,8 +75,27 @@ extension PlaybackStats {
         map["video_width"] = videoWidth
         map["video_height"] = videoHeight
         map["video_fps"] = videoFps
+        map["dynamic_range"] = dynamicRange?.wire
+        map["dv_profile"] = dvProfile
+        map["dv_fel_lost"] = dvFelLost
+        map["output_range"] = outputRange?.wire
         guard let data = try? JSONSerialization.data(withJSONObject: map),
               let text = String(data: data, encoding: .utf8) else { return "{}" }
         return text
+    }
+}
+
+private extension DynamicRange {
+    /// The name in the JSON of the core.
+    var wire: String {
+        switch self {
+        case .sdr: return "sdr"
+        case .hdr10: return "hdr10"
+        case .hdr10Plus: return "hdr10_plus"
+        case .hlg: return "hlg"
+        case .dolbyVision5: return "dolby_vision5"
+        case .dolbyVision7: return "dolby_vision7"
+        case .dolbyVision8: return "dolby_vision8"
+        }
     }
 }
