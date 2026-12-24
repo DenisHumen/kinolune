@@ -169,24 +169,27 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
 SPDX-License-Identifier = "ISC AND MIT"
 
-# Kinolune brand exports and placeholder PNGs: logo v2 (DSN-027) from
-# design/brand/v2/src by design/scripts/brand-build-v2.mjs into design/brand/export and
+# Kinolune brand exports and placeholder PNGs: logo v3 (DSN-058) from
+# design/brand/v3 by design/scripts/brand-build-v3.mjs into design/brand/export and
 # its copies in the app trees (design/scripts/brand-apply.mjs); logo v1 (DSN-006, legacy)
 # and placeholders from design/brand/v1/src and design/placeholders by
 # design/scripts/brand-build.mjs. Own artwork; the wordmark is outlined Inter (OFL-1.1) glyphs.
 [[annotations]]
 path = [
   "design/brand/export/**",
+  "design/brand/v3/*.json",
   "design/brand/v1/export/**",
   "design/brand/v1/preview.png",
   "clients/apple/TVApp/Resources/Assets.xcassets/**",
   "clients/apple/WatchApp/Resources/Assets.xcassets/**",
   "packaging/app/linux/icons/**",
+  "packaging/app/windows/images/**",
   "design/placeholders/export/**",
   # Copies in the OS image (DIST-003, distro/branding/sync-assets.sh) and the
   # generated fastfetch logo.
   "distro/rootfs/usr/share/icons/hicolor/**",
   "distro/rootfs/usr/share/kinolune-os/**",
+  "distro/branding/plymouth/**/*.png",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"

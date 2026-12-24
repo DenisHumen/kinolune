@@ -9,7 +9,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Users                 │   ● Windows network discovery         Running
   Log                   │   ● Apple and Linux discovery         Running
   Power                 │   ● Disk health monitoring            Running
-                        │   ● Clock sync                        Running
+  Command line          │   ● Clock sync                        Running
                         │   ● Network                           Running
                         │   ● Firewall                          Running
                         │   ○ Remote terminal (SSH)             Stopped

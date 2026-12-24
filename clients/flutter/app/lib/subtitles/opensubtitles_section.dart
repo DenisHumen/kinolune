@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart'
     show
@@ -10,6 +12,7 @@ import 'package:pa_library/pa_library.dart'
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../services/secure_store.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'online_subtitles.dart';
@@ -33,6 +36,10 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
   final _key = TextEditingController();
   final _subdlKey = TextEditingController();
   bool _loaded = false;
+
+  /// The kept account was not read (yet): empty fields do not mean there is
+  /// none (BUG-259).
+  bool _unread = true;
   bool _hidePassword = true;
   bool _hideKey = true;
   bool _hideSubdlKey = true;
@@ -45,14 +52,21 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
     super.didChangeDependencies();
     if (_loaded) return;
     _loaded = true;
-    readOpenSubtitlesAccount(Services.read(context).secureStore).then((a) {
-      if (!mounted) return;
-      setState(() {
-        _login.text = a.username ?? '';
-        _password.text = a.password ?? '';
-        _key.text = a.apiKey ?? '';
-        _subdlKey.text = a.subdlApiKey ?? '';
-      });
+    unawaited(
+      _read(Services.read(context).secureStore)
+          .catchError((Object _) {}, test: (e) => e is SecureStoreException),
+    );
+  }
+
+  Future<void> _read(SecureStore store) async {
+    final a = await readOpenSubtitlesAccount(store);
+    _unread = false;
+    if (!mounted) return;
+    setState(() {
+      if (_login.text.isEmpty) _login.text = a.username ?? '';
+      if (_password.text.isEmpty) _password.text = a.password ?? '';
+      if (_key.text.isEmpty) _key.text = a.apiKey ?? '';
+      if (_subdlKey.text.isEmpty) _subdlKey.text = a.subdlApiKey ?? '';
     });
   }
 
@@ -68,17 +82,31 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
   Future<void> _saveAndCheck() async {
     final services = Services.read(context);
     final l = context.l10n;
-    final account = OpenSubtitlesAccount(
-      username: _login.text,
-      password: _password.text,
-      apiKey: _key.text,
-      subdlApiKey: _subdlKey.text,
-    );
     setState(() {
       _checking = true;
       _status = null;
     });
-    await writeOpenSubtitlesAccount(services.secureStore, account);
+    final OpenSubtitlesAccount account;
+    try {
+      if (_unread) await _read(services.secureStore);
+      // Closed meanwhile: the fields were not filled.
+      if (!mounted) return;
+      account = OpenSubtitlesAccount(
+        username: _login.text,
+        password: _password.text,
+        apiKey: _key.text,
+        subdlApiKey: _subdlKey.text,
+      );
+      await writeOpenSubtitlesAccount(services.secureStore, account);
+    } on SecureStoreException {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _status = l.secretsNotSaved;
+        _statusBad = true;
+      });
+      return;
+    }
     final library = services.library;
     String status = l.subtitlesOnlineSaved;
     var bad = false;
