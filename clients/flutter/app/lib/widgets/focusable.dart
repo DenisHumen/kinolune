@@ -759,6 +759,8 @@ class KButton extends StatefulWidget {
 
   final String label;
   final IconData? icon;
+
+  /// Null: the button is dimmed and does nothing.
   final VoidCallback? onPressed;
 
   /// Takes the width it is given, the label in the middle (DSN-038: the
@@ -794,7 +796,8 @@ class _KButtonState extends State<KButton> {
       semanticLabel: widget.label,
       builder: (context, active) {
         final focused = active;
-        final Color bg, fg;
+        final disabled = widget.onPressed == null && widget.onLongPress == null;
+        Color bg, fg;
         if (focused) {
           bg = KColors.focusFill;
           fg = KColors.focusLabel;
@@ -805,6 +808,11 @@ class _KButtonState extends State<KButton> {
         } else {
           bg = KColors.onArt.withValues(alpha: .12);
           fg = KColors.onArt;
+        }
+        if (disabled) {
+          // The remote's focus still shows where it stands.
+          if (!focused) bg = bg.withValues(alpha: bg.a * .5);
+          fg = fg.withValues(alpha: fg.a * .4);
         }
         final vPad = d.isTv ? 10.0 : 11.0;
         return AnimatedContainer(
