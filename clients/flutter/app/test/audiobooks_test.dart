@@ -8,12 +8,15 @@
 //   KINOLUNE_SCREENSHOTS_DIR=$PWD/../../../docs/screenshots/progress/mus-018 \
 //     flutter test test/audiobooks_test.dart
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/audiobooks/book_player_screen.dart'
+    show openBookPlayer;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
@@ -266,6 +269,28 @@ void main() {
     s.audiobooks.player.play();
     await settle(t, 2);
     expect(s.music.playing, isFalse);
+    await _close(t);
+  });
+
+  testWidgets('TV: the remote starts at the speed that is set', (t) async {
+    final (s, _, _) = await _open(
+      t,
+      size: const Size(960, 540),
+      formFactor: FormFactor.tv,
+      section: Section.audiobooks,
+      dpr: 2,
+    );
+    await s.audiobooks.setSpeed(1.3);
+    await s.audiobooks.play(s.audiobooks.books.last);
+    await settle(t, 4);
+    openBookPlayer(t.element(find.byType(Navigator).last));
+    await settle(t, 20);
+    await _tapKey(t, 'book-speed');
+    await settle(t, 20);
+    // The nearest to 1.3 is 1.25; one step to the right is 1.5.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.select);
+    expect(s.audiobooks.player.speed, 1.5);
     await _close(t);
   });
 

@@ -338,7 +338,10 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
   Future<void> _speed(BuildContext context) => showKSheet<void>(
     context: context,
     isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 660),
+    // On a TV the words are larger: the speeds still stand in one line.
+    constraints: BoxConstraints(
+      maxWidth: KDensity.of(context).isTv ? 820 : 660,
+    ),
     builder: (_) => _SpeedSheet(service: Services.read(context).audiobooks),
   );
 
@@ -405,6 +408,11 @@ class _SpeedSheetState extends State<_SpeedSheet> {
   /// Under the thumb.
   late double _value = widget.service.player.speed;
 
+  /// Where the remote starts: the speed that is set, or the nearest to it.
+  late final double _start = BookPlayerController.speeds.reduce(
+    (a, b) => (a - _value).abs() <= (b - _value).abs() ? a : b,
+  );
+
   void _set(double v) {
     // Steps of 0.05; floats of a slider are not exact.
     final to = (v * 20).round() / 20;
@@ -456,6 +464,7 @@ class _SpeedSheetState extends State<_SpeedSheet> {
                     key: ValueKey('book-speed-${speedLabel(s)}'),
                     label: l.audiobookSpeedValue(speedLabel(s)),
                     selected: s == _value,
+                    autofocus: d.isTv && s == _start,
                     onTap: () {
                       widget.service.setSpeed(s);
                       Navigator.of(context).pop();

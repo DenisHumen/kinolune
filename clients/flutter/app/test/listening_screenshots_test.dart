@@ -422,6 +422,9 @@ void main() {
         await pressKey(t, LogicalKeyboardKey.arrowDown, times: 3);
         await _load(t);
         await _frame(t, 'music-home-row-$name');
+        // Back to the bar: the page follows the remote, not a finger.
+        await pressKey(t, LogicalKeyboardKey.arrowUp, times: 5);
+        await _load(t);
       } else {
         await t.drag(
           pageScrollables().first,
@@ -562,11 +565,19 @@ void main() {
       await _tap(t, _key('book-chapters'));
       await _tap(t, _key('book-speed'));
       await _load(t);
+      if (tv) {
+        // Opened with a remote, not with a finger: the focus shows.
+        await pressKey(t, LogicalKeyboardKey.arrowRight);
+      }
       await _frame(t, 'book-speed-sheet-$name');
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t, 20);
       await _tap(t, _key('book-sleep'));
       await _load(t);
+      if (tv) {
+        // Opened with a remote, not with a finger: the focus shows.
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+      }
       await _frame(t, 'book-sleep-sheet-$name');
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t, 20);

@@ -21,7 +21,11 @@ class FilterPill extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.semanticLabel,
+    this.autofocus = false,
   });
+
+  /// The remote starts here (a row of choices in a sheet).
+  final bool autofocus;
 
   final String label;
   final bool selected;
@@ -36,6 +40,7 @@ class FilterPill extends StatelessWidget {
     final d = KDensity.of(context);
     return KFocusable(
       onActivate: onTap,
+      autofocus: autofocus,
       radius: 999,
       light: false,
       focusScale: d.focusScaleButton,
