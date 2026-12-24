@@ -52,8 +52,23 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(PaPlayerApple.channel, null));
 
-      await PaPlayerApple.open(const [PlayerItem('/m/a.mkv')], ownEngine: true);
+      await PaPlayerApple.open(const [
+        PlayerItem(
+          '/m/a.mkv',
+          facts: {
+            'container': 'matroska,webm',
+            'hdr': ['hdr10'],
+          },
+        ),
+      ], ownEngine: true);
       expect((request! as Map)['own_engine'], true);
+      expect(((request! as Map)['items'] as List).single, {
+        'uri': '/m/a.mkv',
+        'facts': {
+          'container': 'matroska,webm',
+          'hdr': ['hdr10'],
+        },
+      });
     });
 
     test('rejects an empty playlist', () {
@@ -91,8 +106,12 @@ void main() {
       final calls = <MethodCall>[];
       messenger.setMockMethodCallHandler(commands, (call) async {
         calls.add(call);
-        if (call.method == 'jump') throw PlatformException(code: 'invalid_argument');
-        if (call.method == 'stats') return jsonEncode({'video_codec': 'hevc', 'dropped_frames': 0});
+        if (call.method == 'jump') {
+          throw PlatformException(code: 'invalid_argument');
+        }
+        if (call.method == 'stats') {
+          return jsonEncode({'video_codec': 'hevc', 'dropped_frames': 0});
+        }
         return null;
       });
       messenger.setMockStreamHandler(events, MockStreamHandler.inline(onListen: (_, _) {}));

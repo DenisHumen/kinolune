@@ -12,6 +12,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -875,8 +876,11 @@ class _PosterShelf extends StatelessWidget {
           width: d.posterWidth,
           onFocus: (f) => onFocus(items[i], f),
           // BUG-203: the pointer chooses for the banner too; no window
-          // beside the poster.
-          onHighlight: d.isDesktop ? (h) => onFocus(items[i], h) : null,
+          // beside the poster. UI-081: also the pointer of an iPad.
+          onHighlight:
+              d.isDesktop || defaultTargetPlatform == TargetPlatform.iOS
+              ? (h) => onFocus(items[i], h)
+              : null,
           preview: false,
           onTap: () => openItem(context, items[i]),
           // UI-012: «Исправить распознавание» right from the home screen.

@@ -883,6 +883,11 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.settingsHapticsTitle,
           l.settingsHapticsSubtitle,
           l.settingsHapticsIntensity,
+          if (services.filmHaptics.supported.value) ...[
+            l.settingsHapticsFilm,
+            l.settingsHapticsFilmSubtitle,
+            l.settingsHapticsFilmLoudOnly,
+          ],
         ],
       ),
     // UI-065: interface sounds where the device plays them (Android).
