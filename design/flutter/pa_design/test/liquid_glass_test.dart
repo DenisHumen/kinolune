@@ -5,6 +5,7 @@
 // lens itself is checked on devices (docs/checks/done/macos-DSN-050.md).
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show BackdropFilterLayer;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pa_design/pa_design.dart';
@@ -62,5 +63,54 @@ void main() {
     ));
     expect(find.text('on glass'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('without the lens a panel keeps its place, veil and content',
+      (tester) async {
+    addTearDown(PaLiquidGlass.reset);
+    PaLiquidGlass.strength.value = 0;
+    const veil = Color(0x80102030);
+    await tester.pumpWidget(const Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(
+        child: PaLiquidBackdrop(
+          radius: 12,
+          optics: PaLiquidOptics.regular,
+          blurSigma: 8,
+          saturation: 1.4,
+          tint: veil,
+          child: SizedBox(width: 120, height: 60, child: Text('on glass')),
+        ),
+      ),
+    ));
+    final panel = find.byType(PaLiquidBackdrop);
+    final place = tester.getRect(panel);
+    expect(panel, paints..rrect(color: veil));
+    expect(tester.layers.whereType<BackdropFilterLayer>().isEmpty, isTrue);
+
+    // The panel follows the strength by itself, without a rebuild.
+    PaLiquidGlass.strength.value = 1;
+    expect(tester.renderObject(panel).debugNeedsPaint, isTrue);
+    await tester.pump();
+    expect(panel, isNot(paints..rrect(color: veil)));
+    expect(tester.getRect(panel), place);
+    expect(find.text('on glass'), findsOneWidget);
+
+    // A panel that is gone does not listen any more.
+    await tester.pumpWidget(const SizedBox());
+    PaLiquidGlass.strength.value = 0;
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a lens at no power neither bends nor lights', () {
+    final o = PaLiquidOptics.regular.scaled(0);
+    expect([
+      o.refract, o.magnify, o.dispersion, o.rim, o.fresnel, o.inner, //
+      o.caustic, o.topReflection, o.topBase,
+    ], everyElement(0));
+    final whole = PaLiquidOptics.regular.scaled(1);
+    expect(whole.refract, PaLiquidOptics.regular.refract);
+    expect(whole.rim, PaLiquidOptics.regular.rim);
+    expect(whole.frost, PaLiquidOptics.regular.frost);
   });
 }

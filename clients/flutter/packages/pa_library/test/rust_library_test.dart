@@ -57,6 +57,27 @@ void main() {
     ),
   );
 
+  test('a list of films looks for no pictures until one is asked for '
+      '(UI-076)', () async {
+    final lib = await RustLibrary.open(p.join(tmp.path, 'db', 'core.db'));
+    addTearDown(lib.close);
+    await addMedia(lib);
+    await lib.scan().drain<void>();
+    File(p.join(root, 'Movies/Inception (2010)/poster.jpg')).deleteSync();
+
+    // The folders are not read for the list: a picture put there after it
+    // is still found, and the item keeps what it found.
+    final movies = await lib.movies().first;
+    final late = File(
+      p.join(root, 'Movies/The.Matrix.1999.1080p.BluRay.x264-GRP-poster.jpg'),
+    )..writeAsBytesSync([1]);
+    expect(movies.first.posterUrl, isNull);
+    expect(movies.last.posterUrl, endsWith('-poster.jpg'));
+    late.deleteSync();
+    expect(movies.last.posterUrl, endsWith('-poster.jpg'));
+    expect(movies.last, movies.last.withFile(movies.last.filePath));
+  });
+
   test(
     'scan, views, progress and search through the Library interface',
     () async {

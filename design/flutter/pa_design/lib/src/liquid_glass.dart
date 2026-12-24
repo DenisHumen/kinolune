@@ -77,6 +77,24 @@ class PaLiquidOptics {
   /// Reflection over the whole face.
   final double topBase;
 
+  /// The same lens at [k] of its power: at 0 it neither bends nor lights.
+  PaLiquidOptics scaled(double k) => PaLiquidOptics(
+        frost: frost,
+        bevel: bevel,
+        refract: refract * k,
+        magnify: magnify * k,
+        dispersion: dispersion * k,
+        bendCurve: bendCurve,
+        edgeBand: edgeBand,
+        rim: rim * k,
+        rimWidth: rimWidth,
+        fresnel: fresnel * k,
+        inner: inner * k,
+        caustic: caustic * k,
+        topReflection: topReflection * k,
+        topBase: topBase * k,
+      );
+
   /// Chips, controls and the player's OSD: nearly clear, the lens shows.
   static const thin = PaLiquidOptics(frost: 0.15);
 
@@ -96,6 +114,12 @@ abstract final class PaLiquidGlass {
 
   /// Turns refraction off everywhere (a setting, tests, a misbehaving GPU).
   static bool enabled = true;
+
+  /// How much of the lens is drawn, 0 to 1. At 0 a panel shows its veil
+  /// alone and no shader runs: for the first frame of an app where compiling
+  /// it is slow (UI-076). The place and the content of a panel do not depend
+  /// on it.
+  static final strength = ValueNotifier<double>(1);
 
   /// Loads the shader; safe to call more than once. The app awaits it
   /// before its first frame so the glass does not change under the eye.
@@ -120,6 +144,7 @@ abstract final class PaLiquidGlass {
     _program = null;
     _loading = null;
     enabled = true;
+    strength.value = 1;
   }
 }
 
@@ -243,6 +268,16 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (PaLiquidGlass.strength.value <= 0) {
+      final box = offset & size;
+      final r = Radius.circular(math.min(_radius, size.shortestSide / 2));
+      _clip.layer = null;
+      _filter.layer = null;
+      context.canvas
+          .drawRRect(RRect.fromRectAndRadius(box, r), Paint()..color = _tint);
+      super.paint(context, offset);
+      return;
+    }
     final program = PaLiquidGlass._program;
     if (program == null || size.isEmpty) {
       super.paint(context, offset);
@@ -269,7 +304,8 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   ui.ImageFilter _imageFilter(
       ui.FragmentProgram program, Rect g, double radiusPx, double scale) {
-    final o = _optics;
+    final k = PaLiquidGlass.strength.value.clamp(0.0, 1.0);
+    final o = k == 1 ? _optics : _optics.scaled(k);
     final shader = program.fragmentShader();
     // The engine shades a lens 120 units tall. A control is one lens; a
     // panel taller than [lensHeight] keeps the bevel of a lens that tall,
@@ -297,7 +333,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     f(o.caustic);
     f(o.topReflection);
     f(o.topBase);
-    f(_saturation);
+    f(1 + (_saturation - 1) * k);
     // The light comes from the upper left, as on Apple's glass.
     f(-0.6);
     f(-0.8);
@@ -308,7 +344,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     f(_tint.a);
     f(_dpr * scale);
     final lens = ui.ImageFilter.shader(shader);
-    final sigma = _blurSigma * _dpr * scale;
+    final sigma = _blurSigma * _dpr * scale * k;
     if (sigma <= 0.3) return lens;
     return ui.ImageFilter.compose(
       outer: lens,
@@ -334,7 +370,14 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    PaLiquidGlass.strength.addListener(markNeedsPaint);
     _scheduleCheck();
+  }
+
+  @override
+  void detach() {
+    PaLiquidGlass.strength.removeListener(markNeedsPaint);
+    super.detach();
   }
 
   @override

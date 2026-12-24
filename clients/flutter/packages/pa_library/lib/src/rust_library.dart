@@ -947,10 +947,8 @@ class RustLibrary
       CoreItemKind.episode => ItemKind.episode,
       CoreItemKind.track => ItemKind.track,
     };
-    final poster = switch (kind) {
-      // Network sources: the poster or cover the core found next to the
-      // files (LIB-007 groups), through the stream proxy (LIB-019).
-      _ when network => _localPosterUri(i),
+    // Provider art first (as v0: TMDB poster, else the local image).
+    String? localPoster() => switch (kind) {
       // Generic names (`poster.jpg`) only for a movie in its own folder.
       ItemKind.movie => _image(
         path,
@@ -965,21 +963,22 @@ class RustLibrary
       ItemKind.episode => null,
       ItemKind.track => _image(path),
     };
-    // Provider art first (as v0: TMDB poster, else the local image).
-    final posterUrl = i.posterUrl ?? poster;
     final title = i.title.isNotEmpty
         ? i.title
         : (kind == ItemKind.episode
               ? UntitledEpisode.title(i.episode)
               : p.basename(path));
-    return LibraryItem(
+    return _CoreItemView(
       id: i.id,
       kind: kind,
       title: title,
       originalTitle: i.originalTitle,
       year: i.year,
       overview: i.overview,
-      posterUrl: posterUrl,
+      // Network sources: the poster or cover the core found next to the
+      // files (LIB-007 groups), through the stream proxy (LIB-019).
+      poster: i.posterUrl ?? (network ? _localPosterUri(i) : null),
+      localPoster: network ? null : localPoster,
       backdropUrl: i.backdropUrl,
       showId: i.showId,
       season: i.season,
@@ -3444,4 +3443,45 @@ class _CoreTrickplayPreviews implements TrickplayPreviews {
   void dispose() {
     if (!_session.isDisposed) _session.dispose();
   }
+}
+
+/// An item of the core whose local picture is looked up when it is asked
+/// for (UI-076). A list of the library holds every film, and the picture of
+/// each is a folder listing on the UI isolate: 5000 films in folders of their
+/// own took half a second before Home, for the few posters on the screen.
+class _CoreItemView extends LibraryItem {
+  _CoreItemView({
+    required super.id,
+    required super.kind,
+    required super.title,
+    required super.filePath,
+    required String? poster,
+    required String? Function()? localPoster,
+    super.streamUri,
+    super.originalTitle,
+    super.year,
+    super.overview,
+    super.backdropUrl,
+    super.showId,
+    super.season,
+    super.episode,
+    super.artist,
+    super.album,
+    super.trackNumber,
+    super.durationMs,
+    super.matchConfidence,
+    super.tmdbId,
+    super.addedAt,
+    super.versionCount,
+    super.unplayable,
+  }) : _localPoster = localPoster,
+       super(posterUrl: poster);
+
+  final String? Function()? _localPoster;
+
+  /// Found once: the item keeps its picture, a changed folder makes new items.
+  late final String? _poster = super.posterUrl ?? _localPoster?.call();
+
+  @override
+  String? get posterUrl => _poster;
 }

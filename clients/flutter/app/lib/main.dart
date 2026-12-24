@@ -32,6 +32,7 @@ import 'start/demo_start.dart';
 import 'start/first_frame.dart';
 import 'start/follow_services.dart';
 import 'start/join_services.dart';
+import 'start/late_lens.dart';
 import 'start/open_library.dart';
 import 'start/start_device.dart';
 import 'start/start_trace.dart';
@@ -125,6 +126,7 @@ Future<AppStart> _openApp(StartDevice device, {required bool system}) async {
 Future<void> _show(AppServices services, StartDevice device) {
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
   armStartupProbe();
+  unawaited(lensAfterFirstScreen());
   StartTrace.instance.mark('run_app');
   return drawFirstScreen(
     () => runApp(
