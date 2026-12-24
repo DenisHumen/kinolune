@@ -448,10 +448,8 @@ void main() {
     await _open(t, s, formFactor: FormFactor.tv);
     // One main action: what is wrong most.
     expect(_focusedIn('health-sources-fix'), isTrue);
-    for (var i = 0; i < 4 && !_focusedIn('health-details'); i++) {
-      await pressKey(t, LogicalKeyboardKey.arrowRight);
-      await pressKey(t, LogicalKeyboardKey.arrowDown, times: 5);
-    }
+    // One press to the lines beside it.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
     expect(_focusedIn('health-details'), isTrue);
     expect(t.takeException(), isNull);
     await _close(t);

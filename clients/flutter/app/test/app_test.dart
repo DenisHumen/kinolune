@@ -236,7 +236,7 @@ void main() {
       expect(keys.tvdb, 'tvdb-key');
       expect(keys.tvdbPin, isNull);
       expect(keys.fanart, 'fanart-key');
-      expect(find.text('Saved'), findsOneWidget);
+      expect(find.text('Saved'), findsWidgets);
     });
 
     testWidgets('saves the AniDB account in the secure store (META-011)', (
@@ -246,6 +246,7 @@ void main() {
       final services = await demoServices(advancedSettings: true);
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
+      await openSettingsKeys(tester);
       final user = find.byKey(const ValueKey('settings-anidb-user'));
       await Scrollable.ensureVisible(tester.element(user), alignment: .5);
       await tester.pump();
@@ -254,12 +255,11 @@ void main() {
         find.byKey(const ValueKey('settings-anidb-password')),
         'p&ss word',
       );
-      await tester.tap(find.byKey(const ValueKey('settings-anidb-save')));
-      await settle(tester, 3);
+      await leaveField(tester);
       final account = await services.anidbAccount();
       expect(account.user, 'viewer');
       expect(account.password, 'p&ss word');
-      expect(find.text('AniDB account saved'), findsOneWidget);
+      expect(find.text('Saved'), findsOneWidget);
     });
   });
 

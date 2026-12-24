@@ -116,11 +116,14 @@ Future<T?> showLongPressMenu<T>(
       if (s.isNotEmpty) (s, i < sectionTitles.length ? sectionTitles[i] : null),
   ];
   final motion = PaMotion.of(context);
+  // The answers of a row open with its tap and are felt when one is picked
+  // (SettingsChoiceTile): no swell of a long press.
+  final choice = sections.any((s) => s.any((a) => a.selected != null));
   // UI-062: a distinct tap when the menu opens (KFocusable plays it for the
   // long press already; the throttle drops the repeat).
-  Haptics.play(HapticEvent.longPress);
+  if (!choice) Haptics.play(HapticEvent.longPress);
   // UI-065: a soft swell when the menu opens (a long OK on TV).
-  UiSounds.play(UiSound.longPress);
+  if (!choice) UiSounds.play(UiSound.longPress);
   return Navigator.of(context, rootNavigator: true).push<T>(
     _LongPressMenuRoute<T>(
       preview: preview,
@@ -322,7 +325,9 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
     if (!a.enabled || _closing) return;
     _closing = true;
     // UI-062: a tap for a pick, the warning pattern for a removal.
-    Haptics.play(a.destructive ? HapticEvent.warning : HapticEvent.tap);
+    if (a.selected == null) {
+      Haptics.play(a.destructive ? HapticEvent.warning : HapticEvent.tap);
+    }
     Navigator.of(context).pop(a.value);
   }
 

@@ -14,7 +14,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMoonRing, PaMotion, PaSpectralEdge;
 
 import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart';
@@ -593,6 +594,12 @@ class _Result extends StatelessWidget {
   final Future<void> Function() onCheck;
   final VoidCallback? onFix;
 
+  /// The ring is the check that runs; after it the one ring of the page is
+  /// at the button.
+  static Widget _disc(bool checking, Widget child) => checking
+      ? PaMoonRing(busy: true, child: child)
+      : PaSpectralEdge(radius: 99, light: PaEdgeLight.quiet, child: child);
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -613,14 +620,16 @@ class _Result extends StatelessWidget {
         SizedBox(height: d.isPhone || d.isTv ? 4 : 12),
         SizedBox.square(
           dimension: d.isTv ? 72 : 88,
-          child: PaMoonRing(
-            busy: checking,
-            child: DecoratedBox(
+          child: _disc(
+            checking,
+            DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: KColors.lens,
               ),
-              child: Icon(icon, size: d.isTv ? 32 : 38, color: color),
+              child: Center(
+                child: Icon(icon, size: d.isTv ? 32 : 38, color: color),
+              ),
             ),
           ),
         ),

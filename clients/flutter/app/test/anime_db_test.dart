@@ -281,6 +281,8 @@ void main() {
         await settle(t, 2);
         await t.tap(about);
         await settle(t, 8);
+        await t.tap(find.byKey(const ValueKey('about-attribution')));
+        await settle(t, 8);
         final notice = find.text(ru.aboutAnimeDbHeading);
         await t.ensureVisible(notice);
         await settle(t, 4);
