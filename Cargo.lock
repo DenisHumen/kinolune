@@ -4696,6 +4696,7 @@ dependencies = [
 name = "pa-server-notice"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "pa-discovery",
  "pa-runtime",
  "serde",
