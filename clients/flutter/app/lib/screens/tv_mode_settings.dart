@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../tv_mode/tv_mode.dart';
 import '../widgets/settings_tiles.dart';
 
 class TvModeSettingsSection extends StatelessWidget {
@@ -28,6 +29,16 @@ class TvModeSettingsSection extends StatelessWidget {
             icon: tv.on ? Icons.close_fullscreen_rounded : Icons.tv_rounded,
             title: tv.on ? l.tvModeLeave : l.tvModeOpen,
             onTap: tv.toggle,
+          ),
+          // BUG-257: for a television far away.
+          SettingsChoiceTile<double>(
+            key: const ValueKey('settings-tv-mode-size'),
+            icon: Icons.format_size_rounded,
+            title: l.tvModeSize,
+            value: tv.interfaceSize,
+            options: TvModeScale.sizes,
+            label: (size) => l.tvModeSizeValue((size * 100).round()),
+            onChanged: tv.setInterfaceSize,
           ),
           SettingsSwitchTile(
             key: const ValueKey('settings-tv-mode-on-start'),

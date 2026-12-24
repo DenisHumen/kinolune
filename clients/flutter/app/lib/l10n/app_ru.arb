@@ -2701,6 +2701,8 @@
   "tvModeLeave": "Выйти из режима ТВ",
   "tvModeOnStart": "Открывать при запуске",
   "tvModeOpen": "Открыть режим ТВ",
+  "tvModeSize": "Размер интерфейса",
+  "tvModeSizeValue": "{percent} %",
   "tvModeSubtitle": "Весь экран, крупные карточки, управление геймпадом или стрелками",
   "tvModeTitle": "Режим ТВ",
   "twitchAccountRefresh": "Обновить имя и аватар",

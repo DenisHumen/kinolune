@@ -9978,6 +9978,19 @@
   "@tvModeOpen": {
     "description": "TV-005: the TV mode of a computer"
   },
+  "tvModeSize": "Interface size",
+  "@tvModeSize": {
+    "description": "BUG-257: how large the TV mode of a computer is drawn"
+  },
+  "tvModeSizeValue": "{percent}%",
+  "@tvModeSizeValue": {
+    "description": "BUG-257: a size of the interface, 100, 115 or 130 per cent",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "tvModeSubtitle": "Full screen, large cards, a gamepad or the arrow keys",
   "@tvModeSubtitle": {
     "description": "TV-005: the TV mode of a computer"
