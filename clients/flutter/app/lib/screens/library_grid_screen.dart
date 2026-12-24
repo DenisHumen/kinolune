@@ -892,7 +892,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 d.pageInsets.left,
                 d.isTv ? 6 : 0,
                 right,
-                d.bottomOf(context) + 24,
+                // On a TV the last row has to rise to its place under the
+                // banner, or the row above shows its last line there.
+                d.bottomOf(context) + (d.isTv ? 48 : 24),
               ),
               sliver: SliverLayoutBuilder(
                 builder: (context, c) {

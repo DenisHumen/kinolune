@@ -29,13 +29,14 @@ const _targets = <(String, FormFactor, Size)>[
   ('tv', FormFactor.tv, Size(960, 540)),
 ];
 
-/// The most passes a frame of the page may take, by screen and device. The
-/// design system allows three; these are what the screens take now.
+/// The most passes a frame of the page may take, by screen and device: what
+/// the screens take now. The design system allows three at the very most, so
+/// a number here grows only with a reason, and never over three.
 const _most = <String, Map<String, int>>{
-  'home': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 3},
-  'movies': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 3},
-  'film': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 3},
-  'player': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 3},
+  'home': {'desktop': 1, 'tablet': 1, 'phone': 1, 'tv': 1},
+  'movies': {'desktop': 1, 'tablet': 1, 'phone': 2, 'tv': 1},
+  'film': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 2},
+  'player': {'desktop': 2, 'tablet': 2, 'phone': 3, 'tv': 2},
 };
 
 /// Passes of the frame on screen.
