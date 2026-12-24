@@ -211,7 +211,7 @@ Future<void> playVideo(
           engineFactory: engineRef.wrap(
             display.wrap(
               passthrough.wrap(
-                handoff.engineFactory(services.playerEngineFactory),
+                handoff.engineFactory(services.filmEngineFactory),
               ),
             ),
           ),
@@ -365,6 +365,7 @@ Future<PlayRequest> _request(
             for (final s in title.streams)
               if (s.language.isNotEmpty) s.id: s.language,
           },
+    fileFacts: await appleEngineFacts(services, item, uri),
   );
 }
 
@@ -876,8 +877,8 @@ Future<void> playLooseFile(
     context,
     request,
     engineFactory: known
-        ? services.handoff.engineFactory(services.playerEngineFactory)
-        : null,
+        ? services.handoff.engineFactory(services.filmEngineFactory)
+        : services.filmEngineFactory,
     loadNext: _openedLoader(services, l, after, reporter, null, trakt),
   );
   if (!known) return;

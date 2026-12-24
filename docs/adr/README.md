@@ -271,6 +271,7 @@
 | [NNNN](NNNN-open-hash-dataset.md) | Открытый набор «хэш → ID»: текстовые файлы в git, голоса вместо хэшей, пока пару не подтвердили трое | Предложен | META-022 |
 | [NNNN](NNNN-macos-widget-without-app-group.md) | Виджет на Mac читает папку приложения по исключению песочницы, без App Group: одинаково для ad-hoc и Developer ID | Предложен | UI-078 |
 | [NNNN](NNNN-console-tui-over-local-api.md) | Терминал управляет сервером через тот же API по локальному сокету: вход и подтверждения общие с веб-управлением | Предложен | DIST-039 |
+| [NNNN](NNNN-app-on-apple-engine.md) | Приложение для Mac и iPhone играет через свой движок Apple под тем же экраном плеера — по переключателю, media_kit остаётся запасным | Предложен | PLAY-APL-014 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
 | [NNNN](NNNN-ipad-menu-bar.md) | Меню iPad: описание одно с Mac, рисует его наш код в Runner через `UIMenuBuilder` | Предложен | UI-081 |
 | [NNNN](NNNN-apple-signing-in-its-own-job.md) | Сборки Apple подписываются в отдельной задаче без чужого кода, права — без исключений hardened runtime; профили TestFlight заданы явно | Предложен | PKG-008, PKG-012 |

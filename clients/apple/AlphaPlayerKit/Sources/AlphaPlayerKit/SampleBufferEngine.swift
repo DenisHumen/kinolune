@@ -498,7 +498,21 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         }
     }
 
+    /// The data ran out well before the duration, which some files overstate
+    /// a little (BUG-233): the film is not watched.
+    private var brokeOff: Bool {
+        guard folded.durationMs > 0 else { return false }
+        let left = Int64(folded.durationMs) - Int64(positionMs())
+        return left > max(5000, Int64(folded.durationMs / 50))
+    }
+
     private func itemEnded() {
+        if brokeOff, let failure = demuxer?.failure {
+            synchronizer.setRate(0, time: synchronizer.currentTime())
+            sendPosition()
+            emit(.error(error: .Source(details: "interrupted: \(failure)")))
+            return
+        }
         let state = folded
         let isLast = Int(state.playlistIndex) + 1 >= items.count
         switch (state.repeat, isLast) {
@@ -506,7 +520,8 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             startSeek(0)
         case (.off, true):
             synchronizer.setRate(0, time: synchronizer.currentTime())
-            emit(.position(positionMs: state.durationMs, bufferedMs: state.durationMs))
+            let end = brokeOff ? positionMs() : state.durationMs
+            emit(.position(positionMs: end, bufferedMs: end))
             emit(.ended)
         case (.all, true):
             startLoad(index: 0, startMs: 0, play: true)
@@ -846,6 +861,11 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             guard let audio, let stream = demuxer?.streams.first(where: { $0.index == audio.stream }) else { return nil }
             return SampleBufferFormats.objects(stream, passthrough: audio.passthrough, channelsOut: audio.channelsOut)
         }
+    }
+
+    /// Chapters of the open file, by start.
+    public var chapters: [FileChapter] {
+        sync { load == nil && folded.loaded ? demuxer?.chapters ?? [] : [] }
     }
 
     /// What becomes of a Dolby Vision profile 7 film; `nil` for all others

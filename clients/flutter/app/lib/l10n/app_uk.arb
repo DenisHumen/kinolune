@@ -2057,6 +2057,8 @@
   "settingsEpisodeOrder": "Порядок серій за замовчуванням",
   "settingsEpisodeOrderSubtitle": "Для серіалів, у яких порядок не вибрано на їхній сторінці. Якщо даних немає, лишається порядок TMDB.",
   "settingsExperimentalAchievements": "Сторінка в профілі та вікно, коли відкривається нове",
+  "settingsExperimentalAppleEngine": "Новий рушій плеєра",
+  "settingsExperimentalAppleEngineHint": "Фільми йдуть через відеосистему Apple",
   "settingsExperimentalSubtitle": "Ще не завершені й можуть змінитися. Вмикаються лише на цьому пристрої",
   "settingsExperimentalTitle": "Експериментальні функції",
   "settingsExtraKeysSaved": "Ключі збережено",
