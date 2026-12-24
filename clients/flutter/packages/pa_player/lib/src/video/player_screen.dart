@@ -3344,18 +3344,30 @@ class _BottomBar extends StatelessWidget {
               else
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 4),
-                  child: Scrubber(
-                    key: const ValueKey('osd-scrubber'),
-                    inline: true,
-                    scale: layout.scale,
-                    focusNode: state._scrubberFocus,
-                    position: s.position,
-                    duration: s.duration,
-                    buffer: s.buffer,
-                    onSeek: state.seekTo,
-                    trickplay: state.request.trickplay,
-                    chapters: chapters,
-                    chapterName: (i) => chapterTitle(chapters, i, l),
+                  child: ValueListenableBuilder<double?>(
+                    valueListenable: state.barHeight,
+                    builder: (context, height, _) => Scrubber(
+                      key: const ValueKey('osd-scrubber'),
+                      inline: true,
+                      scale: layout.scale,
+                      // Above the whole bar, not over its buttons.
+                      previewBottom: height == null
+                          ? null
+                          : height -
+                                layout
+                                    .margin(MediaQuery.sizeOf(context))
+                                    .bottom -
+                                layout.padding.bottom +
+                                8,
+                      focusNode: state._scrubberFocus,
+                      position: s.position,
+                      duration: s.duration,
+                      buffer: s.buffer,
+                      onSeek: state.seekTo,
+                      trickplay: state.request.trickplay,
+                      chapters: chapters,
+                      chapterName: (i) => chapterTitle(chapters, i, l),
+                    ),
                   ),
                 ),
             ],
