@@ -49,6 +49,7 @@ String offlineStateText(
     _ => l.offlineStateWaiting,
   },
   OfflineState.running when d.preparing != null => l.offlineStatePreparing,
+  OfflineState.running when d.stalled => l.offlineStateRetrying,
   OfflineState.running => l.offlineStateRunning,
   OfflineState.retrying => l.offlineStateRetrying,
   OfflineState.failed => l.offlineStateFailed,
@@ -304,6 +305,7 @@ Future<void> confirmDeleteDownload(
       Icons.downloading_rounded,
       l.offlineStatePreparing,
     ),
+    OfflineState.running when d.stalled => (Icons.wifi_off_rounded, text),
     OfflineState.running => (
       Icons.downloading_rounded,
       l.offlineDownloading(formatOfflinePercent(locale, d.progress ?? 0)),
