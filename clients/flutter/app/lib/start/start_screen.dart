@@ -25,6 +25,7 @@ import 'dart:math' as math;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 /// Shows the mark while the app is starting. Used by `main` only.
 abstract final class StartScreen {
@@ -104,7 +105,7 @@ class StartMark extends StatefulWidget {
   final bool still;
 
   /// The background of every native first picture (KColors.bg, «Оникс»).
-  static const background = Color(0xFF08080A);
+  static final background = PaColorScheme.onyx.bgBase;
 
   /// The picture; the mark in it is 128 wide, the rest is room for its glow.
   static const side = 160.0;
@@ -176,7 +177,8 @@ class _StartMarkState extends State<StartMark>
     final eased = Curves.easeInOutSine.transform(t);
     final head = (-70 - 380 * eased) * math.pi / 180;
     final level = math.min(1, math.min(t / .12, (1 - t) / .2)).toDouble();
-    Color a(double v) => Color.fromRGBO(255, 255, 255, v * level);
+    Color a(double v) =>
+        Color.fromRGBO(255, 255, 255, v * level); // color-ignore: a light mask
     return SweepGradient(
       transform: GradientRotation(head),
       colors: [a(0), a(1), a(.45), a(0), a(0)],
