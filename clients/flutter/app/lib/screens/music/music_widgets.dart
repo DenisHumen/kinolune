@@ -124,6 +124,7 @@ class TrackRow extends StatelessWidget {
     this.progress,
     this.done = false,
     this.titleLines = 1,
+    this.quiet,
     this.onContextMenu,
   });
 
@@ -145,6 +146,10 @@ class TrackRow extends StatelessWidget {
 
   /// How much of the current one was heard, 0..1; null: not shown.
   final double? progress;
+
+  /// Colour of the small words; null: the grey of the palette. On the page
+  /// of what plays, lit more than others, the grey is too dark.
+  final Color? quiet;
 
   /// Heard to the end.
   final bool done;
@@ -199,7 +204,9 @@ class TrackRow extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: quiet,
+                        ),
                       ),
                     if (progress case final p?) ...[
                       const SizedBox(height: 8),
@@ -220,6 +227,7 @@ class TrackRow extends StatelessWidget {
               Text(
                 trailing,
                 style: theme.textTheme.labelSmall?.copyWith(
+                  color: quiet,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -290,14 +298,14 @@ class TrackRow extends StatelessWidget {
         child: Icon(
           Icons.check_rounded,
           size: 18,
-          color: KColors.textSecondary,
+          color: quiet ?? KColors.textSecondary,
         ),
       );
     }
     return Text(
       number,
       style: theme.textTheme.labelMedium?.copyWith(
-        color: KColors.textSecondary,
+        color: quiet ?? KColors.textSecondary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );

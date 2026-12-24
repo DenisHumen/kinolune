@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Behaviour of the music pages in «glass and light» (DSN-054): the page of
+// what plays grows out of the mini player and follows a finger back; an
+// album lands in its page; a library being read is not called empty, one
+// that failed can be read again; on a TV the album under the remote lights
+// the page; the words on the lit page keep their contrast.
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/features/music/music_queue_store.dart';
+import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/music/music_pages.dart';
+import 'package:kinolune/screens/music/player_covers.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/shell/film_route.dart';
+import 'package:kinolune/theme/kinolune_theme.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show CoverSwap, NowPlayingScreen;
+
+import 'support/test_app.dart';
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+Future<AppServices> _playing() async {
+  final s = await demoServices();
+  final tracks = await libraryMusic(s.library).musicTracks().first;
+  await s.music.play([for (final x in tracks.take(3)) musicRequest(x)]);
+  return s;
+}
+
+Future<void> _done(WidgetTester t, AppServices s) async {
+  s.music.pause();
+  await t.pumpWidget(const SizedBox());
+  await settle(t, 2);
+}
+
+/// A library whose music comes when the test says so.
+class _Slow extends FakeLibrary {
+  _Slow(super.items) : super.items();
+
+  final feed = StreamController<List<MusicTrack>>.broadcast();
+  int asked = 0;
+
+  @override
+  Stream<List<MusicTrack>> musicTracks() {
+    asked++;
+    return feed.stream;
+  }
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('the page grows out of the mini player, the cover flies', (
+    t,
+  ) async {
+    setSurface(t, const Size(390, 844));
+    final s = await _playing();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.music),
+    );
+    await settle(t);
+    await t.tap(_key('bar-title'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 16));
+    final landing = find.byType(FilmLanding);
+    expect(landing, findsOneWidget);
+    // On the way its place in the page is empty: one cover, not two.
+    await t.pump(const Duration(milliseconds: 80));
+    bool shown() => t
+        .widget<Visibility>(
+          find.descendant(of: landing, matching: find.byType(Visibility)).first,
+        )
+        .visible;
+    expect(shown(), isFalse);
+    await settle(t, 12);
+    expect(shown(), isTrue);
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+    expect(_key('now-playing-bar').hitTestable(), findsNothing);
+    await _done(t, s);
+  });
+
+  testWidgets('a finger pulls the page back; let go early it stays', (t) async {
+    setSurface(t, const Size(390, 844));
+    final s = await _playing();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.music),
+    );
+    await settle(t);
+    await t.tap(_key('bar-title'));
+    await settle(t, 14);
+    Future<void> pull(double by) async {
+      final g = await t.startGesture(t.getCenter(find.byType(CoverSwap).last));
+      for (var i = 0; i < 10; i++) {
+        await g.moveBy(Offset(0, by / 10));
+        await t.pump(const Duration(milliseconds: 40));
+      }
+      // Held still: no fling.
+      await t.pump(const Duration(milliseconds: 300));
+      await g.moveBy(const Offset(0, .1));
+      await g.up();
+      await settle(t, 14);
+    }
+
+    await pull(120);
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+    await pull(420);
+    expect(find.byType(NowPlayingScreen), findsNothing);
+    expect(_key('now-playing-bar'), findsOneWidget);
+    expect(s.music.current, isNotNull, reason: 'the music goes on');
+    await _done(t, s);
+  });
+
+  testWidgets('being read is not «No music yet»; an error can be retried', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final demo = FakeLibrary.demo(scanStepDelay: Duration.zero);
+    final library = _Slow(await demo.tracks().first);
+    final s = await demoServices(library: library);
+    await t.pumpWidget(testApp(s, section: Section.music));
+    await settle(t);
+    expect(_key('cover-shelf-shape'), findsOneWidget);
+    expect(_key('music-empty-sources'), findsNothing);
+
+    final asked = library.asked;
+    library.feed.addError(StateError('disk'));
+    await settle(t, 4);
+    expect(_key('cover-shelf-shape'), findsNothing);
+    await t.tap(_key('music-retry'));
+    await settle(t, 4);
+    expect(library.asked, greaterThan(asked));
+
+    library.feed.add(const []);
+    await settle(t, 4);
+    expect(_key('music-empty-sources'), findsOneWidget);
+    await _done(t, s);
+  });
+
+  testWidgets('TV: the album under the remote takes the large place', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.music),
+    );
+    await settle(t);
+    String title() => t.widget<Text>(_key('cover-hero-title')).data!;
+    final first = title();
+    for (var i = 0; i < 6 && title() == first; i++) {
+      await pressKey(
+        t,
+        i < 4 ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowRight,
+      );
+      await settle(t, 6);
+    }
+    expect(title(), isNot(first));
+    await _done(t, s);
+  });
+
+  testWidgets('the name of an artist opens the page as the picture does', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s, section: Section.music));
+    await settle(t);
+    await t.tap(_key('music-section-artists'));
+    await settle(t, 6);
+    await t.tap(find.text('Mara Quill'));
+    await settle(t, 14);
+    expect(find.byType(ArtistScreen), findsOneWidget);
+    await _done(t, s);
+  });
+
+  test('nearly white words keep 4.5:1 on the lit page', () {
+    // The brightest grey page the ceiling allows.
+    final ceiling = PlayingRoom.ceiling;
+    expect(ceiling, inInclusiveRange(.03, .075));
+    var v = 0.0;
+    Color page() => Color.from(alpha: 1, red: v, green: v, blue: v);
+    while (page().computeLuminance() < ceiling) {
+      v += .002;
+    }
+    final words = Color.alphaBlend(
+      KColors.onArt.withValues(alpha: .76),
+      page(),
+    ).computeLuminance();
+    expect(
+      (words + .05) / (page().computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+}

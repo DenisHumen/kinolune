@@ -557,6 +557,7 @@ class _ChapterListState extends State<_ChapterList> {
                 number: '${i + 1}',
                 title: chapters[i].title ?? l.audiobookChapter(i + 1),
                 titleLines: 2,
+                quiet: KColors.onArt.withValues(alpha: .76),
                 trailing: end > start ? formatTimecode(end - start) : '',
                 current: current,
                 playing: current && player.playing,

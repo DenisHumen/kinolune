@@ -119,6 +119,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
           key: ValueKey('history-$i'),
           title: t.title,
           subtitle: t.artist,
+          quiet: PaTokens.text.withValues(alpha: .76),
           leading: Artwork(request: t, size: 44, radius: 8),
           trailing: const SizedBox.shrink(),
           onPressed: () => c.playNow(t),
@@ -220,6 +221,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
             key: ValueKey('queue-${base + index}'),
             title: t.title,
             subtitle: t.artist,
+            quiet: PaTokens.text.withValues(alpha: .76),
             leading: Artwork(request: t, size: 44, radius: 8),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -240,7 +242,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
                       padding: EdgeInsets.all(6),
                       child: Icon(
                         Icons.drag_handle_rounded,
-                        color: PaTokens.textSecondary,
+                        color: PaTokens.text.withValues(alpha: .76),
                       ),
                     ),
                   ),

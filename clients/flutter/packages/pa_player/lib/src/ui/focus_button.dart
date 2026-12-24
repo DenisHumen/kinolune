@@ -162,11 +162,16 @@ class FocusListRow extends StatefulWidget {
     this.trailing,
     this.selected = false,
     this.autofocus = false,
+    this.quiet,
     required this.onPressed,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Colour of [subtitle]; default: the grey of the palette. On a page lit
+  /// by a cover the grey is too dark (DSN-054).
+  final Color? quiet;
   final Widget? leading;
   final Widget? trailing;
   final bool selected;
@@ -259,7 +264,7 @@ class _FocusListRowState extends State<FocusListRow> {
                         style: TextStyle(
                           color: _focused
                               ? PaTokens.focusLabel.withValues(alpha: .7)
-                              : PaTokens.textSecondary,
+                              : widget.quiet ?? PaTokens.textSecondary,
                           fontSize: 13,
                         ),
                       ),

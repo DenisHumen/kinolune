@@ -134,7 +134,7 @@ class NowPlayingLyrics extends StatelessWidget {
                     child: Text(
                       l.lyricsFromLrclib,
                       style: TextStyle(
-                        color: PaTokens.textSecondary,
+                        color: PaTokens.text.withValues(alpha: .76),
                         fontSize: 12,
                       ),
                     ),
@@ -176,12 +176,15 @@ class _Message extends StatelessWidget {
               child: PaMoonRing(busy: true, inset: 2),
             )
           else if (icon != null)
-            Icon(icon, color: PaTokens.textSecondary, size: 40),
+            Icon(icon, color: PaTokens.text.withValues(alpha: .76), size: 40),
           const SizedBox(height: 12),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(color: PaTokens.textSecondary, fontSize: 16),
+            style: TextStyle(
+              color: PaTokens.text.withValues(alpha: .76),
+              fontSize: 16,
+            ),
           ),
         ],
       ),
