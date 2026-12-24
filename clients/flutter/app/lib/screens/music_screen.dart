@@ -300,7 +300,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 icon: Icons.play_arrow_rounded,
                 primary: true,
                 lens: true,
-                expand: d.isCompact(context),
+                expand: CoverHero.stacked(context),
                 onPressed: () => playMusic(
                   context,
                   hero.tracks,

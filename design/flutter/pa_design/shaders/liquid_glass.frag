@@ -50,6 +50,7 @@ uniform vec4 uDrop1;
 uniform vec4 uDrop2;
 uniform vec4 uDrop3;
 uniform vec4 uDropRadius;  // px
+uniform vec2 uView;        // the whole view, input px
 
 uniform sampler2D uTexture;
 
@@ -58,6 +59,9 @@ out vec4 fragColor;
 vec3 backdrop(vec2 px) {
   // Only what lies under the glass: the input outside it is not the page.
   px = clamp(px, uRect.xy + 1.0, uRect.xy + uRect.zw - 1.0);
+  // Nor past the screen: a pill much wider than it magnifies towards its own
+  // middle, which is out there, and would show the black beyond the page.
+  px = clamp(px, vec2(1.0), uView - 1.0);
   vec2 st = clamp(px / uSize, vec2(0.0005), vec2(0.9995));
   return texture(uTexture, st).rgb;
 }

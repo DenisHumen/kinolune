@@ -119,4 +119,52 @@ void main() {
       }
     });
   }
+
+  testWidgets('a pill far wider than the screen is glass to its edge', (
+    t,
+  ) async {
+    if (!PaLiquidGlass.available) {
+      markTestSkipped('needs --enable-impeller');
+      return;
+    }
+    t.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 200);
+    addTearDown(t.view.reset);
+    final key = GlobalKey();
+    await t.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: RepaintBoundary(
+          key: key,
+          child: ColoredBox(
+            color: const Color(0xFFFFFFFF),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 70, 12, 70),
+              child: PaGlass(
+                level: PaGlassLevel.thin,
+                borderRadius: BorderRadius.circular(30),
+                child: const SizedBox(width: 1400, height: 60),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final (inside, edge) = (await t.runAsync(() async {
+      final image =
+          await (key.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary)
+              .toImage();
+      final data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawStraightRgba,
+      ))!;
+      double green(int x) => data.getUint8((100 * image.width + x) * 4 + 1) / 1;
+      final seen = (green(180), green(356));
+      image.dispose();
+      return seen;
+    }))!;
+    expect(edge, closeTo(inside, 12));
+  });
 }

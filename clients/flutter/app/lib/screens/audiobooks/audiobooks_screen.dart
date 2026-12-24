@@ -193,7 +193,7 @@ Widget _hero(BuildContext context, AudiobookService service, Audiobook book) {
       primary: true,
       lens: true,
       progress: p.fraction,
-      expand: d.isCompact(context),
+      expand: CoverHero.stacked(context),
       autofocus: d.isTv,
       onPressed: () async {
         await service.play(book);

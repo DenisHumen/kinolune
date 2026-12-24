@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../theme/kinolune_theme.dart';
+import 'focusable.dart' show KFocusLook;
 
 /// The fill of a dialog panel over the blurred screen: the glass tint over
 /// a translucent raised surface (the bare tint alone is too thin for text
@@ -216,7 +217,7 @@ class KGlassSheet extends StatelessWidget {
 
 /// A choice row of a v2 sheet or dialog (speed, sleep timer, quality,
 /// chapter): [controlRadius] shape, a check mark on the selected one.
-class KChoiceTile extends StatelessWidget {
+class KChoiceTile extends StatefulWidget {
   const KChoiceTile({
     super.key,
     required this.title,
@@ -235,25 +236,41 @@ class KChoiceTile extends StatelessWidget {
   final bool autofocus;
 
   @override
+  State<KChoiceTile> createState() => _KChoiceTileState();
+}
+
+class _KChoiceTileState extends State<KChoiceTile> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final selected = widget.selected;
+    // On a TV the row under the remote is a white plate, as in the menus.
+    final lit = d.isTv && _focused && KFocusLook.of(context);
+    final label = lit ? KColors.focusLabel : KColors.textPrimary;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: ListTile(
-        autofocus: autofocus,
+        autofocus: widget.autofocus,
+        onFocusChange: (v) => setState(() => _focused = v),
         selected: selected,
-        selectedColor: KColors.textPrimary,
-        selectedTileColor: KColors.overlay(.08),
+        textColor: lit ? label : null,
+        iconColor: lit ? label : null,
+        selectedColor: label,
+        tileColor: lit ? KColors.focusFill : null,
+        focusColor: lit ? const Color(0x00000000) : null,
+        selectedTileColor: lit ? KColors.focusFill : KColors.overlay(.08),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(d.controlRadius),
         ),
-        leading: leading,
-        title: title,
-        subtitle: subtitle,
+        leading: widget.leading,
+        title: widget.title,
+        subtitle: widget.subtitle,
         trailing: selected
-            ? Icon(Icons.check_rounded, color: KColors.accentSoft)
+            ? Icon(Icons.check_rounded, color: lit ? label : KColors.accentSoft)
             : null,
-        onTap: onTap,
+        onTap: widget.onTap,
       ),
     );
   }

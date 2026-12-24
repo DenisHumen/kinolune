@@ -19,6 +19,7 @@ import 'package:kinolune/screens/audiobooks/book_player_screen.dart'
     show openBookPlayer;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -291,6 +292,17 @@ void main() {
     await pressKey(t, LogicalKeyboardKey.arrowRight);
     await pressKey(t, LogicalKeyboardKey.select);
     expect(s.audiobooks.player.speed, 1.5);
+    await settle(t, 20);
+    // The row under the remote is a white plate, the chosen one is not.
+    await _tapKey(t, 'book-sleep');
+    await settle(t, 20);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    ListTile row(String k) => t.widget<ListTile>(
+      find.descendant(of: _key(k), matching: find.byType(ListTile)),
+    );
+    expect(row('book-sleep-end-of-chapter').tileColor, KColors.focusFill);
+    expect(row('book-sleep-off').selected, isTrue);
+    expect(row('book-sleep-off').selectedTileColor, isNot(KColors.focusFill));
     await _close(t);
   });
 

@@ -117,6 +117,22 @@ void main() {
     await _done(t, s);
   });
 
+  testWidgets('a phone on its side: the button stands beside the cover', (
+    t,
+  ) async {
+    setSurface(t, const Size(844, 390));
+    final s = await demoServices();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.music),
+    );
+    await settle(t);
+    final cover = t.getRect(_key('cover-hero-art'));
+    final play = t.getRect(_key('music-hero-play'));
+    expect(play.left, greaterThan(cover.right));
+    expect(play.bottom, lessThanOrEqualTo(cover.bottom + 24));
+    await _done(t, s);
+  });
+
   testWidgets('a finger pulls the page back; let go early it stays', (t) async {
     setSurface(t, const Size(390, 844));
     final s = await _playing();

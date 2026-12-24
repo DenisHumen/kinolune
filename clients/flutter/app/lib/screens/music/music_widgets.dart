@@ -861,14 +861,20 @@ class CoverHero extends StatelessWidget {
   final VoidCallback? onOpen;
   final ValueChanged<Offset>? onMenu;
 
+  /// The button lies under the cover, as wide as the page; a phone on its
+  /// side has the width to put it beside.
+  static bool stacked(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 620;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final page = MediaQuery.sizeOf(context);
     final large = MediaQuery.textScalerOf(context).scale(10) > 13.5;
-    final compact = d.isCompact(context) || page.width < 620;
-    final size = compact
+    final compact = stacked(context);
+    final small = compact || d.isCompact(context);
+    final size = small
         ? math.min(148.0, page.width * .36)
         : (d.isTv ? 190.0 : 232.0);
     final radius = LiftedCover.coverRadius(size);
@@ -915,7 +921,7 @@ class CoverHero extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: heroTitleStyle(
             context,
-            scale: compact ? .62 : (d.isTv ? .66 : .74),
+            scale: small ? .62 : (d.isTv ? .66 : .74),
           ),
         ),
         const SizedBox(height: 6),
@@ -967,14 +973,14 @@ class CoverHero extends StatelessWidget {
             : Row(
                 children: [
                   cover,
-                  SizedBox(width: d.isTv ? 30 : 36),
+                  SizedBox(width: d.isTv ? 30 : (small ? 24 : 36)),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         words,
-                        SizedBox(height: d.isTv ? 16 : 22),
+                        SizedBox(height: d.isTv || small ? 16 : 22),
                         buttons,
                       ],
                     ),
