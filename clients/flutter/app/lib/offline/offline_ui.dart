@@ -12,6 +12,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../screens/detail_actions.dart' show DetailRoundButton;
 import 'offline_downloads.dart';
 import '../widgets/k_overlays.dart';
 
@@ -414,6 +415,9 @@ Widget? offlineListButton(
   required Key key,
   required String label,
   required List<LibraryItem> items,
+  // DSN-054: one of the round buttons of a page; the ring shows how many of
+  // the items are there.
+  bool round = false,
 }) {
   final offline = Services.of(context).offline;
   final network = [
@@ -431,6 +435,23 @@ Widget? offlineListButton(
       final busy = network.any(
         (id) => offline.stateOf(id)?.state.isActive ?? false,
       );
+      if (round) {
+        final there = network
+            .where((id) => offline.stateOf(id)?.state == OfflineState.done)
+            .length;
+        return DetailRoundButton(
+          icon: done ? Icons.download_done_rounded : Icons.download_rounded,
+          label: done ? context.l10n.offlineDownloaded : label,
+          selected: done,
+          progress: busy && !done ? there / network.length : null,
+          onPressed: done
+              ? null
+              : () => runOfflineDownload(
+                  context,
+                  (o) => o.downloadItems(network),
+                ),
+        );
+      }
       return KButton(
         icon: done
             ? Icons.download_done_rounded

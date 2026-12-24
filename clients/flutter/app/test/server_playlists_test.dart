@@ -16,6 +16,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/music/music_dialog.dart';
 import 'package:kinolune/screens/music/music_pages.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -96,7 +97,7 @@ void main() {
         testApp(services, formFactor: ff, section: Section.music),
       );
       await settle(t);
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
+      await t.tap(find.byKey(const ValueKey('music-section-albums')));
       await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('music-section-playlists')));
       await settle(t, 6);
@@ -143,7 +144,7 @@ void main() {
       expect(find.text('Мой плейлист'), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(MusicDialog),
           matching: find.text('В дорогу'),
         ),
         findsNothing,
@@ -164,7 +165,7 @@ void main() {
         backend.advance(1);
         await settle(t, 4);
       }
-      expect(find.text(ru.offlineDownloaded), findsOneWidget);
+      expect(find.byTooltip(ru.offlineDownloaded), findsOneWidget);
       await capture(t, '02-server-playlist-downloaded-$name');
 
       await t.pumpWidget(const SizedBox());

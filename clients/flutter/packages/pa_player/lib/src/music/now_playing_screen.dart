@@ -1,34 +1,37 @@
 // SPDX-License-Identifier: MPL-2.0
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../engine/player_engine.dart';
 import '../l10n/pa_player_strings.dart';
+import '../play_request.dart';
 import '../system/audio_output.dart';
 import '../ui/focus_button.dart';
-import '../ui/scrubber.dart';
+import '../ui/player_glyphs.dart';
 import '../ui/tokens.dart';
+import '../video/player_bar.dart';
 import 'artwork.dart';
 import 'lyrics.dart';
 import 'lyrics_view.dart';
 import 'music_player_controller.dart';
+import 'playing_stage.dart';
 import 'queue_panel.dart';
 
-/// Fullscreen "Now Playing": artwork over its blurred copy, title/artist,
-/// the stream's format line («FLAC · 24/96 · bit-perfect», MUS-005),
-/// scrubber with times, transport (shuffle, previous, play/pause, next,
-/// repeat), the system output picker where the platform has one
-/// ([SystemAudioOutput]) and the queue with its history
-/// ([NowPlayingQueue], MUS-003).
-/// Wide layouts (desktop/TV) put the artwork left and the queue right; on a
-/// phone the queue follows below and the queue button scrolls to it.
+/// What stands beside the cover.
+enum _Beside { nothing, lyrics, queue }
+
+/// Fullscreen "Now Playing" (DSN-054): the cover in the middle of the room it
+/// lights ([lamp]), title and artist, the stream's format line («FLAC · 24/96
+/// · bit-perfect», MUS-005), the line of time, the transport of the video
+/// player with shuffle and repeat, and one quiet row: the lyrics, the system
+/// output picker where the platform has one ([SystemAudioOutput]), what the
+/// app adds ([tools]) and the queue with its history ([NowPlayingQueue],
+/// MUS-003). The layout is [PlayingStage]'s.
 ///
-/// With [lyrics] the top bar gets a lyrics button (also the L key, MUS-006):
-/// the lyrics take the queue's place on a wide screen and the artwork's on
-/// a phone, in time with the music, and open on the whole screen
+/// The queue and the lyrics open beside the cover, one at a time; on a phone
+/// the cover steps up into the corner for them. The lyrics (also the L key,
+/// MUS-006) run in time with the music and open on the whole screen
 /// ([LyricsFullscreen]).
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({
@@ -38,6 +41,11 @@ class NowPlayingScreen extends StatefulWidget {
     this.audioOutput,
     this.lyrics,
     this.showLyrics = false,
+    this.tv = false,
+    this.lamp,
+    this.landing,
+    this.route,
+    this.tools = const [],
   });
 
   final MusicPlayerController controller;
@@ -55,13 +63,30 @@ class NowPlayingScreen extends StatefulWidget {
   /// Opens with the lyrics shown.
   final bool showLyrics;
 
+  /// Read and aimed at from the sofa.
+  final bool tv;
+
+  /// The light of the app's room; null: the page is evenly dark.
+  final CoverLamp? lamp;
+
+  /// Marks the cover as the place the touched picture lands in.
+  final Widget Function(Widget cover, double radius)? landing;
+
+  /// The app's route for the pages this one opens, with its room behind them.
+  final Route<void> Function(WidgetBuilder page)? route;
+
+  /// More buttons for the quiet row (continue on another device).
+  final List<Widget> tools;
+
   @override
   State<NowPlayingScreen> createState() => _NowPlayingScreenState();
 }
 
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
   LyricsSession? _session;
-  late bool _showLyrics = widget.showLyrics && widget.lyrics != null;
+  late _Beside _beside = widget.showLyrics && widget.lyrics != null
+      ? _Beside.lyrics
+      : _Beside.nothing;
 
   MusicPlayerController get controller => widget.controller;
 
@@ -83,19 +108,29 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
 
   /// Looks up the lyrics of the current track while they are shown.
   void _onTrack() {
-    if (_showLyrics) _session?.show(controller.current);
+    if (_beside == _Beside.lyrics) _session?.show(controller.current);
   }
 
   void _toggleLyrics() {
     if (_session == null) return;
-    setState(() => _showLyrics = !_showLyrics);
+    _toggle(_Beside.lyrics);
     _onTrack();
   }
+
+  void _toggle(_Beside what) =>
+      setState(() => _beside = _beside == what ? _Beside.nothing : what);
 
   void _openFullscreen() {
     final session = _session;
     if (session == null) return;
-    LyricsFullscreen.open(context, controller: controller, session: session);
+    LyricsFullscreen.open(
+      context,
+      controller: controller,
+      session: session,
+      lamp: widget.lamp,
+      tv: widget.tv,
+      route: widget.route,
+    );
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
@@ -126,83 +161,175 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     return o.supported ? o : null;
   }
 
+  List<Widget> _transport(PaPlayerStrings l, PlayerBarLayout layout) => [
+    transportButton(
+      layout,
+      PlayerGlyph.previous,
+      key: const ValueKey('np-prev'),
+      tooltip: l.previous,
+      onPressed: controller.previous,
+    ),
+    FocusIconButton(
+      key: const ValueKey('np-play'),
+      glyph: controller.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+      tooltip: controller.playing ? l.pause : l.play,
+      size: 60 * layout.scale,
+      iconSize: 32 * layout.scale,
+      ring: true,
+      progress: _progress,
+      autofocus: widget.tv,
+      onPressed: controller.togglePlay,
+    ),
+    transportButton(
+      layout,
+      PlayerGlyph.next,
+      key: const ValueKey('np-next'),
+      tooltip: l.next,
+      onPressed: controller.queue.nextPosition() == null
+          ? null
+          : controller.next,
+    ),
+  ];
+
+  double get _progress {
+    final d = controller.duration.inMilliseconds;
+    return d <= 0
+        ? 0
+        : (controller.position.inMilliseconds / d).clamp(0.0, 1.0);
+  }
+
+  List<Widget> _modes(PaPlayerStrings l, PlayerBarLayout layout) => [
+    sideButton(
+      layout,
+      key: const ValueKey('np-shuffle'),
+      icon: Icons.shuffle_rounded,
+      tooltip: controller.shuffle ? l.shuffleOn : l.shuffleOff,
+      active: controller.shuffle,
+      onPressed: controller.toggleShuffle,
+    ),
+    sideButton(
+      layout,
+      key: const ValueKey('np-repeat'),
+      icon: controller.repeat == QueueRepeat.one
+          ? Icons.repeat_one_rounded
+          : Icons.repeat_rounded,
+      tooltip: switch (controller.repeat) {
+        QueueRepeat.off => l.repeatOff,
+        QueueRepeat.all => l.repeatAll,
+        QueueRepeat.one => l.repeatOne,
+      },
+      active: controller.repeat != QueueRepeat.off,
+      onPressed: controller.cycleRepeat,
+    ),
+  ];
+
+  List<Widget> _tools(PaPlayerStrings l, PlayerBarLayout layout) => [
+    if (_session != null)
+      sideButton(
+        layout,
+        key: const ValueKey('np-lyrics'),
+        icon: _beside == _Beside.lyrics
+            ? Icons.lyrics_rounded
+            : Icons.lyrics_outlined,
+        tooltip: l.lyrics,
+        active: _beside == _Beside.lyrics,
+        onPressed: _toggleLyrics,
+      ),
+    if (_output case final o?)
+      sideButton(
+        layout,
+        key: const ValueKey('np-output'),
+        icon: Icons.speaker_group_outlined,
+        tooltip: l.audioOutput,
+        onPressed: o.showPicker,
+      ),
+    ...widget.tools,
+    sideButton(
+      layout,
+      key: const ValueKey('np-show-queue'),
+      icon: Icons.queue_music_rounded,
+      tooltip: l.showQueue,
+      active: _beside == _Beside.queue,
+      onPressed: () => _toggle(_Beside.queue),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
-    final lyrics = session == null || !_showLyrics
-        ? null
-        : NowPlayingLyrics(
-            key: const ValueKey('np-lyrics-panel'),
-            controller: controller,
-            session: session,
-            onFullscreen: _openFullscreen,
-          );
-    final toggle = _LyricsToggle(
-      available: session != null,
-      shown: _showLyrics,
-      onToggle: _toggleLyrics,
-    );
+    final lamp = widget.lamp;
     return Theme(
       // DSN-030: the palette in menus, sliders and dialogs; always dark.
       data: PaTokens.theme,
-      child: Focus(
-        onKeyEvent: _onKey,
-        child: Scaffold(
-          backgroundColor: PaTokens.bg,
-          body: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) {
-              final t = controller.current;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Blurred artwork backdrop.
-                  if (t != null)
-                    ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                      child: Opacity(
-                        opacity: 0.45,
-                        child: Artwork(request: t, radius: 0),
-                      ),
+      // «Back» closes what is open beside the cover first, then the page.
+      child: PopScope(
+        canPop: _beside == _Beside.nothing,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) setState(() => _beside = _Beside.nothing);
+        },
+        child: Focus(
+          // The keys work at once; no button is lit until one is aimed at.
+          autofocus: !widget.tv,
+          skipTraversal: true,
+          onKeyEvent: _onKey,
+          child: Scaffold(
+            // The room of the app is behind the page when it lights it.
+            backgroundColor: lamp == null ? PaTokens.bg : Colors.transparent,
+            body: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                final l = PaPlayerStrings.of(context);
+                final t = controller.current;
+                return PlayingStage(
+                  tv: widget.tv,
+                  cover: CoverSwap(request: t),
+                  playing: controller.playing || controller.buffering,
+                  title: t?.title ?? l.nothingPlaying,
+                  titleKey: const ValueKey('np-title'),
+                  subtitle: [
+                    t?.artist,
+                    t?.album,
+                  ].whereType<String>().join(' — '),
+                  note: switch (controller.formatLine) {
+                    final f? => _FormatLine(
+                      f,
+                      bitPerfect: controller.bitPerfect,
                     ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          PaTokens.sunken.withValues(alpha: .4),
-                          PaTokens.bg.withValues(alpha: .93),
-                        ],
-                      ),
-                    ),
+                    null => null,
+                  },
+                  heading: l.nowPlaying,
+                  from: controller.source?.label,
+                  closeLabel: l.close,
+                  line: PlayingLine(
+                    position: controller.position,
+                    duration: controller.duration,
+                    onSeek: controller.seek,
+                    label: t?.title ?? l.nothingPlaying,
+                    scale: widget.tv ? 1.3 : 1,
                   ),
-                  SafeArea(
-                    child: LayoutBuilder(
-                      builder: (context, c) => c.maxWidth >= 900
-                          ? _Wide(
-                              controller: controller,
-                              onSave: widget.onSaveQueue,
-                              output: _output,
-                              lyricsToggle: toggle,
-                              lyrics: lyrics,
-                            )
-                          : _Narrow(
-                              controller: controller,
-                              onSave: widget.onSaveQueue,
-                              output: _output,
-                              lyricsToggle: toggle,
-                              lyrics: lyrics,
-                              // UI-061: a phone held sideways.
-                              landscapeHeight: c.maxWidth > c.maxHeight
-                                  ? c.maxHeight
-                                  : null,
-                            ),
+                  transport: (layout) => _transport(l, layout),
+                  modes: (layout) => _modes(l, layout),
+                  tools: (layout) => _tools(l, layout),
+                  lamp: lamp == null || t == null
+                      ? null
+                      : (child) => lamp(t, child),
+                  landing: widget.landing,
+                  panel: switch (_beside) {
+                    _Beside.lyrics when session != null => NowPlayingLyrics(
+                      key: const ValueKey('np-lyrics-panel'),
+                      controller: controller,
+                      session: session,
+                      onFullscreen: _openFullscreen,
                     ),
-                  ),
-                ],
-              );
-            },
+                    _Beside.queue => NowPlayingQueue(
+                      controller: controller,
+                      onSave: widget.onSaveQueue,
+                    ),
+                    _ => null,
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -210,415 +337,41 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   }
 }
 
-/// The lyrics button of the top bar (MUS-006).
-class _LyricsToggle {
-  const _LyricsToggle({
-    required this.available,
-    required this.shown,
-    required this.onToggle,
-  });
-  final bool available;
-  final bool shown;
-  final VoidCallback onToggle;
-}
+/// The cover of a track; the next one comes up over it.
+class CoverSwap extends StatelessWidget {
+  const CoverSwap({super.key, required this.request});
 
-class _Wide extends StatelessWidget {
-  const _Wide({
-    required this.controller,
-    required this.lyricsToggle,
-    this.onSave,
-    this.output,
-    this.lyrics,
-  });
-  final MusicPlayerController controller;
-  final SaveQueueCallback? onSave;
-  final SystemAudioOutput? output;
-  final _LyricsToggle lyricsToggle;
-
-  /// Shown in place of the queue.
-  final Widget? lyrics;
+  final PlayRequest? request;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(64, 24, 64, 40),
-      child: Column(
-        children: [
-          _TopBar(output: output, lyrics: lyricsToggle),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(child: _PulsingArtwork(controller: controller)),
-                      const SizedBox(height: 32),
-                      _Info(controller: controller),
-                      const SizedBox(height: 16),
-                      _Transport(controller: controller),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 64),
-                Expanded(
-                  flex: 4,
-                  child:
-                      lyrics ??
-                      NowPlayingQueue(controller: controller, onSave: onSave),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Narrow extends StatefulWidget {
-  const _Narrow({
-    required this.controller,
-    required this.lyricsToggle,
-    this.onSave,
-    this.output,
-    this.lyrics,
-    this.landscapeHeight,
-  });
-  final MusicPlayerController controller;
-  final SaveQueueCallback? onSave;
-  final SystemAudioOutput? output;
-  final _LyricsToggle lyricsToggle;
-
-  /// Shown in place of the artwork.
-  final Widget? lyrics;
-
-  /// The height of a screen held sideways (UI-061): the artwork goes left
-  /// of the title and the transport, sized to fit, so the controls are on
-  /// screen without scrolling. Null when upright.
-  final double? landscapeHeight;
-
-  @override
-  State<_Narrow> createState() => _NarrowState();
-}
-
-class _NarrowState extends State<_Narrow> {
-  final _queueKey = GlobalKey();
-
-  void _showQueue() {
-    final c = _queueKey.currentContext;
-    if (c == null) return;
-    Scrollable.ensureVisible(
-      c,
+    final r = request;
+    return AnimatedSwitcher(
       duration: PaMotion.of(
         context,
-      ).duration(const Duration(milliseconds: 350)),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  /// The artwork (or the lyrics) left of the title and the transport.
-  Widget _sideBySide(double height) {
-    final controller = widget.controller;
-    // Below the top bar, with a little room under the artwork.
-    final side = (height - 96).clamp(140.0, 360.0);
-    return Row(
-      children: [
-        SizedBox.square(
-          dimension: side,
-          child: widget.lyrics ?? _PulsingArtwork(controller: controller),
+      ).duration(const Duration(milliseconds: 420)),
+      switchInCurve: Curves.easeOut,
+      // The old cover stays whole under the new one: no dark moment between.
+      switchOutCurve: const Threshold(0),
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: Artwork(
+        // One album: the same cover, nothing to fade.
+        key: ValueKey(
+          r == null
+              ? null
+              : (r.artworkUri ?? '').isNotEmpty
+              ? (r.artworkUri, r.album)
+              : (r.album ?? r.uri),
         ),
-        const SizedBox(width: 24),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Info(controller: controller),
-              const SizedBox(height: 12),
-              _Transport(controller: controller),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final onSave = widget.onSave;
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: _TopBar(
-            output: widget.output,
-            onQueue: _showQueue,
-            lyrics: widget.lyricsToggle,
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          sliver: SliverList.list(
-            children: [
-              const SizedBox(height: 8),
-              if (widget.landscapeHeight case final height?)
-                _sideBySide(height)
-              else ...[
-                if (widget.lyrics case final lyrics?)
-                  SizedBox(height: 420, child: lyrics)
-                else
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: _PulsingArtwork(controller: controller),
-                    ),
-                  ),
-                const SizedBox(height: 28),
-                _Info(controller: controller),
-                const SizedBox(height: 12),
-                _Transport(controller: controller),
-              ],
-              const SizedBox(height: 28),
-              SizedBox(
-                key: _queueKey,
-                height: 480,
-                child: NowPlayingQueue(controller: controller, onSave: onSave),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TopBar extends StatelessWidget {
-  const _TopBar({this.output, this.onQueue, this.lyrics});
-
-  /// The lyrics button; none when null or unavailable.
-  final _LyricsToggle? lyrics;
-
-  /// The output picker; no button when null.
-  final SystemAudioOutput? output;
-
-  /// Scrolls to the queue (phone); no button when null.
-  final VoidCallback? onQueue;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = PaPlayerStrings.of(context);
-    final o = output;
-    final ly = lyrics;
-    final trailing = <Widget>[
-      if (ly != null && ly.available)
-        FocusIconButton(
-          key: const ValueKey('np-lyrics'),
-          icon: ly.shown ? Icons.lyrics_rounded : Icons.lyrics_outlined,
-          tooltip: l.lyrics,
-          active: ly.shown,
-          onPressed: ly.onToggle,
-        ),
-      if (onQueue != null)
-        FocusIconButton(
-          key: const ValueKey('np-show-queue'),
-          icon: Icons.queue_music_rounded,
-          tooltip: l.showQueue,
-          onPressed: onQueue,
-        ),
-      if (o != null)
-        FocusIconButton(
-          key: const ValueKey('np-output'),
-          icon: Icons.speaker_group_outlined,
-          tooltip: l.audioOutput,
-          onPressed: o.showPicker,
-        ),
-    ];
-    // The title stays centred: as wide on the left as the buttons right.
-    final side = 48.0 * (trailing.isEmpty ? 1 : trailing.length);
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: side,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FocusIconButton(
-                icon: Icons.keyboard_arrow_down_rounded,
-                tooltip: l.close,
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              l.nowPlaying,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: PaTokens.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: side,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: trailing,
-            ),
-          ),
-        ],
+        request: r,
+        radius: 0,
       ),
     );
   }
 }
 
-/// Artwork that shrinks slightly while paused (Apple Music style).
-class _PulsingArtwork extends StatelessWidget {
-  const _PulsingArtwork({required this.controller});
-  final MusicPlayerController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    // «Reduce Motion»: the artwork keeps its size (BUG-134).
-    final motion = PaMotion.of(context);
-    return AnimatedScale(
-      scale: controller.playing ? 1.0 : motion.scale(0.86),
-      duration: motion.duration(const Duration(milliseconds: 350)),
-      curve: Curves.easeOutBack,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(PaTokens.radius),
-          boxShadow: [
-            BoxShadow(
-              color: PaTokens.shadow,
-              blurRadius: 40,
-              offset: const Offset(0, 16),
-            ),
-          ],
-        ),
-        child: Artwork(request: controller.current, radius: PaTokens.radius),
-      ),
-    );
-  }
-}
-
-class _Info extends StatelessWidget {
-  const _Info({required this.controller});
-  final MusicPlayerController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = controller.current;
-    final sub = [t?.artist, t?.album].whereType<String>().join(' — ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          t?.title ?? PaPlayerStrings.of(context).nothingPlaying,
-          key: const ValueKey('np-title'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: PaTokens.text,
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        if (sub.isNotEmpty)
-          Text(
-            sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: PaTokens.textSecondary, fontSize: 16),
-          ),
-        if (controller.formatLine case final format?) ...[
-          const SizedBox(height: 10),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _FormatLine(format, bitPerfect: controller.bitPerfect),
-          ),
-        ],
-        const SizedBox(height: 16),
-        Scrubber(
-          position: controller.position,
-          duration: controller.duration,
-          onSeek: controller.seek,
-        ),
-      ],
-    );
-  }
-}
-
-class _Transport extends StatelessWidget {
-  const _Transport({required this.controller});
-  final MusicPlayerController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = PaPlayerStrings.of(context);
-    final repeatIcon = controller.repeat == QueueRepeat.one
-        ? Icons.repeat_one_rounded
-        : Icons.repeat_rounded;
-    return FocusTraversalGroup(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          FocusIconButton(
-            key: const ValueKey('np-shuffle'),
-            icon: Icons.shuffle_rounded,
-            tooltip: controller.shuffle ? l.shuffleOn : l.shuffleOff,
-            active: controller.shuffle,
-            onPressed: controller.toggleShuffle,
-          ),
-          FocusIconButton(
-            key: const ValueKey('np-prev'),
-            icon: Icons.skip_previous_rounded,
-            tooltip: l.previous,
-            size: 56,
-            onPressed: controller.previous,
-          ),
-          FocusIconButton(
-            key: const ValueKey('np-play'),
-            icon: controller.playing
-                ? Icons.pause_rounded
-                : Icons.play_arrow_rounded,
-            tooltip: controller.playing ? l.pause : l.play,
-            size: 72,
-            filled: true,
-            autofocus: true,
-            onPressed: controller.togglePlay,
-          ),
-          FocusIconButton(
-            key: const ValueKey('np-next'),
-            icon: Icons.skip_next_rounded,
-            tooltip: l.next,
-            size: 56,
-            onPressed: controller.queue.nextPosition() == null
-                ? null
-                : controller.next,
-          ),
-          FocusIconButton(
-            key: const ValueKey('np-repeat'),
-            icon: repeatIcon,
-            tooltip: switch (controller.repeat) {
-              QueueRepeat.off => l.repeatOff,
-              QueueRepeat.all => l.repeatAll,
-              QueueRepeat.one => l.repeatOne,
-            },
-            active: controller.repeat != QueueRepeat.off,
-            onPressed: controller.cycleRepeat,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// «FLAC · 24/96 · bit-perfect» in a quiet pill; bit-perfect is tinted.
+/// «FLAC · 24/96 · bit-perfect» on a quiet plate; bit-perfect is lighter.
 class _FormatLine extends StatelessWidget {
   const _FormatLine(this.text, {required this.bitPerfect});
   final String text;
@@ -626,24 +379,24 @@ class _FormatLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = bitPerfect ? PaTokens.accent : PaTokens.textSecondary;
+    // A plate without an outline: it is a fact, not a button (DSN-051).
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.6)),
+        color: PaTokens.sunken.withValues(alpha: .42),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         child: Text(
           text,
           key: const ValueKey('np-format'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: color,
+            color: PaTokens.text.withValues(alpha: bitPerfect ? 1 : .8),
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
+            letterSpacing: 0.4,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),

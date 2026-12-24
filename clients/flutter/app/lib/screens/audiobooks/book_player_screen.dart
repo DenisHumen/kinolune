@@ -3,30 +3,89 @@
 // MUS-018: the book player — cover, the chapter and where in it, ±30 s,
 // previous and next chapter, the speed (0.5–3×), the sleep timer (minutes
 // or «до конца главы») and the chapter list.
+//
+// DSN-054: the page is the one of music ([PlayingStage]): the cover lights
+// the room, the chapters open beside it, the page grows out of the mini
+// player. The speed is a line that is heard while it moves.
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart'
+    show PlayingLine, PlayingStage, StageWord;
 
+import '../../features/audiobooks/audiobook_service.dart';
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
+import '../../shell/film_route.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
-import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../../widgets/glass_pill.dart' show FilterPill;
 import '../../widgets/k_overlays.dart';
 import '../../widgets/k_slider.dart';
+import '../music/music_widgets.dart' show TrackRow;
+import '../music/player_covers.dart' show PlayingRoom;
 
-/// Opens the book player over everything.
-void openBookPlayer(BuildContext context) {
+const _bookOrigin = 'book-player';
+
+/// Opens the book player over everything; from the mini player ([cover] and
+/// [body] of it) it grows out of the capsule.
+void openBookPlayer(
+  BuildContext context, {
+  BuildContext? cover,
+  BuildContext? body,
+}) {
+  final service = Services.read(context).audiobooks;
+  FilmOrigin.mark(
+    cover,
+    _bookOrigin,
+    radius: 26,
+    within: body,
+    withinRadius: 36,
+    art: (_) => PlayingBookArt(service: service),
+  );
   Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => const BookPlayerScreen(),
+    filmRoute(
+      context,
+      _bookOrigin,
+      (_) => const BookPlayerScreen(),
+      pull: true,
     ),
   );
+}
+
+/// The seed of the cover drawn for the open book: the one it has on the
+/// shelf.
+String openBookSeed(AudiobookService service) {
+  final open = service.player.book;
+  if (open == null) return '';
+  for (final b in service.books) {
+    if (b.key == open.key && b.title == open.title) return b.id;
+  }
+  return open.key ?? open.title;
+}
+
+/// The cover of the open book.
+class PlayingBookArt extends StatelessWidget {
+  const PlayingBookArt({super.key, required this.service, this.named = false});
+
+  final AudiobookService service;
+
+  /// The title stands on a drawn cover: large ones only.
+  final bool named;
+
+  @override
+  Widget build(BuildContext context) {
+    final book = service.player.book;
+    return Artwork(
+      url: book?.artworkUri,
+      seed: openBookSeed(service),
+      style: ArtStyle.album,
+      title: named ? book?.title : null,
+    );
+  }
 }
 
 /// `1.25` for 1.25, `2` for 2.0.
@@ -46,8 +105,7 @@ class BookPlayerScreen extends StatefulWidget {
 }
 
 class _BookPlayerScreenState extends State<BookPlayerScreen> {
-  /// Where the slider is dragged to, in the chapter.
-  double? _drag;
+  bool _chapters = false;
 
   /// Ticks the sleep countdown.
   Timer? _tick;
@@ -69,340 +127,219 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final services = Services.of(context);
-    final player = services.audiobooks.player;
-    final l = context.l10n;
-    final d = KDensity.of(context);
-    // DSN-030: like the music «Сейчас играет» — the cover blurred under
-    // the page, the cover itself with the card radius, the round buttons
-    // of the player (pa_player FocusIconButton) and glass sheets.
-    final book = player.book;
-    return Scaffold(
-      key: const ValueKey('book-player'),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        leading: Center(
-          child: FocusIconButton(
-            icon: Icons.keyboard_arrow_down_rounded,
-            tooltip: l.audiobookClose,
-            size: 44,
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
+    final service = Services.of(context).audiobooks;
+    final player = service.player;
+    // «Back» closes the chapters first, then the page.
+    return PopScope(
+      canPop: !_chapters,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) setState(() => _chapters = false);
+      },
+      child: Scaffold(
+        key: const ValueKey('book-player'),
+        body: ListenableBuilder(
+          listenable: player,
+          builder: (context, _) => player.book == null
+              ? const SizedBox.shrink()
+              : _stage(context, service, player),
         ),
-        actions: [
-          FocusIconButton(
-            key: const ValueKey('book-chapters'),
-            icon: Icons.format_list_bulleted_rounded,
-            tooltip: l.audiobookChapters,
-            size: 44,
-            onPressed: () => _chapters(context, player),
-          ),
-          SizedBox(width: d.pageInsets.right / 2),
-        ],
-      ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (book != null)
-            ImageFiltered(
-              key: const ValueKey('book-backdrop'),
-              imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-              child: Opacity(
-                opacity: .45,
-                child: Artwork(
-                  url: book.artworkUri,
-                  seed: book.key ?? book.title,
-                  style: ArtStyle.album,
-                  title: book.title,
-                ),
-              ),
-            ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  KColors.sunken.withValues(alpha: .35),
-                  KColors.bgBase.withValues(alpha: .93),
-                ],
-              ),
-            ),
-          ),
-          SafeArea(
-            child: ListenableBuilder(
-              listenable: player,
-              builder: (context, _) {
-                final book = player.book;
-                if (book == null) return const SizedBox.shrink();
-                return LayoutBuilder(
-                  builder: (context, c) {
-                    final wide = c.maxWidth > 760;
-                    final cover = ClipRRect(
-                      borderRadius: BorderRadius.circular(d.cardRadius),
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: Artwork(
-                          url: book.artworkUri,
-                          seed: book.key ?? book.title,
-                          style: ArtStyle.album,
-                          title: book.title,
-                        ),
-                      ),
-                    );
-                    final controls = _controls(context, player);
-                    if (wide) {
-                      return Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Row(
-                          children: [
-                            Flexible(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 420,
-                                ),
-                                child: cover,
-                              ),
-                            ),
-                            const SizedBox(width: 48),
-                            // UI-061: a phone held sideways at 200 % scrolls.
-                            Expanded(
-                              child: Center(
-                                child: SingleChildScrollView(child: controls),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                      child: Column(
-                        children: [
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: (c.maxHeight * .42).clamp(160, 360),
-                            ),
-                            child: cover,
-                          ),
-                          const SizedBox(height: 24),
-                          controls,
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
       ),
     );
   }
 
-  Widget _controls(BuildContext context, BookPlayerController player) {
+  Widget _stage(
+    BuildContext context,
+    AudiobookService service,
+    BookPlayerController player,
+  ) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final book = player.book!;
     final chapters = player.chapters;
     final i = player.chapterIndex;
     final (start, end) = player.chapterBounds(i);
     final length = (end - start).clamp(0, 1 << 40);
     final inChapter = (player.position.inMilliseconds - start).clamp(0, length);
-    final shown = _drag?.round() ?? inChapter;
     final chapterTitle = chapters[i].title ?? l.audiobookChapter(i + 1);
     final left =
         player.duration.inMilliseconds - player.position.inMilliseconds;
-    final sleep = player.sleepTimer;
-    final sleepLeft = player.sleepLeft;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          book.title,
-          key: const ValueKey('book-title'),
-          style: theme.textTheme.headlineSmall,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-        ),
-        if (book.author != null)
+    final quiet = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(color: KColors.onArt.withValues(alpha: .8), height: 1.4);
+    return PlayingStage(
+      tv: d.isTv,
+      cover: PlayingBookArt(service: service, named: !_chapters && !d.isTv),
+      playing: player.playing || player.buffering,
+      title: book.title,
+      titleKey: const ValueKey('book-title'),
+      subtitle: book.author,
+      heading: l.audiobookLabel,
+      closeLabel: l.audiobookClose,
+      detail: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Text(
-            book.author!,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: KColors.textSecondary,
-            ),
+            chapterTitle,
+            key: const ValueKey('book-chapter-title'),
+            style: Theme.of(context).textTheme.titleMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
           ),
-        const SizedBox(height: 16),
-        Text(
-          chapterTitle,
-          key: const ValueKey('book-chapter-title'),
-          style: theme.textTheme.titleMedium,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-        ),
-        Text(
-          l.audiobookPartOf(i + 1, chapters.length),
-          style: theme.textTheme.labelSmall,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 8),
-        KSlider(
-          key: const ValueKey('book-slider'),
-          semanticLabel: chapterTitle,
-          semanticFormatterCallback: (v) => formatTimecode(v.round()),
-          value: shown.toDouble().clamp(0, length.toDouble()),
-          max: length <= 0 ? 1 : length.toDouble(),
-          onChanged: length <= 0 ? null : (v) => setState(() => _drag = v),
-          onChangeEnd: length <= 0
-              ? null
-              : (v) {
-                  setState(() => _drag = null);
-                  player.seek(Duration(milliseconds: start + v.round()));
-                },
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Text(formatTimecode(shown), style: theme.textTheme.labelSmall),
-              // UI-061: at 200 % the time left wraps between the timecodes.
-              Expanded(
-                child: left > 0
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          l.audiobookLeft(formatTimecode(left)),
-                          key: const ValueKey('book-left'),
-                          style: theme.textTheme.labelSmall,
-                          textAlign: TextAlign.center,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              Text(
-                '-${formatTimecode(length - shown)}',
-                style: theme.textTheme.labelSmall,
-              ),
-            ],
+          Text(
+            [
+              l.audiobookPartOf(i + 1, chapters.length),
+              if (left > 0) l.audiobookLeft(formatTimecode(left)),
+            ].join('  ·  '),
+            key: const ValueKey('book-left'),
+            style: quiet,
+            maxLines: 2,
+            textAlign: TextAlign.center,
           ),
+        ],
+      ),
+      line: PlayingLine(
+        key: const ValueKey('book-slider'),
+        label: chapterTitle,
+        position: Duration(milliseconds: inChapter),
+        duration: Duration(milliseconds: length),
+        step: const Duration(seconds: 30),
+        scale: d.isTv ? 1.3 : 1,
+        onSeek: (at) => player.seek(Duration(milliseconds: start) + at),
+      ),
+      transport: (layout) => [
+        transportButton(
+          layout,
+          PlayerGlyph.previous,
+          key: const ValueKey('book-prev-chapter'),
+          tooltip: l.audiobookPreviousChapter,
+          onPressed: player.previousChapter,
         ),
-        const SizedBox(height: 12),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              FocusIconButton(
-                key: const ValueKey('book-prev-chapter'),
-                tooltip: l.audiobookPreviousChapter,
-                size: 52,
-                icon: Icons.skip_previous_rounded,
-                onPressed: player.previousChapter,
-              ),
-              const SizedBox(width: 8),
-              FocusIconButton(
-                key: const ValueKey('book-back30'),
-                tooltip: l.audiobookBack30,
-                size: 56,
-                icon: Icons.replay_30_rounded,
-                onPressed: player.back,
-              ),
-              const SizedBox(width: 12),
-              FocusIconButton(
-                key: const ValueKey('book-play'),
-                tooltip: player.playing ? l.audiobookPause : l.audiobookListen,
-                size: 76,
-                filled: true,
-                autofocus: true,
-                icon: player.playing
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-                onPressed: player.togglePlay,
-              ),
-              const SizedBox(width: 12),
-              FocusIconButton(
-                key: const ValueKey('book-forward30'),
-                tooltip: l.audiobookForward30,
-                size: 56,
-                icon: Icons.forward_30_rounded,
-                onPressed: player.forward,
-              ),
-              const SizedBox(width: 8),
-              FocusIconButton(
-                key: const ValueKey('book-next-chapter'),
-                tooltip: l.audiobookNextChapter,
-                size: 52,
-                icon: Icons.skip_next_rounded,
-                onPressed: i + 1 < chapters.length ? player.nextChapter : null,
-              ),
-            ],
-          ),
+        transportButton(
+          layout,
+          PlayerGlyph.back,
+          key: const ValueKey('book-back30'),
+          tooltip: l.audiobookBack30,
+          label: '30',
+          onPressed: player.back,
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            KButton(
-              key: const ValueKey('book-speed'),
-              icon: Icons.speed_rounded,
-              label: l.audiobookSpeedValue(speedLabel(player.speed)),
-              onPressed: () => _speed(context),
-            ),
-            KButton(
-              key: const ValueKey('book-sleep'),
-              icon: sleep == null
-                  ? Icons.bedtime_outlined
-                  : Icons.bedtime_rounded,
-              label: sleep == null
-                  ? l.audiobookSleepTimer
-                  : sleep.endOfChapter
-                  ? l.audiobookSleepEndOfChapter
-                  : l.audiobookSleepIn(
-                      formatTimecode(sleepLeft?.inMilliseconds ?? 0),
-                    ),
-              onPressed: () => _sleep(context, player),
-            ),
-          ],
+        FocusIconButton(
+          key: const ValueKey('book-play'),
+          glyph: player.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+          tooltip: player.playing ? l.audiobookPause : l.audiobookListen,
+          size: 60 * layout.scale,
+          iconSize: 32 * layout.scale,
+          ring: true,
+          // The ring is the whole book, the line its chapter.
+          progress: player.duration <= Duration.zero
+              ? 0
+              : (player.position.inMilliseconds /
+                        player.duration.inMilliseconds)
+                    .clamp(0.0, 1.0),
+          autofocus: d.isTv,
+          onPressed: player.togglePlay,
+        ),
+        transportButton(
+          layout,
+          PlayerGlyph.forward,
+          key: const ValueKey('book-forward30'),
+          tooltip: l.audiobookForward30,
+          label: '30',
+          onPressed: player.forward,
+        ),
+        transportButton(
+          layout,
+          PlayerGlyph.next,
+          key: const ValueKey('book-next-chapter'),
+          tooltip: l.audiobookNextChapter,
+          onPressed: i + 1 < chapters.length ? player.nextChapter : null,
         ),
       ],
+      // The speed stands left of the transport where there is a left.
+      modes: (layout) => layout == PlayerBarLayout.phone
+          ? const []
+          : [_speedButton(layout, l, player), _sleepButton(layout, l, player)],
+      tools: (layout) => [
+        if (layout == PlayerBarLayout.phone) ...[
+          _speedButton(layout, l, player),
+          _sleepButton(layout, l, player),
+        ],
+        sideButton(
+          layout,
+          key: const ValueKey('book-chapters'),
+          icon: Icons.format_list_bulleted_rounded,
+          tooltip: l.audiobookChapters,
+          active: _chapters,
+          onPressed: () => setState(() => _chapters = !_chapters),
+        ),
+      ],
+      lamp: (child) => PlayingRoom(
+        url: book.artworkUri,
+        seed: openBookSeed(service),
+        child: child,
+      ),
+      landing: (cover, radius) => FilmLanding(radius: radius, child: cover),
+      panel: !_chapters
+          ? null
+          : _ChapterList(
+              player: player,
+              coverUrl: book.artworkUri,
+              coverSeed: openBookSeed(service),
+              onPick: (i) {
+                player.jumpToChapter(i);
+                // In the hand the list has the place of the cover.
+                if (d.isCompact(context)) setState(() => _chapters = false);
+              },
+            ),
     );
   }
 
-  Future<void> _speed(BuildContext context) async {
-    final service = Services.read(context).audiobooks;
-    final l = context.l10n;
-    await showKSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _SheetTitle(l.audiobookSpeed),
-              for (final s in BookPlayerController.speeds)
-                KChoiceTile(
-                  key: ValueKey('book-speed-${speedLabel(s)}'),
-                  title: Text(l.audiobookSpeedValue(speedLabel(s))),
-                  selected: s == service.player.speed,
-                  autofocus: s == service.player.speed,
-                  onTap: () {
-                    service.setSpeed(s);
-                    Navigator.of(context).pop();
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+  Widget _speedButton(
+    PlayerBarLayout layout,
+    AppLocalizations l,
+    BookPlayerController player,
+  ) => StageWord(
+    key: const ValueKey('book-speed'),
+    icon: Icons.speed_rounded,
+    label: l.audiobookSpeedValue(speedLabel(player.speed)),
+    active: player.speed != 1,
+    scale: layout.scale,
+    onPressed: () => _speed(context),
+  );
+
+  Widget _sleepButton(
+    PlayerBarLayout layout,
+    AppLocalizations l,
+    BookPlayerController player,
+  ) {
+    final sleep = player.sleepTimer;
+    return sleep == null
+        ? sideButton(
+            layout,
+            key: const ValueKey('book-sleep'),
+            icon: Icons.bedtime_outlined,
+            tooltip: l.audiobookSleepTimer,
+            onPressed: () => _sleep(context, player),
+          )
+        : StageWord(
+            key: const ValueKey('book-sleep'),
+            icon: Icons.bedtime_rounded,
+            label: sleep.endOfChapter
+                ? l.audiobookSleepEndOfChapter
+                : l.audiobookSleepIn(
+                    formatTimecode(player.sleepLeft?.inMilliseconds ?? 0),
+                  ),
+            active: true,
+            scale: layout.scale,
+            onPressed: () => _sleep(context, player),
+          );
   }
+
+  Future<void> _speed(BuildContext context) => showKSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (_) => _SpeedSheet(service: Services.read(context).audiobooks),
+  );
 
   Future<void> _sleep(BuildContext context, BookPlayerController player) async {
     final l = context.l10n;
@@ -419,77 +356,219 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
     );
     await showKSheet<void>(
       context: context,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               _SheetTitle(l.audiobookSleepTimer),
               option('off', l.audiobookSleepOff, null),
+              // The one most books are left with.
+              option(
+                'end-of-chapter',
+                l.audiobookSleepEndOfChapter,
+                const SleepTimer.endOfChapter(),
+              ),
               for (final m in sleepMinutes)
                 option(
                   '$m',
                   l.audiobookSleepMinutes(m),
                   SleepTimer.after(Duration(minutes: m)),
                 ),
-              option(
-                'end-of-chapter',
-                l.audiobookSleepEndOfChapter,
-                const SleepTimer.endOfChapter(),
-              ),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Future<void> _chapters(
-    BuildContext context,
-    BookPlayerController player,
-  ) async {
+/// The speed as a line (DSN-054): the voice changes while the thumb moves;
+/// the speeds people use stand under it and close the sheet.
+class _SpeedSheet extends StatefulWidget {
+  const _SpeedSheet({required this.service});
+
+  final AudiobookService service;
+
+  @override
+  State<_SpeedSheet> createState() => _SpeedSheetState();
+}
+
+class _SpeedSheetState extends State<_SpeedSheet> {
+  static final _least = BookPlayerController.speeds.first;
+  static final _most = BookPlayerController.speeds.last;
+
+  /// Under the thumb.
+  late double _value = widget.service.player.speed;
+
+  void _set(double v) {
+    // Steps of 0.05; floats of a slider are not exact.
+    final to = (v * 20).round() / 20;
+    if (to == _value) return;
+    setState(() => _value = to);
+    widget.service.setSpeed(to);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _SheetTitle(l.audiobookSpeed),
+            Text(
+              l.audiobookSpeedValue(speedLabel(_value)),
+              key: const ValueKey('book-speed-value'),
+              style: theme.textTheme.displayLarge?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 6),
+            KSlider(
+              key: const ValueKey('book-speed-slider'),
+              pill: true,
+              value: _value.clamp(_least, _most),
+              min: _least,
+              max: _most,
+              divisions: ((_most - _least) * 20).round(),
+              semanticLabel: l.audiobookSpeed,
+              semanticFormatterCallback: (v) =>
+                  l.audiobookSpeedValue(speedLabel(v)),
+              onChanged: _set,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: d.isTv ? 14 : 8,
+              runSpacing: 8,
+              children: [
+                for (final s in BookPlayerController.speeds)
+                  FilterPill(
+                    key: ValueKey('book-speed-${speedLabel(s)}'),
+                    label: l.audiobookSpeedValue(speedLabel(s)),
+                    selected: s == _value,
+                    onTap: () {
+                      widget.service.setSpeed(s);
+                      Navigator.of(context).pop();
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The chapters beside the cover: what was heard, the one that plays and how
+/// far it is.
+class _ChapterList extends StatefulWidget {
+  const _ChapterList({
+    required this.player,
+    required this.coverUrl,
+    required this.coverSeed,
+    required this.onPick,
+  });
+
+  final BookPlayerController player;
+  final String? coverUrl;
+  final String coverSeed;
+  final ValueChanged<int> onPick;
+
+  @override
+  State<_ChapterList> createState() => _ChapterListState();
+}
+
+class _ChapterListState extends State<_ChapterList> {
+  final _current = GlobalKey();
+
+  /// Near the chapter that plays; the rest is brought in after the layout.
+  late final _scroll = ScrollController(
+    initialScrollOffset: widget.player.chapterIndex < 4
+        ? 0
+        : (widget.player.chapterIndex - 2) * 52,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _current.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: .3);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final player = widget.player;
     final chapters = player.chapters;
-    final current = player.chapterIndex;
-    await showKSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .7,
-          ),
-          child: ListView.builder(
-            key: const ValueKey('book-chapter-list'),
-            shrinkWrap: true,
-            itemCount: chapters.length + 1,
-            itemBuilder: (context, n) {
-              if (n == 0) return _SheetTitle(l.audiobookChapters);
-              final i = n - 1;
-              final (start, end) = player.chapterBounds(i);
-              return KChoiceTile(
-                key: ValueKey('book-chapter-$i'),
-                selected: i == current,
-                autofocus: i == current,
-                leading: SizedBox(
-                  width: 28,
+    final at = player.position.inMilliseconds;
+    return FocusTraversalGroup(
+      child: ShaderMask(
+        shaderCallback: (r) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+          stops: [0, .92, 1],
+        ).createShader(r),
+        blendMode: BlendMode.dstIn,
+        child: ListView.builder(
+          key: const ValueKey('book-chapter-list'),
+          controller: _scroll,
+          padding: const EdgeInsets.only(bottom: 32),
+          itemCount: chapters.length + 1,
+          itemBuilder: (context, n) {
+            if (n == 0) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+                child: Semantics(
+                  header: true,
                   child: Text(
-                    '${i + 1}',
-                    style: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(color: KColors.textSecondary),
+                    l.audiobookChapters,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                title: Text(chapters[i].title ?? l.audiobookChapter(i + 1)),
-                subtitle: end > start
-                    ? Text(formatTimecode(end - start))
-                    : null,
-                onTap: () {
-                  player.jumpToChapter(i);
-                  Navigator.of(context).pop();
-                },
               );
-            },
-          ),
+            }
+            final i = n - 1;
+            final (start, end) = player.chapterBounds(i);
+            final current = i == player.chapterIndex;
+            return KeyedSubtree(
+              key: current ? _current : null,
+              child: TrackRow(
+                key: ValueKey('book-chapter-$i'),
+                number: '${i + 1}',
+                title: chapters[i].title ?? l.audiobookChapter(i + 1),
+                titleLines: 2,
+                trailing: end > start ? formatTimecode(end - start) : '',
+                current: current,
+                playing: current && player.playing,
+                progress: current && end > start
+                    ? ((at - start) / (end - start)).clamp(0.0, 1.0)
+                    : null,
+                done: end > start && at >= end,
+                artUrl: widget.coverUrl,
+                artSeed: widget.coverSeed,
+                onTap: () => widget.onPick(i),
+              ),
+            );
+          },
         ),
       ),
     );

@@ -220,18 +220,86 @@ void main() {
         await t.pump();
         expect(pickerCalls.single.method, 'showPicker');
 
-        // The queue is on screen (beside on the desktop, below on a phone
-        // after the queue button).
-        if (size.width < 900) {
-          await t.tap(find.byKey(const ValueKey('np-show-queue')));
-          await t.pump(const Duration(milliseconds: 500));
-        } else {
-          expect(find.byKey(const ValueKey('np-show-queue')), findsNothing);
-        }
+        // The cover stands alone; the queue opens beside it (on a phone the
+        // cover steps up into the corner) and closes again.
+        expect(find.byType(NowPlayingQueue), findsNothing);
+        await t.tap(find.byKey(const ValueKey('np-show-queue')));
+        await t.pumpAndSettle();
         expect(find.byType(NowPlayingQueue), findsOneWidget);
-        await t.pump(const Duration(milliseconds: 500));
+        await t.tap(find.byKey(const ValueKey('np-show-queue')));
+        await t.pumpAndSettle();
+        expect(find.byType(NowPlayingQueue), findsNothing);
       });
     }
+
+    testWidgets('«Back» closes the queue first, then the page', (t) async {
+      _surface(t, const Size(400, 900));
+      await c.play(_tracks(3));
+      await t.pumpWidget(const MaterialApp(home: Text('under')));
+      final nav = t.state<NavigatorState>(find.byType(Navigator));
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => NowPlayingScreen(controller: c),
+        ),
+      );
+      await t.pumpAndSettle();
+      final cover = find.byType(CoverSwap);
+      final large = t.getSize(cover).width;
+      await t.tap(find.byKey(const ValueKey('np-show-queue')));
+      await t.pumpAndSettle();
+      expect(t.getSize(cover).width, lessThan(large / 3));
+      await nav.maybePop();
+      await t.pumpAndSettle();
+      expect(find.byType(NowPlayingQueue), findsNothing);
+      expect(t.getSize(cover).width, large);
+      await nav.maybePop();
+      await t.pumpAndSettle();
+      expect(find.byType(NowPlayingScreen), findsNothing);
+    });
+
+    testWidgets('a second touch turns the opening round where it is', (
+      t,
+    ) async {
+      _surface(t, const Size(400, 900));
+      await c.play(_tracks(3));
+      await t.pumpWidget(MaterialApp(home: NowPlayingScreen(controller: c)));
+      await t.pump(const Duration(milliseconds: 500));
+      final button = find.byKey(const ValueKey('np-show-queue'));
+      final cover = find.byType(CoverSwap);
+      await t.tap(button);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      final half = t.getSize(cover).width;
+      await t.tap(button);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 16));
+      expect(
+        (t.getSize(cover).width - half).abs(),
+        lessThan(40),
+        reason: 'it does not jump to either end',
+      );
+      await t.pumpAndSettle();
+      expect(find.byType(NowPlayingQueue), findsNothing);
+    });
+
+    testWidgets('the arrows of a remote on the line seek by 10 s', (t) async {
+      _surface(t, const Size(960, 540));
+      await c.play(_tracks(1));
+      engine.advance(const Duration(seconds: 60));
+      await t.pumpWidget(
+        MaterialApp(home: NowPlayingScreen(controller: c, tv: true)),
+      );
+      await t.pump(const Duration(milliseconds: 500));
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump();
+      expect(engine.calls.last, 'seek:70000');
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await t.pump();
+      expect(engine.calls.last, 'seek:60000');
+      expect(t.takeException(), isNull);
+    });
 
     testWidgets('no output button where the platform has no picker', (t) async {
       _surface(t, const Size(400, 900));

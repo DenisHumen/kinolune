@@ -545,7 +545,16 @@ class AlbumCard extends StatelessWidget {
     this.onTap,
     this.artUrl,
     this.onContextMenu,
+    this.onHighlight,
+    this.mark,
   });
+
+  /// The card is under the pointer or the remote, or no longer.
+  final ValueChanged<bool>? onHighlight;
+
+  /// Over the start of the cover: what kind of card it is (a playlist of a
+  /// server).
+  final IconData? mark;
 
   final String seed;
   final String? artUrl;
@@ -562,6 +571,20 @@ class AlbumCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
+    // DSN-054: the page of the album opens out of its cover.
+    BuildContext? picture;
+    Widget art() => Artwork(url: artUrl, seed: seed, style: ArtStyle.album);
+    final onTap = this.onTap == null
+        ? null
+        : () {
+            FilmOrigin.mark(
+              picture,
+              'cover:$seed',
+              radius: d.cardRadius,
+              art: (_) => art(),
+            );
+            this.onTap!();
+          };
     return SizedBox(
       width: width,
       child: Column(
@@ -571,13 +594,33 @@ class AlbumCard extends StatelessWidget {
             haptic: HapticEvent.cardTap,
             onActivate: onTap,
             onContextMenu: onContextMenu,
+            onHighlightChange: onHighlight,
             focusScale: d.focusScalePoster,
             lift: true,
             semanticLabel: title,
-            builder: (context, _) => AspectRatio(
-              aspectRatio: 1,
-              child: Artwork(url: artUrl, seed: seed, style: ArtStyle.album),
-            ),
+            builder: (context, _) {
+              picture = context;
+              return AspectRatio(
+                aspectRatio: 1,
+                child: mark == null
+                    ? art()
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          art(),
+                          Positioned(
+                            left: 10,
+                            top: 10,
+                            child: Icon(
+                              mark,
+                              size: 20,
+                              color: KColors.onArt.withValues(alpha: .9),
+                            ),
+                          ),
+                        ],
+                      ),
+              );
+            },
           ),
           SizedBox(height: d.isTv ? 10 : 8),
           _Caption(

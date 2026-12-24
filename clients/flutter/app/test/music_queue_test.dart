@@ -255,6 +255,8 @@ void main() {
       await settle(t);
       openNowPlaying(t.element(find.byType(AppShell)));
       await settle(t);
+      await t.tap(find.byKey(const ValueKey('np-show-queue')));
+      await settle(t);
       expect(find.text('Up next from: Mix'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('np-save')));
       await settle(t, 4);
@@ -306,7 +308,7 @@ void main() {
       final s = await demoServices();
       await t.pumpWidget(testApp(s, section: Section.music));
       await settle(t);
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
+      await t.tap(find.byKey(const ValueKey('music-section-albums')));
       await settle(t, 4);
       await t.tap(find.byKey(const ValueKey('music-section-playlists')));
       await settle(t, 4);

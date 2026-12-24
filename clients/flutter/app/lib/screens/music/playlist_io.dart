@@ -15,7 +15,7 @@ import '../../integration/library.dart';
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
-import '../../widgets/k_overlays.dart';
+import 'music_dialog.dart';
 
 void _snack(ScaffoldMessengerState? m, String text) => m
   ?..removeCurrentSnackBar()
@@ -27,9 +27,9 @@ Future<String?> askPlaylistName(
   required String title,
   String initial = '',
 }) async {
-  final chosen = await showKDialog<String>(
-    context: context,
-    builder: (_) => _NameDialog(title: title, initial: initial),
+  final chosen = await showMusicDialog<String>(
+    context,
+    (_) => _NameDialog(title: title, initial: initial),
   );
   return chosen == null || chosen.isEmpty ? null : chosen;
 }
@@ -56,26 +56,18 @@ class _NameDialogState extends State<_NameDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
-        key: const ValueKey('playlist-name'),
+    return MusicDialog(
+      title: widget.title,
+      action: l.libraryPlaylistCreate,
+      actionKey: const ValueKey('playlist-name-ok'),
+      onAction: () => Navigator.pop(context, _name.text.trim()),
+      child: MusicField(
+        fieldKey: const ValueKey('playlist-name'),
+        name: l.libraryPlaylistName,
         controller: _name,
         autofocus: true,
-        decoration: InputDecoration(labelText: l.libraryPlaylistName),
         onSubmitted: (v) => Navigator.pop(context, v.trim()),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('playlist-name-ok'),
-          onPressed: () => Navigator.pop(context, _name.text.trim()),
-          child: Text(l.libraryPlaylistCreate),
-        ),
-      ],
     );
   }
 }

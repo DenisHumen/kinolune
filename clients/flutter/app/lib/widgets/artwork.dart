@@ -156,11 +156,14 @@ class Artwork extends StatelessWidget {
         subtitle: subtitle,
       );
     }
-    final fallback = BrandPlaceholder(
-      style: style,
-      title: title,
-      subtitle: subtitle,
-    );
+    final Widget fallback = style == ArtStyle.album
+        ? GeneratedArt(
+            seed: seed,
+            style: style,
+            title: title,
+            subtitle: subtitle,
+          )
+        : BrandPlaceholder(style: style, title: title, subtitle: subtitle);
     if (u == null || u.isEmpty) return fallback;
     Widget err(BuildContext _, Object _, StackTrace? _) => fallback;
     // Remote art comes from the core's disk cache in the size on screen and
@@ -400,53 +403,116 @@ class _ArtPainter extends CustomPainter {
     );
   }
 
+  /// A cover without a picture (DSN-054): one soft shape of light in two
+  /// related tones, so a shelf of them stays calm and each is still told
+  /// from its neighbours by its hue, its shape and where it stands.
   void _album(Canvas canvas, Size s, double hue) {
-    final c = s.center(Offset.zero);
     final m = math.min(s.width, s.height);
-    final accent = HSLColor.fromAHSL(1, (hue + 160) % 360, .6, .65).toColor();
+    final near = (hue + (_r(4) > .5 ? 26 : -26)) % 360;
+    final box = Offset.zero & s;
+    final deep = HSLColor.fromAHSL(1, hue, .46, .13).toColor();
+    final light = HSLColor.fromAHSL(1, near, .5, .52).toColor();
+    final mid = HSLColor.fromAHSL(1, hue, .44, .3).toColor();
+    canvas
+      ..save()
+      ..clipRect(box)
+      ..drawRect(
+        box,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [mid, deep],
+          ).createShader(box),
+      );
     switch (h % 3) {
-      case 0: // concentric rings
-        for (var i = 7; i > 0; i--) {
-          canvas.drawCircle(
-            c + Offset(m * (_r(2) - .5) * .3, m * (_r(3) - .5) * .3),
-            m * .07 * i,
+      case 0: // a lit disc behind a dark one: the edge of a moon
+        final c = Offset(s.width * (.4 + _r(2) * .2), s.height * .5);
+        final r = m * (.3 + _r(3) * .06);
+        final turn = _r(5) * math.pi * 2;
+        final off = Offset(math.cos(turn), math.sin(turn)) * m * .1;
+        final glow = Rect.fromCircle(center: c, radius: r * 1.9);
+        canvas
+          ..drawOval(
+            glow,
             Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = m * .018
-              ..color = accent.withValues(alpha: .12 + i * .08),
+              ..shader = RadialGradient(
+                colors: [
+                  light.withValues(alpha: .5),
+                  light.withValues(alpha: 0),
+                ],
+              ).createShader(glow),
+          )
+          ..drawCircle(c, r, Paint()..color = light)
+          ..drawCircle(
+            c + off,
+            r * 1.02,
+            Paint()
+              ..shader =
+                  LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color.lerp(mid, deep, .55)!, deep],
+                  ).createShader(
+                    Rect.fromCircle(center: c + off, radius: r * 1.02),
+                  ),
+          );
+      case 1: // folds of cloth lit from one side
+        const folds = 5;
+        canvas
+          ..translate(s.width / 2, s.height / 2)
+          ..rotate((_r(2) - .5) * .7)
+          ..translate(-m, -m);
+        final w = 2 * m / folds;
+        for (var i = 0; i < folds; i++) {
+          final fold = Rect.fromLTWH(i * w, 0, w + .5, 2 * m);
+          canvas.drawRect(
+            fold,
+            Paint()
+              ..shader = LinearGradient(
+                colors: [Color.lerp(mid, light, .25 + .5 * _r(6 + i))!, deep],
+                stops: const [0, .92],
+              ).createShader(fold),
           );
         }
-      case 1: // diagonal stripes
-        canvas.save();
-        canvas.clipRect(Offset.zero & s);
-        final p = Paint()
-          ..strokeWidth = m * .06
-          ..color = accent.withValues(alpha: .55);
-        for (var i = -6; i < 10; i++) {
-          final x = i * m * .16;
-          canvas.drawLine(
-            Offset(x, s.height),
-            Offset(x + s.height, 0),
-            p..color = accent.withValues(alpha: (.15 + (i % 3) * .2)),
+      default: // a low sun behind two hills
+        final sun = Offset(s.width * (.3 + _r(2) * .4), s.height * .52);
+        final glow = Rect.fromCircle(center: sun, radius: m * .72);
+        canvas.drawRect(
+          box,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                light,
+                light.withValues(alpha: .45),
+                light.withValues(alpha: 0),
+              ],
+              stops: const [0, .3, 1],
+            ).createShader(glow),
+        );
+        for (var i = 0; i < 2; i++) {
+          final y = s.height * (.6 + i * .17);
+          final lift = s.height * (.1 + _r(8 + i) * .08);
+          final side = (_r(10) > .5) == (i == 0);
+          canvas.drawPath(
+            Path()
+              ..moveTo(0, s.height)
+              ..lineTo(0, y + (side ? lift : 0))
+              ..cubicTo(
+                s.width * .35,
+                y - lift * (side ? .2 : 1),
+                s.width * .65,
+                y - lift * (side ? 1 : .2),
+                s.width,
+                y + (side ? 0 : lift),
+              )
+              ..lineTo(s.width, s.height)
+              ..close(),
+            Paint()..color = Color.lerp(mid, deep, .45 + i * .55)!,
           );
-        }
-        canvas.restore();
-      default: // grid of dots
-        final p = Paint()..color = accent;
-        for (var y = 0; y < 6; y++) {
-          for (var x = 0; x < 6; x++) {
-            final r = m * .035 * (.4 + ((x + y + h) % 4) * .3);
-            canvas.drawCircle(
-              Offset(m * (.14 + x * .145), m * (.14 + y * .145)),
-              r,
-              p
-                ..color = accent.withValues(
-                  alpha: .25 + ((x * y + h) % 5) * .15,
-                ),
-            );
-          }
         }
     }
+    canvas.restore();
   }
 
   @override

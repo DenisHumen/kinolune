@@ -4159,6 +4159,10 @@
   "@musicEpLabel": {
     "description": "Overline above the title of an EP (MusicBrainz release type, all caps)."
   },
+  "musicFilters": "Filters",
+  "@musicFilters": {
+    "description": "Button of the music library that opens the filters: Downloaded, Hi-Res, Lossless"
+  },
   "musicFirstReleased": "First released {year}",
   "@musicFirstReleased": {
     "description": "Album page: year of the first release of the album (MusicBrainz), when the files are of a later edition.",
@@ -4239,6 +4243,14 @@
     "description": "MUS-015: music handoff, equalizer, scrobbling."
   },
   "musicHomeEmpty": "Play something: recently and frequently played music shows up here.",
+  "musicLastAdded": "Just added",
+  "@musicLastAdded": {
+    "description": "Over the large album of the music Home while nothing was played"
+  },
+  "musicLastPlayed": "Last played",
+  "@musicLastPlayed": {
+    "description": "Over the large album of the music Home"
+  },
   "musicM3uExport": "Export M3U",
   "musicM3uExported": "{count, plural, one{Exported {count} track} other{Exported {count} tracks}}",
   "@musicM3uExported": {

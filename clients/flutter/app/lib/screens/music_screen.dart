@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The Music section (MUS-004, 01 §4.11), Spotify-like:
-// * Home — recently played, frequently played, mixes (by genre, from the
-//   favorites; stable order), recently added albums, artists;
-// * Library — playlists, artists, albums, tracks, genres, composers,
-//   folders, with the "Downloaded", "Hi-Res" and "Lossless" chips.
+// The Music section (MUS-004, 01 §4.11). One switch for all of it (DSN-054):
+// * Home — the album played last, large, its cover lighting the page; then
+//   recently played, frequently played, mixes (by genre, from the favorites;
+//   stable order), recently added albums, artists. On a TV the album under
+//   the remote takes the large place;
+// * Playlists, artists, albums, tracks, genres, composers, folders, with the
+//   «Downloaded», «Hi-Res» and «Lossless» filters behind one button; the
+//   picked ones stay in sight.
 // Audiobooks (LIB-025) are left out: they have their own section
 // (MUS-018, lib/screens/audiobooks/).
 // Albums and artists open their pages (lib/screens/music/music_pages.dart).
@@ -13,18 +16,25 @@
 
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCrescent;
 
+import '../errors/error_view.dart';
+import '../errors/friendly_errors.dart' show ErrorFix;
 import '../features/music/music_handoff_ui.dart';
 import '../features/music/smart_playlists.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../shell/film_route.dart' show filmRoute;
 import '../theme/kinolune_theme.dart';
+import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
+import 'detail_actions.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
 import 'music/album_menu.dart';
 import 'music/music_pages.dart';
@@ -32,7 +42,7 @@ import 'music/music_play.dart';
 import 'music/music_widgets.dart';
 import 'music/playlist_io.dart';
 import 'music/smart_playlist_pages.dart';
-import '../widgets/k_overlays.dart';
+import 'sources_screen.dart';
 import '../widgets/k_panel.dart';
 
 export 'music/music_widgets.dart' show TrackTile;
@@ -65,9 +75,14 @@ class _MusicScreenState extends State<MusicScreen> {
   Stream<List<MusicArtistInfo>>? _artistInfos;
   List<MusicArtistInfo> _infos = const [];
   StreamSubscription<List<MusicArtistInfo>>? _infoSub;
-  bool _library = false;
 
-  MusicSection _section = MusicSection.albums;
+  /// Null: Home.
+  MusicSection? _section;
+
+  /// TV: the album under the remote; it stands in the large place and lights
+  /// the page.
+  MusicAlbum? _lamp;
+  final _lampLater = Debouncer(const Duration(milliseconds: 160));
   final Set<MusicChip> _chips = {};
 
   List<MusicTrack>? _indexed;
@@ -101,6 +116,7 @@ class _MusicScreenState extends State<MusicScreen> {
   @override
   void dispose() {
     _infoSub?.cancel();
+    _lampLater.dispose();
     super.dispose();
   }
 
@@ -116,76 +132,42 @@ class _MusicScreenState extends State<MusicScreen> {
     return _index;
   }
 
+  void _go(MusicSection? section) => setState(() => _section = section);
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final l = context.l10n;
     return StreamBuilder<List<MusicTrack>>(
       stream: _tracks,
       builder: (context, snap) {
         final index = _indexOf(snap.data ?? const []);
-        final empty = index.isEmpty;
         return CustomScrollView(
           clipBehavior: Clip.none,
           slivers: [
-            SliverToBoxAdapter(
-              child: PageTitle(
-                l.navMusic,
-                // Wraps under large text (QA-009).
-                trailing: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  runSpacing: 8,
-                  children: [
-                    // MUS-015: continue on / take from another device.
-                    const MusicHandoffButton(),
-                    if (!index.isEmpty)
-                      KButton(
-                        label: l.musicShuffleAll,
-                        icon: Icons.shuffle,
-                        onPressed: () =>
-                            playMusic(context, index.tracks, shuffle: true),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            if (!empty)
-              SliverToBoxAdapter(
-                child: _PillRow(
-                  children: [
-                    LiquidTabs(
-                      children: [
-                        LiquidTab(
-                          key: const ValueKey('music-tab-home'),
-                          label: l.musicTabHome,
-                          selected: !_library,
-                          onTap: () => setState(() => _library = false),
-                        ),
-                        LiquidTab(
-                          key: const ValueKey('music-tab-library'),
-                          label: l.musicTabLibrary,
-                          selected: _library,
-                          onTap: () => setState(() => _library = true),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            if (empty)
+            SliverToBoxAdapter(child: _title(context, index)),
+            if (snap.hasError && !snap.hasData)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: EmptyState(
-                  icon: Icons.library_music_outlined,
-                  art: EmptyArt.music,
-                  title: l.musicEmptyTitle,
-                  message: l.musicEmptyMessage,
+                child: FriendlyErrorView(
+                  text: context.l10n.errorIo,
+                  fix: ErrorFix.retry,
+                  details: '${snap.error}',
+                  fixKey: const ValueKey('music-retry'),
+                  onFix: () => setState(() => _tracks = _music!.musicTracks()),
                 ),
               )
-            else if (_library)
-              ..._librarySlivers(context, index)
-            else
-              ..._homeSlivers(context, index),
+            else if (!snap.hasData)
+              // Being read: the shapes of what comes, not «No music yet».
+              const SliverToBoxAdapter(child: CoverShelfShape())
+            else if (index.isEmpty)
+              SliverFillRemaining(hasScrollBody: false, child: _empty(context))
+            else ...[
+              SliverToBoxAdapter(child: _switch(context)),
+              if (_section case final section?)
+                ..._librarySlivers(context, index, section)
+              else
+                ..._homeSlivers(context, index),
+            ],
             SliverToBoxAdapter(
               child: SizedBox(height: d.bottomOf(context) + 90),
             ),
@@ -195,14 +177,97 @@ class _MusicScreenState extends State<MusicScreen> {
     );
   }
 
+  /// The name of the page and what belongs to all of it.
+  Widget _title(BuildContext context, MusicIndex index) {
+    final l = context.l10n;
+    return PageTitle(
+      l.navMusic,
+      trailing: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          // MUS-015: continue on / take from another device.
+          const MusicHandoffButton(),
+          if (!index.isEmpty)
+            DetailRoundButton(
+              key: const ValueKey('music-shuffle-all'),
+              label: l.musicShuffleAll,
+              icon: Icons.shuffle_rounded,
+              onPressed: () => playMusic(context, index.tracks, shuffle: true),
+            ),
+          if (_section != null && _section != MusicSection.playlists)
+            _FilterButton(
+              chips: _chips,
+              onToggle: (c) => setState(
+                () => _chips.contains(c) ? _chips.remove(c) : _chips.add(c),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _empty(BuildContext context) {
+    final l = context.l10n;
+    return EmptyState(
+      icon: Icons.library_music_outlined,
+      picture: const PaCrescent(size: 132),
+      title: l.musicEmptyTitle,
+      message: l.musicEmptyMessage,
+      action: KButton(
+        key: const ValueKey('music-empty-sources'),
+        primary: true,
+        lens: true,
+        autofocus: KDensity.of(context).isTv,
+        icon: Icons.create_new_folder_outlined,
+        label: l.homeAddSource,
+        onPressed: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const SourcesScreen())),
+      ),
+    );
+  }
+
+  /// Home and the sections of the library in one row.
+  Widget _switch(BuildContext context) {
+    final l = context.l10n;
+    return _PillRow(
+      child: LiquidTabs(
+        children: [
+          LiquidTab(
+            key: const ValueKey('music-tab-home'),
+            label: l.musicTabHome,
+            selected: _section == null,
+            onTap: () => _go(null),
+          ),
+          for (final s in MusicSection.values)
+            LiquidTab(
+              key: ValueKey('music-section-${s.name}'),
+              label: _sectionLabel(l, s),
+              selected: _section == s,
+              onTap: () => _go(s),
+            ),
+        ],
+      ),
+    );
+  }
+
   // -- Home ------------------------------------------------------------------
 
   List<Widget> _homeSlivers(BuildContext context, MusicIndex index) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final recent = index.recentlyPlayedAlbums(limit: 12);
+    final recent = index.recentlyPlayedAlbums(limit: 13);
     final frequent = index.frequentlyPlayed(limit: d.isPhone ? 5 : 6);
     final added = index.recentlyAddedAlbums(limit: 12);
+    // The large place: what was played last, else what came last; on a TV
+    // the album under the remote.
+    final first = recent.firstOrNull ?? added.firstOrNull;
+    final hero = d.isTv ? (_lamp ?? first) : first;
+    void light(MusicAlbum a) => _lampLater(() {
+      if (mounted && _lamp?.key != a.key) setState(() => _lamp = a);
+    });
     final artists = [...index.artists]
       ..sort((a, b) => b.tracks.length.compareTo(a.tracks.length));
     Widget gap(Widget child) => Padding(
@@ -212,6 +277,36 @@ class _MusicScreenState extends State<MusicScreen> {
     return [
       SliverList.list(
         children: [
+          if (hero != null)
+            CoverHero(
+              key: const ValueKey('music-hero'),
+              url: hero.artUrl,
+              seed: hero.artSeed,
+              overline: hero.lastPlayedAt != null
+                  ? l.musicLastPlayed
+                  : l.musicLastAdded,
+              title: albumTitle(l, hero),
+              subtitle: albumArtist(l, hero),
+              detail: [
+                if (hero.year != null) '${hero.year}',
+                l.musicTrackCount(hero.tracks.length),
+              ].join('  ·  '),
+              primary: KButton(
+                key: const ValueKey('music-hero-play'),
+                label: l.musicPlay,
+                icon: Icons.play_arrow_rounded,
+                primary: true,
+                lens: true,
+                expand: d.isCompact(context),
+                onPressed: () => playMusic(
+                  context,
+                  hero.tracks,
+                  source: albumTitle(l, hero),
+                ),
+              ),
+              onOpen: () => openAlbum(context, index, hero),
+              onMenu: (at) => showAlbumMenu(context, index, hero, position: at),
+            ),
           if (recent.isEmpty && frequent.isEmpty)
             Padding(
               padding: musicPagePadding(d, bottom: d.rowGap),
@@ -221,12 +316,14 @@ class _MusicScreenState extends State<MusicScreen> {
                     ?.copyWith(color: KColors.textSecondary),
               ),
             ),
-          if (recent.isNotEmpty)
+          // The first one stands above, large.
+          if (recent.length > 1)
             gap(
               AlbumRow(
                 key: const ValueKey('music-recent'),
                 title: l.musicRecentlyPlayed,
-                albums: recent,
+                albums: d.isTv ? recent : recent.skip(1).toList(),
+                onHighlight: d.isTv ? light : null,
                 onOpen: (a) => openAlbum(context, index, a),
                 onMenu: (a, at) =>
                     showAlbumMenu(context, index, a, position: at),
@@ -296,6 +393,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 key: const ValueKey('music-added'),
                 title: l.musicRecentlyAdded,
                 albums: added,
+                onHighlight: d.isTv ? light : null,
                 onOpen: (a) => openAlbum(context, index, a),
                 onMenu: (a, at) =>
                     showAlbumMenu(context, index, a, position: at),
@@ -308,10 +406,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 title: l.musicSectionArtists,
                 itemCount: artists.length,
                 height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
-                onSeeAll: () => setState(() {
-                  _library = true;
-                  _section = MusicSection.artists;
-                }),
+                onSeeAll: () => _go(MusicSection.artists),
                 itemBuilder: (context, i) => ArtistCard(
                   width: d.albumWidth,
                   artist: artists[i],
@@ -336,55 +431,41 @@ class _MusicScreenState extends State<MusicScreen> {
     MusicSection.folders => l.musicSectionFolders,
   };
 
-  List<Widget> _librarySlivers(BuildContext context, MusicIndex all) {
+  List<Widget> _librarySlivers(
+    BuildContext context,
+    MusicIndex all,
+    MusicSection section,
+  ) {
     final d = KDensity.of(context);
     final l = context.l10n;
+    if (section == MusicSection.playlists) {
+      return _playlistSlivers(context, all);
+    }
     final index = all.filter(_chips);
-    final pills = SliverToBoxAdapter(
-      child: _PillRow(
-        scroll: true,
-        children: [
-          LiquidTabs(
-            children: [
-              for (final s in MusicSection.values)
-                LiquidTab(
-                  key: ValueKey('music-section-${s.name}'),
-                  label: _sectionLabel(l, s),
-                  selected: _section == s,
-                  onTap: () => setState(() => _section = s),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-    final chips = SliverToBoxAdapter(
-      child: _PillRow(
-        scroll: true,
-        children: [
-          for (final (c, label, icon) in [
-            (MusicChip.downloaded, l.musicChipDownloaded, Icons.download_done),
-            (MusicChip.hiRes, l.musicChipHiRes, Icons.high_quality_outlined),
-            (MusicChip.lossless, l.musicChipLossless, Icons.graphic_eq),
-          ])
-            FilterPill(
-              key: ValueKey('music-chip-${c.name}'),
-              label: label,
-              icon: icon,
-              selected: _chips.contains(c),
-              onTap: () => setState(
-                () => _chips.contains(c) ? _chips.remove(c) : _chips.add(c),
+    // Only the picked filters stay in sight; a touch takes one off.
+    final chips = _chips.isEmpty
+        ? const SliverToBoxAdapter()
+        : SliverToBoxAdapter(
+            child: _PillRow(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  for (final c in MusicChip.values)
+                    if (_chips.contains(c))
+                      FilterPill(
+                        key: ValueKey('music-picked-${c.name}'),
+                        label: _chipLook(l, c).$1,
+                        icon: Icons.close_rounded,
+                        selected: true,
+                        onTap: () => setState(() => _chips.remove(c)),
+                      ),
+                ],
               ),
             ),
-        ],
-      ),
-    );
-    if (_section == MusicSection.playlists) {
-      return [pills, ..._playlistSlivers(context, all)];
-    }
+          );
     if (index.isEmpty) {
       return [
-        pills,
         chips,
         SliverToBoxAdapter(
           child: Padding(
@@ -397,7 +478,7 @@ class _MusicScreenState extends State<MusicScreen> {
         ),
       ];
     }
-    final body = switch (_section) {
+    final body = switch (section) {
       MusicSection.playlists => const SliverToBoxAdapter(),
       MusicSection.albums => AlbumGrid(
         albums: index.albums,
@@ -456,11 +537,7 @@ class _MusicScreenState extends State<MusicScreen> {
         l.musicFolderLabel,
       ),
     };
-    return [
-      pills,
-      chips,
-      SliverPadding(padding: musicPagePadding(d), sliver: body),
-    ];
+    return [chips, SliverPadding(padding: musicPagePadding(d), sliver: body)];
   }
 
   Widget _groupList(
@@ -482,6 +559,8 @@ class _MusicScreenState extends State<MusicScreen> {
         return _ListRow(
           key: ValueKey('music-group-${g.key}'),
           icon: icon,
+          url: g.artUrl,
+          seed: g.artSeed,
           title: g.name,
           subtitle: l.musicTrackCount(g.tracks.length),
           onTap: () => openTrackList(
@@ -502,164 +581,220 @@ class _MusicScreenState extends State<MusicScreen> {
     final l = context.l10n;
     final music = _music!;
     final smart = Services.read(context).smartPlaylists;
-    Widget muted(String text) => Padding(
-      padding: const EdgeInsets.all(10),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: KColors.textSecondary),
-      ),
-    );
+    void open(Widget page, String name) =>
+        Navigator.of(context)
+            .push(filmRoute(context, coverOrigin(name), (_) => page));
     return [
-      SliverPadding(
-        padding: musicPagePadding(d),
-        sliver: ValueListenableBuilder<List<SmartPlaylist>>(
-          valueListenable: smart.playlists,
-          builder: (context, smartLists, _) =>
-              StreamBuilder<List<MusicPlaylist>>(
-                stream: _playlists,
-                builder: (context, snap) {
-                  final lists = snap.data ?? const <MusicPlaylist>[];
-                  return SliverList.list(
-                    children: [
-                      if (music.hasMusicPlaylists) ...[
-                        _ListRow(
-                          key: const ValueKey('music-playlist-new'),
-                          icon: Icons.add,
-                          title: l.libraryPlaylistNew,
-                          onTap: () => _newPlaylist(context, music),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: 4),
+          // One line that runs on past the edge, like the switch above.
+          child: _PillRow(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 10,
+              children: [
+                if (music.hasMusicPlaylists)
+                  KButton(
+                    key: const ValueKey('music-playlist-new'),
+                    icon: Icons.add_rounded,
+                    label: l.libraryPlaylistNew,
+                    onPressed: () => _newPlaylist(context, music),
+                  ),
+                KButton(
+                  key: const ValueKey('music-smart-new'),
+                  icon: Icons.auto_awesome_rounded,
+                  label: l.musicSmartNew,
+                  onPressed: () => editSmartPlaylist(context),
+                ),
+                if (music.hasMusicPlaylists)
+                  KButton(
+                    key: const ValueKey('music-playlist-import'),
+                    icon: Icons.file_download_outlined,
+                    label: l.musicM3uImport,
+                    onPressed: () => importM3u(context, music),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      ValueListenableBuilder<List<SmartPlaylist>>(
+        valueListenable: smart.playlists,
+        builder: (context, smartLists, _) => StreamBuilder<List<MusicPlaylist>>(
+          stream: _playlists,
+          builder: (context, snap) {
+            final lists = snap.data ?? const <MusicPlaylist>[];
+            // Every playlist has the cover drawn from its name; what
+            // kind it is stands on it.
+            final cards = <Widget Function(double width)>[
+              for (final p in smartLists)
+                (w) => AlbumCard(
+                  key: ValueKey('music-smart-${p.id}'),
+                  width: w,
+                  seed: p.name,
+                  artUrl: kDemoArtScheme,
+                  mark: Icons.auto_awesome_rounded,
+                  title: p.name,
+                  subtitle: l.musicPlaylistTrackCount(
+                    p.evaluate(index.tracks).length,
+                  ),
+                  onTap: () => open(
+                    SmartPlaylistScreen(index: index, playlistId: p.id),
+                    p.name,
+                  ),
+                ),
+              for (final p in lists)
+                (w) => AlbumCard(
+                  key: ValueKey('music-playlist-${p.id}'),
+                  width: w,
+                  seed: p.name,
+                  artUrl: kDemoArtScheme,
+                  // MUS-012: a playlist of a music server.
+                  mark: p.fromServer ? Icons.cloud_queue : null,
+                  title: p.name,
+                  subtitle: p.fromServer
+                      ? l.musicServerPlaylistSubtitle(
+                          p.server!,
+                          l.musicPlaylistTrackCount(p.trackCount),
+                        )
+                      : l.musicPlaylistTrackCount(p.trackCount),
+                  onTap: () => open(
+                    MusicPlaylistScreen(index: index, playlist: p),
+                    p.name,
+                  ),
+                ),
+            ];
+            final note = !music.hasMusicPlaylists
+                ? l.musicPlaylistsUnavailable
+                : cards.isEmpty && snap.hasData
+                ? l.musicPlaylistsEmpty
+                : null;
+            return SliverPadding(
+              padding: musicPagePadding(d),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  if (note != null)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: Text(
+                          note,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: KColors.textSecondary),
                         ),
-                        _ListRow(
-                          key: const ValueKey('music-playlist-import'),
-                          icon: Icons.file_download_outlined,
-                          title: l.musicM3uImport,
-                          onTap: () => importM3u(context, music),
-                        ),
-                      ],
-                      _ListRow(
-                        key: const ValueKey('music-smart-new'),
-                        icon: Icons.auto_awesome_outlined,
-                        title: l.musicSmartNew,
-                        onTap: () => editSmartPlaylist(context),
                       ),
-                      for (final p in smartLists)
-                        _ListRow(
-                          key: ValueKey('music-smart-${p.id}'),
-                          icon: Icons.auto_awesome,
-                          title: p.name,
-                          subtitle: l.musicPlaylistTrackCount(
-                            p.evaluate(index.tracks).length,
-                          ),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => SmartPlaylistScreen(
-                                index: index,
-                                playlistId: p.id,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (!music.hasMusicPlaylists)
-                        muted(l.musicPlaylistsUnavailable)
-                      else if (lists.isEmpty && smartLists.isEmpty)
-                        muted(l.musicPlaylistsEmpty),
-                      for (final p in lists)
-                        _ListRow(
-                          key: ValueKey('music-playlist-${p.id}'),
-                          // MUS-012: a playlist of a music server.
-                          icon: p.fromServer
-                              ? Icons.cloud_queue
-                              : Icons.queue_music,
-                          title: p.name,
-                          subtitle: p.fromServer
-                              ? l.musicServerPlaylistSubtitle(
-                                  p.server!,
-                                  l.musicPlaylistTrackCount(p.trackCount),
-                                )
-                              : l.musicPlaylistTrackCount(p.trackCount),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => MusicPlaylistScreen(
-                                index: index,
-                                playlist: p,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
+                    ),
+                  SliverGrid(
+                    gridDelegate: CardGridDelegate(
+                      minItemWidth: d.albumWidth,
+                      mainSpacing: 18,
+                      crossSpacing: d.gap,
+                      artAspect: 1,
+                      extraHeight: cardCaptionHeight(
+                        d,
+                        MediaQuery.textScalerOf(context),
+                      ),
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, i) => LayoutBuilder(
+                        builder: (context, c) => cards[i](c.maxWidth),
+                      ),
+                      childCount: cards.length,
+                    ),
+                  ),
+                ],
               ),
+            );
+          },
         ),
       ),
     ];
   }
 
   Future<void> _newPlaylist(BuildContext context, LibraryMusic music) async {
-    final l = context.l10n;
-    final name = TextEditingController();
-    final chosen = await showKDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.libraryPlaylistNew),
-        content: TextField(
-          controller: name,
-          autofocus: true,
-          decoration: InputDecoration(labelText: l.libraryPlaylistName),
-          onSubmitted: (v) => Navigator.pop(context, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, name.text.trim()),
-            child: Text(l.libraryPlaylistCreate),
-          ),
-        ],
-      ),
+    final name = await askPlaylistName(
+      context,
+      title: context.l10n.libraryPlaylistNew,
     );
-    name.dispose();
-    if (chosen != null && chosen.isNotEmpty) {
-      await music.createMusicPlaylist(chosen);
-    }
+    if (name != null) await music.createMusicPlaylist(name);
   }
 }
 
-/// A row of pills under the title; [scroll] scrolls it sideways.
-class _PillRow extends StatelessWidget {
-  const _PillRow({required this.children, this.scroll = false});
+/// The words and the sign of a filter.
+(String, IconData) _chipLook(AppLocalizations l, MusicChip c) => switch (c) {
+  MusicChip.downloaded => (l.musicChipDownloaded, Icons.download_done_rounded),
+  MusicChip.hiRes => (l.musicChipHiRes, Icons.high_quality_outlined),
+  MusicChip.lossless => (l.musicChipLossless, Icons.graphic_eq_rounded),
+};
 
-  final List<Widget> children;
-  final bool scroll;
+/// The filters of the library behind one button: its glass menu says which
+/// are on.
+class _FilterButton extends StatelessWidget {
+  const _FilterButton({required this.chips, required this.onToggle});
+
+  final Set<MusicChip> chips;
+  final ValueChanged<MusicChip> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Builder(
+      builder: (context) => DetailRoundButton(
+        key: const ValueKey('music-filters'),
+        icon: CupertinoIcons.line_horizontal_3_decrease,
+        label: l.musicFilters,
+        selected: chips.isNotEmpty,
+        onPressed: () {
+          final box = context.findRenderObject();
+          showDetailMenu(
+            context,
+            label: l.musicFilters,
+            anchor: box is RenderBox && box.hasSize
+                ? box.localToGlobal(Offset.zero) & box.size
+                : null,
+            sections: [
+              DetailMenuSection(title: l.musicFilters, [
+                for (final c in [
+                  MusicChip.downloaded,
+                  MusicChip.hiRes,
+                  MusicChip.lossless,
+                ])
+                  DetailMenuEntry(
+                    key: ValueKey('music-chip-${c.name}'),
+                    icon: chips.contains(c)
+                        ? Icons.check_rounded
+                        : _chipLook(l, c).$2,
+                    label: _chipLook(l, c).$1,
+                    onPick: () => onToggle(c),
+                  ),
+              ]),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A row of pills under the title that runs on past the edge of the page.
+class _PillRow extends StatelessWidget {
+  const _PillRow({required this.child});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          children[i],
-        ],
-      ],
-    );
     return Padding(
-      padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
+      padding: EdgeInsets.only(bottom: d.isTv ? 16 : 22),
       child: FocusTraversalGroup(
-        child: scroll
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: musicPagePadding(d),
-                child: row,
-              )
-            : Padding(
-                padding: musicPagePadding(d),
-                child: Align(alignment: Alignment.centerLeft, child: row),
-              ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: musicPagePadding(d),
+          child: child,
+        ),
       ),
     );
   }
@@ -716,9 +851,14 @@ class _ListRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.onTap,
+    required this.seed,
+    this.url,
     this.subtitle,
   });
 
+  /// The cover of the first track, dimmed under the sign of the group.
+  final String? url;
+  final String seed;
   final IconData icon;
   final String title;
   final String? subtitle;
@@ -743,14 +883,19 @@ class _ListRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: KColors.onArt.withValues(alpha: .08),
-                borderRadius: BorderRadius.circular(6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox.square(
+                dimension: 44,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Artwork(url: url, seed: seed, style: ArtStyle.album),
+                    ColoredBox(color: KColors.sunken.withValues(alpha: .5)),
+                    Icon(icon, size: 20, color: KColors.onArt),
+                  ],
+                ),
               ),
-              child: Icon(icon, size: 20, color: KColors.textSecondary),
             ),
             const SizedBox(width: 12),
             Expanded(

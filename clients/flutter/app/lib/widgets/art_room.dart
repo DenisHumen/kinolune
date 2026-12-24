@@ -22,7 +22,12 @@ class ArtRoomSource extends StatefulWidget {
     required this.posterUrl,
     required this.seed,
     required this.child,
+    this.ceiling,
   });
+
+  /// The brightest light the page takes; null: [roomCeiling]. A page whose
+  /// words are all large or nearly white may be lit more (what is playing).
+  final double? ceiling;
 
   final String? backdropUrl;
   final String? posterUrl;
@@ -96,19 +101,22 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
   Widget build(BuildContext context) {
     final child = HeroGlare(glare: _glare, child: widget.child);
     final url = widget._url;
+    final ceiling = widget.ceiling ?? roomCeiling;
+    // The same picture under another ceiling is another light.
+    Object art(Object of) => widget.ceiling == null ? of : (of, ceiling);
     if (url == null) {
       final colour = widget._colour;
       return KRoomSource(
-        art: colour,
-        peek: (aspect) => PaRoomField.peek(colour, aspect, roomCeiling),
-        load: (aspect) => PaRoomField.solid(colour, aspect, roomCeiling),
+        art: art(colour),
+        peek: (aspect) => PaRoomField.peek(colour, aspect, ceiling),
+        load: (aspect) => PaRoomField.solid(colour, aspect, ceiling),
         child: child,
       );
     }
     return KRoomSource(
-      art: url,
-      peek: (aspect) => PaRoomField.peek(url, aspect, roomCeiling),
-      load: (aspect) => PaRoomField.load(url, _image(url), aspect, roomCeiling),
+      art: art(url),
+      peek: (aspect) => PaRoomField.peek(url, aspect, ceiling),
+      load: (aspect) => PaRoomField.load(url, _image(url), aspect, ceiling),
       child: child,
     );
   }
