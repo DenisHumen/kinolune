@@ -109,10 +109,19 @@ class FakeAccountServer {
   /// The stream is refused with 429 and this `Retry-After`.
   String? eventsBusy;
 
-  Future<void> wake() async {
-    writes++;
+  /// [files] (SYNC-025): sizes by path, named in the line before the number.
+  Future<void> wake({Map<String, int>? files}) async {
+    final since = writes++;
+    final changed = files == null
+        ? ''
+        : 'changed: ${jsonEncode({
+            'since': since,
+            'files': [
+              for (final f in files.entries) {'path': f.key, 'size': f.value, 'updated_ms': 1000 + writes},
+            ],
+          })}\n';
     for (final s in eventStreams) {
-      s.write('data: $writes\n\n');
+      s.write('${changed}data: $writes\n\n');
       await s.flush();
     }
   }

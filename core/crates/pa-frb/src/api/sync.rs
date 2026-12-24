@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use flutter_rust_bridge::frb;
 use pa_catalog::Catalog;
-use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
+use pa_catalog::cloud_rounds::{Changed, ChangedFile, CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::input::{InputAction, InputField};
@@ -216,6 +216,36 @@ pub struct CoreFolderSync {
     pub read_only: bool,
     /// Own changes not in the folder yet.
     pub pending: i64,
+}
+
+/// The files the other devices wrote after the number `since`, as the event
+/// stream of the account backend named them (SYNC-025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreCloudChanged {
+    pub since: i64,
+    pub files: Vec<CoreCloudFile>,
+}
+
+/// One file of [`CoreCloudChanged`]: its server path, size and time (Unix ms).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreCloudFile {
+    pub path: String,
+    pub size: i64,
+    pub updated_ms: i64,
+}
+
+impl From<CoreCloudChanged> for Changed {
+    fn from(c: CoreCloudChanged) -> Self {
+        let files = c.files.into_iter().map(|f| ChangedFile {
+            path: f.path,
+            size: u64::try_from(f.size).unwrap_or(0),
+            updated_ms: f.updated_ms,
+        });
+        Self {
+            since: c.since,
+            files: files.collect(),
+        }
+    }
 }
 
 /// Sync through our cloud (SUB-012, Kinolune+): journals sealed with the
@@ -997,12 +1027,15 @@ impl CoreSync {
     /// few minutes (SUB-012). `heard`: the last number of the open event
     /// stream, so that the round asks only for what changed (BUG-246);
     /// `None` without a stream and for the rounds that look at everything.
+    /// `changed`: the files written up to that number, if the stream named
+    /// them.
     pub fn cloud_sync_now(
         &self,
         base_url: String,
         account_id: String,
         service_token: String,
         heard: Option<i64>,
+        changed: Option<CoreCloudChanged>,
     ) -> SyncResult<CoreCloudSync> {
         if !allowed_backend(&base_url) {
             return Err(CoreSyncError {
@@ -1020,6 +1053,7 @@ impl CoreSync {
             service_token,
             store,
             heard,
+            changed: changed.map(Changed::from),
         };
         Ok(self
             .cloud
