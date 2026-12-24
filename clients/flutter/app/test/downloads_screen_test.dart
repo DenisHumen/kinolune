@@ -23,6 +23,7 @@ import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
@@ -431,6 +432,39 @@ void main() {
     await t.tap(_key('nav-downloads'));
     await settle(t, 6);
     expect(_key('downloads-page'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('another section closes Downloads (BUG-305)', (t) async {
+    final (s, _, _) = await _services();
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(s));
+    await settle(t, 4);
+    await s.offline!.download(const OfflineTarget.item('m1'));
+    await settle(t, 4);
+    final page = _key('downloads-page');
+    final shell = t.state<AppShellState>(find.byType(AppShell));
+
+    shell.select(Section.movies);
+    await settle(t, 6);
+    await t.tap(_key('nav-downloads'));
+    await settle(t, 6);
+    // A second press opens nothing on top.
+    await t.tap(_key('nav-downloads'));
+    await settle(t, 6);
+    expect(page, findsOneWidget);
+
+    shell.select(Section.settings);
+    await settle(t, 6);
+    expect(page, findsNothing);
+    // Back in the section it was opened over: its own page, not Downloads.
+    shell.select(Section.movies);
+    await settle(t, 6);
+    expect(page, findsNothing);
+    // And it opens again.
+    await t.tap(_key('nav-downloads'));
+    await settle(t, 6);
+    expect(page, findsOneWidget);
     await _close(t);
   });
 
