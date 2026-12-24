@@ -207,7 +207,7 @@ class _MeltState extends State<_Melt> with SingleTickerProviderStateMixin {
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) setState(() => _gone = true);
     });
-  bool _leaving = false;
+  late bool _leaving = widget.ready == null;
   bool _gone = false;
 
   @override
@@ -225,7 +225,7 @@ class _MeltState extends State<_Melt> with SingleTickerProviderStateMixin {
 
   void _leave() {
     if (!mounted) return;
-    setState(() => _leaving = true);
+    if (!_leaving) setState(() => _leaving = true);
     _out.forward();
   }
 

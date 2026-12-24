@@ -3522,6 +3522,7 @@ class _CoreItemView extends LibraryItem {
     String? streamUri,
     int? durationMs,
     Unplayable? unplayable,
+    int? versionCount,
   }) => _with(
     filePath: filePath,
     streamUri: streamUri,
@@ -3529,6 +3530,7 @@ class _CoreItemView extends LibraryItem {
     episode: episode,
     durationMs: durationMs ?? this.durationMs,
     unplayable: unplayable,
+    versionCount: versionCount ?? this.versionCount,
   );
 
   @override
@@ -3539,6 +3541,7 @@ class _CoreItemView extends LibraryItem {
     episode: episode,
     durationMs: durationMs,
     unplayable: unplayable,
+    versionCount: versionCount,
   );
 
   LibraryItem _with({
@@ -3548,6 +3551,7 @@ class _CoreItemView extends LibraryItem {
     required int? episode,
     required int? durationMs,
     required Unplayable? unplayable,
+    required int versionCount,
   }) => _CoreItemView(
     beside: _beside,
     id: id,

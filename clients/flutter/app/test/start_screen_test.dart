@@ -113,6 +113,7 @@ void main() {
     expect(find.text('taps 0'), findsOneWidget);
     ready.complete();
     await tester.pump();
+    await tester.pump();
     await tester.tapAt(const Offset(20, 20));
     await tester.pump();
     expect(find.text('taps 1'), findsOneWidget);
