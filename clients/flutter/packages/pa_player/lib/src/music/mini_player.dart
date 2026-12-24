@@ -450,7 +450,19 @@ class _MiniPlayerState extends State<MiniPlayer> {
           ),
         ),
       ),
-      if (widget.onClose != null) ...[const SizedBox(width: 8), _close(44)],
+      // It stands over the page, not on the capsule: a dark disc of its own,
+      // without a second blur.
+      if (widget.onClose != null) ...[
+        const SizedBox(width: 8),
+        DecoratedBox(
+          key: const ValueKey('bar-close-disc'),
+          decoration: BoxDecoration(
+            color: PaTokens.sunken.withValues(alpha: .78),
+            shape: BoxShape.circle,
+          ),
+          child: _close(44),
+        ),
+      ],
     ],
   );
 }

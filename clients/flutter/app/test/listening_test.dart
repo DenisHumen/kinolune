@@ -87,6 +87,36 @@ void main() {
     await _done(t, s);
   });
 
+  testWidgets('the rows of an album come after its cover', (t) async {
+    setSurface(t, const Size(390, 844));
+    final s = await demoServices();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.music),
+    );
+    await settle(t);
+    await t.tap(_key('music-section-albums'));
+    await settle(t, 14);
+    await t.tap(find.text('Nocturne Avenue').first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 60));
+    // The nearest fade above a row of the page.
+    double rows() => t
+        .widget<SliverFadeTransition>(
+          find
+              .ancestor(
+                of: find.text('After Hours', skipOffstage: false),
+                matching: find.byType(SliverFadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    expect(rows(), 0);
+    await settle(t, 14);
+    expect(rows(), 1);
+    await _done(t, s);
+  });
+
   testWidgets('a finger pulls the page back; let go early it stays', (t) async {
     setSurface(t, const Size(390, 844));
     final s = await _playing();
@@ -149,12 +179,21 @@ void main() {
   ) async {
     setSurface(t, const Size(960, 540), dpr: 2);
     final s = await demoServices();
+    // Two albums were listened to, one after the other.
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    for (final album in ['Nocturne Avenue', 'Analog Dawn']) {
+      await libraryMusic(s.library)
+          .recordTrackPlay(tracks.firstWhere((x) => x.item.album == album).id);
+    }
     await t.pumpWidget(
       testApp(s, formFactor: FormFactor.tv, section: Section.music),
     );
     await settle(t);
     String title() => t.widget<Text>(_key('cover-hero-title')).data!;
+    Finder over(String words) =>
+        find.descendant(of: _key('music-hero'), matching: find.text(words));
     final first = title();
+    expect(over('Last played'), findsOneWidget);
     for (var i = 0; i < 6 && title() == first; i++) {
       await pressKey(
         t,
@@ -163,6 +202,9 @@ void main() {
       await settle(t, 6);
     }
     expect(title(), isNot(first));
+    // Only one album is the last one.
+    expect(over('Last played'), findsNothing);
+    expect(over('Recently played'), findsOneWidget);
     await _done(t, s);
   });
 

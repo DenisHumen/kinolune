@@ -536,13 +536,14 @@ class _BookDescriptionState extends State<BookDescription> {
             const SizedBox(height: 6),
             Row(
               children: [
-                if (long)
+                if (long) ...[
                   KButton(
                     key: const ValueKey('audiobook-description-more'),
                     label: _open ? l.audiobookShowLess : l.audiobookShowMore,
                     onPressed: () => setState(() => _open = !_open),
                   ),
-                const SizedBox(width: 12),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: Text(
                     l.audiobookDescriptionSource,

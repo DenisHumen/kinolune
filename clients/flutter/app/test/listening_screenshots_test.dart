@@ -317,7 +317,8 @@ Future<void> _done(WidgetTester t, AppServices s) async {
 Finder _key(String k) => find.byKey(ValueKey(k));
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  // The middle of the page: at its edge the bar of a TV lies over it.
+  await Scrollable.ensureVisible(t.element(f.first), alignment: .5);
   await settle(t, 4);
   await t.tap(f.hitTestable().first, warnIfMissed: false);
   await settle(t, 24);

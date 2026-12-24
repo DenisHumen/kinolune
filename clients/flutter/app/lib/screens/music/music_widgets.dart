@@ -1083,7 +1083,9 @@ class MusicPage extends StatelessWidget {
           clipBehavior: Clip.none,
           slivers: [
             SliverToBoxAdapter(child: SizedBox(height: top)),
-            ...slivers,
+            // The header carries the cover; the rows come after it landed.
+            for (final (i, s) in slivers.indexed)
+              i == 0 ? s : FilmWords.sliver(sliver: s),
             SliverToBoxAdapter(
               child: SizedBox(height: d.bottomOf(context) + 90),
             ),

@@ -282,8 +282,11 @@ class _MusicScreenState extends State<MusicScreen> {
               key: const ValueKey('music-hero'),
               url: hero.artUrl,
               seed: hero.artSeed,
+              // Only the first of its row is the last one.
               overline: hero.lastPlayedAt != null
-                  ? l.musicLastPlayed
+                  ? hero.key == recent.firstOrNull?.key
+                        ? l.musicLastPlayed
+                        : l.musicRecentlyPlayed
                   : l.musicLastAdded,
               title: albumTitle(l, hero),
               subtitle: albumArtist(l, hero),

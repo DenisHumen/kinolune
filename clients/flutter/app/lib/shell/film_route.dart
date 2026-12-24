@@ -507,9 +507,15 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
 /// picture and leave before it, so nothing half transparent lies over the
 /// poster. On any other page they are simply there.
 class FilmWords extends StatefulWidget {
-  const FilmWords({super.key, required this.child});
+  const FilmWords({super.key, required this.child}) : _sliver = false;
+
+  /// The same for a sliver: the rows under the picture (DSN-054).
+  const FilmWords.sliver({super.key, required Widget sliver})
+    : child = sliver,
+      _sliver = true;
 
   final Widget child;
+  final bool _sliver;
 
   @override
   State<FilmWords> createState() => _FilmWordsState();
@@ -548,11 +554,21 @@ class _FilmWordsState extends State<FilmWords> {
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _words ?? kAlwaysCompleteAnimation,
-    alwaysIncludeSemantics: true,
-    child: PaGlassStill(still: _fading, child: widget.child),
-  );
+  Widget build(BuildContext context) {
+    final opacity = _words ?? kAlwaysCompleteAnimation;
+    final child = PaGlassStill(still: _fading, child: widget.child);
+    return widget._sliver
+        ? SliverFadeTransition(
+            opacity: opacity,
+            alwaysIncludeSemantics: true,
+            sliver: child,
+          )
+        : FadeTransition(
+            opacity: opacity,
+            alwaysIncludeSemantics: true,
+            child: child,
+          );
+  }
 }
 
 /// The route of a title's page: out of its poster when it was just
