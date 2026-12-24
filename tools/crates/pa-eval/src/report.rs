@@ -379,10 +379,14 @@ pub struct Comparison {
     pub regressions: Vec<String>,
 }
 
+/// Files a list of a brief comparison names.
+const BRIEF_FILES: usize = 30;
+
 /// Compares `current` with `baseline`. A group (overall or category) regresses
 /// when its silent-error rate grows by more than `max_silent_pp` percentage
-/// points.
-pub fn compare(baseline: &Report, current: &Report, max_silent_pp: f64) -> Comparison {
+/// points. `brief` is for a comment on a pull request: groups that did not
+/// change are left out, and so is what does not fit in [`BRIEF_FILES`] lines.
+pub fn compare(baseline: &Report, current: &Report, max_silent_pp: f64, brief: bool) -> Comparison {
     let mut out = Comparison::default();
     let o = &mut out.markdown;
     let _ = writeln!(
@@ -413,7 +417,12 @@ pub fn compare(baseline: &Report, current: &Report, max_silent_pp: f64) -> Compa
             current.per_category.get(cat),
         ));
     }
+    let mut same = 0usize;
     for (name, base, cur) in groups {
+        if brief && name != "всё" && base == cur {
+            same += 1;
+            continue;
+        }
         let get = |m: Option<&Metrics>, f: fn(&Metrics) -> Option<f64>| m.and_then(f);
         let silent_delta = delta_pp(
             get(base, |m| m.silent_error_rate),
@@ -440,6 +449,10 @@ pub fn compare(baseline: &Report, current: &Report, max_silent_pp: f64) -> Compa
         );
     }
 
+    if same > 0 {
+        let _ = writeln!(o, "\nКатегорий без изменений: {same}.");
+    }
+
     let before: BTreeMap<(&str, &str), &ItemOutcome> = baseline
         .items
         .iter()
@@ -448,6 +461,7 @@ pub fn compare(baseline: &Report, current: &Report, max_silent_pp: f64) -> Compa
     let mut new_silent = Vec::new();
     let mut new_errors = Vec::new();
     let mut fixed = Vec::new();
+    let mut episodes = Vec::new();
     for item in &current.items {
         let key = (item.case_id.as_str(), item.path.as_str());
         let prev = before.get(&key);
@@ -457,16 +471,30 @@ pub fn compare(baseline: &Report, current: &Report, max_silent_pp: f64) -> Compa
             new_errors.push(item);
         } else if item.auto_correct() && prev.is_some_and(|p| !p.auto_correct()) {
             fixed.push(item);
+        } else if prev.is_some_and(|p| {
+            p.episodes
+                .iter()
+                .any(|(scheme, ok)| *ok && item.episodes.get(scheme) == Some(&false))
+        }) {
+            episodes.push(item);
         }
     }
     for (title, list) in [
         ("Новые тихие ошибки", &new_silent),
         ("Новые ошибки и потери авто-матча", &new_errors),
+        ("Работа та же, серия теперь неверна", &episodes),
         ("Исправлено", &fixed),
     ] {
+        if brief && list.is_empty() {
+            continue;
+        }
         let _ = writeln!(o, "\n## {title} ({})\n", list.len());
-        for i in list {
+        let shown = if brief { BRIEF_FILES } else { list.len() };
+        for i in list.iter().take(shown) {
             let _ = writeln!(o, "- `{}` `{}`", i.case_id, i.path);
+        }
+        if list.len() > shown {
+            let _ = writeln!(o, "- … и ещё {}", list.len() - shown);
         }
     }
     let _ = writeln!(

@@ -57,12 +57,28 @@ struct RemoteKeyIntent: LiveActivityIntent {
   /// Set by the app; nil in the extension.
   @MainActor static var press: ((_ device: String, _ key: String) async -> Void)?
 
+  /// How often ``press`` is looked for, 200 ms apart.
+  @MainActor static var tries = 30
+
+  /// Nobody takes the key: iOS ended the app and started it again without a
+  /// window, so nothing of it runs (BUG-262). No dead remote stays.
+  @MainActor static var unheard: () async -> Void = {
+    for activity in Activity<RemoteActivityAttributes>.activities {
+      await activity.end(nil, dismissalPolicy: .immediate)
+    }
+  }
+
   func perform() async throws -> some IntentResult {
     // The system may have just started the app.
-    for _ in 0..<30 where await Self.press == nil {
+    let tries = await Self.tries
+    for _ in 0..<tries where await Self.press == nil {
       try? await Task.sleep(for: .milliseconds(200))
     }
-    await Self.press?(device, key)
+    if let press = await Self.press {
+      await press(device, key)
+    } else {
+      await Self.unheard()
+    }
     return .result()
   }
 }

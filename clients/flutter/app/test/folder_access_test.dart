@@ -11,15 +11,39 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/fakes/fake_twitch_archive.dart';
 import 'package:kinolune/platform/folder_access.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/twitch/twitch_archive.dart';
 
 import 'support/test_app.dart';
 
 SourceDraft _folder(String path, {String name = 'Films'}) =>
     SourceDraft(type: SourceType.local, name: name, address: path);
+
+/// The archive of a full build with its folders outside the app.
+class _Archive extends FakeTwitchArchive {
+  _Archive({this.readable = true, this.writable = true})
+    : super(
+        settings: const TwitchArchiveSettings(
+          downloadsDir: '/drive/VODs',
+          recordingsDir: '/drive/Streams',
+        ),
+      );
+
+  final bool readable;
+  final bool writable;
+
+  @override
+  Future<TwitchArchiveSettings> settings() =>
+      readable ? super.settings() : throw StateError('signed out');
+
+  @override
+  Future<void> setSettings(TwitchArchiveSettings settings) =>
+      writable ? super.setSettings(settings) : throw StateError('busy');
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -299,6 +323,56 @@ void main() {
       final source = s.managedSources.singleWhere((m) => m.id == added.id);
       expect(source.address, '/drive/Movies');
       expect(calls.single.method, 'followed');
+    });
+
+    // BUG-262: downloads and recordings of Twitch in a renamed folder.
+    group('Twitch folders', () {
+      const moved = {'/drive/VODs': '/drive/Old', '/drive/Films': '/drive/New'};
+
+      Future<AppServices> restart(_Archive archive) async {
+        runner((_) async => null);
+        FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+        addTearDown(() => FolderAccess.instance = FolderAccess());
+        final before = await start();
+        await before.createSource(_folder('/drive/Films'));
+        return demoServices(
+          empty: true,
+          movedFolders: moved,
+          sourceManager: (_) => before.sourceManager,
+          twitchArchive: archive,
+        );
+      }
+
+      test('follow like a source', () async {
+        final archive = _Archive();
+        await restart(archive);
+        final s = await archive.settings();
+        expect(s.downloadsDir, '/drive/Old');
+        expect(s.recordingsDir, '/drive/Streams');
+        expect(calls.single.method, 'followed');
+        expect(calls.single.arguments, moved);
+      });
+
+      test('are told again when they were not saved or read', () async {
+        for (final archive in [
+          _Archive(writable: false),
+          _Archive(readable: false),
+        ]) {
+          await restart(archive);
+          expect(calls.single.method, 'followed');
+          expect(calls.single.arguments, {'/drive/Films': '/drive/New'});
+        }
+      });
+
+      test('stay open when a source with the same folder goes', () async {
+        runner((_) async => null);
+        FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+        addTearDown(() => FolderAccess.instance = FolderAccess());
+        final s = await demoServices(empty: true, twitchArchive: _Archive());
+        final added = await s.createSource(_folder('/drive/VODs'));
+        await s.deleteSource(added.id);
+        expect(calls, isEmpty);
+      });
     });
   });
 }
