@@ -18,6 +18,8 @@ cargo run -p pa-eval -- compare --baseline baselines/main.json --current report.
     --max-silent-regression-pp 0.2 --md diff.md
 ```
 
+Что изменение делает с распознаванием целиком — `tools/recognition-eval/compare.sh BASE_DIR OUT.md` (см. [README корпуса](../../recognition-eval/README.md#проверка-на-pr)). `compare --brief` пишет только то, что изменилось.
+
 Опции `run`: `--recognizer naive|parser|abstain|scorer|tmdb` (по умолчанию `naive`; `parser` — разбор имён парсером `pa-recognition` без поиска работы; `scorer` — скорер v0 `pa_recognition::score` поверх локального индекса названий, META-026, индекс задаётся `--anime FILE` и `--catalog FILE` как у `candidates`; `--signals FILE` пишет JSONL с признаками и альтернативами каждого решения для разбора ошибок; `tmdb` — матчер медиатеки META-013: группы папок, работы и поиск TMDB из `pa-catalog`, см. [бейзлайны](../../recognition-eval/baselines/v0/README.md)), `--tape FILE`, `--synthetic-tmdb FILE` (синтетический поиск `tmdb/search` по JSONL записей `TitleRecord`, не данные TMDB), `--record-tmdb FILE` (записать кассету с живого TMDB, ключ из `TMDB_API_KEY`; кассету не коммитить — условия TMDB), `--kinds movie,show` (считать метрики только по элементам с работами этих типов; западное подмножество), `--misses FILE` (записать запросы, которых нет на кассете, — по ним строится кассета), `--threshold X` (порог авто, по умолчанию 0.9), `--no-validate` (не проверять корпус валидатором META-001). Код выхода: 0 — ок, 1 — регресс (`compare`), 2 — ошибка аргументов, ввода-вывода или невалидный корпус.
 
 ## Кандидаты (META-007)

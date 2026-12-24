@@ -38,3 +38,16 @@ fn parse_report_is_reproducible_and_has_the_section() {
     assert!(md.contains("### По полям"));
     assert!(!md.contains("Anime/"), "no paths in the report");
 }
+
+#[test]
+fn prelabel_reads_a_dump_without_labels() {
+    let dump = r#"{"id":"v1-a-1","source":{"kind":"volunteer_library"},"input":{"files":[{"path":"TV/Lost/Lost S01E02.mkv","size":5}]}}"#;
+    let out = pa_eval::parsing::prelabel(dump).expect("prelabelled");
+    let line: serde_json::Value = serde_json::from_str(out.trim()).unwrap();
+    let parse = &line["parses"]["TV/Lost/Lost S01E02.mkv"];
+    assert_eq!(line["id"], "v1-a-1");
+    assert_eq!(parse["title"], "Lost");
+    assert_eq!(parse["season"], 1);
+    assert_eq!(parse["episodes"][0].as_f64(), Some(2.0));
+    assert!(pa_eval::parsing::prelabel("{}").is_err());
+}

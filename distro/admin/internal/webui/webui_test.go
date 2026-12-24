@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -136,28 +135,7 @@ func TestI18nComplete(t *testing.T) {
 	if len(missing) > 0 {
 		t.Errorf("ru.json misses %d keys: %v", len(missing), missing)
 	}
-	ph := regexp.MustCompile(`\{\w+\}`)
-	for _, lang := range []string{"en", "uk"} {
-		d := loadDict(t, lang)
-		for k, v := range ru {
-			tv, ok := d[k]
-			if !ok {
-				t.Errorf("%s.json misses %s", lang, k)
-				continue
-			}
-			a, b := ph.FindAllString(v, -1), ph.FindAllString(tv, -1)
-			sort.Strings(a)
-			sort.Strings(b)
-			if !slices.Equal(a, b) {
-				t.Errorf("%s.json %s: placeholders %v, ru has %v", lang, k, b, a)
-			}
-		}
-		for k := range d {
-			if _, ok := ru[k]; !ok {
-				t.Errorf("%s.json has %s, ru.json does not", lang, k)
-			}
-		}
-	}
+	// Same keys and placeholders in every language: distro/i18n tests.
 }
 
 func TestServe(t *testing.T) {

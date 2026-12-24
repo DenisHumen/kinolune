@@ -19,7 +19,8 @@
 # медиатека для проверок (каждый файл свой — для «Продолжить»)
 python3 tools/qa/media/library.py --out ~/pa-build/live-media --seconds 60 --unique --clean
 # приложение: в контейнере с образом этой папки (там GTK и libmpv-dev)
-CARGO_KINOLUNE_FLAVOR=full flutter build linux --release --dart-define=KINOLUNE_FLAVOR=full
+# версия — как у последнего релиза: без неё сборка считается 0.1.0, а для неё подписанный конфиг выключает свой плеер Twitch
+CARGO_KINOLUNE_FLAVOR=full flutter build linux --release --dart-define=KINOLUNE_FLAVOR=full --dart-define=KINOLUNE_VERSION=0.1.0-alpha.30
 
 tools/qa/linux/lq.sh start <bundle> ~/pa-build/lq-data ~/pa-build/live-media   # медиатека — /srv/media
 tools/qa/linux/lq.sh tree                 # дерево

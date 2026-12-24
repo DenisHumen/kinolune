@@ -112,6 +112,8 @@ struct ItemDetailView: View {
     }
 
     private func load() async {
+        // An episode opened while this load runs waits for the next one.
+        let returning = openedEpisode
         // Read first, shown together: the page does not grow line by line.
         let found = await browse.item(id: id)
         guard let found else {
@@ -136,11 +138,13 @@ struct ItemDetailView: View {
                 ?? next.flatMap { e in seasons.first { $0.episodes.contains { $0.id == e.id } }?.number }
                 ?? seasons.first?.number
             refocusEpisode = nil
-            if let opened = openedEpisode,
-               let season = seasons.first(where: { $0.episodes.contains { $0.id == opened } }) {
+            if let returning,
+               let season = seasons.first(where: { $0.episodes.contains { $0.id == returning } }) {
                 selectedSeason = season.number
-                refocusEpisode = opened
+                refocusEpisode = returning
             }
+            // Once: a later load keeps the season picked since (BUG-261).
+            if openedEpisode == returning { openedEpisode = nil }
         }
     }
 
@@ -325,7 +329,12 @@ struct ItemDetailView: View {
                 // Moving through the tabs switches the season, like the
                 // tvOS tab bar.
                 .onChange(of: focusedSeason) { _, number in
-                    if let number { selectedSeason = number }
+                    guard let number, number != selectedSeason else { return }
+                    // The cards of a season are made anew each time it is
+                    // shown: the episode opened before must not take the
+                    // focus from the tabs again (BUG-261).
+                    refocusEpisode = nil
+                    selectedSeason = number
                 }
 
                 if let current {

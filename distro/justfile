@@ -45,3 +45,15 @@ admin-pam-test:
 # alpha-admin end to end in QEMU (image build, install, API against the real OS)
 admin-vm-test:
     admin/tests/vm-admin-e2e.sh
+
+# Terminal interface (kinolune-console, DIST-039) Go checks: gofmt, vet, screens and flows against a fake alpha-admin
+console-test:
+    cd console && test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
+
+# kinolune-console in a pseudo-terminal against the demo alpha-admin, 80x24 and 200x60
+console-e2e:
+    console/tests/container-e2e.sh
+
+# kinolune-console end to end in QEMU: tty1 and SSH against the real OS (needs /dev/kvm)
+console-vm-test:
+    console/tests/vm-console-e2e.sh

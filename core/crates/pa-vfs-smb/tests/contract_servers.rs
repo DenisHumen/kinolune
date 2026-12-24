@@ -312,20 +312,26 @@ fn stream_bench() {
 mod server_goes_silent {
     use std::io::{Read, Write};
     use std::net::{Shutdown, TcpListener, TcpStream};
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
 
     use pa_smb2::{Context, Smb2Lib};
 
     use super::*;
 
     /// A TCP relay to `upstream` that stops passing bytes (but keeps the
-    /// connection open) once `silent` is set.
-    fn relay(upstream: String, silent: Arc<AtomicBool>) -> String {
+    /// connection open) once `silent` is set. Every accepted connection is
+    /// also put in `clients`.
+    pub(super) fn relay(
+        upstream: String,
+        silent: Arc<AtomicBool>,
+        clients: Arc<Mutex<Vec<TcpStream>>>,
+    ) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap().to_string();
         std::thread::spawn(move || {
             for client in listener.incoming().flatten() {
+                clients.lock().unwrap().push(client.try_clone().unwrap());
                 let server = TcpStream::connect(&upstream).unwrap();
                 for (mut from, mut to) in [
                     (client.try_clone().unwrap(), server.try_clone().unwrap()),
@@ -352,7 +358,7 @@ mod server_goes_silent {
 
     fn opened(silent: &Arc<AtomicBool>) -> (Context, pa_smb2::FileId) {
         let lib = Smb2Lib::shared().expect("libsmb2");
-        let server = relay(var("PA_SMB_SERVER"), Arc::clone(silent));
+        let server = relay(var("PA_SMB_SERVER"), Arc::clone(silent), Arc::default());
         let mut ctx = Context::new(lib).unwrap();
         ctx.set_timeout(20);
         ctx.set_credentials(&var("PA_SMB_USER"), &var("PA_SMB_PASS"), None)
@@ -392,5 +398,65 @@ mod server_goes_silent {
             "close + drop took {:?}",
             started.elapsed()
         );
+    }
+}
+
+/// BUG-266: after a sleep or a restart of the NAS every idle connection is
+/// closed at once. The next request works, it does not try them in turn.
+#[test]
+fn a_server_that_dropped_every_connection_is_asked_again() {
+    use std::net::{Shutdown, TcpStream};
+    use std::sync::{Arc, Mutex};
+
+    const CONNECTIONS: usize = 4;
+    let clients: Arc<Mutex<Vec<TcpStream>>> = Arc::default();
+    let server =
+        server_goes_silent::relay(var("PA_SMB_SERVER"), Arc::default(), Arc::clone(&clients));
+    let fs = SmbFs::new(
+        SmbConfig::new(server, "media")
+            .with_credentials(creds())
+            .with_timeout(Duration::from_secs(20))
+            .with_read_ahead(0)
+            .with_max_connections(CONNECTIONS),
+    )
+    .unwrap();
+    let sample = VfsPath::parse(&format!("{BASE}/sample.bin")).unwrap();
+    // Requests at the same time, until the pool has all its connections.
+    let fill_pool = || {
+        for _ in 0..50 {
+            std::thread::scope(|s| {
+                for _ in 0..CONNECTIONS * 2 {
+                    s.spawn(|| fs.stat(&sample).expect("stat"));
+                }
+            });
+            if clients.lock().unwrap().len() >= CONNECTIONS {
+                return;
+            }
+        }
+        panic!("the pool stays below {CONNECTIONS} connections");
+    };
+    let cut = || {
+        for c in clients.lock().unwrap().drain(..) {
+            let _ = c.shutdown(Shutdown::Both);
+        }
+    };
+    let file = fs.open(&sample).expect("open");
+    let mut buf = [0u8; 4096];
+    // More rounds than connections: a place lost in one of them would leave
+    // the pool without any.
+    for round in 0..=CONNECTIONS {
+        fill_pool();
+        cut();
+        fs.stat(&sample)
+            .unwrap_or_else(|e| panic!("stat, round {round}: {e}"));
+        fill_pool();
+        cut();
+        let n = file
+            .read_at(0, &mut buf)
+            .unwrap_or_else(|e| panic!("read, round {round}: {e}"));
+        assert!(n > 0, "empty read");
+        cut();
+        fs.list(&VfsPath::parse(BASE).unwrap())
+            .unwrap_or_else(|e| panic!("list, round {round}: {e}"));
     }
 }

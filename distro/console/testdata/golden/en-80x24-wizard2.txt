@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ New pool                                        2 of 3
+  Storage         ■     │
+  Shared folders        │ What matters more
+  Services        ■     │
+  Network               │   ( ) Most space          8.0 TB
+  Updates         ▲     │ > (*) Mirror              4.0 TB
+  Users                 │   ( ) Balance             4.0 TB
+  Log                   │   ( ) Safe                needs at least 3 disks
+  Power                 │
+                        │   Every file on two disks: half the space, one disk
+                        │   may fail.
+                        │
+                        │ Layout  Mirror (btrfs raid1)
+                        │
+                        │   Next
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+Tab field · Space mark · Esc back
