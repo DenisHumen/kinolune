@@ -525,6 +525,13 @@ fn neutral_raw_endpoints() {
     )
     .unwrap();
     assert_eq!(ids["tvdb_id"], 390001);
+    // The matcher's request: without it a recorded tape has no titles in
+    // other languages (META-028).
+    let t = call(&mut f.client, "titles", &[("kind", "tv"), ("id", "800002")]).unwrap();
+    assert_eq!(
+        t,
+        json!({"titles": ["Эстафета кицунэ", "Kitsune no Relay", "Эстафета лисиц"]})
+    );
     let s = call(
         &mut f.client,
         "season",

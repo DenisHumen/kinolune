@@ -147,7 +147,7 @@ final class ProfileUITests: XCTestCase {
         XCUIRemote.shared.press(.down)
         enterPin(parentPin, in: app)
         XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
-        XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status").element))
+        XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status")))
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.buttons["status-db-path"].waitForExistence(timeout: 10))
 
@@ -194,7 +194,7 @@ final class ProfileUITests: XCTestCase {
         openSettings(in: app)
         XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
         // A list row takes the focus as its cell.
-        XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status").element))
+        XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status")))
         XCUIRemote.shared.press(.select)
         attachScreenshot("status-opened")
         XCTAssertTrue(app.buttons["status-db-path"].waitForExistence(timeout: 10))
@@ -301,15 +301,23 @@ final class ProfileUITests: XCTestCase {
         return count.label
     }
 
-    /// Presses down until `element` has the focus (a Settings list).
-    private func moveDown(to element: XCUIElement) -> Bool {
+    /// Presses down until the only match of `row` has the focus (a Settings
+    /// list). While the list scrolls, a reused cell can match for a moment
+    /// too: asking a single element for its focus would fail the test then,
+    /// counting does not.
+    private func moveDown(to row: XCUIElementQuery) -> Bool {
+        let focused = row.matching(NSPredicate(format: "hasFocus == true"))
         for _ in 0 ..< 24 {
             // The list scrolls while the focus moves: let it rest first.
             Thread.sleep(forTimeInterval: 0.6)
-            if element.hasFocus { return true }
+            if focused.count > 0 {
+                if row.count == 1 { return true }
+                // Still two: look again, a press would leave the row.
+                continue
+            }
             XCUIRemote.shared.press(.down)
         }
-        return element.hasFocus
+        return row.count == 1 && focused.count == 1
     }
 
     private func attachScreenshot(_ name: String) {

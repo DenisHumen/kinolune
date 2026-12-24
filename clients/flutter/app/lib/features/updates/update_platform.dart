@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../../platform/app_image.dart';
 import 'releases.dart';
 
 /// What kind of installation this is.
@@ -129,22 +130,11 @@ class UpdateTarget {
         return UpdateTarget(UpdateKind.androidApk, abis: info.abis);
       case 'linux':
         final arch = currentAbi == Abi.linuxArm64 ? 'aarch64' : 'x86_64';
-        if (env.containsKey('FLATPAK_ID')) {
-          return UpdateTarget(
-            UpdateKind.linuxPackage,
-            arch: arch,
-            packageType: 'flatpak',
-          );
-        }
-        if (env.containsKey('SNAP')) {
-          return UpdateTarget(
-            UpdateKind.linuxPackage,
-            arch: arch,
-            packageType: 'snap',
-          );
-        }
-        final appImage = env['APPIMAGE'];
-        if (appImage != null && appImage.isNotEmpty) {
+        // What belongs to this very copy comes first: the variables of
+        // Flatpak and Snap may be inherited from the program that started
+        // the app, as `$APPIMAGE` is.
+        final appImage = ownAppImage(environment: env, executable: exe);
+        if (appImage != null) {
           return UpdateTarget(
             UpdateKind.appImage,
             appImagePath: appImage,
@@ -158,6 +148,20 @@ class UpdateTarget {
             UpdateKind.linuxPackage,
             arch: arch,
             packageType: type,
+          );
+        }
+        if (env.containsKey('FLATPAK_ID')) {
+          return UpdateTarget(
+            UpdateKind.linuxPackage,
+            arch: arch,
+            packageType: 'flatpak',
+          );
+        }
+        if (env.containsKey('SNAP')) {
+          return UpdateTarget(
+            UpdateKind.linuxPackage,
+            arch: arch,
+            packageType: 'snap',
           );
         }
         return UpdateTarget(UpdateKind.linuxArchive, arch: arch);

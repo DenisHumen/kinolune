@@ -84,4 +84,58 @@ final class MPVMediaTests: XCTestCase {
                 + "\(state.audioTracks.count) audio, \(state.subtitleTracks.count) subtitles, at \(state.positionMs) ms")
         }
     }
+
+    private func open(_ file: URL) throws -> MPVEngine {
+        let engine = try MPVEngine(configuration: .headless)
+        try engine.openMedia(request: OpenRequest(
+            items: [MediaSource(uri: file.absoluteString, title: nil)], index: 0, startPositionMs: 1_000, play: false
+        ))
+        XCTAssertTrue(waitUntil(timeout: 60) {
+            engine.settle(timeout: 1)
+            return engine.state().loaded
+        }, file.lastPathComponent)
+        return engine
+    }
+
+    /// BUG-265: libmpv gets a Windows-1251 file as a copy in UTF-8, which is
+    /// deleted with the engine; a file in UTF-8 it reads itself.
+    func testOldSubtitleFiles() throws {
+        let film = try TestMedia.directory("PA_PLAYER_FIXTURES").appendingPathComponent("contract-1.mkv")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("old-subtitles-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let srt = "1\n00:00:00,500 --> 00:00:04,000\nЁлки-палки\n"
+        let cases: [(String, String.Encoding, Bool)] = [("old.ru.srt", .windowsCP1251, true), ("new.ru.srt", .utf8, false)]
+        for (name, encoding, copied) in cases {
+            let file = dir.appendingPathComponent(name)
+            try XCTUnwrap(srt.data(using: encoding)).write(to: file)
+            let engine = try open(film)
+            defer { try? engine.closeEngine() }
+            try engine.addExternalSubtitle(uri: file.absoluteString, title: nil)
+            try engine.seek(positionMs: 1_500)
+            waitUntil(timeout: 20) { engine.mpvProperty("sub-text")?.contains("Ёлки-палки") == true }
+            XCTAssertEqual(engine.mpvProperty("sub-text"), "Ёлки-палки", name)
+            let path = try XCTUnwrap(engine.mpvProperty("current-tracks/sub/external-filename"))
+            XCTAssertEqual(URL(fileURLWithPath: path).lastPathComponent, name)
+            XCTAssertEqual(path != file.path, copied, path)
+            try engine.closeEngine()
+            XCTAssertEqual(FileManager.default.fileExists(atPath: path), !copied, path)
+        }
+    }
+
+    #if canImport(Darwin)
+    /// BUG-265: only half-frames are joined. (The libmpv of a Linux
+    /// distribution may be too old for `auto`.)
+    func testInterlacedFilmsAreDeinterlaced() throws {
+        let dir = try TestMedia.directory("PA_PLAYER_FIXTURES")
+        for (name, active) in [("interlaced.mkv", "yes"), ("progressive.mkv", "no")] {
+            let engine = try open(dir.appendingPathComponent(name))
+            defer { try? engine.closeEngine() }
+            XCTAssertEqual(engine.mpvProperty("deinterlace"), "auto")
+            try engine.play()
+            waitUntil(timeout: 20) { (engine.playbackClockMs ?? 0) > 1_500 && engine.mpvProperty("deinterlace-active") == active }
+            XCTAssertEqual(engine.mpvProperty("deinterlace-active"), active, name)
+        }
+    }
+    #endif
 }
