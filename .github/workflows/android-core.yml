@@ -2,7 +2,7 @@
 # CORE-004: Rust core as the AAR pa-core-android (cargo-ndk jniLibs for
 # arm64-v8a, armeabi-v7a, x86_64 + UniFFI Kotlin bindings); checks the AAR
 # contents and runs the instrumented test (Kotlin calls the core) on an
-# x86_64 emulator. May be folded into the Android CI job by CI-006.
+# x86_64 emulator. The player and the other Android modules: android.yml.
 name: Android core (pa-core-android)
 
 on:

@@ -268,6 +268,12 @@ class AppLinkQueue {
   List<AppLink> get pending => List.unmodifiable(_pending);
 
   void add(AppLink link) {
+    // BUG-267: a cloud sign-in needs no page of a shell and comes back just
+    // when App Lock has closed: it neither waits nor holds other links.
+    if (link is OAuthLink) {
+      CloudRedirects.deliver(link.link);
+      return;
+    }
     _pending.add(link);
     unawaited(_drain());
   }
@@ -320,12 +326,14 @@ class AppLinkQueue {
 }
 
 /// Takes [link] for [shell] (the [AppLinkQueue]'s taker): false when the
-/// shell went away before its frame, else true at once — the page or the
-/// player opens on its own, so the next link does not wait for it to close.
+/// shell went away before its frame or lies under the App Lock pad
+/// (BUG-267), else true at once — the page or the player opens on its own,
+/// so the next link does not wait for it to close.
 Future<bool> takeAppLink(AppShellState shell, AppLink link) async {
   // A link of the cold start comes before the shell's first frame is done.
   await WidgetsBinding.instance.endOfFrame;
   if (!shell.mounted) return false;
+  if (Services.read(shell.context).profileControl.locked) return false;
   unawaited(
     _openInShell(shell, link).catchError((Object e) {
       debugPrint('Link failed: $e');
@@ -343,7 +351,11 @@ Future<void> openAppLink(AppShellState shell, AppLink link) async {
   await _openInShell(shell, link);
 }
 
+/// The number of links opened so far: one that waits gives way to a newer.
+int _turn = 0;
+
 Future<void> _openInShell(AppShellState shell, AppLink link) async {
+  final turn = ++_turn;
   final services = Services.read(shell.context);
   NavigatorState? homeNav() {
     if (!shell.mounted) return null;
@@ -362,8 +374,15 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       if (ctx == null || !ctx.mounted) return;
       await openNewServer(ctx, id, address: address);
     case RemoteLink(:final deviceId):
+      // BUG-262: the phone slept or has just started the app, and the device
+      // says only every few seconds what it plays.
+      bool inFront() => ModalRoute.of(shell.context)?.isCurrent ?? true;
+      final wasInFront = inFront();
+      final player = await services.remote.playing(deviceId);
       // Nothing plays there any more: the app is just open.
-      if (services.remote[deviceId] == null) return;
+      if (player == null || turn != _turn || !shell.mounted) return;
+      // The user opened a film or a dialog meanwhile: nothing covers it.
+      if (wasInFront && !inFront()) return;
       await openRemote(shell.context, services.remote, deviceId);
     case FamilyJoinLink():
       homeNav();
@@ -463,13 +482,19 @@ class LaunchLinks {
   static void reset({List<String> initial = const []}) {
     LaunchLinks.initial = initial;
     _initialTaken = false;
+    _current = null;
   }
 
   final Future<void> Function(AppLink link) onLink;
   final MethodChannel channel;
   bool _disposed = false;
 
+  /// Whose handler the channel has now. On a profile switch the new shell
+  /// starts before the old one is disposed (BUG-271).
+  static LaunchLinks? _current;
+
   Future<void> start() async {
+    _current = this;
     channel.setMethodCallHandler(_onCall);
     if (!_initialTaken) {
       _initialTaken = true;
@@ -504,6 +529,8 @@ class LaunchLinks {
 
   void dispose() {
     _disposed = true;
+    if (!identical(_current, this)) return;
+    _current = null;
     channel.setMethodCallHandler(null);
   }
 }
