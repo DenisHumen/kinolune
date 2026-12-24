@@ -43,10 +43,14 @@ class ProfilePickerScreen extends StatelessWidget {
             children: [
               Semantics(
                 header: true,
-                child: Text(
-                  l.profilesWhoIsWatching,
-                  textAlign: TextAlign.center,
-                  style: heroTitleStyle(context, scale: d.isPhone ? .9 : .84),
+                child: MediaQuery.withClampedTextScaling(
+                  // As large as a hand already: at 200 % words would break.
+                  maxScaleFactor: 1.5,
+                  child: Text(
+                    l.profilesWhoIsWatching,
+                    textAlign: TextAlign.center,
+                    style: heroTitleStyle(context, scale: d.isPhone ? .9 : .84),
+                  ),
                 ),
               ),
               SizedBox(height: d.isTv ? 34 : (d.isPhone ? 44 : 60)),
@@ -176,7 +180,11 @@ class _ProfileTile extends StatelessWidget {
     final d = KDensity.of(context);
     // DSN-030: large avatars on a computer and a TV; the focused or
     // pointed-at one lifts (×1.08), and its name under it brightens.
-    final size = d.isTv ? 132.0 : (d.isCompact(context) ? 118.0 : 168.0);
+    final size = d.isTv
+        ? 132.0
+        : (d.isCompact(context)
+              ? 118.0
+              : (MediaQuery.sizeOf(context).width < 800 ? 140.0 : 168.0));
     final name = profileName(l, profile);
     final avatar = AvatarRef.parse(profile.avatar);
     return AnimatedOpacity(
@@ -191,22 +199,33 @@ class _ProfileTile extends StatelessWidget {
               avatar: avatar,
               size: size,
               lit: lamp,
-              child: Builder(
-                builder: (tile) => KFocusable(
-                  key: ValueKey('profile-pick-${profile.id}'),
-                  onActivate: () => onTap(tile),
-                  autofocus: active,
-                  radius: size / 2,
-                  light: false,
-                  lift: true,
-                  focusScale: d.isPhone ? 1.0 : 1.08,
-                  semanticLabel: profile.hasPin
-                      ? '$name, ${l.profilesHasPin}'
-                      : name,
-                  onHighlightChange: onLit,
-                  builder: (context, focused) =>
-                      ProfileAvatar.of(profile, size: size),
-                ),
+              // The sign of a child stands over the rim: the focusable cuts its
+              // child to the disc.
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Builder(
+                    builder: (tile) => KFocusable(
+                      key: ValueKey('profile-pick-${profile.id}'),
+                      onActivate: () => onTap(tile),
+                      autofocus: active,
+                      radius: size / 2,
+                      light: false,
+                      lift: true,
+                      focusScale: d.isPhone ? 1.0 : 1.08,
+                      semanticLabel: profile.hasPin
+                          ? '$name, ${l.profilesHasPin}'
+                          : name,
+                      onHighlightChange: onLit,
+                      builder: (context, focused) => ProfileAvatar(
+                        avatar: avatar,
+                        name: profile.name,
+                        size: size,
+                      ),
+                    ),
+                  ),
+                  if (profile.isKid) KidBadge(size: size),
+                ],
               ),
             ),
             SizedBox(height: d.isTv ? 18 : 16),

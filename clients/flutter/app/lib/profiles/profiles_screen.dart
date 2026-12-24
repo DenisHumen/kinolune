@@ -18,6 +18,7 @@ import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
+import '../widgets/k_panel.dart';
 import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/named_field.dart';
 import '../widgets/page_bar.dart';
@@ -78,7 +79,7 @@ class ProfilesScreen extends StatelessWidget {
     // add one as capsules, the usual one white.
     return Scaffold(
       key: const ValueKey('profiles-screen'),
-      appBar: kLargeTitleBar(context, l.profilesTitle),
+      appBar: kLargeTitleBar(context, l.profilesTitle, centred: true),
       body: ListenableBuilder(
         listenable: ctl,
         builder: (context, _) => ListView(
@@ -96,30 +97,36 @@ class ProfilesScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SettingsPageTitle(
-                      title: l.profilesTitle,
-                      child: SettingsSection(
-                        title: l.profilesTitle,
-                        children: [
-                          for (final p in ctl.all)
-                            SettingsTile(
-                              key: ValueKey('profiles-item-${p.id}'),
-                              icon: Icons.person_outline,
-                              leading: ProfileAvatar.of(p, size: 48),
-                              title: profileName(l, p),
-                              subtitle: profileSummary(
-                                l,
-                                p,
-                                active: p.id == ctl.active?.id,
-                                justWatch: ctl.justWatch(p),
-                              ),
-                              subtitleLines: 2,
-                              onTap: () => _open(
-                                context,
-                                ProfileEditorScreen(profile: p),
-                              ),
-                            ),
-                        ],
+                    Padding(
+                      padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
+                      child: FocusTraversalGroup(
+                        child: KPanel(
+                          borderRadius: BorderRadius.circular(d.panelRadius),
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final p in ctl.all)
+                                SettingsTile(
+                                  key: ValueKey('profiles-item-${p.id}'),
+                                  icon: Icons.person_outline,
+                                  leading: ProfileAvatar.of(p, size: 48),
+                                  title: profileName(l, p),
+                                  subtitle: profileSummary(
+                                    l,
+                                    p,
+                                    active: p.id == ctl.active?.id,
+                                    justWatch: ctl.justWatch(p),
+                                  ),
+                                  subtitleLines: 2,
+                                  onTap: () => _open(
+                                    context,
+                                    ProfileEditorScreen(profile: p),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                     Wrap(
@@ -472,6 +479,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
     return Scaffold(
       key: const ValueKey('profile-editor'),
       appBar: AppBar(
+        centerTitle: true,
         title: Text(
           p == null
               ? (widget.kid ? l.profilesAddKid : l.profilesAdd)
@@ -529,30 +537,41 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                   // instead of the colour or picture (they come back when
                   // it is off).
                   ?_twitchAvatarSwitch(context),
-                  SettingsSection(
+                  // One switch needs no heading that says its name twice.
+                  Padding(
                     key: const ValueKey('profile-section-just-watch'),
-                    icon: Icons.smart_display_outlined,
-                    title: l.profilesJustWatch,
-                    subtitle: l.profilesJustWatchSectionSubtitle,
-                    children: [
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-just-watch'),
-                        icon: Icons.smart_display_outlined,
-                        title: l.profilesJustWatch,
-                        subtitle: l.profilesJustWatchSubtitle,
-                        value: _justWatch,
-                        onChanged: (v) => setState(() => _justWatch = v),
-                      ),
-                      if (_justWatch)
-                        Padding(
-                          key: const ValueKey('profile-just-watch-no-pin'),
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            l.profilesJustWatchNoPin,
-                            style: theme.textTheme.bodySmall,
+                    padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
+                    child: KPanel(
+                      borderRadius: BorderRadius.circular(d.panelRadius * .75),
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SettingsSwitchTile(
+                            key: const ValueKey('profile-just-watch'),
+                            icon: Icons.smart_display_outlined,
+                            title: l.profilesJustWatch,
+                            subtitle: l.profilesJustWatchSectionSubtitle,
+                            value: _justWatch,
+                            onChanged: (v) => setState(() => _justWatch = v),
                           ),
-                        ),
-                    ],
+                          Padding(
+                            key: _justWatch
+                                ? const ValueKey('profile-just-watch-no-pin')
+                                : null,
+                            padding: const EdgeInsets.fromLTRB(50, 0, 12, 8),
+                            child: Text(
+                              _justWatch
+                                  ? l.profilesJustWatchNoPin
+                                  : l.profilesJustWatchSubtitle,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: KColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   // A "just watch" profile has no PIN of its own (UI-047).
                   if (!_justWatch)
@@ -710,7 +729,8 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                   ),
                   const SizedBox(height: 24),
                   Wrap(
-                    spacing: 12,
+                    alignment: WrapAlignment.center,
+                    spacing: d.isTv ? 20 : 12,
                     runSpacing: 12,
                     children: [
                       KButton(

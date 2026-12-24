@@ -219,7 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const ServerFoundBanner(),
               Wrap(
                 alignment: WrapAlignment.center,
-                spacing: 12,
+                spacing: d.isTv ? 20 : 12,
                 runSpacing: 10,
                 children: [
                   KButton(

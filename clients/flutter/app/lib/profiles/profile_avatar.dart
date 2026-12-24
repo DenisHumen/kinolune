@@ -265,26 +265,38 @@ class ProfileAvatar extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(child: circle),
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: Container(
-              padding: EdgeInsets.all(size * .05),
-              decoration: BoxDecoration(
-                color: KColors.bgBase,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.child_care_rounded,
-                size: size * .28,
-                color: KColors.textPrimary,
-              ),
-            ),
-          ),
+          KidBadge(size: size),
         ],
       ),
     );
   }
+}
+
+/// The sign of a child's profile on a disc of [size], in a [Stack].
+class KidBadge extends StatelessWidget {
+  const KidBadge({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    right: -2,
+    bottom: -2,
+    child: IgnorePointer(
+      child: Container(
+        padding: EdgeInsets.all(size * .05),
+        decoration: BoxDecoration(
+          color: KColors.bgBase,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          Icons.child_care_rounded,
+          size: size * .28,
+          color: KColors.textPrimary,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Colours and pictures to choose from (focusable for the remote).
@@ -433,10 +445,10 @@ class PersonLamp extends StatelessWidget {
       // The light is wider than the disc: it stands in it.
       if (lit)
         Positioned(
-          left: -size * .5,
-          right: -size * .5,
-          top: -size * .35,
-          bottom: -size * .35,
+          left: -size * .6,
+          right: -size * .6,
+          top: -size * .6,
+          bottom: -size * .6,
           child: IgnorePointer(
             child: ColourRoomSource(
               colour: avatar.light,

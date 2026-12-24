@@ -202,8 +202,12 @@ class MoonPage extends StatelessWidget {
         final beside = box.maxWidth > 620 && room < (d.isTv ? 380 : 430);
         final moon = beside
             ? math.min(room * .82, box.maxWidth * .3).clamp(96.0, 260.0)
+            // What the words need stays theirs: the action is in sight.
             : math
-                  .min(room * (large ? .26 : .40), box.maxWidth * .62)
+                  .min(
+                    math.min(room * (large ? .18 : .40), room - 290),
+                    box.maxWidth * .62,
+                  )
                   .clamp(88.0, d.isTv ? 230.0 : 300.0);
         final words = Column(
           mainAxisSize: MainAxisSize.min,

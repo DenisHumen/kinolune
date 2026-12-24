@@ -22,6 +22,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
@@ -148,48 +149,69 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: LayoutBuilder(
               builder: (context, box) {
                 final fit = _Fit(context, box.biggest);
+                final top = d.isTv ? 4.0 : 8.0;
+                // The first step ends at the edge of the page: on a TV clear
+                // of the frame of the set.
+                final bottom = _step != OnboardingStep.welcome
+                    ? top
+                    : (d.isTv ? d.pageInsets.bottom : 24.0);
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _TopRow(step: _step, onSkip: widget.onFinish),
+                    // A screen reader hears the page first and the small
+                    // choices of the corner after it (QA-009: the code for a
+                    // phone comes before the language).
+                    Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      sortKey: const OrdinalSortKey(2),
+                      child: _TopRow(step: _step, onSkip: widget.onFinish),
+                    ),
                     Expanded(
-                      child: _Way(
-                        way: _way,
-                        child: LayoutBuilder(
-                          builder: (context, room) => SingleChildScrollView(
-                            key: ValueKey(_step),
-                            clipBehavior: _flying ? Clip.none : Clip.hardEdge,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: fit.margin,
-                              vertical: d.isTv ? 4 : 8,
-                            ),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: math.max(
-                                  0,
-                                  room.maxHeight - (d.isTv ? 8 : 16),
-                                ),
+                      child: Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        sortKey: const OrdinalSortKey(1),
+                        child: _Way(
+                          way: _way,
+                          child: LayoutBuilder(
+                            builder: (context, room) => SingleChildScrollView(
+                              key: ValueKey(_step),
+                              clipBehavior: _flying ? Clip.none : Clip.hardEdge,
+                              padding: EdgeInsets.fromLTRB(
+                                fit.margin,
+                                top,
+                                fit.margin,
+                                bottom,
                               ),
-                              child: switch (_step) {
-                                OnboardingStep.welcome => _WelcomeStep(
-                                  fit: fit,
-                                  height: room.maxHeight,
-                                  moon: _moon,
-                                  onStart: _next,
-                                  onTryDemo: widget.onTryDemo,
-                                  onSetupDone: widget.onFinish,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: math.max(
+                                    0,
+                                    room.maxHeight - top - bottom,
+                                  ),
                                 ),
-                                OnboardingStep.sources => _SourcesStep(
-                                  fit: fit,
-                                  moon: _moon,
-                                  onServerReady: widget.onFinish,
-                                ),
-                                OnboardingStep.done => _DoneStep(
-                                  fit: fit,
-                                  height: room.maxHeight,
-                                  moon: _moon,
-                                ),
-                              },
+                                child: switch (_step) {
+                                  OnboardingStep.welcome => _WelcomeStep(
+                                    fit: fit,
+                                    height: room.maxHeight - top - bottom,
+                                    moon: _moon,
+                                    onStart: _next,
+                                    onTryDemo: widget.onTryDemo,
+                                    onSetupDone: widget.onFinish,
+                                  ),
+                                  OnboardingStep.sources => _SourcesStep(
+                                    fit: fit,
+                                    moon: _moon,
+                                    onServerReady: widget.onFinish,
+                                  ),
+                                  OnboardingStep.done => _DoneStep(
+                                    fit: fit,
+                                    height: room.maxHeight,
+                                    moon: _moon,
+                                  ),
+                                },
+                              ),
                             ),
                           ),
                         ),
@@ -197,11 +219,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                     // The first step has its one action beside its words.
                     if (_step != OnboardingStep.welcome)
-                      _BottomRow(
-                        margin: fit.margin,
-                        step: _step,
-                        onBack: _back,
-                        onNext: _next,
+                      Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        sortKey: const OrdinalSortKey(3),
+                        child: _BottomRow(
+                          margin: fit.margin,
+                          step: _step,
+                          onBack: _back,
+                          onNext: _next,
+                        ),
                       ),
                   ],
                 );
@@ -248,6 +275,7 @@ class _TopRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
+    final large = MediaQuery.textScalerOf(context).scale(16) > 22;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         d.pageInsets.left,
@@ -259,8 +287,10 @@ class _TopRow extends StatelessWidget {
         children: [
           // Aligned rather than stretched: the text's own box for screen
           // readers and the contrast audit.
-          Expanded(
+          Flexible(
+            flex: large ? 1 : 0,
             child: Align(
+              widthFactor: 1,
               alignment: AlignmentDirectional.centerStart,
               child: Text(
                 l.onboardingStep(step.index + 1, OnboardingStep.values.length),
@@ -273,8 +303,8 @@ class _TopRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Flexible(
-            flex: 3,
+          Expanded(
+            flex: 2,
             child: Wrap(
               alignment: WrapAlignment.end,
               spacing: 8,
@@ -500,12 +530,19 @@ class _StepTitle extends StatelessWidget {
     // UI-059: a heading, so Orca on Linux says «heading», not «panel».
     return Semantics(
       header: true,
-      child: Text(
-        title,
-        textAlign: centred ? TextAlign.center : TextAlign.start,
-        style: large
-            ? heroTitleStyle(context, scale: d.isTv ? .92 : (centred ? .86 : 1))
-            : heroTitleStyle(context, scale: d.isPhone ? .78 : .72),
+      // As large as a hand already: at 200 % words would break.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Text(
+          title,
+          textAlign: centred ? TextAlign.center : TextAlign.start,
+          style: large
+              ? heroTitleStyle(
+                  context,
+                  scale: d.isTv ? .74 : (centred ? .86 : .96),
+                )
+              : heroTitleStyle(context, scale: d.isPhone ? .78 : .72),
+        ),
       ),
     );
   }
@@ -574,7 +611,7 @@ class _WelcomeStep extends StatelessWidget {
     const family = FamilyJoinOffer(gapAfter: 12);
     if (!fit.wide) {
       final side = math
-          .min(height * (fit.large ? .22 : .43), fit.size.width * .8)
+          .min(height * (fit.large ? .22 : .41), fit.size.width * .8)
           .clamp(84.0, 440.0);
       return Center(
         child: ConstrainedBox(
@@ -589,7 +626,7 @@ class _WelcomeStep extends StatelessWidget {
                   SizedBox(height: side * .05),
                   _ComeIn(
                     child: _StepTitle(
-                      l.onboardingHeadline.replaceAll('\n', ' '),
+                      l.onboardingHeadline,
                       centred: true,
                       large: true,
                     ),
@@ -662,13 +699,14 @@ class _WelcomeStep extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _StepTitle(
-                        l.onboardingHeadline.replaceAll('\n', ' '),
+                        l.onboardingHeadline,
                         centred: false,
                         large: true,
                       ),
                       SizedBox(height: d.isTv ? 20 : 32),
                       Wrap(
-                        spacing: 12,
+                        // The line of the focus stands clear of its neighbour.
+                        spacing: d.isTv ? 20 : 12,
                         runSpacing: 12,
                         children: [
                           start(expand: false),
@@ -952,8 +990,13 @@ class _SourcesStepState extends State<_SourcesStep> {
       );
     }
     final side = math
-        .min(fit.size.height * (d.isTv ? .34 : .36), fit.size.width * .22)
-        .clamp(110.0, 320.0);
+        .min(
+          // Low or with large text: the title comes first.
+          fit.size.height *
+              (fit.large || (!d.isTv && fit.size.height < 480) ? .2 : .35),
+          fit.size.width * .22,
+        )
+        .clamp(72.0, 320.0);
     return Row(
       children: [
         Expanded(
@@ -1109,7 +1152,10 @@ class _FoundRow extends StatelessWidget {
         key: addKey,
         focusNode: focusNode,
         primary: main && !d.isTv,
-        icon: added != null ? Icons.check_rounded : Icons.add_rounded,
+        // On a phone the name of the source needs the room.
+        icon: added != null
+            ? Icons.check_rounded
+            : (d.isCompact(context) ? null : Icons.add_rounded),
         label: added != null ? l.onboardingFindAdded : l.onboardingFindAdd,
         onPressed: added != null || busy ? null : onAdd,
       ),
@@ -1205,7 +1251,7 @@ class _SourceRow extends StatelessWidget {
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: KColors.textCaption,
                       ),
-                      maxLines: 2,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -1269,7 +1315,7 @@ class _ScanLine extends StatelessWidget {
       text = l.settingsScanUpToDate(p.filesFound);
     }
     return Padding(
-      padding: const EdgeInsets.only(left: 4, top: 14),
+      padding: EdgeInsets.only(left: centred ? 0 : 4, top: 14),
       child: Align(
         alignment: centred
             ? Alignment.center
@@ -1490,13 +1536,15 @@ class _RoundFilm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final still = PaMotion.of(context).reduceMotion;
-    final w = side * (.235 - .018 * at.abs());
+    final w = side * (.235 - .032 * at.abs());
     final h = w * 1.5;
-    final angle = at * .50;
+    final angle = at * .52;
     // The middle of the moon, and the arc round it.
     final centre = Offset(side * .5, side * .69);
     final rest =
-        centre + Offset(math.sin(angle), -math.cos(angle)) * (side * .485);
+        centre +
+        Offset(math.sin(angle), -math.cos(angle)) *
+            (side * (.375 + .04 * (2 - at.abs())));
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: still

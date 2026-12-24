@@ -188,15 +188,19 @@ void main() {
     expect(find.text(_en.homeEmptyTitle), findsOneWidget);
     expect(find.text(_en.homeFoundNearby(2)), findsOneWidget);
     expect(_white(t), 1);
+    await t.pumpWidget(const SizedBox());
     await _open(t, await _fresh(done: true, found: const []));
     expect(find.text(_en.onboardingFindAgain), findsOneWidget);
   });
 
   group('profiles', () {
-    Future<AppServices> family({bool picker = false}) async {
+    Future<AppServices> family({bool picker = false, bool kid = false}) async {
       final prefs = MemoryPreferences();
       if (!picker) prefs.values[Preferences.profilesPickerOnStart] = 'false';
-      return demoServices(preferences: prefs, profiles: FakeProfiles.demo());
+      return demoServices(
+        preferences: prefs,
+        profiles: FakeProfiles.demo(kidActive: kid),
+      );
     }
 
     testWidgets('the one in focus is the lamp of the page', (t) async {
@@ -224,8 +228,8 @@ void main() {
             FakeAccessibilityFeatures(disableAnimations: still);
         addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
         await t.pumpWidget(const SizedBox());
-        await _open(t, await family(picker: true));
-        await t.tap(_key('profile-pick-2'));
+        await _open(t, await family(picker: true, kid: true));
+        await t.tap(_key('profile-pick-1'));
         await settle(t);
         final rest = t.getCenter(_key('pin-dots')).dx;
         for (final digit in '0000'.split('')) {

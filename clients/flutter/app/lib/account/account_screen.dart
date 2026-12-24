@@ -220,7 +220,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final l = context.l10n;
     final d = KDensity.of(context);
     return Scaffold(
-      appBar: kLargeTitleBar(context, l.accountTitle),
+      appBar: kLargeTitleBar(context, l.accountTitle, centred: true),
       body: ListenableBuilder(
         listenable: _c,
         builder: (context, _) => ListView(

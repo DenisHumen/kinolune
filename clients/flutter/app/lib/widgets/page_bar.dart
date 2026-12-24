@@ -13,11 +13,14 @@ PreferredSizeWidget kLargeTitleBar(
   BuildContext context,
   String title, {
   List<Widget>? actions,
+  // Over a page whose content stands round the middle (DSN-054).
+  bool? centred,
 }) {
   final d = KDensity.of(context);
   final style = Theme.of(context).textTheme.headlineLarge;
   return AppBar(
     toolbarHeight: d.isTv ? 64 : 76,
+    centerTitle: centred,
     titleSpacing: d.isTv ? d.pageInsets.left : null,
     title: Text(
       title,

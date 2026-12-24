@@ -115,8 +115,8 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
 }
 
 /// Something of one [colour] as the lamp of its page (DSN-054): a person's
-/// disc, the glass moon of a page without films. The same source of light as
-/// a film's, only its picture is one colour.
+/// disc, the glass moon of a page without films. The same room as a film's,
+/// only the lamp is small and round.
 class ColourRoomSource extends StatelessWidget {
   const ColourRoomSource({
     super.key,
@@ -135,8 +135,8 @@ class ColourRoomSource extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KRoomSource(
     art: (colour, place),
-    peek: (aspect) => PaRoomField.peek(colour, aspect, roomCeiling),
-    load: (aspect) => PaRoomField.solid(colour, aspect, roomCeiling),
+    peek: (aspect) => PaRoomField.peekLamp(colour, aspect, roomCeiling),
+    load: (aspect) => PaRoomField.lamp(colour, aspect, roomCeiling),
     child: child,
   );
 }

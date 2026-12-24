@@ -64,15 +64,11 @@ class AchievementIcon extends StatelessWidget {
     super.key,
     required this.achievement,
     this.size = 64,
-    this.glow = 1,
     this.fresh = false,
   });
 
   final Achievement achievement;
   final double size;
-
-  /// Strength of a rare one's glow (the window animates it).
-  final double glow;
 
   /// Just unlocked: the light goes round it once.
   final bool fresh;
@@ -101,14 +97,6 @@ class AchievementIcon extends StatelessWidget {
               )
             : null,
         border: a.unlocked ? null : Border.all(color: KColors.overlay(.12)),
-        boxShadow: rare
-            ? [
-                BoxShadow(
-                  color: color.withValues(alpha: .34 * glow),
-                  blurRadius: size * .34 * glow,
-                ),
-              ]
-            : null,
       ),
       child: Icon(
         a.hidden && !a.unlocked

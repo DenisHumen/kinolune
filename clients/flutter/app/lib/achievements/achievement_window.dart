@@ -162,7 +162,6 @@ class _AchievementWindowHostState extends State<AchievementWindowHost>
                           achievement: a,
                           width: compact ? null : (tv ? 520 : 400),
                           tv: tv,
-                          glow: _motion.value,
                         ),
                       ),
                     );
@@ -181,13 +180,11 @@ class _Panel extends StatelessWidget {
     required this.achievement,
     required this.width,
     required this.tv,
-    required this.glow,
   });
 
   final Achievement achievement;
   final double? width;
   final bool tv;
-  final double glow;
 
   @override
   Widget build(BuildContext context) {
@@ -213,7 +210,6 @@ class _Panel extends StatelessWidget {
                     AchievementIcon(
                       achievement: a,
                       size: tv ? 80 : 60,
-                      glow: glow,
                       fresh: true,
                     ),
                     SizedBox(width: tv ? 20 : 14),

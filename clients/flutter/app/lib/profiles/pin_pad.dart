@@ -263,12 +263,28 @@ class _PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth));
+
+  Widget _build(BuildContext context, double width) {
     final l = context.l10n;
     final theme = Theme.of(context);
     final d = KDensity.of(context);
-    final keySize = d.isTv ? 68.0 : (d.isPhone ? 76.0 : 64.0);
+    final height = MediaQuery.sizeOf(context).height;
+    // Low and wide (a TV, a phone on its side): the words beside the keys,
+    // nothing to scroll.
+    final beside = height < 620 && width >= 520;
     final gap = d.isTv ? 12.0 : 14.0;
+    // As large as the hand and the window like it, never under a fingertip.
+    final keySize = math
+        .min(
+          d.isTv ? 68.0 : (d.isPhone ? 76.0 : 64.0),
+          math.min(
+            (width - 2 * gap) / 3,
+            (height - (beside ? 100 : 350) - 3 * gap) / 4,
+          ),
+        )
+        .clamp(48.0, 76.0);
     final locked = _locked;
     final remaining = widget.limiter?.remaining ?? Duration.zero;
     final status = locked
@@ -367,7 +383,13 @@ class _PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
         SizedBox(height: d.isTv ? 18 : 22),
         Semantics(
           label: l.profilesPinEntered(_pin.length),
-          child: ExcludeSemantics(child: dots),
+          child: ExcludeSemantics(
+            // The first dot stands where the words begin.
+            child: Transform.translate(
+              offset: Offset(centred ? 0 : -7, 0),
+              child: dots,
+            ),
+          ),
         ),
         const SizedBox(height: 8),
         // The pad does not jump when something is said here; large text
@@ -420,12 +442,8 @@ class _PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: FocusTraversalGroup(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // Low and wide (a TV, a phone on its side): the words beside the
-            // keys, nothing to scroll.
-            final beside =
-                MediaQuery.sizeOf(context).height < 620 && box.maxWidth >= 520;
+        child: Builder(
+          builder: (context) {
             if (beside) {
               return Row(
                 mainAxisSize: MainAxisSize.min,

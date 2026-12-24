@@ -9,6 +9,10 @@
 //   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots \
 //     flutter test --enable-impeller test/start_screenshots_test.dart
 
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
@@ -142,6 +146,8 @@ void main() {
         }
       });
 
+  _hard(film);
+
   for (final (name, ff, size, dpr) in _targets) {
     film('first run, $name', (t) async {
       setSurface(t, size, dpr: dpr);
@@ -222,13 +228,13 @@ void main() {
       expect(_key('profile-picker-start'), findsOneWidget);
       await _shot(t, 'who-$name');
       if (ff == FormFactor.tv) {
-        await pressKey(t, LogicalKeyboardKey.arrowRight);
-        await settle(t, 6);
-        await _shot(t, 'who-next-$name');
         await pressKey(t, LogicalKeyboardKey.arrowLeft);
         await settle(t, 6);
+        await _shot(t, 'who-next-$name');
+        await pressKey(t, LogicalKeyboardKey.arrowRight);
+        await settle(t, 6);
       }
-      await t.tap(_key('profile-pick-2'));
+      await t.tap(_key('profile-pick-1'));
       await settle(t, 10);
       for (final digit in ['9', '8', '7']) {
         await t.tap(_key('pin-key-$digit'));
@@ -376,6 +382,171 @@ void main() {
   }
 }
 
+/// The same pages where it is tight or quiet.
+void _hard(
+  void Function(String name, Future<void> Function(WidgetTester t) body) film,
+) {
+  Future<void> walk(WidgetTester t, String name, AppServices s) async {
+    await _shot(t, '$name-welcome');
+    await t.ensureVisible(_key('onboarding-next'));
+    await settle(t, 3);
+    await t.tap(_key('onboarding-next'));
+    await settle(t, 14);
+    await _shot(t, '$name-sources');
+    await t.tap(_key('onboarding-next'));
+    await settle(t, 14);
+    await _shot(t, '$name-done');
+    expect(t.takeException(), isNull);
+  }
+
+  for (final (name, ff, size, scale, locale) in const [
+    ('narrow-uk', FormFactor.phone, Size(320, 640), 1.0, 'uk'),
+    ('large-uk', FormFactor.phone, Size(390, 844), 2.0, 'uk'),
+    ('side-en', FormFactor.phone, Size(844, 390), 1.0, 'en'),
+    ('window-ru', FormFactor.desktop, Size(700, 620), 1.0, 'ru'),
+    ('large-tv-ru', FormFactor.tv, Size(960, 540), 1.5, 'ru'),
+  ]) {
+    film('first run, $name', (t) async {
+      setSurface(t, size, dpr: 2);
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final s = await _fresh(locale: locale);
+      await t.pumpWidget(testApp(s, formFactor: ff));
+      await settle(t, 20);
+      await walk(t, name, s);
+      await _done(t);
+    });
+
+    film('home, people and Kinolune+, $name', (t) async {
+      setSurface(t, size, dpr: 2);
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final prefs = MemoryPreferences()
+        ..values[Preferences.onboardingDone] = 'true';
+      await t.pumpWidget(
+        testApp(
+          await _fresh(preferences: prefs, locale: locale),
+          formFactor: ff,
+        ),
+      );
+      await settle(t, 20);
+      await _shot(t, '$name-home');
+      await _done(t);
+      final s = await _family(picker: true);
+      await s.setLocale(Locale(locale));
+      await t.pumpWidget(testApp(s, formFactor: ff));
+      await settle(t, 20);
+      await _shot(t, '$name-who');
+      await t.ensureVisible(_key('profile-pick-1'));
+      await settle(t, 3);
+      await t.tap(_key('profile-pick-1'));
+      await settle(t, 10);
+      await _shot(t, '$name-pin');
+      await _done(t);
+      final again = await _family();
+      await again.setLocale(Locale(locale));
+      await t.pumpWidget(testApp(again, formFactor: ff));
+      await settle(t, 16);
+      _nav(t).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PlusPaywall(
+            controller: PlusPurchaseController(
+              backend: FakePurchaseBackend(clock: () => demoNow),
+              entitlements: PlusEntitlements(clock: () => demoNow),
+            ),
+          ),
+        ),
+      );
+      await settle(t, 24);
+      await _shot(t, '$name-plus');
+      expect(t.takeException(), isNull);
+      await _done(t);
+    });
+  }
+
+  film('first run on a weak TV', (t) async {
+    PaAmbientLight.forceMode = null;
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await _fresh();
+    await t.pumpWidget(
+      testApp(
+        s,
+        formFactor: FormFactor.tv,
+        performance: PaPerformanceProfile.reduced,
+      ),
+    );
+    await settle(t, 20);
+    await walk(t, 'weak-tv', s);
+    await _done(t);
+  });
+
+  film('first run with less transparency and motion', (t) async {
+    PaAmbientLight.forceMode = null;
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(
+          disableAnimations: true,
+          highContrast: true,
+        );
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    setSurface(t, const Size(1440, 900));
+    final s = await _fresh();
+    await t.pumpWidget(testApp(s));
+    await settle(t, 20);
+    await walk(t, 'quiet-desktop', s);
+    await _done(t);
+  });
+
+  // The moon on its way from the hello to the search and to the films.
+  for (final (name, ff, size) in const [
+    ('phone', FormFactor.phone, Size(390, 844)),
+    ('desktop', FormFactor.desktop, Size(1440, 900)),
+  ]) {
+    film('the moon travels, $name', (t) async {
+      setSurface(t, size);
+      final s = await _fresh();
+      await t.pumpWidget(testApp(s, formFactor: ff));
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 260));
+        await _frame(t, 'strip-rise-$name/$i');
+      }
+      await settle(t, 10);
+      await t.tap(_key('onboarding-next'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(Duration(milliseconds: i == 0 ? 0 : 100));
+        await _frame(t, 'strip-step-$name/$i');
+      }
+      await settle(t, 10);
+      await t.tap(_key('onboarding-add-dlna-192.168.1.40'));
+      await settle(t, 20);
+      await _load(t);
+      await t.tap(_key('onboarding-next'));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(Duration(milliseconds: i == 0 ? 0 : 110));
+        await _frame(t, 'strip-films-$name/$i');
+      }
+      await _done(t);
+    });
+  }
+}
+
+/// One frame as it is now, without letting time pass.
+Future<void> _frame(WidgetTester t, String name) async {
+  final dir = Platform.environment['KINOLUNE_SCREENSHOTS_DIR'] ?? '';
+  if (dir.isEmpty) return;
+  final boundary =
+      screenshotKey.currentContext!.findRenderObject()!
+          as RenderRepaintBoundary;
+  final bytes = await t.runAsync(() async {
+    final image = await boundary.toImage();
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return data!.buffer.asUint8List();
+  });
+  File('$dir/$name.png')
+    ..parent.createSync(recursive: true)
+    ..writeAsBytesSync(bytes!);
+}
+
 NavigatorState _nav(WidgetTester t) =>
     t.state<NavigatorState>(find.byType(Navigator).first);
 
@@ -402,7 +573,7 @@ Future<AppServices> _family({
   final s = await demoServices(
     library: library,
     preferences: prefs,
-    profiles: FakeProfiles.demo(),
+    profiles: FakeProfiles.demo(kidActive: picker),
   );
   await s.setLocale(const Locale('ru'));
   if (justWatch) {
