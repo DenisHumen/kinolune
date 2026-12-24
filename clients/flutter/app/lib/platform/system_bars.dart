@@ -28,16 +28,18 @@ class AndroidSystemBars extends StatefulWidget {
   final Widget child;
 
   static const style = SystemUiOverlayStyle(
-    statusBarColor: Color(0x00000000),
+    statusBarColor: Color(0x00000000), // color-ignore: system bar
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0x00000000),
+    systemNavigationBarColor: Color(0x00000000), // color-ignore: system bar
     systemNavigationBarIconBrightness: Brightness.light,
     systemNavigationBarContrastEnforced: false,
   );
 
   /// [style] with a dark shade behind the three buttons.
   static final buttonsStyle = style.copyWith(
-    systemNavigationBarColor: const Color(0xB3000000),
+    systemNavigationBarColor: const Color(
+      0xB3000000,
+    ), // color-ignore: system bar
   );
 
   /// The gesture line takes 16–32 dp at the bottom, the buttons 48.
@@ -48,21 +50,22 @@ class AndroidSystemBars extends StatefulWidget {
 }
 
 class _AndroidSystemBarsState extends State<AndroidSystemBars> {
-  bool get _on =>
-      widget.enabled &&
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android;
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
     super.initState();
-    if (_on) {
+    if (_android && widget.enabled) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
   }
 
+  // The tree is the same in TV mode, which the user turns on and off while
+  // the app runs: another tree would lose the open section. With no bars on a
+  // TV the style changes nothing there.
   @override
-  Widget build(BuildContext context) => _on
+  Widget build(BuildContext context) => _android
       ? AnnotatedRegion<SystemUiOverlayStyle>(
           value:
               MediaQuery.viewPaddingOf(context).bottom >=

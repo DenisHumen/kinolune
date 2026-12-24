@@ -92,7 +92,6 @@ void main() {
     );
     await settle(t);
     expect(asked, isEmpty);
-    expect(region, findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('iPhone: nothing is asked for', (t) async {
