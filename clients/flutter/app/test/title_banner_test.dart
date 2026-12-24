@@ -65,6 +65,9 @@ const _details = ItemDetails(
 );
 
 class _Surface implements TrailerSurface {
+  @override
+  bool refused = false;
+
   _Surface(this.trailer, {required this.loop});
   final Trailer trailer;
   final bool loop;

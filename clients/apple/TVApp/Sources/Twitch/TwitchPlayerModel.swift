@@ -166,7 +166,10 @@ final class TwitchPlayerModel: ObservableObject {
         ]
         player.replaceCurrentItem(with: item)
         if video != nil, positionMs > 0 { seek(to: positionMs) }
-        if !paused { player.play() }
+        if !paused {
+            VideoAudioSession.activate()
+            player.play()
+        }
     }
 
     private func observe() {
@@ -250,11 +253,15 @@ final class TwitchPlayerModel: ObservableObject {
             if target.isLive, let end = player.currentItem?.seekableTimeRanges.last?.timeRangeValue.end, end.isNumeric {
                 player.seek(to: end)
             }
+            VideoAudioSession.activate()
             player.play()
         }
     }
 
-    func enterBackground() { if !paused { togglePause() } }
+    func enterBackground() {
+        // Twitch has not answered yet: the broadcast opens paused.
+        if phase == .opening { paused = true } else if !paused { togglePause() }
+    }
 
     func skip(_ stepMs: Int64) {
         guard video != nil, phase == .playing else { return }

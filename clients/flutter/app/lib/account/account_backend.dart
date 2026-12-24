@@ -315,10 +315,14 @@ class AccountSession {
 /// `device_revoked`, `device_unknown`, `device_key_taken`, `device_limit`,
 /// `rate_limited`, `plus_required`, `read_only`, `service_not_ready`.
 class AccountException implements Exception {
-  const AccountException(this.code, [this.message]);
+  const AccountException(this.code, [this.message, this.retryAfter]);
 
   final String code;
   final String? message;
+
+  /// How long the backend asked to be left alone (`rate_limited`), when it
+  /// said so.
+  final Duration? retryAfter;
 
   @override
   String toString() =>
@@ -921,6 +925,16 @@ class HttpAccountBackend implements AccountBackend {
           final bytes = await res
               .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
               .timeout(_timeout);
+          if (res.statusCode == HttpStatus.tooManyRequests) {
+            final s = int.tryParse(
+              res.headers.value(HttpHeaders.retryAfterHeader) ?? '',
+            );
+            throw AccountException(
+              'rate_limited',
+              null,
+              s == null ? null : Duration(seconds: s),
+            );
+          }
           _fail(res.statusCode, bytes.takeBytes());
         }
         lines = res

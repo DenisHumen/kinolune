@@ -86,6 +86,9 @@ const _details = ItemDetails(
 
 class _Surface implements TrailerSurface {
   @override
+  bool refused = false;
+
+  @override
   final ValueNotifier<bool> showing = ValueNotifier(false);
   @override
   final ValueNotifier<bool> failed = ValueNotifier(false);

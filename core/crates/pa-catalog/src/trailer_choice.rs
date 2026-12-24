@@ -12,6 +12,9 @@ pub const FOUND_FRESH_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// "TMDB has none" is asked again sooner: new titles get trailers.
 pub const NONE_FRESH_MS: i64 = 3 * 24 * 60 * 60 * 1000;
 
+/// A video that did not play embedded is tried again after this long.
+pub const REFUSED_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
 /// A video at its site.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredTrailer {
@@ -52,7 +55,37 @@ fn work_of(item: ItemRef) -> Option<i64> {
 }
 
 impl Catalog {
-    /// The stored pick of `item` for `languages` and the title `tmdb_id`.
+    /// UI-036: the site does not play this video in its embedded player
+    /// (removed, private, embedding forbidden): no title picks it for
+    /// [`REFUSED_MS`].
+    pub fn refuse_trailer(&self, site: &str, video_key: &str) -> Result<(), Error> {
+        let now = crate::now_ms();
+        let conn = self.lock();
+        conn.execute(
+            "DELETE FROM trailer_refused WHERE refused_at_ms <= ?1 OR refused_at_ms > ?2",
+            [now - REFUSED_MS, now],
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO trailer_refused (site, video_key, refused_at_ms)
+             VALUES (?1, ?2, ?3)",
+            params![site, video_key, now],
+        )?;
+        Ok(())
+    }
+
+    /// Whether [`Catalog::refuse_trailer`] was told of the video lately.
+    pub fn is_trailer_refused(&self, site: &str, video_key: &str) -> Result<bool, Error> {
+        Ok(self
+            .lock()
+            .prepare_cached(
+                "SELECT 1 FROM trailer_refused
+                 WHERE site = ?1 AND video_key = ?2 AND refused_at_ms > ?3",
+            )?
+            .exists(params![site, video_key, crate::now_ms() - REFUSED_MS])?)
+    }
+
+    /// The stored pick of `item` for `languages` and the title `tmdb_id`;
+    /// none if its video was refused since.
     pub fn trailer_choice(
         &self,
         item: ItemRef,
@@ -68,8 +101,13 @@ impl Catalog {
             .query_row(
                 "SELECT site, video_key, name, lang, video_type, checked_at_ms
                  FROM trailer_choice
-                 WHERE work_id = ?1 AND languages = ?2 AND tmdb_id = ?3",
-                params![work, languages, tmdb_id as i64],
+                 WHERE work_id = ?1 AND languages = ?2 AND tmdb_id = ?3
+                   AND NOT EXISTS (
+                     SELECT 1 FROM trailer_refused r
+                     WHERE r.site = trailer_choice.site
+                       AND r.video_key = trailer_choice.video_key
+                       AND r.refused_at_ms > ?4)",
+                params![work, languages, tmdb_id as i64, now - REFUSED_MS],
                 |r| {
                     let site: String = r.get(0)?;
                     let lang: String = r.get(3)?;
@@ -242,6 +280,38 @@ mod tests {
         assert_eq!(rows, 0);
         // The answer may come after the title was deleted.
         c.save_trailer_choice(item, "ru,ja", 11, None).unwrap();
+    }
+
+    #[test]
+    fn a_refused_video_is_picked_again_only_after_a_while() {
+        let (_dir, c) = catalog();
+        let item = ItemRef::Movie(1);
+        c.save_trailer_choice(item, "ru,ja", 11, Some(&video()))
+            .unwrap();
+        c.refuse_trailer("youtube", &video().video_key).unwrap();
+        assert!(c.is_trailer_refused("youtube", &video().video_key).unwrap());
+        assert_eq!(c.trailer_choice(item, "ru,ja", 11).unwrap(), None);
+        let langs = |_: Option<&str>| "ru,ja".to_owned();
+        assert!(
+            c.trailers_due(langs, 10)
+                .unwrap()
+                .iter()
+                .any(|d| d.item == item)
+        );
+        c.lock()
+            .execute(
+                "UPDATE trailer_refused SET refused_at_ms = refused_at_ms - ?1",
+                [REFUSED_MS],
+            )
+            .unwrap();
+        assert!(c.trailer_choice(item, "ru,ja", 11).unwrap().is_some());
+        // The old rows go with the next one.
+        c.refuse_trailer("vimeo", "1").unwrap();
+        let rows: i64 = c
+            .lock()
+            .query_row("SELECT count(*) FROM trailer_refused", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
     }
 
     #[test]
