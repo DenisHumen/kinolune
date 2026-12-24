@@ -95,6 +95,8 @@ void main() {
       '{"since":4}',
       '{"since":"4","files":[]}',
       '{"since":4,"files":[{"path":"a","size":7}]}',
+      '{"since":4,"files":[{"path":"a","size":-1,"updated_ms":9}]}',
+      '{"since":-4,"files":[]}',
     ]) {
       lines.take('changed: $bad');
       final event = lines.take('data: 9')!;

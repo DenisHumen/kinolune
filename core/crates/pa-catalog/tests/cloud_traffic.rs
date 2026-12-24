@@ -506,6 +506,66 @@ fn two_devices_write(names: bool) {
     assert_eq!(clean.position(), 2_500_000);
 }
 
+/// SYNC-025: a number without names makes the laptop guess, and the guess is
+/// wrong. The next event names only what came after that number: it must not
+/// hide what the guess missed.
+#[test]
+fn a_wrong_guess_is_made_good_by_the_next_event() {
+    // With a round of its own in between, which looks at nothing anew.
+    for own_round in [false, true] {
+        for names in [false, true] {
+            let media = film();
+            let api = FakeApi::start();
+            let apps = household(&api, media.path(), &["phone", "tv", "laptop"]);
+            let [phone, tv, laptop] = [&apps[0].device, &apps[1].device, &apps[2].device];
+            let ok = |s: CloudSyncStatus| assert_eq!(s.last_error, None);
+            // The laptop learns that the phone is the one that writes.
+            for at in [1, 2] {
+                save(&phone.catalog, 1_000_000 * at);
+                ok(phone.round(&api, None));
+                ok(laptop.hear(&api, true));
+            }
+            let guest = ProfileSettings {
+                name: "Guests".to_owned(),
+                ..ProfileSettings::default()
+            };
+            tv.catalog.create_profile(&guest, None).unwrap();
+            ok(tv.round(&api, None));
+            let first = api.others("laptop");
+            save(&phone.catalog, 2_500_000);
+            ok(phone.round(&api, None));
+            let second = api.others("laptop");
+            assert_eq!(second, first + 1);
+            let guests = || {
+                let all = laptop.catalog.profiles().unwrap();
+                all.iter().filter(|p| p.name == "Guests").count()
+            };
+            let lists = || {
+                let log = api.take_log();
+                log.iter().filter(|l| l.contains("/v1/sync/files?")).count()
+            };
+            lists();
+            ok(laptop.round_for(&api, Some(first), None));
+            assert_eq!((lists(), guests()), (0, 0), "it was to guess wrong");
+            if own_round {
+                ok(laptop.round_for(&api, Some(first), None));
+                assert_eq!(lists(), 0);
+            }
+            let changed = names.then(|| api.changed("laptop", first)).flatten();
+            ok(laptop.round_for(&api, Some(second), changed));
+            assert_eq!((lists(), guests()), (1, 1), "names {names}");
+            assert_eq!(laptop.position(), 2_500_000);
+            // Certain again: the next names are enough.
+            save(&phone.catalog, 2_600_000);
+            ok(phone.round(&api, None));
+            lists();
+            let changed = api.changed("laptop", second);
+            ok(laptop.round_for(&api, Some(second + 1), changed));
+            assert_eq!((lists(), laptop.position()), (0, 2_600_000));
+        }
+    }
+}
+
 /// Told to wait: not one request before the time is over, changes made here
 /// stay in the library and go out after it.
 #[test]

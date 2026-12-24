@@ -74,6 +74,9 @@ struct Known {
     /// The number of the others' writes `dirs` is up to date with; `None`:
     /// not known, or a round is under way or failed.
     heard: Option<i64>,
+    /// The number up to which nothing can be missing in `dirs`: less than
+    /// `heard` after a guess ([`KinoluneSyncFs::peek`]).
+    sure: Option<i64>,
     dirs: HashMap<String, Files>,
     /// The journal of another device that changed last.
     hot: Option<String>,
@@ -192,6 +195,10 @@ pub struct KinoluneSyncFs {
     /// The number this round was started with, and the one the cache is of.
     heard: Option<i64>,
     then: Option<i64>,
+    /// What the cache is certain of, see [`Known::sure`].
+    sure: Option<i64>,
+    /// This round took a guess ([`Self::peek`]) for the listing.
+    guessed: AtomicBool,
     /// What was written up to `heard`, if the server said.
     changed: Option<Changed>,
 }
@@ -325,7 +332,10 @@ impl KinoluneSyncFs {
     /// left in `cache`.
     pub fn with_cache(base: impl Into<String>, auth: Arc<dyn SyncAuth>, cache: SyncCache) -> Self {
         // Certain again only after `done`.
-        let then = cache.known().heard.take();
+        let (then, sure) = {
+            let mut known = cache.known();
+            (known.heard.take(), known.sure)
+        };
         Self {
             api: Arc::new(Api {
                 base: base.into().trim_end_matches('/').to_owned(),
@@ -337,6 +347,8 @@ impl KinoluneSyncFs {
             dirs: Mutex::new(JOURNAL_DIRS.map(str::to_owned).into()),
             heard: None,
             then,
+            sure,
+            guessed: AtomicBool::new(false),
             changed: None,
         }
     }
@@ -357,8 +369,8 @@ impl KinoluneSyncFs {
 
     /// The files the others wrote up to the number of [`Self::heard`]. Told
     /// from the number of the last round on (or from before it), nothing is
-    /// listed: only the new ends of these files are read. With a gap it
-    /// counts for nothing.
+    /// listed: only the new ends of these files are read. With a gap, or
+    /// after a round that only guessed, it counts for nothing.
     #[must_use]
     pub fn changed(mut self, changed: Option<Changed>) -> Self {
         self.changed = changed;
@@ -375,6 +387,13 @@ impl KinoluneSyncFs {
         let mut known = self.api.cache.known();
         known.dirs.clone_from(&listed);
         known.heard = self.heard;
+        // The same number: nothing was looked at anew, a guess stays one.
+        let same = self.heard.is_some() && self.heard == self.then;
+        known.sure = if same || self.guessed.load(Ordering::Relaxed) {
+            self.sure
+        } else {
+            self.heard
+        };
     }
 
     /// The size of the journal at `path` now, if it still has the end known
@@ -421,8 +440,9 @@ impl KinoluneSyncFs {
     /// listing. `None`: they do not follow on what is known, or one is gone.
     fn named(&self, dir: &str, changed: &Changed) -> pa_vfs::Result<Option<Files>> {
         // Named from before the last round is fine: they are as they are now.
-        let follows = |then: i64| changed.since <= then && self.heard > Some(then);
-        if !self.then.is_some_and(follows) {
+        // A guess may have missed a write: they must reach back before it.
+        let follows = |sure: i64| changed.since <= sure;
+        if !self.sure.is_some_and(follows) || self.then.is_none() || self.heard <= self.then {
             return Ok(None);
         }
         let Some(mut files) = self.api.cache.known().dirs.get(dir).cloned() else {
@@ -475,9 +495,12 @@ impl KinoluneSyncFs {
 
     /// The files of `dir` when the one write since the last round went to
     /// the end of the journal that changed last; its new bytes are kept.
-    /// `None`: it was something else, or the journal was written anew. A wrong guess (two devices wrote) is
-    /// only late: the number of the other write finds nothing new there, and
-    /// then the folder is listed.
+    /// `None`: it was something else, or the journal was written anew.
+    ///
+    /// The guess is wrong when two devices wrote. So the round does not count
+    /// as certain of its number ([`Known::sure`]): names that begin there
+    /// do not count, the folder is listed. Without names the number of the
+    /// other write finds nothing new in this journal, then it is listed too.
     fn peek(&self, dir: &str) -> pa_vfs::Result<Option<Files>> {
         if self.heard.is_none() || self.heard != self.then.and_then(|n| n.checked_add(1)) {
             return Ok(None);
@@ -506,6 +529,7 @@ impl KinoluneSyncFs {
             file.updated_ms = None;
             file.peeked = true;
         }
+        self.guessed.store(true, Ordering::Relaxed);
         Ok(Some(files))
     }
 

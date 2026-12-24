@@ -234,18 +234,20 @@ pub struct CoreCloudFile {
     pub updated_ms: i64,
 }
 
-impl From<CoreCloudChanged> for Changed {
-    fn from(c: CoreCloudChanged) -> Self {
-        let files = c.files.into_iter().map(|f| ChangedFile {
+/// `None` when a size makes no sense: then none of the names count and the
+/// round looks for itself.
+fn cloud_changed(c: CoreCloudChanged) -> Option<Changed> {
+    let files = c.files.into_iter().map(|f| {
+        Some(ChangedFile {
             path: f.path,
-            size: u64::try_from(f.size).unwrap_or(0),
+            size: u64::try_from(f.size).ok()?,
             updated_ms: f.updated_ms,
-        });
-        Self {
-            since: c.since,
-            files: files.collect(),
-        }
-    }
+        })
+    });
+    Some(Changed {
+        since: c.since,
+        files: files.collect::<Option<_>>()?,
+    })
 }
 
 /// Sync through our cloud (SUB-012, Kinolune+): journals sealed with the
@@ -1053,7 +1055,7 @@ impl CoreSync {
             service_token,
             store,
             heard,
-            changed: changed.map(Changed::from),
+            changed: changed.and_then(cloud_changed),
         };
         Ok(self
             .cloud
@@ -1755,6 +1757,21 @@ mod tests {
     use pa_catalog::pa_sync::proto::Takeover;
 
     use super::*;
+
+    /// SYNC-025: a size that makes no sense is no empty file.
+    #[test]
+    fn names_with_a_negative_size_do_not_count() {
+        let named = |size| CoreCloudChanged {
+            since: 4,
+            files: vec![CoreCloudFile {
+                path: "a".into(),
+                size,
+                updated_ms: 9,
+            }],
+        };
+        assert_eq!(cloud_changed(named(7)).unwrap().files[0].size, 7);
+        assert_eq!(cloud_changed(named(-1)), None);
+    }
 
     fn device(dir: &Path, nas: &Path, name: &str) -> (CoreLibrary, CoreSync, i64) {
         let lib =

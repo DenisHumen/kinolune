@@ -23,12 +23,12 @@ class SyncChanged {
     }.values.toList(),
   );
 
-  /// Null for anything that is not what the backend sends: the round then
-  /// lists the files.
+  /// Null for anything that is not what the backend sends: the event then
+  /// counts as one without names.
   static SyncChanged? parse(String json) {
     try {
       final o = jsonDecode(json) as Map<String, Object?>;
-      return SyncChanged(
+      final changed = SyncChanged(
         since: o['since']! as int,
         files: [
           for (final f in o['files']! as List<Object?>)
@@ -40,6 +40,9 @@ class SyncChanged {
               ),
         ],
       );
+      final sane =
+          changed.since >= 0 && changed.files.every((f) => f.size >= 0);
+      return sane ? changed : null;
     } on FormatException {
       return null;
     } on TypeError {
