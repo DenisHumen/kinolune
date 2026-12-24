@@ -354,7 +354,8 @@ void main() {
       await settle(t, 6);
     }
 
-    await section('Settings');
+    // DSN-053: the sections stand in words on the bar, Settings as a sign.
+    await section('Music');
     expect(find.byType(MovieDetailScreen), findsNothing);
     expect(banner.playing, isFalse, reason: 'another section is open');
     await section('Movies');
