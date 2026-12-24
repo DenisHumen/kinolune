@@ -1,6 +1,6 @@
 # Политика конфиденциальности / Privacy Policy
 
-> Черновик для LEGAL-007 · версия 3 · 2026-12-23 (счётчик установок приложения и медиасервера, §5.1). Вступает в силу с первой публичной сборки.
+> Черновик для LEGAL-007 · версия 4 · 2026-12-25 (у проекта есть сервер Kinolune+, §5 и §10; счётчик установок — §5.1). Вступает в силу с первой публичной сборки.
 > «project_alpha» — рабочее название. После DEC-004 его заменят на итоговое имя приложения и NAS-ОС.
 > Ответы для анкет App Store и Google Play: [store-privacy.md](store-privacy.md).
 > **Это не юридическая консультация.** Перед публикацией в сторах текст стоит показать юристу.
@@ -80,8 +80,10 @@
 
 - Не встраиваем SDK аналитики, рекламы, атрибуции и трекинга.
 - Не используем рекламные идентификаторы (IDFA, рекламный ID Android) и не отслеживаем вас в других приложениях и на сайтах.
-- Не продаём и не передаём данные: у нас их нет.
-- Не просим создавать учётную запись проекта.
+- Не продаём и не передаём ваши данные.
+- Не требуем учётную запись: всё, что работает на ваших устройствах и вашем сервере, работает без неё.
+
+**Kinolune+.** У проекта есть свой сервер для будущей подписки Kinolune+. Сегодняшние сборки к нему не обращаются, войти в аккаунт в них нельзя. Когда подписка появится, на сервере будут данные тех, кто сам вошёл в аккаунт. До этого в политике появится раздел о том, что именно хранится, зачем, сколько и как это удалить.
 
 ### 5.1. Счётчик установок
 
@@ -116,7 +118,7 @@
 
 ### 8. Дети
 
-Приложение не предназначено специально для детей и ни у кого не собирает персональные данные, в том числе у детей до 13 лет (до 16 — в ЕС). Детские профили и родительский контроль работают локально.
+Приложение не предназначено специально для детей, и в сегодняшних сборках ни у кого не собирает персональные данные, в том числе у детей до 13 лет (до 16 — в ЕС). Детские профили и родительский контроль работают локально.
 
 ### 9. Безопасность
 
@@ -124,7 +126,7 @@
 
 ### 10. Ваши права
 
-Мы не обрабатываем ваши персональные данные, поэтому запросы на доступ, исправление или удаление к проекту обычно неприменимы: все данные у вас, и вы управляете ими сами (§3). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису.
+В сегодняшних сборках мы не обрабатываем ваши персональные данные, поэтому запросы на доступ, исправление или удаление к проекту обычно неприменимы: все данные у вас, и вы управляете ими сами (§3). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису. С появлением аккаунтов Kinolune+ (§5) этот раздел изменится.
 
 ### 11. Изменения
 
@@ -211,8 +213,10 @@ Sync between **your own** devices goes directly over your local network (mDNS di
 
 - No analytics, advertising, attribution or tracking SDKs.
 - No advertising identifiers (IDFA, Android Advertising ID); no tracking across other apps or websites.
-- No selling or sharing of data; we have none.
-- No project account is required.
+- No selling or sharing of your data.
+- No account is required: everything that runs on your devices and your own server works without one.
+
+**Kinolune+.** The project has its own server for the future Kinolune+ subscription. Today's builds do not contact it, and you cannot sign in to an account in them. Once the subscription is available, the server will hold data of people who chose to sign in. Before that, this policy will get a section on what is stored, why, for how long and how to delete it.
 
 ### 5.1. Install count
 
@@ -247,7 +251,7 @@ The project is funded by voluntary donations. Non-store builds link to donation 
 
 ### 8. Children
 
-The app is not directed specifically at children and collects no personal data from anyone, including children under 13 (under 16 in the EU). Kids profiles and parental controls work locally.
+The app is not directed specifically at children, and today's builds collect no personal data from anyone, including children under 13 (under 16 in the EU). Kids profiles and parental controls work locally.
 
 ### 9. Security
 
@@ -255,7 +259,7 @@ Secrets are kept in OS secure storage (§3). Requests to external services use H
 
 ### 10. Your rights
 
-We do not process your personal data, so access, correction or deletion requests to the project generally do not apply: all data is with you, and you control it (§3). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service.
+In today's builds we do not process your personal data, so access, correction or deletion requests to the project generally do not apply: all data is with you, and you control it (§3). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service. This section will change once Kinolune+ accounts (§5) are available.
 
 ### 11. Changes
 
