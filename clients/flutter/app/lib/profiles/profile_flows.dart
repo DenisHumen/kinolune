@@ -22,6 +22,10 @@ void sayProfileError(BuildContext context, Object error) {
   _say(context, switch (error) {
     ProfileChangeException(error: ProfileChangeError.needsParentPin) =>
       l.profilesNeedsParentPin,
+    ProfileChangeException(error: ProfileChangeError.lastParentPin) =>
+      l.profilesLastParentPin,
+    ProfileChangeException(error: ProfileChangeError.lockNeedsPin) =>
+      l.profilesLockNeedsPin,
     ProfileChangeException(error: ProfileChangeError.deleteActive) =>
       l.profilesDeleteActive,
     ProfileChangeException(error: ProfileChangeError.parentPinAgain) =>
@@ -47,11 +51,13 @@ Future<bool> ensureParent(BuildContext context) async {
   );
 }
 
-/// The parent PIN before one action of a restricted profile that is the
-/// parent's to decide ([why] says which); true at once in other profiles.
+/// The parent PIN before one action of a restricted or "just watch" profile
+/// that is the parent's to decide ([why] says which); true at once in other
+/// profiles.
 Future<bool> askGrownUp(BuildContext context, {required String why}) async {
   final ctl = Services.read(context).profileControl;
-  if (!ctl.restricted || !ctl.hasParentPin) return true;
+  final supervised = ctl.restricted || ctl.justWatchActive;
+  if (!supervised || !ctl.hasParentPin) return true;
   return showPinDialog(
     context,
     title: context.l10n.profilesParentPinTitle,
@@ -60,6 +66,13 @@ Future<bool> askGrownUp(BuildContext context, {required String why}) async {
     check: ctl.verifyParentOnce,
   );
 }
+
+/// The parent PIN before the sources are changed from outside Settings: a
+/// restricted profile has its Settings closed, a button elsewhere must not
+/// be a way around that (BUG-337).
+Future<bool> ensureSourcesAllowed(BuildContext context, {String? why}) async =>
+    !Services.read(context).profileControl.settingsLocked ||
+    await askGrownUp(context, why: why ?? context.l10n.sourcesParentPin);
 
 /// Makes sure a parent PIN exists: offers to set one on the active profile
 /// (when it is not restricted). True when there is one now.

@@ -73,6 +73,7 @@ impl Catalog {
         }
         if let Some(id) = tmdb_id.filter(|i| *i > 0) {
             let ext_kind = if kind == "movie" { "movie" } else { "tv" };
+            crate::progress::keep_under_files(&tx, work)?;
             tx.execute(
                 "DELETE FROM external_ids
                  WHERE provider = 'tmdb' AND ext_kind = ?2 AND (work_id = ?1 OR ext_id = ?3)",

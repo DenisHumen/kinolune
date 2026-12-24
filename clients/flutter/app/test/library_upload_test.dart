@@ -17,6 +17,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_files.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/files/files_controller.dart';
@@ -325,6 +326,7 @@ void main() {
       FormFactor formFactor = FormFactor.desktop,
       Size size = const Size(1280, 800),
       bool second = false,
+      bool kid = false,
     }) async {
       setSurface(t, size);
       files = FakeSourceFiles(
@@ -335,7 +337,9 @@ void main() {
         personal: FakePersonalMedia.demo(),
         sourceManager: (lib) => FakeSourceManager(lib, numericIds: true),
         files: files,
-        preferences: MemoryPreferences(),
+        preferences: MemoryPreferences()
+          ..values[Preferences.profilesPickerOnStart] = 'false',
+        profiles: kid ? FakeProfiles.demo(kidActive: true) : null,
       );
       s.locale.value = const Locale('ru');
       final made = await s.createSource(
@@ -440,6 +444,18 @@ void main() {
       await settle(t, 20);
       expect(_key('library-upload-source-dialog'), findsNothing);
       expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isTrue);
+    });
+
+    testWidgets('a file dropped in a kid profile needs the parent PIN '
+        '(BUG-337)', (t) async {
+      await open(t, kid: true);
+      libraryLocalFs = _Fs();
+      unawaited(zone(t).drop(['/home/u/Видео/Dune.2021.mkv']));
+      await settle(t, 8);
+      expect(find.text('Файлы в медиатеку добавляет взрослый'), findsOneWidget);
+      await t.tap(_key('pin-cancel'));
+      await settle(t, 8);
+      expect(files.exists(nas, 'Фильмы/Dune.2021.mkv'), isFalse);
     });
 
     testWidgets('desktop: a dropped network says so and resumes', (t) async {

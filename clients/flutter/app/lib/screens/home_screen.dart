@@ -28,6 +28,7 @@ import '../sources/server_family.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -51,6 +52,7 @@ import 'sources_screen.dart';
 import 'title_banner.dart';
 import 'title_facts.dart';
 import 'twitch/twitch_play.dart' show playTwitch;
+import 'video_playlists.dart' show VideoPlaylistsRow;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.onOpenSection, this.continueSources});
@@ -96,6 +98,7 @@ class _HeroPick {
 class _HomeScreenState extends State<HomeScreen> {
   final _featured = ValueNotifier<_HeroPick?>(null);
   final _continue = ValueNotifier<List<ContinueEntry>>(const []);
+  final _next = ValueNotifier<List<UpNextEntry>>(const []);
   final _shelves = ValueNotifier<List<HomeShelf>>(const []);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
 
@@ -104,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// menu, 01 §4.2, and Down lands here).
   final _mainAction = FocusNode(debugLabel: 'home-main-action');
   StreamSubscription<List<ContinueEntry>>? _continueSub;
+  StreamSubscription<List<UpNextEntry>>? _nextSub;
   StreamSubscription<List<HomeShelf>>? _shelvesSub;
   Library? _lib;
   late HomeFeed _feed;
@@ -141,6 +145,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _continueSub = _feed
           .continueRow(extra: widget.continueSources?.call() ?? const [])
           .listen((v) => _continue.value = v);
+      unawaited(_nextSub?.cancel());
+      _next.value = const [];
+      _nextSub = _feed.upNext().listen((v) => _next.value = v);
       unawaited(_shelvesSub?.cancel());
       _shelves.value = const [];
       _shelvesSub = _feed.shelves().listen((v) => _shelves.value = v);
@@ -150,10 +157,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     unawaited(_continueSub?.cancel());
+    unawaited(_nextSub?.cancel());
     unawaited(_shelvesSub?.cancel());
     _debounce.dispose();
     _featured.dispose();
     _continue.dispose();
+    _next.dispose();
     _shelves.dispose();
     _mainAction.dispose();
     super.dispose();
@@ -201,41 +210,45 @@ class _HomeScreenState extends State<HomeScreen> {
     final l = context.l10n;
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
+      final restricted = Services.of(context).profileControl.restricted;
       // LIB-025: only the user's own clips — show them, not "empty".
       final empty = HomeOwnVideosOrEmpty(
         empty: EmptyState(
           icon: Icons.video_library_outlined,
           art: EmptyArt.library,
           title: l.homeEmptyTitle,
-          message: l.homeEmptyMessage,
+          // BUG-337: the sources are the parent's to choose.
+          message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
           // DSN-028 №4: one clear way to fix it — add a source; or look
           // on the network again (UI-042). SRV-021: a Kinolune server
           // without an owner, to set up.
-          action: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const GrownUpsOnly(child: ServerFoundBanner()),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  KButton(
-                    key: const ValueKey('home-add-source'),
-                    label: l.homeAddSource,
-                    icon: Icons.add_rounded,
-                    primary: true,
-                    focusNode: _mainAction,
-                    onPressed: () => showAddSourceDialog(context),
-                  ),
-                  const FindSourcesButton(
-                    key: ValueKey('home-find-sources'),
-                    primary: false,
-                  ),
-                ],
-              ),
-            ],
-          ),
+          action: restricted
+              ? null
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ServerFoundBanner(),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        KButton(
+                          key: const ValueKey('home-add-source'),
+                          label: l.homeAddSource,
+                          icon: Icons.add_rounded,
+                          primary: true,
+                          focusNode: _mainAction,
+                          onPressed: () => showAddSourceDialog(context),
+                        ),
+                        const FindSourcesButton(
+                          key: ValueKey('home-find-sources'),
+                          primary: false,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
         ),
       );
       // TWI-046: live streams above an empty library too (a Streams-only
@@ -264,7 +277,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         if (initial != null)
           ListenableBuilder(
-            listenable: Listenable.merge([_featured, _continue]),
+            listenable: Listenable.merge([_featured, _continue, _next]),
             builder: (context, _) =>
                 _Hero(pick: _currentPick(initial), mainAction: _mainAction),
           )
@@ -295,12 +308,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 _feature(_HeroPick(e.show ?? e.item!, resume: e), f),
           ),
         ),
-        _Watch<List<UpNextEntry>>(
+        ValueListenableBuilder<List<UpNextEntry>>(
           key: const ValueKey('home-up-next'),
-          identity: feed,
-          create: feed.upNext,
-          builder: (context, next) => _UpNextRow(
-            entries: next ?? const [],
+          valueListenable: _next,
+          builder: (context, next, _) => _UpNextRow(
+            entries: next,
             onFocus: (e, f) => _feature(_HeroPick(e.show, next: e.episode), f),
           ),
         ),
@@ -333,6 +345,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   onFocus: _featureItem,
                 ),
         ),
+        // UI-083: the user's playlists and those of a media server.
+        const VideoPlaylistsRow(key: ValueKey('home-playlists')),
         // SYNC-011: «Trakt: хочу посмотреть», titles of the watchlist here.
         if (Services.read(context).trakt case final trakt?)
           _Watch<List<LibraryItem>>(
@@ -417,7 +431,8 @@ class _HomeScreenState extends State<HomeScreen> {
             onSeeAll: () => widget.onOpenSection?.call(4),
           ),
         ),
-        const _SourcesRow(key: ValueKey('home-sources')),
+        // BUG-337: all folders of a source and its settings are there.
+        const GrownUpsOnly(child: _SourcesRow(key: ValueKey('home-sources'))),
       ],
     );
     // Phone: the profile, Downloads and network buttons float over the
@@ -433,29 +448,45 @@ class _HomeScreenState extends State<HomeScreen> {
   void _featureItem(LibraryItem item, bool focused) =>
       _feature(_HeroPick(item, chosen: true), focused);
 
-  /// The hero before anything is focused: what the user was watching,
-  /// else the first title.
+  /// The hero before anything is focused: what the user was watching last
+  /// (a started title or the episode after a finished one), else the first
+  /// title.
   _HeroPick _defaultPick(LibraryItem initial) {
+    final next = _next.value.firstOrNull;
     for (final e in _continue.value) {
       final item = e.item;
-      if (item != null) return _HeroPick(e.show ?? item, resume: e);
+      if (item == null) continue;
+      if (next != null && next.after.isAfter(e.updatedAt)) break;
+      return _HeroPick(e.show ?? item, resume: e);
     }
+    if (next != null) return _HeroPick(next.show, next: next.episode);
     return _HeroPick(initial);
   }
 
-  /// The hero's pick against the current Continue row: a focused title
-  /// remembers only *which* title it is; its saved position always comes
-  /// from the row. So after watching more the hero resumes from the new
-  /// position, a finished title plays from the start again, and a title
+  /// The hero's pick against the current rows: a focused title remembers
+  /// only *which* title it is; its saved position always comes from the
+  /// Continue row and its next episode from Up Next. So after watching more
+  /// the hero resumes from the new position, a finished episode gives way to
+  /// the next one, a finished movie plays from the start again, and a title
   /// focused in any row (Recently Added, Movies, a genre…) that has a
   /// saved position offers «Продолжить» (DSN-028 №1).
   _HeroPick _currentPick(LibraryItem initial) {
     final pick = _featured.value;
     if (pick == null) return _defaultPick(initial);
-    if (pick.next != null) return pick;
     final entry = _resumeFor(pick);
-    if (identical(entry, pick.resume)) return pick;
-    return _HeroPick(pick.item, resume: entry, chosen: pick.chosen);
+    final next = entry == null ? _nextFor(pick) : null;
+    if (identical(entry, pick.resume) && next?.id == pick.next?.id) {
+      return pick;
+    }
+    return _HeroPick(pick.item, resume: entry, next: next, chosen: pick.chosen);
+  }
+
+  /// The episode Up Next offers for the show of [pick].
+  LibraryItem? _nextFor(_HeroPick pick) {
+    for (final e in _next.value) {
+      if (e.show.id == pick.item.id) return e.episode;
+    }
+    return null;
   }
 
   /// The fresh Continue entry of [pick]: the same entry if it is still in
@@ -673,86 +704,87 @@ class _ContinueRow extends StatelessWidget {
         height: _landscapeRowHeight(d, MediaQuery.textScalerOf(context)),
         itemBuilder: (context, i) {
           final e = entries[i];
-          final item = e.item;
-          final remaining = formatRemaining(l, e.progress);
-          final vod = e.kind == ContinueKind.twitchVod;
-          // A VOD known only by its position, or titled as its channel,
-          // is «Запись Twitch»: the channel's name is on the still.
-          final vodTitle = !vod
-              ? null
-              : (e.title.isEmpty || e.title == e.channelName)
-              ? l.homeBadgeTwitchVod
-              : e.title;
-          return LandscapeCard(
+          // SYNC-023: the card moves with the device that plays it now.
+          return LiveProgress(
             key: ValueKey('continue-${e.id}'),
-            width: d.landscapeWidth,
-            seed: e.id,
-            imageUrl: e.imageUrl,
-            art: vod && (e.imageUrl ?? '').isEmpty
-                ? ContinueVodArt(entry: e)
-                : null,
-            title: vodTitle ?? e.title,
-            subtitle: switch (e.kind) {
-              ContinueKind.episode when item != null =>
-                '${episodeCode(l, item)} · $remaining',
-              ContinueKind.twitchVod => continueVodCaption(context, e),
-              // UI-056: the same formula as the movie page.
-              ContinueKind.movie => formatMovieProgress(l, e.progress),
-              _ => remaining,
-            },
-            badge: vod
-                ? (e.channelName ??
-                      (vodTitle == l.homeBadgeTwitchVod
-                          ? null
-                          : l.homeBadgeTwitchVod))
-                : _kindBadge(l, e.kind),
-            badgeLeading: vod && e.channelName != null
-                ? ContinueVodAvatar(
-                    key: ValueKey('continue-vod-avatar-${e.id}'),
-                    entry: e,
-                    size: d.isTv ? 26 : 20,
-                  )
-                : null,
-            progress: e.progress.fraction,
-            remaining: watchedLeft(l, e.progress),
-            // DSN-030: the glass preview after 3 s on desktop and TV.
-            previewItem: e.show ?? item,
-            onDetails: item == null
-                ? null
-                : () => openItem(context, e.show ?? item),
-            onFocus: item == null ? null : (f) => onFocus(e, f),
-            onContextMenu: item == null
-                ? null
-                // UI-063: an episode gets its own menu (with its show).
-                : (p) => showLibraryItemMenu(
-                    context,
-                    item,
-                    position: p,
-                    show: e.show,
-                    continueAt: e.updatedAt,
-                  ),
-            // TWI-013: Twitch VODs play by the TWI-004 decision.
-            onTap: item == null
-                ? (e.kind == ContinueKind.twitchVod
-                      ? () => playTwitch(
-                          context,
-                          TwitchPlayTarget.vod(
-                            e.id.replaceFirst('twitch:vod:', ''), // l10n-ignore
-                            title: e.title,
-                            startAt: Duration(
-                              milliseconds: e.progress.positionMs,
-                            ),
-                          ),
-                        )
-                      : null)
-                : () => playVideo(
-                    context,
-                    item,
-                    startPositionMs: e.progress.positionMs,
-                  ),
+            itemId: e.progress.itemId,
+            builder: (context, live) => _card(context, e, live ?? e.progress),
           );
         },
       ),
+    );
+  }
+
+  Widget _card(BuildContext context, ContinueEntry e, Progress progress) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final item = e.item;
+    final remaining = formatRemaining(l, progress);
+    final vod = e.kind == ContinueKind.twitchVod;
+    // A VOD known only by its position, or titled as its channel,
+    // is «Запись Twitch»: the channel's name is on the still.
+    final vodTitle = !vod
+        ? null
+        : (e.title.isEmpty || e.title == e.channelName)
+        ? l.homeBadgeTwitchVod
+        : e.title;
+    return LandscapeCard(
+      width: d.landscapeWidth,
+      seed: e.id,
+      imageUrl: e.imageUrl,
+      art: vod && (e.imageUrl ?? '').isEmpty ? ContinueVodArt(entry: e) : null,
+      title: vodTitle ?? e.title,
+      subtitle: switch (e.kind) {
+        ContinueKind.episode when item != null =>
+          '${episodeCode(l, item)} · $remaining',
+        ContinueKind.twitchVod => continueVodCaption(context, e),
+        // UI-056: the same formula as the movie page.
+        ContinueKind.movie => formatMovieProgress(l, progress),
+        _ => remaining,
+      },
+      badge: vod
+          ? (e.channelName ??
+                (vodTitle == l.homeBadgeTwitchVod
+                    ? null
+                    : l.homeBadgeTwitchVod))
+          : _kindBadge(l, e.kind),
+      badgeLeading: vod && e.channelName != null
+          ? ContinueVodAvatar(
+              key: ValueKey('continue-vod-avatar-${e.id}'),
+              entry: e,
+              size: d.isTv ? 26 : 20,
+            )
+          : null,
+      progress: progress.fraction,
+      remaining: watchedLeft(l, progress),
+      // DSN-030: the glass preview after 3 s on desktop and TV.
+      previewItem: e.show ?? item,
+      onDetails: item == null ? null : () => openItem(context, e.show ?? item),
+      onFocus: item == null ? null : (f) => onFocus(e, f),
+      onContextMenu: item == null
+          ? null
+          // UI-063: an episode gets its own menu (with its show).
+          : (p) => showLibraryItemMenu(
+              context,
+              item,
+              position: p,
+              show: e.show,
+              continueAt: e.updatedAt,
+            ),
+      // TWI-013: Twitch VODs play by the TWI-004 decision.
+      onTap: item == null
+          ? (e.kind == ContinueKind.twitchVod
+                ? () => playTwitch(
+                    context,
+                    TwitchPlayTarget.vod(
+                      e.id.replaceFirst('twitch:vod:', ''), // l10n-ignore
+                      title: e.title,
+                      startAt: Duration(milliseconds: progress.positionMs),
+                    ),
+                  )
+                : null)
+          : () =>
+                playVideo(context, item, startPositionMs: progress.positionMs),
     );
   }
 }
@@ -1093,22 +1125,27 @@ class _Hero extends StatelessWidget {
               ],
               if (resume != null) ...[
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: d.isTv ? 200 : 160,
-                      child: KProgressBar(value: resume.progress.fraction),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        formatRemaining(l, resume.progress),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium,
+                LiveProgress(
+                  itemId: resume.progress.itemId,
+                  builder: (context, live) => Row(
+                    children: [
+                      SizedBox(
+                        width: d.isTv ? 200 : 160,
+                        child: KProgressBar(
+                          value: (live ?? resume.progress).fraction,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          formatRemaining(l, live ?? resume.progress),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ],

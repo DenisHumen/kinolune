@@ -17,6 +17,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/screens/smb_setup.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/core_discovery.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,15 +89,16 @@ void main() {
     await tester.tap(find.text(want));
     await settle(tester, 4);
     // UI-028: the found server opens the sign-in step of the SMB setup,
-    // addressed by the IP the core resolved.
+    // named as in the list (BUG-301), addressed by the IP the core resolved.
     expect(find.text(en.sourcesSmbSetupStep(2, 3)), findsOneWidget);
+    expect(find.text(en.sourcesSmbSetupLoginHeading(want)), findsOneWidget);
+    final found = tester
+        .widget<SmbSetupFlow>(find.byType(SmbSetupFlow))
+        .discovered!;
     final ip = lan == null
-        ? RegExp(r'127\.0\.0\.1:4450$')
-        : RegExp(r'\d+\.\d+\.\d+\.\d+(:\d+)?$');
-    expect(
-      find.byWidgetPredicate((w) => w is Text && ip.hasMatch(w.data ?? '')),
-      findsOneWidget,
-    );
+        ? RegExp(r'127\.0\.0\.1:4450/?$')
+        : RegExp(r'\d+\.\d+\.\d+\.\d+(:\d+)?/?$');
+    expect(found.url, matches(ip));
     await capture(tester, 'net020-add-source-prefilled');
   });
 }

@@ -136,10 +136,15 @@ class Artwork extends StatelessWidget {
     required this.style,
     this.title,
     this.subtitle,
+    this.wholeScreen = false,
   });
 
   final String? url;
   final String seed;
+
+  /// A picture as large as the page: in full size on a big screen
+  /// ([screenArtworkProvider]).
+  final bool wholeScreen;
   final ArtStyle style;
   final String? title;
   final String? subtitle;
@@ -166,13 +171,24 @@ class Artwork extends StatelessWidget {
     // Remote art comes from the core's disk cache in the size on screen and
     // is decoded at that size off the UI thread (LIB-013).
     return LayoutBuilder(
-      builder: (context, c) => Image(
-        image: artworkProvider(u, width: decodeWidth(context, c.maxWidth)),
-        excludeFromSemantics: true,
-        fit: BoxFit.cover,
-        errorBuilder: err,
-        gaplessPlayback: true,
-      ),
+      builder: (context, c) {
+        final width = decodeWidth(context, c.maxWidth);
+        if (wholeScreen) {
+          final art = screenArtworkProvider(context, u, width: width);
+          return SharpenedImage(
+            first: art.first,
+            sharp: art.sharp,
+            errorBuilder: err,
+          );
+        }
+        return Image(
+          image: artworkProvider(u, width: width),
+          excludeFromSemantics: true,
+          fit: BoxFit.cover,
+          errorBuilder: err,
+          gaplessPlayback: true,
+        );
+      },
     );
   }
 }

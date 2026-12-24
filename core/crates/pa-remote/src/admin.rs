@@ -310,6 +310,35 @@ pub fn new_family_key() -> String {
 }
 
 impl Client {
+    /// Opens an invitation to the family of devices this server syncs
+    /// (SYNC-023) and returns its one-time code. For the owner.
+    pub fn device_invite(&self) -> Result<String> {
+        #[derive(serde::Deserialize)]
+        struct Invite {
+            code: String,
+        }
+        // The code lets a device into the family and to its key.
+        if !self.address().starts_with("https://") && !self.is_this_device() {
+            return Err(Error::Forbidden(
+                "the code of the family travels only over HTTPS".into(),
+            ));
+        }
+        let url = self.url("/api/v1/pair/invite?kind=qr");
+        Ok(read_json::<Invite>(self.send(&|h| h.post(&url))?)?.code)
+    }
+
+    /// A server on this very device: nothing leaves it.
+    fn is_this_device(&self) -> bool {
+        let rest = self.address().split_once("://").map_or("", |(_, r)| r);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host = authority.rsplit_once(':').map_or(authority, |(h, _)| h);
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+
     /// The family key never travels over plain HTTP.
     fn family_channel(&self) -> Result<()> {
         if self.address().starts_with("https://") {

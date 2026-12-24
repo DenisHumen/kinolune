@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042, applied at build time with systemctl --global preset.
+enable kinolune-keyring.service

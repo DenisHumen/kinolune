@@ -49,7 +49,7 @@
 //!
 //! let transport = ReplayTransport::default();
 //! transport.push(
-//!     "/movie/1?language=ru-RU",
+//!     "/movie/1?append_to_response=images&include_image_language=null&language=ru-RU",
 //!     HttpResponse { status: 200, headers: vec![], body: r#"{"id":1,"title":"Пример"}"#.into() },
 //! );
 //! let client = TmdbClient::new(

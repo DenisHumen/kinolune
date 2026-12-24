@@ -6,6 +6,9 @@
 # internal network:
 #   main  label kinolune-175-main: push/dispatch/schedule on main
 #   pr    label kinolune-175-pr:   pull requests from this repository's branches
+# The pr tier also has light slots (label kinolune-175-pr-light, CI-019): the
+# same trust, guard and isolation, little CPU and memory, for the checks that
+# take seconds and must not queue behind builds.
 # For every job a slot asks GitHub for a single-use just-in-time runner config
 # (labels and name fixed server-side), passes it to a fresh container on stdin,
 # waits for the one job to finish and starts the next container. A watchdog
@@ -18,6 +21,7 @@
 #   KR_REPO             owner/repo                         (DenisHumen/kinolune)
 #   KR_MAIN_SLOTS       runners for main                   (1)
 #   KR_PR_SLOTS         runners for pull requests          (3)
+#   KR_LIGHT_SLOTS      light runners for pull requests    (2)
 #   KR_CPUSET           CPUs shared by all runners         (16-31: 16 threads)
 #   KR_MEMORY           memory cap per runner              (12g)
 #   KR_CACHE_MAX_GB     cache volume size guard            (80)
@@ -36,6 +40,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 KR_REPO="${KR_REPO:-DenisHumen/kinolune}"
 KR_MAIN_SLOTS="${KR_MAIN_SLOTS:-1}"
 KR_PR_SLOTS="${KR_PR_SLOTS:-3}"
+KR_LIGHT_SLOTS="${KR_LIGHT_SLOTS:-2}"
 KR_CPUSET="${KR_CPUSET:-16-31}"
 KR_MEMORY="${KR_MEMORY:-12g}"
 KR_CACHE_MAX_GB="${KR_CACHE_MAX_GB:-80}"
@@ -92,10 +97,10 @@ ensure_network() {
 
 # Single-use runner config bound to this name and these labels.
 jit_config() {
-  local name="$1" tier="$2"
+  local name="$1" label="$2"
   gh api -X POST "repos/$KR_REPO/actions/runners/generate-jitconfig" \
     -f name="$name" -F runner_group_id=1 -f work_folder=_work \
-    -f 'labels[]=self-hosted' -f "labels[]=kinolune-175-$tier" \
+    -f 'labels[]=self-hosted' -f "labels[]=kinolune-175-$label" \
     --jq .encoded_jit_config
 }
 
@@ -113,12 +118,15 @@ drop_stale() {
     done
 }
 
+# Arguments: tier, slot number, [label suffix, CPUs, memory]. The guard takes
+# the tier from the runner name, so a light slot is an ordinary pr slot to it.
 slot_loop() {
-  local tier="$1" n="$2" slot="$1-$2" name cfg
+  local tier="$1" n="$2" label="${3:-$1}" cpus="${4:-16}" memory="${5:-$KR_MEMORY}"
+  local slot="$tier-$n" name cfg
   while true; do
     ensure_network "$slot"
     name="kinolune-runner-$slot-$(head -c4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    if ! cfg="$(jit_config "$name" "$tier")" || [ -z "$cfg" ]; then
+    if ! cfg="$(jit_config "$name" "$label")" || [ -z "$cfg" ]; then
       log "slot $slot: no JIT config, retry in 60 s"
       sleep 60
       continue
@@ -128,8 +136,8 @@ slot_loop() {
     printf '%s\n' "$cfg" | docker run -i --rm --name "$name" \
       --label kinolune-runner=1 \
       --network "kinolune-runner-int-$slot" \
-      --cpus 16 --cpuset-cpus "$KR_CPUSET" --cpu-shares 512 \
-      --memory "$KR_MEMORY" --memory-swap "$KR_MEMORY" --pids-limit 16384 \
+      --cpus "$cpus" --cpuset-cpus "$KR_CPUSET" --cpu-shares 512 \
+      --memory "$memory" --memory-swap "$memory" --pids-limit 16384 \
       --cap-drop ALL --security-opt no-new-privileges \
       -v "kinolune-runner-cache-$slot:/home/runner/cache" \
       -e KR_CACHE_MAX_GB="$KR_CACHE_MAX_GB" \
@@ -211,8 +219,11 @@ case "${1:-run}" in
     stop_all # containers of a previous run have no supervisor any more
     for s in $(seq 1 "$KR_MAIN_SLOTS"); do ensure_network "main-$s"; done
     for s in $(seq 1 "$KR_PR_SLOTS"); do ensure_network "pr-$s"; done
+    # Numbers from 91 on: never the cache volume or network of a heavy slot.
+    for s in $(seq 91 "$((90 + KR_LIGHT_SLOTS))"); do ensure_network "pr-$s"; done
     for s in $(seq 1 "$KR_MAIN_SLOTS"); do slot_loop main "$s" & done
     for s in $(seq 1 "$KR_PR_SLOTS"); do slot_loop pr "$s" & done
+    for s in $(seq 91 "$((90 + KR_LIGHT_SLOTS))"); do slot_loop pr "$s" pr-light 2 3g & done
     watchdog &
     proxy_refresh &
     while true; do

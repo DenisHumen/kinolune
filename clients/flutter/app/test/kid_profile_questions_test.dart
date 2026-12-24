@@ -4,13 +4,19 @@
 // an unsure file is, and whether a personal library is made or changed. The
 // profile editor shows what is wrong when «Save» is far below the name.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/errors/error_view.dart';
+import 'package:kinolune/errors/friendly_errors.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_review_inbox.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/screens/home_screen.dart' show HomeScreen;
+import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -44,6 +50,9 @@ Future<AppServices> _services({
     ..values[Preferences.profilesPickerOnStart] = 'false',
   profiles: FakeProfiles.demo(kidActive: kid),
 );
+
+String? _shortError(WidgetTester t) =>
+    t.widget<TextField>(_key('personal-new-password')).decoration!.errorText;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -82,6 +91,51 @@ void main() {
     );
   }
 
+  for (final kid in [true, false]) {
+    testWidgets('the sources are ${kid ? 'out of reach' : 'at hand'} in '
+        '${kid ? 'a kid' : 'an adult'} profile (BUG-337)', (t) async {
+      final found = kid ? findsNothing : findsOneWidget;
+      setSurface(t, const Size(1280, 900));
+      await t.pumpWidget(testApp(await _services(kid: kid)));
+      await settle(t);
+      // The last row of Home.
+      for (var i = 0; i < 8; i++) {
+        await t.drag(find.byType(HomeScreen), const Offset(0, -700));
+        await settle(t, 2);
+      }
+      expect(_key('home-sources'), found);
+
+      final empty = await _services(kid: kid, library: FakeLibrary());
+      await empty.completeOnboarding();
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(testApp(empty));
+      await settle(t);
+      expect(_key('home-add-source'), found);
+      expect(_key('home-find-sources'), found);
+      t.state<AppShellState>(find.byType(AppShell)).select(Section.shows);
+      await settle(t, 6);
+      expect(_key('library-find-sources'), found);
+      expect(
+        find.text(en.profilesKidEmptyHint),
+        kid ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  testWidgets('a source is fixed from a kid profile with the parent PIN '
+      '(BUG-337)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(await _services(kid: true)));
+    await settle(t);
+    final context = t.element(find.byType(HomeScreen));
+    unawaited(runErrorFix(context, ErrorFix.openSources));
+    await settle(t, 6);
+    expect(find.byType(SourcesScreen), findsNothing);
+    expect(find.text(en.sourcesParentPin), findsOneWidget);
+    await _tapPin(t, '1234');
+    expect(find.byType(SourcesScreen), findsOneWidget);
+  });
+
   testWidgets('a kid makes a personal library only with the parent PIN', (
     t,
   ) async {
@@ -100,6 +154,29 @@ void main() {
     expect(_key('personal-name'), findsOneWidget);
     // The PIN was for this one action: Settings stay closed.
     expect(s.profileControl.settingsLocked, isTrue);
+  });
+
+  testWidgets('the new library says what is missing (BUG-306)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final s = await _services(kid: false, personal: FakePersonalMedia.demo());
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-create'));
+    await settle(t, 4);
+    await t.tap(_key('personal-lock-ok'));
+    await settle(t, 4);
+    expect(find.text(en.personalNameRequired), findsOneWidget);
+    await t.enterText(_key('personal-name'), 'Trips');
+    await settle(t, 4);
+    expect(find.text(en.personalNameRequired), findsNothing);
+
+    // Another lock does not start with an error.
+    await t.tap(find.text(en.personalLockPassword));
+    await settle(t, 4);
+    expect(_shortError(t), isNull);
+    await t.tap(_key('personal-lock-ok'));
+    await settle(t, 4);
+    expect(_shortError(t), en.personalPasswordShort);
   });
 
   testWidgets('an adult makes a personal library without a PIN', (t) async {

@@ -28,7 +28,7 @@ use crate::placeholder::{is_counter, is_placeholder_title};
 
 /// Version of the rules; stored with every verdict, so a newer build
 /// decides the files again.
-pub const CLASSIFIER_VERSION: u32 = 2;
+pub const CLASSIFIER_VERSION: u32 = 3;
 
 /// What a media file holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -179,6 +179,16 @@ const CAMERA_FOLDERS: &[&str] = &[
     "screenrecorder",
     "screenshots",
     "записи экрана",
+    "записи екрана",
+    "відео з телефона",
+    "з телефона",
+    "домашнє відео",
+    "домашні відео",
+    "реєстратор",
+    "відеореєстратор",
+    "світлини",
+    "фотографії",
+    "зображення",
     "видео с телефона",
     "с телефона",
     "телефон",
@@ -471,6 +481,16 @@ const AUDIOBOOK_WORDS: &[&str] = &[
     "аудиоспектакл",
     "радиоспектакл",
     "аудиорассказ",
+    "аудіокниг",
+    "аудіо книг",
+    "аудіовистав",
+    "радіовистав",
+    "аудіооповідан",
+    "читає",
+    "читають",
+    "читець",
+    "читав ",
+    "у виконанні",
     "читает",
     "читают",
     "чтец",
@@ -1086,6 +1106,13 @@ mod tests {
             &[],
         )]);
         assert_eq!(words[0].kind, ContentKind::Audiobook);
+        for path in [
+            "Аудіокниги/Нечуй-Левицький - Кайдашева сім’я/01.mp3",
+            "Франко - Захар Беркут (читає Іваненко)/01.mp3",
+        ] {
+            let ukrainian = classify_audio(&[audio(path, 12, &[])]);
+            assert_eq!(ukrainian[0].kind, ContentKind::Audiobook, "{path}");
+        }
         let mut ch = audio("Books/Novel.m4a", 600, &[]);
         ch.chapters = 24;
         assert_eq!(classify_audio(&[ch])[0].kind, ContentKind::Audiobook);

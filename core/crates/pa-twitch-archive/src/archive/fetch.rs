@@ -235,12 +235,14 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
 
     /// Serves `n.ts` with body `n`; `flaky` fails the first request of a
-    /// segment with 503, `gone` answers 404.
+    /// segment with 503, `gone` answers 404; requests after the first
+    /// `fast` ones take 20 ms.
     struct Fake {
         calls: Mutex<HashMap<String, usize>>,
         flaky: Vec<usize>,
         gone: Vec<usize>,
         short: Vec<usize>,
+        fast: usize,
         total: AtomicUsize,
     }
 
@@ -251,6 +253,7 @@ mod tests {
                 flaky: vec![],
                 gone: vec![],
                 short: vec![],
+                fast: usize::MAX,
                 total: AtomicUsize::new(0),
             }
         }
@@ -273,7 +276,9 @@ mod tests {
             unreachable!()
         }
         fn get(&self, url: &str) -> Result<HttpResponse, ArchiveError> {
-            self.total.fetch_add(1, Ordering::SeqCst);
+            if self.total.fetch_add(1, Ordering::SeqCst) >= self.fast {
+                std::thread::sleep(Duration::from_millis(20));
+            }
             let n: usize = url.trim_end_matches(".ts").parse().unwrap();
             let count = {
                 let mut calls = self.calls.lock().unwrap();
@@ -366,7 +371,10 @@ mod tests {
     #[test]
     fn stops_when_asked() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = Fake::new();
+        // Instant answers let the workers of a busy machine fetch everything
+        // before this thread sees the tenth file.
+        let mut fake = Fake::new();
+        fake.fast = 20;
         let mut n = 0;
         let out = fetch_all(
             &fake,

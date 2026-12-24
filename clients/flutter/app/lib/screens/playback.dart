@@ -18,10 +18,12 @@ import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
+import 'outside_library.dart';
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
@@ -71,6 +73,9 @@ import '../widgets/k_overlays.dart';
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
 ///
+/// [then]: what plays after it (a playlist, UI-083) instead of the next
+/// episode of the show.
+///
 /// [opened] (UI-079): the files the user opened together, this item first;
 /// they play one after another instead of the next episode. [wanted]: false
 /// once a newer file was opened while this one was being prepared.
@@ -82,6 +87,7 @@ Future<void> playVideo(
   int startPositionMs = 0,
   bool fromStart = false,
   ServerTranscode? transcode,
+  List<LibraryItem>? then,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
@@ -211,7 +217,15 @@ Future<void> playVideo(
                   engineRef,
                   trakt,
                 )
-              : _nextLoader(services, l, item, reporter, engineRef, trakt),
+              : _nextLoader(
+                  services,
+                  l,
+                  item,
+                  reporter,
+                  playing: engineRef,
+                  trakt: trakt,
+                  then: then,
+                ),
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -267,6 +281,17 @@ void offerMusicResume(
     });
 }
 
+/// The title of the series [id]: the second line of the system's player
+/// widget under an episode (BUG-281).
+Future<String?> _titleOf(Library library, String id) async {
+  try {
+    return (await library.item(id))?.title;
+  } catch (e) {
+    debugPrint('Title of $id not read: $e');
+    return null;
+  }
+}
+
 Future<PlayRequest> _request(
   AppServices services,
   AppLocalizations l,
@@ -295,6 +320,7 @@ Future<PlayRequest> _request(
     title: item.kind == ItemKind.episode
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title,
+    artist: series == null ? null : await _titleOf(services.library, series),
     startPositionMs: startMs,
     artworkUri: item.backdropUrl ?? item.posterUrl,
     durationMs: item.durationMs,
@@ -487,7 +513,7 @@ Future<void> playWithServerTranscode(
           child: Text(l.detailTranscodeHint),
         ),
         for (final (i, bitrate) in serverTranscodeSteps.indexed)
-          SimpleDialogOption(
+          DialogOption(
             key: ValueKey('server-transcode-$i'),
             onPressed: () =>
                 Navigator.pop(context, ServerTranscode(maxBitrate: bitrate)),
@@ -653,24 +679,36 @@ class ProgressWriter {
 /// Up Next for an episode: the next one of its show, from its saved
 /// position if it is in progress. With continuous playback off (Settings →
 /// Playback, UI-016) the card still comes, without the countdown (QA-015).
+/// With [then] it is the first of those instead.
 Future<UpNextItem?> Function()? _nextLoader(
   AppServices services,
   AppLocalizations l,
   LibraryItem item,
-  JellyfinReporter reporter, [
+  JellyfinReporter reporter, {
   _EngineRef? playing,
   TraktScrobbler? trakt,
-]) {
-  if (item.kind != ItemKind.episode) return null;
+  List<LibraryItem>? then,
+}) {
   final library = services.library;
+  // A playlist goes on in its own order (UI-083), past what cannot play.
+  final rest = then?.skipWhile((i) => i.unplayable != null).toList();
+  if (rest == null ? item.kind != ItemKind.episode : rest.isEmpty) return null;
   return () async {
-    final next = await library.nextEpisode(item.id);
+    final next = rest?.first ?? await library.nextEpisode(item.id);
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
     return UpNextItem(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
-      loadNext: _nextLoader(services, l, next, reporter, playing, trakt),
+      loadNext: _nextLoader(
+        services,
+        l,
+        next,
+        reporter,
+        playing: playing,
+        trakt: trakt,
+        then: rest?.sublist(1),
+      ),
     );
   };
 }
@@ -793,7 +831,8 @@ PlayRequest trackRequest(LibraryItem t) => PlayRequest(
 
 /// Plays a file outside the library (the file browser, "Open with
 /// Kinolune", UI-022): audio in the music player, video in the fullscreen
-/// player without progress. [after]: what plays next (UI-079).
+/// player without progress ([playOutsideLibrary]). [after]: what plays next
+/// (UI-079).
 Future<void> playLooseFile(
   BuildContext context,
   PlayRequest request, {
@@ -806,28 +845,17 @@ Future<void> playLooseFile(
     services.music.play([request]);
     return;
   }
-  services.music.pause();
   // A title of the library may be among what plays next.
   final known = after.any((f) => f.item != null);
   final reporter = JellyfinReporter(services.jellyfin);
   final trakt = known ? TraktScrobbler(services.trakt) : null;
-  await Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => PlayerScreen(
-        request: request,
-        // A file outside the library has no progress to keep.
-        onProgress: (_, _) {},
-        engineFactory: known
-            ? services.handoff.engineFactory(services.playerEngineFactory)
-            : services.playerEngineFactory,
-        loadNext: _openedLoader(services, l, after, reporter, null, trakt),
-        continuousPlayback: services.continuousPlayback.value,
-        subtitleSettings: services.subtitleSettings,
-        subtitleLanguages: services.subtitleLanguages,
-        seekStep: Duration(seconds: services.skipSeconds.value),
-      ),
-    ),
+  await playOutsideLibrary(
+    context,
+    request,
+    engineFactory: known
+        ? services.handoff.engineFactory(services.playerEngineFactory)
+        : null,
+    loadNext: _openedLoader(services, l, after, reporter, null, trakt),
   );
   if (!known) return;
   reporter.close();

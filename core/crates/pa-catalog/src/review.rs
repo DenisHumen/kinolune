@@ -460,6 +460,7 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
 /// overview, genres, credits, ratings, collection, episode data): the work
 /// is shown by its own name again until a metadata run fills it anew.
 pub(crate) fn clear_provider_data(tx: &Transaction<'_>, work: i64, now: i64) -> Result<(), Error> {
+    crate::progress::keep_under_files(tx, work)?;
     let local: Option<String> = tx
         .query_row(
             "SELECT text FROM titles WHERE work_id = ?1 AND source = 'local'

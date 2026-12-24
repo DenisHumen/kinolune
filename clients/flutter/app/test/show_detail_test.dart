@@ -13,6 +13,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
+import 'package:kinolune/screens/detail_sections.dart' show DetailPageBody;
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -103,6 +104,14 @@ const _showDetails = ItemDetails(
     CreditPerson(name: 'Ann Example', character: 'Captain Oda'),
     CreditPerson(name: 'Bob Example', character: 'Rin'),
     CreditPerson(name: 'Carl Example', crew: true, job: 'Director'),
+  ],
+  extras: [
+    MediaExtra(
+      title: 'Pilot',
+      kind: MediaExtraKind.other,
+      filePath: '/media/Shows/Star Harbor/Pilot.mkv',
+      durationMs: 150000,
+    ),
   ],
 );
 
@@ -291,6 +300,24 @@ void main() {
     final (s, _) = await _services();
     await _open(t, s);
     expect(_playLabel(t), 'Play S1 · E1');
+    await _close(t);
+  });
+
+  testWidgets('what is no episode is under the show (BUG-335)', (t) async {
+    final (s, _) = await _services();
+    await _open(t, s);
+    final row = find.byKey(const ValueKey('detail-extras'));
+    await t.scrollUntilVisible(
+      row,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(DetailPageBody),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.descendant(of: row, matching: find.text('Pilot')), findsOne);
     await _close(t);
   });
 

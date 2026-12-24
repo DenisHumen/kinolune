@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Boot picture of Kinolune OS (DSN-058): the mark, a line of light that runs once along its
+# edge, the bar. Geometry of docs/design/os-v3/DECISION.md on a canvas of 1080 lines: mark
+# 128 px (the picture is 160, the glow needs room), centre at y = 500; bar 240x4 at y = 628;
+# twice as large on 4K. After the run of light nothing moves but the bar.
+# Not in the image yet: texts, the update screen and the wiring are DIST-037.
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+scale = 1;
+if (Window.GetHeight() >= 2000) scale = 2;
+line = Window.GetHeight() / 1080;
+middle = Window.GetX() + Window.GetWidth() / 2;
+top = Window.GetY();
+dir = scale + "x/";
+
+mark.image = Image(dir + "mark.png");
+left = Math.Int(middle - mark.image.GetWidth() / 2);
+high = Math.Int(top + 500 * line - mark.image.GetHeight() / 2);
+mark.sprite = Sprite(mark.image);
+mark.sprite.SetPosition(left, high, 1);
+
+# Shutdown and reboot: the still mark, no light and no bar.
+mode = Plymouth.GetMode();
+leaving = 0;
+if (mode == "shutdown" || mode == "reboot") leaving = 1;
+
+FRAMES = 24;
+light.sprite = Sprite();
+light.sprite.SetPosition(left, high, 2);
+if (!leaving) {
+  for (i = 0; i < FRAMES; i++) {
+    name = i;
+    if (i < 10) name = "0" + i;
+    light.image[i] = Image(dir + "light-" + name + ".png");
+  }
+}
+
+track.image = Image(dir + "track.png");
+fill.image = Image(dir + "fill.png");
+bar.x = Math.Int(middle - track.image.GetWidth() / 2);
+bar.y = Math.Int(top + 628 * line);
+track.sprite = Sprite(track.image);
+track.sprite.SetPosition(bar.x, bar.y, 1);
+track.sprite.SetOpacity(0);
+fill.sprite = Sprite();
+fill.sprite.SetPosition(bar.x, bar.y, 2);
+fill.sprite.SetOpacity(0);
+
+# 50 refreshes a second: light from 0.4 s for 1.2 s, the bar comes after 0.8 s in 0.2 s.
+tick = 0;
+fun refresh() {
+  if (global.leaving) return;
+  global.tick++;
+  if (tick > 200) return;
+  frame = Math.Int((tick - 20) * FRAMES / 60);
+  if (frame >= 0 && frame < FRAMES) light.sprite.SetImage(light.image[frame]);
+  else light.sprite.SetOpacity(tick < 20);
+  seen = Math.Clamp((tick - 40) / 10, 0, 1);
+  track.sprite.SetOpacity(seen);
+  fill.sprite.SetOpacity(seen);
+}
+Plymouth.SetRefreshFunction(refresh);
+
+done = 0;
+fun progress(time, part) {
+  if (part > global.done) global.done = part; # the bar never goes back
+  width = Math.Int(track.image.GetWidth() * Math.Clamp(global.done, 0, 1));
+  if (width < 1) return;
+  fill.sprite.SetImage(fill.image.Scale(width, fill.image.GetHeight()));
+}
+Plymouth.SetBootProgressFunction(progress);
+
+# The last frame stays until the next picture: nothing blinks between boot and session.
+fun quit() {
+  light.sprite.SetOpacity(0);
+}
+Plymouth.SetQuitFunction(quit);
