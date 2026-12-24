@@ -19,3 +19,9 @@
 "Remote key" = "Кнопка пульта";
 "Device" = "Устройство";
 "Key" = "Кнопка";
+/* UI-040 */
+"Continue Watching" = "Продолжить просмотр";
+"Started films and episodes." = "Начатые фильмы и серии.";
+"Open Kinolune" = "Откройте Kinolune";
+"Not available in this build" = "Недоступно в этой сборке";
+"S%lld · E%lld" = "С%lld · Э%lld";

@@ -76,6 +76,39 @@ class RemoteController extends ChangeNotifier {
 
   RemotePlayer? operator [](String deviceId) => _players[deviceId];
 
+  /// The player of [deviceId] when it plays right now (BUG-262): at once if
+  /// the device was just heard, else when it speaks next, every 5 s while it
+  /// plays (`remoteResend`). Null when it says nothing for [wait]. A phone
+  /// that slept and an app that just started do not know yet.
+  Future<RemotePlayer?> playing(
+    String deviceId, {
+    Duration wait = const Duration(seconds: 8),
+  }) async {
+    if (_disposed) return null;
+    final asked = _clock();
+    RemotePlayer? fresh() {
+      final heard = _heard[deviceId];
+      if (heard == null || asked.difference(heard) > remoteStateTtl ~/ 2) {
+        return null;
+      }
+      return _players[deviceId];
+    }
+
+    if (fresh() case final player?) return player;
+    final spoke = Completer<RemotePlayer?>();
+    void onChange() {
+      final player = fresh();
+      if (player != null && !spoke.isCompleted) spoke.complete(player);
+    }
+
+    addListener(onChange);
+    try {
+      return await spoke.future.timeout(wait, onTimeout: () => null);
+    } finally {
+      removeListener(onChange);
+    }
+  }
+
   void start() => _sub ??= sync.events.listen((e) => unawaited(_onEvent(e)));
 
   Future<void> _onEvent(SyncEvent e) async {

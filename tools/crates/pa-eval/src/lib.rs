@@ -21,6 +21,7 @@ pub mod episodes;
 pub mod errors;
 pub mod external;
 pub mod metrics;
+pub mod one_entry;
 pub mod parsing;
 pub mod positions;
 pub mod provider;

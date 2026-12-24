@@ -160,6 +160,10 @@ final class SetupModel: ObservableObject {
         for id in waiting where asked.insert(id).inserted { fill(source: id) }
     }
 
+    /// A source got a password here: a try with the one before does not
+    /// count (BUG-261).
+    func passwordChanged(source id: Int64) { asked.remove(id) }
+
     // MARK: The phone
 
     /// Shows a code and waits for a phone until ``stopWaiting()``.

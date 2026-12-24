@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
 import 'package:kinolune/notices/notifier.dart';
@@ -107,8 +108,50 @@ void main() {
     addresses.add((platform: 'unifiedpush', token: 'https://up.example/x'));
     await Future<void>.delayed(Duration.zero);
     expect(registered.single.platform, 'unifiedpush');
+    expect(reg.known, registered);
     await reg.stop();
   });
+
+  test('every account registers its push address (BUG-267)', () {
+    final account = _Account();
+    var starts = 0;
+    final watch = PushAccountWatch(
+      account,
+      accountId: () => account.id,
+      deviceId: () => account.device,
+      start: () => starts++,
+    )..check();
+    expect(starts, 0);
+    // Signed in; the backend does not know the device yet.
+    account.set('a', null);
+    expect(starts, 0);
+    account.set('a', 'dev-1');
+    expect(starts, 1);
+    account.set('a', 'dev-1');
+    watch.check();
+    expect(starts, 1);
+    // Out, and in to another account on the same phone.
+    account.set(null, null);
+    account.set('b', null);
+    expect(starts, 1);
+    account.set('b', 'dev-2');
+    expect(starts, 2);
+    // And back in to the same one.
+    account.set(null, null);
+    account.set('b', 'dev-2');
+    expect(starts, 3);
+  });
+}
+
+class _Account extends ChangeNotifier {
+  String? id;
+  String? device;
+
+  void set(String? account, String? deviceId) {
+    id = account;
+    device = deviceId;
+    notifyListeners();
+  }
 }
 
 class _Tokens implements PushTokens {

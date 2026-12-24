@@ -1,5 +1,0 @@
-- [ ] **META-028** Замер распознавания на реальных ответах TMDB
-  - Что: записать локальную «плёнку» ответов TMDB (`pa-eval run --recognizer tmdb --record-tmdb`) ключом владельца по корпусу v0, прогнать замер META-013 на ней; плёнку не коммитить (условия TMDB), в репозиторий — только метрики.
-  - deps: META-013, DEC-008 · size: S · parallel: yes · веха: M2 · ref: tools/recognition-eval/baselines/v0
-  - done when: точность на западном подмножестве теста ≥ 85 % на реальных ответах, 0 тихих ошибок при пороге 0.92; отчёт в baselines.
-  - Сделано частично: `tools/recognition-eval/corpus/gen/real-tmdb.sh` записывает локальные кассеты TMDB (каталог в `.gitignore`), прогоняет замер META-013 на train + dev и test, пишет отчёты `tmdb-real*.md` в baselines и проверяет цели; сам прогон ключом владельца ещё не сделан — у агентов ключа нет.
