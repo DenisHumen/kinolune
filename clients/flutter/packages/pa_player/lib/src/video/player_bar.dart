@@ -134,15 +134,19 @@ class PlayerBarRow extends StatelessWidget {
       for (final (i, w) in list.indexed) ...[if (i > 0) gap, w],
     ];
     // Both sides take the same width, so play stands in the middle of the
-    // bar whatever is left and right of it.
+    // bar whatever is left and right of it. A side with more buttons than
+    // fit (TV mode with large text) gets smaller ones.
     return Row(
       children: [
         Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [?volume, ...spaced(leading)],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [?volume, ...spaced(leading)],
+              ),
             ),
           ),
         ),
@@ -154,9 +158,12 @@ class PlayerBarRow extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: spaced(trailing),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: spaced(trailing),
+              ),
             ),
           ),
         ),
