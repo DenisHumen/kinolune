@@ -202,6 +202,7 @@ Future<void> playVideo(
       builder: (_) => HandoffScope(
         controller: handoff,
         child: PlayerScreen(
+          filmHaptics: true,
           request: request,
           engineFactory: engineRef.wrap(
             display.wrap(
