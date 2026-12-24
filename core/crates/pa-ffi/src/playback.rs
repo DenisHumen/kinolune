@@ -218,6 +218,8 @@ pub struct PlaybackStats {
     #[uniffi(default = None)]
     pub dv_profile: Option<u8>,
     #[uniffi(default = None)]
+    pub dv_fel_lost: Option<bool>,
+    #[uniffi(default = None)]
     pub hw_decoder: Option<String>,
     #[uniffi(default = None)]
     pub decoder_dropped_frames: Option<u64>,
