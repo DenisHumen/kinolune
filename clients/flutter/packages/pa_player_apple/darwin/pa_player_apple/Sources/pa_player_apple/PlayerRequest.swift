@@ -9,8 +9,10 @@ import PACore
 struct PlayerRequest {
     var open: OpenRequest
     var nowPlaying: [NowPlayingItem]
-    /// Our own engine first (beta); libmpv plays what it cannot open.
+    /// The user's setting: our own engine (beta) may play this.
     var ownEngine: Bool
+    /// What is known about the first file (`EngineChoice.swift`).
+    var facts: AppleMediaFacts
 
     /// `nil` when the JSON is not a request with at least one item.
     init?(json: String) {
@@ -40,6 +42,7 @@ struct PlayerRequest {
         )
         self.nowPlaying = nowPlaying
         ownEngine = (map["own_engine"] as? Bool) ?? false
+        facts = Self.facts(of: rawItems[index])
     }
 }
 

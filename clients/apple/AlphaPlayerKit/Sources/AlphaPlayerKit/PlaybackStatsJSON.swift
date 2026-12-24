@@ -25,6 +25,7 @@ public extension PlaybackStats {
         map["max_cll"] = maxCll
         map["max_fall"] = maxFall
         map["dv_profile"] = dvProfile
+        map["dv_fel_lost"] = dvFelLost
         map["hw_decoder"] = hwDecoder
         map["decoder_dropped_frames"] = decoderDroppedFrames
         map["output_width"] = outputWidth

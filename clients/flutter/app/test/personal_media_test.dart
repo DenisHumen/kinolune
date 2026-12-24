@@ -12,6 +12,7 @@ import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
+import 'package:kinolune/integration/player.dart' show PlayerScreen;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -79,6 +80,38 @@ void main() {
     expect(_key('personal-filters'), findsNothing);
   });
 
+  testWidgets('a screen reader hears a video as one button (BUG-312)', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '2468');
+    await settle(t, 4);
+    final tiles = [
+      for (final k in ['personal-video', 'personal-continue'])
+        for (var id = 1; id < 40; id++)
+          if (_key('$k-$id').evaluate().isNotEmpty)
+            t.getSemantics(_key('$k-$id')),
+    ];
+    expect(tiles, isNotEmpty);
+    for (final n in tiles) {
+      expect(
+        n,
+        isSemantics(isButton: true, isImage: false, hasTapAction: true),
+      );
+      expect(n.label, isNot(contains('★★')));
+    }
+    expect(tiles.map((n) => n.label), contains(contains('5 ★')));
+    expect(tiles.map((n) => n.label), contains(contains('% watched')));
+    handle.dispose();
+  });
+
   testWidgets('a locked library opens only with its PIN', (t) async {
     setSurface(t, const Size(1280, 800));
     final personal = FakePersonalMedia.demo();
@@ -121,6 +154,32 @@ void main() {
     expect(find.text('Locked'), findsOneWidget);
   });
 
+  testWidgets('too many wrong PINs: the pad says how long to wait '
+      '(BUG-331)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '1111');
+    expect(_key('pin-error'), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      await _typePin(t, '1111');
+    }
+    expect(_key('pin-locked'), findsOneWidget);
+    // The right PIN has to wait too, and closing the pad does not help.
+    await _typePin(t, '2468');
+    expect(_key('personal-library-page-1'), findsNothing);
+    await t.tap(find.text('Cancel'));
+    await settle(t, 4);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    expect(_key('pin-locked'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('going to the background locks and covers', (t) async {
     setSurface(t, const Size(1280, 800));
     final personal = FakePersonalMedia.demo();
@@ -146,6 +205,73 @@ void main() {
     // Locked again: the library page is gone, the list says so.
     expect(_key('personal-library-page-1'), findsNothing);
     expect((await personal.libraries()).first.locked, isTrue);
+  });
+
+  // BUG-267: what a library opened over the app goes with it.
+  Future<FakePersonalMedia> openFamily(WidgetTester t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '2468');
+    return personal;
+  }
+
+  testWidgets('a playing video closes when its library locks', (t) async {
+    final personal = await openFamily(t);
+    final sea = (await personal.videos(1))
+        .firstWhere((v) => v.title == 'Море 2025');
+    await t.tap(_key('personal-continue-${sea.fileId}'));
+    await settle(t, 6);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle(t, 2);
+    expect(_key('personal-privacy-cover'), findsOneWidget);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await settle(t, 4);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(t, 6);
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(_key('personal-library-page-1'), findsNothing);
+    expect(_key('personal-privacy-cover'), findsNothing);
+  });
+
+  testWidgets('the sheet of a video closes when its library locks', (t) async {
+    final personal = await openFamily(t);
+    final sea = (await personal.videos(1))
+        .firstWhere((v) => v.title == 'Море 2025');
+    await t.tap(_key('personal-continue-more-${sea.fileId}'));
+    await settle(t, 6);
+    expect(_key('personal-video-tags'), findsOneWidget);
+    await personal.lockAll();
+    await settle(t, 6);
+    expect(_key('personal-video-tags'), findsNothing);
+    expect(_key('personal-library-page-1'), findsNothing);
+  });
+
+  testWidgets('a video of a library without a lock stays', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-2'));
+    await settle(t, 4);
+    final video = (await personal.videos(2)).first;
+    await t.ensureVisible(_key('personal-video-${video.fileId}'));
+    await t.tap(_key('personal-video-${video.fileId}'));
+    await settle(t, 6);
+    await personal.lockAll();
+    await settle(t, 6);
+    expect(find.byType(PlayerScreen), findsOneWidget);
   });
 
   testWidgets('a movie moves into personal media and back', (t) async {

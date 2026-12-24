@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
+import '../../offline/offline_ui.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
@@ -131,6 +132,11 @@ class TrackTile extends StatelessWidget {
                   const SizedBox(width: 8),
                   FormatBadge(badge!, compact: true),
                 ],
+                OfflineBadge(
+                  itemId: track.id,
+                  size: 16,
+                  padding: const EdgeInsets.only(left: 8),
+                ),
                 const SizedBox(width: 12),
                 Text(
                   track.durationMs == null

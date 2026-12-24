@@ -64,20 +64,26 @@ class _Manager extends FakeSourceManager {
     'Дача': <String>[],
   };
 
+  /// Out of reach when it is opened.
+  static const lost = 'Отпуск/2024';
+
   @override
-  Future<List<SourceFolderEntry>> listFolder(String id, String dir) async => [
-    for (final name in tree[dir] ?? const <String>[])
+  Future<List<SourceFolderEntry>> listFolder(String id, String dir) async {
+    if (dir == lost) throw const SourceException(SourceErrorCode.unreachable);
+    return [
+      for (final name in tree[dir] ?? const <String>[])
+        SourceFolderEntry(
+          name: name,
+          relPath: dir.isEmpty ? name : '$dir/$name',
+          isFolder: true,
+        ),
       SourceFolderEntry(
-        name: name,
-        relPath: dir.isEmpty ? name : '$dir/$name',
-        isFolder: true,
+        name: 'clip.mp4',
+        relPath: dir.isEmpty ? 'clip.mp4' : '$dir/clip.mp4',
+        isFolder: false,
       ),
-    SourceFolderEntry(
-      name: 'clip.mp4',
-      relPath: dir.isEmpty ? 'clip.mp4' : '$dir/clip.mp4',
-      isFolder: false,
-    ),
-  ];
+    ];
+  }
 }
 
 /// Records how many content type calls were made when each scan started.
@@ -399,6 +405,11 @@ void main() {
       expect(find.text(en.personalFolderNoSubfolders), findsOneWidget);
       await _tapKey(t, 'personal-folder-up');
       expect(_key('personal-folder-entry-Отпуск/2024'), findsOneWidget);
+      // BUG-314: a folder that cannot be read is not an empty one.
+      await _tapKey(t, 'personal-folder-entry-Отпуск/2024');
+      expect(_key('personal-folder-error'), findsOneWidget);
+      expect(find.text(en.personalFolderNoSubfolders), findsNothing);
+      await _tapKey(t, 'personal-folder-up');
       await _tapKey(t, 'personal-folder-ok');
       final lib = (await personal.libraries()).firstWhere((l) => l.id == 2);
       expect(

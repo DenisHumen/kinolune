@@ -8,6 +8,7 @@ export 'package:pa_player/pa_player.dart'
         PlayRequest,
         PlaybackChapter,
         PlayerScreen,
+        PlayerScreenState,
         MusicPlayerController,
         // MUS-018 audiobooks
         AudiobookRequest,
@@ -20,6 +21,7 @@ export 'package:pa_player/pa_player.dart'
         // DSN-030: the round focus buttons of the player (book player)
         FocusIconButton,
         // DSN-047 the player bar, also for casting and the update card
+        PlayerBarHeight,
         PlayerBarLayout,
         PlayerBarRow,
         PlayerBarSurface,

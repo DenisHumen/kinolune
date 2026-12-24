@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 
 import '../l10n/pa_player_strings.dart';
@@ -32,8 +33,11 @@ enum PlayerBarLayout {
     required bool desktop,
   }) {
     if (tv) return PlayerBarLayout.tv;
-    if (size.width < 600) return PlayerBarLayout.phone;
-    return desktop && size.width >= 760
+    // BUG-274: a computer has up to five buttons on the right (subtitles,
+    // settings, mini window, full screen, chapters); below these widths they
+    // do not fit beside the middle.
+    if (size.width < (desktop ? 608 : 600)) return PlayerBarLayout.phone;
+    return desktop && size.width >= 800
         ? PlayerBarLayout.desktop
         : PlayerBarLayout.touch;
   }
@@ -130,15 +134,19 @@ class PlayerBarRow extends StatelessWidget {
       for (final (i, w) in list.indexed) ...[if (i > 0) gap, w],
     ];
     // Both sides take the same width, so play stands in the middle of the
-    // bar whatever is left and right of it.
+    // bar whatever is left and right of it. A side with more buttons than
+    // fit (TV mode with large text) gets smaller ones.
     return Row(
       children: [
         Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [?volume, ...spaced(leading)],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [?volume, ...spaced(leading)],
+              ),
             ),
           ),
         ),
@@ -150,9 +158,12 @@ class PlayerBarRow extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: spaced(trailing),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: spaced(trailing),
+              ),
             ),
           ),
         ),
@@ -325,4 +336,40 @@ class _PlayerVolumeState extends State<PlayerVolume> {
       borderRadius: BorderRadius.circular(5),
     ),
   );
+}
+
+/// Tells the height of the bar with the space under it, so that what stands
+/// over the picture stands above the bar: its height depends on the layout
+/// and on the text size (BUG-288).
+class PlayerBarHeight extends SingleChildRenderObjectWidget {
+  const PlayerBarHeight({super.key, required this.height, super.child});
+
+  final ValueNotifier<double?> height;
+
+  @override
+  RenderPlayerBarHeight createRenderObject(BuildContext context) =>
+      RenderPlayerBarHeight(height);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderPlayerBarHeight renderObject,
+  ) => renderObject.height = height;
+}
+
+class RenderPlayerBarHeight extends RenderProxyBox {
+  RenderPlayerBarHeight(this.height);
+
+  ValueNotifier<double?> height;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final now = size.height;
+    if (now == height.value) return;
+    // Its listeners build: not during layout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached) height.value = now;
+    });
+  }
 }

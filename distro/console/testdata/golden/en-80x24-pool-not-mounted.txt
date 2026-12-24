@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Storage / media
+  Storage         ■     │
+  Shared folders        │ ■ Not working
+  Services        ■     │   This pool is not mounted: its files are unavailable.
+  Network               │   Check its disks and restart the server.
+  Updates         ▲     │
+  Users                 │ Layout  Mirror (btrfs raid1)
+  Log                   │
+  Power                 │
+  Command line          │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ scroll · Esc back · ? help

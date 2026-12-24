@@ -21,6 +21,7 @@ import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/popup_route_watch.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart';
 
@@ -295,17 +296,19 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
           ? const SizedBox.shrink(key: ValueKey(-1))
           : KeyedSubtree(
               key: ValueKey(serial),
-              child: _NoticeCard(
-                key: _cardKey,
-                notice: n,
-                more: _notices.queued.length,
-                compact: compact,
-                tv: tv,
-                onActivate: _activate,
-                onDismiss: _dismiss,
-                onFocusChange: _onCardFocus,
-                onHover: _onHover,
-                onLeave: _restoreFocus,
+              child: FloatingCard(
+                child: _NoticeCard(
+                  key: _cardKey,
+                  notice: n,
+                  more: _notices.queued.length,
+                  compact: compact,
+                  tv: tv,
+                  onActivate: _activate,
+                  onDismiss: _dismiss,
+                  onFocusChange: _onCardFocus,
+                  onHover: _onHover,
+                  onLeave: _restoreFocus,
+                ),
               ),
             ),
     );
@@ -466,7 +469,8 @@ class _NoticeCardState extends State<_NoticeCard> {
     final k = e.logicalKey;
     if (k == LogicalKeyboardKey.escape ||
         k == LogicalKeyboardKey.goBack ||
-        k == LogicalKeyboardKey.browserBack) {
+        k == LogicalKeyboardKey.browserBack ||
+        k == LogicalKeyboardKey.gameButtonB) {
       if (e is KeyDownEvent) widget.onDismiss();
       return KeyEventResult.handled;
     }

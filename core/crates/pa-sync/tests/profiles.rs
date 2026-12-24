@@ -7,7 +7,7 @@ use pa_library::profiles::{self, ProfileSettings};
 use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
-use pa_sync::profiles::{Applied, apply_remote, reconcile, reset};
+use pa_sync::profiles::{Applied, adopt_family, apply_remote, reconcile, reset, send_kept};
 use pa_sync::seal::SealKey;
 use pa_sync::{Op, Replica, outbox};
 
@@ -215,4 +215,97 @@ fn the_default_profile_is_never_deleted_by_an_op() {
         profile: "default".into(),
     };
     assert!(body.validate().is_err());
+}
+
+fn set_default(db: &Connection, settings: &ProfileSettings, now: i64) {
+    profiles::update(db, profiles::DEFAULT_PROFILE, settings, now).unwrap();
+}
+
+/// Applies `op` as the catalog does; returns what this device answers.
+fn receive_one(db: &mut Connection, replica: &mut Replica, op: &Op) -> (Applied, Vec<Op>) {
+    replica.receive(op, T0 + 50_000).unwrap();
+    let tx = db.transaction().unwrap();
+    let applied = apply_remote(&tx, None, op, T0 + 50_000).unwrap();
+    let mut answer = Vec::new();
+    if applied == Applied::Kept {
+        send_kept(&tx, None, &mut |c, body| {
+            let sent = replica.record_after(c, body, &op.hlc, T0 + 50_000)?;
+            answer.push(sent.clone());
+            Ok((sent.hlc, sent.op_id))
+        })
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    (applied, answer)
+}
+
+/// BUG-236: the first profile set up on the device that joins survives a
+/// family whose first profile is blank, and the family gets it.
+#[test]
+fn a_blank_family_profile_does_not_replace_one_set_up_here() {
+    let (mut tv_db, mut pc_db) = (
+        pa_library::open_in_memory().unwrap(),
+        pa_library::open_in_memory().unwrap(),
+    );
+    let (mut tv, mut pc) = (Replica::new("tv").unwrap(), Replica::new("pc").unwrap());
+    set_default(&pc_db, &kids(), T0 - 1_000_000);
+    assert!(adopt_family(&pc_db).unwrap());
+    // Nothing goes out before the family's profile is known.
+    assert!(send(&mut pc_db, &mut pc, None, T0 + 10_000).is_empty());
+
+    let blank = send(&mut tv_db, &mut tv, None, T0);
+    let (applied, answer) = receive_one(&mut pc_db, &mut pc, &blank[0]);
+    assert_eq!((applied, answer.len()), (Applied::Kept, 1));
+    receive(&mut tv_db, &mut tv, None, &answer);
+    for db in [&tv_db, &pc_db] {
+        let p = profile_by_name(db, "Дети").expect("the profile set up on the PC");
+        assert_eq!(
+            (p.sync_id.as_str(), p.is_kid, p.max_age),
+            ("default", true, Some(12))
+        );
+    }
+    // Settled: a repeated op and a later look change nothing.
+    let (applied, answer) = receive_one(&mut pc_db, &mut pc, &blank[0]);
+    assert_eq!((applied, answer.len()), (Applied::Unchanged, 0));
+    assert!(send(&mut pc_db, &mut pc, None, T0 + 60_000).is_empty());
+}
+
+/// BUG-236: the family set its first profile up after it was sent blank.
+/// Whichever op comes first, the family's profile wins on both devices.
+#[test]
+fn a_family_profile_set_up_later_wins_in_any_order() {
+    for swapped in [false, true] {
+        let (mut tv_db, mut pc_db) = (
+            pa_library::open_in_memory().unwrap(),
+            pa_library::open_in_memory().unwrap(),
+        );
+        let (mut tv, mut pc) = (Replica::new("tv").unwrap(), Replica::new("pc").unwrap());
+        let mut ops = send(&mut tv_db, &mut tv, None, T0);
+        let mom = ProfileSettings {
+            name: "Mom".into(),
+            ..ProfileSettings::default()
+        };
+        set_default(&tv_db, &mom, T0 + 10);
+        ops.extend(send(&mut tv_db, &mut tv, None, T0 + 10));
+        assert_eq!(ops.len(), 2);
+        if swapped {
+            ops.reverse();
+        }
+
+        set_default(&pc_db, &kids(), T0 + 20_000);
+        adopt_family(&pc_db).unwrap();
+        for op in &ops {
+            let (_, answer) = receive_one(&mut pc_db, &mut pc, op);
+            receive(&mut tv_db, &mut tv, None, &answer);
+        }
+        for db in [&tv_db, &pc_db] {
+            let all = profiles::list(db).unwrap();
+            assert_eq!(all.len(), 1);
+            assert_eq!(
+                (all[0].name.as_str(), all[0].is_kid),
+                ("Mom", false),
+                "swapped: {swapped}"
+            );
+        }
+    }
 }

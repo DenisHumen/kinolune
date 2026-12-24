@@ -28,4 +28,15 @@
 
 Запасные пути Android: без LOW_TICK/THUD — те же рисунки на CLICK/TICK; API 29 — `VibrationEffect.EFFECT_*`; API 26–28 с управлением амплитудой — короткие волны; иначе — `HapticFeedbackConstants` окна. Сила: ×0.6 / ×1.0 / ×1.4 (не больше 1.0), у предустановленных эффектов — на ступень легче или тяжелее.
 
-iOS-часть (`ios/pa_haptics`, Swift Package Manager и CocoaPods) подключится, когда у приложения появится iOS-раннер (PLAY-APL-004); на железе пока не проверялась.
+iOS-часть — `ios/pa_haptics` (Swift Package Manager и CocoaPods); на железе пока не проверялась.
+
+## Вибрация в такт звуку (PLAY-023)
+
+Телефон вибрирует вместе с басом и ударами фильма ([ADR](../../../../docs/adr/NNNN-film-haptics-from-mpv-levels.md)). Код — `lib/src/film`:
+
+- `FilmSoundSource` — что даёт движок: уровни окон по 12 мс (`SoundWindow`), место, которое слышно сейчас, и сигнал о скачке. У движка с PCM уровни считает `PcmWindowMeter`; libmpv меряет сам (`pa_player`, `MpvLevelTap`).
+- `EnvelopeAnalyzer` — огибающая баса (атака 5 мс, спад 80 мс) и удары, относительно громкости последних секунд.
+- `HapticScheduler` — отдаёт события не раньше чем за 100 мс до звука; пауза, перемотка и скорость отзывают отправленное.
+- `FilmHapticsGate`, `HoldDetector` — когда молчать: наушники, AirPlay, Cast, внешний экран, фон, PiP, энергосбережение, заряд ниже 20 %, телефон не в руках.
+- `FilmHaptics` — настройки (`enabled`, `strength`, `loudOnly`); `FilmHapticsSession` — один плеер.
+- `FilmHapticsBackend` — канал `app.kinolune/haptics_film`; есть на iPhone, на Android системной части пока нет. В тестах — `FakeFilmHapticsBackend`.

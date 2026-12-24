@@ -66,6 +66,15 @@ packaging/app/apple-engine.sh on ios && (cd clients/flutter/app && flutter pub g
 `Mpv.xcframework` только переотдаёт их media_kit. Изменения в `pubspec.lock` и `ios/` после скрипта не
 коммитить. Вернуть как было: `packaging/app/apple-engine.sh off`, шаг 2 и `flutter pub get`.
 
+## Манифест приватности и демо (PKG-013)
+
+`smb-framework.sh` кладёт в `smb2.framework` манифест `packaging/app/apple/smb2.xcprivacy`. Перед сборкой для App Store подготовьте ролик демо, иначе проверяющему нечего будет смотреть:
+
+```sh
+python3 tools/demo/clips.py fetch            # сеть и ffmpeg
+python3 tools/demo/clips.py check --require
+```
+
 ## Проверки
 
 - CI `flutter.yml` → `ios` (оба флейвора): `Mpv` и шесть фреймворков FFmpeg в `Runner.app/Frameworks`,

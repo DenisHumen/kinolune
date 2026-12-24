@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Network / Server address
+  Storage         ■     │
+  Shared folders        │   IPv4         < Manual >
+  Services        ■     │ > Address      [192.168.1.30     ]
+  Network               │   Prefix       [24   ]
+  Updates         ▲     │   Gateway      [192.168.1.1      ]
+  Users                 │   DNS servers  [192.168.1.1                        ]
+  Log                   │   IPv6         < Automatic >
+  Power                 │
+  Command line          │ Prefix 24 is the same as the mask 255.255.255.0. Take
+                        │ an address the router does not give to other devices.
+                        │
+                        │ The server tries the new settings first. If nobody
+                        │ confirms them within 60 seconds, it goes back to the
+                        │ previous ones by itself.
+                        │
+                        │   Next
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+Tab field · Enter next · Esc back

@@ -18,7 +18,8 @@
 ; and changes nothing (BUG-235).
 ;
 ; Defines (ISCC /D...): AppVersion (semver), AppVersionNumbers (a.b.c.d),
-; SourceDir (the unpacked zip folder), OutputDir, SetupIcon (optional .ico).
+; SourceDir (the unpacked zip folder), OutputDir, SetupIcon (optional .ico),
+; Images (optional: the folder images\ next to this file, DSN-058).
 
 #ifndef AppVersion
   #error AppVersion is not defined
@@ -63,6 +64,11 @@ OutputDir={#OutputDir}
 OutputBaseFilename=kinolune-{#AppVersion}-windows-x64-setup
 #ifdef SetupIcon
 SetupIconFile={#SetupIcon}
+#endif
+#ifdef Images
+; Two scales each, Inno takes the one that fits the screen.
+WizardImageFile={#Images}\side-164.bmp,{#Images}\side-246.bmp
+WizardSmallImageFile={#Images}\small-55.bmp,{#Images}\small-110.bmp
 #endif
 UninstallDisplayIcon={app}\Kinolune.exe
 UninstallDisplayName=Kinolune

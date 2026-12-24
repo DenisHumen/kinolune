@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Preview frames of the user's own videos (UI-032): one frame
 //! from the file itself instead of a coloured tile, for the videos of a
-//! personal library ([`Catalog::personal_frame`]) and for «Мои видео»
-//! ([`Catalog::video_frame`]).
+//! personal library ([`Catalog::personal_frame`]), for «Мои видео»
+//! ([`Catalog::video_frame`]) and for a film or a series no provider has a
+//! poster of ([`Catalog::title_frame`], META-043).
 //!
 //! - **Which frame.** The keyframe at about 10 % of the duration, decoded
 //!   by the LGPL FFmpeg of `pa-probe` (as trickplay, PLAY-009, but one
@@ -34,7 +35,7 @@ use pa_library::rusqlite::{Connection, OptionalExtension};
 use pa_probe::VideoFrame;
 
 use crate::frame_search::{FrameReader, FrameSource, is_usable};
-use crate::{Catalog, Error};
+use crate::{Catalog, Error, ItemRef};
 
 /// Width of a preview frame in pixels (a 240-pt tile on a 2× screen).
 pub const FRAME_WIDTH: u32 = 480;
@@ -259,6 +260,52 @@ impl Catalog {
         let jpeg = self.make_frame(&t, frames)?;
         store(&dir, &t.key, jpeg.as_deref())?;
         Ok(jpeg)
+    }
+
+    /// The frame shown instead of the missing poster of a movie or a show
+    /// (META-043): of the file the movie plays, of a show's first episode.
+    /// `None` as well while the providers have not been asked yet: the
+    /// poster is probably on its way, and a first scan of a slow share is
+    /// not the time to decode a frame of every file in it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::video_frame`].
+    pub fn title_frame(
+        &self,
+        item: ItemRef,
+        frames: &dyn FrameSource,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let (ItemRef::Movie(work) | ItemRef::Show(work)) = item else {
+            return Ok(None);
+        };
+        let file = {
+            let conn = self.scoped(None)?;
+            crate::profiles::require_visible(&conn, item)?;
+            let asked: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM work_metadata WHERE work_id = ?1)",
+                [work],
+                |r| r.get(0),
+            )?;
+            if !asked {
+                return Ok(None);
+            }
+            let plays = match item {
+                ItemRef::Show(_) => crate::items::episodes(&conn, work)?
+                    .into_iter()
+                    .map(|e| e.id)
+                    .next(),
+                _ => Some(item),
+            };
+            let Some(plays) = plays else {
+                return Ok(None);
+            };
+            crate::lists::versions(&conn, plays)?
+                .into_iter()
+                .find(|v| v.is_default && v.unplayable().is_none())
+                .map(|v| v.file_id)
+        };
+        file.map_or(Ok(None), |f| self.video_frame(f, frames))
     }
 
     /// Deletes the frame folders of personal libraries that no longer

@@ -1,0 +1,149 @@
+{
+  "drives": [
+    {
+      "blocks": [
+        {
+          "device": "/dev/nvme0n1",
+          "mountable": false,
+          "size": 500107862016,
+          "unmountable": false
+        },
+        {
+          "device": "/dev/nvme0n1p1",
+          "fs_type": "vfat",
+          "label": "EFI-SYSTEM",
+          "mount_points": [
+            "/boot/efi"
+          ],
+          "mountable": false,
+          "size": 629145600,
+          "unmountable": false,
+          "usage": "filesystem",
+          "uuid": "A1B2-C3D4"
+        },
+        {
+          "device": "/dev/nvme0n1p2",
+          "fs_type": "btrfs",
+          "label": "root",
+          "mount_points": [
+            "/sysroot",
+            "/var"
+          ],
+          "mountable": false,
+          "size": 499000000000,
+          "unmountable": false,
+          "usage": "filesystem",
+          "uuid": "1f0e2d3c-4b5a-4968-8776-655443322110"
+        }
+      ],
+      "devices": [
+        "/dev/nvme0n1",
+        "/dev/nvme0n1p1",
+        "/dev/nvme0n1p2"
+      ],
+      "health": {
+        "power_on_hours": 4211,
+        "smart_enabled": true,
+        "smart_supported": true,
+        "status": "ok",
+        "temperature_c": 37.85000000000002
+      },
+      "id": "Samsung-SSD-980-S1",
+      "model": "Samsung SSD 980 500GB",
+      "removable": false,
+      "rotation_rpm": 0,
+      "serial": "S1XXXX",
+      "size": 500107862016,
+      "system": true
+    },
+    {
+      "blocks": [
+        {
+          "device": "/dev/sdb",
+          "mountable": false,
+          "size": 64023257088,
+          "unmountable": false
+        },
+        {
+          "device": "/dev/sdb1",
+          "fs_type": "exfat",
+          "label": "USB",
+          "mount_points": [
+            "/run/media/alpha-admin/USB"
+          ],
+          "mountable": false,
+          "size": 64022208512,
+          "unmountable": true,
+          "usage": "filesystem",
+          "uuid": "1234-ABCD"
+        }
+      ],
+      "bus": "usb",
+      "devices": [
+        "/dev/sdb",
+        "/dev/sdb1"
+      ],
+      "health": {
+        "problems": [
+          "smart-failing",
+          "attributes-failing"
+        ],
+        "smart_enabled": true,
+        "smart_supported": true,
+        "status": "failing"
+      },
+      "id": "SanDisk-Ultra-U1",
+      "model": "Ultra",
+      "removable": true,
+      "rotation_rpm": 0,
+      "serial": "U1XXXX",
+      "size": 64023257088,
+      "system": false,
+      "vendor": "SanDisk"
+    },
+    {
+      "blocks": [
+        {
+          "device": "/dev/sda",
+          "mountable": false,
+          "size": 4000787030016,
+          "unmountable": false
+        },
+        {
+          "device": "/dev/sda1",
+          "fs_type": "btrfs",
+          "label": "media",
+          "mountable": true,
+          "size": 4000785104896,
+          "unmountable": false,
+          "usage": "filesystem",
+          "uuid": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+        }
+      ],
+      "devices": [
+        "/dev/sda",
+        "/dev/sda1"
+      ],
+      "health": {
+        "bad_sectors": 8,
+        "power_on_hours": 36000,
+        "problems": [
+          "bad-sectors"
+        ],
+        "smart_enabled": true,
+        "smart_supported": true,
+        "status": "warning",
+        "temperature_c": 35
+      },
+      "id": "WDC-WD40EFRX-W1",
+      "model": "WD40EFRX",
+      "removable": false,
+      "rotation_rpm": 5400,
+      "serial": "WD-W1XXXX",
+      "size": 4000787030016,
+      "system": false,
+      "vendor": "WDC"
+    }
+  ],
+  "other": []
+}

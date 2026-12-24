@@ -12,6 +12,7 @@
 		31E4D4D27943BB9C880DD95D /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5809950DC2C62BAE78F5971 /* Pods_Runner.framework */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */; };
+		9A1B2C3D4E5F6000000B2541 /* KeychainServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		3BB52225BD230F4C0821F1BD /* RemoteActivity.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = ABCB709408C0276E2C9D4E22 /* RemoteActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		550A84F6AF992C955BA85E83 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 09043A6C1DB081F5B346ADD1 /* Foundation.framework */; };
@@ -31,6 +32,18 @@
 		A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */; };
 		D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */; };
 		EA8826A844046644245FFF54 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9007FF9FC3768FDDBFA44788 /* Localizable.strings */; };
+		9A1B2C3D4E5F600000001302 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */; };
+		9A1B2C3D4E5F600000001304 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */; };
+		9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */; };
+		9A1B2C3D4E5F6000000A4002 /* ContinueShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */; };
+		9A1B2C3D4E5F6000000A4004 /* ContinueWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */; };
+		9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */; };
+		9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */; };
+		9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */; };
+		9A1B2C3D4E5F60000078B002 /* ContinueIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */; };
+		9A1B2C3D4E5F60000078B004 /* ContinueControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */; };
+		9A1B2C3D4E5F60000078B006 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B007 /* QuickActions.swift */; };
+		9A1B2C3D4E5F60000078B008 /* QuickActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B009 /* QuickActionsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -82,6 +95,7 @@
 		1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RemoteActivityWidget.swift; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderAccessTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainServiceTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		376FB80FDDB58F7E00CA828D /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
@@ -116,6 +130,17 @@
 		D35B1277835CFE4202428203 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		D6299ED0043988F73AF57159 /* uk */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = RemoteActivity.xcconfig; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueShared.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidget.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidgetBridge.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidgetTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueIntent.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueControl.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B007 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B009 /* QuickActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActionsTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppGroup.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -170,6 +195,9 @@
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */,
+				9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */,
+				9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */,
+				9A1B2C3D4E5F60000078B009 /* QuickActionsTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -228,6 +256,7 @@
 			children = (
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
+				9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -241,6 +270,9 @@
 				9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				72B6DA94E367A91C19027436 /* RemoteIsland.swift */,
+				9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */,
+				9A1B2C3D4E5F60000078B007 /* QuickActions.swift */,
+				9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -250,8 +282,13 @@
 			children = (
 				4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */,
 				1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */,
+				9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */,
+				9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */,
+				9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */,
+				9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */,
 				8572969994CA717A481F68E2 /* Info.plist */,
 				F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */,
+				9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */,
 				9007FF9FC3768FDDBFA44788 /* Localizable.strings */,
 			);
 			name = RemoteActivity;
@@ -385,6 +422,7 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				9A1B2C3D4E5F600000001302 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -393,6 +431,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EA8826A844046644245FFF54 /* Localizable.strings in Resources */,
+				9A1B2C3D4E5F600000001304 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -500,6 +539,9 @@
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */,
+				9A1B2C3D4E5F6000000B2541 /* KeychainServiceTests.swift in Sources */,
+				9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */,
+				9A1B2C3D4E5F60000078B008 /* QuickActionsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -517,6 +559,10 @@
 				9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */,
 				D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */,
 				0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */,
+				9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */,
+				9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */,
+				9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */,
+				9A1B2C3D4E5F60000078B006 /* QuickActions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -526,6 +572,10 @@
 			files = (
 				8DC744EB3B0C2C48532B8EC0 /* RemoteActivityShared.swift in Sources */,
 				A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */,
+				9A1B2C3D4E5F6000000A4002 /* ContinueShared.swift in Sources */,
+				9A1B2C3D4E5F6000000A4004 /* ContinueWidget.swift in Sources */,
+				9A1B2C3D4E5F60000078B002 /* ContinueIntent.swift in Sources */,
+				9A1B2C3D4E5F60000078B004 /* ContinueControl.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -580,6 +630,7 @@
 			baseConfigurationReference = F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -659,6 +710,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -729,6 +781,7 @@
 			baseConfigurationReference = F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -868,6 +921,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -890,6 +944,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -910,6 +965,7 @@
 			baseConfigurationReference = F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;

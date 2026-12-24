@@ -76,7 +76,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         case sidecar(Int)
     }
 
-    private enum Sidecar {
+    enum Sidecar {
         case text(SidecarSubtitles)
         /// An ASS or SSA file in UTF-8.
         case styled(Data)
@@ -132,6 +132,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     private var shownSubtitleText: String?
     private var videoChanged: (() -> Void)?
     private var stalls: UInt32 = 0
+    private let dropped = DroppedFrames()
     private var lastPositionAt = Date.distantPast
     private var timer: DispatchSourceTimer?
 
@@ -227,6 +228,7 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         showSubtitle(nil)
         emit(.loading(index: index))
         let generation = loadGeneration
+        dropped.begin(item: generation, of: displayLayer)
         let uri = items[Int(index)].uri
         guard !uri.isEmpty else {
             loadFailed("not a URL")
@@ -263,8 +265,12 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     private func opened() {
         guard let demuxer, let pending = load else { return }
         let streams = demuxer.streams
-        let videos = streams.filter { $0.kind == PAFF_VIDEO && !$0.attached_picture }
+        let videos = streams.filter { $0.kind == PAFF_VIDEO && !$0.attached_picture && !$0.is_enhancement }
         videoInfo = videos.first { $0.is_default } ?? videos.first
+        if let info = videoInfo, let reason = SampleBufferFormats.unshown(info) {
+            loadFailed(reason)
+            return
+        }
         for stream in streams where stream.kind == PAFF_AUDIO {
             audioTracks.append(Listed(track: Self.track(stream, id: .audio(audioTracks.count)), source: .stream(stream.index)))
             if stream.is_default, selectedAudio == nil { selectedAudio = stream.index }
@@ -352,7 +358,14 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     }
 
     private func feederEvent(_ event: SampleFeeder.Event, _ serial: Int, _ generation: Int, video isVideo: Bool) {
-        guard !closed, generation == loadGeneration, serial == self.serial else { return }
+        guard !closed, generation == loadGeneration else { return }
+        // Also from before a seek: the film stays HDR10.
+        if case .dolbyVisionLost = event {
+            log("video: no usable Dolby Vision metadata, playing HDR10")
+            videoChanged?()
+            return
+        }
+        guard serial == self.serial else { return }
         switch event {
         case .primed:
             if isVideo { primedVideo = true } else { primedAudio = true }
@@ -361,6 +374,8 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             refused(reason, video: isVideo)
         case let .failed(reason):
             fail(reason)
+        case .dolbyVisionLost:
+            break
         }
     }
 
@@ -379,6 +394,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             return
         }
         restart(at: nowUs())
+        // A profile 7 film is HDR10 from here on; during a load `finishLoad`
+        // tells it.
+        if isVideo, load == nil { videoChanged?() }
     }
 
     private func fail(_ reason: String) {
@@ -667,12 +685,11 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         }.resume()
     }
 
-    private static func parse(_ data: Data, _ uri: String) throws -> Sidecar {
+    static func parse(_ data: Data, _ uri: String) throws -> Sidecar {
         do {
             return .text(try SidecarSubtitles.parse(data: data))
         } catch SidecarSubtitleError.unsupportedFormat("ass") {
-            let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
-            return .styled(Data(text.utf8))
+            return .styled(Data(SubtitleText.decode(data).utf8))
         } catch SidecarSubtitleError.unsupportedFormat(let format) {
             throw EngineError.Unsupported(details: "\(format) sidecar subtitles: \(uri)")
         } catch {
@@ -851,7 +868,28 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
         sync { load == nil && folded.loaded ? demuxer?.chapters ?? [] : [] }
     }
 
+    /// What becomes of a Dolby Vision profile 7 film; `nil` for all others
+    /// (PLAY-APL-007).
+    public var dolbyVision: DolbyVisionPicture? {
+        sync {
+            guard let videoInfo, SampleBufferFormats.needsConversion(videoInfo) else { return nil }
+            // FFmpeg decodes the base layer only.
+            return video?.dolbyVision ?? .baseLayer
+        }
+    }
+
     public func stats() throws -> PlaybackStats {
+        try sync {
+            let uri = items.indices.contains(Int(folded.playlistIndex)) ? items[Int(folded.playlistIndex)].uri : ""
+            return try measured().completed(
+                with: videoInfo,
+                dropped: videoInfo == nil ? 0 : dropped.count(of: displayLayer, item: loadGeneration),
+                network: !uri.isEmpty && AVPlayerEngine.url(uri)?.isFileURL != true
+            )
+        }
+    }
+
+    private func measured() throws -> PlaybackStats {
         try sync {
             try checkLoaded()
             guard let demuxer else { throw EngineError.InvalidState(details: "no item is open") }
@@ -859,6 +897,9 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
             let size = videoInfo.flatMap(Self.displaySize)
             let uri = items.indices.contains(Int(folded.playlistIndex)) ? items[Int(folded.playlistIndex)].uri : ""
             let hardware = video?.path == .hardware
+            // Profile 7 is the only one that is shown as something else.
+            let output: DynamicRange? = dolbyVision.map { $0 == .baseLayer ? .hdr10 : .dolbyVision8 }
+            let layer = video?.enhancement ?? PAFF_EL_NONE
             return PlaybackStats(
                 videoCodec: videoInfo.map { String(cString: $0.codec) },
                 audioCodec: sound.map { String(cString: $0.codec) },
@@ -873,8 +914,10 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
                 videoHeight: size?.height,
                 videoFps: videoInfo.flatMap { $0.fps > 0 ? $0.fps : nil },
                 dynamicRange: videoInfo.map(SampleBufferFormats.dynamicRange),
-                dvProfile: videoInfo.flatMap(SampleBufferFormats.playedDolbyVision),
+                dvProfile: videoInfo.flatMap(SampleBufferFormats.dolbyVisionProfile),
+                dvFelLost: layer == PAFF_EL_NONE ? nil : layer == PAFF_EL_FEL,
                 hwDecoder: hardware ? "videotoolbox" : nil,
+                outputRange: output,
                 audioPath: audio.map { $0.passthrough ? .passthrough : .decoded },
                 audioChannels: sound.flatMap { $0.channels > 0 ? UInt32($0.channels) : nil },
                 audioOutputChannels: audio.flatMap { $0.channelsOut > 0 ? UInt32($0.channelsOut) : nil },
@@ -933,8 +976,8 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     /// Who decodes the picture; `nil`: there is none.
     var videoPath: VideoPath? { sync { video?.path } }
 
-    /// Called on the engine queue after a new item is loaded: the view asks
-    /// the display for its mode (Match Content, PLAY-APL-009).
+    /// Called on the engine queue after a new item is loaded, and when a film
+    /// loses its Dolby Vision: the view asks the display for its mode (Match Content, PLAY-APL-009).
     func onVideoChanged(_ handler: (() -> Void)?) {
         sync { videoChanged = handler }
     }
@@ -943,7 +986,10 @@ public final class SampleBufferEngine: PlayerEngine, @unchecked Sendable {
     var displayCriteriaSource: (fps: Double, format: CMVideoFormatDescription)? {
         sync {
             guard let info = videoInfo, info.fps > 0 else { return nil }
-            if let format = SampleBufferFormats.video(info) { return (info.fps, format) }
+            // Profile 7 without usable Dolby Vision, or decoded by FFmpeg, is
+            // HDR10.
+            let baseLayer = dolbyVision == .baseLayer
+            if let format = SampleBufferFormats.video(info, baseLayer: baseLayer) { return (info.fps, format) }
             // Decoded by FFmpeg: the colours still tell the dynamic range.
             var format: CMVideoFormatDescription?
             let extensions = SampleBufferFormats.colorExtensions(
