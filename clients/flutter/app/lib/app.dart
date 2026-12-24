@@ -39,6 +39,7 @@ import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
 import 'platform/system_bars.dart';
+import 'platform/system_shortcuts.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -120,6 +121,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
+  /// UI-078: on the desktop of a Mac and in the menu of the app's icon.
   late ContinueWidget _continueWidget = _newContinueWidget(_services);
 
   static ContinueWidget _newContinueWidget(AppServices services) {
@@ -132,6 +134,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
       signedIn: account == null
           ? null
           : () => account.phase == AccountPhase.signedIn,
+      shortcuts: SystemShortcuts(services),
     );
   }
 

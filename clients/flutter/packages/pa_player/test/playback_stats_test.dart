@@ -72,6 +72,10 @@ void main() {
         contains('dv_profile'),
       );
       expect(
+        const PlaybackStats(dvProfile: 8, dvFelLost: true).check(),
+        contains('dv_fel_lost'),
+      );
+      expect(
         const PlaybackStats(videoWidth: 1920).check(),
         contains('video_width'),
       );
@@ -92,6 +96,18 @@ void main() {
         ).checkProgress(const PlaybackStats()),
         contains('dropped_frames'),
       );
+    });
+
+    test('a lost FEL is named, a MEL is not', () {
+      String hdr(bool? lost) => PlaybackStats(
+        dynamicRange: DynamicRange.dolbyVision7,
+        dvProfile: 7,
+        dvFelLost: lost,
+        outputRange: DynamicRange.dolbyVision8,
+      ).rows().firstWhere((r) => r.$1 == 'HDR').$2;
+      expect(hdr(true), 'Dolby Vision 7 · without FEL');
+      expect(hdr(false), 'Dolby Vision 7');
+      expect(hdr(null), 'Dolby Vision 7');
     });
 
     test('transcode hint only for a slow media server', () {

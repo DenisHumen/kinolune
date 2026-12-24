@@ -25,3 +25,5 @@
 "Open Kinolune" = "Откройте Kinolune";
 "Not available in this build" = "Недоступно в этой сборке";
 "S%lld · E%lld" = "С%lld · Э%lld";
+/* UI-078 */
+"Resumes the last title." = "Продолжает последний просмотр.";

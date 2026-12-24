@@ -548,6 +548,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           key: const ValueKey('library-tab-search'),
           controller: _searchCtl,
           focusNode: _searchFocus,
+          // BUG-332: on a computer a field selects its text when it gets the
+          // focus; the letter that started the search ([_typeToSearch])
+          // would be replaced by the next one.
+          selectAllOnFocus: false,
           onChanged: _onSearch,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
