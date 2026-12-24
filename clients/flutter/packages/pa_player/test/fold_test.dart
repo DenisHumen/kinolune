@@ -89,6 +89,49 @@ void main() {
     await _close(t);
   }, variant: _iOS);
 
+  testWidgets('film: the bar below the fold does not lift the subtitles', (
+    t,
+  ) async {
+    _screen(t, _inner, _laptop);
+    final engine = FakePlayerEngine(
+      loadedDuration: const Duration(minutes: 30),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: PlayerScreen(
+          request: const PlayRequest(uri: '/media/movie.mkv', title: 'Movie'),
+          onProgress: (_, _) {},
+          engineFactory: ({bool video = true}) => engine,
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    final osd = t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd;
+    engine.showSubtitle(['A line']);
+    osd.hide();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    final low = _rect(t, 'subtitle-window');
+    expect(low.bottom, lessThanOrEqualTo(_laptop.top));
+
+    osd.show();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(_rect(t, 'subtitle-window'), low);
+
+    // On a flat screen the line stands above the bar (BUG-288).
+    _screen(t, _inner);
+    await t.pump();
+    osd.show();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(
+      _rect(t, 'subtitle-window').bottom,
+      lessThan(_rect(t, 'osd-bar').top),
+    );
+    await _close(t);
+  }, variant: _iOS);
+
   testWidgets('film: an Android foldable keeps the whole screen', (t) async {
     _screen(t, _inner, _laptop);
     await _openFilm(t);
