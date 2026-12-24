@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:pa_haptics/pa_haptics.dart' show FilmSoundSource;
 
 import '../play_request.dart';
 import '../subtitles/subtitle_rendering.dart';
@@ -361,6 +362,14 @@ abstract interface class AudioPassthroughEngine {
   Future<void> setAudioPassthrough(String codecs);
 }
 
+/// An engine that can say how loud its film is, moment by moment
+/// (PLAY-023: the phone vibrates with the sound). Optional like
+/// [StatsEngine].
+abstract interface class SoundLevelsEngine {
+  /// Null: this engine cannot, as it is set up.
+  FilmSoundSource? get soundLevels;
+}
+
 /// An engine that lists the video streams of a file and switches between
 /// them (UI-014 video tab). Optional like [StatsEngine].
 abstract interface class VideoTrackEngine {
@@ -375,6 +384,14 @@ abstract interface class StreamLanguageEngine {
   /// Languages by the container's stream id (`src-id` in libmpv: the PID
   /// of an MPEG-TS stream) for the files opened next; empty clears them.
   void setStreamLanguages(Map<int, String> bySourceId);
+}
+
+/// An engine that chooses how to play a file by what the library knows about
+/// it (PLAY-APL-014). Optional like [StatsEngine].
+abstract interface class FileFactsEngine {
+  /// [PlayRequest.fileFacts] of the file opened next; empty: nothing is
+  /// known.
+  void setFileFacts(Map<String, Object?> facts);
 }
 
 /// An engine whose playlist can be edited while it plays (MUS-003): the

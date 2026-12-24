@@ -33,6 +33,7 @@ use pa_catalog::cloud_rounds::{Changed, ChangedFile, CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::input::{InputAction, InputField};
+use pa_catalog::pa_sync::lan::server::ServerAddress;
 use pa_catalog::pa_sync::lan::service::{
     DeviceStatus, InputRequest, JoinRequestInfo, RemoteInput, ServiceConfig, ServiceError,
     ServiceEvent, SyncLibrary, SyncService,
@@ -57,8 +58,8 @@ use crate::frb_generated::StreamSink;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreSyncError {
     /// `invalid_code`, `wrong_code`, `expired`, `not_found`,
-    /// `already_paired`, `refused`, `unknown_device`, `io`, `pairing`,
-    /// `secrets`.
+    /// `already_paired`, `refused`, `unknown_device`, `server_in_use`,
+    /// `io`, `pairing`, `secrets`.
     pub code: String,
     /// Human-readable message (no secrets, no codes).
     pub message: String,
@@ -812,7 +813,7 @@ impl SyncLibrary for CatalogSync {
     }
 
     fn pending(&self) -> std::result::Result<Vec<Op>, String> {
-        self.0.pending_ops(512).map_err(|e| e.to_string())
+        self.0.pending_ops(u32::MAX).map_err(|e| e.to_string())
     }
 
     fn ack(&self, op_id: OpId) -> std::result::Result<(), String> {
@@ -882,7 +883,7 @@ fn ms(v: u64) -> i64 {
 /// item, or a Twitch VOD (`twitch:vod:<id>`, TWI-005) that is no catalog
 /// item.
 fn app_item_id(catalog: &Catalog, key: &MediaKey, aliases: &[String]) -> Option<String> {
-    if let MediaKey::TwitchVod { .. } = key {
+    if let MediaKey::TwitchVod { .. } | MediaKey::TwitchRecording { .. } = key {
         return Some(key.to_string());
     }
     catalog
@@ -1219,6 +1220,43 @@ impl CoreSync {
             .adopt_family_profiles()
             .map_err(catalog_error)?;
         Ok(self.service.join(&input)?.into())
+    }
+
+    /// Connects the user's own server (SYNC-023): its device id, the
+    /// address and the pinned certificate of the source, and the code of an
+    /// invitation the owner opened
+    /// ([`CoreServerAdmin::device_invite`](crate::api::server_admin::CoreServerAdmin::device_invite)).
+    /// Alone, this device joins the server's family; with other devices the
+    /// server joins theirs. For a server of the family only the address is
+    /// kept. `server_in_use`: both have devices of their own. `insecure`: a
+    /// server without TLS that is not on this device.
+    pub fn connect_server(
+        &self,
+        server_id: String,
+        address: String,
+        fingerprint: Option<String>,
+        code: String,
+    ) -> SyncResult<CoreSyncDevice> {
+        let address = ServerAddress::parse(&address, fingerprint.as_deref()).ok_or_else(|| {
+            CoreSyncError {
+                code: "not_found".into(),
+                message: "not an address of a server".into(),
+            }
+        })?;
+        // Alone, this device joins the server's family: its first profile
+        // waits for the family's, as in `join`.
+        let joins = !self.service.is_paired();
+        if joins {
+            self.catalog
+                .adopt_family_profiles()
+                .map_err(catalog_error)?;
+        }
+        let server = self.service.connect_server(&server_id, address, &code)?;
+        // Only the server and this device: nobody has a profile to give.
+        if joins && self.service.devices().len() <= 2 {
+            self.catalog.send_first_profile().map_err(catalog_error)?;
+        }
+        Ok(server.into())
     }
 
     /// This device lets another one in. If it has no family yet it starts

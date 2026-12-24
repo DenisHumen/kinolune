@@ -36,6 +36,7 @@ class FakeLibrary
         LibraryQueriesProvider,
         LibraryLists,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryMusic,
         LibraryMusicMetadata,
         LibraryEpisodes,
@@ -47,7 +48,8 @@ class FakeLibrary
         LibraryAudiobooks,
         LibraryWatchMarks,
         LibraryMediaDelete,
-        LibraryAiring {
+        LibraryAiring,
+        LibraryFranchises {
   FakeLibrary({this.scanStepDelay = const Duration(milliseconds: 60)});
 
   /// A library of exactly [items] (tests: large grids), with [progress] and
@@ -129,6 +131,12 @@ class FakeLibrary
     }
     return ItemDetails.empty;
   }
+
+  /// META-043: frames of titles without a poster by item id.
+  final titleFrames = <String, Uint8List>{};
+
+  @override
+  Future<Uint8List?> titleFrame(String itemId) async => titleFrames[itemId];
 
   // ---------------------------------------------------------------------
   // trailers (UI-036)
@@ -459,6 +467,13 @@ class FakeLibrary
       current,
     );
   }
+
+  /// META-044: the answers of [franchiseNext] by item.
+  final franchises = <String, FranchiseNext>{};
+
+  @override
+  Future<FranchiseNext?> franchiseNext(String itemId) async =>
+      await nextEpisode(itemId) == null ? franchises[itemId] : null;
 
   @override
   Future<List<LibraryItem>> search(String query, {int limit = 100}) async {
@@ -844,6 +859,11 @@ class FakeLibrary
     _items.value = [..._items.value, ...items];
   }
 
+  /// The metadata of [item] came (tests: a moment after the scan).
+  void replaceItem(LibraryItem item) {
+    _items.value = [for (final i in _items.value) i.id == item.id ? item : i];
+  }
+
   /// What the providers answer for [ShowAiring.showId] from now on.
   void setAiring(ShowAiring a) {
     _airing[a.showId] = a;
@@ -1134,6 +1154,17 @@ class FakeLibrary
   /// Favorites, newest first: item id and "pinned to Home".
   final _favorites = _Live<List<(String, bool)>>(const []);
   final Map<String, (String, List<String>)> _playlists = {};
+
+  /// Playlist id → media server it mirrors (Plex, NET-013).
+  final _playlistServers = <String, String>{};
+  final _playlistChanges = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get playlistChanges => _playlistChanges.stream;
+
+  /// Marks playlist [id] as the mirror of one on [server].
+  void setPlaylistServer(String id, String server) =>
+      _playlistServers[id] = server;
   final Map<String, (String, List<String>)> _collections = {};
 
   LibraryItem? _itemNow(String id) {
@@ -1273,7 +1304,12 @@ class FakeLibrary
 
   VideoPlaylist _playlistOf(String id) {
     final (name, ids) = _playlists[id]!;
-    return VideoPlaylist(id: id, name: name, itemCount: ids.length);
+    return VideoPlaylist(
+      id: id,
+      name: name,
+      itemCount: ids.length,
+      server: _playlistServers[id],
+    );
   }
 
   @override
@@ -1285,6 +1321,7 @@ class FakeLibrary
   Future<VideoPlaylist> createPlaylist(String name) async {
     final id = 'pl-${_nextId++}';
     _playlists[id] = (name.trim(), []);
+    _playlistChanges.add(null);
     return _playlistOf(id);
   }
 
@@ -1292,11 +1329,13 @@ class FakeLibrary
   Future<void> renamePlaylist(String id, String name) async {
     final p = _playlists[id];
     if (p != null) _playlists[id] = (name.trim(), p.$2);
+    _playlistChanges.add(null);
   }
 
   @override
   Future<void> deletePlaylist(String id) async {
     _playlists.remove(id);
+    _playlistChanges.add(null);
   }
 
   @override
@@ -1325,6 +1364,7 @@ class FakeLibrary
         added++;
       }
     }
+    _playlistChanges.add(null);
     return added;
   }
 
@@ -1336,6 +1376,7 @@ class FakeLibrary
     for (final i in _playable(itemId)) {
       if (ids.remove(i)) removed++;
     }
+    _playlistChanges.add(null);
     return removed;
   }
 
@@ -1354,6 +1395,7 @@ class FakeLibrary
     ids
       ..clear()
       ..addAll([...first, ...rest]);
+    _playlistChanges.add(null);
   }
 }
 

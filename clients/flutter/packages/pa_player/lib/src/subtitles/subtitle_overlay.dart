@@ -116,21 +116,27 @@ class SubtitleOverlay extends StatelessWidget {
           final content = Stack(
             alignment: Alignment.center,
             children: [
+              // BUG-338: the same text drawn under the text itself; a screen
+              // reader said every line twice.
               if (hasLineBox)
-                layer(
-                  TextStyle(
-                    color: const Color(0x00000000),
-                    backgroundColor: a.backgroundColor,
+                ExcludeSemantics(
+                  child: layer(
+                    TextStyle(
+                      color: const Color(0x00000000),
+                      backgroundColor: a.backgroundColor,
+                    ),
                   ),
                 ),
               if (a.edge == SubtitleEdge.outline)
-                layer(
-                  TextStyle(
-                    foreground: Paint()
-                      ..style = PaintingStyle.stroke
-                      ..strokeWidth = edgeWidth
-                      ..strokeJoin = StrokeJoin.round
-                      ..color = a.edgeColor,
+                ExcludeSemantics(
+                  child: layer(
+                    TextStyle(
+                      foreground: Paint()
+                        ..style = PaintingStyle.stroke
+                        ..strokeWidth = edgeWidth
+                        ..strokeJoin = StrokeJoin.round
+                        ..color = a.edgeColor,
+                    ),
                   ),
                 ),
               layer(

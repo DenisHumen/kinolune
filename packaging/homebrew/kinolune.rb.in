@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Template of the Homebrew cask (PKG-008). tools/release/homebrew_cask.py
+# fills @VERSION@, @SHA256_ARM64@ and @SHA256_X86_64@ from a release.
+cask "kinolune" do
+  arch arm: "arm64", intel: "x86_64"
+
+  version "@VERSION@"
+  sha256 arm:   "@SHA256_ARM64@",
+         intel: "@SHA256_X86_64@"
+
+  url "https://github.com/DenisHumen/kinolune/releases/download/app-v#{version}/kinolune-#{version}-macos-#{arch}.dmg"
+  name "Kinolune"
+  desc "Media player and library for local and network video"
+  homepage "https://github.com/DenisHumen/kinolune"
+
+  # Releases of other parts of the repository have other tags.
+  livecheck do
+    url :url
+    regex(/^app-v?(\d+(?:\.\d+)+(?:-[0-9a-z.]+)?)$/i)
+    strategy :github_releases do |json, regex|
+      json.filter_map do |release|
+        next if release["draft"]
+
+        release["tag_name"]&.[](regex, 1)
+      end
+    end
+  end
+
+  # The app updates itself (ADR-0088, ADR-0109).
+  auto_updates true
+  depends_on macos: :monterey
+
+  app "Kinolune.app"
+
+  zap trash: [
+    "~/Library/Application Support/app.kinolune",
+    "~/Library/Caches/app.kinolune",
+    "~/Library/HTTPStorages/app.kinolune",
+    "~/Library/Preferences/app.kinolune.plist",
+    "~/Library/Saved Application State/app.kinolune.savedState",
+    "~/Library/WebKit/app.kinolune",
+  ]
+end

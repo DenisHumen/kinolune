@@ -46,6 +46,7 @@ import 'platform/app_links.dart';
 import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
+import 'platform/linux_file_dialogs.dart';
 import 'platform/performance_profile.dart';
 import 'platform/reduce_motion.dart';
 import 'plus/plus_availability.dart';
@@ -122,6 +123,8 @@ PlayerEngineFactory? debugPlayerEngineFactory;
 
 Future<void> main(List<String> args) async {
   KinoluneBinding.ensureInitialized();
+  // BUG-294: a file window on a Linux without a desktop portal.
+  LinuxFileDialogs.install();
   StartScreen.arm(); // DSN-058: the mark, only if the start takes long.
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
   unawaited(MacAccessibility.startOnMac());
@@ -137,6 +140,8 @@ Future<void> main(List<String> args) async {
     // goes back (paPlayerAvailable) instead of the red error screen.
     debugPrint('Player unavailable: $e');
   }
+  // PLAY-APL-014: whether this build has our own Apple engine.
+  unawaited(AppleEngine.probe());
   registerAppLicenses();
   // BUG-026: a screen that fails to build inside an ErrorBoundary shows an
   // error with «Повторить» / «Назад», not a gray window.
@@ -151,6 +156,9 @@ Future<void> main(List<String> args) async {
   if (performance == PaPerformanceProfile.full) await PaLiquidGlass.preload();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
+  // PLAY-023: a film's bass in the hand; on by itself on the iPhone only.
+  FilmHaptics.instance.onByDefault = Platform.isIOS;
+  unawaited(FilmHaptics.instance.detect());
   // UI-065: soft interface sounds, on by default on TV only (Android plays
   // them; elsewhere the backend is silent); never over a video.
   UiSounds.instance

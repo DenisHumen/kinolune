@@ -13,6 +13,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion, PaTokens;
@@ -24,6 +26,59 @@ import 'key_hold.dart';
 import 'tv_idle.dart';
 
 export 'key_hold.dart' show kLongSelect;
+
+/// Whether the last thing the person used was a key (UI-081): on an iPad with
+/// a keyboard the focus ring shows after a key and goes at the first touch or
+/// click. [KeepFocusVisible] keeps it, on iOS only: a computer and a TV always
+/// show the ring, a touch screen of Android never did.
+abstract final class KeyboardFocus {
+  static final ValueNotifier<bool> _shown = ValueNotifier(false);
+
+  static ValueListenable<bool> get shown => _shown;
+
+  static bool get _platform => defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// One tree may come before the other has gone.
+  static int _users = 0;
+
+  static void _attach() {
+    if (_users++ > 0) return;
+    HardwareKeyboard.instance.addHandler(_onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
+  static void _detach() {
+    if (--_users > 0) return;
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+    _shown.value = false;
+  }
+
+  /// A modifier alone moves nothing: ⌘ is held to see the shortcuts.
+  static final _modifiers = <LogicalKeyboardKey>{
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+    LogicalKeyboardKey.capsLock,
+    LogicalKeyboardKey.fn,
+  };
+
+  static bool _onKey(KeyEvent e) {
+    if (e is KeyDownEvent && !_modifiers.contains(e.logicalKey)) {
+      _shown.value = true;
+    }
+    return false;
+  }
+
+  static void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent) _shown.value = false;
+  }
+}
 
 class KFocusable extends StatefulWidget {
   const KFocusable({
@@ -40,6 +95,7 @@ class KFocusable extends StatefulWidget {
     this.onContextMenu,
     this.selected,
     this.toggled,
+    this.disabled = false,
     this.focusable = true,
     this.haptic = HapticEvent.tap,
     this.lift = false,
@@ -92,6 +148,10 @@ class KFocusable extends StatefulWidget {
   /// would drop its state (BUG-190).
   final bool? toggled;
 
+  /// A button that does nothing now: a screen reader still calls it a button
+  /// and says it is dimmed (BUG-338).
+  final bool disabled;
+
   /// False for a row that only holds other focusable controls: the row
   /// itself is then no Tab stop (UI-021: Shift+Tab got stuck on a row
   /// around its own buttons).
@@ -113,6 +173,12 @@ class _KFocusableState extends State<KFocusable>
   bool _hovered = false;
   bool _pressed = false;
   bool _highlighted = false;
+
+  void _setHover(bool h) {
+    if (h == _hovered || !mounted) return;
+    setState(() => _hovered = h);
+    _syncHighlight();
+  }
 
   /// Tells [KFocusable.onHighlightChange] about a change of the highlight.
   void _syncHighlight() {
@@ -143,6 +209,11 @@ class _KFocusableState extends State<KFocusable>
   void initState() {
     super.initState();
     TvIdle.idle.addListener(_onIdle);
+    KeyboardFocus.shown.addListener(_onKeyboardFocus);
+  }
+
+  void _onKeyboardFocus() {
+    if (mounted && _focused) setState(() {});
   }
 
   /// TV-003: the idle dim changes the look of TV elements only.
@@ -153,6 +224,7 @@ class _KFocusableState extends State<KFocusable>
   @override
   void dispose() {
     TvIdle.idle.removeListener(_onIdle);
+    KeyboardFocus.shown.removeListener(_onKeyboardFocus);
     _hold.cancel();
     _breath.dispose();
     super.dispose();
@@ -301,7 +373,15 @@ class _KFocusableState extends State<KFocusable>
     return MinTapTarget(
       enabled: d.isPhone && widget.onActivate != null,
       child: Semantics(
-        button: widget.onActivate != null && widget.toggled == null,
+        button:
+            (widget.onActivate != null || widget.disabled) &&
+            widget.toggled == null,
+        // BUG-324: iOS calls a switch without it «dimmed».
+        enabled: widget.disabled
+            ? false
+            : widget.toggled == null
+            ? null
+            : widget.onActivate != null,
         toggled: widget.toggled,
         selected: widget.selected,
         label: widget.semanticLabel,
@@ -317,10 +397,6 @@ class _KFocusableState extends State<KFocusable>
             enabled: widget.focusable,
             onShowFocusHighlight: (_) {},
             onFocusChange: _setFocus,
-            onShowHoverHighlight: (h) {
-              setState(() => _hovered = h);
-              _syncHighlight();
-            },
             mouseCursor: widget.onActivate != null
                 ? SystemMouseCursors.click
                 : MouseCursor.defer,
@@ -343,7 +419,11 @@ class _KFocusableState extends State<KFocusable>
                 },
               ),
             },
+            // Not the detector's onShowHoverHighlight: on iOS and Android it
+            // stays silent until a key was pressed (UI-081).
             child: MouseRegion(
+              onEnter: (_) => _setHover(widget.focusable),
+              onExit: (_) => _setHover(false),
               onHover: (e) {
                 if (still) return;
                 final box = context.findRenderObject() as RenderBox?;
@@ -434,7 +514,10 @@ class _KFocusableState extends State<KFocusable>
                                 strokeAlign: 1 + 2 * ringGap / ringWidth,
                               )
                             : Border.all(
-                                color: _focused && !d.isPhone
+                                color:
+                                    _focused &&
+                                        (!d.isPhone ||
+                                            KeyboardFocus.shown.value)
                                     ? KColors.onArt.withValues(alpha: .85)
                                     : Colors.transparent,
                                 width: d.isTv ? 2 : 1.5,
@@ -531,15 +614,19 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
   FocusNode? _last;
   _TabMove? _move;
 
+  final bool _keyboardFocus = KeyboardFocus._platform;
+
   @override
   void initState() {
     super.initState();
+    if (_keyboardFocus) KeyboardFocus._attach();
     FocusManager.instance.addListener(_changed);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_changed);
+    if (_keyboardFocus) KeyboardFocus._detach();
     super.dispose();
   }
 
@@ -783,6 +870,7 @@ class _KButtonState extends State<KButton> {
       radius: 999,
       light: false,
       semanticLabel: widget.label,
+      disabled: widget.onPressed == null && widget.onLongPress == null,
       builder: (context, active) {
         final focused = active;
         final disabled = widget.onPressed == null && widget.onLongPress == null;

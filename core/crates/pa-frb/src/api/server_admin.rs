@@ -662,6 +662,17 @@ impl CoreServerAdmin {
         self.user.clone()
     }
 
+    /// The server's id, also in the family of devices (SYNC-023).
+    pub fn server_id(&self) -> AdminResult<String> {
+        Ok(self.client.server_id()?)
+    }
+
+    /// A one-time code for [`CoreSync::connect_server`](crate::api::sync::CoreSync::connect_server)
+    /// (SYNC-023); replaces an invitation the server shows.
+    pub fn device_invite(&self) -> AdminResult<String> {
+        Ok(self.client.device_invite()?)
+    }
+
     /// The folders libraries may be created in.
     pub fn roots(&self) -> AdminResult<Vec<CoreServerFolder>> {
         Ok(self

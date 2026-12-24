@@ -63,6 +63,7 @@ pub use repair::{
 };
 pub use rusqlite;
 
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
 /// Checksums of seven released migrations whose comments were edited on
@@ -234,6 +235,10 @@ pub fn configure(conn: &Connection) -> Result<(), Error> {
     // [`durably`] writes.
     conn.pragma_update(None, "checkpoint_fullfsync", true)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
+    // BUG-344: without it SQLite parses a cached statement again on every use,
+    // in case another plan suits the new values better. A show of a thousand
+    // episodes spent three quarters of its time on that.
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_QPSG, true)?;
     Ok(())
 }
 
@@ -382,4 +387,28 @@ fn user_tables(conn: &Connection) -> Result<Vec<String>, Error> {
         .query_map([], |r| r.get(0))?
         .collect::<Result<Vec<String>, _>>()?;
     Ok(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// BUG-344: a statement out of the cache is not parsed again. rusqlite
+    /// clears its values on the way back into the cache.
+    #[test]
+    fn a_cached_statement_is_parsed_once() {
+        let conn = open_in_memory().unwrap();
+        for id in 1000..1010 {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT f.fingerprint FROM match_episodes me
+                     JOIN matches m ON m.id = me.match_id AND m.state <> 'rejected'
+                     JOIN files f ON f.id = m.file_id
+                     WHERE me.episode_id = ?1 AND f.fingerprint IS NOT NULL",
+                )
+                .unwrap();
+            assert!(!stmt.exists([id]).unwrap());
+            assert_eq!(stmt.get_status(rusqlite::StatementStatus::RePrepare), 0);
+        }
+    }
 }

@@ -90,6 +90,7 @@ import 'title_translation_settings.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
+import 'hash_dataset_settings.dart';
 import 'tv_mode_settings.dart';
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
@@ -881,6 +882,11 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.settingsHapticsTitle,
           l.settingsHapticsSubtitle,
           l.settingsHapticsIntensity,
+          if (services.filmHaptics.supported.value) ...[
+            l.settingsHapticsFilm,
+            l.settingsHapticsFilmSubtitle,
+            l.settingsHapticsFilmLoudOnly,
+          ],
         ],
       ),
     // UI-065: interface sounds where the device plays them (Android).
@@ -1016,6 +1022,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMetadataLanguage,
         l.settingsAnimeDbTitle,
         l.settingsAnimeFrameSearch,
+        l.settingsHashDatasetTitle,
         l.settingsTitleTranslation,
         l.settingsExtraProvidersTitle,
         l.settingsAiTitle,
@@ -1960,6 +1967,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         ),
         // META-030: the anime database and its daily update.
         const AnimeDbSettings(),
+        // META-022: the open dataset of file hashes.
+        const HashDatasetSettings(),
         // META-041: titles translated on the device for the search.
         const TitleTranslationSettings(),
         // META-012: the optional TheTVDB and Fanart.tv keys.

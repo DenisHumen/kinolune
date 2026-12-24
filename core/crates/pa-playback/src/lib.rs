@@ -13,6 +13,8 @@
 //!   with a manual override.
 //! - [`probe`]: the library's probe names (container, codecs, HDR) as a
 //!   [`MediaProfile`], and Auto for a file of the library (PLAY-AND-007).
+//! - [`apple`]: Auto on Apple — the order of the three engines for a file, a
+//!   device and the user's setting, with the reason (PLAY-APL-011).
 //! - [`contract`]: the test suite every engine must pass; the mock passes it.
 //! - [`stats`]: the stats overlay model every engine fills (PLAY-010).
 //! - [`session`]: the playback session over an engine (PLAY-005): resume or
@@ -22,6 +24,7 @@
 //! as `u64`, serde), so `pa-ffi` and `pa-frb` can export them as they are.
 //! The mapping to the Dart `PlayerEngine` of `pa_player` is in README.md.
 
+pub mod apple;
 pub mod caps;
 pub mod contract;
 mod engine;
@@ -31,6 +34,9 @@ mod select;
 pub mod session;
 pub mod stats;
 
+pub use apple::{
+    AppleDevice, AppleEngineChoice, AppleEngineReason, AppleMediaFacts, select_apple_engines,
+};
 pub use caps::{
     AudioCodec, Container, DynamicRange, EngineCapabilities, EngineKind, MediaProfile, Platform,
     RangeCapability, RangeSupport, SubtitleFormat, VideoCodec, auto_chain, default_candidates,
@@ -42,7 +48,7 @@ pub use engine::{
     TrackKind, UNITY_VOLUME,
 };
 pub use mock::{MockEngine, MockMedia};
-pub use probe::{ProbeFacts, profile_from_probe, select_for_file, system_player_is_better};
+pub use probe::{ProbeFacts, profile_from_probe, select_for_file};
 pub use select::{
     EnginePreference, Evaluation, Limitation, SelectError, Selection, evaluate, select_engine,
 };

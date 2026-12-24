@@ -649,6 +649,9 @@ void main() {
       final watch = Stopwatch()..start();
       await c.setEnabled(true);
       await _until('the refusal', () => server.eventsRefused == 1);
+      // The server counts it before the answer is read: a network that
+      // comes back in between would ask again, and rightly so.
+      await _until('the refusal is read', () => !c.listening);
       server.eventsBusy = null;
       // The server has refused; the app has to read it before the network
       // changes, or it asks anew and never learns of the refusal.

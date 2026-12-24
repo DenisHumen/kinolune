@@ -17,7 +17,8 @@
 #   - LICENSE, THIRD-PARTY-NOTICES.md, the macOS README and the libmpv and
 #     libsmb2 licences in Contents/Resources/licenses.
 # Gates: libmpv built with -Dgpl=false, no GPL/nonfree library linked, the
-# Rust core (pa_frb) embedded, every Mach-O signed. Needs macOS with Xcode.
+# Rust core (pa_frb) and the desktop widget embedded, every Mach-O signed.
+# Needs macOS with Xcode.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,6 +26,20 @@ repo_root="$(cd "$here/../../.." && pwd)"
 
 die() { printf 'package.sh: %s\n' "$*" >&2; exit 1; }
 log() { printf 'package.sh: %s\n' "$*" >&2; }
+
+# sign_extensions <Kinolune.app>: the widget (UI-078) is a process of its own;
+# without its sandbox entitlement macOS does not run it. Before the app: its
+# seal covers the nested code.
+sign_extensions() {
+    local x
+    for x in "$1"/Contents/PlugIns/*.appex; do
+        [ -d "$x" ] || continue
+        codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$x" 2>/dev/null ||
+            die "signing ${x##*/} failed"
+        codesign -d --entitlements - "$x" 2>/dev/null | grep -q 'app-sandbox' ||
+            die "${x##*/} lost its sandbox entitlement"
+    done
+}
 
 # thin_app <Kinolune.app> <arch>: keep only <arch> in every Mach-O file, then
 # re-sign inside out (the app seal hashes the nested code) and verify.
@@ -40,6 +55,7 @@ thin_app() {
     while IFS= read -r -d '' f; do
         codesign --force --sign - --timestamp=none "$f" >/dev/null 2>&1
     done < <(find "$a/Contents/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0)
+    sign_extensions "$a"
     codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$a" 2>/dev/null
     codesign --verify --deep --strict "$a" || die "signature check failed ($arch)"
     [ "$(lipo -archs "$a/Contents/MacOS/Kinolune")" = "$arch" ] || die "thinning to $arch failed"
@@ -66,13 +82,21 @@ lic="$app/Contents/Resources/licenses"
 mkdir -p "$lic"
 
 # libmpv: embedded by the pod; check it is ours and LGPL.
-mpv="$fw/Mpv.framework/Mpv"
-[ -f "$mpv" ] || die "Mpv.framework missing: was packaging/app/macos/mpv-frameworks.sh run before the build?"
-grep -aq -- '-Dgpl=false' "$mpv" || die "Mpv.framework is not an -Dgpl=false build"
-if grep -aq -- '-Dgpl=true' "$mpv"; then die "Mpv.framework contains -Dgpl=true"; fi
-[ -d "$fw/Mpv.framework/Resources/licenses" ] || die "Mpv.framework has no licences"
+# With our own engine (apple-engine.sh) Mpv.framework only re-exports
+# Libmpv.framework, which has the code and the licences.
+[ -f "$fw/Mpv.framework/Mpv" ] || die "Mpv.framework missing: was packaging/app/macos/mpv-frameworks.sh run before the build?"
+libmpv=Mpv
+if [ -d "$fw/Libmpv.framework" ]; then
+    libmpv=Libmpv
+    if grep -aq -- '-Dgpl=' "$fw/Mpv.framework/Mpv"; then die "two copies of libmpv: Mpv.framework and Libmpv.framework"; fi
+fi
+mpv="$fw/$libmpv.framework/$libmpv"
+[ -f "$mpv" ] || die "$libmpv.framework has no binary"
+grep -aq -- '-Dgpl=false' "$mpv" || die "$libmpv.framework is not an -Dgpl=false build"
+if grep -aq -- '-Dgpl=true' "$mpv"; then die "$libmpv.framework contains -Dgpl=true"; fi
+[ -d "$fw/$libmpv.framework/Resources/licenses" ] || die "$libmpv.framework has no licences"
 mkdir -p "$lic/libmpv"
-cp "$fw/Mpv.framework/Resources/licenses/"* "$lic/libmpv/"
+cp "$fw/$libmpv.framework/Resources/licenses/"* "$lic/libmpv/"
 
 # libsmb2 (optional: without it SMB sources report the library as missing).
 if [ "${#smb2_dirs[@]}" -gt 0 ]; then
@@ -103,6 +127,9 @@ core="$(find "$fw" -path '*pa_frb*' -type f -perm -u+x | head -n1)"
 [ -n "$core" ] || die "the Rust core (pa_frb) is not in Contents/Frameworks"
 log "core: ${core#"$app/"} ($(lipo -archs "$core"))"
 
+# The desktop widget (UI-078).
+[ -x "$app/Contents/PlugIns/ContinueWidget.appex/Contents/MacOS/ContinueWidget" ] || die "ContinueWidget.appex is not in Contents/PlugIns"
+
 # No GPL or nonfree library may be linked by anything in the bundle.
 forbidden='lib(rubberband|cdio|dvdnav|dvdread|jack|caca|x264|x265|xvidcore|fdk-aac|vidstab|postproc)'
 while IFS= read -r -d '' f; do
@@ -116,6 +143,7 @@ done < <(find "$app" -type f -print0)
 while IFS= read -r -d '' f; do
     codesign --force --sign - --timestamp=none "$f" >/dev/null
 done < <(find "$fw" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0)
+sign_extensions "$app"
 codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$app"
 codesign --verify --deep --strict "$app" || die "signature check failed"
 codesign -d --entitlements - "$app" 2>/dev/null | grep -q 'network.client' || die "entitlements lost in re-signing"
