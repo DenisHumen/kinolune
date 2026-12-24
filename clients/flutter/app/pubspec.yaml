@@ -50,6 +50,11 @@ dependencies:
   # PKG-022: renamex_np(RENAME_SWAP) swaps Kinolune.app atomically on macOS (BSD-3-Clause).
   ffi: ^2.2.0
   file_picker: ^13.3.3
+  # BUG-294: the file windows of Linux with and without a desktop portal.
+  file_picker_linux: ^2.0.4
+  file_picker_platform_interface: ^4.2.0
+  file_selector_linux: ^0.9.4+1
+  file_selector_platform_interface: ^2.7.0
   # TWI-009: local "X is live" notifications (BSD-3-Clause).
   flutter_local_notifications: ^23.0.2
   flutter_svg: ^2.0.0
