@@ -155,9 +155,35 @@ class _KinoluneAppState extends State<KinoluneApp> {
     NotificationTaps.instance.listen(_onNotificationTap);
   }
 
+  /// BUG-267: taps that came under the App Lock pad or «Who is watching?».
+  /// Not in [AppLinkQueue]: a "just watch" profile has no shell to take them.
+  final _waitingTaps = <String>[];
+
+  bool get _tapsWait {
+    final profiles = _services.profileControl;
+    return profiles.locked || profiles.pickerPending;
+  }
+
+  /// Opens them once a person who may see the app is there: after the frame
+  /// that shows the shell of the picked profile.
+  void _openWaitingTaps() {
+    if (_waitingTaps.isEmpty || _tapsWait) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tapsWait) return;
+      final taps = [..._waitingTaps];
+      _waitingTaps.clear();
+      taps.forEach(_onNotificationTap);
+    });
+  }
+
   /// A tap on one of the app's notifications: `twitch/channel/<login>`
   /// opens that channel's page over whatever is on screen.
   void _onNotificationTap(String payload) {
+    // «Mute channel» opens nothing and works at once.
+    if (_tapsWait && LiveNotificationLink.parse(payload) is! LiveMuteLink) {
+      _waitingTaps.add(payload);
+      return;
+    }
     // TWI-050: "Watch", "Mute channel" and a group of live channels.
     if (LiveNotificationLink.parse(payload) case final live?) {
       _onLiveNotification(live, payload);
@@ -495,6 +521,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       PlayerScreen.anyOpen,
                     ]),
                     builder: (context, _) {
+                      _openWaitingTaps();
                       final l = context.l10n;
                       // BUG-014: episodes without a title of their own are named
                       // in the UI language («Серия 13»).
