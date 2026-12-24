@@ -438,7 +438,8 @@ fn evidence(
         }
         if let Some(f) = input.get(path) {
             if let Some(d) = f.duration_ms {
-                ev.durations_ms.push(d);
+                // A file with several episodes, per episode (as the library).
+                ev.durations_ms.push(d / plan.episodes.len().max(1) as u64);
             }
             for l in &f.audio_langs {
                 if !ev.audio_langs.contains(l) {

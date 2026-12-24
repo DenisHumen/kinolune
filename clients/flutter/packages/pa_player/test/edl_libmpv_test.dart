@@ -382,6 +382,18 @@ void main() {
       );
     }, skip: skip);
 
+    test('BUG-265: parts in Windows-1251', () async {
+      final (parts, cd1, cd2) = await media();
+      // «первая» and «вторая».
+      _srt(cd1, [0xEF, 0xE5, 0xF0, 0xE2, 0xE0, 0xFF]);
+      _srt(cd2, [0xE2, 0xF2, 0xEE, 0xF0, 0xE0, 0xFF]);
+      await _checkPartSubtitles(
+        partsUri(parts),
+        [cd1, cd2],
+        want: {1.5: 'первая', 7.5: 'вторая'},
+      );
+    }, skip: skip);
+
     test('only cd2 has subtitles', () async {
       final (parts, _, cd2) = await media();
       await _checkPartSubtitles(

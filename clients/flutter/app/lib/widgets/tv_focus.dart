@@ -481,6 +481,10 @@ abstract final class TvFocus {
   /// The target is in the nearest line of elements above (below), in the
   /// same focus scope: the row's remembered element when it is there,
   /// otherwise the one horizontally nearest to [from].
+  ///
+  /// The menu of the shell has the page in a scope of its own and shares its
+  /// scope with the mini player over the page: the page is nearer, so Down
+  /// goes there (BUG-287).
   static FocusNode? verticalTarget(FocusNode from, TraversalDirection dir) {
     final scope = from.nearestScope;
     final fromCtx = from.context;
@@ -489,12 +493,11 @@ abstract final class TvFocus {
     final r = from.rect;
     // A focused card is scaled up (01 §4.2): its neighbours may overlap it.
     final slack = r.height * .15;
-    final candidates = [
+    final there = [
       for (final n in scope.traversalDescendants)
         if (!identical(n, from) &&
             n is! FocusScopeNode &&
             _shown(n) &&
-            identical(n.nearestScope, scope) &&
             (n.context?.mounted ?? false) &&
             !n.rect.isEmpty &&
             (down
@@ -504,12 +507,32 @@ abstract final class TvFocus {
                       n.rect.center.dy < r.center.dy))
           n,
     ];
-    if (candidates.isEmpty) return null;
-    final near = candidates.reduce(
+    FocusNode nearest(List<FocusNode> nodes) => nodes.reduce(
       (a, b) => down
           ? (b.rect.top < a.rect.top ? b : a)
           : (b.rect.bottom > a.rect.bottom ? b : a),
     );
+    var candidates = [
+      for (final n in there)
+        if (identical(n.nearestScope, scope)) n,
+    ];
+    if (candidates.isEmpty) return null;
+    var near = nearest(candidates);
+    if (down) {
+      final inner = [
+        for (final n in there)
+          if (!identical(n.nearestScope, scope) &&
+              (ModalRoute.isCurrentOf(n.context!) ?? true))
+            n,
+      ];
+      if (inner.isNotEmpty) {
+        final first = nearest(inner);
+        if (first.rect.top < near.rect.top) {
+          candidates = inner;
+          near = first;
+        }
+      }
+    }
     final line = [
       for (final n in candidates)
         if (down

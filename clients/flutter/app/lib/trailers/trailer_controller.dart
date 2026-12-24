@@ -128,6 +128,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _engines = services.playerEngineFactory;
     _language = Localizations.localeOf(context).toLanguageTag();
     WidgetsBinding.instance.addObserver(this);
+    SystemPip.instance.windowClosed.addListener(_update);
     _settings = await TrailerSettings.read(services.preferences);
     final found = await findTrailer(
       services,
@@ -174,6 +175,8 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       _visible &&
       !_covered &&
       _foreground &&
+      // BUG-263: a banner with sound must not play on without a window.
+      !SystemPip.instance.windowClosed.value &&
       !_focusAway;
 
   /// What the top of the page shows now.
@@ -355,6 +358,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _disposed = true;
     _delay?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    SystemPip.instance.windowClosed.removeListener(_update);
     final s = _surface;
     if (s != null) unawaited(_drop(s));
     super.dispose();
@@ -529,6 +533,7 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
   @override
   void initState() {
     super.initState();
+    SystemPip.instance.dismissals.addListener(_pause);
     _open();
   }
 
@@ -550,7 +555,8 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
     _surface = s;
     s?.ended.addListener(_onEnded);
     s?.failed.addListener(_onFailed);
-    unawaited(s?.play());
+    // BUG-263: the next trailer does not start behind a closed window.
+    if (!SystemPip.instance.windowClosed.value) unawaited(s?.play());
   }
 
   Future<void> _close(TrailerSurface? s) async {
@@ -582,8 +588,12 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
     unawaited(_close(s));
   }
 
+  /// BUG-263: a Mac's window was closed, the app stays.
+  void _pause() => unawaited(_surface?.pause());
+
   @override
   void dispose() {
+    SystemPip.instance.dismissals.removeListener(_pause);
     unawaited(_close(_surface));
     super.dispose();
   }

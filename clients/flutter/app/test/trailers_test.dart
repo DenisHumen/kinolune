@@ -330,6 +330,14 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(t, 2);
     expect(banner.playing, isTrue);
+
+    // BUG-263: a Mac's window is closed, the app stays.
+    final closed = SystemPip.instance.windowClosed;
+    addTearDown(() => closed.value = false);
+    closed.value = true;
+    expect(banner.playing, isFalse, reason: 'no window');
+    closed.value = false;
+    expect(banner.playing, isTrue);
     await _close(t);
   });
 
@@ -368,6 +376,9 @@ void main() {
     expect(full.muted, isFalse, reason: 'full screen has sound');
     expect(full.playing, isTrue);
     await capture(t, 'full_screen_online');
+    // BUG-263: a Mac's window was closed, the app stays.
+    SystemPip.instance.dismissals.value++;
+    expect(full.playing, isFalse);
     // BUG-140: Esc on a computer goes back to the page.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
