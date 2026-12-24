@@ -70,7 +70,7 @@ type Stuck struct {
 }
 
 func (s Settings) stuck(k string, now time.Time) int {
-	if x := s.Stuck[k]; now.Sub(x.At) < stuckFor {
+	if x := s.Stuck[k]; !x.At.After(now) && now.Sub(x.At) < stuckFor {
 		return x.Level
 	}
 	return 0

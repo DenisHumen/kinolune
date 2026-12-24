@@ -536,7 +536,13 @@ func (m *Manager) compare(ctx context.Context, pool, sv string) error {
 	if _, paused := s.Paused[pool]; paused || len(ts) == 0 || s.Compared[k] == ts[0].Format(Layout) {
 		return nil
 	}
-	pa, hit, err := m.massChange(ctx, pool, sv, ts, s.Accepted[pool])
+	accepted := s.Accepted[pool]
+	if accepted.After(m.now()) {
+		// Said under a clock that was ahead: until that date no version would
+		// be compared with anything.
+		accepted = time.Time{}
+	}
+	pa, hit, err := m.massChange(ctx, pool, sv, ts, accepted)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // deleted by the administrator meanwhile: the next run looks again
 	}

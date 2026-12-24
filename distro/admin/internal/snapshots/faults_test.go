@@ -103,6 +103,35 @@ func TestSlowAttack(t *testing.T) {
 	t.Fatal("not noticed")
 }
 
+// The owner accepted a change while the clock was two years ahead: after it
+// is right again, the next attack is noticed all the same.
+func TestAcceptedInTheFuture(t *testing.T) {
+	l := newLab(t, "1G")
+	real := l.now
+	l.now = real.AddDate(2, 0, 0)
+	if err := l.Resume("tank"); err != nil {
+		t.Fatal(err)
+	}
+	l.now = real
+	for i := range 40 {
+		l.sparse(t, fmt.Sprintf("%02d.jpg", i), 5<<20)
+	}
+	l.tick(t)
+	btrfslab.Must(t, "sh", "-c", "rm -f "+l.photo("*"))
+	l.now = l.now.Add(time.Hour)
+	l.tick(t)
+	if _, ok := l.Load().Paused["tank"]; !ok {
+		t.Fatal("not noticed")
+	}
+}
+
+func TestStuckInTheFuture(t *testing.T) {
+	s := Settings{Stuck: map[string]Stuck{"a": {At: t0, Level: 2}, "b": {At: t0.AddDate(2, 0, 0), Level: 2}}}
+	if a, b := s.stuck("a", t0.Add(time.Hour)), s.stuck("b", t0.Add(time.Hour)); a != 2 || b != 0 {
+		t.Fatalf("%d %d", a, b)
+	}
+}
+
 // Films of today fill the pool: the versions, which hold nothing, stay, and
 // the owner hears why. Then a deleted film held by versions goes alone.
 func TestFullOfLiveFiles(t *testing.T) {

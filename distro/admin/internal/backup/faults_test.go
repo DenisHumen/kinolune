@@ -18,6 +18,7 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/btrfslab"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 )
 
 // repo runs restic itself on the disk of v.
@@ -196,6 +197,94 @@ func TestLeftovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone(ps)
+}
+
+// A restore that starts or ends while the timer looks around is left alone:
+// its folder is not swept away, and its end is not written over.
+func TestTickBesideRestores(t *testing.T) {
+	ctx := context.Background()
+	n := newNAS(t, oldPasswd, oldGroup)
+	top := n.lab.Paths.Pools + "/tank"
+	save := func(r Restore) {
+		t.Helper()
+		if err := n.saveRestore(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(id string) string {
+		for _, r := range n.Restores() {
+			if r.ID == id {
+				return r.State
+			}
+		}
+		return ""
+	}
+	asked := Restore{ID: newID(), State: "queued", Source: "users", Started: n.now}
+	ending := Restore{ID: newID(), State: "running", Source: "users", Started: n.now.Add(-time.Hour)}
+	starting := Restore{ID: newID(), State: "running", Source: "tank/photos", Started: n.now}
+	save(asked)
+	save(ending)
+	if err := os.MkdirAll(top+"/snapshots", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stage := top + "/.restore-" + starting.ID
+	btrfslab.Must(t, "btrfs", "-q", "subvolume", "create", top+"/snapshots/.backup-"+newID()+"-photos")
+	n.lab.Systemctl = func(args []string) (string, error) {
+		if args[len(args)-1] == restoreUnit(ending.ID) {
+			ending.State = "done"
+			save(ending)
+		}
+		return "inactive\n", nil
+	}
+	run := n.Run
+	n.Run = hookRunner{run, func(name string, args []string) {
+		if name == "btrfs" && args[1] == "delete" && strings.Contains(args[2], ".backup-") {
+			save(starting)
+			btrfslab.Must(t, "btrfs", "-q", "subvolume", "create", stage)
+		}
+	}}
+	if err := n.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	n.Run = run
+	if _, err := os.Lstat(stage); err != nil {
+		t.Fatal("the folder of a restore that has just started was deleted")
+	}
+	if a, e := state(asked.ID), state(ending.ID); a != "queued" || e != "done" || len(n.notices) != 0 {
+		t.Fatalf("%s, %s, %v", a, e, n.notices)
+	}
+	// Nothing came of it in a minute.
+	n.now = n.now.Add(2 * time.Minute)
+	if err := n.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(stage); err == nil || state(asked.ID) != "failed" || state(starting.ID) != "failed" {
+		t.Fatalf("%v %+v", err, n.Restores())
+	}
+}
+
+type hookRunner struct {
+	storage.Runner
+	before func(name string, args []string)
+}
+
+func (r hookRunner) Run(ctx context.Context, in, name string, args ...string) (string, error) {
+	r.before(name, args)
+	return r.Runner.Run(ctx, in, name, args...)
+}
+
+// A suspect that was deleted since is missing, whatever its name says.
+func TestSuspectNamedDamaged(t *testing.T) {
+	m := &Manager{Restic: func(_ context.Context, _ []string, _ io.Writer, args ...string) error {
+		if args[0] == "dump" {
+			return &ResticError{1, "cannot dump file: path " + args[2] + ": not found in snapshot"}
+		}
+		return nil
+	}}
+	f := sourceRoot + "/tank/photos/damaged car.jpg"
+	if bad, missing, err := m.trial(context.Background(), nil, "x", []string{f}); err != nil || len(bad) != 0 || len(missing) != 1 {
+		t.Fatalf("%v %v %v", bad, missing, err)
+	}
 }
 
 // The old key cannot be removed: the new one is given all the same, copies go

@@ -256,7 +256,7 @@ func (m *Manager) trial(ctx context.Context, env []string, id string, suspect []
 			continue
 		case err == nil:
 			err = failed(FailMismatch, "%s came back different", strings.TrimPrefix(f, sourceRoot))
-		case code == FailDamaged:
+		// Before the code: the text has the name of the file in it.
 		case errors.As(err, &r) && strings.Contains(r.Text, "not found in snapshot"):
 			if i < len(suspect) {
 				missing = append(missing, f)
@@ -264,6 +264,7 @@ func (m *Manager) trial(ctx context.Context, env []string, id string, suspect []
 				m.log().Warn("the trial did not find a file it was told of", "file", f)
 			}
 			continue
+		case code == FailDamaged:
 		default:
 			return bad, missing, err
 		}
@@ -391,15 +392,20 @@ func (m *Manager) sweepBackup(ctx context.Context, id string) error {
 	return errors.Join(errs...)
 }
 
+// restoring: restore id is under way. Asked for each folder when it is about
+// to go: deleting the others may have taken minutes, and a restore is written
+// down before it makes its folder.
+func (m *Manager) restoring(id string) bool {
+	var r Restore
+	err := readJSON(m.file("restores", id+".json"), &r)
+	return err == nil && (r.State == "running" || r.State == "queued")
+}
+
 // sweep deletes what jobs and restores that were cut off left on the pools
 // and beside the personal folders: a restore can be as big as all the files,
 // and a snapshot holds what is deleted since. Also after the target is gone.
 func (m *Manager) sweep(ctx context.Context) error {
 	var errs []error
-	busy := map[string]bool{}
-	for _, r := range m.Restores() {
-		busy[r.ID] = r.State == "running" || r.State == "queued"
-	}
 	pools := m.Snapshots.Paths.Pools
 	for _, glob := range []string{filepath.Join(pools, "*", "snapshots", ".backup-*"), filepath.Join(pools, "*", ".restore-*"), filepath.Join(filepath.Dir(m.Users), ".restore-*")} {
 		fs, _ := filepath.Glob(glob)
@@ -414,7 +420,7 @@ func (m *Manager) sweep(ctx context.Context) error {
 				if err = m.locked(ctx, x[2], func() error { return m.sweepBackup(ctx, x[2]) }); errors.Is(err, ErrBusy) {
 					continue // its job is running
 				}
-			case busy[x[2]]:
+			case m.restoring(x[2]):
 				continue
 			case strings.HasPrefix(f, pools+"/"):
 				m.log().Warn("left by a restore that was cut off", "path", f)
@@ -441,9 +447,15 @@ func (m *Manager) Tick(ctx context.Context) error {
 		return s == "active" || s == "activating" || s == "deactivating"
 	}
 	for _, r := range m.Restores() {
-		if (r.State == "running" || r.State == "queued") && !active(restoreUnit(r.ID)) {
-			m.endRestore(&r, failed(FailStopped, "the restore was cut off"))
+		if !m.restoring(r.ID) || active(restoreUnit(r.ID)) {
+			continue
 		}
+		// One that was asked for this moment has no unit yet, and one that ran
+		// may have ended since it was read.
+		if age := m.now().Sub(r.Started); r.State == "queued" && age >= 0 && age < time.Minute || !m.restoring(r.ID) {
+			continue
+		}
+		m.endRestore(&r, failed(FailStopped, "the restore was cut off"))
 	}
 	errs = append(errs, m.sweep(ctx))
 	for _, t := range m.Targets() {
