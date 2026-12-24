@@ -520,6 +520,8 @@ final class PlayerModel: ObservableObject {
         saveQueue.async {
             try? library.saveProgress(itemID: id, positionMs: position, durationMs: duration, watched: watched)
         }
+        // PKG-013: the other devices have no such item.
+        if library is DemoLibrary { return }
         LivePlayback.shared.beat(id, positionMs: position, durationMs: duration, playing: playing && !cancelled && !watched)
     }
 

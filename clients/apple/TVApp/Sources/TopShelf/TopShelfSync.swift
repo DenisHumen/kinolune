@@ -48,6 +48,8 @@ final class TopShelfModel: ObservableObject {
         pending = nil
         // Another link may come in during the waits below.
         let startAt = startAt
+        // The cards are of the user's library, never of the demo.
+        await browse.leaveDemo()
         let id = switch link {
         case let .item(id), let .play(id): id
         }

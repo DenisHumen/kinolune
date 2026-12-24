@@ -29,7 +29,7 @@ final class FakePlayerBackend: PlayerBackend {
     /// The file does not open, with this message.
     var refuses: String?
     var fallback: (() throws -> PlayerBackend)?
-    var isSystemPlayer = false
+    var engines: [EngineKind] = [.mpv]
 
     func emit(_ event: EngineEvent) { hub.onEvent(event: event) }
 
@@ -91,7 +91,7 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     private var _saves: [Save] = []
     private var _passwords: [Int64: String] = [:]
     var resumeMs: UInt64 = 0
-    /// Items the core picked the system player for.
+    /// Items in HDR and MP4, which the core gives to the system player.
     var systemPlayer: Set<String> = []
     var askPassword = false
     var segments: [PlaySkipSegment] = []
@@ -107,7 +107,11 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
         return PlayTarget(
             itemId: itemID, kind: episode ? .episode : .movie, title: "Title \(itemID)",
             showTitle: episode ? "Show" : nil, posterUrl: "https://example.invalid/p.jpg", season: episode ? 1 : nil, episode: episode ? 1 : nil,
-            uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"], systemPlayer: systemPlayer.contains(itemID), startPositionMs: resumeMs, durationMs: 3_000_000,
+            uris: ["http://127.0.0.1:1/token/1/\(itemID).mkv"],
+            media: systemPlayer.contains(itemID)
+                ? AppleMediaFacts(container: "mov,mp4,m4a,3gp,3g2,mj2", videoCodec: "hevc", hdr: ["hdr10"])
+                : AppleMediaFacts(container: "matroska,webm", videoCodec: "h264"),
+            startPositionMs: resumeMs, durationMs: 3_000_000,
             sourceId: 7, relPath: "\(itemID).mkv", sourceName: "NAS",
             passwordMissing: false,
             subtitles: [PlaySubtitle(uri: "http://127.0.0.1:1/token/1/\(itemID).en.srt", title: "\(itemID).en.srt",
@@ -165,6 +169,11 @@ final class PlayerModelTests: XCTestCase {
     override func setUp() async throws {
         backend = FakePlayerBackend()
         library = FakePlaybackLibrary()
+        // The beta engine may be on in the simulator the tests run in.
+        let defaults = UserDefaults.standard
+        let before = defaults.object(forKey: PlayerBackends.ownEngineKey) as? Bool
+        defaults.set(false, forKey: PlayerBackends.ownEngineKey)
+        addTeardownBlock { UserDefaults.standard.set(before, forKey: PlayerBackends.ownEngineKey) }
     }
 
     private func model(_ id: String = "m1") -> PlayerModel {
@@ -648,7 +657,7 @@ final class PlayerModelTests: XCTestCase {
     /// to it, and one it shows better does not stay with libmpv.
     func testTheEngineFollowsTheNextEpisode() async {
         let second = FakePlayerBackend()
-        backend.isSystemPlayer = true
+        backend.engines = [.avFoundation, .mpv]
         library.systemPlayer = ["e1"]
         var made = [backend!, second]
         let m = PlayerModel(itemID: "e1", library: library, makeBackend: { _ in made.removeFirst() })
@@ -660,6 +669,43 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertTrue(backend.closed)
         XCTAssertEqual(second.opened.count, 1)
         XCTAssertTrue(m.backend === second)
+    }
+
+    /// PLAY-APL-011: the same order plays the next episode with the engine
+    /// that is there.
+    func testTheEngineStaysForTheSameKindOfFile() async {
+        let m = await started("e1")
+        m.playNext()
+        await settle()
+        XCTAssertFalse(backend.closed)
+        XCTAssertEqual(backend.opened.count, 2)
+    }
+
+    /// PLAY-APL-011: the beta comes into the order only when it is on, and
+    /// every engine hands a film to the next one of the order.
+    func testTheEnginesFollowTheOrderOfTheCore() throws {
+        let defaults = UserDefaults.standard
+        library.systemPlayer = ["m2"]
+        let plain = try library.playTarget(itemID: "m1"), hdr = try library.playTarget(itemID: "m2")
+
+        defaults.set(false, forKey: PlayerBackends.ownEngineKey)
+        XCTAssertEqual(PlayerBackends.choose(for: plain).engines, [.mpv])
+        XCTAssertEqual(PlayerBackends.choose(for: hdr).engines, [.avFoundation, .mpv])
+        defaults.set(true, forKey: PlayerBackends.ownEngineKey)
+        XCTAssertEqual(PlayerBackends.choose(for: plain).engines, [.videoToolbox, .mpv])
+        XCTAssertEqual(PlayerBackends.choose(for: hdr).engines, [.avFoundation, .videoToolbox, .mpv])
+
+        let first = try PlayerBackends.make(for: hdr)
+        defer { first.close() }
+        XCTAssertTrue(first is SystemPlayerBackend)
+        let second = try XCTUnwrap(first.fallback)()
+        defer { second.close() }
+        XCTAssertTrue(second is SampleBufferBackend)
+        XCTAssertEqual(second.engines, [.videoToolbox, .mpv])
+        let third = try XCTUnwrap(second.fallback)()
+        defer { third.close() }
+        XCTAssertTrue(third is MPVBackend)
+        XCTAssertNil(third.fallback)
     }
 
     func testTimesAndEndsAt() async {

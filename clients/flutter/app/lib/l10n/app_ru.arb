@@ -355,6 +355,8 @@
   "commonUnsavedBody": "Изменения ещё не сохранены.",
   "commonUnsavedDiscard": "Не сохранять",
   "commonUnsavedTitle": "Сохранить изменения?",
+  "demoBanner": "Демо-медиатека",
+  "demoLeave": "Выйти из демо",
   "detailActionFailed": "Не получилось. Попробуйте ещё раз.",
   "detailCastCrew": "Актёры и съёмочная группа",
   "detailCollection": "Входит в «{name}»",

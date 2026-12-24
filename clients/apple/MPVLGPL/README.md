@@ -22,6 +22,10 @@ clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Framewo
 
 Готовый набор для всех срезов — артефакт `MPVLGPL-xcframeworks` job `mpv-xcframeworks` в `.github/workflows/apple-core.yml` (распаковать `ditto -x -k MPVLGPL-Frameworks.zip clients/apple/MPVLGPL`).
 
+## Манифесты приватности
+
+`privacy/Libmpv.xcprivacy` и `privacy/FFmpeg.xcprivacy` скрипт `make-xcframeworks.sh` кладёт в framework до подписи (PKG-013). После обновления mpv или FFmpeg сверьте список: `python3 tools/legal/privacy_manifests.py check-binary <приложение.app>`.
+
 ## Проверка лицензии
 
 `clients/apple/AlphaPlayerKit/scripts/check-license.sh binary --store clients/apple/MPVLGPL/Frameworks` — в бинарниках есть `-Dgpl=false` и «LGPL version 2.1 or later» и нет `--enable-gpl`, `--enable-nonfree`, `--enable-version3`, «LGPL version 3», «GPL version». В CI это делает job `mpv-xcframeworks` вместе с канарейкой, которая обязана не пройти.

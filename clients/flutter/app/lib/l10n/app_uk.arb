@@ -355,6 +355,8 @@
   "commonUnsavedBody": "Зміни ще не збережено.",
   "commonUnsavedDiscard": "Не зберігати",
   "commonUnsavedTitle": "Зберегти зміни?",
+  "demoBanner": "Демо-медіатека",
+  "demoLeave": "Вийти з демо",
   "detailActionFailed": "Не вдалося. Спробуйте ще раз.",
   "detailCastCrew": "Актори та знімальна група",
   "detailCollection": "Входить до «{name}»",

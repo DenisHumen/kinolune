@@ -297,6 +297,8 @@ void main() {
         'openFiles',
         // UI-039: uploading from a computer's browser into «Личное».
         'webUpload',
+        // PKG-013: the banner of the demo library.
+        'demo',
       ];
       for (final k in _keys(en)) {
         expect(
