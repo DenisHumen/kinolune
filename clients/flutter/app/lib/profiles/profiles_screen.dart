@@ -1021,7 +1021,7 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
         height: (MediaQuery.sizeOf(context).height * .42).clamp(180.0, 360.0),
         // Every level is read from its top.
         child: ListView(
-          key: ValueKey('${source?.id}/$_dir'),
+          key: ValueKey((source?.id, _dir)),
           padding: EdgeInsets.zero,
           children: rows,
         ),
