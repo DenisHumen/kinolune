@@ -176,7 +176,8 @@ fi
 wait_for 420 "SSH (see ${WORK_DIR}/serial.log)" vm true
 vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = true\n' \
     > /etc/containers/registries.conf.d/50-alpha-local.conf"
-vm "mkdir -p /etc/alpha && echo ALPHA_HEALTH_WAIT=90 > /etc/alpha/health.conf"
+# HEALTH_WAIT: alpha-health-lib.sh reads the file after it has used ALPHA_HEALTH_WAIT.
+vm "mkdir -p /etc/alpha && echo HEALTH_WAIT=90 > /etc/alpha/health.conf"
 
 # --- 1. power on -> TV mode ------------------------------------------------------------------
 if step tv; then
@@ -416,7 +417,7 @@ code() { api "$@" | tail -1; }
 allowed() {
     local c
     c="$(code "$@")"
-    # Only a finished restart of the session is worth waiting for, not a refusal.
+    # "Busy" is worth waiting for, a refusal is not.
     [[ "${c}" != 403 ]] || die "$1 $2: the session may not update" 2>&3
     [[ "${c}" == 202 ]] || { echo "$1 $2: ${c}" >&2; return 1; }
 }
