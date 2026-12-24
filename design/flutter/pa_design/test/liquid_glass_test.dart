@@ -78,7 +78,8 @@ void main() {
           optics: PaLiquidOptics.regular,
           blurSigma: 8,
           saturation: 1.4,
-          tint: veil,
+          tint: Color(0x20102030),
+          plain: veil,
           child: SizedBox(width: 120, height: 60, child: Text('on glass')),
         ),
       ),
@@ -100,6 +101,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     PaLiquidGlass.strength.value = 0;
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('without the lens text panels are solid, thin glass is not',
+      (tester) async {
+    addTearDown(PaLiquidGlass.reset);
+    PaLiquidGlass.debugAvailable = true;
+    PaLiquidGlass.strength.value = 0;
+    for (final (level, tokens) in [
+      (PaGlassLevel.thin, PaGlassScheme.dark.thin),
+      (PaGlassLevel.regular, PaGlassScheme.dark.regular),
+      (PaGlassLevel.thick, PaGlassScheme.dark.thick),
+    ]) {
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: PaGlass(
+            level: level,
+            child: const SizedBox(width: 120, height: 60),
+          ),
+        ),
+      ));
+      expect(
+        find.byType(PaLiquidBackdrop),
+        paints
+          ..rrect(
+              color:
+                  level == PaGlassLevel.thin ? tokens.tint : tokens.fallback),
+      );
+    }
   });
 
   test('a lens at no power neither bends nor lights', () {

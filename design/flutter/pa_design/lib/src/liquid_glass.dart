@@ -136,11 +136,19 @@ abstract final class PaLiquidGlass {
 
   /// Whether glass can be drawn with refraction now.
   static bool get available =>
-      enabled && _program != null && ui.ImageFilter.isShaderFilterSupported;
+      enabled &&
+      (_program != null && ui.ImageFilter.isShaderFilterSupported ||
+          debugAvailable);
+
+  /// For tests, where no shader runs: draw the panels as [available] glass
+  /// does. Only with [strength] at 0.
+  @visibleForTesting
+  static bool debugAvailable = false;
 
   /// For tests: forget the loaded shader.
   @visibleForTesting
   static void reset() {
+    debugAvailable = false;
     _program = null;
     _loading = null;
     enabled = true;
@@ -159,8 +167,9 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
     required this.blurSigma,
     required this.saturation,
     required this.tint,
+    Color? plain,
     super.child,
-  });
+  }) : plain = plain ?? tint;
 
   /// Corner radius (one for all corners).
   final double radius;
@@ -177,6 +186,11 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
   /// Veil over the glass (the `glass.<level>.tint` token).
   final Color tint;
 
+  /// The veil while there is no lens ([PaLiquidGlass.strength] is 0): nothing
+  /// is blurred under it then, so text on the panel may need more of it. It
+  /// turns into [tint] as the lens grows in.
+  final Color plain;
+
   @override
   RenderPaLiquidBackdrop createRenderObject(BuildContext context) =>
       RenderPaLiquidBackdrop(
@@ -185,6 +199,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
         blurSigma: blurSigma,
         saturation: saturation,
         tint: tint,
+        plain: plain,
         devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
       );
 
@@ -196,6 +211,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       ..blurSigma = blurSigma
       ..saturation = saturation
       ..tint = tint
+      ..plain = plain
       ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
   }
 }
@@ -215,12 +231,14 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     required double blurSigma,
     required double saturation,
     required Color tint,
+    required Color plain,
     required double devicePixelRatio,
   })  : _radius = radius,
         _optics = optics,
         _blurSigma = blurSigma,
         _saturation = saturation,
         _tint = tint,
+        _plain = plain,
         _dpr = devicePixelRatio;
 
   double _radius;
@@ -237,6 +255,9 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   Color _tint;
   set tint(Color v) => _set(_tint != v, () => _tint = v);
+
+  Color _plain;
+  set plain(Color v) => _set(_plain != v, () => _plain = v);
 
   double _dpr;
   set devicePixelRatio(double v) => _set(_dpr != v, () => _dpr = v);
@@ -274,7 +295,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
       _clip.layer = null;
       _filter.layer = null;
       context.canvas
-          .drawRRect(RRect.fromRectAndRadius(box, r), Paint()..color = _tint);
+          .drawRRect(RRect.fromRectAndRadius(box, r), Paint()..color = _plain);
       super.paint(context, offset);
       return;
     }
@@ -306,6 +327,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
       ui.FragmentProgram program, Rect g, double radiusPx, double scale) {
     final k = PaLiquidGlass.strength.value.clamp(0.0, 1.0);
     final o = k == 1 ? _optics : _optics.scaled(k);
+    final tint = k == 1 ? _tint : Color.lerp(_plain, _tint, k)!;
     final shader = program.fragmentShader();
     // The engine shades a lens 120 units tall. A control is one lens; a
     // panel taller than [lensHeight] keeps the bevel of a lens that tall,
@@ -338,10 +360,10 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     f(-0.6);
     f(-0.8);
     f(0);
-    f(_tint.r);
-    f(_tint.g);
-    f(_tint.b);
-    f(_tint.a);
+    f(tint.r);
+    f(tint.g);
+    f(tint.b);
+    f(tint.a);
     f(_dpr * scale);
     final lens = ui.ImageFilter.shader(shader);
     final sigma = _blurSigma * _dpr * scale * k;

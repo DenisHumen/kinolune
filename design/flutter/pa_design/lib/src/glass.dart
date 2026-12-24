@@ -205,6 +205,10 @@ class PaGlass extends StatelessWidget {
           blurSigma: sigmaOf(t.blur) * optics.frost,
           saturation: t.saturation,
           tint: t.tint,
+          // Menus, sheets and notices are text over whatever is there: as
+          // solid as without blur until there is one (UI-076). Thin glass
+          // (the sidebar, chips) keeps its look.
+          plain: level == PaGlassLevel.thin ? t.tint : t.fallback,
           child: Padding(padding: padding, child: child),
         ),
       );
