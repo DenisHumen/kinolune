@@ -9,8 +9,19 @@ class SceneDelegate: FlutterSceneDelegate {
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     LaunchLinks.shared.open(connectionOptions.urlContexts)
+    // UI-077: a title found in Spotlight.
+    connectionOptions.userActivities.compactMap(SystemLink.of).forEach(SystemLink.open)
     // UI-078: a quick action of the icon that starts the app.
     if let item = connectionOptions.shortcutItem { QuickActions.shared.perform(item) }
+  }
+
+  // UI-077: the same while the app runs.
+  override func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    guard let link = SystemLink.of(userActivity) else {
+      super.scene(scene, continue: userActivity)
+      return
+    }
+    SystemLink.open(link)
   }
 
   // UI-078: a quick action while the app runs.

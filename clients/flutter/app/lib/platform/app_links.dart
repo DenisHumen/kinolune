@@ -4,6 +4,8 @@
 // platform, `kinolune://`:
 // * `kinolune://item/<id>` — the page of a library item;
 // * `kinolune://play/<id>` — resume a library item (Watch Next cards);
+// * `kinolune://continue` — resume what was started last (UI-077, Siri and
+//   Shortcuts);
 // * `kinolune://channel/<login>` — a Twitch channel's page;
 // * `kinolune://twitch/vod/<id>?t=<ms>` — a Twitch VOD at a position;
 // * `kinolune://twitch/live/<login>` — a channel's live stream (BUG-028:
@@ -42,6 +44,7 @@ import 'package:material_ui/material_ui.dart';
 import '../files/library_upload.dart' show openDownloadsScreen;
 import '../integration/library.dart';
 import '../remote/remote_ui.dart' show openRemote;
+import '../screens/home_feed.dart' show HomeFeed;
 import '../screens/library_item_menu.dart' show playLibraryItem;
 import '../screens/routes.dart';
 import '../screens/search_screen.dart';
@@ -87,6 +90,8 @@ sealed class AppLink {
     switch (u.host) {
       case 'play' when seg.length == 1:
         return PlayLink(seg.first);
+      case 'continue' when seg.isEmpty:
+        return const ContinueLink();
       case 'item' when seg.length == 1:
         return ItemLink(seg.first);
       case 'channel' when seg.length == 1 && _twitchLogin.hasMatch(seg.first):
@@ -200,6 +205,12 @@ sealed class AppLink {
 class PlayLink extends AppLink {
   const PlayLink(this.id);
   final String id;
+}
+
+/// What was started last (UI-077): which one is known only here, behind the
+/// locks.
+class ContinueLink extends AppLink {
+  const ContinueLink();
 }
 
 class ItemLink extends AppLink {
@@ -421,6 +432,16 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       if (ctx != null && ctx.mounted) openDownloadsScreen(ctx);
     case FamilyJoinLink():
       homeNav();
+    case ContinueLink():
+      final row = await HomeFeed(
+        services.library,
+        hidden: services.continueHidden,
+      ).continueRow().first;
+      // A Twitch record is not in the library. Nothing started: Home.
+      final item = row.map((e) => e.item).nonNulls.firstOrNull;
+      final ctx = homeNav()?.context;
+      if (item == null || ctx == null || !ctx.mounted) return;
+      await playLibraryItem(ctx, item);
     case SearchLink(query: ''):
       shell.openSearch();
     case SearchLink(:final query):

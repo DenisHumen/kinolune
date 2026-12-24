@@ -45,6 +45,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneContinueWidget") {
       ContinueWidgetBridge.shared.attach(registrar.messenger())
     }
+    // UI-077: the library for Siri, Shortcuts and Spotlight.
+    if let registrar = registry.registrar(forPlugin: "KinoluneSystemIndex") {
+      SystemIndexBridge.shared.attach(registrar.messenger())
+    }
     // UI-078: the quick actions of the icon and the button of Control Center.
     if let registrar = registry.registrar(forPlugin: "KinoluneQuickActions") {
       QuickActions.shared.attach(registrar.messenger())
