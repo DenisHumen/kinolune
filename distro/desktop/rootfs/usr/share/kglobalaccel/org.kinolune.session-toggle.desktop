@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: MPL-2.0
 # DIST-042: the way between TV mode and the desktop without a mouse, until the
-# app has its own button (KWin reads this folder in both sessions).
+# app has its own button. KWin reads this folder in both sessions; it takes keys
+# from actions only and skips files with NoDisplay.
 [Desktop Entry]
 Type=Application
-Name=TV mode or desktop
-Name[ru]=Режим ТВ или рабочий стол
-Name[uk]=Режим ТВ або робочий стіл
-Exec=/usr/bin/kinolune-session-select toggle
+Name=TV mode and desktop
+Name[ru]=Режим ТВ и рабочий стол
+Name[uk]=Режим ТВ і робочий стіл
 Icon=video-television
-NoDisplay=true
+Actions=Toggle;
 StartupNotify=false
 X-KDE-GlobalShortcutType=Service
+
+[Desktop Action Toggle]
+Name=Switch between TV mode and the desktop
+Name[ru]=Переключить режим ТВ и рабочий стол
+Name[uk]=Перемкнути режим ТВ і робочий стіл
+Exec=/usr/bin/kinolune-session-select toggle
 X-KDE-Shortcuts=Meta+Shift+T

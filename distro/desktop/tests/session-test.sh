@@ -15,7 +15,7 @@ export HOME="${T}/home" KL_STATE="${T}/state" KL_RUN="${T}/run"
 export KL_LIB="${ROOT}/usr/libexec/kinolune/session-lib.sh"
 export KL_APP_RUNNER="${ROOT}/usr/libexec/kinolune/kinolune-tv-app"
 export KL_BOOT_ID_FILE="${T}/boot_id" KL_UPTIME_FILE="${T}/uptime"
-export KL_APP="${T}/bin/app" KL_PLASMA="${T}/bin/plasma" KL_KEYRING=true KL_BACKOFF=0
+export KL_APP="${T}/bin/app" KL_PLASMA="${T}/bin/plasma" KL_BACKOFF=0
 export PATH="${T}/bin:${PATH}" LOG="${T}/log"
 
 # shellcheck disable=SC2016 # the stand-ins expand their own variables

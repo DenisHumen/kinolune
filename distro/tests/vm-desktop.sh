@@ -11,14 +11,14 @@
 #     fallback one does; the app never starts: the desktop opens; no black screen at the end;
 #  4. a password stored in TV mode is there on the desktop and after a restart;
 #  5. a virtual TV remote over HDMI-CEC: arrows, OK and Back arrive as keys;
-#  6. the setting "what opens after a restart";
+#  6. the setting "what opens after a restart"; the login screen when automatic login is off;
 #  7. update v1 -> v2 and rollback from the session, without a password (alpha-updated);
 #  8. no screen connected: the health checks pass;
 #  9. an update with a broken session returns to v2 by itself.
 # Env: ENGINE, QEMU_EXEC (see run-vm.sh), KEEP=1 leaves the VM and registry running,
 #      SHOTS=dir keeps pictures of every step, SWITCH_LIMIT=seconds (10; CI has no GPU and
 #      few cores), SKIP_BUILD=1 takes the images of the last run, ONLY="tv switch ..." runs
-#      only these steps: tv switch crash secret cec boot update noscreen rollback.
+#      only these steps: tv switch crash secret cec boot login update noscreen rollback.
 set -euo pipefail
 source "$(dirname "$0")/../scripts/lib.sh"
 
@@ -93,21 +93,20 @@ lit() { [[ "$(scr light | awk '{print ($2 > 0.002)}')" == 1 ]]; }
 new_app() { local p; p="$(app_pid)"; [[ -n "${p}" && "${p}" != "$1" ]]; }
 select_session() { us "/usr/bin/kinolune-session-select $1"; }
 
-# timed SECONDS LIMIT WHAT CMD...: run CMD and measure when the picture settles.
-timed() {
-    local seconds="$1" limit="$2" what="$3" out settled
-    shift 3
-    scr settle "${seconds}" > "${WORK_DIR}/settle.json" &
-    local watcher=$!
-    "$@"
-    wait "${watcher}"
+# judge LIMIT WHAT: the watched screen (settle.json) is not black and settled in time.
+judge() {
+    local out settled
     out="$(cat "${WORK_DIR}/settle.json")"
     settled="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["settled_s"])' <<< "${out}")"
-    log "TIME ${what}: ${settled} s ${out}"
+    log "TIME $2: ${settled} s ${out}"
     python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d["end_lit"] < 0.002)' <<< "${out}" \
-        || die "${what}: the screen is black at the end"
-    python3 -c "import sys; sys.exit(float('${settled}') > ${limit})" \
-        || die "${what}: ${settled} s, the limit is ${limit} s"
+        || die "$2: the screen is black at the end"
+    python3 -c "import sys; sys.exit(float('${settled}') > $1)" || die "$2: ${settled} s, the limit is $1 s"
+}
+# by_keys WHAT: Super+Shift+T, timed from the key press to the picture that stays.
+by_keys() {
+    scr settle 30 meta_l+shift+t > "${WORK_DIR}/settle.json"
+    judge "${SWITCH_LIMIT}" "$1"
 }
 
 push() { # push LOCAL_TAG: the tag the VM follows moves to it
@@ -147,7 +146,7 @@ if step tv; then
     wait_for 60 "a picture on the screen" lit
     [[ "$(vm "loginctl show-session \$(loginctl show-seat seat0 -p ActiveSession --value) -p Name --value")" == "${TV_USER}" ]] \
         || die "the session on the screen is not ${TV_USER}'s"
-    vm "systemctl is-enabled plasma-setup.service" | grep -qx masked || die "plasma-setup is not masked"
+    [[ "$(vm "systemctl is-enabled plasma-setup.service" || true)" == masked ]] || die "plasma-setup is not masked"
     vm "pgrep -f plasma-login-greeter" >/dev/null && die "the login screen is running"
     vm systemctl is-system-running --wait >/dev/null || true
     wait_for 240 "health checks" healthy
@@ -161,20 +160,27 @@ fi
 # --- 2. switching ----------------------------------------------------------------------------
 if step switch; then
     before="$(boot_id)"
-    timed 30 "${SWITCH_LIMIT}" "TV mode -> desktop" select_session desktop
-    wait_for 60 "the desktop" in_desktop
-    [[ -z "$(vm "pgrep -x -u ${TV_USER} 'kinolune|cage'" || true)" ]] || die "the app of TV mode still runs"
-    shot 02-desktop
-    timed 30 "${SWITCH_LIMIT}" "desktop -> TV mode" select_session tv
     wait_for 60 "TV mode" in_tv
-    [[ -z "$(vm "pgrep -x -u ${TV_USER} plasmashell" || true)" ]] || die "plasmashell still runs"
-    shot 03-tv-mode-again
-    scr key meta_l+shift+t
-    wait_for 60 "the desktop by keys" in_desktop
+    # The first desktop of a new user writes its settings: not timed.
+    select_session desktop
+    wait_for 60 "the desktop" in_desktop
     wait_for 30 "a picture" lit
-    sleep 8
-    scr key meta_l+shift+t
-    wait_for 60 "TV mode by keys" in_tv
+    sleep 10
+    [[ -z "$(vm "pgrep -x -u ${TV_USER} 'cage' || pgrep -u ${TV_USER} -f kinolune-tv-app" || true)" ]] || die "TV mode still runs"
+    shot 02-desktop
+    scr key meta_l
+    sleep 4
+    shot 03-desktop-menu
+    scr key esc
+    select_session tv
+    wait_for 60 "TV mode" in_tv
+    sleep 10
+    by_keys "TV mode -> desktop"
+    in_desktop || die "the keys did not open the desktop"
+    by_keys "desktop -> TV mode"
+    in_tv || die "the keys did not open TV mode"
+    [[ -z "$(vm "pgrep -x -u ${TV_USER} plasmashell" || true)" ]] || die "plasmashell still runs"
+    shot 04-tv-mode-again
     [[ "$(boot_id)" == "${before}" ]] || die "the machine restarted"
     log "OK switched both ways by command and by Super+Shift+T"
 fi
@@ -185,10 +191,13 @@ if step crash; then
     sleep 5
     pid="$(app_pid)"
     session="$(vm "loginctl show-seat seat0 -p ActiveSession --value")"
-    timed 20 15 "app killed -> back on the screen" vm "kill -KILL ${pid}"
+    scr settle 20 > "${WORK_DIR}/settle.json" &
+    vm "kill -KILL ${pid}"
+    wait $!
+    judge 15 "app killed -> back on the screen"
     new_app "${pid}" || die "no new app after the crash"
     [[ "$(vm "loginctl show-seat seat0 -p ActiveSession --value")" == "${session}" ]] || die "a crash of the app ended the session"
-    shot 04-after-crash
+    shot 05-after-crash
     log "OK the app is back after kill -9, in the same session"
 
     vm "printf '#!/usr/bin/bash\nexit 1\n' > /run/broken && chmod 755 /run/broken && chcon --reference=/usr/bin/cage /run/broken
@@ -198,7 +207,7 @@ if step crash; then
     wait_for 60 "the app in it" in_tv
     wait_for 30 "a picture" lit
     sleep 5
-    shot 05-fallback-compositor
+    shot 06-fallback-compositor
     vm "umount /usr/bin/kwin_wayland"
     log "OK KWin does not start -> cage"
 
@@ -206,7 +215,7 @@ if step crash; then
     wait_for 90 "the desktop instead of an app that never starts" in_desktop
     wait_for 60 "a picture" lit
     sleep 8
-    shot 06-app-never-starts
+    shot 07-app-never-starts
     vm "umount /opt/kinolune/kinolune; rm -f /run/broken"
     select_session tv
     wait_for 60 "TV mode when asked for again" in_tv
@@ -255,6 +264,21 @@ if step boot; then
     log "OK the setting decides what opens after a restart"
 fi
 
+# --- login screen instead of automatic login -----------------------------------------------------
+if step login; then
+    vm "mkdir -p /etc/kinolune && echo KINOLUNE_AUTOLOGIN=no > /etc/kinolune/session.conf"
+    reboot_vm
+    wait_for 120 "the login screen" vm "pgrep -f plasma-login-greeter"
+    wait_for 60 "a picture" lit
+    wait_for 240 "health checks on the login screen" healthy
+    sleep 8
+    shot 11-login-screen
+    vm "rm /etc/kinolune/session.conf"
+    reboot_vm
+    wait_for 180 "TV mode" in_tv
+    log "OK automatic login off -> the login screen, health checks pass"
+fi
+
 # --- 7. update and rollback from the session ---------------------------------------------------
 api() { # api METHOD PATH [BODY]: HTTP code, then the answer
     us "curl -s -w '\\\\n%{http_code}' --unix-socket /run/alpha-updated/session.sock -X $1 \
@@ -278,7 +302,7 @@ if step update; then
     wait_for 180 "TV mode of ${V2}" in_tv
     wait_for 240 "health checks of ${V2}" healthy
     sleep 5
-    shot 07-updated
+    shot 08-updated
     log "OK updated to ${V2} from the session without a password"
     old="$(boot_id)"
     accepted POST /v1/rollback '{\"reboot\":true}'
@@ -286,7 +310,7 @@ if step update; then
     [[ "$(version)" == "${V1}" ]] || die "after the rollback booted $(version), expected ${V1}"
     wait_for 180 "TV mode of ${V1}" in_tv
     [[ "$(vm "cat /home/${TV_USER}/kept.txt")" == mine ]] || die "a file of the user is gone"
-    shot 08-rolled-back
+    shot 09-rolled-back
     log "OK rolled back to ${V1}, the files are there"
 fi
 
@@ -317,7 +341,7 @@ if step rollback; then
     wait_for 180 "TV mode of ${good}" in_tv
     vm "grep -qx '${V3}' /var/lib/alpha/failed-updates/*/version" || die "no diagnostics about ${V3}"
     vm "test -s \$(ls -d /var/lib/alpha/failed-updates/* | tail -1)/plasmalogin.log" || die "no log of the login manager in the diagnostics"
-    shot 09-automatic-rollback
+    shot 10-automatic-rollback
     log "OK ${V3} failed its health checks, ${good} is back by itself after $(($(date +%s) - start)) s"
 fi
 log "PASS: Kinolune OS Desktop"

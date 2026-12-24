@@ -204,7 +204,15 @@ RUN set -eux; \
     systemctl mask plasma-setup.service; \
     # One entry in the session list: kinolune-session opens Plasma itself.
     rm -f /usr/share/wayland-sessions/plasma*.desktop; \
+    # generic-logos has its neutral pictures under the Fedora names as well.
+    find /usr/share/pixmaps /usr/share/icons -iname '*fedora*' -delete; \
     systemd-hwdb update --usr; \
+    # Every file of the image has the same time, so programs would trust the old
+    # cache of icons and not find ours.
+    gtk-update-icon-cache -f /usr/share/icons/hicolor; \
+    # The splash of Plasma shows its logo and makes the switch slower.
+    systemctl --global mask plasma-ksplash.service; \
+    systemctl --global preset kinolune-keyring.service; \
     systemctl set-default graphical.target; \
     systemctl preset plasmalogin.service kinolune-session-user.service NetworkManager.service bluetooth.service \
         avahi-daemon.service firewalld.service chronyd.service sshd.service \
@@ -216,7 +224,7 @@ RUN set -eux; \
     for svc in samba-client ssh; do \
         firewall-offline-cmd --zone=home --remove-service-from-zone="${svc}" || true; \
     done; \
-    rm -rf /run/dnf /run/selinux-policy /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
+    rm -rf /run/dnf /run/selinux-policy /run/plasmalogin /var/log/* /var/cache/* /var/tmp/* /tmp/*; \
     bootc container lint
 
 LABEL org.opencontainers.image.title="Kinolune OS Desktop" \

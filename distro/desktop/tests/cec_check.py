@@ -17,7 +17,7 @@ import sys
 import time
 
 # Remote key of cec-ctl -> key code of the kernel (input-event-codes.h).
-KEYS = {"up": 103, "down": 108, "left": 105, "right": 106, "select": 28, "exit": 1}
+KEYS = {"up": 103, "down": 108, "left": 105, "right": 106, "select": 28, "back": 1}
 EVENT = struct.Struct("llHHi")
 
 
@@ -39,9 +39,16 @@ def main() -> int:
     unit = f"kinolune-cec@{os.path.basename(tv)}.service"
     subprocess.run(["systemctl", "stop", unit], check=False)
     ctl(tv, "--tv")
+    # Plug the cable in: only now the computer learns its place on the bus, as
+    # with a TV that is turned on later. The kernel takes the address by itself.
+    for video in glob.glob("/dev/video*"):
+        plug = ["v4l2-ctl", f"--device={video}", "--set-ctrl=hdmi_000_0_is_connected_to=2"]
+        subprocess.run(plug, capture_output=True, check=False)
+    time.sleep(3)
     address = re.search(r"Logical Address\s*: (\d+)", ctl(pc))
     if not address:
-        sys.exit("no logical address")
+        print(ctl(pc))
+        sys.exit("no logical address after the cable was plugged in")
     inputs = {}
     for path in glob.glob("/sys/class/input/event*/device/phys"):
         inputs[open(os.open(f"/dev/input/{path.split('/')[4]}", os.O_RDONLY), "rb", buffering=0)] = path

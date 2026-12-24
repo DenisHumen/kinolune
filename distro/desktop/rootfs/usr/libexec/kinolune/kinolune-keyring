@@ -8,21 +8,15 @@ in a file only the user can read: that protects the passwords from other users,
 not from someone who takes the disk (disk encryption is DIST-006's business).
 
 ksecretd takes the key the way pam_kwallet hands it over: 56 bytes in a pipe,
-then the environment of the session over a socket. The same script runs in TV
-mode and on the desktop, so both open one wallet.
+then the environment over a socket. Both are filled before it starts, so this
+process simply becomes ksecretd (kinolune-keyring.service).
 """
 
 import os
 import socket
-import subprocess
 import sys
 
 KEY_LEN = 56
-
-
-def owned(name: str) -> bool:
-    cmd = ["busctl", "--user", "--quiet", "status", name]
-    return subprocess.run(cmd, stderr=subprocess.DEVNULL, check=False).returncode == 0
 
 
 def key() -> bytes:
@@ -48,36 +42,26 @@ def key() -> bytes:
 
 
 def main() -> int:
-    if owned("org.freedesktop.secrets"):
-        return 0
     sock_path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "kinolune-keyring.socket")
-    env = dict(os.environ, PAM_KWALLET5_LOGIN=sock_path)
-    secret = key()
     read_end, write_end = os.pipe()
+    os.write(write_end, key())
+    os.close(write_end)
     if os.path.exists(sock_path):
         os.unlink(sock_path)
     server = socket.socket(socket.AF_UNIX)
-    old = os.umask(0o177)
+    os.umask(0o077)
     server.bind(sock_path)
-    os.umask(old)
     server.listen(1)
-    subprocess.Popen(
-        ["/usr/bin/ksecretd", "--pam-login", str(read_end), str(server.fileno())],
-        pass_fds=(read_end, server.fileno()),
-        env=env,
-        start_new_session=True,
-        stdin=subprocess.DEVNULL,
-    )
-    os.close(read_end)
-    os.write(write_end, secret)
-    os.close(write_end)
     with socket.socket(socket.AF_UNIX) as client:
         client.connect(sock_path)
         lines = (f"{k}={v}\n" for k, v in os.environ.items() if "\n" not in v)
         client.sendall("".join(lines).encode())
-    server.close()
     os.unlink(sock_path)
-    return 0
+    # ksecretd looks for the key only when this name is set.
+    os.environ["PAM_KWALLET5_LOGIN"] = sock_path
+    for fd in (read_end, server.fileno()):
+        os.set_inheritable(fd, True)
+    os.execv("/usr/bin/ksecretd", ["ksecretd", "--pam-login", str(read_end), str(server.fileno())])
 
 
 if __name__ == "__main__":

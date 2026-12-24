@@ -5,8 +5,9 @@
   vm_screen.py SOCKET shot FILE.png          a picture
   vm_screen.py SOCKET key meta_l+shift+t ... key presses (QEMU qcodes)
   vm_screen.py SOCKET light                  mean brightness 0-255, share of lit pixels
-  vm_screen.py SOCKET settle SECONDS [DIR]   watch the screen: when it last became black,
-                                             when it reached the picture it stays with
+  vm_screen.py SOCKET settle SECONDS [KEYS]  press KEYS, if given, and watch the screen: how
+                                             long it is black, when it reached the picture
+                                             it stays with
 Only the standard library. The file paths are those of the machine QEMU runs on.
 """
 
@@ -61,13 +62,17 @@ def distance(a: tuple[int, int, bytes], b: tuple[int, int, bytes]) -> float:
     return sum(abs(x - y) > 24 for x, y in zip(a[2], b[2], strict=True)) / len(a[2])
 
 
-def settle(qmp: Qmp, seconds: float, keep: str | None, folder: str) -> None:
+def press(qmp: Qmp, combination: str) -> None:
+    qmp("send-key", keys=[{"type": "qcode", "data": k} for k in combination.split("+")])
+
+
+def settle(qmp: Qmp, seconds: float, keys: str | None, folder: str) -> None:
     start = time.monotonic()
+    if keys:
+        press(qmp, keys)
     frames = []
     while (now := time.monotonic() - start) < seconds:
         frames.append((now, sample(qmp, folder)))
-        if keep:
-            qmp("screendump", filename=os.path.join(keep, f"{now:06.2f}.png"), format="png")
         time.sleep(max(0.0, 0.25 - (time.monotonic() - start - now)))
     last = frames[-1][1]
     changed = [t for t, f in frames if distance(f, last) > 0.05]
@@ -95,8 +100,7 @@ def main() -> int:
             qmp("screendump", filename=os.path.abspath(args[0]), format="png")
         elif what == "key":
             for combination in args:
-                keys = [{"type": "qcode", "data": k} for k in combination.split("+")]
-                qmp("send-key", keys=keys)
+                press(qmp, combination)
                 time.sleep(0.3)
         elif what == "light":
             grid = sample(qmp, folder)[2]

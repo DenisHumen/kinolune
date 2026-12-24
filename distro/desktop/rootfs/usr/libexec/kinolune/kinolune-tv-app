@@ -13,7 +13,8 @@ read -r -a app <<< "${KL_APP:-/usr/bin/kinolune --tv}"
 dbus-update-activation-environment --systemd \
     WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE KINOLUNE_OS_SESSION 2>/dev/null || true
 systemctl --user start kinolune-tv.target 2>/dev/null || true
-"${KL_KEYRING:-/usr/libexec/kinolune/kinolune-keyring}" || kl_log "no password storage in this session"
+# Already running as a rule; the app looks for it once, when it starts.
+systemctl --user start kinolune-keyring.service 2>/dev/null || kl_log "no password storage"
 
 export GDK_BACKEND=wayland
 while :; do
