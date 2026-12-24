@@ -197,14 +197,36 @@ pub(crate) fn progress_keys(
     Ok(Some((keys, aliases)))
 }
 
+/// True if a file with `fingerprint` belongs to an item other than `item`:
+/// two files with equal content. A file of several episodes is one file.
+fn names_another(conn: &Connection, fingerprint: &str, item: ItemRef) -> Result<bool, Error> {
+    let (own, id) = match item {
+        ItemRef::Movie(w) | ItemRef::Show(w) => ("m.work_id = ?2", w),
+        ItemRef::Episode(e) => (
+            "EXISTS (SELECT 1 FROM match_episodes me
+                     WHERE me.match_id = m.id AND me.episode_id = ?2)",
+            e,
+        ),
+        ItemRef::Track(_) => return Ok(false),
+    };
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT EXISTS (SELECT 1 FROM files f
+                              JOIN matches m ON m.file_id = f.id AND m.state <> 'rejected'
+                             WHERE f.fingerprint = ?1 AND NOT ({own}))"
+        ))?
+        .query_row(params![fingerprint, id], |r| r.get(0))?)
+}
+
 /// Copies the progress of every item of `work` to the `file:` keys of its
 /// files, on every profile (BUG-322). Progress of a recognised item is kept
 /// under its provider key; when the work gets another result, or none, that
 /// key names something else, and what the user watched would be lost. The
 /// `file:` key stays with the file, and an item is read over all its keys
-/// ([`crate::matching`]). A newer row of a file is left alone. The old rows
-/// stay too: going back to the earlier result finds them. Call it before
-/// the provider ids of `work` go.
+/// ([`crate::matching`]). A newer row of a file is left alone, and so is the
+/// key of a file with an equal copy that is another item. The old rows stay
+/// too: going back to the earlier result finds them. Call it before the
+/// provider ids of `work` go.
 pub(crate) fn keep_under_files(tx: &Connection, work: i64) -> Result<(), Error> {
     let kind: Option<String> = tx
         .query_row("SELECT kind FROM works WHERE id = ?1", [work], |r| r.get(0))
@@ -238,8 +260,16 @@ pub(crate) fn keep_under_files(tx: &Connection, work: i64) -> Result<(), Error> 
         let (files, others): (Vec<_>, Vec<_>) = own
             .into_iter()
             .partition(|k| matches!(k, MediaKey::File { .. }));
+        let mut kept = Vec::new();
+        for key in files {
+            if let MediaKey::File { fingerprint } = &key
+                && !names_another(tx, fingerprint, item)?
+            {
+                kept.push(key);
+            }
+        }
         for from in &others {
-            for file in &files {
+            for file in &kept {
                 copy.execute(params![from.to_string(), file.to_string()])?;
             }
         }

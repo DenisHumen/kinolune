@@ -615,4 +615,12 @@ fn a_fix_keeps_the_progress() {
         show
     );
     assert_eq!(at(&cat, first), Some((7_000, true)));
+    // The show's page says the same.
+    let page = cat.show_episodes(ItemRef::Show(show), None).unwrap();
+    let watched: Vec<bool> = page
+        .episodes
+        .iter()
+        .map(|e| e.progress.as_ref().is_some_and(|p| p.watched))
+        .collect();
+    assert_eq!(watched, [true, false]);
 }

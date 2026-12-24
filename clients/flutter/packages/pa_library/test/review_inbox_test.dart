@@ -32,6 +32,8 @@ void main() {
     final root = p.join(tmp.path, 'media');
     media(root, 'Movies/Arrival (2016)/Arrival.2016.mkv', 1);
     media(root, 'Movies/Zzyzx Qwerty 2003.mkv', 2);
+    media(root, 'TV/Qwerty Vortex/Qwerty Vortex S01E01.mkv', 3);
+    media(root, 'TV/Qwerty Vortex/Qwerty Vortex S01E02.mkv', 4);
     lib = await RustLibrary.open(p.join(tmp.path, 'db', 'core.db'));
     inbox = RustReviewInbox(lib);
     await lib.addSource(
