@@ -176,6 +176,11 @@ void main() {
       await tester.pump();
       expect(find.text('Episodes'), findsOneWidget);
       expect(find.text('Lunar Paperwork'), findsWidgets);
+      // A screen reader hears the title of a group on its own (BUG-341).
+      expect(
+        tester.getSemantics(find.text('Episodes')),
+        matchesSemantics(label: 'Episodes', isHeader: true),
+      );
       await tester.enterText(find.byType(TextField), 'qqqqq');
       await settle(tester, 2);
       expect(find.text('No results for “qqqqq”'), findsOneWidget);
