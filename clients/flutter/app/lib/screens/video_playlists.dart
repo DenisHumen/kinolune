@@ -371,7 +371,9 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
               padding: const EdgeInsets.only(top: 24),
               child: EmptyState(
                 icon: Icons.playlist_play_rounded,
-                title: own ? l.videoPlaylistEmptyHint : l.videoPlaylistEmpty,
+                title: own
+                    ? l.libraryPlaylistNoVideosHint
+                    : l.libraryPlaylistNoVideos,
               ),
             ),
           ),
@@ -512,7 +514,7 @@ class _PlaylistTile extends StatelessWidget {
             key: ValueKey('video-playlist-drag-${item.id}'),
             index: i,
             child: Tooltip(
-              message: l.playlistDrag,
+              message: l.libraryPlaylistDrag,
               child: MouseRegion(
                 cursor: SystemMouseCursors.grab,
                 child: Padding(

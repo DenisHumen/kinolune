@@ -3711,9 +3711,29 @@
     }
   },
   "libraryPlaylistCreate": "Create",
+  "libraryPlaylistDrag": "Drag to reorder",
+  "@libraryPlaylistDrag": {
+    "description": "Tooltip of the handle of a video in a playlist."
+  },
   "libraryPlaylistEmpty": "No playlists yet",
+  "libraryPlaylistMoveDown": "Move down",
+  "@libraryPlaylistMoveDown": {
+    "description": "Menu of a video on the page of a playlist: one place down."
+  },
+  "libraryPlaylistMoveUp": "Move up",
+  "@libraryPlaylistMoveUp": {
+    "description": "Menu of a video on the page of a playlist: one place up."
+  },
   "libraryPlaylistName": "Playlist name",
   "libraryPlaylistNew": "New playlist",
+  "libraryPlaylistNoVideos": "Nothing here yet",
+  "@libraryPlaylistNoVideos": {
+    "description": "A video playlist of a media server with nothing in it."
+  },
+  "libraryPlaylistNoVideosHint": "Nothing here yet. Add videos from the menu of a movie or an episode",
+  "@libraryPlaylistNoVideosHint": {
+    "description": "The user's own empty video playlist."
+  },
   "libraryRateClear": "Clear rating",
   "@libraryRateClear": {
     "description": "Rating dialog: removes the rating."
@@ -5570,18 +5590,6 @@
         "type": "String"
       }
     }
-  },
-  "playlistDrag": "Drag to reorder",
-  "@playlistDrag": {
-    "description": "Tooltip of the handle of a video in a playlist."
-  },
-  "playlistMoveDown": "Move down",
-  "@playlistMoveDown": {
-    "description": "Menu of a video on the page of a playlist: one place down."
-  },
-  "playlistMoveUp": "Move up",
-  "@playlistMoveUp": {
-    "description": "Menu of a video on the page of a playlist: one place up."
   },
   "plusCheckoutFailed": "Couldn't open the checkout page. Check the connection and try again.",
   "plusCheckoutGet": "Get {name}",
@@ -12536,14 +12544,6 @@
   },
   "updatesVerifying": "Checking the download (SHA256SUMS)…",
   "updatesWhatsNew": "What's new",
-  "videoPlaylistEmpty": "Nothing here yet",
-  "@videoPlaylistEmpty": {
-    "description": "A video playlist of a media server with nothing in it."
-  },
-  "videoPlaylistEmptyHint": "Nothing here yet. Add videos from the menu of a movie or an episode",
-  "@videoPlaylistEmptyHint": {
-    "description": "The user's own empty video playlist."
-  },
   "watchedDone": "Watched",
   "@watchedDone": {
     "description": "UI-037: read by screen readers for a watched still or poster."

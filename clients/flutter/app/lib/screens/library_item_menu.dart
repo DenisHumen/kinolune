@@ -838,8 +838,8 @@ String _label(
   LibraryItemAction.markPrevious => l.showMarkPreviousWatched,
   LibraryItemAction.markSeason => l.showMarkSeasonWatched,
   LibraryItemAction.playlistRemove => l.musicPlaylistRemoveTrack,
-  LibraryItemAction.playlistUp => l.playlistMoveUp,
-  LibraryItemAction.playlistDown => l.playlistMoveDown,
+  LibraryItemAction.playlistUp => l.libraryPlaylistMoveUp,
+  LibraryItemAction.playlistDown => l.libraryPlaylistMoveDown,
 };
 
 /// Plays a movie from its saved position; a show from its episode in

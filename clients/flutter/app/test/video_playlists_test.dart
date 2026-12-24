@@ -210,7 +210,7 @@ void main() {
       await lib.removeFromPlaylist(list.id, v.id);
     }
     await settle(t, 8);
-    expect(find.text(ru.videoPlaylistEmptyHint), findsOneWidget);
+    expect(find.text(ru.libraryPlaylistNoVideosHint), findsOneWidget);
     expect(t.widget<KButton>(_key('video-playlist-play')).onPressed, isNull);
     await close(t);
   });
