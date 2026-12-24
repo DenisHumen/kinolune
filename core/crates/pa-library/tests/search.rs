@@ -584,3 +584,43 @@ fn query_inside_a_word_finds_the_title() {
     // Two letters are too few to scan inside words.
     assert!(!ids(&find(&conn, "ат")).contains(&(SearchKind::Movie, 1)));
 }
+
+/// BUG-341: a file of an audiobook is no song, by its author, its title or
+/// a word inside, and does not take the places of the songs.
+#[test]
+fn files_of_an_audiobook_are_no_tracks() {
+    let conn = db();
+    for i in 1..=60 {
+        conn.execute_batch(&format!(
+            "INSERT INTO files (id, source_id, path, size_bytes, added_at_ms)
+                 VALUES ({i}, 1, 'Books/Kino/{i}.mp3', 1, 0);
+             INSERT INTO file_content_kinds
+                 (file_id, kind, detected, version, score, reasons_json, classified_at_ms)
+                 VALUES ({i}, 'audiobook', 'audiobook', 1, 1.0, '[]', 0);
+             INSERT INTO music_tracks (id, file_id, title, tagged_size_bytes, tagged_at_ms)
+                 VALUES ({i}, {i}, 'Kino chapter {i}', 1, 0);"
+        ))
+        .unwrap();
+    }
+    conn.execute_batch(
+        "INSERT INTO files (id, source_id, path, size_bytes, added_at_ms)
+             VALUES (99, 1, 'Music/99.mp3', 1, 0);
+         INSERT INTO music_tracks (id, file_id, title, tagged_size_bytes, tagged_at_ms)
+             VALUES (99, 99, 'A song about kino', 1, 0);",
+    )
+    .unwrap();
+    for query in ["kino", "ino"] {
+        let capped = search::search(
+            &conn,
+            query,
+            &SearchOptions {
+                per_kind: Some(5),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(ids(&capped), [(SearchKind::Track, 99)], "{query}");
+        assert_eq!(ids(&find(&conn, query)), [(SearchKind::Track, 99)], "{query}");
+    }
+    assert!(find(&conn, "chapter").is_empty());
+}
