@@ -6,7 +6,8 @@
 // * [CatalogSourceBrowser] (Rust core): the folder read live from the
 //   source (`pa-sources` `list_folder`, LIB-018 backends) merged with the
 //   catalog's view of it (LIB-009 `browse`: item ids, durations, file
-//   counts). Offline, it shows the catalog's view alone.
+//   counts). Offline, it shows the catalog's view alone; a source slow to
+//   answer gives the catalog's view first (BUG-314).
 // * [MemorySourceBrowser] (v0 fallback, demo): local folders through
 //   `dart:io`, else the tree of the library's own file paths; files are
 //   matched to items by path.
@@ -67,13 +68,50 @@ final _discImage = RegExp(r'\.(iso|img)$', caseSensitive: false);
 
 /// One folder of a source.
 class BrowseListing {
-  const BrowseListing(this.entries, {this.liveError});
+  const BrowseListing(this.entries, {this.liveError, this.later});
 
   final List<BrowseEntry> entries;
 
   /// Why the folder could not be read from the source now; the entries are
   /// then what the library knows (possibly none).
   final SourceException? liveError;
+
+  /// The source has not answered yet and the entries are what the library
+  /// knows: the listing that replaces this one (BUG-314).
+  final Future<BrowseListing>? later;
+}
+
+/// How long the source may take before what the library knows is shown.
+const kKnownListingAfter = Duration(seconds: 2);
+
+/// [live], or, when it takes longer than [wait] and the library knows
+/// something of the folder, that with [live] as [BrowseListing.later]. A
+/// source out of reach answers only after the connection times out, half a
+/// minute for SMB (BUG-314).
+Future<BrowseListing> knownUntilLive(
+  Future<BrowseListing> live,
+  Future<List<BrowseEntry>> known, {
+  Duration wait = kKnownListingAfter,
+}) async {
+  final soon = await live
+      .then<BrowseListing?>((l) => l)
+      .timeout(wait, onTimeout: () => null);
+  if (soon != null) return soon;
+  final entries = await known;
+  if (entries.isEmpty) return live;
+  // The screen may be gone by then.
+  live.ignore();
+  return BrowseListing(entries, later: live);
+}
+
+extension BrowseListings on SourceBrowser {
+  /// The listings of a folder one after another: what the library knows if
+  /// the source is slow to answer, then the source's own.
+  Stream<BrowseListing> listings(ManagedSource source, String dir) async* {
+    final first = await list(source, dir);
+    yield first;
+    if (first.later case final later?) yield await later;
+  }
 }
 
 /// Lists folders of sources for the file browser.
@@ -86,7 +124,12 @@ abstract class SourceBrowser {
       : MemorySourceBrowser(library, manager);
 
   /// Entries of folder [dir] (relative, `''` = root) of [source], unsorted.
+  /// Screens read [BrowseListings.listings].
   Future<BrowseListing> list(ManagedSource source, String dir);
+
+  /// What the library knows about file [relPath] of [source] (UI-079);
+  /// null for a file it does not have. Nothing is read from the source.
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath);
 
   /// What the player opens for file [relPath] of [source] when the file
   /// has no library item; null if it cannot be played from here.
@@ -191,6 +234,9 @@ class CatalogSourceBrowser implements SourceBrowser {
   final RustLibrary library;
   final SourceManager manager;
 
+  /// Folders read for [fileEntry]: many files of one folder ask once.
+  final _folders = <(String, String), Future<Map<String, BrowseEntry>>>{};
+
   Future<List<BrowseEntry>> _catalog(String sourceId, String dir) async {
     try {
       return [
@@ -216,8 +262,16 @@ class CatalogSourceBrowser implements SourceBrowser {
   }
 
   @override
-  Future<BrowseListing> list(ManagedSource source, String dir) async {
+  Future<BrowseListing> list(ManagedSource source, String dir) {
     final catalog = _catalog(source.id, dir);
+    return knownUntilLive(_live(source, dir, catalog), catalog);
+  }
+
+  Future<BrowseListing> _live(
+    ManagedSource source,
+    String dir,
+    Future<List<BrowseEntry>> catalog,
+  ) async {
     try {
       final live = await manager.listFolder(source.id, dir);
       final known = {for (final e in await catalog) e.relPath: e};
@@ -228,6 +282,19 @@ class CatalogSourceBrowser implements SourceBrowser {
         liveError: e.code == SourceErrorCode.unsupported ? null : e,
       );
     }
+  }
+
+  @override
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath) async {
+    final slash = relPath.lastIndexOf('/');
+    final dir = slash < 0 ? '' : relPath.substring(0, slash);
+    final files = _folders[(source.id, dir)] ??= () async {
+      return {
+        for (final e in await _catalog(source.id, dir))
+          if (!e.isFolder) e.relPath: e,
+      };
+    }();
+    return (await files)[relPath];
   }
 
   @override
@@ -316,6 +383,20 @@ class MemorySourceBrowser implements SourceBrowser {
         for (final e in treeListing(root, dir, paths)) withItem(e),
       ], liveError: e.code == SourceErrorCode.unsupported ? null : e);
     }
+  }
+
+  @override
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath) async {
+    final root = _slashes(_trim(localRootOf(source) ?? source.address));
+    final item = (await _items())[_slashes(joinLocal(root, relPath))];
+    if (item == null) return null;
+    return BrowseEntry(
+      name: relPath.split('/').last,
+      relPath: relPath,
+      isFolder: false,
+      itemId: item.id,
+      durationMs: item.durationMs,
+    );
   }
 
   @override

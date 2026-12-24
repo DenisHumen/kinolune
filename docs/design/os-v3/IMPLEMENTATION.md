@@ -35,6 +35,8 @@ WP-9 can be opened first as a docs-only PR so the owner can accept the ADR; it i
 
 Each one is a short note in `docs/checks/linux/` with what was run, on which image, and the result. No product code.
 
+Results (2026-12-23): `docs/checks/linux/DIST-042.md`; the decision they lead to is the proposed ADR `docs/adr/NNNN-kinolune-os-desktop-edition.md`. In short: (а) Orca reads Flutter in cage, gamescope and KWin; (б) the `script` plugin; (в) yes, `bootc loader-entries set-options-for-source`; (г) Plasma Login Manager.
+
 | Id | Question | Decides |
 |---|---|---|
 | (а) | Does Orca read a Flutter app inside cage and inside gamescope, inside the login manager, and inside cog (WPE WebKit)? Which accessibility keys do Flutter and Chromium read under Wayland? | Whether WP-6 uses Orca or the fallback (the app speaks focus itself through speech-dispatcher: name, role, state, position, hint — a separate M-size task). WP-6 does not start before this result. |
@@ -47,6 +49,8 @@ Each one is a short note in `docs/checks/linux/` with what was run, on which ima
 ## WP-1. Tokens and contrast pairs
 
 Files: `design/tokens/semantic.tokens.json`, `design/tokens/palettes/onyx.tokens.json`, `design/tokens/palette.derive.json`, `design/tokens/themes/light.tokens.json`, `design/tokens/density/tv.tokens.json`, `design/tokens/contrast.pairs.json`, `design/scripts/validate-tokens.mjs`, generated outputs via `npm run tokens:build` in `design/`.
+
+For TV mode the values of [tv-mode.md](../tv-mode.md) win over this table: veils 74 and 78 % without a cap, dim 60 %, neighbours at 35 % when idle, repeat 110 then 60 ms. DSN-061 changes the tokens and the contrast pairs.
 
 ### New tokens
 
@@ -306,36 +310,27 @@ Changes DIST-040: «дерево слева, вкладки», «журнал з
 
 Blocked by experiment (а) and by the DIST-028 ADR (compositor and session scheme; В21).
 
-Files: `clients/flutter/app/lib/tv_mode/` (existing: `tv_mode.dart`, `gamepad_input.dart`, `pad_actions.dart`) — add `quick_menu/`, `notices/`, `dialogs/`, `keyboard/`, `device_settings/`; `design/flutter/pa_design/lib/src/{glass.dart,liquid_glass.dart,motion.dart,performance.dart}` and `shaders/liquid_glass.frag` (add the backdrop-cap uniform; nothing else changes in the shader); `distro/shelld/` (from WP-3) — D-Bus surface to NetworkManager, PipeWire, BlueZ, libcec, logind and `alpha-updated`; session files under `distro/rootfs/usr/share/wayland-sessions/` and a systemd user unit for the session.
+Files: `clients/flutter/app/lib/tv_mode/` (existing: `tv_mode.dart`, `gamepad_input.dart`, `pad_actions.dart`) — add `device_settings/`; `distro/shelld/` (from WP-3) — D-Bus surface to NetworkManager, PipeWire, BlueZ, libcec, logind and `alpha-updated`; session files under `distro/rootfs/usr/share/wayland-sessions/` and a systemd user unit for the session.
+
+**Changed 2026-12-24.** The look, sizes, focus routes and the layers themselves (quick menu, messages, dialogs, keyboard, glass levels) are specified in [tv-mode.md](../tv-mode.md) and built by DSN-061…DSN-074; what changed is listed in the [ADR](../../adr/NNNN-tv-mode-one-lamp.md) (proposed). This package only adds the system part: the session, `kinolune-shelld`, device settings, power and the OS contents of the quick menu (TV-022).
 
 ### Values
 
 - Session: Kinolune (Flutter, `TvMode`, ADR-0257) full screen; compositor gamescope with cage as fallback after a 5 s failure and in CI. Quick menu, notifications, dialogs and keyboard are layers inside the app. Crash: restart ≤ 2 s on the mark frame (`#000000`); three crashes in 60 s → a screen with «Перезапустить» and «Открыть рабочий стол».
 - Canvas 1920×1080 logical; physical = output resolution; blur at quarter resolution. Safe area 80 / 60.
-- Top chrome, band y 60–124, one blur region: profile 64 on the left; tab capsule in the centre — height 64, padding 8, tab 48 with 28 px side padding, label 29/36 w500, at most 6 tabs, thin with the lens; right capsule thin without the lens: «Поиск» and «Настройки» (target 48, drawing 36, stroke 2.5, accessible names), divider, «network and clock» block (36 px icon, time 25/32) — one focusable element that opens the quick menu. Over a flat background both capsules are matte `#141416` with a 12 % edge. Selected tab: fill text 10 % plus a 1 px edge text 56 %; focused tab: inversion.
-- Home: hero art of the focused item, 700 px, one dim; title 57/66; no buttons. First shelf «Продолжить просмотр», start focus on its first card. 16:9 shelf 4×410 (card 410×231, radius 24), posters 6×260, gap 40, progress bar 6 px; the next shelf shows its edge. No permanent hint line, no mark.
-- Focus: K14–K18 — gap 3 px `#08080A` + ring 3 px `#F4F4F5` (×2 at 4K), shadow `0 20 50` black 55 %; scales poster 1.10, 16:9 card 1.08, key 1.06, button 1.05, tile 1.03, row 1.02; spring 300 ms / 0.8 in, 200 ms out; press ×0.97 in 100 ms; edge bump 6 px / 200 ms without sound; auto-repeat 400 ms then 120 ms, no scale animation while repeating; ring appears in 100 ms (instantly while repeating). Idle 8 s: images of unfocused shelf cards dim to 80 %, text never dims.
-- Navigation: geometric moves; each shelf remembers its item; Up from the first shelf goes to the current tab; Back: start of shelf → tabs → exit; no traps. Button hints only on the on-screen keyboard, in dialogs and on first run.
-- Quick menu: panel 560×960 on the right, offsets 80 / 60, radius 32, padding 32, thick on `scrim.modal`; top chrome under the scrim is solid. Top to bottom with 16 px gaps: clock 57/66 and date (98); server row with a lamp or the mini player (88, matte row, text 8 % fill); volume (88); four tiles 240×136, radius 24, gap 16, fill text 8 % (288); «Сон» 96 with «Гаснет только экран», start focus; «Перезагрузить» and «Выключить» capsules 66; «Открыть рабочий стол» capsule 66. Total 886 of 896 px. While an update waits, «Перезагрузить» becomes «Перезагрузить и обновить». Enters from the right, 32 px, 300 ms emphasized; leaves in 200 ms; no blur or scale of the background.
-- Opening the quick menu: Home held 0.8 s; menu or centre gamepad button; the «network and clock» block with OK; a «quick menu» icon last on the player bar; a second CEC binding (Menu/Options or a colour key).
-- Hold keys (OK 0.5 s, Home 0.8 s; configurable 0.35 / 0.5 / 0.8): the short action fires on release; if a remote sends release right after press or never, the short action fires after 80 ms and holds are treated as unavailable for that device.
+- Quick menu contents on Kinolune OS: server row with a lamp («Смотрят 2 устройства») or the mini player; volume (over CEC when the TV plays the sound); four tiles: network, sound, remotes, notifications; «Сон» with «Гаснет только экран»; «Перезагрузить» and «Выключить»; «Открыть рабочий стол». While an update waits, «Перезагрузить» becomes «Перезагрузить и обновить». Sizes and the first focus — tv-mode.md, 10.10.
 - Device settings: left (x 80–720) icon 160, title 48/56, hint 29/40 up to 640 px; right (x 880–1840) list 960, row 104, radius 24, gap 8, icon 48, title 31/38, hint 25/32 (up to 30 characters), value on the right. Order: Сеть, Экран, Звук, Пульты и геймпады, Обновления, Хранилище, Питание и запуск, Специальные возможности, Профили и учётная запись, Язык и регион, О системе.
 - Power: «Сон» blanks the screen and puts the TV on standby over CEC; restart and shutdown ask only when someone is watching or a recording runs, the dialog names the devices, focus on «Отмена». Power button — «Сон»; held 3 s — the power menu. Wake ≤ 2 s to the same place, no sound.
-- Idle: screensaver after 5 minutes (clock 76/84 on `#08080A`, position changes once a minute); «Сон» after the «Сон при простое» setting (15 min / 30 min / 1 h / Never, default 30 min); the count does not run during playback.
-- Player bar: clear with the lens over the player's own dim (≥ 25 % black), no flat highlight; falls back to thin when the dim is absent or the tier is lowered.
-- On-screen keyboard: full-screen input; field 1040×96; keyboard 1600 px, matte; key 120×72, gap 8, radius 16, glyph 31/38 w500; ЙЦУКЕН / QWERTY / українська; Latin first for passwords and addresses; rows wrap; the last password character is visible for 1.5 s. Gamepad: left face button — erase, top — space, left bumper — case, right bumper — language, menu button — done, right face button — cancel, triggers — cursor.
-- Notifications: one at a time, top right, 520 px, padding 24, radius 32, regular; queue up to 5; 8 s (24 s with the screen reader); no buttons, never take focus; title 29, text 25; not shown over a menu or dialog; each stays in the quick-menu list.
-- Text size 115 / 130 / 150 %: text and the height of its rows, tiles and buttons grow; art, the safe area, the quick-menu width and the keyboard grid do not. Settings row 104 / 120 / 136 / 156 px. From 130 % quick-menu tiles become rows and the power row stacks. Default by EDID diagonal: ≥ 55″ 100 %, 43–54″ 115 %, < 43″ 130 %, unknown 115 %.
-- Glass tiers and auto-downgrade: on first run a 2 s test scene with shader warm-up (p95 raster > 12 ms → matte); at run time — p95 > 12 ms over a 120-frame window in two windows within 60 s, counting only raster time of frames with a blurred surface on screen, skipping the first 2 s after a screen change. One step down, no return until the session restarts, logged. Until the shader has the cap uniform: temporary veils — tab capsule 68 %, notification 76 %, player bar ≥ 68 % under text.
+- Idle: the idle screen is in tv-mode.md, 10.14; «Сон» after the «Сон при простое» setting (15 min / 30 min / 1 h / Never, default 30 min); the count does not run during playback.
 - Sound and haptics: per P-9 — interface sounds on, startup sound off; silence during media, passthrough, volume 0, «Не беспокоить», wake and post-update restart; gamepad rumble for list edge (30 ms, 25 %), hold fired (40 ms, 40 %), error (2×30 ms, 35 %).
 
 ### Budget on an N100 (acceptance, measured on hardware)
 
 To home ≤ 25 s; first session frame ≤ 3 s; input response ≤ 50 ms; frame p95 ≤ 12 ms and p99 ≤ 16 ms (shelf scroll, 20 focus steps, quick menu, forward and back); idle ≤ 2 % CPU; UI memory ≤ 450 MB; trailer autoplay off.
 
-Other acceptance: the six-key rule (network, sound, update, power, accessibility reachable with arrows, OK and Back); mandatory screenshots of the top row and quick menu in ru and uk at 150 %; the DIST-029 and DIST-031 done-when lines; the seven accessibility gates per screen recorded in `docs/checks/`.
+Other acceptance: the six-key rule (network, sound, update, power, accessibility reachable with arrows, OK and Back); mandatory screenshots of the top row and quick menu in ru and uk at 130 %; the DIST-029 and DIST-031 done-when lines; the seven accessibility gates per screen recorded in `docs/checks/`.
 
-Changes DIST-029, DIST-030, DIST-031: replace «Kinolune-сессия» / «ТВ-режим» wording with «Режим ТВ», add `kinolune-shelld`, the quick menu and the notification rules; DIST-031's settings list becomes the order above.
+Changes DIST-029, DIST-030, DIST-031: replace «Kinolune-сессия» / «ТВ-режим» wording with «Режим ТВ», add `kinolune-shelld`, the quick menu contents; DIST-031's settings list becomes the order above.
 
 ---
 
@@ -353,7 +348,7 @@ Files: `distro/installer/cmd/alpha-installer` (serve a web page), new `distro/in
 - Voice prompt once per install on the first screen after 20 s without input, in ru, en, uk in turn: «Нажмите ОК или Enter, чтобы включить озвучивание экрана»; while its window is open OK / Enter only turns the screen reader on; the three lines are visible under the language list (space reserved). Without a working screen reader the installer points to the TUI `--plain`.
 - ARIA: `radiogroup`, `switch`, `alertdialog`, `progressbar` with `aria-valuetext`.
 - The installer writes language and early-stage flags through `bootc kargs` and places the GRUB theme language variant.
-- On-screen keyboard: the WP-6 spec, second implementation for the web.
+- On-screen keyboard: the spec in [tv-mode.md](../tv-mode.md), 12.5, second implementation for the web.
 - No separate post-install wizard; optional first-session screens (remote or gamepad, screen edges, text size, network, QR for a phone, library folders) live in the app, same column and focus.
 
 Acceptance: `distro/tests/vm-install.sh` passes through the graphical face; screenshots at 1024×768, 1280×720, 1366×768, 1920×1080, 3840×2160 in ru / en / uk; a full install with a keyboard only and with a remote only.
@@ -367,7 +362,7 @@ Files: `design/flutter/pa_design/`, `clients/flutter/app/lib/theme/`, generated 
 - Take the WP-1 token changes (solid fallback, scrim, TV display 76/84, backdrop cap). Check Flutter goldens in both flavours.
 - Light accent `#1A1A1B` in the apps only with В17.
 - The tvOS app keeps `focus.specular-opacity` and `focus.tilt-max`.
-- The DSN-047 player bar is the reference for the TV-mode player bar; only the cap and the «quick menu» icon are added in TV mode.
+- The TV-mode player has its own three layers: [tv-mode.md](../tv-mode.md), 10.5.
 
 ---
 
@@ -422,14 +417,9 @@ IDs are placeholders: take the next free number in each series when creating the
   - done when: `npm run check` в `design/` падает на намеренно испорченной паре; таблица пар из плана реализации проходит; пары светлого стекла под заливкой состояния посчитаны.
 ```
 
-### `docs/tasks/TV/TV-0NN.md` — системные слои режима ТВ в приложении
+### Системные слои режима ТВ в приложении
 
-```markdown
-- [ ] **TV-0NN** Режим ТВ: быстрое меню, уведомления, диалоги, экранная клавиатура
-  - Что: слои внутри приложения Kinolune в режиме ТВ: быстрое меню 560×960 (часы, сервер или мини-плеер, громкость, четыре плитки, «Сон», «Перезагрузить», «Выключить», «Открыть рабочий стол»), уведомления без кнопок, диалоги на стекле thick, экранная клавиатура 120×72 с раскладками ЙЦУКЕН, QWERTY, українська. Параметр потолка яркости в `liquid_glass.frag`. Автопонижение ступени стекла по времени кадра. Перестройка при размере текста 115 / 130 / 150 %.
-  - deps: TV-005, DSN-022 · size: L · parallel: yes · веха: M12 · ref: ADR «Kinolune OS: направление дизайна», ADR-0257
-  - done when: быстрое меню при 100 % помещается без прокрутки (886 из 896 px); снимки верхнего ряда и быстрого меню на ru и uk при 150 % записаны; на N100 кадр p95 ≤ 12 мс на прокрутке ряда и открытии быстрого меню; экранная клавиатура проходится пультом и геймпадом.
-```
+Задача заведена: `docs/tasks/TV/TV-022.md`. С 2026-12-24 сами слои строят DSN-064, DSN-070, DSN-073 и DSN-074.
 
 ### `docs/tasks/DIST/DIST-0NN.md` — озвучивание фокуса (запасной путь)
 

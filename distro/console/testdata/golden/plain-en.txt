@@ -1,0 +1,88 @@
+Kinolune OS 45.20261201.1, kinolune, 192.168.1.20
+
+Server management
+Name: anna
+Password: 
+
+Server management
+Wrong name or password.
+Name: anna
+Password: 
+
+1) Summary
+2) Storage [XX]
+3) Shared folders
+4) Services [XX]
+5) Network
+6) Updates [!!]
+7) Users
+8) Log
+9) Power
+10) Command line
+0) Leave
+Number: x
+Type a number from the list.
+Number: 2
+
+Storage
+1) [!!] media  Needs attention  4.0 TB, 70 % used
+1 disk is missing, replace it
+
+Drives
+2) [ok] nvme0n1  500 GB  38 C  OK, system
+3) [ok] sdb  4.0 TB  35 C  OK, media
+4) [!!] sdc  4.0 TB  41 C  Needs attention
+has data
+5) [ok] sdd  4.0 TB  33 C  OK, free
+6) [--] sde  8.0 TB  -  State unknown, free
+7) [XX] sdf  64 GB  -  Failing - replace
+
+8) Create pool...
+0) Back
+Number: 1
+
+Storage / media
+[!!] Needs attention
+A disk is missing. Files are safe, but if one more fails they may be lost. Replace the disk.
+
+Layout  Mirror (btrfs raid1)
+Used  2.8 of 4.0 TB (70 %)
+Free  1.2 TB
+
+Disks in the pool
+[ok] sdb1  Healthy  errors: 0
+[XX] disk 2  Missing
+
+1) Replace disk...
+0) Back
+Number: 0
+
+Storage
+1) [!!] media  Needs attention  4.0 TB, 70 % used
+1 disk is missing, replace it
+
+Drives
+2) [ok] nvme0n1  500 GB  38 C  OK, system
+3) [ok] sdb  4.0 TB  35 C  OK, media
+4) [!!] sdc  4.0 TB  41 C  Needs attention
+has data
+5) [ok] sdd  4.0 TB  33 C  OK, free
+6) [--] sde  8.0 TB  -  State unknown, free
+7) [XX] sdf  64 GB  -  Failing - replace
+
+8) Create pool...
+0) Back
+Number: 0
+
+1) Summary
+2) Storage [XX]
+3) Shared folders
+4) Services [XX]
+5) Network
+6) Updates [!!]
+7) Users
+8) Log
+9) Power
+10) Command line
+0) Leave
+Number: 0

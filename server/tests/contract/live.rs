@@ -72,6 +72,13 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![upgrade("/api/v1/pair"), call("GET", "/api/v1/pair", 400)],
         ),
         (
+            "GET /api/v1/pair/join",
+            vec![
+                upgrade("/api/v1/pair/join"),
+                call("GET", "/api/v1/pair/join", 400),
+            ],
+        ),
+        (
             "POST /api/v1/pair/invite",
             vec![
                 call("POST", "/api/v1/pair/invite", 200),

@@ -7,8 +7,23 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/twitch/chat/chat_model.dart' show ChatFeed;
 import '../../l10n/l10n.dart';
 import 'channel/channel_links.dart';
+
+/// The broadcaster id without a Twitch account, for the channel's panels:
+/// the chat learns it a moment after joining. [chat] gives the open chat
+/// (null: gone, stop waiting). Null when nothing would ask for panels.
+Future<String?> channelIdFromChat(ChatFeed? Function() chat) async {
+  if (channelPanelsLoader == null) return null;
+  for (var i = 0; i < 30; i++) {
+    final feed = chat();
+    if (feed == null) return null;
+    if (feed.channelId case final id?) return id;
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
+  return null;
+}
 
 /// The side chat panel with a «Ссылки канала» tab when [links] has any.
 class TwitchChatWithLinks extends StatefulWidget {
@@ -40,10 +55,16 @@ class TwitchChatWithLinks extends StatefulWidget {
 class _TwitchChatWithLinksState extends State<TwitchChatWithLinks> {
   int _tab = 0;
 
+  /// The links often come after the chat: with a key of its own the chat
+  /// moves under the tabs instead of starting over (its panel closes the
+  /// connection when it goes).
+  final _chatKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final links = widget.links;
-    if (!TwitchChatWithLinks.hasLinks(links)) return widget.chat;
+    final chat = KeyedSubtree(key: _chatKey, child: widget.chat);
+    if (!TwitchChatWithLinks.hasLinks(links)) return chat;
     final l = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,7 +94,7 @@ class _TwitchChatWithLinksState extends State<TwitchChatWithLinks> {
           child: IndexedStack(
             index: _tab,
             children: [
-              widget.chat,
+              chat,
               SingleChildScrollView(
                 key: const ValueKey('twitch-side-links'),
                 padding: const EdgeInsets.all(12),

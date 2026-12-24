@@ -37,7 +37,9 @@ import 'platform/app_menu.dart';
 import 'platform/continue_widget.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
+import 'platform/system_bars.dart';
 import 'platform/system_index.dart';
+import 'platform/system_shortcuts.dart';
 import 'platform/title_handoff.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
@@ -120,6 +122,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
+  /// UI-078: on the desktop of a Mac and in the menu of the app's icon.
   late ContinueWidget _continueWidget = _newContinueWidget(_services);
 
   static ContinueWidget _newContinueWidget(AppServices services) {
@@ -132,6 +135,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
       signedIn: account == null
           ? null
           : () => account.phase == AccountPhase.signedIn,
+      shortcuts: SystemShortcuts(services),
     );
   }
 
@@ -167,7 +171,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
   FormFactor get _formFactor => _services.tvMode.formFactor(widget.formFactor);
 
   late final GamepadInput? _gamepad = _services.tvMode.supported
-      ? GamepadInput(actions: ShellPadActions(() => _services.tvMode))
+      ? GamepadInput(
+          actions: ShellPadActions(
+            () => _services.tvMode,
+            navigator: _navigatorKey,
+            locked: () => _services.profileControl.locked,
+          ),
+        )
       : null;
 
   @override
@@ -188,9 +198,35 @@ class _KinoluneAppState extends State<KinoluneApp> {
     NotificationTaps.instance.listen(_onNotificationTap);
   }
 
+  /// BUG-267: taps that came under the App Lock pad or «Who is watching?».
+  /// Not in [AppLinkQueue]: a "just watch" profile has no shell to take them.
+  final _waitingTaps = <String>[];
+
+  bool get _tapsWait {
+    final profiles = _services.profileControl;
+    return profiles.locked || profiles.pickerPending;
+  }
+
+  /// Opens them once a person who may see the app is there: after the frame
+  /// that shows the shell of the picked profile.
+  void _openWaitingTaps() {
+    if (_waitingTaps.isEmpty || _tapsWait) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tapsWait) return;
+      final taps = [..._waitingTaps];
+      _waitingTaps.clear();
+      taps.forEach(_onNotificationTap);
+    });
+  }
+
   /// A tap on one of the app's notifications: `twitch/channel/<login>`
   /// opens that channel's page over whatever is on screen.
   void _onNotificationTap(String payload) {
+    // «Mute channel» opens nothing and works at once.
+    if (_tapsWait && LiveNotificationLink.parse(payload) is! LiveMuteLink) {
+      _waitingTaps.add(payload);
+      return;
+    }
     // TWI-050: "Watch", "Mute channel" and a group of live channels.
     if (LiveNotificationLink.parse(payload) case final live?) {
       _onLiveNotification(live, payload);
@@ -533,6 +569,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       PlayerScreen.anyOpen,
                     ]),
                     builder: (context, _) {
+                      _openWaitingTaps();
                       final l = context.l10n;
                       // BUG-014: episodes without a title of their own are named
                       // in the UI language («Серия 13»).
@@ -578,21 +615,18 @@ class _KinoluneAppState extends State<KinoluneApp> {
                           ? _services.updates
                           : null;
                       // BUG-016: nothing over the video while a player is open; the
-                      // banners come back when it closes, unless dismissed. (The
-                      // navigator moves by its global key, as when a banner is
-                      // dismissed; collapsing a banner above a playing video in
-                      // place breaks the player's semantics geometry.)
-                      final player = PlayerScreen.anyOpen.value;
-                      if (player ||
-                          (!_showLibmpvWarning &&
-                              !secretNotice &&
-                              updates == null)) {
-                        return _notices(child!);
-                      }
+                      // banners come back when it closes, unless dismissed.
+                      // BUG-275: the navigator stays where it is in the tree
+                      // whatever banners there are. Moved by its global key, it
+                      // made the pages under the player ask for the focus again,
+                      // and the first film got no keys.
+                      final banners = !PlayerScreen.anyOpen.value;
+                      final libmpvWarning = banners && _showLibmpvWarning;
+                      final secretBanner = banners && secretNotice;
                       return _notices(
                         Column(
                           children: [
-                            if (_showLibmpvWarning)
+                            if (libmpvWarning)
                               _TopBanner(
                                 icon: Icons.warning_amber_rounded,
                                 text: l.appLibmpvMissing(kAppName),
@@ -600,7 +634,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 onAction: () =>
                                     setState(() => _showLibmpvWarning = false),
                               ),
-                            if (secretNotice)
+                            if (secretBanner)
                               _TopBanner(
                                 key: const ValueKey('secret-fallback-notice'),
                                 icon: Icons.lock_open_outlined,
@@ -609,30 +643,30 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                   _services.secretStorage,
                                 ),
                                 action: l.secretsNoticeOk,
-                                safeTop: !_showLibmpvWarning,
+                                safeTop: !libmpvWarning,
                                 onAction: () =>
                                     unawaited(_services.dismissSecretNotice()),
                               ),
                             Expanded(
-                              child: updates == null
-                                  ? child!
-                                  // DSN-034: on TV the banner takes a slot
-                                  // under the pages, so they end above it:
-                                  // rows scroll into view and focus never
-                                  // goes under the glass. The sections
-                                  // capsule at the top stays reachable.
-                                  : tv
+                              key: const ValueKey('app-pages'),
+                              // DSN-034: on TV the banner takes a slot
+                              // under the pages, so they end above it:
+                              // rows scroll into view and focus never
+                              // goes under the glass. The sections
+                              // capsule at the top stays reachable.
+                              child: tv
                                   ? Column(
                                       children: [
                                         Expanded(child: child!),
                                         // The slot is page, not a strip.
-                                        ColoredBox(
-                                          color: KColors.bgBase,
-                                          child: _updateBanner(
-                                            updates,
-                                            tv: true,
+                                        if (banners && updates != null)
+                                          ColoredBox(
+                                            color: KColors.bgBase,
+                                            child: _updateBanner(
+                                              updates,
+                                              tv: true,
+                                            ),
                                           ),
-                                        ),
                                       ],
                                     )
                                   // PKG-022: the strip announces a new
@@ -645,23 +679,25 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                   : Stack(
                                       children: [
                                         Positioned.fill(child: child!),
-                                        ValueListenableBuilder<double>(
-                                          valueListenable: AppShell.chromeLeft,
-                                          builder: (_, left, banner) =>
-                                              Positioned(
-                                                top: 0,
-                                                left: left,
-                                                right: 0,
-                                                child: banner!,
-                                              ),
-                                          child: _updateBanner(
-                                            updates,
-                                            tv: false,
-                                            safeTop:
-                                                !_showLibmpvWarning &&
-                                                !secretNotice,
+                                        if (banners && updates != null)
+                                          ValueListenableBuilder<double>(
+                                            valueListenable:
+                                                AppShell.chromeLeft,
+                                            builder: (_, left, banner) =>
+                                                Positioned(
+                                                  top: 0,
+                                                  left: left,
+                                                  right: 0,
+                                                  child: banner!,
+                                                ),
+                                            child: _updateBanner(
+                                              updates,
+                                              tv: false,
+                                              safeTop:
+                                                  !libmpvWarning &&
+                                                  !secretBanner,
+                                            ),
                                           ),
-                                        ),
                                       ],
                                     ),
                             ),
@@ -676,9 +712,17 @@ class _KinoluneAppState extends State<KinoluneApp> {
           ),
         ),
       );
-      return _services.tvMode.supported
-          ? TvModeScale(enabled: _services.tvMode.on, child: page)
-          : page;
+      // BUG-276: under the bars on every Android, not only from 15 on.
+      return AndroidSystemBars(
+        enabled: !tv,
+        child: _services.tvMode.supported
+            ? TvModeScale(
+                enabled: _services.tvMode.on,
+                interfaceSize: _services.tvMode.interfaceSize,
+                child: page,
+              )
+            : page,
+      );
     },
     home: ListenableBuilder(
       listenable: _services,

@@ -6,35 +6,35 @@
 
 | Группа | Элементов | Оценено | Precision@auto | Coverage | Recall | Тихие ошибки | ECE | Проверка | Вручную |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| всё | 5138 | 4784 | 89.53 % | 90.64 % | 81.15 % | 9.49 % (454) | 0.1047 | 0.00 % | 9.36 % |
+| всё | 5138 | 4784 | 88.43 % | 90.68 % | 80.18 % | 10.49 % (502) | 0.1157 | 0.00 % | 9.32 % |
 
 ## По категориям
 
 | Категория | Элементов | Оценено | Precision@auto | Coverage | Recall | Тихие ошибки | ECE | Проверка | Вручную |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| A1 | 580 | 580 | 97.76 % | 100.00 % | 97.76 % | 2.24 % (13) | 0.0224 | 0.00 % | 0.00 % |
-| A2 | 979 | 979 | 97.63 % | 94.99 % | 92.75 % | 2.25 % (22) | 0.0237 | 0.00 % | 5.01 % |
-| A3 | 417 | 417 | 96.84 % | 98.80 % | 95.68 % | 3.12 % (13) | 0.0316 | 0.00 % | 1.20 % |
+| A1 | 574 | 574 | 92.86 % | 100.00 % | 92.86 % | 7.14 % (41) | 0.0714 | 0.00 % | 0.00 % |
+| A2 | 979 | 979 | 93.55 % | 94.99 % | 88.87 % | 6.13 % (60) | 0.0645 | 0.00 % | 5.01 % |
+| A3 | 419 | 419 | 90.10 % | 98.81 % | 89.02 % | 9.79 % (41) | 0.0990 | 0.00 % | 1.19 % |
 | A4 | 541 | 532 | 83.72 % | 81.95 % | 68.61 % | 13.35 % (71) | 0.1628 | 0.00 % | 18.05 % |
-| A5 | 335 | 320 | 94.46 % | 95.94 % | 90.62 % | 5.31 % (17) | 0.0554 | 0.00 % | 4.06 % |
-| A6 | 3139 | 2870 | 88.55 % | 91.29 % | 80.84 % | 10.45 % (300) | 0.1145 | 0.00 % | 8.71 % |
-| A7 | 942 | 787 | 88.23 % | 89.58 % | 79.03 % | 10.55 % (83) | 0.1177 | 0.00 % | 10.42 % |
-| A8 | 221 | 221 | 65.42 % | 96.83 % | 63.35 % | 33.48 % (74) | 0.3458 | 0.00 % | 3.17 % |
-| A9 | 262 | 262 | 92.46 % | 96.18 % | 88.93 % | 7.25 % (19) | 0.0754 | 0.00 % | 3.82 % |
-| A10 | 751 | 679 | 90.48 % | 85.13 % | 77.03 % | 8.10 % (55) | 0.0952 | 0.00 % | 14.87 % |
+| A5 | 335 | 320 | 94.14 % | 95.94 % | 90.31 % | 5.62 % (18) | 0.0586 | 0.00 % | 4.06 % |
+| A6 | 3140 | 2871 | 86.82 % | 91.43 % | 79.38 % | 12.05 % (346) | 0.1318 | 0.00 % | 8.57 % |
+| A7 | 942 | 787 | 87.84 % | 89.83 % | 78.91 % | 10.93 % (86) | 0.1216 | 0.00 % | 10.17 % |
+| A8 | 221 | 221 | 64.49 % | 96.83 % | 62.44 % | 34.39 % (76) | 0.3551 | 0.00 % | 3.17 % |
+| A9 | 262 | 262 | 92.86 % | 96.18 % | 89.31 % | 6.87 % (18) | 0.0714 | 0.00 % | 3.82 % |
+| A10 | 751 | 679 | 90.17 % | 85.42 % | 77.03 % | 8.39 % (57) | 0.0983 | 0.00 % | 14.58 % |
 | A11 | 302 | 302 | 90.00 % | 69.54 % | 62.58 % | 6.95 % (21) | 0.1000 | 0.00 % | 30.46 % |
 | A12 | 115 | 115 | 94.64 % | 97.39 % | 92.17 % | 5.22 % (6) | 0.0536 | 0.00 % | 2.61 % |
 | A13 | 269 | 232 | 97.21 % | 92.67 % | 90.09 % | 2.59 % (6) | 0.0279 | 0.00 % | 7.33 % |
-| A14 | 1166 | 1010 | 87.95 % | 84.65 % | 74.46 % | 10.20 % (103) | 0.1205 | 0.00 % | 15.35 % |
-| A15 | 720 | 532 | 68.87 % | 88.16 % | 60.71 % | 27.44 % (146) | 0.3113 | 0.00 % | 11.84 % |
-| A16 | 780 | 779 | 100.00 % | 94.22 % | 94.22 % | 0.00 % (0) | 0.0000 | 0.00 % | 5.78 % |
-| A17 | 669 | 577 | 79.40 % | 92.55 % | 73.48 % | 19.06 % (110) | 0.2060 | 0.00 % | 7.45 % |
+| A14 | 1169 | 1013 | 88.21 % | 84.60 % | 74.63 % | 9.97 % (101) | 0.1179 | 0.00 % | 15.40 % |
+| A15 | 720 | 532 | 67.80 % | 88.16 % | 59.77 % | 28.38 % (151) | 0.3220 | 0.00 % | 11.84 % |
+| A16 | 744 | 743 | 94.65 % | 95.56 % | 90.44 % | 5.11 % (38) | 0.0535 | 0.00 % | 4.44 % |
+| A17 | 669 | 577 | 78.17 % | 92.89 % | 72.62 % | 20.28 % (117) | 0.2183 | 0.00 % | 7.11 % |
 
 ## По типам
 
 | Тип | Элементов | Оценено | Precision@auto | Coverage | Recall | Тихие ошибки | ECE | Проверка | Вручную |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| anime | 2854 | 2854 | 90.50 % | 93.34 % | 84.48 % | 8.86 % (253) | 0.0950 | 0.00 % | 6.66 % |
+| anime | 2854 | 2854 | 88.71 % | 93.41 % | 82.87 % | 10.55 % (301) | 0.1129 | 0.00 % | 6.59 % |
 | movie | 1143 | 1143 | 87.92 % | 88.36 % | 77.69 % | 10.67 % (122) | 0.1208 | 0.00 % | 11.64 % |
 | show | 787 | 787 | 88.07 % | 84.12 % | 74.08 % | 10.04 % (79) | 0.1193 | 0.00 % | 15.88 % |
 
@@ -42,20 +42,20 @@
 
 | Схема | Размечено | Авто | Верно | Точность | Полнота |
 |---|---:|---:|---:|---:|---:|
-| anidb | 2341 | 2187 | 712 | 32.56 % | 30.41 % |
-| tmdb | 2032 | 1938 | 1280 | 66.05 % | 62.99 % |
-| tvdb_absolute | 1877 | 1815 | 1046 | 57.63 % | 55.73 % |
+| anidb | 2341 | 2187 | 709 | 32.42 % | 30.29 % |
+| tmdb | 2032 | 1938 | 1295 | 66.82 % | 63.73 % |
+| tvdb_absolute | 1882 | 1820 | 1038 | 57.03 % | 55.15 % |
 
 ## Парсинг имён по полям
 
 | Поле | Размечено | Верно | Точность |
 |---|---:|---:|---:|
-| absolute | 580 | 0 | 0.00 % |
-| crc32 | 1299 | 0 | 0.00 % |
-| episodes | 2246 | 0 | 0.00 % |
+| absolute | 574 | 0 | 0.00 % |
+| crc32 | 1298 | 0 | 0.00 % |
+| episodes | 2252 | 0 | 0.00 % |
 | number | 2826 | 0 | 0.00 % |
 | part | 232 | 0 | 0.00 % |
-| release_group | 2557 | 0 | 0.00 % |
+| release_group | 2558 | 0 | 0.00 % |
 | season | 893 | 0 | 0.00 % |
 | title | 4482 | 0 | 0.00 % |
 | version | 23 | 0 | 0.00 % |
@@ -85,11 +85,11 @@
 
 ## Калибровка (reliability)
 
-ECE: 0.1047
+ECE: 0.1157
 
 | Уверенность | Элементов | Средняя уверенность | Доля верных |
 |---|---:|---:|---:|
-| 0.9–1.0 | 4336 | 1.0000 | 0.8953 |
+| 0.9–1.0 | 4338 | 1.0000 | 0.8843 |
 
 ## Производительность
 
@@ -97,8 +97,13 @@ ECE: 0.1047
 - на 1 000 файлов: 0.0000
 - промахов кассеты (replay): 0
 
-## Тихие ошибки (454)
+## Тихие ошибки (502)
 
+- `v0-a1-boku-no-hero-academia-066` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 35 (1080p) [4D667BAB].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-066` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 36 (1080p) [CE1927C0].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-104` `Anime/Boku no Hero Academia/[FFF] Boku no Hero Academia - 100 [1080p][Multiple Subtitle][C78296C0].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-104` `Anime/Boku no Hero Academia/[FFF] Boku no Hero Academia - 101 [1080p][Multiple Subtitle][45B44400].mkv` — уверенность 1.0000
+- `v0-a1-boku-no-hero-academia-104` `Anime/Boku no Hero Academia/[FFF] Boku no Hero Academia - 99 [1080p][Multiple Subtitle][6A980A5F].mkv` — уверенность 1.0000
 - `v0-a10-halloween-063` `Movies/Halloween (2018)/Deleted Scenes/Deleted Scene 3.mkv` — уверенность 1.0000
 - `v0-a10-halloween-063` `Movies/Halloween (2018)/Featurettes/Making Of.mkv` — уверенность 1.0000
 - `v0-a10-halloween-063` `Movies/Halloween (2018)/Halloween (2018)-trailer.mkv` — уверенность 1.0000
@@ -107,8 +112,6 @@ ECE: 0.1047
 - `v0-a10-hellboy-062` `Movies/Hellboy.2019.1080p.WEBRip.x265-RARBG/Deleted Scenes/Deleted Scene 2.mkv` — уверенность 1.0000
 - `v0-a10-hellboy-062` `Movies/Hellboy.2019.1080p.WEBRip.x265-RARBG/Hellboy.2019.1080p.WEBRip.x265-RARBG-trailer.mkv` — уверенность 1.0000
 - `v0-a10-hellboy-062` `Movies/Hellboy.2019.1080p.WEBRip.x265-RARBG/Hellboy.2019.1080p.WEBRip.x265-RARBG.mkv` — уверенность 1.0000
-- `v0-a10-hotaru-no-haka-108` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
-- `v0-a10-hotaru-no-haka-108` `Anime/Movies/Grave of the Fireflies (1988).mkv` — уверенность 1.0000
 - `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/Bonus/[EMBER] Mahou Shoujo Madoka Magica - Menu03 [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/Extras/[EMBER] Mahou Shoujo Madoka Magica - PV03 [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a10-mahou-shoujo-madoka-magica-047` `Anime/[EMBER] Mahou Shoujo Madoka Magica [BD 1080p]/Extras/[EMBER] Mahou Shoujo Madoka Magica - Preview02 [BD 1080p].mkv` — уверенность 1.0000
@@ -122,6 +125,8 @@ ECE: 0.1047
 - `v0-a10-psycho-pass-021` `Anime/[Kaleido-subs] Psycho-Pass [BD 1080p]/Extras/[Kaleido-subs] Psycho-Pass - Preview03 [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a10-psycho-pass-021` `Anime/[Kaleido-subs] Psycho-Pass [BD 1080p]/[Kaleido-subs] Psycho-Pass - 16 [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a10-psycho-pass-021` `Anime/[Kaleido-subs] Psycho-Pass [BD 1080p]/[Kaleido-subs] Psycho-Pass - 17 [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a10-sen-to-chihiro-no-kamikakushi-089` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a10-sen-to-chihiro-no-kamikakushi-089` `Anime/Movies/Spirited.Away.2001.1080p.BluRay.x264-W4NK3R.mkv` — уверенность 1.0000
 - `v0-a10-suspiria-114` `Movies/Suspiria.2018.2160p.WEB-DL.x265-SPARKS/Suspiria.2018.2160p.WEB-DL.x265-SPARKS-interview.mkv` — уверенность 1.0000
 - `v0-a10-suspiria-114` `Movies/Suspiria.2018.2160p.WEB-DL.x265-SPARKS/Suspiria.2018.2160p.WEB-DL.x265-SPARKS.mkv` — уверенность 1.0000
 - `v0-a10-suspiria-114` `Movies/Suspiria.2018.2160p.WEB-DL.x265-SPARKS/Trailers/Official Trailer.mkv` — уверенность 1.0000
@@ -171,8 +176,6 @@ ECE: 0.1047
 - `v0-a14-9-130` `Films/9.2009.720p.BluRay.HEVC-playWEB/9.2009.720p.BluRay.HEVC-playWEB.mkv` — уверенность 1.0000
 - `v0-a14-blade-runner-2049-103` `Films/Blade Runner 2049 (2017)/Blade Runner 2049 2017 1080p WEBRip.mkv` — уверенность 1.0000
 - `v0-a14-blade-runner-2049-118` `Films/Blade Runner 2049 (2017)/Blade Runner 2049 [2017] [1080p] [BDRip].mkv` — уверенность 1.0000
-- `v0-a14-byousoku-5-centimeter-011` `Anime/Movies/Byousoku 5 Centimeter [1080p].mkv` — уверенность 1.0000
-- `v0-a14-byousoku-5-centimeter-011` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
 - `v0-a14-evangelion-3-0-1-0-thrice-upon-a-time-002` `Anime Movies/[Kaleido-subs] Evangelion 3.0+1.0 Thrice Upon a Time (2021) [BD 1080p] [D46E7087].mkv` — уверенность 1.0000
 - `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x07.avi` — уверенность 1.0000
 - `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x08.avi` — уверенность 1.0000
@@ -182,6 +185,8 @@ ECE: 0.1047
 - `v0-a14-the-100-076` `Series/The.100.S04/The 100 4x12.avi` — уверенность 1.0000
 - `v0-a15-bleach-101` `Anime/Bleach/[Moozzi2] Bleach - Memories of Nobody (2006) [BD 720p].mkv` — уверенность 1.0000
 - `v0-a15-boku-no-hero-academia-011` `Anime/Boku no Hero Academia/Specials/[GJM] Boku no Hero Academia - Futari no Hero (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a15-boku-no-hero-academia-011` `Anime/Boku no Hero Academia/[Arid] Boku no Hero Academia - 08 [1080p].mkv` — уверенность 1.0000
+- `v0-a15-boku-no-hero-academia-011` `Anime/Boku no Hero Academia/[Arid] Boku no Hero Academia - 09 [1080p].mkv` — уверенность 1.0000
 - `v0-a15-dragon-ball-super-019` `Anime/Dragon Ball Super/[ASW] Dragon Ball Super - Broly (2018) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a15-dragon-ball-super-022` `Anime/Dragon Ball Super/Movies/[Kaleido-subs] Dragon Ball Super - Broly (2018) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a15-dragon-ball-super-041` `Anime/Dragon Ball Super/[Okay-Subs] Dragon Ball Super - Super Hero (2022) [BD 1080p].mkv` — уверенность 1.0000
@@ -244,7 +249,7 @@ ECE: 0.1047
 - `v0-a15-dump-093` `Desktop/new/Operation.Y.and.Shuriks.Other.Adventures.1965.720p.WEBRip.x264-FLUX/Operation.Y.and.Shuriks.Other.Adventures.1965.720p.WEBRip.x264-FLUX.mkv` — уверенность 1.0000
 - `v0-a15-dump-093` `Desktop/new/Sherlock.S03E02.2160p.BluRay.x265-TEPES.mkv` — уверенность 1.0000
 - `v0-a15-dump-096` `Desktop/new/2012 [2009] [2160p] [WEB-DL]/2012 [2009] [2160p] [WEB-DL].mkv` — уверенность 1.0000
-- `v0-a15-dump-096` `Desktop/new/House.of.Cards.S02E03.1080p.WEB.H.264-ROVERS.mkv` — уверенность 1.0000
+- `v0-a15-dump-096` `Desktop/new/House.of.Cards.S01E04.1080p.WEB.H.264-ROVERS.mkv` — уверенность 1.0000
 - `v0-a15-dump-096` `Desktop/new/Suspiria.2018.2160p.BluRay.REMUX.x264-HONE/Suspiria.2018.2160p.BluRay.REMUX.x264-HONE.mkv` — уверенность 1.0000
 - `v0-a15-dump-096` `Desktop/new/The Revenant [2015] [1080p] [BDRip]/The Revenant [2015] [1080p] [BDRip].mkv` — уверенность 1.0000
 - `v0-a15-dump-096` `Desktop/new/[Reinforce] Sen to Chihiro no Kamikakushi (2001) [BD 720p] [61CE58C8].mkv` — уверенность 1.0000
@@ -281,7 +286,10 @@ ECE: 0.1047
 - `v0-a17-bleach-085` `Anime/Bleach/Movies/[Judas] Bleach - Memories of Nobody (2006) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a17-bleach-089` `Anime/Bleach/Specials/[Arid] Bleach - Memories of Nobody (2006) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a17-boku-no-hero-academia-014` `Anime/Boku no Hero Academia/Movie/[UTW] Boku no Hero Academia - Futari no Hero (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-boku-no-hero-academia-014` `Anime/Boku no Hero Academia/[HorribleSubs] Boku no Hero Academia - 08 [1080p].mkv` — уверенность 1.0000
 - `v0-a17-boku-no-hero-academia-032` `Anime/Boku no Hero Academia/Movies/[DameDesuYo] Boku no Hero Academia - Futari no Hero (2018) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-boku-no-hero-academia-032` `Anime/Boku no Hero Academia/[MTBB] Boku no Hero Academia - 06 [1080p].mkv` — уверенность 1.0000
+- `v0-a17-boku-no-hero-academia-032` `Anime/Boku no Hero Academia/[MTBB] Boku no Hero Academia - 07 [1080p].mkv` — уверенность 1.0000
 - `v0-a17-dragon-ball-super-011` `Anime/Dragon Ball Super/[Moozzi2] Dragon Ball Super - Super Hero (2022) [BD 720p].mkv` — уверенность 1.0000
 - `v0-a17-dragon-ball-super-114` `Anime/Dragon Ball Super/Movie/[Erai-raws] Dragon Ball Super - Super Hero (2022) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a17-dragon-ball-super-broly-049` `Аниме/Фильмы/[Kaleido-subs] Dragon Ball Super - Broly (2018) [BD 1080p] [519A88EF].mkv` — уверенность 1.0000
@@ -293,6 +301,8 @@ ECE: 0.1047
 - `v0-a17-kimetsu-no-yaiba-073` `Anime/Kimetsu no Yaiba/Specials/[Vodes] Kimetsu no Yaiba - Mugen Ressha-hen (2020) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a17-kimetsu-no-yaiba-076` `Anime/Kimetsu no Yaiba/Movies/[SubsPlease] Kimetsu no Yaiba - Mugen Ressha-hen (2020) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a17-kimetsu-no-yaiba-112` `Anime/Kimetsu no Yaiba/[LoliHouse] Kimetsu no Yaiba - Mugen Ressha-hen (2020) [BD 720p].mkv` — уверенность 1.0000
+- `v0-a17-kimitachi-wa-dou-ikiru-ka-067` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a17-kimitachi-wa-dou-ikiru-ka-067` `Anime/Movies/The.Boy.and.the.Heron.2023.720p.BluRay.x264-EVO.mkv` — уверенность 1.0000
 - `v0-a17-mirai-no-mirai-006` `Аниме/Фильмы/[Commie] Mirai no Mirai (2018) [BD 1080p] [8F83F537].mkv` — уверенность 1.0000
 - `v0-a17-mirai-no-mirai-065` `Anime Movies/Mirai no Mirai [2160p]/Extras/Trailer 3.mkv` — уверенность 1.0000
 - `v0-a17-mirai-no-mirai-065` `Anime Movies/Mirai no Mirai [2160p]/Mirai no Mirai [2160p].mkv` — уверенность 1.0000
@@ -317,6 +327,8 @@ ECE: 0.1047
 - `v0-a17-steins-gate-104` `Anime/Steins;Gate/Movie/[MTBB] Steins;Gate - Fuka Ryouiki no Deja vu (2013) [BD 1080p].mkv` — уверенность 1.0000
 - `v0-a17-sword-art-online-061` `Anime/Sword Art Online/Movie/[Anime Time] Sword Art Online - Ordinal Scale (2017) [BD 720p].mkv` — уверенность 1.0000
 - `v0-a17-sword-art-online-108` `Anime/Sword Art Online/Specials/[MTBB] Sword Art Online - Ordinal Scale (2017) [BD 1080p].mkv` — уверенность 1.0000
+- `v0-a17-toki-wo-kakeru-shoujo-034` `Аниме/Фильмы/Extras/Trailer 3.mkv` — уверенность 1.0000
+- `v0-a17-toki-wo-kakeru-shoujo-034` `Аниме/Фильмы/The.Girl.Who.Leapt.Through.Time.2006.1080p.BluRay.x264-iNTERNAL.mkv` — уверенность 1.0000
 - `v0-a17-tonari-no-totoro-110` `Anime/Movies/Extras/Trailer 3.mkv` — уверенность 1.0000
 - `v0-a17-tonari-no-totoro-110` `Anime/Movies/My Neighbor Totoro (1988).mkv` — уверенность 1.0000
 - `v0-a17-violet-evergarden-066` `Anime/Violet Evergarden/Specials/[Underwater] Violet Evergarden Movie (2020) [BD 1080p].mkv` — уверенность 1.0000
@@ -330,6 +342,16 @@ ECE: 0.1047
 - `v0-a2-bleach-sennen-kessen-hen-042` `Anime/Bleach - Sennen Kessen-hen/[Doki] Bleach - Sennen Kessen-hen - 02 (1080p) [C2267B83].mkv` — уверенность 1.0000
 - `v0-a2-bleach-sennen-kessen-hen-054` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 11 (1080p) [E00FBDA7].mkv` — уверенность 1.0000
 - `v0-a2-bleach-sennen-kessen-hen-054` `Anime/Bleach - Sennen Kessen-hen/[Underwater] Bleach - Sennen Kessen-hen - 12 (1080p) [820DFF30].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 20 [1080p][Multiple Subtitle][B7F4D91B].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 21 [1080p][Multiple Subtitle][60B5701D].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 22 [1080p][Multiple Subtitle][FFED67D5].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 23 [1080p][Multiple Subtitle][E91F9F4F].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-3rd-season-087` `Anime/Boku no Hero Academia/Season 3/[Coalgirls] Boku no Hero Academia - 24 [1080p][Multiple Subtitle][FA202022].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 13 [1080p][Multiple Subtitle][45838B26].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 14 [1080p][Multiple Subtitle][81B0080E].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 15 [1080p][Multiple Subtitle][A4A64004].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 16 [1080p][Multiple Subtitle][52BC93AA].mkv` — уверенность 1.0000
+- `v0-a2-boku-no-hero-academia-5th-season-012` `Anime/Boku no Hero Academia/Season 5/[neoDESU] Boku no Hero Academia - 17 [1080p][Multiple Subtitle][78481D1A].mkv` — уверенность 1.0000
 - `v0-a3-bleach-024` `Anime/Bleach/[Beatrice-Raws] Bleach - 388 [1080p].mkv` — уверенность 1.0000
 - `v0-a3-bleach-024` `Anime/Bleach/[Beatrice-Raws] Bleach - 389 [1080p].mkv` — уверенность 1.0000
 - `v0-a3-bleach-034` `Anime/Bleach/[LoliHouse] Bleach - 370 (1080p) [2E40A7F0].mkv` — уверенность 1.0000
@@ -343,6 +365,29 @@ ECE: 0.1047
 - `v0-a3-bleach-061` `Anime/Bleach/Bleach - 388 [720p].mkv` — уверенность 1.0000
 - `v0-a3-bleach-107` `Anime/Bleach/[Judas] Bleach - 389 (720p) [46970E79].mkv` — уверенность 1.0000
 - `v0-a3-bleach-107` `Anime/Bleach/[Judas] Bleach - 390 (720p) [391C92BE].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-009` `Anime/Boku no Hero Academia/Boku no Hero Academia - 26 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-009` `Anime/Boku no Hero Academia/Boku no Hero Academia - 27 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-009` `Anime/Boku no Hero Academia/Boku no Hero Academia - 28 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-013` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 84 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-013` `Anime/Boku no Hero Academia/[Commie] Boku no Hero Academia - 85 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-041` `Anime/Boku no Hero Academia/[Cleo] Boku no Hero Academia - 100 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-041` `Anime/Boku no Hero Academia/[Cleo] Boku no Hero Academia - 99 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-048` `Anime/Boku no Hero Academia/[ANE] Boku no Hero Academia - 41 (720p) [6FC53CC2].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-048` `Anime/Boku no Hero Academia/[ANE] Boku no Hero Academia - 42 (720p) [583DC322].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-048` `Anime/Boku no Hero Academia/[ANE] Boku no Hero Academia - 43 (720p) [1F1A74DE].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-058` `Anime/Boku no Hero Academia/[ASW] Boku no Hero Academia - 90 [1080p][Multiple Subtitle][33021027].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-058` `Anime/Boku no Hero Academia/[ASW] Boku no Hero Academia - 91 [1080p][Multiple Subtitle][F6BA0CD6].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-071` `Anime/Boku no Hero Academia/[Coalgirls] Boku no Hero Academia - 19 [WEB 1080p HEVC 10bit AAC][1BC6C682].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-079` `Anime/Boku no Hero Academia/Boku no Hero Academia - 34 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-082` `Anime/Boku no Hero Academia/Boku no Hero Academia - 118 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-082` `Anime/Boku no Hero Academia/Boku no Hero Academia - 119 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-089` `Anime/Boku no Hero Academia/[Judas] Boku no Hero Academia - 133 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-089` `Anime/Boku no Hero Academia/[Judas] Boku no Hero Academia - 134 [1080p].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 71 [WEB 1080p HEVC 10bit AAC][63FF019F].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 72 [WEB 1080p HEVC 10bit AAC][1EB98023].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 73 [WEB 1080p HEVC 10bit AAC][B72A94D5].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-097` `Anime/Boku no Hero Academia/[sam] Boku no Hero Academia - 74 [WEB 1080p HEVC 10bit AAC][0EE5C8A1].mkv` — уверенность 1.0000
+- `v0-a3-boku-no-hero-academia-102` `Anime/Boku no Hero Academia/[Coalgirls] Boku no Hero Academia - 123 (1080p) [D82662E6].mkv` — уверенность 1.0000
 - `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/Extras/[Okay-Subs] Akudama Drive - NCED (BD 1080p) [0946966E].mkv` — уверенность 1.0000
 - `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/Extras/[Okay-Subs] Akudama Drive - NCOP (BD 1080p) [A16DB390].mkv` — уверенность 1.0000
 - `v0-a4-akudama-drive-083` `Anime/[Okay-Subs] Akudama Drive (BD 1080p)/[Okay-Subs] Akudama Drive - 10 (BD 1080p) [AA9033A9].mkv` — уверенность 1.0000
@@ -396,6 +441,7 @@ ECE: 0.1047
 - `v0-a4-steins-gate-0-087` `Anime/[Okay-Subs] Steins;Gate 0 (BD 1080p)/[Okay-Subs] Steins;Gate 0 - 20 (BD 1080p) [8D81945B].mkv` — уверенность 1.0000
 - `v0-a4-steins-gate-0-087` `Anime/[Okay-Subs] Steins;Gate 0 (BD 1080p)/[Okay-Subs] Steins;Gate 0 - 21 (BD 1080p) [CD46E5F5].mkv` — уверенность 1.0000
 - `v0-a4-steins-gate-0-087` `Anime/[Okay-Subs] Steins;Gate 0 (BD 1080p)/[Okay-Subs] Steins;Gate 0 - NCOP (BD 1080p) [1E313C23].mkv` — уверенность 1.0000
+- `v0-a5-boku-no-hero-academia-091` `Anime/Boku no Hero Academia/[DameDesuYo] Моя геройская академия - 02 (1080p) [B5352477].mkv` — уверенность 1.0000
 - `v0-a5-crash-068` `Фильмы/Столкновение (2004)/Crash.2004.576p.mkv` — уверенность 1.0000
 - `v0-a5-hellboy-002` `Movies/Hellboy (2019)/Хеллбой 2019 2160p.mkv` — уверенность 1.0000
 - `v0-a5-hunter-x-hunter-083` `Anime/Hunter x Hunter/[VCB-Studio] Охотник х Охотник - 24 (720p) [1E9DDAF7].mkv` — уверенность 1.0000
@@ -435,10 +481,11 @@ ECE: 0.1047
 - `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 04 [1080p][Multiple Subtitle][2C276DE7].mkv` — уверенность 1.0000
 - `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 05 [1080p][Multiple Subtitle][C260C5F2].mkv` — уверенность 1.0000
 - `v0-a6-kidou-senshi-gundam-0080-pocket-no-naka-033` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[UTW] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 06 [1080p][Multiple Subtitle][BDDB3986].mkv` — уверенность 1.0000
-- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 02 (1080p) [4006EC97].mkv` — уверенность 1.0000
-- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 03 (1080p) [EE42E9A2].mkv` — уверенность 1.0000
-- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 04 (1080p) [572D9B9D].mkv` — уверенность 1.0000
-- `v0-a6-kino-no-tabi-114` `Anime/Kino no Tabi/[UTW] Kino no Tabi - 05 (1080p) [5560FF5C].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 07v2 [720p][Multiple Subtitle][A0D027EA].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 08 [720p][Multiple Subtitle][D085AB63].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 09 [720p][Multiple Subtitle][1AACEBCF].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 10 [720p][Multiple Subtitle][4DDEB5EA].mkv` — уверенность 1.0000
+- `v0-a6-kino-no-tabi-052` `Anime/Kino no Tabi/[Commie] Kino no Tabi - 11 [720p][Multiple Subtitle][0EF6ACC3].mkv` — уверенность 1.0000
 - `v0-a6-serf-041` `Downloads/Serf.2019.1080p.BluRay.AVC-EVO/Serf.2019.1080p.BluRay.AVC-EVO.mkv` — уверенность 1.0000
 - `v0-a6-serf-064` `Movies/Serf.2019.720p.WEB-DL.HEVC-DEFLATE/Serf.2019.720p.WEB-DL.HEVC-DEFLATE.mkv` — уверенность 1.0000
 - `v0-a7-dororo-007` `Аниме/Дороро ∕ Dororo [TV] [26 из 26] [RUS(ext), JAP+Sub]/[StudioBand] Dororo [15] [1080p].mkv` — уверенность 1.0000
@@ -511,6 +558,8 @@ ECE: 0.1047
 - `v0-a8-hunter-x-hunter-114` `Anime/Hunter x Hunter/[Vodes] Hunter x Hunter - 19 [480p].mkv` — уверенность 1.0000
 - `v0-a8-hunter-x-hunter-114` `Anime/Hunter x Hunter/[Vodes] Hunter x Hunter - 20 [480p].mkv` — уверенность 1.0000
 - `v0-a8-king-kong-081` `Кино/King-Kong.720p.mkv` — уверенность 1.0000
+- `v0-a8-kino-no-tabi-075` `Anime/Kino no Tabi/[FFF] Kino no Tabi - 10 [1080p].mkv` — уверенность 1.0000
+- `v0-a8-kino-no-tabi-075` `Anime/Kino no Tabi/[FFF] Kino no Tabi - 11 [1080p].mkv` — уверенность 1.0000
 - `v0-a8-little-women-038` `Movies/Little Women/Little Women.mkv` — уверенность 1.0000
 - `v0-a8-planet-of-the-apes-096` `Movies/Planet of the Apes/Planet of the Apes.mkv` — уверенность 1.0000
 - `v0-a8-planet-of-the-apes-112` `Кино/Planeta.obezyan.720p.mkv` — уверенность 1.0000
@@ -551,5 +600,4 @@ ECE: 0.1047
 - `v0-a9-hunter-x-hunter-ova-115` `Anime/Hunter x Hunter OVA/[Moozzi2] Hunter x Hunter OVA - 07-08 [720p].mkv` — уверенность 1.0000
 - `v0-a9-kidou-senshi-gundam-0080-pocket-no-naka-014` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[SubsPlease] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 02-03 [1080p].mkv` — уверенность 1.0000
 - `v0-a9-kidou-senshi-gundam-0080-pocket-no-naka-014` `Anime/Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou/[SubsPlease] Kidou Senshi Gundam 0080 - Pocket no Naka no Sensou - 04-05 [1080p].mkv` — уверенность 1.0000
-- `v0-a9-kino-no-tabi-006` `Anime/Kino no Tabi/[FFF] Kino no Tabi - 03-04 [720p].mkv` — уверенность 1.0000
 - `v0-a9-univer-106` `TV Shows/Univer/Season 3/Univer - S03E08-E09.mkv` — уверенность 1.0000

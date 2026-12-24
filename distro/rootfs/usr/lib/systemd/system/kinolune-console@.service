@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS management on the server's own screen (DIST-039) instead of the
+# text log-in; the other terminals (Alt+F2) keep theirs. The program has no
+# rights: alpha-admin asks for an administrator's name and password.
+#
+# It never leaves the screen without a log-in. The program ends with a number
+# and systemd does the rest (kinolune-screen):
+#   3  a person asked for the command line  -> kinolune-login@
+#   4  alpha-admin does not answer          -> kinolune-login@
+#   anything else: started again; after four tries in a minute -> kinolune-login@
+#
+# Enabled by the preset (the owner's decision of 2026-12-23). To turn it off:
+#   systemctl disable --now kinolune-console@tty1.service
+#   systemctl start autovt@tty1.service        # or restart the server
+[Unit]
+Description=Kinolune OS management on %I
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/console
+ConditionPathExists=/dev/tty0
+# A graphical session has the screen in that edition.
+ConditionPathExists=!/etc/systemd/system/display-manager.service
+# Only the order: a disabled alpha-admin must not come back with this screen.
+After=alpha-admin-console.socket systemd-user-sessions.service plymouth-quit-wait.service
+# No Conflicts= with the usual log-in here, see that unit.
+Wants=kinolune-screen-free@%i.service
+After=kinolune-screen-free@%i.service
+Before=getty.target
+Conflicts=rescue.service emergency.service
+Before=rescue.service emergency.service
+# A program that does not start gives way to the log-in.
+StartLimitIntervalSec=60
+StartLimitBurst=4
+OnFailure=kinolune-login@%i.service
+
+[Service]
+Type=idle
+User=kinolune-console
+Environment=TERM=linux LANG=C.UTF-8
+EnvironmentFile=-/etc/locale.conf
+# As root. The kernel writes its messages (audit records among them) over the
+# screen: off while the program has it, they stay in the journal. The font is
+# for this terminal only: the default one lacks some signs. One command: a
+# separate dmesg loses the terminal and dies of SIGHUP.
+ExecStartPre=-+/usr/bin/sh -c '/usr/bin/dmesg --console-off; exec /usr/bin/setfont -C /dev/%I ter-v16n'
+ExecStart=/usr/bin/kinolune-console --screen
+ExecStopPost=-+/usr/bin/dmesg --console-on
+ExecStopPost=-+/usr/libexec/alpha/kinolune-screen console-end %i
+SuccessExitStatus=3 4
+RestartPreventExitStatus=3 4
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/%I
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Restart=always
+# Without the failed state between two tries: OnFailure= is for the last one.
+RestartMode=direct
+RestartSec=2
+# A password must not end up in a dump.
+LimitCORE=0
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/%I rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+# The socket of alpha-admin; the address of this server for the header.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
+DefaultInstance=tty1

@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Users / Add user
+  Storage         ■     │
+  Shared folders        │ > Login name     [                         ]
+  Services        ■     │   Full name      [                         ]
+  Network               │   New password   [                         ]
+  Updates         ▲     │   Again          [                         ]
+  Users                 │   [ ] Administrator
+  Log                   │   Your password  [                         ]
+  Power                 │
+  Command line          │   Create user
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+Tab field · Enter next · Esc back

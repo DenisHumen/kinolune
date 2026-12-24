@@ -439,12 +439,33 @@ LibraryMusic libraryMusic(Library library) => library is LibraryMusic
 
 final _windowsPath = RegExp(r'^(?:[A-Za-z]:[\\/]|\\\\)');
 
+int _lastSeparator(String path) =>
+    path.lastIndexOf(_windowsPath.hasMatch(path) ? RegExp(r'[/\\]') : '/');
+
 /// The folder of [path]: everything before the last separator, [path] itself
 /// when there is none. A local file on Windows is `C:\Music\a.flac`
 /// (BUG-144); anywhere else `\` is a part of the name.
 String folderOfPath(String path) {
-  final i = path.lastIndexOf(
-    _windowsPath.hasMatch(path) ? RegExp(r'[/\\]') : '/',
-  );
+  final i = _lastSeparator(path);
   return i > 0 ? path.substring(0, i) : path;
+}
+
+/// The start all [folders] share, up to and with a separator; every folder
+/// keeps at least its own name. Empty when they share none.
+String commonParentFolder(Iterable<String> folders) {
+  String? common;
+  for (final f in folders) {
+    final parent = f.substring(0, _lastSeparator(f) + 1);
+    if (common == null) {
+      common = parent;
+      continue;
+    }
+    var n = 0;
+    while (n < common.length && n < parent.length && common[n] == parent[n]) {
+      n++;
+    }
+    final shared = common.substring(0, n);
+    common = shared.substring(0, _lastSeparator(shared) + 1);
+  }
+  return common ?? '';
 }

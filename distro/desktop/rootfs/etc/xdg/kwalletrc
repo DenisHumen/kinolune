@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: one wallet, opened by kinolune-keyring, no first-use questions.
+[Wallet]
+Enabled=true
+First Use=false
+Default Wallet=kdewallet
+Prompt on Open=false
+
+[org.freedesktop.secrets]
+apiEnabled=true

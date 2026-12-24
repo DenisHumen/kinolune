@@ -111,6 +111,7 @@ void main() {
       (en.retry, uk.retry),
       (en.errorCode, uk.errorCode),
       (en.errorDetails, uk.errorDetails),
+      (en.errorHiddenNameHint, uk.errorHiddenNameHint),
       for (final c in PlaybackErrorCode.values) ...[
         (en.playbackErrorTitle(c), uk.playbackErrorTitle(c)),
         (en.playbackErrorHint(c), uk.playbackErrorHint(c)),
@@ -142,6 +143,7 @@ void main() {
         'Bitrate',
         'Buffer',
         'Stalls',
+        'without FEL',
         'Hardware',
         'Software',
         'Local file',

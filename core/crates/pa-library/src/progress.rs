@@ -371,11 +371,10 @@ pub fn get(
     key: &MediaKey,
 ) -> Result<Option<PlaybackItem>, Error> {
     let key = check_key(key)?;
-    conn.query_row(
-        &format!("SELECT {ITEM_COLUMNS} FROM progress WHERE profile_id = ?1 AND media_key = ?2"),
-        params![profile_id, key],
-        item_from_row,
-    )
+    conn.prepare_cached(&format!(
+        "SELECT {ITEM_COLUMNS} FROM progress WHERE profile_id = ?1 AND media_key = ?2"
+    ))?
+    .query_row(params![profile_id, key], item_from_row)
     .optional()?
     .transpose()
 }
@@ -962,13 +961,12 @@ pub fn anidb_number(conn: &Connection, episode_id: i64) -> Result<Option<(u64, u
 pub fn episode_keys(conn: &Connection, episode_id: i64) -> Result<Vec<MediaKey>, Error> {
     let mut keys = Vec::new();
     let tmdb: Option<(String, Option<u32>, Option<u32>)> = conn
-        .query_row(
+        .prepare_cached(
             "SELECT x.ext_id, e.season_number, e.episode_number FROM episodes e
              JOIN external_ids x ON x.work_id = e.work_id AND x.provider = 'tmdb' AND x.ext_kind = 'tv'
              WHERE e.id = ?1",
-            [episode_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
+        )?
+        .query_row([episode_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()?;
     if let Some((show, Some(season), Some(episode))) = tmdb
         && let Ok(show_id) = show.parse::<u64>()

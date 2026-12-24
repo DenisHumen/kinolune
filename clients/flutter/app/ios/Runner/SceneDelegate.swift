@@ -11,6 +11,8 @@ class SceneDelegate: FlutterSceneDelegate {
     LaunchLinks.shared.open(connectionOptions.urlContexts)
     // UI-077: a title found in Spotlight; UI-082: one of another device.
     connectionOptions.userActivities.compactMap(SystemLink.of).forEach(SystemLink.open)
+    // UI-078: a quick action of the icon that starts the app.
+    if let item = connectionOptions.shortcutItem { QuickActions.shared.perform(item) }
   }
 
   // UI-077: the same while the app runs.
@@ -20,6 +22,19 @@ class SceneDelegate: FlutterSceneDelegate {
       return
     }
     SystemLink.open(link)
+  }
+
+  // UI-078: a quick action while the app runs.
+  override func windowScene(
+    _ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) {
+    if QuickActions.shared.perform(shortcutItem) {
+      completionHandler(true)
+    } else {
+      super.windowScene(
+        windowScene, performActionFor: shortcutItem, completionHandler: completionHandler)
+    }
   }
 
   // A link or file while the app runs.

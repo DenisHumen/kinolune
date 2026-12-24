@@ -166,13 +166,16 @@ final class SystemIndexBridge: NSObject {
     if let suggested = change.suggested { catalog.suggested = suggested }
     // Last: what is in Spotlight and not here is sent again.
     if catalog != before { try store.write(catalog) }
-    if catalog.suggested != before.suggested || names(catalog) != names(before) { suggest() }
+    if catalog.suggested != before.suggested || shown(catalog) != shown(before) { suggest() }
     return taken
   }
 
-  /// What Siri knows by name.
-  private func names(_ catalog: TitleCatalog) -> [String] {
-    catalog.suggested.compactMap { catalog.titles[$0]?.title }
+  /// What Siri and Spotlight show of the suggested titles. The poster often
+  /// comes after the name.
+  private func shown(_ catalog: TitleCatalog) -> [[String]] {
+    catalog.suggested.compactMap { catalog.titles[$0] }.map {
+      [$0.title, $0.details, $0.art ?? ""]
+    }
   }
 
   private func clear() throws {

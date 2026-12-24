@@ -50,6 +50,11 @@ dependencies:
   # PKG-022: renamex_np(RENAME_SWAP) swaps Kinolune.app atomically on macOS (BSD-3-Clause).
   ffi: ^2.2.0
   file_picker: ^13.3.3
+  # BUG-294: the file windows of Linux with and without a desktop portal.
+  file_picker_linux: ^2.0.4
+  file_picker_platform_interface: ^4.2.0
+  file_selector_linux: ^0.9.4+1
+  file_selector_platform_interface: ^2.7.0
   # TWI-009: local "X is live" notifications (BSD-3-Clause).
   flutter_local_notifications: ^23.0.2
   flutter_svg: ^2.0.0
@@ -105,6 +110,9 @@ dependency_overrides:
     path: ../packages/media_kit_video
 
 dev_dependencies:
+  # BUG-246: the pace of cloud sync on a simulated clock (Apache-2.0,
+  # already in the tree through flutter_test).
+  fake_async: ^1.3.3
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
@@ -122,8 +130,9 @@ flutter:
   # gen-l10n (UI-020): lib/l10n/*.arb -> lib/l10n/app_localizations*.dart,
   # see l10n.yaml. The generated Dart files are not committed.
   generate: true
-  # Copies of design/brand/src/mark.svg, wordmark.svg and design/placeholders/export
-  # (DSN-006); refresh them when the brand changes.
+  # assets/brand: copies of design/brand/export and design/brand/src/wordmark.svg
+  # (DSN-058, `npm run brand:apply` in design/); assets/placeholders: of
+  # design/placeholders/export (DSN-006).
   assets:
     - assets/anime-db/
     - assets/brand/

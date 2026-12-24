@@ -7,6 +7,7 @@
 // input until it is over.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,36 @@ final _digitKeys = <LogicalKeyboardKey, String>{
   LogicalKeyboardKey.numpad8: '8',
   LogicalKeyboardKey.numpad9: '9',
 };
+
+/// Scrolls a [PinPad] when it is taller than the place for it, and tells it
+/// how much there is: on a TV with a large interface the keys get smaller, so
+/// that all four rows are in view (BUG-257).
+class PinPadScroll extends StatelessWidget {
+  const PinPadScroll({super.key, required this.padding, required this.child});
+
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _PinRoom(
+      size: padding.deflateSize(constraints.biggest),
+      child: SingleChildScrollView(padding: padding, child: child),
+    ),
+  );
+}
+
+class _PinRoom extends InheritedWidget {
+  const _PinRoom({required this.size, required super.child});
+
+  final Size size;
+
+  static Size? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PinRoom>()?.size;
+
+  @override
+  bool updateShouldNotify(_PinRoom old) => size != old.size;
+}
 
 class PinPad extends StatefulWidget {
   const PinPad({
@@ -245,13 +276,46 @@ class _PinPadState extends State<PinPad> {
     f();
   }
 
+  static const _dot = 14.0, _statusHeight = 40.0;
+
+  /// The size of a key on a TV: [_tvKey], or what leaves all four rows in
+  /// view. Cancel under them may need a scroll; Back does the same.
+  double _tvKeySize(BuildContext context) {
+    final room = _PinRoom.of(context);
+    if (room == null || !room.height.isFinite) return _tvKey;
+    final text = Theme.of(context).textTheme;
+    double heightOf(String s, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: s, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(0, room.width));
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    final subtitle = widget.subtitle;
+    final above =
+        heightOf(widget.title, text.titleLarge) +
+        (subtitle == null ? 0 : 6 + heightOf(subtitle, text.bodySmall)) +
+        _tvAboveDots +
+        _dot +
+        _belowDots +
+        _statusHeight;
+    return ((room.height - above) / 4 - _tvGap).clamp(_tvSmallKey, _tvKey);
+  }
+
+  static const _tvKey = 60.0, _tvSmallKey = 32.0, _tvGap = 10.0;
+  static const _tvAboveDots = 14.0, _belowDots = 10.0;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
     final d = KDensity.of(context);
-    final keySize = d.isTv ? 60.0 : (d.isPhone ? 68.0 : 56.0);
-    final gap = d.isTv ? 10.0 : 12.0;
+    final keySize = d.isTv ? _tvKeySize(context) : (d.isPhone ? 68.0 : 56.0);
+    final gap = d.isTv ? _tvGap : 12.0;
     final locked = _locked;
     final remaining = widget.limiter?.remaining ?? Duration.zero;
     final status = locked
@@ -299,8 +363,8 @@ class _PinPadState extends State<PinPad> {
         for (var i = 0; i < (_pin.length < 4 ? 4 : _pin.length); i++)
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 6),
-            width: 14,
-            height: 14,
+            width: _dot,
+            height: _dot,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: i < _pin.length ? KColors.textPrimary : Colors.transparent,
@@ -332,14 +396,14 @@ class _PinPadState extends State<PinPad> {
                 style: theme.textTheme.bodySmall,
               ),
             ],
-            SizedBox(height: d.isTv ? 14 : 20),
+            SizedBox(height: d.isTv ? _tvAboveDots : 20),
             Semantics(
               label: l.profilesPinEntered(_pin.length),
               child: ExcludeSemantics(child: dots),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: _belowDots),
             SizedBox(
-              height: 40,
+              height: _statusHeight,
               child: status == null
                   ? null
                   : Text(
@@ -451,13 +515,26 @@ Future<bool> showPinDialog(
         onCancel: () => Navigator.pop(c, false),
         onSubmit: (pin) async {
           final r = await check(pin);
-          if (r == PinCheck.ok && c.mounted) Navigator.pop(c, true);
+          if (r == PinCheck.ok && c.mounted) _closePad(c);
           return r;
         },
       ),
     ),
   );
   return ok ?? false;
+}
+
+/// Closes the pad of [c] and nothing else. BUG-267: the check may switch the
+/// profile, and a link or a tap that waited for it opens its page above the
+/// pad before the check returns.
+void _closePad(BuildContext c) {
+  final pad = ModalRoute.of(c);
+  if (pad == null || !pad.isActive) return;
+  if (pad.isCurrent) {
+    Navigator.pop(c, true);
+  } else {
+    Navigator.of(c).removeRoute(pad, true);
+  }
 }
 
 /// Asks for a new PIN twice; null if cancelled.
@@ -528,7 +605,7 @@ class _PinDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Dialog(
-    child: SingleChildScrollView(
+    child: PinPadScroll(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       child: child,
     ),

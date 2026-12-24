@@ -8,6 +8,7 @@ import 'package:pa_library/pa_library.dart'
     show FileEntry, FilesError, FilesException, NameConflict;
 
 import '../l10n/l10n.dart';
+import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../services/app_services.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../sources/source_text.dart' show SourceTypeIcon;
@@ -38,9 +39,14 @@ Future<String?> askFileName(
   required String label,
   String initial = '',
 }) async {
+  // BUG-267: a name out of a personal library goes when the library locks.
+  final personal = PersonalLockGuard.libraryOf(context);
   final name = await showKDialog<String>(
     context: context,
-    builder: (_) => _NameDialog(title: title, label: label, initial: initial),
+    builder: (_) => PersonalLockGuard.around(
+      personal,
+      _NameDialog(title: title, label: label, initial: initial),
+    ),
   );
   final t = name?.trim();
   return t == null || t.isEmpty ? null : t;
@@ -115,36 +121,40 @@ Future<NameConflict?> askNameConflict(
   bool allowReplace = true,
 }) {
   final l = context.l10n;
+  final personal = PersonalLockGuard.libraryOf(context);
   return showKDialog<NameConflict>(
     context: context,
-    builder: (c) => AlertDialog(
-      key: const ValueKey('files-conflict'),
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(l.filesConflictTitle),
-      content: Text(
-        names.length == 1
-            ? l.filesConflictOne(names.single)
-            : l.filesConflictMany(names.length),
-      ),
-      actions: [
-        TextButton(
-          key: const ValueKey('files-conflict-skip'),
-          onPressed: () => Navigator.pop(c, NameConflict.skip),
-          child: Text(l.filesSkip),
+    builder: (c) => PersonalLockGuard.around(
+      personal,
+      AlertDialog(
+        key: const ValueKey('files-conflict'),
+        titleTextStyle: Theme.of(context).textTheme.titleLarge,
+        title: Text(l.filesConflictTitle),
+        content: Text(
+          names.length == 1
+              ? l.filesConflictOne(names.single)
+              : l.filesConflictMany(names.length),
         ),
-        if (allowReplace)
+        actions: [
           TextButton(
-            key: const ValueKey('files-conflict-replace'),
-            onPressed: () => Navigator.pop(c, NameConflict.replace),
-            child: Text(l.filesReplace),
+            key: const ValueKey('files-conflict-skip'),
+            onPressed: () => Navigator.pop(c, NameConflict.skip),
+            child: Text(l.filesSkip),
           ),
-        FilledButton(
-          key: const ValueKey('files-conflict-keep'),
-          autofocus: true,
-          onPressed: () => Navigator.pop(c, NameConflict.keepBoth),
-          child: Text(l.filesKeepBoth),
-        ),
-      ],
+          if (allowReplace)
+            TextButton(
+              key: const ValueKey('files-conflict-replace'),
+              onPressed: () => Navigator.pop(c, NameConflict.replace),
+              child: Text(l.filesReplace),
+            ),
+          FilledButton(
+            key: const ValueKey('files-conflict-keep'),
+            autofocus: true,
+            onPressed: () => Navigator.pop(c, NameConflict.keepBoth),
+            child: Text(l.filesKeepBoth),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -189,11 +199,16 @@ Future<FolderPick?> pickFolder(
   required int sourceId,
   required String dir,
   String? moving,
-}) => showKDialog<FolderPick>(
-  context: context,
-  builder: (_) =>
+}) {
+  final personal = PersonalLockGuard.libraryOf(context);
+  return showKDialog<FolderPick>(
+    context: context,
+    builder: (_) => PersonalLockGuard.around(
+      personal,
       _FolderPicker(move: move, sourceId: sourceId, dir: dir, moving: moving),
-);
+    ),
+  );
+}
 
 class _FolderPicker extends StatefulWidget {
   const _FolderPicker({
