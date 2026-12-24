@@ -47,6 +47,23 @@ void main() {
     });
   });
 
+  test('a disc opens in the standard player, a UHD one in Media3', () {
+    DiscPlayback disc({bool uhd = false}) => DiscPlayback(
+      bluRay: true,
+      main: DiscTitle(
+        id: '00001',
+        durationMs: 5400000,
+        angles: const [
+          ['/m/Heat.iso/BDMV/STREAM/00001.m2ts'],
+        ],
+        uhd: uhd,
+      ),
+    );
+    expect(media3PlaysDisc(null), isTrue);
+    expect(media3PlaysDisc(disc()), isFalse);
+    expect(media3PlaysDisc(disc(uhd: true)), isTrue);
+  });
+
   group('media3Chosen', () {
     test('libmpv from Auto: the standard player plays it', () async {
       Map<String, Object?>? asked;

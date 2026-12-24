@@ -2,6 +2,8 @@
 //
 // BUG-233: a lost connection is not the end of the film, the mini window
 // says why the video stopped, and the player knows whose full screen it is.
+// BUG-263: a Mac's closed window stops the film, and its full screen follows
+// the last key.
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
@@ -83,6 +85,7 @@ void main() {
 
   setUp(() {
     window = [];
+    debugRunnerFullscreen = false;
     messenger.setMockMethodCallHandler(_pip, (call) async => true);
     messenger.setMockMethodCallHandler(_video, (call) async {
       window.add(call.method);
@@ -90,9 +93,91 @@ void main() {
     });
   });
   tearDown(() async {
+    debugRunnerFullscreen = false;
     await setWindowFullscreen(false);
     messenger.setMockMethodCallHandler(_pip, null);
     messenger.setMockMethodCallHandler(_video, null);
+    debugRunnerFullscreen = null;
+  });
+
+  /// What the Mac's runner says on the channel of the mini window.
+  Future<void> tell(String method, [Object? args]) =>
+      messenger.handlePlatformMessage(
+        _pip.name,
+        _pip.codec.encodeMethodCall(MethodCall(method, args)),
+        (_) {},
+      );
+
+  group('BUG-263: a Mac', () {
+    testWidgets('a closed window stops the film, a hidden one does not', (
+      t,
+    ) async {
+      final h = _Harness();
+      await h.open(t);
+      h.engine.emit(
+        (s) => s.copyWith(position: const Duration(minutes: 5), playing: true),
+      );
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(h.engine.state.value.playing, isTrue);
+      // Saved when the window was hidden; the film went on after that.
+      h.engine.emit((s) => s.copyWith(position: const Duration(minutes: 6)));
+      h.progress.clear();
+      await tell('closed');
+      expect(h.engine.state.value.playing, isFalse);
+      expect(h.progress.toSet(), {(360000, 7200000)});
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      expect(h.engine.state.value.playing, isFalse);
+      await _close(t);
+    });
+
+    testWidgets('no next episode starts behind a closed window', (t) async {
+      final h = _Harness()..next = true;
+      await h.open(t);
+      h.engine.finish();
+      await t.pump();
+      expect(_key('up-next-countdown'), findsOneWidget);
+      await tell('closed');
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(h.engine.uris, ['/m/e1.mkv']);
+      expect(_key('up-next'), findsOneWidget);
+      await _close(t);
+    });
+
+    testWidgets('the runner makes the window full screen', (t) async {
+      debugRunnerFullscreen = true;
+      const runner = MethodChannel(SystemPip.channelName);
+      final asked = <Object?>[];
+      messenger.setMockMethodCallHandler(runner, (call) async {
+        if (call.method == 'setFullscreen') {
+          asked.add((call.arguments as Map)['on']);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(runner, null));
+      // TV mode.
+      await setWindowFullscreen(true);
+      await tell('fullscreen', {'on': true, 'asked': true});
+      final h = _Harness();
+      await h.open(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tell('fullscreen', {'on': false, 'asked': true});
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tell('fullscreen', {'on': true, 'asked': true});
+      await t.pump();
+      expect(asked, [true, false, true]);
+      expect(window, isEmpty, reason: 'not media_kit, which cannot wait');
+      // It is still the app's: Esc closes the film only.
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(windowFullscreen.value, isTrue);
+      expect(asked, [true, false, true]);
+    }, skip: !(Platform.isWindows || Platform.isLinux || Platform.isMacOS));
   });
 
   group('the source is lost in the middle', () {

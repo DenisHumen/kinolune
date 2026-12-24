@@ -206,6 +206,56 @@ void main() {
     }
   }, skip: skip);
 
+  test('BUG-265: a Windows-1251 file, given or found by mpv', () async {
+    final film = await _sample(tmp, interlaced: false);
+    // «Ёлки-палки».
+    final old = File('${tmp.path}/Props.Test.p.ru.srt')
+      ..writeAsBytesSync([
+        ...'1\n00:00:00,000 --> 00:00:20,000\n'.codeUnits,
+        ...[0xA8, 0xEB, 0xEA, 0xE8, 0x2D, 0xEF, 0xE0, 0xEB, 0xEA, 0xE8, 0x0A],
+      ]);
+    for (final found in [false, true]) {
+      final e = _engine();
+      try {
+        await e.open([film], autoLoadSubtitles: found);
+        await _until(
+          () async => e.state.value.position > Duration.zero,
+          'play $film',
+        );
+        if (!found) await e.addExternalSubtitle(old.path);
+        var copy = '';
+        await _until(() async {
+          final count = int.parse(await _prop(e, 'track-list/count'));
+          final files = [
+            for (var i = 0; i < count; i++)
+              if (await _prop(e, 'track-list/$i/external') == 'yes')
+                (
+                  await _prop(e, 'track-list/$i/id'),
+                  // A file given by the app is a URL there.
+                  Uri.parse(
+                    await _prop(e, 'track-list/$i/external-filename'),
+                  ).toFilePath(),
+                ),
+          ];
+          // Only the copy is left in the list.
+          if (files.length != 1 || files.single.$2 == old.path) return false;
+          await e.player.setSubtitleTrack(
+            mk.SubtitleTrack(files.single.$1, null, null),
+          );
+          copy = files.single.$2;
+          return true;
+        }, 'the copy is loaded (found: $found)');
+        await _until(
+          () async => await _prop(e, 'sub-text') == 'Ёлки-палки',
+          'readable text (found: $found)',
+        );
+        expect(File(copy).existsSync(), isTrue);
+      } finally {
+        await e.dispose();
+      }
+    }
+  }, skip: skip);
+
   test('deinterlacing: bwdif only for interlaced frames', () async {
     for (final interlaced in [true, false]) {
       final e = _engine();

@@ -284,6 +284,7 @@ flowchart LR
   pa_sync --> pa_secrets
   pa_sync -. dev .-> pa_twitch
   pa_sync --> pa_vfs
+  pa_trailers -. dev .-> pa_metadata
   pa_trakt --> pa_secrets
   pa_trickplay --> pa_probe
   pa_trickplay --> pa_vfs

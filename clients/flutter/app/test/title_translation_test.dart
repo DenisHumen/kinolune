@@ -123,6 +123,26 @@ void main() {
     await close(t);
   });
 
+  testWidgets('models a scan downloads appear without opening Settings again', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final library = _Translating();
+    final services = await demoServices(
+      advancedSettings: true,
+      library: library,
+    );
+    await open(t, services);
+    expect(delete, findsNothing);
+    library.bytes = 18046308;
+    final scan = services.scan();
+    await settle(t, 10);
+    await scan;
+    await settle(t, 4);
+    expect(find.text(ru.settingsTitleModelsSize('18 МБ')), findsOneWidget);
+    await close(t);
+  });
+
   testWidgets('a failed deletion is said and the models stay', (t) async {
     setSurface(t, const Size(1280, 800));
     final services = await demoServices(
