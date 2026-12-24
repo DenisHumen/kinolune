@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -22,6 +23,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/widgets/artwork.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -435,6 +437,96 @@ void main() {
       await t.runAsync(() => s.library.scan(sourceId: 'src-new').drain<void>());
       await settle(t, 6);
       expect(_card, findsNothing);
+    });
+  });
+
+  // BUG-319: a scan names a title by its file; the metadata comes later.
+  group('the banner of new titles follows their metadata', () {
+    LibraryItem film(
+      String id, {
+      String? name,
+      bool art = false,
+      int day = 1,
+    }) => LibraryItem(
+      id: id,
+      kind: ItemKind.movie,
+      title: name ?? id,
+      filePath: '/media/$id.mkv',
+      addedAt: DateTime(2040, 1, day),
+      posterUrl: art ? '${kDemoArtScheme}poster/$id' : null,
+    );
+    Future<AppServices> emptyApp(WidgetTester t) async {
+      setSurface(t, const Size(1280, 800));
+      final s = await demoServices(empty: true);
+      await s.completeOnboarding();
+      await t.pumpWidget(testApp(s));
+      await settle(t);
+      return s;
+    }
+
+    List<String> pages(AppServices s) => [
+      for (final m in s.notices.current?.media ?? const <NoticeMedia>[])
+        m.item.title,
+    ]..sort();
+
+    testWidgets('every page gets its name, not only the first', (t) async {
+      final s = await emptyApp(t);
+      final library = s.library as FakeLibrary
+        ..addItems([film('dracula', art: true), film('freaks')]);
+      await settle(t, 4);
+      expect(pages(s), ['dracula', 'freaks']);
+      final id = s.notices.current!.id;
+      library.replaceItem(film('freaks', name: 'Уродцы', art: true));
+      await settle(t, 4);
+      expect(pages(s), ['dracula', 'Уродцы']);
+      expect(s.notices.current!.id, id);
+      // Closed: what comes later does not bring it back.
+      s.notices.dismiss();
+      library.replaceItem(film('dracula', name: 'Дракула', art: true));
+      await settle(t, 4);
+      expect(s.notices.current, isNull);
+    });
+
+    testWidgets('a show of new episodes too', (t) async {
+      final s = await emptyApp(t);
+      LibraryItem show(String name) => LibraryItem(
+        id: 'dragnet',
+        kind: ItemKind.show,
+        title: name,
+        filePath: '/media/dragnet',
+      );
+      final library = s.library as FakeLibrary
+        ..addItems([
+          show('dragnet'),
+          LibraryItem(
+            id: 'dragnet-1',
+            kind: ItemKind.episode,
+            title: 'Episode 1',
+            showId: 'dragnet',
+            season: 1,
+            episode: 1,
+            filePath: '/media/dragnet/1.mkv',
+            addedAt: DateTime(2040),
+            posterUrl: '${kDemoArtScheme}poster/dragnet-1',
+          ),
+        ]);
+      await settle(t, 4);
+      expect(pages(s), ['dragnet']);
+      library.replaceItem(show('Облава'));
+      await settle(t, 4);
+      expect(pages(s), ['Облава']);
+    });
+
+    testWidgets('titles found while it waits for artwork join it', (t) async {
+      final s = await emptyApp(t);
+      final library = s.library as FakeLibrary..addItems([film('dracula')]);
+      await t.pump();
+      expect(s.notices.current, isNull);
+      library.addItems([film('freaks', day: 2)]);
+      await t.pump();
+      library.replaceItem(film('dracula', name: 'Дракула', art: true));
+      await settle(t, 10);
+      expect(pages(s), ['freaks', 'Дракула']);
     });
   });
 
