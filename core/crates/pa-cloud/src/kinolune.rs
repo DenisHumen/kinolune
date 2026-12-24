@@ -840,10 +840,67 @@ pub struct RelayGrant {
     pub endpoints: Vec<String>,
 }
 
+/// What an account used of our relay this month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct RelayTraffic {
+    pub used_bytes: i64,
+    /// `None`: no limit.
+    pub limit_bytes: Option<i64>,
+    /// When the next month begins (ms since the epoch).
+    pub resets_ms: i64,
+}
+
+/// Our relay does not serve this account for now (BUG-349). The grant is
+/// kept: the relay lets its nodes in again by itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelayRefusal {
+    /// [`RELAY_LIMIT_REACHED`] or [`RELAY_FULL`].
+    pub code: &'static str,
+    pub traffic: Option<RelayTraffic>,
+    /// `Retry-After`, seconds.
+    pub retry_after: Option<u64>,
+}
+
+/// The account used up its traffic of the month at our relay (429).
+pub const RELAY_LIMIT_REACHED: &str = "relay_limit_reached";
+/// All subscribers together used up the relay's (503).
+pub const RELAY_FULL: &str = "relay_full";
+
+/// What the backend answered to [`relay_session`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RelaySession {
+    Granted(RelayGrant),
+    Refused(RelayRefusal),
+}
+
+/// The refusal in a `429` or `503`; `None` for every other one of them (too
+/// many requests, a backend that is starting).
+fn relay_refusal(r: &crate::http::Response) -> Option<RelayRefusal> {
+    #[derive(Deserialize)]
+    struct Body {
+        error: String,
+        #[serde(default)]
+        traffic: Option<serde_json::Value>,
+    }
+    let body: Body = serde_json::from_slice(&r.body).ok()?;
+    let code = match (r.status, body.error.as_str()) {
+        (429, RELAY_LIMIT_REACHED) => RELAY_LIMIT_REACHED,
+        (503, RELAY_FULL) => RELAY_FULL,
+        _ => return None,
+    };
+    Some(RelayRefusal {
+        code,
+        // Numbers this build cannot read do not hide the refusal.
+        traffic: body.traffic.and_then(|t| serde_json::from_value(t).ok()),
+        retry_after: r.retry_after,
+    })
+}
+
 /// Grants this app's iroh node `device` and the node ids of its home
 /// servers `servers` the use of our relay (`POST /v1/relay/session`, a
 /// Kinolune+ service token `aud = relay` and a proof by this device's key).
-/// `base`: the backend's origin.
+/// `base`: the backend's origin. Asks once: a relay that is used up is an
+/// answer ([`RelaySession::Refused`]), not a reason to try again.
 ///
 /// # Errors
 ///
@@ -854,7 +911,7 @@ pub fn relay_session(
     auth: &dyn SyncAuth,
     device: &str,
     servers: &[String],
-) -> pa_vfs::Result<RelayGrant> {
+) -> pa_vfs::Result<RelaySession> {
     const PATH: &str = "/v1/relay/session";
     let body = serde_json::json!({"device": device, "servers": servers});
     let token = auth.token()?;
@@ -866,7 +923,10 @@ pub fn relay_session(
         .json(&body);
     let r = Http::default().send(req)?;
     if r.ok() {
-        return r.json("Kinolune+ relay grant");
+        return r.json("Kinolune+ relay grant").map(RelaySession::Granted);
+    }
+    if let Some(refusal) = relay_refusal(&r) {
+        return Ok(RelaySession::Refused(refusal));
     }
     Err(status_error("Kinolune+ relay", r.status))
 }
