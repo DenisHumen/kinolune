@@ -181,33 +181,28 @@ impl Pool {
 
     /// Runs `op` on a pooled connection. A transient failure (the
     /// connection dropped or timed out) discards that connection and runs
-    /// `op` once more on a fresh one; `op` must be idempotent.
+    /// `op` once more on a new one, never on another idle one: after a
+    /// sleep or a restart of the server all of them are dead (BUG-266).
+    /// `op` must be idempotent.
     pub(crate) fn with_conn<T>(
         &self,
         what: &str,
         mut op: impl FnMut(&mut Conn) -> std::result::Result<T, pa_smb2::Error>,
     ) -> Result<T> {
-        let mut last = None;
-        for _ in 0..2 {
-            let mut conn = self.take()?;
-            match op(&mut conn) {
-                Ok(v) => {
-                    self.give_back(conn);
-                    return Ok(v);
-                }
-                Err(e) => {
-                    let err = map_error(what, &e);
-                    if err.kind().is_transient() {
-                        self.discard(conn);
-                        last = Some(err);
-                        continue;
-                    }
-                    self.give_back(conn);
-                    return Err(err);
-                }
-            }
+        let mut conn = self.take()?;
+        let r = op(&mut conn).map_err(|e| map_error(what, &e));
+        if !is_lost(&r) {
+            self.give_back(conn);
+            return r;
         }
-        Err(last.unwrap_or_else(|| VfsError::new(ErrorKind::Other, what.to_owned())))
+        let mut conn = self.replace(conn)?;
+        let r = op(&mut conn).map_err(|e| map_error(what, &e));
+        if is_lost(&r) {
+            self.discard(conn);
+        } else {
+            self.give_back(conn);
+        }
+        r
     }
 
     /// Like [`with_conn`](Self::with_conn) but runs `op` once, for writes
@@ -216,9 +211,10 @@ impl Pool {
     pub(crate) fn with_conn_once<T>(&self, op: impl FnOnce(&mut Conn) -> Result<T>) -> Result<T> {
         let mut conn = self.take()?;
         let r = op(&mut conn);
-        match &r {
-            Err(e) if e.kind().is_transient() => self.discard(conn),
-            _ => self.give_back(conn),
+        if is_lost(&r) {
+            self.discard(conn);
+        } else {
+            self.give_back(conn);
         }
         r
     }
@@ -242,10 +238,7 @@ impl Pool {
             if st.total < self.limit() {
                 st.total += 1;
                 drop(st);
-                return self.connect().inspect_err(|_| {
-                    self.lock().total -= 1;
-                    self.freed.notify_one();
-                });
+                return self.connect_counted();
             }
             let now = Instant::now();
             if now >= deadline {
@@ -313,6 +306,21 @@ impl Pool {
 
     fn discard(&self, conn: Conn) {
         drop(conn);
+        self.uncount();
+    }
+
+    /// A new connection in the place of a lost one.
+    fn replace(&self, lost: Conn) -> Result<Conn> {
+        drop(lost);
+        self.connect_counted()
+    }
+
+    /// Connects for a place `total` already counts; a failure frees it.
+    fn connect_counted(&self) -> Result<Conn> {
+        self.connect().inspect_err(|_| self.uncount())
+    }
+
+    fn uncount(&self) {
         self.lock().total -= 1;
         self.freed.notify_one();
     }
@@ -369,6 +377,11 @@ impl Pool {
             order: VecDeque::new(),
         })
     }
+}
+
+/// Whether the connection an operation ran on is no good any more.
+fn is_lost<T>(r: &Result<T>) -> bool {
+    r.as_ref().is_err_and(|e| e.kind().is_transient())
 }
 
 /// Marker in the message of a [`ErrorKind::NotFound`] error that means the

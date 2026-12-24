@@ -4,15 +4,27 @@
 // the plugin reports buttons and sticks, and they become the same keys, so
 // every screen that works with a remote works with a gamepad:
 //
-// * the D-pad and the left stick move (held — they repeat);
-// * A — OK, B — Back, Y — the menu of the card, X — play / pause;
-// * LB and RB — the section before and after, in the player — the track;
-// * LT and RT — back and forward in the player;
-// * Start — Settings; the centre button — the TV mode on and off.
+// * the D-pad and the left stick move (held — they repeat, faster after a
+//   second);
+// * A — OK, held — the menu of the card; B — Back;
+// * X — the menu of the card, where there is none — the music; in the
+//   player — play / pause;
+// * Y — Search;
+// * LB and RB — the section before and after, in the player — the chapter;
+// * LT and RT — back and forward in the player, held — on and on;
+// * the right stick scrolls the page, the focus stays;
+// * Start — Settings; View held — the TV mode on and off, the centre button
+//   too where the system gives it (Windows does not).
+//
+// BUG-257: a button is a real key: down, repeated, up. A gamepad that is
+// gone lets go of what it held, a window that is no longer in front of
+// everything. Each gamepad and, on it, the D-pad and the stick are apart: a
+// stick at rest never stops sending tiny changes.
 //
 // Only while the app's window is in front: a game has the gamepad otherwise.
 
 import 'dart:async';
+import 'dart:ui' show KeyEventDeviceType;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -23,9 +35,16 @@ import '../platform/key_press.dart';
 /// One change of a button (0 or 1), a trigger (0…1) or a stick (−1…1).
 @immutable
 class PadInput {
-  const PadInput.button(GamepadButton this.button, this.value) : axis = null;
-  const PadInput.axis(GamepadAxis this.axis, this.value) : button = null;
+  const PadInput.button(
+    GamepadButton this.button,
+    this.value, {
+    this.gamepad = '',
+  }) : axis = null;
+  const PadInput.axis(GamepadAxis this.axis, this.value, {this.gamepad = ''})
+    : button = null;
 
+  /// Which gamepad, by the system's name for it.
+  final String gamepad;
   final GamepadButton? button;
   final GamepadAxis? axis;
   final double value;
@@ -35,9 +54,15 @@ class PadInput {
 Stream<PadInput> systemPadInput() => Gamepads.normalizedEvents
     .map(
       (e) => e.button != null
-          ? PadInput.button(e.button!, e.value)
-          : PadInput.axis(e.axis!, e.value),
+          ? PadInput.button(e.button!, e.value, gamepad: e.gamepadId)
+          : PadInput.axis(e.axis!, e.value, gamepad: e.gamepadId),
     )
+    .handleError((Object e) => debugPrint('Gamepad: $e'));
+
+/// A gamepad was unplugged, ran out of power or went out of reach. No
+/// button of it is reported as let go. Gives [PadInput.gamepad].
+Stream<String> systemPadLost() => Gamepads.onDisconnected
+    .map((e) => e.gamepadId)
     .handleError((Object e) => debugPrint('Gamepad: $e'));
 
 /// What does not become a key.
@@ -45,36 +70,93 @@ abstract class PadActions {
   /// [by] −1 or 1: the section before or after.
   void section(int by);
   void settings();
+  void search();
 
   /// Music, while no video is open.
   void playPause();
   void toggleTvMode();
 
+  /// Back that nothing under the focus took.
+  void back();
+
+  /// Moves the page by [by] points, down when positive.
+  void scroll(double by);
+
   /// The video player is open.
   bool get playing;
 }
 
+/// A key that is down.
+class _Held {
+  _Held(this.key, this.gamepad, {this.stick = false});
+
+  final KeyPair key;
+
+  /// Who holds it: a gamepad and, for an arrow, its stick or its D-pad.
+  final String gamepad;
+  final bool stick;
+  Duration time = Duration.zero;
+  Timer? timer;
+}
+
+/// What one gamepad says.
+class _Pad {
+  _Pad(this.id);
+
+  final String id;
+  final stick = <GamepadAxis, double>{};
+
+  /// Buttons and triggers that are down.
+  final pressed = <Object>{};
+  Timer? view;
+}
+
 class GamepadInput {
-  GamepadInput({required this.actions, this._input, this.focused});
+  GamepadInput({required this.actions, this._input, this._lost, this.focused});
 
   final PadActions actions;
   final Stream<PadInput>? _input;
+  final Stream<String>? _lost;
 
   /// Whether the window is in front; by default the app's lifecycle.
   final bool Function()? focused;
 
   StreamSubscription<PadInput>? _sub;
-  Timer? _repeat;
-  (LogicalKeyboardKey, PhysicalKeyboardKey)? _held;
-  final _stick = <GamepadAxis, double>{};
-  final _pressed = <Object>{};
+  StreamSubscription<String>? _lostSub;
+  AppLifecycleListener? _lifecycle;
 
-  static const firstRepeat = Duration(milliseconds: 420);
+  /// What is held, by the button. There is one arrow at a time, [_move]; only
+  /// who pressed it lets go of it.
+  final _held = <Object, _Held>{};
+  static const _move = #move;
+
+  final _pads = <String, _Pad>{};
+  Timer? _scroll;
+
+  static const firstRepeat = Duration(milliseconds: 400);
   static const nextRepeat = Duration(milliseconds: 110);
 
-  /// The stick counts from here and stops counting a little closer to the
-  /// middle, so that it does not tremble on the edge.
-  static const _press = .6, _release = .4;
+  /// An arrow held for [fastAfter] goes on this fast; not in the player,
+  /// where each one is a seek.
+  static const fastRepeat = Duration(milliseconds: 60);
+  static const fastAfter = Duration(seconds: 1);
+
+  /// How long View is held.
+  static const viewHold = Duration(milliseconds: 800);
+
+  /// The triggers count from here and stop counting a little closer to the
+  /// middle, so that they do not tremble on the edge.
+  static const _triggerPress = .6, _triggerRelease = .4;
+
+  /// The same of the sticks: within it the stick is at rest.
+  static const _stickPress = .35, _stickRelease = .25;
+
+  /// How much further the other axis has to be for the arrow to change.
+  static const _turn = 1.2;
+
+  /// Points a second with the right stick all the way.
+  static const _scrollSpeed = 1100.0;
+  static const _scrollTick = Duration(milliseconds: 16);
 
   static const _left = (
     LogicalKeyboardKey.arrowLeft,
@@ -90,12 +172,28 @@ class GamepadInput {
     PhysicalKeyboardKey.arrowDown,
   );
 
-  void start() => _sub ??= (_input ?? systemPadInput()).listen(_on);
+  void start() {
+    if (_sub != null) return;
+    _sub = (_input ?? systemPadInput()).listen(_on);
+    // Its own input comes with its own losses.
+    final lost = _lost ?? (_input == null ? systemPadLost() : null);
+    _lostSub = lost?.listen(_padLost);
+    // Behind another window the buttons may not be reported at all.
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (_) {
+        if (!_front) _letAllGo();
+      },
+    );
+  }
 
   void stop() {
-    _letGo();
+    _letAllGo();
     unawaited(_sub?.cancel());
+    unawaited(_lostSub?.cancel());
+    _lifecycle?.dispose();
     _sub = null;
+    _lostSub = null;
+    _lifecycle = null;
   }
 
   bool get _front =>
@@ -106,11 +204,9 @@ class GamepadInput {
       };
 
   void _on(PadInput e) {
-    if (!_front) {
-      _letGo();
-      return;
-    }
-    if (e.axis case final axis?) return _axis(axis, e.value);
+    if (!_front) return _letAllGo();
+    final pad = _pads.putIfAbsent(e.gamepad, () => _Pad(e.gamepad));
+    if (e.axis case final axis?) return _axis(pad, axis, e.value);
     final button = e.button!;
     final arrow = switch (button) {
       GamepadButton.dpadLeft => _left,
@@ -121,50 +217,74 @@ class GamepadInput {
     };
     final down = e.value >= .5;
     if (arrow != null) {
-      down ? _hold(arrow) : _letGo(arrow);
+      final held = _held[_move];
+      final own = held != null && held.gamepad == pad.id && !held.stick;
+      if (down) {
+        // One gamepad that the system shows as two presses once.
+        if (held?.key != arrow || own) _hold(_move, arrow, pad);
+      } else if (own && held.key == arrow) {
+        _letGo(_move);
+      }
       return;
     }
     if (down) {
-      if (_pressed.add(button)) _button(button);
+      if (_press(pad, button)) _button(pad, button);
     } else {
-      _pressed.remove(button);
+      pad.pressed.remove(button);
+      if (button == GamepadButton.back) pad.view?.cancel();
+      _letGoOf(pad, button);
     }
   }
 
-  void _button(GamepadButton button) {
+  /// Notes that [control] is down on [pad]. True when it was not, there and
+  /// on any other gamepad: a key is down once, as on a keyboard.
+  bool _press(_Pad pad, Object control) {
+    final first = !_pads.values.any((p) => p.pressed.contains(control));
+    pad.pressed.add(control);
+    return first;
+  }
+
+  void _button(_Pad pad, GamepadButton button) {
     switch (button) {
       case GamepadButton.a:
-        pressKey(
+        _hold(button, (
           LogicalKeyboardKey.gameButtonA,
           PhysicalKeyboardKey.gameButtonA,
-        );
+        ), pad);
       case GamepadButton.b:
-        pressKey(
+        final taken = _hold(button, (
           LogicalKeyboardKey.gameButtonB,
           PhysicalKeyboardKey.gameButtonB,
-        );
-      case GamepadButton.y:
-        pressKey(
-          LogicalKeyboardKey.gameButtonY,
-          PhysicalKeyboardKey.gameButtonY,
-        );
+        ), pad);
+        if (!taken) actions.back();
       case GamepadButton.x when !actions.playing:
-        actions.playPause();
+        final menu = _tap((
+          LogicalKeyboardKey.gameButtonX,
+          PhysicalKeyboardKey.gameButtonX,
+        ));
+        if (!menu) actions.playPause();
       case GamepadButton.x:
-        pressKey(
+        _tap((
           LogicalKeyboardKey.mediaPlayPause,
           PhysicalKeyboardKey.mediaPlayPause,
-        );
+        ));
+      case GamepadButton.y:
+        if (!actions.playing) actions.search();
       case GamepadButton.leftBumper:
         _bumper(-1);
       case GamepadButton.rightBumper:
         _bumper(1);
       case GamepadButton.leftTrigger:
-        _trigger(-1);
+        _trigger(pad, button, -1);
       case GamepadButton.rightTrigger:
-        _trigger(1);
+        _trigger(pad, button, 1);
       case GamepadButton.start:
         if (!actions.playing) actions.settings();
+      case GamepadButton.back:
+        pad.view?.cancel();
+        pad.view = Timer(viewHold, () {
+          if (_front) actions.toggleTvMode();
+        });
       case GamepadButton.home:
         actions.toggleTvMode();
       default:
@@ -174,100 +294,179 @@ class GamepadInput {
 
   void _bumper(int by) {
     if (!actions.playing) return actions.section(by);
-    by < 0
-        ? pressKey(
-            LogicalKeyboardKey.mediaTrackPrevious,
-            PhysicalKeyboardKey.mediaTrackPrevious,
-          )
-        : pressKey(
-            LogicalKeyboardKey.mediaTrackNext,
-            PhysicalKeyboardKey.mediaTrackNext,
-          );
+    _tap(
+      by < 0
+          ? (
+              LogicalKeyboardKey.mediaTrackPrevious,
+              PhysicalKeyboardKey.mediaTrackPrevious,
+            )
+          : (
+              LogicalKeyboardKey.mediaTrackNext,
+              PhysicalKeyboardKey.mediaTrackNext,
+            ),
+    );
   }
 
-  void _trigger(int by) {
+  void _trigger(_Pad pad, Object source, int by) {
     if (!actions.playing) return;
-    by < 0
-        ? pressKey(
-            LogicalKeyboardKey.mediaRewind,
-            PhysicalKeyboardKey.mediaRewind,
-          )
-        : pressKey(
-            LogicalKeyboardKey.mediaFastForward,
-            PhysicalKeyboardKey.mediaFastForward,
-          );
+    _hold(
+      source,
+      by < 0
+          ? (LogicalKeyboardKey.mediaRewind, PhysicalKeyboardKey.mediaRewind)
+          : (
+              LogicalKeyboardKey.mediaFastForward,
+              PhysicalKeyboardKey.mediaFastForward,
+            ),
+      pad,
+    );
   }
 
-  void _axis(GamepadAxis axis, double value) {
+  void _axis(_Pad pad, GamepadAxis axis, double value) {
     switch (axis) {
       case GamepadAxis.leftTrigger || GamepadAxis.rightTrigger:
-        if (value >= _press) {
-          if (_pressed.add(axis)) {
-            _trigger(axis == GamepadAxis.leftTrigger ? -1 : 1);
+        if (value >= _triggerPress) {
+          if (_press(pad, axis)) {
+            _trigger(pad, axis, axis == GamepadAxis.leftTrigger ? -1 : 1);
           }
-        } else if (value < _release) {
-          _pressed.remove(axis);
+        } else if (value < _triggerRelease) {
+          pad.pressed.remove(axis);
+          _letGoOf(pad, axis);
         }
       case GamepadAxis.leftStickX || GamepadAxis.leftStickY:
-        _stick[axis] = value;
-        _moveStick();
+        pad.stick[axis] = value;
+        _moveStick(pad);
+      case GamepadAxis.rightStickY:
+        pad.stick[axis] = value;
+        if (value.abs() >= _stickPress) {
+          _scroll ??= Timer.periodic(_scrollTick, (_) => _scrollOn());
+        }
       default:
         break;
     }
   }
 
-  void _moveStick() {
-    final x = _stick[GamepadAxis.leftStickX] ?? 0;
-    final y = _stick[GamepadAxis.leftStickY] ?? 0;
+  void _moveStick(_Pad pad) {
+    final move = _held[_move];
+    // The arrow of a D-pad or of another gamepad is not the stick's to take
+    // or to let go of.
+    if (move != null && !(move.stick && move.gamepad == pad.id)) return;
+    final x = pad.stick[GamepadAxis.leftStickX] ?? 0;
+    final y = pad.stick[GamepadAxis.leftStickY] ?? 0;
+    final held = move?.key;
+    // Near the diagonal the arrow that is held stays.
+    final across = switch (held) {
+      _left || _right => x.abs() * _turn >= y.abs(),
+      _up || _down => x.abs() > y.abs() * _turn,
+      _ => x.abs() > y.abs(),
+    };
     final far = x.abs() > y.abs() ? x.abs() : y.abs();
-    final arrow = x.abs() > y.abs()
-        ? (x < 0 ? _left : _right)
-        : (y < 0 ? _down : _up);
-    if (far >= _press) {
-      if (_held != arrow) _hold(arrow);
-    } else if (far < _release) {
-      _letGo();
+    if (far >= _stickPress) {
+      final arrow = across ? (x < 0 ? _left : _right) : (y < 0 ? _down : _up);
+      if (held != arrow) _hold(_move, arrow, pad, stick: true);
+    } else if (far < _stickRelease) {
+      _letGo(_move);
     }
   }
 
-  void _hold((LogicalKeyboardKey, PhysicalKeyboardKey) arrow) {
-    _letGo();
-    _held = arrow;
-    sendKeyEvent(
-      KeyDownEvent(
-        logicalKey: arrow.$1,
-        physicalKey: arrow.$2,
-        timeStamp: Duration.zero,
-      ),
+  void _scrollOn() {
+    if (!_front) return _letAllGo();
+    // The stick that is furthest from the middle.
+    final y = _pads.values
+        .map((p) => p.stick[GamepadAxis.rightStickY] ?? 0.0)
+        .fold(0.0, (a, b) => b.abs() > a.abs() ? b : a);
+    if (y.abs() < _stickPress || actions.playing) {
+      _scroll?.cancel();
+      _scroll = null;
+      return;
+    }
+    // Slow from the edge of the rest zone, so a page can be read.
+    final part = (y.abs() - _stickPress) / (1 - _stickPress);
+    actions.scroll(
+      -y.sign *
+          (.1 + .9 * part) *
+          _scrollSpeed *
+          _scrollTick.inMilliseconds /
+          1000,
     );
-    _repeat = Timer(firstRepeat, () => _again(arrow));
   }
 
-  void _again((LogicalKeyboardKey, PhysicalKeyboardKey) arrow) {
-    if (!_front) return _letGo();
+  /// Down and up at once: nothing is held on this button.
+  bool _tap(KeyPair key) =>
+      pressKey(key.$1, key.$2, deviceType: KeyEventDeviceType.gamepad);
+
+  /// Presses [key] and repeats it until [source] is let go. True when
+  /// something took it.
+  bool _hold(Object source, KeyPair key, _Pad pad, {bool stick = false}) {
+    _letGo(source);
+    final held = _held[source] = _Held(key, pad.id, stick: stick);
+    held.timer = Timer(firstRepeat, () => _again(source, held, firstRepeat));
+    return sendKeyEvent(
+      KeyDownEvent(
+        logicalKey: key.$1,
+        physicalKey: key.$2,
+        timeStamp: Duration.zero,
+        deviceType: KeyEventDeviceType.gamepad,
+      ),
+    );
+  }
+
+  void _again(Object source, _Held held, Duration waited) {
+    if (!_front) return _letAllGo();
+    held.time += waited;
+    final next = source == _move && held.time >= fastAfter && !actions.playing
+        ? fastRepeat
+        : nextRepeat;
+    held.timer = Timer(next, () => _again(source, held, next));
     sendKeyEvent(
       KeyRepeatEvent(
-        logicalKey: arrow.$1,
-        physicalKey: arrow.$2,
+        logicalKey: held.key.$1,
+        physicalKey: held.key.$2,
         timeStamp: Duration.zero,
+        deviceType: KeyEventDeviceType.gamepad,
       ),
     );
-    _repeat = Timer(nextRepeat, () => _again(arrow));
   }
 
-  /// Lets [arrow] go, or whatever is held.
-  void _letGo([(LogicalKeyboardKey, PhysicalKeyboardKey)? arrow]) {
-    final held = _held;
-    if (held == null || (arrow != null && arrow != held)) return;
-    _repeat?.cancel();
-    _repeat = null;
-    _held = null;
+  /// Lets go of [source] if it is [pad] that holds it.
+  void _letGoOf(_Pad pad, Object source) {
+    if (_held[source]?.gamepad == pad.id) _letGo(source);
+  }
+
+  /// Lets go of what [source] holds; [cancelled]: not the person did.
+  void _letGo(Object source, {bool cancelled = false}) {
+    final held = _held.remove(source);
+    if (held == null) return;
+    held.timer?.cancel();
     sendKeyEvent(
-      KeyUpEvent(
-        logicalKey: held.$1,
-        physicalKey: held.$2,
-        timeStamp: Duration.zero,
-      ),
+      cancelled
+          ? CancelledKeyUpEvent(
+              logicalKey: held.key.$1,
+              physicalKey: held.key.$2,
+              timeStamp: Duration.zero,
+              deviceType: KeyEventDeviceType.gamepad,
+            )
+          : KeyUpEvent(
+              logicalKey: held.key.$1,
+              physicalKey: held.key.$2,
+              timeStamp: Duration.zero,
+              deviceType: KeyEventDeviceType.gamepad,
+            ),
     );
+  }
+
+  /// [gamepad] is gone; what the others hold goes on.
+  void _padLost(String gamepad) {
+    _pads.remove(gamepad)?.view?.cancel();
+    for (final MapEntry(key: source, value: held) in _held.entries.toList()) {
+      if (held.gamepad == gamepad) _letGo(source, cancelled: true);
+    }
+  }
+
+  void _letAllGo() {
+    for (final gamepad in _pads.keys.toList()) {
+      _padLost(gamepad);
+    }
+    _scroll?.cancel();
+    _scroll = null;
   }
 }

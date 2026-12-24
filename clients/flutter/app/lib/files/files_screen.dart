@@ -361,28 +361,37 @@ class _FilesScreenState extends State<FilesScreen> {
     final dialog = showKDialog<void>(
       context: context,
       barrierDismissible: false,
+      // Back is its only button: the window goes when the work has stopped,
+      // never while it goes on unseen (BUG-257). A personal library that
+      // locks takes it away (BUG-267).
       builder: (c) => PersonalLockGuard.around(
         personal,
-        AlertDialog(
-          key: const ValueKey('files-transfer'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(move ? l.filesMoving(e.name) : l.filesCopying(e.name)),
-              const SizedBox(height: 16),
-              ValueListenableBuilder<double?>(
-                valueListenable: progress,
-                builder: (_, v, _) => LinearProgressIndicator(value: v),
+        PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) files.files.cancel(task);
+          },
+          child: AlertDialog(
+            key: const ValueKey('files-transfer'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(move ? l.filesMoving(e.name) : l.filesCopying(e.name)),
+                const SizedBox(height: 16),
+                ValueListenableBuilder<double?>(
+                  valueListenable: progress,
+                  builder: (_, v, _) => LinearProgressIndicator(value: v),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => files.files.cancel(task),
+                child: Text(l.commonCancel),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => files.files.cancel(task),
-              child: Text(l.commonCancel),
-            ),
-          ],
         ),
       ),
     );

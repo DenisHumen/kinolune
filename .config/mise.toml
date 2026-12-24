@@ -10,7 +10,7 @@
 
 [tools]
 # Flutter ships its own Dart SDK.
-flutter = "3.50.0-stable"
+flutter = "3.50.4-stable"
 # Gradle/AGP for clients/android and Flutter Android builds (AGP 9 needs JDK 17+).
 java = "temurin-21"
 go = "1.27.4"
