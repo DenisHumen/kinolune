@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# Takes the usual log-in off a screen before the management or its log-in come
+# (kinolune-console@, kinolune-login@, DIST-039). It is over in a moment, and
+# that is the point: with Conflicts= in a unit that runs, any later start of
+# the usual log-in (getty.target, logind, by hand) would stop that unit, even
+# when the conditions of the log-in then skip it, and the screen would stay
+# empty.
+[Unit]
+Description=Usual log-in off %I for the Kinolune OS management
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/console
+# Fedora 45 draws the terminals with kmscon.
+Conflicts=getty@%i.service kmsconvt@%i.service
+After=getty@%i.service kmsconvt@%i.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/true

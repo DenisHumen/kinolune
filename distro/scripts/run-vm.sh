@@ -7,6 +7,7 @@
 # VM_EXTRA_DISKS="a.raw b.raw" attaches more virtio disks (vdb, vdc, ...).
 # VM_SMB_PORT=N also forwards 127.0.0.1:N to SMB (445) in the VM.
 # VM_ADMIN_PORT=N also forwards 127.0.0.1:N to alpha-admin (443) in the VM.
+# VM_EXTRA_FWD="hostfwd=tcp:127.0.0.1:N-10.0.2.50:22,..." adds more forwards (DIST-039: another address of the VM).
 # VM_MONITOR=path puts the QEMU monitor on a unix socket (sendkey, DIST-039).
 # QEMU_EXEC="docker exec <container>" runs QEMU through a helper container that has
 # qemu and /dev/kvm (the paths must be the same inside it).
@@ -38,6 +39,10 @@ if [[ -n "${VM_SMB_PORT:-}" ]]; then
 fi
 if [[ -n "${VM_ADMIN_PORT:-}" ]]; then
     fwd+=",hostfwd=tcp:127.0.0.1:${VM_ADMIN_PORT}-:443"
+fi
+
+if [[ -n "${VM_EXTRA_FWD:-}" ]]; then
+    fwd+=",${VM_EXTRA_FWD}"
 fi
 
 extra=()

@@ -228,6 +228,64 @@ components:
               gateway4: {type: string}
               dns4: {type: array, items: {type: string}}
               ipv6: {type: array, items: {type: string}}
+        address_change:
+          $ref: "#/components/schemas/AddressChange"
+    AddressChange:
+      type: object
+      description: |
+        A change of the server's address that waits for its confirmation, or
+        how the last one ended (told for ten minutes). Absent without one.
+      properties:
+        uuid: {type: string, format: uuid}
+        connection: {type: string}
+        device: {type: string, example: enp1s0}
+        state:
+          type: string
+          enum: [applying, waiting, kept, returned, failed]
+          description: |
+            `applying`: accepted, in force in a moment; `waiting`: in force,
+            confirm it; `kept`; `returned`: the old settings are back;
+            `failed`: the new ones did not apply, the old ones are back.
+        method: {type: string, enum: [auto, manual]}
+        address: {type: string, description: "The new address. With DHCP: once the router gave one.", example: 192.168.1.30}
+        previous: {type: string, example: 192.168.1.20}
+        ready: {type: boolean, description: "The port has the new address: it may be confirmed."}
+        expires_in: {type: integer, description: Seconds until the old settings come back by themselves.}
+        checks:
+          type: array
+          description: |
+            What works with the new settings, asked again until it answers.
+            Only told: the new address may be confirmed without it. What cannot
+            be checked is left out.
+          items:
+            type: object
+            properties:
+              what: {type: string, enum: [router, names], description: "`names`: systemd-resolved finds the name of a site through the DNS servers of this port."}
+              address: {type: string, description: Of the router., example: 192.168.1.1}
+              state: {type: string, enum: [checking, ok, silent, none], description: "`silent`: no answer so far; `none`: no router in the settings."}
+    IPv4Settings:
+      type: object
+      required: [method]
+      properties:
+        method: {type: string, description: "`auto` (DHCP) or `manual`. A saved profile may also have `disabled`, `link-local`, `shared`; they cannot be set here."}
+        address: {type: string, example: 192.168.1.30}
+        prefix: {type: integer, minimum: 8, maximum: 31, example: 24}
+        gateway: {type: string, example: 192.168.1.1, description: "The router, in the same network. Empty: no way out of it."}
+        dns: {type: array, maxItems: 4, items: {type: string, example: 192.168.1.1}, description: Required with a router.}
+    SavedIPv4:
+      description: Of a saved network. With the method `auto`, `dns` are its own name servers, used besides those of the router or instead of them.
+      allOf:
+        - {$ref: "#/components/schemas/IPv4Settings"}
+        - type: object
+          properties:
+            extra: {type: array, items: {type: string, example: 192.168.1.21/24}, description: Fixed addresses besides the main one. A change of the address leaves them.}
+    AddressSettings:
+      type: object
+      required: [ipv4]
+      properties:
+        ipv4: {$ref: "#/components/schemas/IPv4Settings"}
+        ipv6: {type: string, enum: [auto, disabled], description: Absent leaves it as it is.}
+        confirm: {type: string, description: "`confirm_token` of the first answer; valid for the same values only."}
     Connection:
       type: object
       properties:
@@ -236,6 +294,10 @@ components:
         type: {type: string, example: 802-3-ethernet}
         autoconnect: {type: boolean}
         ipv4_method: {type: string}
+        ipv6_method: {type: string}
+        ipv4: {$ref: "#/components/schemas/SavedIPv4"}
+        address_editable: {type: boolean, description: "Active, of a kind whose address is changed here, and not a part of a bridge or a bond."}
+        controller: {type: string, example: br0, description: The bridge or bond this port belongs to; that one has the address.}
         active: {type: boolean}
         device: {type: string}
     Firewall:
@@ -520,6 +582,89 @@ paths:
       summary: "Deactivate a connection. Careful: this may be the connection the browser uses."
       responses:
         "202": {description: Deactivated}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/network/connections/{uuid}/address:
+    parameters: [{$ref: "#/components/parameters/uuid"}]
+    put:
+      security: [{session: [], csrf: []}]
+      summary: Try a new address of the server
+      description: |
+        In two steps, like a restart: the first request checks the values and
+        answers 409 `confirmation_required`, the second one carries the token.
+        Then the new settings are in force about a second later, and only for
+        60 seconds: without `POST /network/address-change/confirm` the old ones
+        come back by themselves, also when alpha-admin or NetworkManager stops
+        or the server loses power. The session of a browser belongs to the
+        address it was opened with: at a new address log in again.
+
+        Only what is given changes. A second fixed address, routes and search
+        domains stay; so do the own name servers of a network whose method
+        stays `auto`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AddressSettings"}
+      responses:
+        "202":
+          description: The trial started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  address_change: {$ref: "#/components/schemas/AddressChange"}
+        "400":
+          description: |
+            `address_invalid`, `prefix_invalid`, `gateway_invalid`,
+            `dns_invalid`, `dns_required`, `address_taken` (another port of
+            this server has it) or `bad_request`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409":
+          description: |
+            `confirmation_required`, `confirmation_invalid` as for a restart;
+            `network_not_active`; `address_pending`: another change waits;
+            `address_of_port`: the port is a part of a bridge or a bond.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /api/v1/network/address-change/confirm:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Keep the new address
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  address_change: {$ref: "#/components/schemas/AddressChange"}
+        "409":
+          description: |
+            `address_not_ready`: the port does not have the new address yet;
+            `address_not_pending`: nothing waits, or the time is over.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /api/v1/network/address-change:
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: Go back to the old address now
+      responses:
+        "200":
+          description: The old settings are back
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  address_change: {$ref: "#/components/schemas/AddressChange"}
         "409": {$ref: "#/components/responses/Error"}
   /api/v1/network/wireless:
     put:

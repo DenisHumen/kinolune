@@ -103,6 +103,18 @@ void main() {
     expect(await desktop.listNames(), contains(MprisSession.busName));
   });
 
+  test('a film without a second line names nobody (BUG-281)', () async {
+    Future<DBusValue?> artist() async => (await player.getProperty(
+      iface,
+      'Metadata',
+    )).asStringVariantDict()['xesam:artist'];
+    await session.update(info()..['subtitle'] = null);
+    // Without the field GNOME writes «Unknown artist».
+    expect(await artist(), DBusArray.string([]));
+    await session.update(info());
+    expect(await artist(), DBusArray.string(['Season 1']));
+  });
+
   test('keys and buttons reach the player', () async {
     await session.update(info());
     await call('PlayPause');
