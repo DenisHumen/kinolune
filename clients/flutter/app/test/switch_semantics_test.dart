@@ -3,7 +3,7 @@
 // BUG-190: a switch row says «on» or «off» to a screen reader. Flutter's
 // accessibility bridge for Windows and macOS gives a node one role and a
 // «button» wins over a switch, so the row must not be both.
-// BUG-320: without the enabled flag VoiceOver on an iPhone calls a working
+// BUG-324: without the enabled flag VoiceOver on an iPhone calls a working
 // switch «dimmed»; a digit of the PIN pad is read once.
 
 import 'package:flutter_test/flutter_test.dart';

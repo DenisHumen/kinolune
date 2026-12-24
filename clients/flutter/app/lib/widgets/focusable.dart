@@ -303,7 +303,7 @@ class _KFocusableState extends State<KFocusable>
       child: Semantics(
         button: widget.onActivate != null && widget.toggled == null,
         toggled: widget.toggled,
-        // BUG-320: iOS calls a switch without it «dimmed».
+        // BUG-324: iOS calls a switch without it «dimmed».
         enabled: widget.toggled == null ? null : widget.onActivate != null,
         selected: widget.selected,
         label: widget.semanticLabel,
