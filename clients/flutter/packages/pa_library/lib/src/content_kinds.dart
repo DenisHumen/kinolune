@@ -63,7 +63,8 @@ class OwnVideo {
   final int sizeBytes;
   final int? durationMs;
 
-  /// When it was shot (the file's time), else added.
+  /// When it was shot: the date of the camera or of the file name, else the
+  /// file's own time.
   final DateTime takenAt;
 
   @override
