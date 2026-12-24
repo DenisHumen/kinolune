@@ -2,10 +2,12 @@
 //! BUG-246: a fake of the account backend's sync API that counts requests.
 //! Files in memory; a device is known by its service token.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
+
+use pa_catalog::cloud_rounds::{Changed, ChangedFile};
 
 #[derive(Default)]
 struct State {
@@ -14,6 +16,8 @@ struct State {
     clock: i64,
     /// Writes by device: what the others are told.
     writes: BTreeMap<String, i64>,
+    /// The same writes in order: who, and which file.
+    written: Vec<(String, String)>,
     log: Vec<String>,
     /// Answer 429 with this `Retry-After`.
     busy: Option<String>,
@@ -65,6 +69,28 @@ impl FakeApi {
         let state = self.state.lock().unwrap();
         let others = state.writes.iter().filter(|(d, _)| *d != device);
         others.map(|(_, n)| n).sum()
+    }
+
+    /// The line `changed` of the event that tells `device` its number, after
+    /// `since` was the last one it was told (SYNC-025). `None`, as from the
+    /// server: a file written since is gone, so not all can be named.
+    pub fn changed(&self, device: &str, since: i64) -> Option<Changed> {
+        let state = self.state.lock().unwrap();
+        let others = state.written.iter().filter(|(d, _)| d != device);
+        let paths: BTreeSet<&String> = others
+            .skip(usize::try_from(since).unwrap())
+            .map(|(_, path)| path)
+            .collect();
+        let files = paths.into_iter().map(|path| {
+            let (bytes, time) = state.files.get(path)?;
+            Some(ChangedFile {
+                path: path.clone(),
+                size: bytes.len() as u64,
+                updated_ms: *time,
+            })
+        });
+        let files = files.collect::<Option<Vec<_>>>()?;
+        Some(Changed { since, files })
     }
 
     pub fn busy(&self, retry_after: Option<&str>) {
@@ -169,6 +195,7 @@ fn answer(
             // A copy made before a rewrite is of no interest to the others.
             if !name.ends_with(".part") {
                 *state.writes.entry(device.to_owned()).or_default() += 1;
+                state.written.push((device.to_owned(), name));
             }
             plain(200, "{}")
         }
