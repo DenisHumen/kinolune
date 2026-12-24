@@ -14,11 +14,15 @@ class UpNextItem {
   const UpNextItem({
     required this.request,
     required this.onProgress,
+    this.onStart,
     this.loadNext,
   });
 
   final PlayRequest request;
   final ProgressCallback onProgress;
+
+  /// The player went on to this item; the last one had its final report.
+  final VoidCallback? onStart;
   final Future<UpNextItem?> Function()? loadNext;
 }
 

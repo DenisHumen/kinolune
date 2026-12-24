@@ -305,6 +305,16 @@ void main() {
         ('movie-heat', 3, 170 * 60000),
       );
       expect(sorted.first.itemId, isNull);
+      // UI-079: one file, without a look at the folder.
+      final one = await browser.fileEntry(
+        source,
+        'Movies/Heat (1995)/Heat.1995.mkv',
+      );
+      expect(one!.itemId, 'movie-heat');
+      expect(
+        await browser.fileEntry(source, 'Movies/Heat (1995)/clip.mp4'),
+        isNull,
+      );
       expect(
         browser.fileUri(source, 'Movies/Heat (1995)/clip.mp4'),
         _native('${tmp.path}/Movies/Heat (1995)/clip.mp4'),
