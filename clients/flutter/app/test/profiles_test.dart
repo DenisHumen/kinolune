@@ -142,6 +142,9 @@ void main() {
   });
 
   group('ProfileController', () {
+    Matcher refused(ProfileChangeError error) =>
+        isA<ProfileChangeException>().having((e) => e.error, 'error', error);
+
     Future<ProfileController> ctl(FakeProfiles store) async {
       final c = ProfileController(store: store, preferences: _prefs());
       await c.init();
@@ -180,12 +183,40 @@ void main() {
       // The last parent PIN is not removed while a kid profile needs it.
       expect(
         () => c.setPin(c.active!.id, null),
-        throwsA(isA<ProfileChangeException>()),
+        throwsA(refused(ProfileChangeError.lastParentPin)),
       );
       expect(
         () => c.delete(c.active!.id),
         throwsA(isA<ProfileChangeException>()),
       );
+    });
+
+    // BUG-323: the refusal said to set the PIN that was being removed.
+    test('the last parent PIN stays for a lock, and says which', () async {
+      final store = FakeProfiles();
+      final c = await ctl(store);
+      final alex = c.active!.id;
+      await c.setPin(alex, '2468');
+      for (final lock in [c.setAppLock, c.setSearchLock]) {
+        await lock(true);
+        await expectLater(
+          c.setPin(alex, null),
+          throwsA(refused(ProfileChangeError.lockNeedsPin)),
+        );
+        // Another parent keeps the lock working.
+        final kim = await c.create(const ProfileSettings(name: 'Kim'));
+        await c.setPin(kim.id, '1357');
+        await c.setPin(alex, null);
+        await expectLater(
+          c.delete(kim.id),
+          throwsA(refused(ProfileChangeError.lockNeedsPin)),
+        );
+        await c.setPin(alex, '2468');
+        await c.delete(kim.id);
+        await lock(false);
+      }
+      await c.setPin(alex, null);
+      expect(c.hasParentPin, isFalse);
     });
 
     test('wrong PINs are rate limited across prompts', () async {
