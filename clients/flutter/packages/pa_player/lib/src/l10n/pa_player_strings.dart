@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../engine/playback_error.dart';
 import '../engine/player_engine.dart';
+import 'track_names.dart';
 
 /// User-facing strings of the player (OSD, side panels, mini player, Now
 /// Playing). The package carries its own English, Russian and Ukrainian
@@ -470,15 +471,16 @@ class PaPlayerStrings {
   /// Tooltip of the speed button.
   String speedWithRate(String rate) => '$speed ($rate)';
 
-  /// [MediaTrack.label] with the fixed words translated.
+  /// What the viewer picks a track by: its language in the app's language
+  /// and the title: "Русский · Дубляж". The codec is a detail of the row
+  /// ([trackCodecName]).
   String trackLabel(MediaTrack t) {
     if (t.isOff) return off;
     final parts = <String>[
-      if (t.title != null && t.title!.isNotEmpty) t.title!,
-      if (t.language != null && t.language!.isNotEmpty) t.language!,
+      ?trackLanguageName(t.language, languageCode),
+      ?trackTitleBeyondLanguage(t.title, t.language),
     ];
-    final head = parts.isEmpty ? _track(t.id) : parts.join(' · ');
-    return t.codec == null ? head : '$head (${t.codec})';
+    return parts.isEmpty ? _track(t.id) : parts.join(' · ');
   }
 
   /// Translates a key of [EngineState.info] ("Resolution", "Video codec"…);
