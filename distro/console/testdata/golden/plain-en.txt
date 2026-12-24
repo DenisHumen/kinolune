@@ -18,6 +18,7 @@ Password:
 7) Users
 8) Log
 9) Power
+10) Command line
 0) Leave
 Number: x
 Type a number from the list.
@@ -82,5 +83,6 @@ Number: 0
 7) Users
 8) Log
 9) Power
+10) Command line
 0) Leave
 Number: 0

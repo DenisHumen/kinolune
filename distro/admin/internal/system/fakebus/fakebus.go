@@ -36,6 +36,7 @@ type Fake struct {
 	exported map[dbus.ObjectPath]bool
 
 	fw fwState
+	nm nmState
 }
 
 // Start runs dbus-daemon on a socket in a temporary directory. Without
@@ -100,7 +101,7 @@ func Start(t testing.TB) *Fake {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	f := &Fake{Addr: addr, conn: conn, props: map[dbus.ObjectPath]map[string]map[string]dbus.Variant{}, deny: map[string]bool{}, exported: map[dbus.ObjectPath]bool{}}
+	f := &Fake{Addr: addr, conn: conn, props: map[dbus.ObjectPath]map[string]map[string]dbus.Variant{}, deny: map[string]bool{}, exported: map[dbus.ObjectPath]bool{}, nm: newNMState()}
 	for _, name := range []string{"org.freedesktop.systemd1", "org.freedesktop.login1", "org.freedesktop.NetworkManager", "org.fedoraproject.FirewallD1", "org.freedesktop.UDisks2"} {
 		reply, err := conn.RequestName(name, dbus.NameFlagDoNotQueue)
 		if err != nil || reply != dbus.RequestNameReplyPrimaryOwner {

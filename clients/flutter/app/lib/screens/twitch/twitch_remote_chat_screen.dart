@@ -141,7 +141,13 @@ class _TwitchRemoteChatScreenState extends State<TwitchRemoteChatScreen> {
     } catch (_) {
       // No Twitch service (tests): the panels alone.
     }
-    final panels = await loadChannelPanels(s.userId);
+    // The device may play without a Twitch account and not know the id.
+    final panels = await loadChannelPanels(
+      s.userId ??
+          await channelIdFromChat(
+            () => mounted && _login == s.login ? _feed : null,
+          ),
+    );
     if (!mounted || _login != s.login) return;
     final data = ChannelLinksData.of(description, panels);
     if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);

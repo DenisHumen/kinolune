@@ -72,6 +72,10 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     /// PLAY-APL-003: `pa-core://` reads files of sources from the core;
     /// registered on mpv, so it lives as long as the engine.
     private let streamProtocol: MPVCoreStreamProtocol
+    /// BUG-265: subtitle files of the open item that were not in UTF-8.
+    private let subtitleCopies = SubtitleCopies()
+    /// Downloads subtitle files one by one, so the tracks keep their order.
+    private let subtitleReader = DispatchQueue(label: "dev.projectalpha.player.mpv.subtitles", qos: .userInitiated)
 
     /// Creates and starts an mpv core. Throws `EngineError.Internal` if mpv
     /// cannot start with the configuration.
@@ -147,6 +151,9 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         // by mpv looking next to the file.
         optional("sub-auto", "no")
         optional("audio-file-auto", "no")
+        // BUG-265: joins the half-frames of DVDs and TV recordings; other
+        // frames are not touched (as in the Flutter player, PLAY-DSK-007).
+        optional("deinterlace", "auto")
         try required("hwdec", config.hardwareDecoding ? "auto-safe" : "no")
         switch config.videoOutput {
         case .none:
@@ -278,6 +285,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         stalls = 0
         loadGeneration += 1
         load = Load(generation: loadGeneration, index: index, play: play)
+        subtitleCopies.removeAll()
         emit(.loading(index: index))
         mpv.set("pause", "yes")
         // Positions beyond the end are clamped by mpv: it stops at the end
@@ -663,42 +671,73 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         try sync { try select(.subtitle, id) }
     }
 
+    /// Loads a subtitle file and selects it. A remote text file arrives a
+    /// moment later; if it fails then, the engine logs it and sends nothing.
     public func addExternalSubtitle(uri: String, title: String?) throws {
-        try sync {
-            try checkLoaded()
-            guard !uri.isEmpty else {
-                throw EngineError.InvalidArgument(details: "empty subtitle uri")
-            }
-            guard let mpv else { throw EngineError.Closed }
-            var args = ["sub-add", Self.mpvPath(uri), "select"]
-            if let title { args.append(title) }
-            let code = mpv.command(args)
-            if code < 0 {
-                throw EngineError.Source(details: "cannot load \(uri): \(MPVHandle.describe(code))")
-            }
-            let tracks = readTracks()
-            emit(.tracksChanged(audio: tracks.audio.map(\.track), subtitles: tracks.subtitles.map(\.track)))
-            emit(.trackSelected(kind: .subtitle, id: tracks.subtitles.first(where: \.selected)?.track.id))
-        }
+        try addSubtitle(uri: uri, title: title, language: nil, select: true)
     }
 
     /// Loads a sidecar subtitle (PLAY-007) without selecting it, with its
     /// title and language, so the caller can pick a track afterwards.
     public func addSidecarSubtitle(uri: String, title: String, language: String?) throws {
-        try sync {
+        try addSubtitle(uri: uri, title: title, language: language, select: false)
+    }
+
+    /// BUG-265: mpv takes a text file that is not UTF-8 for a broken one, so
+    /// it gets a copy in UTF-8. The file is read outside the engine queue.
+    private func addSubtitle(uri: String, title: String?, language: String?, select: Bool) throws {
+        let generation = try sync { () -> Int in
             try checkLoaded()
             guard !uri.isEmpty else {
                 throw EngineError.InvalidArgument(details: "empty subtitle uri")
             }
-            guard let mpv else { throw EngineError.Closed }
-            var args = ["sub-add", Self.mpvPath(uri), "auto", title]
-            if let language, !language.isEmpty { args.append(language) }
-            let code = mpv.command(args)
-            if code < 0 {
-                throw EngineError.Source(details: "cannot load \(uri): \(MPVHandle.describe(code))")
+            return loadGeneration
+        }
+        let file = SubtitleFile(uri: uri, title: title)
+        if let file, !file.url.isFileURL {
+            subtitleReader.async { [weak self] in
+                let text = file.recoded()
+                self?.queue.async { [weak self] in
+                    guard let self, !self.closed, self.load == nil, generation == self.loadGeneration else { return }
+                    do {
+                        try self.loadSubtitle(uri, file, text, title: title, language: language, select: select)
+                    } catch {
+                        // Without the address: it may carry a token.
+                        self.configuration.log?("warn", "subtitles", "cannot load \(file.name)")
+                    }
+                }
             }
-            let tracks = readTracks()
-            emit(.tracksChanged(audio: tracks.audio.map(\.track), subtitles: tracks.subtitles.map(\.track)))
+            return
+        }
+        let text = file?.recoded()
+        try sync {
+            try checkLoaded()
+            guard generation == loadGeneration else {
+                throw EngineError.InvalidState(details: "another item is open")
+            }
+            try loadSubtitle(uri, file, text, title: title, language: language, select: select)
+        }
+    }
+
+    /// Gives mpv the file at `uri`, or `text` instead of it. Engine queue.
+    private func loadSubtitle(_ uri: String, _ file: SubtitleFile?, _ text: Data?,
+                              title: String?, language: String?, select: Bool) throws {
+        guard let mpv else { throw EngineError.Closed }
+        var path = Self.mpvPath(uri)
+        if let file, let text, let copy = try? subtitleCopies.write(text, name: file.name) { path = copy }
+        var args = ["sub-add", path, select ? "select" : "auto"]
+        if let title {
+            args.append(title)
+            if let language, !language.isEmpty { args.append(language) }
+        }
+        let code = mpv.command(args)
+        if code < 0 {
+            throw EngineError.Source(details: "cannot load \(uri): \(MPVHandle.describe(code))")
+        }
+        let tracks = readTracks()
+        emit(.tracksChanged(audio: tracks.audio.map(\.track), subtitles: tracks.subtitles.map(\.track)))
+        if select {
+            emit(.trackSelected(kind: .subtitle, id: tracks.subtitles.first(where: \.selected)?.track.id))
         }
     }
 
@@ -761,6 +800,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
             renderContextOwner = nil
             mpv?.destroy()
             mpv = nil
+            subtitleCopies.removeAll()
         }
     }
 

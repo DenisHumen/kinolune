@@ -207,6 +207,13 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(PlayerModel.soundNote(.lost(format: "Dolby Atmos", channels: 8)), "7.1 without Dolby Atmos")
     }
 
+    func testThePictureNoteSaysWhatBecameOfProfile7() {
+        XCTAssertNil(model().pictureNote)
+        XCTAssertEqual(PlayerModel.pictureNote(.converted(enhancementLost: false)), "Dolby Vision")
+        XCTAssertEqual(PlayerModel.pictureNote(.converted(enhancementLost: true)), "Dolby Vision without FEL")
+        XCTAssertEqual(PlayerModel.pictureNote(.baseLayer), "HDR10 without Dolby Vision")
+    }
+
     func testResumesFromTheSavedPosition() async {
         library.resumeMs = 600_000
         let m = await started()

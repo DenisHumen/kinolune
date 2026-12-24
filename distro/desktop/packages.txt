@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MPL-2.0
+# Packages of the Desktop edition on top of the bootc base image (DIST-042),
+# one per line. Installed without weak dependencies: what is needed is named.
+# Not from here: kde-settings*, plasma-lookandfeel-fedora and fedora-logos
+# (the Fedora brand), see settings/kinolune-desktop-settings.spec.
+
+# Plasma
+plasma-desktop
+plasma-workspace
+plasma-login-manager
+kwin
+plasma-nm
+plasma-pa
+bluedevil
+powerdevil
+kscreen
+kinfocenter
+plasma-systemmonitor
+kde-gtk-config
+kde-cli-tools
+xdg-desktop-portal-kde
+polkit-kde
+libnotify
+breeze-icon-theme
+generic-logos
+kf6-kwallet
+
+# Programs of the desktop: files, terminal, archives, screenshots, app store
+dolphin
+konsole
+ark
+spectacle
+flatpak
+plasma-discover
+plasma-discover-flatpak
+
+# TV mode: KWin is above; cage is the fallback of kinolune-session
+cage
+
+# What the app needs beside its own dependencies: Twitch chat (WebKitGTK). The
+# embedded Twitch video needs an H.264 decoder of GStreamer as well; none is
+# here until LEGAL-010 decides.
+webkit2gtk4.1
+
+# Graphics and hardware video. Fedora builds Mesa's VA-API driver without
+# H.264 and HEVC; the "freeworld" one waits for LEGAL-010.
+mesa-dri-drivers
+mesa-vulkan-drivers
+mesa-va-drivers
+libva-intel-media-driver
+
+# Sound, with the firmware of laptop sound cards
+pipewire
+pipewire-pulseaudio
+pipewire-alsa
+wireplumber
+alsa-sof-firmware
+
+# TV remote over HDMI-CEC (cec-ctl), rights to gamepads
+v4l-utils
+steam-devices
+
+# Screen reader. Orca does not start without gobject-introspection.
+orca
+gobject-introspection
+speech-dispatcher
+espeak-ng
+
+# Intel Wi-Fi and Bluetooth: the bootc base has the firmware of the others only.
+# Installed first, in the version of the base (see distro/Containerfile). Not
+# here: iwlegacy-firmware, adapters of about 2008, not kept in that version.
+iwlwifi-mvm-firmware
+iwlwifi-mld-firmware
+iwlwifi-dvm-firmware
+iwlbluetooth-firmware
+
+# Network, discovery, firewall
+NetworkManager
+NetworkManager-wifi
+wpa_supplicant
+avahi
+nss-mdns
+firewalld
+polkit
+
+# Disks (USB drives in the file manager; /var snapshots of alpha-updated)
+udisks2
+btrfs-progs
+
+# Health checks for the automatic rollback (DIST-011)
+greenboot
+
+# Type and languages
+rsms-inter-vf-fonts
+google-noto-sans-vf-fonts
+google-noto-sans-mono-vf-fonts
+google-noto-color-emoji-fonts
+# Titles, file names and subtitles in other scripts
+google-noto-sans-cjk-vf-fonts
+google-noto-sans-arabic-vf-fonts
+google-noto-sans-hebrew-vf-fonts
+google-noto-sans-thai-vf-fonts
+google-noto-sans-devanagari-vf-fonts
+glibc-langpack-en
+glibc-langpack-ru
+glibc-langpack-uk
+
+# System summary with the Kinolune OS logo (DIST-003)
+fastfetch

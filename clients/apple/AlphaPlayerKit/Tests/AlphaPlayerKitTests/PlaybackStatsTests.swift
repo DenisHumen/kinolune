@@ -116,6 +116,9 @@ final class PlaybackStatsTests: XCTestCase {
         XCTAssertEqual(json["source"] as? String, "network")
         XCTAssertEqual(json["stalls"] as? UInt32, 2)
         XCTAssertNil(json["dv_profile"], "unknown values are left out")
+        var seven = read(film)
+        seven.dvFelLost = true
+        XCTAssertEqual(seven.jsonObject["dv_fel_lost"] as? Bool, true)
     }
 
     func testProfilesHaveTheNamesOfFFmpeg() {

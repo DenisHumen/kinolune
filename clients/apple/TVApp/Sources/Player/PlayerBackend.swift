@@ -45,11 +45,15 @@ protocol PlayerBackend: AnyObject {
     var engines: [EngineKind] { get }
     /// Dolby Atmos or DTS:X of the track that plays; nil: none, or unknown.
     var soundObjects: SoundObjects? { get }
+    /// What becomes of a Dolby Vision profile 7 film; nil: another film, or
+    /// unknown.
+    var dolbyVision: DolbyVisionPicture? { get }
 }
 
 extension PlayerBackend {
     var fallback: (() throws -> PlayerBackend)? { PlayerBackends.next(after: engines) }
     var soundObjects: SoundObjects? { nil }
+    var dolbyVision: DolbyVisionPicture? { nil }
 }
 
 /// Makes the engine for an item: the simulated clip of the fixture, or the
@@ -225,6 +229,7 @@ final class SampleBufferBackend: PlayerBackend {
     var videoView: UIView? { surface }
     let engines: [EngineKind]
     var soundObjects: SoundObjects? { engine.soundObjects }
+    var dolbyVision: DolbyVisionPicture? { engine.dolbyVision }
 
     init(engines: [EngineKind]) {
         self.engines = engines

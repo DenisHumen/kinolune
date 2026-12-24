@@ -100,6 +100,12 @@ class _NoArtCache implements ArtworkCache {
 
   @override
   Future<String?> resolve(String url, {int? width}) async => null;
+
+  @override
+  String? cachedScreen(String url, {required int width}) => null;
+
+  @override
+  Future<String?> resolveScreen(String url, {required int width}) async => null;
 }
 
 LibraryItem _movie({String? backdrop = '${kDemoArtScheme}backdrop'}) =>
