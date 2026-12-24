@@ -38,6 +38,11 @@
 			<string>Кинолун</string>
 		</dict>
 	</array>
+	<!-- UI-082: Handoff of the title on screen (darwin/Handoff). -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>app.kinolune.title</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -332,6 +337,10 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- PKG-013: own standard cryptography; the owner answers App Store Connect
+	     (docs/legal/export-compliance.md). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

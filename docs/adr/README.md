@@ -253,8 +253,10 @@
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
 | [NNNN](NNNN-kinolune-os-desktop-edition.md) | Издание Desktop: общая база с Server, один сеанс-пусковик, KWin в режиме ТВ с запасным cage; уточняет ADR-0178 и ADR-0258 | Предложен | DIST-042, DIST-028 |
+| [NNNN](NNNN-store-demo-library.md) | Демо-медиатека играет встроенный ролик CC BY, который `tools/demo/clips.py` готовит перед сборкой для стора | Предложен | PKG-013 |
 | [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
+| [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Принят | EXT-001, EXT-002 |
 | [NNNN](NNNN-rare-titles-open-sources.md) | Редкое кино: Wikidata, Википедия, Commons и TVmaze без ключей; поле карточки — по согласию источников, у каждого поля помнится источник; без постера — кадр из файла | Принят | META-043 |
 | [NNNN](NNNN-family-notice-app-closed.md) | «Найдено ваше устройство» с закрытым приложением (агент Linux, проверка Android, `sync/alone.json`); семья отвечает одинокому устройству только общими метками источников | Принят | BUG-072, SRV-023, SYNC-015 |
 | [NNNN](NNNN-apple-auto-engine.md) | Порядок движков на Apple (AVPlayer, свой, libmpv) выбирает одна функция ядра по матрице, с причиной; свой движок остаётся бетой | Предложен | PLAY-APL-011 |
@@ -265,10 +267,12 @@
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |
 | [NNNN](NNNN-apple-system-index.md) | Siri, «Команды» и Spotlight на iPhone, iPad и Mac: каталог названий на нативной стороне, работа — ссылкой `kinolune://`; под блокировками каталога нет | Предложен | UI-077 |
+| [NNNN](NNNN-apple-title-handoff.md) | Handoff между iPhone, iPad и Mac: одна `NSUserActivity` с ключом синхронизации, позицией и её временем; новее побеждает, под блокировками её нет; нужен один Team ID | Предложен | UI-082 |
 | [NNNN](NNNN-devices-sync-through-own-server.md) | Устройства синхронизируются через свой сервер: сервер — член семьи, вход по одноразовому коду, `nonce` хаба привязан к сертификату | Предложен | SYNC-023 |
 | [NNNN](NNNN-open-hash-dataset.md) | Открытый набор «хэш → ID»: текстовые файлы в git, голоса вместо хэшей, пока пару не подтвердили трое | Предложен | META-022 |
 | [NNNN](NNNN-macos-widget-without-app-group.md) | Виджет на Mac читает папку приложения по исключению песочницы, без App Group: одинаково для ad-hoc и Developer ID | Предложен | UI-078 |
 | [NNNN](NNNN-console-tui-over-local-api.md) | Терминал управляет сервером через тот же API по локальному сокету: вход и подтверждения общие с веб-управлением | Предложен | DIST-039 |
+| [NNNN](NNNN-app-on-apple-engine.md) | Приложение для Mac и iPhone играет через свой движок Apple под тем же экраном плеера — по переключателю, media_kit остаётся запасным | Предложен | PLAY-APL-014 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
 | [NNNN](NNNN-iphone-duo-fold-in-media-query.md) | Сгиб iPhone Duo читает нативная часть и кладёт в `MediaQuery.displayFeatures`; содержимое по одну сторону сгиба, управление по другую | Предложен | UI-080 |
 | [NNNN](NNNN-ipad-menu-bar.md) | Меню iPad: описание одно с Mac, рисует его наш код в Runner через `UIMenuBuilder` | Предложен | UI-081 |

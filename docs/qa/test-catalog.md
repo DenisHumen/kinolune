@@ -76,7 +76,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | ONB-04 | «Начать» / «Далее» (`onboarding-next`) → следующий шаг; на ТВ и десктопе кнопка получает фокус сама | ✅ 2026-12-17 | ⬜ | ⬜ | ⬜ | — | 🤖 | ✅ 2026-11-21 | 🤖 |
 | ONB-05 | «Назад» (`onboarding-back`) → предыдущий шаг с сохранёнными выборами; на шаге 1 кнопки нет | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | ONB-06 | Язык: «Как в системе» / «English» / «Русский» / «Українська» (`onboarding-language-*`) → интерфейс сразу переключается, выбор сохраняется после перезапуска | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
-| ONB-07 | «Открыть демо-медиатеку» → открывается главный экран с вымышленными фильмами и сериалами; после перезапуска мастер снова на месте (демо не сохраняется) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ✅ 2026-12-16 | ⬜ |
+| ONB-07 | «Открыть демо-медиатеку» (`onboarding-demo`) → главный экран: в сборке с роликом (PKG-013) только он, и он играет без сети; без ролика — вымышленные фильмы и сериалы. Сверху строка «Демо-медиатека»; после перезапуска мастер снова на месте (демо не сохраняется) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | ONB-14 | Шаг 2 «Где ваши фильмы?»: «Добавить» у найденной сетевой папки WebDAV, у Plex, Jellyfin или Emby → открывается их форма с заполненным адресом; спрашивается только вход (пароль, код plex.tv) | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | ONB-15 | После добавления источника → блок «Добавлено» со строкой источника (`onboarding-added-*`), пока идёт сканирование — индикатор и полоса прогресса, затем галочка; под списком строка статуса (`onboarding-scan-status`): ход сканирования, «актуально» с числом файлов или ошибка | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | ✅ 2026-11-21 | 🤖 |
 | ONB-16 | Шаг 3, блок «Уже пользуетесь Kinolune на другом устройстве?»: «Сопрячь устройство» (`onboarding-pair`) → открывается экран устройств; под кнопкой число сопряжённых устройств | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
@@ -101,8 +101,9 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | ONB-35 | DSN-058: быстрый запуск (первый экран готов раньше 400 мс) → сразу программа, знак внутри окна не мелькает; на Android и iOS до первого кадра — тёмный фон со знаком, белой вспышки нет ни в светлой, ни в тёмной теме системы | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | ONB-36 | DSN-058: долгий запуск → через 400 мс знак «стеклянная луна» по центру, по краю один раз пробегает свет; как только первый экран готов, он уже отвечает на нажатия, а знак растворяется за 0,26 с; «Уменьшить движение» → знак стоит | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | ONB-37 | DSN-058: новый знак на значке программы, в боковой панели, «О программе» и первом запуске; в светлой теме знак тёмный; уведомления Android показывают плоский знак, а не белый квадрат | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
+| ONB-38 | PKG-013: «Выйти из демо» (`demo-leave`) с любой страницы демо (на ТВ — «Вверх» от верхнего края страницы, затем OK) → снова мастер, музыка демо остановлена, своя медиатека не изменилась | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 
-Автотесты: ONB-01…ONB-06, ONB-14…ONB-16, ONB-18, ONB-19, ONB-21…ONB-27, ONB-34 — `test/onboarding_test.dart` (десктоп); ONB-22 — также телефон и ТВ (скриншот-тесты там же); ONB-28 — ТВ, `test/onboarding_test.dart`; ONB-04, ONB-14, ONB-15 — также `test/app_test.dart`, `test/onboarding_webdav_rust_test.dart`. ONB-29, ONB-30 — `test/library_open_error_test.dart` (телефон, компьютер, ТВ; ru/uk) и `packages/pa_library/test/rust_library_test.dart` (повреждённый файл, занятый файл, нет нативной библиотеки, «Восстановить»). ONB-33 — `integration_test/journey_test.dart` (настоящий WebDAV-сервер в Docker, поддельный движок плеера; Linux и эмулятор Android ночью, `tools/qa/e2e/journey/run.sh`). ONB-35, ONB-36 — `test/start_screen_test.dart`.
+Автотесты: ONB-07, ONB-38 — `test/demo_clips_test.dart`; ONB-01…ONB-06, ONB-14…ONB-16, ONB-18, ONB-19, ONB-21…ONB-27, ONB-34 — `test/onboarding_test.dart` (десктоп); ONB-22 — также телефон и ТВ (скриншот-тесты там же); ONB-28 — ТВ, `test/onboarding_test.dart`; ONB-04, ONB-14, ONB-15 — также `test/app_test.dart`, `test/onboarding_webdav_rust_test.dart`. ONB-29, ONB-30 — `test/library_open_error_test.dart` (телефон, компьютер, ТВ; ru/uk) и `packages/pa_library/test/rust_library_test.dart` (повреждённый файл, занятый файл, нет нативной библиотеки, «Восстановить»). ONB-33 — `integration_test/journey_test.dart` (настоящий WebDAV-сервер в Docker, поддельный движок плеера; Linux и эмулятор Android ночью, `tools/qa/e2e/journey/run.sh`). ONB-35, ONB-36 — `test/start_screen_test.dart`.
 
 ## 2. Оболочка и навигация
 
@@ -526,6 +527,8 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | PLAY-672 | PLAY-DSK-003: фильм HDR10 или HLG на весь экран, в Windows включено «Использовать HDR» → монитор показывает настоящий HDR, управление и субтитры поверх; выход из полного экрана или выключение HDR → обычная картинка с того же места | — | — | — | — | — | — | ✅ 2026-12-22 | — |
 | PLAY-673 | PLAY-DSK-003: фильм в Dolby Vision профиля 5 в окне, в мини-окне и на весь экран, на мониторе с HDR и без → естественные цвета (без фиолетового и зелёного) | — | — | — | — | — | ✅ 2026-12-23 | ✅ 2026-12-22 | ⬜ |
 | PLAY-674 | PLAY-DSK-010: фильм 4K в окне и на весь экран, менять размер окна, в том числе на паузе → картинка чёткая, без чёрных вспышек, полос по краям и искажения пропорций; в статистике декодер d3d11va | — | — | — | — | — | — | ⬜ | — |
+| PLAY-675 | PLAY-APL-014: включён «Новый движок плеера», файл, который он не играет → фильм сам идёт прежним движком с того же места, с той же дорожкой и громкостью | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| PLAY-676 | PLAY-APL-014: включён «Новый движок плеера», iPhone → «Картинка в картинке» (`osd-pip`) или выход из приложения открывает системное окно; возврат продолжает фильм, крестик ставит на паузу; управление в приложении остаётся | — | — | ⬜ | ⬜ | — | — | — | — |
 | PLAY-677 | PLAY-DSK-003: фильм HDR10 или HLG на Mac, в окне, в мини-окне и на весь экран → яркие места ярче белого цвета интерфейса, управление и субтитры поверх; после закрытия яркость экрана возвращается | — | — | — | — | — | ✅ 2026-12-23 | — | — |
 
 Автотесты: PLAY-730 — `pa_player/test/player_end_test.dart`, `pa_player/test/player_end_libmpv_test.dart`; PLAY-107, PLAY-108 — `pa_player/test/playback_error_test.dart`, `pa_player/test/playback_error_libmpv_test.dart`; PLAY-01, PLAY-02, PLAY-03, PLAY-04, PLAY-10, PLAY-19, PLAY-20, PLAY-21, PLAY-22, PLAY-33, PLAY-37 — `pa_player/test/player_screen_test.dart`; PLAY-01, PLAY-02 — `pa_player/test/playback_session_test.dart`; PLAY-03, PLAY-05, PLAY-07, PLAY-08, PLAY-14, PLAY-16, PLAY-17, PLAY-18, PLAY-21, PLAY-23, PLAY-27, PLAY-28, PLAY-30, PLAY-33, PLAY-34, PLAY-35, PLAY-38 — `pa_player/test/osd_test.dart`; PLAY-39, PLAY-41 — `pa_player/test/media_session_test.dart`; PLAY-44 — `app/test/discs_parts_test.dart`, `app/test/file_browser_test.dart`; PLAY-45 — `app/test/music_queue_test.dart`; PLAY-91, PLAY-92, PLAY-93 — `pa_player/test/playback_stats_test.dart`, `app/test/playback_stats_test.dart`. PLAY-100 — `pa_player/test/playback_stats_test.dart`. PLAY-101 — `pa_player/test/netem_libmpv_test.dart` на настоящем libmpv под Linux (netem в одноразовом контейнере, `tools/qa/netem/run.sh`, workflow `netem.yml`).
@@ -2568,8 +2571,9 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | PROF-41 | Карточка фильма или сериала: полоса (`item-achievements`), только если у тайтла есть достижения | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PROF-42 | Переключатели «Показывать окно при открытии» (`achievements-window`) и «Звук при открытии» (`achievements-sound`) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PROF-43 | Настройки → «О приложении» → расширенные → «Экспериментальные функции» → «Достижения» (`settings-experimental-achievements`): сначала выкл., ничего не видно; вкл. → строка в профиле, окна о старом нет; выкл. → всё исчезло | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| PROF-51 | Там же → «Новый движок плеера» (`settings-experimental-apple-engine`): есть только в сборке для Mac и iPhone с движком, сначала выкл.; вкл. → фильмы и серии играют через него, музыка и Twitch — как раньше; выкл. → следующий фильм снова играет прежний движок | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
 
-Автотесты: PROF-37 – PROF-43 — `app/test/achievements_test.dart` (звук не проверяется).
+Автотесты: PROF-37 – PROF-43 — `app/test/achievements_test.dart` (звук не проверяется); переключатель PROF-51 — `app/test/apple_engine_setting_test.dart`, сам движок — `pa_player/test/apple_engine_test.dart`.
 
 ## 19. Синхронизация и сопряжение
 
@@ -2708,6 +2712,17 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 
 Автотесты: SYNC-44, SYNC-45, SYNC-46, SYNC-48 — `app/test/remote_control_test.dart`, `TVApp/Tests/RemoteLinkTests.swift`.
 
+### Apple Watch — пульт плеера (EXT-002)
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SYNC-62 | Часы и iPhone рядом, видео играет на устройстве семьи → приложение часов: название, время, пауза, ±10 с, «Следующая серия» (только у серии, за которой есть следующая); каждая кнопка действует на устройстве | — | — | ⬜ | — | — | — | — | — |
+| SYNC-63 | Колёсико часов → громкость на устройстве меняется шагами по 5 %, на часах видна полоса громкости | — | — | ⬜ | — | — | — | — | — |
+| SYNC-64 | Кнопка устройства на часах → список: только телевизоры, компьютеры и планшеты семьи в сети; выбрать свободное → видео продолжается там с того же места, прежнее на паузе; устройство не может → «Не получилось» | — | — | ⬜ | — | — | — | — | — |
+| SYNC-65 | iPhone далеко или выключен → на часах «iPhone не рядом» и «Повторить»; ничего не играет → «Ничего не играет»; iPhone спит 10 минут → кнопка действует за 1–5 с | — | — | ⬜ | — | — | — | — | — |
+
+Часы проверяются вместе с iPhone (колонка iOS). Автотесты протокола и состояния: `app/test/watch_remote_test.dart`, `WatchApp/WatchRemoteKit/Tests`, `TVApp/Tests/RemoteLinkTests.swift`.
+
 ### Пульт на Mac (UI-051)
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
@@ -2819,6 +2834,19 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | SIRI-04 | Блокировка приложения, блокировка поиска, PIN профиля или детский профиль → названий нет в Spotlight и «Командах»; «Продолжить просмотр» — только после PIN; выключить → вернулись | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
 
 Автотесты: отбор, порции и блокировки — `app/test/system_index_test.dart`; ссылки — `app/test/app_links_test.dart`; каталог и поиск названий — `app/darwin/RunnerTests/SystemIndexTests.swift` (в CI не запускаются).
+
+### Handoff между устройствами Apple (UI-082)
+
+Нужны два устройства одного iCloud и сборки с подписью одной команды.
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| HOFF-01 | Страница фильма или сериала открыта → на другом устройстве значок Kinolune; нажать → та же страница | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| HOFF-02 | Фильм или серия идёт → на другом устройстве продолжается с той же минуты; если там смотрели позже — с более новой | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| HOFF-03 | Такого названия здесь нет → «В этой медиатеке такого названия нет», ничего не открылось (`handoff-not-here`) | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+| HOFF-04 | Закрыть страницу или фильм, включить блокировку приложения, PIN профиля или детский профиль → значка на другом устройстве нет | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
+
+Автотесты: ключи, что и когда предлагается, позиция и приём — `app/test/title_handoff_test.dart`; активность системы — `app/darwin/RunnerTests/TitleHandoffTests.swift` (в CI не запускаются).
 
 ### «Продолжить» вокруг приложения: Mac, значок, Пункт управления (UI-078)
 
@@ -2954,8 +2982,9 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | TVOS-19 | (TV-019) Страница сериала: вкладки сезонов и первые карточки серий целиком на экране без прокрутки, в том числе с длинным названием, оригинальным названием и длинным описанием; «вниз» с «Смотреть» → вкладка сезона → первая серия | — | — | — | — | 🤖 | — | — | — |
 | TVOS-20 | (TV-020) Карточки просмотренных фильмов, сериалов и серий приглушены, с «✓» в углу; при фокусе — полный цвет; с выключенной «Настройки → Оформление → Приглушать просмотренное» (`settings-dim-watched`, по умолчанию вкл.) не приглушены. VoiceOver: «название, просмотрено» | — | — | — | — | 🤖 | — | — | — |
 | TVOS-21 | (TV-020) «Настройки → Оформление → Просмотренное в конце списка» (`settings-watched-last`, по умолчанию выкл.): в Movies и TV Shows полностью просмотренное идёт после остального, сортировка из ядра; «Continue Watching» не меняется | — | — | — | — | 🤖 | — | — | — |
+| TVOS-22 | (PKG-013) Пустая медиатека, сборка с роликом: «Открыть демо» (id home-empty-demo) → на Главной ролик, он играет без сети; внизу «Демо-медиатека» и «Выйти из демо» (`demo-leave`) → снова пустая медиатека. В сборке без ролика кнопки нет. В Top Shelf демо не попадает | — | — | — | — | ⬜ | — | — | — |
 
-Автотесты: TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13, TVOS-17…TVOS-21 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-20, TVOS-21 — clients/apple/TVApp/Tests/ViewSettingsTests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
+Автотесты: TVOS-22 — clients/apple/TVApp/UITests/TVAppUITests.swift, clients/apple/TVApp/Tests/DemoLibraryTests.swift; TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13, TVOS-17…TVOS-21 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-20, TVOS-21 — clients/apple/TVApp/Tests/ViewSettingsTests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
 
 ## 24. Kinolune OS: установщик (DIST-006)
 

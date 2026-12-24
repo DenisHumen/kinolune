@@ -88,7 +88,12 @@ final class RemoteLinkTests: XCTestCase {
         link.run(.volumeDown)
         await settle()
         XCTAssertEqual(model.volume, 95)
-        for _ in 0 ..< 3 { link.run(.volumeUp) }
+        // Steps that come before the engine reported the first one add up.
+        for _ in 0 ..< 3 { link.run(.volumeDown) }
+        XCTAssertEqual(model.volume, 80)
+        await settle()
+        XCTAssertEqual(model.volume, 80)
+        for _ in 0 ..< 5 { link.run(.volumeUp) }
         await settle()
         XCTAssertEqual(model.volume, 100)
         // Down shows the bar, not the panel: its list needs the Siri Remote.
@@ -109,6 +114,59 @@ final class RemoteLinkTests: XCTestCase {
         XCTAssertTrue(told.isEmpty)
         link.run(.pause)
         XCTAssertTrue(backend.playing)
+    }
+
+    /// EXT-002: the next episode, told only when there is one.
+    func testTheNextEpisode() async {
+        let (model, link) = await start("e1")
+        XCTAssertEqual(told.last??.next, true)
+        link.run(.next)
+        await settle()
+        XCTAssertEqual(model.itemID, "e2")
+        XCTAssertEqual(told.last??.next, false)
+        link.run(.next)
+        await settle()
+        XCTAssertEqual(model.itemID, "e2")
+        model.stop()
+    }
+
+    /// EXT-002: «play it there» needs no player, and a TV that cannot says so.
+    func testTakesWhatAnotherDevicePlays() {
+        let link = RemoteLink(defaults: defaults) { [unowned self] in clock }
+        link.tell = { [unowned self] in told.append($0) }
+        var opened: [String] = []
+        var free = true
+        link.open = { id, at in
+            if free { opened.append("\(id)@\(at)") }
+            return free
+        }
+        link.run(.take(itemId: "m1", positionMs: 70000))
+        XCTAssertEqual(opened, ["m1@70000"])
+        XCTAssertTrue(told.isEmpty, "the player answers when it opens")
+        link.run(.take(itemId: nil, positionMs: 0))
+        XCTAssertEqual(told.count, 1)
+        free = false
+        link.run(.take(itemId: "m1", positionMs: 70000))
+        XCTAssertEqual(told, [nil, nil])
+        defaults.set(false, forKey: RemoteLink.allowedKey)
+        free = true
+        link.run(.take(itemId: "m1", positionMs: 70000))
+        XCTAssertEqual(opened.count, 1)
+        XCTAssertEqual(told.count, 2)
+    }
+
+    /// The title opens where the other device is, not where this TV left it.
+    func testOpensAtThePlaceOfTheOtherDevice() async {
+        let link = RemoteLink(defaults: defaults) { [unowned self] in clock }
+        link.tell = { [unowned self] in told.append($0) }
+        let model = PlayerModel(
+            itemID: "m1", startAt: 70000, library: FakePlaybackLibrary(),
+            makeBackend: { [backend] _ in backend }, remote: link
+        )
+        await model.start()
+        await settle()
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 70000)
+        model.stop()
     }
 
     /// After the player closed no key does anything.

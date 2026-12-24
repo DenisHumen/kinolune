@@ -1580,6 +1580,8 @@
   "@commonUnsavedTitle": {
     "description": "Title of the dialog when a page is left with unsaved changes"
   },
+  "demoBanner": "Demo library",
+  "demoLeave": "Leave the demo",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
@@ -3028,6 +3030,10 @@
   "frameSearchNoticeWhere": "You can turn it off at any time: Settings → Library & sources → Metadata → «Recognise anime by its frames».",
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
+  },
+  "handoffNotHere": "This title is not in the library here",
+  "@handoffNotHere": {
+    "description": "Notice (UI-082): another Apple device handed over a film or show that this library does not have."
   },
   "healthAddSource": "Add",
   "@healthAddSource": {
@@ -7970,6 +7976,14 @@
   "settingsExperimentalAchievements": "A page in the profile and a window when one unlocks",
   "@settingsExperimentalAchievements": {
     "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalAppleEngine": "New player engine",
+  "@settingsExperimentalAppleEngine": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
+  "settingsExperimentalAppleEngineHint": "Films play through Apple's video system",
+  "@settingsExperimentalAppleEngineHint": {
+    "description": "Experimental features (PLAY-APL-014)"
   },
   "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
   "@settingsExperimentalSubtitle": {

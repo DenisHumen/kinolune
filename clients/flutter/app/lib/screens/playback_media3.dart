@@ -66,6 +66,29 @@ Map<String, Object?> engineFacts(String uri, TechInfo? tech) => {
   },
 };
 
+/// [PlayRequest.fileFacts] for our Apple engine (PLAY-APL-014,
+/// `pa_playback::AppleMediaFacts`); empty while it is off.
+Future<Map<String, Object?>> appleEngineFacts(
+  AppServices services,
+  LibraryItem item,
+  String uri,
+) async {
+  if (!services.filmsOnAppleEngine) return const {};
+  TechInfo? tech;
+  if (uri == item.playbackUri) {
+    try {
+      tech = await _tech(services.library, item);
+    } catch (e) {
+      debugPrint('Tech info of ${item.id} not read: $e');
+    }
+  }
+  return {
+    ...engineFacts(uri, tech),
+    'video_profile': ?tech?.videoProfile,
+    'bit_depth': ?tech?.bitDepth,
+  };
+}
+
 /// Whether Media3 plays [uri] of [item] (PLAY-AND-007): false when the
 /// core's Auto picks the libmpv fallback (the standard player) for it.
 /// When the file's type is unknown or the question fails, Media3 tries
