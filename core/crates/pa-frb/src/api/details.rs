@@ -28,6 +28,24 @@ pub struct CoreItemDetails {
     /// Recognised by its frames through trace.moe (META-042): the card
     /// says «Распознано по кадрам (trace.moe)».
     pub recognized_by_frames: bool,
+    /// Which provider each field of the card came from (META-043).
+    pub field_sources: Vec<CoreFieldSource>,
+}
+
+/// The source of one field of a card (META-043).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreFieldSource {
+    /// `title`, `year`, `runtime`, `overview`, `genres`, `people`,
+    /// `poster`, `backdrop`.
+    pub field: String,
+    /// `tmdb`, `wikidata`, `wikipedia`, `commons`, `tvmaze`, `anilist`…
+    pub provider: String,
+    /// Page of the source.
+    pub url: Option<String>,
+    /// Author and licence the source asks to name.
+    pub credit: Option<String>,
+    /// Sources that gave the same value, this one included.
+    pub agreed: u32,
 }
 
 /// The art of one season of a show (UI-066): what a season lacks the
@@ -199,6 +217,17 @@ impl From<c::ItemDetails> for CoreItemDetails {
                 sub_langs: t.sub_langs,
             }),
             recognized_by_frames: d.recognized_by_frames,
+            field_sources: d
+                .field_sources
+                .into_iter()
+                .map(|s| CoreFieldSource {
+                    field: s.field,
+                    provider: s.provider,
+                    url: s.url,
+                    credit: s.credit,
+                    agreed: s.agreed,
+                })
+                .collect(),
         }
     }
 }

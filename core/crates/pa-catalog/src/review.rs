@@ -460,6 +460,7 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
 /// overview, genres, credits, ratings, collection, episode data): the work
 /// is shown by its own name again until a metadata run fills it anew.
 pub(crate) fn clear_provider_data(tx: &Transaction<'_>, work: i64, now: i64) -> Result<(), Error> {
+    crate::progress::keep_under_files(tx, work)?;
     let local: Option<String> = tx
         .query_row(
             "SELECT text FROM titles WHERE work_id = ?1 AND source = 'local'
@@ -470,14 +471,16 @@ pub(crate) fn clear_provider_data(tx: &Transaction<'_>, work: i64, now: i64) -> 
         .optional()?;
     for sql in [
         "DELETE FROM external_ids WHERE work_id = ?1",
-        "DELETE FROM titles WHERE work_id = ?1 AND source IN ('tmdb', 'anilist', 'shikimori')",
+        "DELETE FROM titles WHERE work_id = ?1 AND source IN ('tmdb', 'anilist', 'shikimori',
+                                                         'wikidata', 'tvmaze')",
+        "DELETE FROM work_field_sources WHERE work_id = ?1",
         "DELETE FROM artwork WHERE work_id = ?1
-           AND provider IN ('tmdb', 'anilist', 'shikimori', 'fanart')",
+           AND provider IN ('tmdb', 'anilist', 'shikimori', 'fanart', 'commons')",
         "DELETE FROM artwork WHERE provider = 'tmdb'
            AND episode_id IN (SELECT id FROM episodes WHERE work_id = ?1)",
         "DELETE FROM season_artwork WHERE work_id = ?1
            AND provider IN ('tmdb', 'anilist', 'shikimori')",
-        "DELETE FROM work_credits WHERE work_id = ?1 AND provider = 'tmdb'",
+        "DELETE FROM work_credits WHERE work_id = ?1 AND provider IN ('tmdb', 'wikidata')",
         "DELETE FROM work_ratings WHERE work_id = ?1
            AND provider IN ('tmdb', 'anilist', 'shikimori')",
         "DELETE FROM episode_mappings WHERE scheme = 'tvdb_aired' AND source = 'tvdb'
@@ -493,6 +496,7 @@ pub(crate) fn clear_provider_data(tx: &Transaction<'_>, work: i64, now: i64) -> 
     }
     pa_library::views::set_work_genres(tx, work, "tmdb", &[])?;
     pa_library::views::set_work_genres(tx, work, "anilist", &[])?;
+    pa_library::views::set_work_genres(tx, work, "wikidata", &[])?;
     pa_library::profiles::set_certifications(tx, work, "tmdb", &[])?;
     crate::lists::link_tmdb_collection(tx, work, None, now)?;
     if let Some(local) = local {

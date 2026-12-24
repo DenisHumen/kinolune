@@ -49,6 +49,8 @@ NowPlayingScreen(controller: music)
   у длительности (`EngineState.nearEnd`: 5 с или 2 %); иначе экран ошибки `interrupted`, позиция сохраняется как есть.
 - Resume: `startPositionMs` передаётся в mpv как `start` файла. Внешние субтитры из `subtitleUri` подключаются после
   открытия файла; соседние `.srt/.ass` подхватываются автоматически (`sub-auto=fuzzy`).
+- Вибрация в такт звуку (PLAY-023): `PlayerScreen(filmHaptics: true)` отдаёт громкость фильма в `pa_haptics`. Её меряет
+  боковая ветка `af` (`MpvLevelTap`), сам звук не меняется; без разрешения `FilmHapticsGate` ветки в цепочке нет.
 - Субтитры (PLAY-007, [ADR-0042](../../../../docs/adr/0042-subtitle-style-and-sidecars.md)): sidecar-файлы из
   медиатеки (`PlayRequest.subtitles`; сетевые — через loopback-прокси) загружаются после открытия файла, дорожку
   выбирает `pickSubtitle` (выбор, запомненный для сериала, иначе язык пользователя и forced). Текст рисует

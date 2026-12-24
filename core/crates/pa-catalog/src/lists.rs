@@ -44,7 +44,8 @@ pub struct Version {
     /// `4K`, `1080p`, `720p`, `SD` from the probed stream, else as written
     /// in the name.
     pub resolution: Option<String>,
-    /// HDR format as written in the name (`HDR10`, `DV`).
+    /// HDR format of the probed stream (`Dolby Vision`, `HDR10+`, `HDR10`,
+    /// `HLG`; `None` for SDR); before the probe, as written in the name.
     pub hdr: Option<String>,
     /// Edition as written in the name (`Director's Cut`, `Extended`).
     pub edition: Option<String>,
@@ -97,6 +98,29 @@ impl Version {
     }
 }
 
+/// HDR label: the best format the probed stream carries, `None` for SDR;
+/// for a file not probed yet, what its name says (BUG-333).
+fn hdr(probed: bool, formats: Option<String>, written: Option<String>) -> Option<String> {
+    if !probed {
+        return written.map(|w| match w.to_ascii_lowercase().as_str() {
+            "dv" | "dovi" => "Dolby Vision".to_owned(),
+            _ => w,
+        });
+    }
+    let formats: Vec<String> = formats
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default();
+    [
+        ("dolby_vision", "Dolby Vision"),
+        ("hdr10_plus", "HDR10+"),
+        ("hdr10", "HDR10"),
+        ("hlg", "HLG"),
+    ]
+    .into_iter()
+    .find(|(id, _)| formats.iter().any(|f| f == id))
+    .map(|(_, label)| label.to_owned())
+}
+
 /// Resolution label from the probed size, else from the name.
 fn resolution(width: Option<i64>, height: Option<i64>, written: Option<String>) -> Option<String> {
     let (w, h) = (width.unwrap_or(0), height.unwrap_or(0));
@@ -135,6 +159,7 @@ SELECT f.id, f.source_id, s.uri, f.path, f.size_bytes, ",
        json_extract(f.video_json, '$.width'), json_extract(f.video_json, '$.height'),
        json_extract(pr.hypotheses_json, '$[0].parsed.resolution'),
        json_extract(pr.hypotheses_json, '$[0].parsed.hdr'),
+       f.video_json IS NOT NULL, json_extract(f.video_json, '$.hdr'),
        json_extract(pr.hypotheses_json, '$[0].parsed.edition'),
        json_extract(pr.hypotheses_json, '$[0].parsed.source'),
        ",
@@ -164,7 +189,7 @@ fn version_row(r: &Row<'_>) -> pa_library::rusqlite::Result<(Option<String>, Ver
     let uri: String = r.get(2)?;
     let rel = items::relative(&r.get::<_, String>(3)?);
     Ok((
-        r.get(12)?,
+        r.get(14)?,
         Version {
             file_id: r.get(0)?,
             source_id: r.get(1)?,
@@ -173,9 +198,9 @@ fn version_row(r: &Row<'_>) -> pa_library::rusqlite::Result<(Option<String>, Ver
             size_bytes: r.get(4)?,
             duration_ms: r.get(5)?,
             resolution: resolution(r.get(6)?, r.get(7)?, text(r, 8)?),
-            hdr: text(r, 9)?,
-            edition: text(r, 10)?,
-            source: text(r, 11)?,
+            hdr: hdr(r.get(10)?, r.get(11)?, text(r, 9)?),
+            edition: text(r, 12)?,
+            source: text(r, 13)?,
             is_default: false,
         },
     ))
@@ -694,6 +719,27 @@ mod tests {
         );
         assert_eq!(v(None, None, Some("WEB-DL")).label(), "WEB-DL");
         assert_eq!(v(None, None, None).label(), "Dune.mkv");
+    }
+
+    #[test]
+    fn hdr_prefers_the_probe() {
+        let formats = |j: &str| hdr(true, Some(j.into()), None);
+        assert_eq!(formats(r#"["hdr10"]"#).as_deref(), Some("HDR10"));
+        assert_eq!(
+            formats(r#"["hdr10","dolby_vision"]"#).as_deref(),
+            Some("Dolby Vision")
+        );
+        assert_eq!(formats("[]"), None);
+        // The name does not outvote the video.
+        assert_eq!(hdr(true, None, Some("HDR10".into())), None);
+        assert_eq!(
+            hdr(false, None, Some("HDR10".into())).as_deref(),
+            Some("HDR10")
+        );
+        assert_eq!(
+            hdr(false, None, Some("DV".into())).as_deref(),
+            Some("Dolby Vision")
+        );
     }
 
     #[test]

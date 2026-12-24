@@ -32,6 +32,7 @@ class Scrubber extends StatefulWidget {
     this.chapterName,
     this.inline = false,
     this.scale = 1,
+    this.previewBottom,
   });
 
   final Duration position;
@@ -57,6 +58,10 @@ class Scrubber extends StatefulWidget {
 
   /// Size of the inline bar: a TV is read from the sofa.
   final double scale;
+
+  /// How far above the line's bottom the preview stands. The player bar has
+  /// buttons over the line, and the preview clears them (BUG-293).
+  final double? previewBottom;
 
   /// Name of chapter `i` for the preview; default: its title.
   final String Function(int index)? chapterName;
@@ -331,7 +336,7 @@ class _ScrubberState extends State<Scrubber> {
             barRegion,
             if (_previews && pointer != null)
               Positioned(
-                bottom: 32,
+                bottom: widget.previewBottom ?? 32,
                 left: 0,
                 right: 0,
                 child: IgnorePointer(
@@ -476,17 +481,30 @@ class _TrickplayBubble extends StatelessWidget {
                     child: TrickplayImage(image: image, frame: frame),
                   ),
                 const SizedBox(height: 4),
+                // On a plate of its own: the picture under it can be white.
                 SizedBox(
                   width: width,
-                  child: Text(
-                    label,
-                    key: const ValueKey('scrubber-preview-label'),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: _timeStyle.copyWith(
-                      color: PaTokens.text,
-                      shadows: [Shadow(color: PaTokens.shadow, blurRadius: 4)],
+                  child: Center(
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: PaTokens.sunken.withValues(alpha: .8),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          label,
+                          key: const ValueKey('scrubber-preview-label'),
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: _timeStyle.copyWith(color: PaTokens.text),
+                        ),
+                      ),
                     ),
                   ),
                 ),

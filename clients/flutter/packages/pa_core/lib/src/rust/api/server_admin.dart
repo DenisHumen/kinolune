@@ -58,6 +58,10 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// Stops recording the channel with the Twitch id `user_id`.
   Future<void> deleteTwitchRule({required String userId});
 
+  /// A one-time code for [`CoreSync::connect_server`](crate::api::sync::CoreSync::connect_server)
+  /// (SYNC-023); replaces an invitation the server shows.
+  Future<String> deviceInvite();
+
   /// The live events of the server until the stream `id` is closed
   /// (`core_stream_close`). A broken connection is opened again; the
   /// stream says `disconnected` and `connected` around it.
@@ -105,6 +109,9 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// The folders libraries may be created in.
   Future<List<CoreServerFolder>> roots();
+
+  /// The server's id, also in the family of devices (SYNC-023).
+  Future<String> serverId();
 
   /// Sets the AniDB account of this server; it starts matching by hash at
   /// once. The password is kept only on the server and travels only over

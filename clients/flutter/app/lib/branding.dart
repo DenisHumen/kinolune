@@ -25,6 +25,9 @@ const kOpenLibraryUrl = 'https://openlibrary.org';
 /// META-012: TVmaze (CC BY-SA, link required), TheTVDB, Fanart.tv,
 /// OpenSubtitles.
 const kTvmazeUrl = 'https://www.tvmaze.com';
+
+/// META-043: Wikidata (CC0), Wikipedia (CC BY-SA) and Commons.
+const kWikimediaUrl = 'https://www.wikidata.org';
 const kTvdbUrl = 'https://thetvdb.com';
 const kFanartUrl = 'https://fanart.tv';
 const kOpenSubtitlesUrl = 'https://www.opensubtitles.com';

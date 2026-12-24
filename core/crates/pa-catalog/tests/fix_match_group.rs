@@ -144,6 +144,7 @@ fn anime_titles() -> Arc<AnimeTitles> {
         episodes: Some(28),
         year: Some(2023),
         synonyms: vec!["Frieren: Beyond Journey's End".to_owned()],
+        ..Default::default()
     }]))
 }
 
