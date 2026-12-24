@@ -203,7 +203,10 @@ class TrackRow extends StatelessWidget {
                       ),
                     if (progress case final p?) ...[
                       const SizedBox(height: 8),
-                      KProgressBar(value: p, height: 3),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 360),
+                        child: KProgressBar(value: p, height: 3),
+                      ),
                       const SizedBox(height: 2),
                     ],
                   ],
@@ -223,7 +226,19 @@ class TrackRow extends StatelessWidget {
             ],
           ),
         );
-        if (!current) return body;
+        if (!current) {
+          if (d.isPhone || focused) return body;
+          // On a wide page a hairline leads the eye from the title to the
+          // time at the other end.
+          return CustomPaint(
+            painter: _HairlinePainter(
+              start: lead + 22,
+              color: KColors.overlay(.07),
+              direction: Directionality.of(context),
+            ),
+            child: body,
+          );
+        }
         return CoverColour(
           uri: artUrl,
           drawn: generatedArtColour(artSeed),
@@ -287,6 +302,35 @@ class TrackRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HairlinePainter extends CustomPainter {
+  const _HairlinePainter({
+    required this.start,
+    required this.color,
+    required this.direction,
+  });
+
+  final double start;
+  final Color color;
+  final TextDirection direction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ltr = direction == TextDirection.ltr;
+    final y = size.height - .5;
+    canvas.drawLine(
+      Offset(ltr ? start : 10, y),
+      Offset(ltr ? size.width - 10 : size.width - start, y),
+      Paint()
+        ..color = color
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HairlinePainter old) =>
+      old.start != start || old.color != color || old.direction != direction;
 }
 
 /// The stream format of an album or track (`FLAC 24/96`); Hi-Res formats are
@@ -353,20 +397,22 @@ class ArtistCard extends StatelessWidget {
         style: ArtStyle.album,
       ),
     );
+    void open() {
+      FilmOrigin.mark(
+        picture,
+        artistOrigin(artist.name),
+        radius: width / 2,
+        art: (_) => art(),
+      );
+      onTap();
+    }
+
     return SizedBox(
       width: width,
       child: Column(
         children: [
           KFocusable(
-            onActivate: () {
-              FilmOrigin.mark(
-                picture,
-                artistOrigin(artist.name),
-                radius: width / 2,
-                art: (_) => art(),
-              );
-              onTap();
-            },
+            onActivate: open,
             focusScale: d.focusScalePoster,
             radius: 999,
             lift: true,
@@ -376,21 +422,31 @@ class ArtistCard extends StatelessWidget {
               return AspectRatio(aspectRatio: 1, child: art());
             },
           ),
-          SizedBox(height: d.isTv ? 10 : 8),
-          ExcludeSemantics(
-            child: Text(
-              artist.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleSmall,
+          // The name opens the page too, as under every other card.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: open,
+            child: Column(
+              children: [
+                SizedBox(height: d.isTv ? 10 : 8),
+                ExcludeSemantics(
+                  child: Text(
+                    artist.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Text(
+                  context.l10n.musicAlbumCount(artist.albums.length),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall,
+                ),
+              ],
             ),
-          ),
-          Text(
-            context.l10n.musicAlbumCount(artist.albums.length),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall,
           ),
         ],
       ),

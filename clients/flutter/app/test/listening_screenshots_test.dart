@@ -313,6 +313,14 @@ Future<void> _tap(WidgetTester t, Finder f) async {
   await settle(t, 24);
 }
 
+/// Back to the start of the page: far rows and the header are not built.
+Future<void> _top(WidgetTester t) async {
+  for (final e in pageScrollables().hitTestable().evaluate()) {
+    ((e as StatefulElement).state as ScrollableState).position.jumpTo(0);
+  }
+  await settle(t, 6);
+}
+
 /// Plays the first album at 18.5 s.
 Future<void> _play(AppServices s, {bool drawn = false}) async {
   final tracks = await libraryMusic(s.library).musicTracks().first;
@@ -412,8 +420,6 @@ void main() {
         await settle(t, 12);
         await _load(t);
         await _frame(t, 'music-home-scrolled-$name');
-        t.state<ScrollableState>(pageScrollables().first).position.jumpTo(0);
-        await settle(t, 4);
       }
       for (final section in [
         'albums',
@@ -422,6 +428,7 @@ void main() {
         'playlists',
         'genres',
       ]) {
+        await _top(t);
         await _tap(t, _key('music-section-$section'));
         await _load(t);
         await _frame(t, 'music-$section-$name');
@@ -436,6 +443,7 @@ void main() {
       await _tap(t, find.text('Nocturne Avenue'));
       await _load(t);
       await _frame(t, 'album-$name');
+      await _top(t);
       await _tap(t, _key('detail-more'));
       await _frame(t, 'album-menu-$name');
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -447,12 +455,14 @@ void main() {
       await _frame(t, 'album-drawn-$name');
       t.state<NavigatorState>(find.byType(Navigator).last).pop();
       await settle(t, 24);
+      await _top(t);
       await _tap(t, _key('music-section-artists'));
       await _tap(t, find.text('Mara Quill'));
       await _load(t);
       await _frame(t, 'artist-$name');
       t.state<NavigatorState>(find.byType(Navigator).last).pop();
       await settle(t, 24);
+      await _top(t);
       await _tap(t, _key('music-section-playlists'));
       await _tap(t, find.text('On the road'));
       await _load(t);
@@ -493,6 +503,13 @@ void main() {
     shot('audiobooks, $name', (t) async {
       final s = await open(t, section: Section.audiobooks);
       await _frame(t, 'books-$name');
+      if (tv) {
+        await t.scrollUntilVisible(
+          _key('audiobook-card-0'),
+          200,
+          scrollable: pageScrollables().first,
+        );
+      }
       await _tap(t, tv ? _key('audiobook-card-0') : _key('cover-hero-art'));
       await _load(t);
       await _frame(t, 'book-$name');

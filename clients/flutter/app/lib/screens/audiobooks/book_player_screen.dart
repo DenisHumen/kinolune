@@ -180,7 +180,8 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
           Text(
             chapterTitle,
             key: const ValueKey('book-chapter-title'),
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontSize: d.isDesktop ? 17 : null),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -337,7 +338,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
   Future<void> _speed(BuildContext context) => showKSheet<void>(
     context: context,
     isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 560),
+    constraints: const BoxConstraints(maxWidth: 660),
     builder: (_) => _SpeedSheet(service: Services.read(context).audiobooks),
   );
 

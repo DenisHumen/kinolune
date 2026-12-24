@@ -166,7 +166,7 @@ void main() {
       await t.tap(_key('detail-more'));
       await settle(t, 6);
       await t.tap(_key('smart-delete'));
-      await settle(t, 6);
+      await settle(t, 14);
       // No dialog: gone, the page closed, the message offers it back.
       expect(find.byType(AlertDialog), findsNothing);
       expect(s.smartPlaylists.playlists.value, isEmpty);

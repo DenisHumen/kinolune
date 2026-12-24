@@ -419,7 +419,6 @@ class BookMiniBar extends StatelessWidget {
         final d = player.duration.inMilliseconds;
         final chapters = player.chapters;
         final i = player.chapterIndex;
-        final left = d - player.position.inMilliseconds;
         final desktop = style == MiniPlayerStyle.bar;
         // BUG-146: a node of its own for screen readers. Without it the
         // title, the chapter and the progress joined the node of the whole
@@ -486,7 +485,6 @@ class BookMiniBar extends StatelessWidget {
               label: b.title,
               scale: .86,
             ),
-            note: left > 0 ? l.audiobookLeft(_left(l, left)) : null,
           ),
         );
       },

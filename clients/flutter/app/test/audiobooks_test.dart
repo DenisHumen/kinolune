@@ -157,7 +157,11 @@ void main() {
       await settle(t, 8);
       expect(_key('audiobooks-screen'), findsOneWidget);
       // Started first, then all books.
-      expect(_key('audiobooks-continue'), findsOneWidget);
+      // The book listened to last stands large on top (DSN-054); with one
+      // started there is no row of the others.
+      expect(_key('audiobooks-hero'), findsOneWidget);
+      expect(find.text(ru.audiobookContinue), findsOneWidget);
+      expect(_key('audiobooks-continue'), findsNothing);
       expect(find.text('Дом у маяка'), findsWidgets);
       expect(find.text('Часовщик'), findsOneWidget);
       expect(

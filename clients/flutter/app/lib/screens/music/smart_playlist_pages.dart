@@ -300,7 +300,7 @@ class _SmartEditorState extends State<_SmartEditor> {
 }
 
 /// A smart playlist page: its rules over the library tracks of [index].
-class SmartPlaylistScreen extends StatelessWidget {
+class SmartPlaylistScreen extends StatefulWidget {
   const SmartPlaylistScreen({
     super.key,
     required this.index,
@@ -311,14 +311,26 @@ class SmartPlaylistScreen extends StatelessWidget {
   final String playlistId;
 
   @override
+  State<SmartPlaylistScreen> createState() => _SmartPlaylistScreenState();
+}
+
+class _SmartPlaylistScreenState extends State<SmartPlaylistScreen> {
+  /// Deleted: the page still shows it while it folds back into its cover.
+  SmartPlaylist? _last;
+
+  MusicIndex get index => widget.index;
+
+  @override
   Widget build(BuildContext context) {
     final store = Services.read(context).smartPlaylists;
     final l = context.l10n;
     return ValueListenableBuilder<List<SmartPlaylist>>(
       valueListenable: store.playlists,
       builder: (context, lists, _) {
-        final p = lists.where((x) => x.id == playlistId).firstOrNull;
+        final p =
+            lists.where((x) => x.id == widget.playlistId).firstOrNull ?? _last;
         if (p == null) return const SizedBox.shrink();
+        _last = p;
         final tracks = p.evaluate(index.tracks);
         return TrackListScreen(
           overline: l.musicSmartLabel,

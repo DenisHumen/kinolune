@@ -165,7 +165,13 @@ void main() {
         backend.advance(1);
         await settle(t, 4);
       }
-      expect(find.byTooltip(ru.offlineDownloaded), findsOneWidget);
+      expect(
+        find.descendant(
+          of: download,
+          matching: find.byIcon(Icons.download_done_rounded),
+        ),
+        findsOneWidget,
+      );
       await capture(t, '02-server-playlist-downloaded-$name');
 
       await t.pumpWidget(const SizedBox());
