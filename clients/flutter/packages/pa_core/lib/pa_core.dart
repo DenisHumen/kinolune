@@ -31,6 +31,7 @@ export 'src/rust/api/events.dart'
     hide coreEventsListen, coreStreamClose, coreStreamNextId;
 export 'src/rust/api/files.dart';
 export 'src/rust/api/folder_rules.dart';
+export 'src/rust/api/franchise.dart';
 export 'src/rust/api/hash_dataset.dart';
 export 'src/rust/api/images.dart';
 export 'src/rust/api/jellyfin.dart';

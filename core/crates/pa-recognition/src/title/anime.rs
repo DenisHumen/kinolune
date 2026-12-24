@@ -77,6 +77,7 @@ mod tests {
             episodes: Some(102),
             year: Some(2014),
             synonyms: vec!["Fairy Tail Season 2".into(), "Фейри Тейл".into()],
+            ..Default::default()
         };
         let r = record(&e);
         assert_eq!(r.ids["anidb"], "9980");

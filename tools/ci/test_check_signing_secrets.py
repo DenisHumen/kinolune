@@ -80,6 +80,20 @@ class SigningSecretsLint(unittest.TestCase):
         )
         self.assertEqual(len(errors), 1)
 
+    def test_store_key_only_in_the_store_environment(self) -> None:
+        workflow = """
+            on: workflow_dispatch
+            jobs:
+              upload:
+                runs-on: macos-26
+                environment: %s
+                steps: [{run: "echo ${{ secrets.APPLE_DISTRIBUTION_P12 }}"}]
+            """
+        self.assertEqual(run(workflow % "store")[0], [])
+        errors = run(workflow % "release")[0]
+        self.assertEqual(len(errors), 1)
+        self.assertIn("`environment: store`", errors[0])
+
     def test_secrets_inherit_fails(self) -> None:
         errors, _ = run(
             """
