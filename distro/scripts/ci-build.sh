@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # CI build of the NAS OS image: build -> rechunk -> bootc container lint.
 #   sudo distro/scripts/ci-build.sh TAG VERSION
+#   sudo EDITION=desktop distro/scripts/ci-build.sh TAG VERSION   # DIST-042
 #
 # Needs rootful podman: rechunk runs in the pinned base image against the host
 # containers-storage (/var/lib/containers). Env: ALPHA_SIGNATURE_POLICY, ALPHA_IMAGE_REPO
@@ -16,7 +17,9 @@ RAW="${TAG}-raw"
 
 [[ "$(id -u)" == 0 ]] || die "run as root (rootful podman)"
 
-"${DISTRO_DIR}/scripts/build-image.sh" "${RAW}" "${VERSION}"
+edition=()
+[[ "${EDITION:-server}" == desktop ]] && edition=(--desktop)
+"${DISTRO_DIR}/scripts/build-image.sh" "${edition[@]}" "${RAW}" "${VERSION}"
 
 # Rechunk: split the image into stable, content-addressed layers so that an update
 # downloads only the changed packages (05 §4.2 p.7). The tool ships in the base image.

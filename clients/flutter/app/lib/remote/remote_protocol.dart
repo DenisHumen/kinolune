@@ -159,6 +159,12 @@ enum RemoteButton {
   right,
   ok,
   back,
+
+  /// OK and Back held, as one message: a release lost on the way would
+  /// leave the key down (BUG-257). A version that does not know them does
+  /// nothing.
+  okHold,
+  backHold,
   home,
   volumeUp,
   volumeDown,

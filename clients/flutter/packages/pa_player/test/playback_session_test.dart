@@ -159,6 +159,52 @@ void main() {
     });
   });
 
+  // UI-079: files opened together.
+  testWidgets('onStart comes after the last save of the item before', (
+    t,
+  ) async {
+    late _Harness h;
+    var before = 0;
+    h = _Harness(
+      loadNext: () async => UpNextItem(
+        request: const PlayRequest(uri: '/tv/e2.mkv', title: 'E2'),
+        onProgress: h.saver('e2'),
+        onStart: () {
+          before = h.saves.length;
+          expect(h.saves.every((s) => s.$1 == 'e1'), isTrue);
+        },
+      ),
+    );
+    await t.pumpWidget(h.app());
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await _play(t, h, 5);
+    h.engine.finish();
+    await t.pump();
+    expect(before, 0, reason: 'only offered');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump();
+    await t.pump();
+    expect(h.engine.uris, ['/tv/e2.mkv']);
+    expect(before, greaterThan(0));
+    expect(h.saves.skip(before).where((s) => s.$1 == 'e1'), isEmpty);
+    h.state(t).exit();
+    await t.pumpAndSettle();
+  });
+
+  test('withOpenedSubtitles shows the first and lists the others', () {
+    const film = PlayRequest(uri: '/a.mkv', title: 'A', startPositionMs: 7);
+    const one = ExternalSubtitle(uri: '/a.en.srt', title: 'a.en.srt');
+    const two = ExternalSubtitle(uri: '/a.uk.srt', title: 'a.uk.srt');
+    expect(film.withOpenedSubtitles(const []), same(film));
+    final single = film.withOpenedSubtitles(const [one]);
+    expect((single.subtitleUri, single.subtitles), ('/a.en.srt', null));
+    final both = film.withOpenedSubtitles(const [one, two]);
+    expect(both.subtitleUri, '/a.en.srt');
+    expect(both.subtitles!.map((s) => s.uri), ['/a.uk.srt']);
+    expect((both.uri, both.startPositionMs), ('/a.mkv', 7));
+  });
+
   test('UpNextController without continuous playback waits', () {
     fakeAsync((async) {
       final played = <String>[];
@@ -175,6 +221,26 @@ void main() {
       async.elapse(const Duration(minutes: 1));
       expect(c.phase, UpNextPhase.offered);
       expect(played, isEmpty);
+      c.dispose();
+    });
+  });
+
+  test('UpNextController never starts another title by itself', () {
+    fakeAsync((async) {
+      final played = <String>[];
+      final c = UpNextController(onPlay: (i) => played.add(i.request.uri));
+      c.show(
+        UpNextItem(
+          request: const PlayRequest(uri: 'n', title: 'S1E1'),
+          onProgress: (_, _) {},
+          franchiseTitle: 'Railgun',
+        ),
+      );
+      async.elapse(const Duration(minutes: 1));
+      expect(c.phase, UpNextPhase.offered);
+      expect(played, isEmpty);
+      c.playNow();
+      expect(played, ['n']);
       c.dispose();
     });
   });

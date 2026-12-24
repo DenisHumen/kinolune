@@ -281,6 +281,7 @@ mod tests {
             episodes: None,
             year: None,
             synonyms: Vec::new(),
+            ..Default::default()
         }
     }
 

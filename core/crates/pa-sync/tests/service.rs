@@ -1358,7 +1358,10 @@ fn a_family_answers_a_lone_device_with_the_same_source() {
     wait("both are joined", Duration::from_secs(15), || {
         tv.service.is_paired() && pc.service.is_paired()
     });
-    assert_eq!((alone(&tv), alone(&pc)), (None, None));
+    // The file goes a moment after the family is there.
+    wait("no lone device files", Duration::from_secs(5), || {
+        alone(&tv).is_none() && alone(&pc).is_none()
+    });
 
     // Everything the network hears of the marks.
     let ear = Discovery::new(

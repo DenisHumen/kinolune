@@ -24,6 +24,34 @@ pub fn nonce() -> Result<String> {
     Ok(codec::to_hex(&codec::random::<32>()?))
 }
 
+/// The second half of a [`bound_nonce`].
+fn commitment(random_hex: &str, fingerprint: &str) -> String {
+    let mut t = Transcript::new("kinolune.hub.nonce.v1");
+    t.put_str(random_hex).put_str(fingerprint);
+    codec::to_hex(&codec::sha256(t.bytes())[..NONCE_LEN / 4])
+}
+
+/// A nonce for the `hello` of a server whose TLS certificate has
+/// `fingerprint` (`sha256:<hex>`), SYNC-023: 16 random bytes and 16 bytes
+/// of a hash over them and the fingerprint. The server signs its nonce, so
+/// a device that found the server by itself (mDNS says nothing it could
+/// trust) learns that the certificate it sees is the server's own. To
+/// anybody else it is a nonce like any other.
+pub fn bound_nonce(fingerprint: &str) -> Result<String> {
+    let random = codec::to_hex(&codec::random::<16>()?);
+    let bound = commitment(&random, fingerprint);
+    Ok(random + &bound)
+}
+
+/// Whether `nonce` was made by [`bound_nonce`] for `fingerprint`.
+#[must_use]
+pub fn is_bound(nonce: &str, fingerprint: &str) -> bool {
+    nonce.len() == NONCE_LEN
+        && nonce
+            .split_at_checked(NONCE_LEN / 2)
+            .is_some_and(|(random, bound)| commitment(random, fingerprint) == bound)
+}
+
 fn transcript(
     prover: &str,
     verifier: &str,
@@ -76,6 +104,17 @@ pub fn verify<'a>(
 mod tests {
     use super::*;
     use crate::roster::DeviceKind;
+
+    #[test]
+    fn a_bound_nonce_names_one_certificate() {
+        let n = bound_nonce("sha256:aa").unwrap();
+        assert_eq!(n.len(), NONCE_LEN);
+        assert!(is_bound(&n, "sha256:aa"));
+        assert!(!is_bound(&n, "sha256:ab"));
+        assert!(!is_bound(&nonce().unwrap(), "sha256:aa"));
+        assert!(!is_bound("", "sha256:aa"));
+        assert_ne!(n, bound_nonce("sha256:aa").unwrap());
+    }
 
     #[test]
     fn prove_and_verify() {

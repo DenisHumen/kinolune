@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
+import 'package:kinolune/integration/player.dart' show SystemPip;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/channel/channel_data.dart';
@@ -79,6 +80,7 @@ class _ClipSurfaces {
   final pages = <String>[];
   final bases = <Uri>[];
   final posts = <void Function(String)>[];
+  final scripts = <String>[];
 
   TwitchEmbedSurface call({
     required String html,
@@ -91,17 +93,21 @@ class _ClipSurfaces {
     pages.add(html);
     bases.add(baseUrl);
     posts.add(onMessage);
-    return _Surface();
+    return _Surface(scripts);
   }
 }
 
 class _Surface implements TwitchEmbedSurface {
+  _Surface(this.scripts);
+
+  final List<String> scripts;
+
   @override
   Widget build(BuildContext context) =>
       const SizedBox.expand(key: ValueKey('fake-clip-webview'));
 
   @override
-  Future<void> runJavaScript(String script) async {}
+  Future<void> runJavaScript(String script) async => scripts.add(script);
 
   @override
   void dispose() {}
@@ -363,6 +369,13 @@ void main() {
     expect(_key('twitch-clip-loading'), findsNothing);
     await capture(t, 'twi036-desktop-clip-player');
     await _tap(t, _key('twitch-clip-back'));
+    expect(_key('twitch-clip-player-heronfirstcampaign'), findsNothing);
+    // BUG-263: a Mac's window was closed, the app stays: silent at once.
+    await _tap(t, _key('twitch-clip-heronfirstcampaign'));
+    expect(surfaces.scripts, isEmpty);
+    SystemPip.instance.dismissals.value++;
+    expect(surfaces.scripts.single, contains('remove()'));
+    await settle(t);
     expect(_key('twitch-clip-player-heronfirstcampaign'), findsNothing);
     expect(_key('twitch-channel-page-pixelheron'), findsOneWidget);
     await _close(t);

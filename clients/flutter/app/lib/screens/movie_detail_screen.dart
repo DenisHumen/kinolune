@@ -24,11 +24,13 @@ import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/field_sources.dart';
 import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_ui.dart';
 import '../services/app_services.dart';
 import '../sources/source_text.dart' show formatAgo;
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
@@ -39,6 +41,7 @@ import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'fix_match_dialog.dart';
+import 'followed_item.dart';
 import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
@@ -47,7 +50,7 @@ import 'playback.dart';
 /// Key of the Play/Resume button (tests: initial focus).
 const detailPlayKey = ValueKey('detail-play');
 
-class MovieDetailScreen extends StatefulWidget {
+class MovieDetailScreen extends StatelessWidget {
   const MovieDetailScreen({super.key, required this.item, this.resumeDevice});
 
   final LibraryItem item;
@@ -58,10 +61,23 @@ class MovieDetailScreen extends StatefulWidget {
   final String? resumeDevice;
 
   @override
-  State<MovieDetailScreen> createState() => _MovieDetailScreenState();
+  Widget build(BuildContext context) => FollowedItem(
+    item: item,
+    builder: (item, key) =>
+        _MovieDetail(key: key, item: item, resumeDevice: resumeDevice),
+  );
 }
 
-class _MovieDetailScreenState extends State<MovieDetailScreen> {
+class _MovieDetail extends StatefulWidget {
+  const _MovieDetail({super.key, required this.item, this.resumeDevice});
+  final LibraryItem item;
+  final String? resumeDevice;
+
+  @override
+  State<_MovieDetail> createState() => _MovieDetailState();
+}
+
+class _MovieDetailState extends State<_MovieDetail> {
   /// The film's progress in «Continue watching»; each change of it (the
   /// player, a card menu, Trakt, Jellyfin, sync) also re-reads [_watched].
   Stream<Progress?>? _cw;
@@ -240,7 +256,19 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   Widget build(BuildContext context) {
     return StreamBuilder<Progress?>(
       stream: _cw,
-      builder: (context, snap) => _page(context, snap.data),
+      // SYNC-023: while another device plays it, the page moves with it.
+      builder: (context, snap) => LiveProgress(
+        itemId: _item.id,
+        // At its very start and end there is nothing to resume.
+        builder: (context, live) => _page(
+          context,
+          live == null
+              ? snap.data
+              : resumePositionMs(live) > 0
+              ? live
+              : null,
+        ),
+      ),
     );
   }
 
@@ -484,6 +512,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               ),
             ),
           ],
+          // META-043: free texts and pictures name their author.
+          SourceCredits(sources: details.fieldSources),
         ],
       ),
     );
@@ -498,61 +528,63 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       item: item,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: hero),
-            // SUB-023: only where this title has achievements.
-            SliverToBoxAdapter(
-              child: ItemAchievements(
-                itemId: item.id,
-                section: (title, strip) =>
-                    DetailSection(title: title, child: strip),
-              ),
-            ),
-            if (cast.isNotEmpty)
+        body: DetailPageBody(
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: hero),
+              // SUB-023: only where this title has achievements.
               SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailCastCrew,
-                  // People pages are P1 (UI-009): no onPerson yet.
-                  child: CreditsRow(credits: cast),
+                child: ItemAchievements(
+                  itemId: item.id,
+                  section: (title, strip) =>
+                      DetailSection(title: title, child: strip),
                 ),
               ),
-            if (details.extras.isNotEmpty || _discExtras.isNotEmpty)
+              if (cast.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailCastCrew,
+                    // People pages are P1 (UI-009): no onPerson yet.
+                    child: CreditsRow(credits: cast),
+                  ),
+                ),
+              if (details.extras.isNotEmpty || _discExtras.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailExtras,
+                    child: ExtrasRow(
+                      item: item,
+                      extras: [...details.extras, ..._discExtras],
+                    ),
+                  ),
+                ),
+              if (collection != null)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailCollection(collection.$1.name),
+                    child: CollectionRow(
+                      items: collection.$2,
+                      current: item.id,
+                      onOpen: _openCollectionItem,
+                    ),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: DetailSection(
-                  title: l.detailExtras,
-                  child: ExtrasRow(
+                  title: l.detailTechInfo,
+                  child: TechInfoSection(
                     item: item,
-                    extras: [...details.extras, ..._discExtras],
+                    tech: details.tech,
+                    version: _defaultVersion,
+                    notProbedHint: _probes && details.tech == null,
                   ),
                 ),
               ),
-            if (collection != null)
               SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailCollection(collection.$1.name),
-                  child: CollectionRow(
-                    items: collection.$2,
-                    current: item.id,
-                    onOpen: _openCollectionItem,
-                  ),
-                ),
+                child: SizedBox(height: d.bottomOf(context) + 24),
               ),
-            SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailTechInfo,
-                child: TechInfoSection(
-                  item: item,
-                  tech: details.tech,
-                  version: _defaultVersion,
-                  notProbedHint: _probes && details.tech == null,
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(height: d.bottomOf(context) + 24),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

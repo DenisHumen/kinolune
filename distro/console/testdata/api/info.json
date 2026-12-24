@@ -1,0 +1,8 @@
+{
+  "api_version": 1,
+  "hostname": "kinolune",
+  "language": "uk",
+  "os_version": "0.1.0",
+  "service": "alpha-admin",
+  "tls_fingerprint": "ab:cd"
+}

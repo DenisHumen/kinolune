@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "Kinolune project" }],
+        "Description": "Neutral dark defaults of Kinolune OS on top of Breeze",
+        "Id": "org.kinolune.onyx.desktop",
+        "License": "MPL-2.0",
+        "Name": "Kinolune Onyx",
+        "Website": "https://github.com/DenisHumen/kinolune"
+    },
+    "X-Plasma-APIVersion": "2"
+}

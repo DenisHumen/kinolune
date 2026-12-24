@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -17,6 +18,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
+import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
 import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -140,6 +142,9 @@ void main() {
   });
 
   group('ProfileController', () {
+    Matcher refused(ProfileChangeError error) =>
+        isA<ProfileChangeException>().having((e) => e.error, 'error', error);
+
     Future<ProfileController> ctl(FakeProfiles store) async {
       final c = ProfileController(store: store, preferences: _prefs());
       await c.init();
@@ -178,12 +183,40 @@ void main() {
       // The last parent PIN is not removed while a kid profile needs it.
       expect(
         () => c.setPin(c.active!.id, null),
-        throwsA(isA<ProfileChangeException>()),
+        throwsA(refused(ProfileChangeError.lastParentPin)),
       );
       expect(
         () => c.delete(c.active!.id),
         throwsA(isA<ProfileChangeException>()),
       );
+    });
+
+    // BUG-323: the refusal said to set the PIN that was being removed.
+    test('the last parent PIN stays for a lock, and says which', () async {
+      final store = FakeProfiles();
+      final c = await ctl(store);
+      final alex = c.active!.id;
+      await c.setPin(alex, '2468');
+      for (final lock in [c.setAppLock, c.setSearchLock]) {
+        await lock(true);
+        await expectLater(
+          c.setPin(alex, null),
+          throwsA(refused(ProfileChangeError.lockNeedsPin)),
+        );
+        // Another parent keeps the lock working.
+        final kim = await c.create(const ProfileSettings(name: 'Kim'));
+        await c.setPin(kim.id, '1357');
+        await c.setPin(alex, null);
+        await expectLater(
+          c.delete(kim.id),
+          throwsA(refused(ProfileChangeError.lockNeedsPin)),
+        );
+        await c.setPin(alex, '2468');
+        await c.delete(kim.id);
+        await lock(false);
+      }
+      await c.setPin(alex, null);
+      expect(c.hasParentPin, isFalse);
     });
 
     test('wrong PINs are rate limited across prompts', () async {
@@ -457,6 +490,82 @@ void main() {
     expect(find.byKey(const ValueKey('profiles-app-lock')), findsOneWidget);
   });
 
+  // BUG-267: the iOS app switcher keeps the last frame; a Mac says
+  // `inactive` when another window is clicked.
+  testWidgets(
+    'App Lock covers the app switcher of iOS, not a window without focus',
+    (t) async {
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      final cover = find.byKey(const ValueKey('personal-privacy-cover'));
+      Future<void> go(AppLifecycleState state) async {
+        t.binding.handleAppLifecycleStateChanged(state);
+        await settle(t, 2);
+      }
+
+      final prefs = _prefs()..values[Preferences.profilesAppLock] = 'true';
+      final s = await _services(prefs: prefs);
+      await _open(t, s);
+      await _tapPin(t, '1234');
+      await go(AppLifecycleState.inactive);
+      expect(cover, ios ? findsOneWidget : findsNothing);
+      await go(AppLifecycleState.resumed);
+      expect(cover, findsNothing);
+      expect(find.byKey(const ValueKey('profiles-app-lock')), findsNothing);
+      // The island on the Lock Screen follows the same lock.
+      expect(s.remoteIsland.mayShowTitle!(), !ios);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets('without App Lock nothing covers the app', (t) async {
+    final s = await _services();
+    await _open(t, s);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle(t, 2);
+    expect(find.byKey(const ValueKey('personal-privacy-cover')), findsNothing);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(t, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  // BUG-267: a link that waited for the profile opens during the check.
+  testWidgets('the PIN dialog closes itself, not a page opened above it', (
+    t,
+  ) async {
+    final s = await _services();
+    await _open(t, s);
+    final context = t.element(find.byType(AppShell));
+    const page = ValueKey('opened-above');
+    bool? ok;
+    unawaited(
+      showPinDialog(
+        context,
+        title: 'PIN',
+        check: (pin) async {
+          unawaited(
+            Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(key: page),
+              ),
+            ),
+          );
+          return PinCheck.ok;
+        },
+      ).then((v) => ok = v),
+    );
+    await settle(t, 4);
+    await _tapPin(t, '1234');
+    await settle(t, 6);
+    expect(ok, isTrue);
+    expect(find.byKey(page), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('pin-dialog'), skipOffstage: false),
+      findsNothing,
+    );
+  });
+
   testWidgets('Search Lock asks for the parent PIN before Search', (t) async {
     final s = await _services();
     await s.profileControl.setSearchLock(true);
@@ -499,6 +608,71 @@ void main() {
     expect(leo.hideUnrated, isTrue);
     expect(leo.restrictFolders, isTrue);
     expect(s.profileControl.hidesTwitch(leo), isTrue);
+  });
+
+  testWidgets('leaving a changed profile asks first (BUG-336)', (t) async {
+    final store = FakeProfiles.demo();
+    final s = await _services(profiles: store);
+    await _open(t, s);
+    await _select(t, Section.settings);
+    await openSettingsGroup(t, 'profile');
+    await t.tap(find.byKey(const ValueKey('settings-profiles-manage')));
+    await settle(t, 6);
+    await _tapPin(t, '1234');
+    final kid = (await store.profiles()).firstWhere((p) => p.isKid);
+    final editor = find.byKey(const ValueKey('profile-editor'));
+    final dialog = find.byKey(const ValueKey('unsaved-dialog'));
+    Future<void> edit() async {
+      await t.tap(find.byKey(ValueKey('profiles-item-${kid.id}')));
+      await settle(t, 6);
+      expect(editor, findsOneWidget);
+    }
+
+    Future<bool> isKid() async =>
+        (await store.profiles()).firstWhere((p) => p.id == kid.id).isKid;
+    Future<void> toggle() async {
+      final kidSwitch = find.byKey(const ValueKey('profile-kid'));
+      await t.ensureVisible(kidSwitch);
+      await settle(t, 2);
+      await t.tap(kidSwitch);
+      await settle(t, 4);
+    }
+
+    // Nothing changed: no question.
+    await edit();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsNothing);
+
+    // «Back» and Esc ask, a closed question stays on the page.
+    await edit();
+    await toggle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(dialog, findsOneWidget);
+    await t.tapAt(const Offset(4, 4));
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsOneWidget);
+    // The menu item of the open section is a way out too.
+    await _select(t, Section.settings);
+    expect(dialog, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('unsaved-discard')));
+    await settle(t, 6);
+    expect(editor, findsNothing);
+    expect(await isKid(), isTrue);
+
+    // «Save» in the question saves and leaves; so does the page's own.
+    await edit();
+    await toggle();
+    await t.tap(find.byType(BackButton).hitTestable());
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('unsaved-save')));
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsNothing);
+    expect(await isKid(), isFalse);
   });
 
   testWidgets('Downloads show a kid only what the kid may see, without the '

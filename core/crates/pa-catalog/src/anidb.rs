@@ -296,31 +296,7 @@ fn episode_in(tx: &Transaction<'_>, work: i64, f: &AnidbFile) -> Result<Option<E
     };
     let n = i64::from(ep.number);
     let kind = match ep.kind {
-        EpisodeType::Regular => {
-            let absolute: bool = tx.query_row(
-                "SELECT EXISTS (SELECT 1 FROM episodes WHERE work_id = ?1 AND season_number IS NULL
-                                  AND absolute_number IS NOT NULL AND episode_type = 'regular')",
-                [work],
-                |r| r.get(0),
-            )?;
-            return Ok(Some(if absolute {
-                EpisodeNo {
-                    season: None,
-                    episode: None,
-                    absolute: Some(n),
-                    kind: "regular",
-                    date: None,
-                }
-            } else {
-                EpisodeNo {
-                    season: Some(1),
-                    episode: Some(n),
-                    absolute: None,
-                    kind: "regular",
-                    date: None,
-                }
-            }));
-        }
+        EpisodeType::Regular => return Ok(Some(regular_episode(tx, work, n)?)),
         EpisodeType::Special => "special",
         EpisodeType::Credit => "credit",
         EpisodeType::Trailer => "trailer",
@@ -334,6 +310,24 @@ fn episode_in(tx: &Transaction<'_>, work: i64, f: &AnidbFile) -> Result<Option<E
         kind,
         date: None,
     }))
+}
+
+/// Regular episode `n` in AniDB's numbers, the way `work` counts: absolute
+/// numbers, or season 1.
+pub(crate) fn regular_episode(tx: &Transaction<'_>, work: i64, n: i64) -> Result<EpisodeNo, Error> {
+    let absolute: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM episodes WHERE work_id = ?1 AND season_number IS NULL
+                          AND absolute_number IS NOT NULL AND episode_type = 'regular')",
+        [work],
+        |r| r.get(0),
+    )?;
+    Ok(EpisodeNo {
+        season: (!absolute).then_some(1),
+        episode: (!absolute).then_some(n),
+        absolute: absolute.then_some(n),
+        kind: "regular",
+        date: None,
+    })
 }
 
 /// Points the match at AniDB's episode in `work`.

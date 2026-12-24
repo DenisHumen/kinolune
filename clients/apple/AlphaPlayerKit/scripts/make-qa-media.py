@@ -34,6 +34,7 @@ DEFAULT = [
     "s-bitmap",
     "t-multi",
     "hdr-hdr10-hevc",
+    "hdr-dv-p7",
 ]
 
 # DejaVu Sans is only attached to MKVs; on macOS any system TrueType font
@@ -78,8 +79,8 @@ def main() -> int:
             except Exception as e:  # noqa: BLE001
                 failed.append(name)
                 print(f"SKIP {name}: {str(e).splitlines()[0] if str(e) else e!r}", file=sys.stderr)
-    for path in sorted(p for p in args.out.rglob("*") if p.suffix != ".mkv" and p.is_file()):
-        path.unlink()  # keep only MKV
+    for path in sorted(p for p in args.out.rglob("*") if p.suffix not in (".mkv", ".m2ts") and p.is_file()):
+        path.unlink()  # MKV, and Dolby Vision in two tracks
     mkvs = sorted(args.out.rglob("*.mkv"))
     print(f"{len(ok)} recipes ok, {len(failed)} skipped; {len(mkvs)} MKV files in {args.out}")
     return 0 if len(ok) >= args.min else 1

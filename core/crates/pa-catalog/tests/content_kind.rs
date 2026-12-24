@@ -192,6 +192,16 @@ fn one_source_holds_everything_and_the_user_picks_nothing() {
     let own = lib.cat.own_videos().unwrap();
     assert!(own.iter().all(|v| v.local_path.is_some()));
     assert!(own.iter().any(|v| v.title == "Birthday"));
+    // BUG-313: dated by the shot, not by the copy the test has just made:
+    // the copied file without a date of its own is the newest.
+    let order: Vec<_> = own.iter().map(|v| v.rel_path.as_str()).collect();
+    assert_eq!(order, [CLIP3, CLIP2, CLIP1]);
+    let day = |v: &pa_catalog::OwnVideo| v.taken_at_ms / 86_400_000;
+    assert!(
+        (19_885..=19_887).contains(&day(&own[2])),
+        "{}",
+        day(&own[2])
+    );
 
     // Audiobooks are tracks of the music library, marked.
     assert_eq!(lib.audiobooks(), [BOOK1, BOOK2]);

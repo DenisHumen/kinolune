@@ -12,21 +12,21 @@ struct HomeView: View {
     @EnvironmentObject private var profiles: ProfileModel
     @StateObject private var dwell = FocusDwell()
 
-    /// The item of the plaque and the backdrop: the focused card, else the hero.
-    private var shown: TVItem? { dwell.shown ?? browse.home.hero }
+    /// The item of the plaque and the backdrop: the focused card, else the
+    /// hero; none where a note takes the place of the rows.
+    private var shown: TVItem? { isEmpty ? nil : browse.home.shown(focused: dwell.shown) }
 
     var body: some View {
-        ScrollViewReader { page in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 36) {
-                    header.id(Self.top)
-                    content { page.toTop(Self.top) }
-                }
-                .padding(.horizontal, Theme.safeHorizontal)
-                .padding(.bottom, Theme.safeVertical)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 36) {
+                header
+                content
             }
+            .padding(.horizontal, Theme.safeHorizontal)
+            .padding(.bottom, Theme.safeVertical)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollTargetBehavior(TopOfPageBehavior())
         .background(alignment: .top) {
             ZStack {
                 HeroBackdrop(item: shown)
@@ -38,8 +38,6 @@ struct HomeView: View {
         .background(ItemAmbientBackground(item: shown))
     }
 
-    private static let top = "home-top"
-
     /// Locked settings (a kid's profile) show their PIN pad first.
     private func openSources() {
         if profiles.settingsLocked {
@@ -47,6 +45,10 @@ struct HomeView: View {
         } else {
             router.open(.setup, in: .settings)
         }
+    }
+
+    private func startDemo() {
+        Task { await browse.startDemo() }
     }
 
     private var isEmpty: Bool {
@@ -58,7 +60,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func content(toTop: @escaping @MainActor () -> Void) -> some View {
+    private var content: some View {
         switch browse.phase {
         case .loading:
             ProgressView().frame(maxWidth: .infinity, minHeight: 300)
@@ -73,37 +75,48 @@ struct HomeView: View {
                 title: String(localized: "Your library is empty"),
                 detail: String(localized: "Movies and shows appear here after a source is scanned."),
                 id: "home-empty",
-                openSources: openSources
+                openSources: openSources,
+                openDemo: browse.demoOffered ? startDemo : nil
             ) { reload() }
         case .ready:
-            rows(toTop: toTop)
+            rows
         }
     }
 
     @ViewBuilder
-    private func rows(toTop: @escaping @MainActor () -> Void) -> some View {
+    private var rows: some View {
         let home = browse.home
         let focus = CardFocus.from(dwell)
-        // BUG-120: the first row keeps the top of the page (and the tab
-        // bar) on screen, so Up goes to the tabs.
-        let first = focus.onFocus(toTop)
-        let moviesFirst = home.continueWatching.isEmpty
-        let showsFirst = moviesFirst && home.recentMovies.isEmpty
         if !home.continueWatching.isEmpty {
             CardRow(title: String(localized: "Continue Watching"), id: "row-continue", items: home.continueWatching) { item in
-                WideCard(item: item, focus: first) { open(item) }
+                WideCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentMovies.isEmpty {
             CardRow(title: String(localized: "Recently Added Movies"), id: "row-recent-movies", items: home.recentMovies) { item in
-                PosterCard(item: item, focus: moviesFirst ? first : focus) { open(item) }
+                PosterCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentShows.isEmpty {
             CardRow(title: String(localized: "Recently Added Shows"), id: "row-recent-shows", items: home.recentShows) { item in
-                PosterCard(item: item, focus: showsFirst ? first : focus) { open(item) }
+                PosterCard(item: item, focus: focus) { open(item) }
             }
         }
+        if browse.demo != nil { demoLine }
+    }
+
+    /// PKG-013: these are not the user's films, and the way back.
+    private var demoLine: some View {
+        HStack(spacing: 24) {
+            Text("Demo library")
+                .font(.body)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .accessibilityIdentifier("demo-line")
+            Button("Leave the demo") { Task { await browse.leaveDemo() } }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+                .accessibilityIdentifier("demo-leave")
+        }
+        .focusSection()
     }
 
     private func reload() {
@@ -192,6 +205,8 @@ struct EmptyLibraryNote: View {
     let id: String
     /// Where the sources of the library are (DSN-045); nil: no button.
     var openSources: (() -> Void)?
+    /// PKG-013: the demo library; nil: no button.
+    var openDemo: (() -> Void)?
     let refresh: () -> Void
     @Namespace private var focusScope
 
@@ -213,6 +228,11 @@ struct EmptyLibraryNote: View {
                         .buttonStyle(PillButtonStyle(kind: .primary))
                         .accessibilityIdentifier(id + "-sources")
                         .prefersDefaultFocus(in: focusScope)
+                }
+                if let openDemo {
+                    Button("Try the demo", action: openDemo)
+                        .buttonStyle(PillButtonStyle(kind: .secondary))
+                        .accessibilityIdentifier(id + "-demo")
                 }
                 Button("Refresh", action: refresh)
                     .buttonStyle(PillButtonStyle(kind: openSources == nil ? .primary : .secondary))

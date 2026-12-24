@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../engine/playback_error.dart';
 import '../engine/player_engine.dart';
+import 'track_names.dart';
 
 /// User-facing strings of the player (OSD, side panels, mini player, Now
 /// Playing). The package carries its own English, Russian and Ukrainian
@@ -53,6 +54,7 @@ class PaPlayerStrings {
     required this.repeatAll,
     required this.repeatOne,
     required this.upNext,
+    required this.upNextFranchise,
     required this.endOfQueue,
     required this.queueTab,
     required this.historyTab,
@@ -113,6 +115,7 @@ class PaPlayerStrings {
     required this.errorDetails,
     required this.errorOpenFailed,
     required this.errorOpenFailedHint,
+    required this.errorHiddenNameHint,
     required this.errorUnsupported,
     required this.errorUnsupportedHint,
     required this.errorNothingToPlay,
@@ -232,6 +235,9 @@ class PaPlayerStrings {
   final String repeatAll;
   final String repeatOne;
   final String upNext;
+
+  /// Over the card of another title of the franchise (META-044).
+  final String upNextFranchise;
   final String endOfQueue;
 
   /// Now Playing tabs (MUS-003).
@@ -369,6 +375,10 @@ class PaPlayerStrings {
   final String errorDetails;
   final String errorOpenFailed;
   final String errorOpenFailedHint;
+
+  /// [errorOpenFailedHint] of a file whose real name a Samba server hides
+  /// ([serverHidesName], BUG-316).
+  final String errorHiddenNameHint;
   final String errorUnsupported;
   final String errorUnsupportedHint;
   final String errorNothingToPlay;
@@ -470,15 +480,16 @@ class PaPlayerStrings {
   /// Tooltip of the speed button.
   String speedWithRate(String rate) => '$speed ($rate)';
 
-  /// [MediaTrack.label] with the fixed words translated.
+  /// What the viewer picks a track by: its language in the app's language
+  /// and the title: "Русский · Дубляж". The codec is a detail of the row
+  /// ([trackCodecName]).
   String trackLabel(MediaTrack t) {
     if (t.isOff) return off;
     final parts = <String>[
-      if (t.title != null && t.title!.isNotEmpty) t.title!,
-      if (t.language != null && t.language!.isNotEmpty) t.language!,
+      ?trackLanguageName(t.language, languageCode),
+      ?trackTitleBeyondLanguage(t.title, t.language),
     ];
-    final head = parts.isEmpty ? _track(t.id) : parts.join(' · ');
-    return t.codec == null ? head : '$head (${t.codec})';
+    return parts.isEmpty ? _track(t.id) : parts.join(' · ');
   }
 
   /// Translates a key of [EngineState.info] ("Resolution", "Video codec"…);
@@ -524,6 +535,7 @@ class PaPlayerStrings {
     repeatAll: 'Repeat all',
     repeatOne: 'Repeat one',
     upNext: 'Up next',
+    upNextFranchise: 'Next in the franchise',
     endOfQueue: 'End of queue',
     queueTab: 'Queue',
     historyTab: 'History',
@@ -587,6 +599,10 @@ class PaPlayerStrings {
     errorOpenFailedHint:
         'Check that the file is still there and that the network folder '
         'or server is reachable.',
+    errorHiddenNameHint:
+        'The server hides the real name of this file: it has a character '
+        'Windows does not allow (? * < > | : "). Rename the file on the '
+        'server.',
     errorUnsupported: "This file can't be played",
     errorUnsupportedHint:
         "The file is damaged or isn't a video. Try another copy.",
@@ -650,6 +666,7 @@ class PaPlayerStrings {
     repeatAll: 'Повтор всех',
     repeatOne: 'Повтор одного',
     upNext: 'Далее',
+    upNextFranchise: 'Дальше по франшизе',
     endOfQueue: 'Конец очереди',
     queueTab: 'Очередь',
     historyTab: 'История',
@@ -712,6 +729,9 @@ class PaPlayerStrings {
     errorOpenFailedHint:
         'Проверьте, что файл на месте, а сетевая папка или сервер '
         'доступны.',
+    errorHiddenNameHint:
+        'Сервер скрыл настоящее имя файла: в нём есть знак, запрещённый в '
+        'Windows (? * < > | : "). Переименуйте файл на сервере.',
     errorUnsupported: 'Этот файл не воспроизводится',
     errorUnsupportedHint:
         'Файл повреждён или это не видео. Попробуйте другую копию.',
@@ -773,6 +793,7 @@ class PaPlayerStrings {
       'Bitrate': 'Битрейт',
       'Buffer': 'Буфер',
       'Stalls': 'Остановки на загрузку',
+      'without FEL': 'без FEL',
       'Hardware': 'Аппаратный',
       'Software': 'Программный',
       'Local file': 'Файл на устройстве',
@@ -851,6 +872,7 @@ class PaPlayerStrings {
     repeatAll: 'Повторювати всі',
     repeatOne: 'Повторювати один',
     upNext: 'Далі',
+    upNextFranchise: 'Далі за франшизою',
     endOfQueue: 'Кінець черги',
     queueTab: 'Черга',
     historyTab: 'Історія',
@@ -914,6 +936,9 @@ class PaPlayerStrings {
     errorOpenFailedHint:
         'Перевірте, чи файл на місці, а мережева папка або сервер '
         'доступні.',
+    errorHiddenNameHint:
+        'Сервер приховав справжнє імʼя файлу: у ньому є знак, заборонений у '
+        'Windows (? * < > | : "). Перейменуйте файл на сервері.',
     errorUnsupported: 'Цей файл не відтворюється',
     errorUnsupportedHint:
         'Файл пошкоджений або це не відео. Спробуйте іншу копію.',
@@ -974,6 +999,7 @@ class PaPlayerStrings {
       'Bitrate': 'Бітрейт',
       'Buffer': 'Буфер',
       'Stalls': 'Зупинки на завантаження',
+      'without FEL': 'без FEL',
       'Hardware': 'Апаратне',
       'Software': 'Програмне',
       'Local file': 'Файл на пристрої',

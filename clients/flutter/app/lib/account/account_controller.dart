@@ -229,6 +229,10 @@ class AccountController extends ChangeNotifier {
   /// next action.
   String? get error => _error;
 
+  /// The keychain did not take the last sign-in or sign-out: the next start
+  /// would not find it.
+  bool get notSaved => _unsaved && _storedToken != _token;
+
   /// The last refresh could not reach the backend; the shown status is the
   /// last known one.
   bool get offline => _offline;
@@ -269,16 +273,60 @@ class AccountController extends ChangeNotifier {
 
   Future<void>? _restoring;
 
+  /// BUG-259: the keychain refused the saved session (the app was started
+  /// on a locked iPhone). It is unknown, not absent, until the app comes to
+  /// the front.
+  bool _unread = false;
+
+  /// The session was read, asked for once more in front, or replaced by a
+  /// new sign-in.
+  final _known = Completer<void>();
+
+  /// The token the keychain holds; differs from [_token] after a failed
+  /// write.
+  String? _storedToken;
+  bool _unsaved = false;
+
   /// Completes once a [restore] started earlier has finished (at once
-  /// when none was started).
-  Future<void> restored() => _restoring ?? Future<void>.value();
+  /// when none was started). A session a locked device refused to give is
+  /// waited for until [cameToFront]. Other failures also come in front, where
+  /// nothing would end the wait: they hold nobody.
+  Future<void> restored() async {
+    await _restoring;
+    if (_unread) await _known.future;
+  }
 
   /// Restores the saved session and refreshes it.
   Future<void> restore() => _restoring = _restore();
 
+  /// The app came to the front, so the device is unlocked: reads a session
+  /// the keychain refused before, writes one it did not take.
+  Future<void> cameToFront() async {
+    await _restoring;
+    if (_unread) {
+      if (_phase != AccountPhase.signedOut || _busy) return;
+      _unread = false; // Coming twice at once reads once.
+      await restore();
+      if (!_known.isCompleted) _known.complete();
+    } else if (_unsaved) {
+      await _persist();
+      if (!_unsaved && _error == 'not_saved') _error = null;
+      notifyListeners();
+    }
+  }
+
   Future<void> _restore() async {
     if (_backend == null) return;
-    final raw = await _store.read(sessionKey);
+    final String? raw;
+    try {
+      raw = await _store.read(sessionKey);
+      _unread = false;
+    } on SecureStoreException catch (e) {
+      debugPrint('Account session not read: $e');
+      _unread = true;
+      if (e.code != 'locked' && !_known.isCompleted) _known.complete();
+      return;
+    }
     if (raw == null) return;
     try {
       final j = jsonDecode(raw) as Map<String, Object?>;
@@ -290,9 +338,11 @@ class AccountController extends ChangeNotifier {
         _subscription = AccountSubscription.fromJson(s);
       }
     } catch (_) {
-      await _store.write(sessionKey, null);
+      _token = null;
+      await _persist();
       return;
     }
+    _storedToken = _token;
     _phase = AccountPhase.signedIn;
     _applyGrant();
     notifyListeners();
@@ -413,7 +463,9 @@ class AccountController extends ChangeNotifier {
     _pending = null;
     _phase = AccountPhase.signedIn;
     _busy = false;
-    await _save();
+    _unread = false;
+    if (!_known.isCompleted) _known.complete();
+    await _persist();
     notifyListeners();
     await refresh();
   }
@@ -452,7 +504,7 @@ class AccountController extends ChangeNotifier {
       _offline = false;
       _error = null;
       _applyGrant();
-      await _save();
+      await _persist();
     } on AccountException catch (e) {
       if (e.code == 'unauthorized') {
         await _forget();
@@ -504,17 +556,27 @@ class AccountController extends ChangeNotifier {
     return until;
   }
 
+  /// Runs first in [signOut], while the session still signs requests: the
+  /// backend keeps this device's push address otherwise (BUG-267).
+  Future<void> Function()? beforeSignOut;
+
   /// Signs out on this device. The backend session ends too when the
   /// backend is reachable; local data stays.
   Future<void> signOut() async {
     final token = _token;
     if (token != null) {
       try {
+        await beforeSignOut?.call().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Before sign-out: $e');
+      }
+      try {
         await _backend?.signOut(token);
       } on AccountException catch (_) {
         // Signed out locally anyway; the token expires on the backend.
       }
     }
+    _error = null;
     await _forget();
     notifyListeners();
   }
@@ -772,7 +834,7 @@ class AccountController extends ChangeNotifier {
 
   /// SYNC-022: "another device wrote to the cloud"
   /// ([AccountBackend.syncEvents]). Throws like [serviceToken].
-  Stream<int> syncEvents() => Stream.fromFuture(serviceToken('sync'))
+  Stream<SyncSignal> syncEvents() => Stream.fromFuture(serviceToken('sync'))
       .asyncExpand((service) {
         final backend = _backend;
         final prove = _prover;
@@ -838,16 +900,31 @@ class AccountController extends ChangeNotifier {
     }
   }
 
-  Future<void> _save() => _store.write(
-    sessionKey,
-    jsonEncode({
-      'token': _token,
-      'account': _account?.toJson(),
-      'subscription': _subscription.toJson(),
-      'device_id': ?_deviceId,
-      'device_thumbprint': ?_deviceThumbprint,
-    }),
-  );
+  /// Writes the session as it is now; without a token, removes it. When the
+  /// keychain refuses, the session goes on, [error] is `not_saved` if the
+  /// next start would not find the same sign-in, and [cameToFront] tries
+  /// again.
+  Future<void> _persist() async {
+    final token = _token;
+    final session = token == null
+        ? null
+        : jsonEncode({
+            'token': token,
+            'account': _account?.toJson(),
+            'subscription': _subscription.toJson(),
+            'device_id': ?_deviceId,
+            'device_thumbprint': ?_deviceThumbprint,
+          });
+    try {
+      await _store.write(sessionKey, session);
+      _storedToken = token;
+      _unsaved = false;
+    } on SecureStoreException catch (e) {
+      debugPrint('Account session not saved: $e');
+      _unsaved = true;
+      if (notSaved) _error = 'not_saved';
+    }
+  }
 
   Future<void> _forget() async {
     _attempt++;
@@ -868,7 +945,7 @@ class AccountController extends ChangeNotifier {
         ? AccountPhase.unavailable
         : AccountPhase.signedOut;
     _entitlements.reset();
-    await _store.write(sessionKey, null);
+    await _persist();
   }
 }
 

@@ -71,12 +71,30 @@ impl Catalog {
         self.source_sync_lock().secrets.clone()
     }
 
-    /// Call before a new device joins the family of the phone that sets it
-    /// up (UI-046): its untouched first profile takes the phone's instead
-    /// of overwriting it ([`pa_sync::profiles::adopt_family`]).
+    /// Call before a device joins a family: its first profile takes the
+    /// family's instead of overwriting it, unless the family's is blank
+    /// ([`pa_sync::profiles::adopt_family`]).
     pub fn adopt_family_profiles(&self) -> Result<bool, Error> {
         let conn = self.lock();
         Ok(pa_sync::profiles::adopt_family(&conn)?)
+    }
+
+    /// The join after [`Self::adopt_family_profiles`] did not happen and this
+    /// device starts a family: its first profile goes out like any other
+    /// ([`pa_sync::profiles::forget_adopted`]).
+    pub fn forget_adopted_profiles(&self) -> Result<bool, Error> {
+        let conn = self.lock();
+        Ok(pa_sync::profiles::forget_adopted(&conn)?)
+    }
+
+    /// This device joined after [`Self::adopt_family_profiles`] and is the
+    /// first one there: a server has no profiles of its own (SYNC-023). Its
+    /// first profile becomes the family's. Without this it would wait for
+    /// one that never comes, and so would the next device.
+    pub fn send_first_profile(&self) -> Result<(), Error> {
+        self.forget_adopted_profiles()?;
+        self.sync_profiles()?;
+        Ok(())
     }
 
     /// The family's key for sealing source passwords (SYNC-010), `None`
@@ -230,8 +248,18 @@ impl Catalog {
             crate::label_sync::retry_parked(&tx)?;
             pa_library::progress_parts::write_waiting(&tx)?;
         }
+        if applied == pa_sync::profiles::Applied::Kept {
+            pa_sync::profiles::send_kept(&tx, ctx.seal.as_ref(), &mut |c, body| {
+                replica
+                    .record_after(c, body, &op.hlc, now_ms())
+                    .map(|op| (op.hlc, op.op_id))
+            })?;
+        }
         tx.commit()?;
-        Ok(applied != pa_sync::profiles::Applied::Unchanged)
+        Ok(matches!(
+            applied,
+            pa_sync::profiles::Applied::Changed | pa_sync::profiles::Applied::Deleted
+        ))
     }
 
     /// Writes a `source.*` op of another device (with its password, if

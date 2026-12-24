@@ -43,6 +43,7 @@ import 'package:material_ui/material_ui.dart';
 import '../achievements/achievements_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/field_sources.dart';
 import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
@@ -51,11 +52,13 @@ import '../library/library_queries.dart' show combineLatest2;
 import '../library/show_airing.dart';
 import '../services/app_services.dart';
 import '../sources/source_text.dart' show formatAgo;
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../widgets/card_preview.dart';
 import '../widgets/cards.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -68,6 +71,7 @@ import 'episode_marks.dart';
 import 'episode_row.dart';
 import 'season_art.dart';
 import 'fix_match_dialog.dart';
+import 'followed_item.dart';
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
@@ -86,7 +90,7 @@ ValueKey<String> showEpisodeKey(String id) => ValueKey('show-episode-$id');
 const showAllEpisodesKey = ValueKey('show-all-episodes');
 
 /// Show → seasons → episodes.
-class ShowDetailScreen extends StatefulWidget {
+class ShowDetailScreen extends StatelessWidget {
   const ShowDetailScreen({super.key, required this.show, this.initialSeason});
 
   final LibraryItem show;
@@ -96,7 +100,20 @@ class ShowDetailScreen extends StatefulWidget {
   final int? initialSeason;
 
   @override
-  State<ShowDetailScreen> createState() => _ShowDetailScreenState();
+  Widget build(BuildContext context) => FollowedItem(
+    item: show,
+    builder: (show, key) =>
+        _ShowDetail(key: key, show: show, initialSeason: initialSeason),
+  );
+}
+
+class _ShowDetail extends StatefulWidget {
+  const _ShowDetail({super.key, required this.show, this.initialSeason});
+  final LibraryItem show;
+  final int? initialSeason;
+
+  @override
+  State<_ShowDetail> createState() => _ShowDetailState();
 }
 
 /// What the main button plays.
@@ -106,7 +123,7 @@ class _Target {
   final bool resume;
 }
 
-class _ShowDetailScreenState extends State<ShowDetailScreen> {
+class _ShowDetailState extends State<_ShowDetail> {
   Stream<ShowEpisodes>? _episodes;
 
   /// Order picked on this page (v0: kept here only).
@@ -348,7 +365,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         title: Text(l.showEpisodeOrder),
         children: [
           for (final o in eps.available)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('show-order-${o.name}'),
               onPressed: () => Navigator.of(context).pop(o),
               child: Row(
@@ -775,6 +792,8 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
               ),
             ),
           ],
+          // META-043: free texts and pictures name their author.
+          SourceCredits(sources: details.fieldSources),
         ],
       ),
     );
@@ -787,152 +806,162 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
       item: show,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: CustomScrollView(
-          // BUG-019: a screen of episodes ahead is built before it scrolls
-          // in, so a wheel flick or the D-pad never meets an empty row.
-          scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-          slivers: [
-            SliverToBoxAdapter(
-              child: DetailHero(
-                item: show,
-                trailer: _trailer,
-                art: heroArt,
-                child: info,
-              ),
-            ),
-            // UI-072: one season needs no tab on a phone.
-            if (seasons.length > 1 ||
-                (seasons.isNotEmpty && !d.isCompact(context)))
+        body: DetailPageBody(
+          child: CustomScrollView(
+            // BUG-019: a screen of episodes ahead is built before it scrolls
+            // in, so a wheel flick or the D-pad never meets an empty row.
+            scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+            slivers: [
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: d.pageInsets.left,
-                    right: d.pageInsets.right,
-                    top: d.isTv ? 12 : 16,
+                child: DetailHero(
+                  item: show,
+                  trailer: _trailer,
+                  art: heroArt,
+                  child: info,
+                ),
+              ),
+              // UI-072: one season needs no tab on a phone.
+              if (seasons.length > 1 ||
+                  (seasons.isNotEmpty && !d.isCompact(context)))
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: d.pageInsets.left,
+                      right: d.pageInsets.right,
+                      top: d.isTv ? 12 : 16,
+                    ),
+                    // DSN-030: the seasons as tabs on one glass capsule.
+                    child: _ArrowKeys(
+                      onRight: () => _focus(_allNode),
+                      child: SeasonTabs(
+                        children: [
+                          for (final s in seasons)
+                            LiquidTab(
+                              key: ValueKey('show-season-$s'),
+                              focusNode: s == season ? _seasonNode : null,
+                              label: _seasonLabel(l, eps.order, s),
+                              selected: s == season,
+                              onTap: () => setState(() {
+                                _season = s;
+                                _seasonFromRoute = false;
+                              }),
+                              onMenu: canMark
+                                  ? (p) => showSeasonMarkMenu(
+                                      context,
+                                      eps.inSeason(s),
+                                      position: p,
+                                    )
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                  // DSN-030: the seasons as tabs on one glass capsule.
-                  child: _ArrowKeys(
-                    onRight: () => _focus(_allNode),
-                    child: SeasonTabs(
+                ),
+              // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
+              // «Все серии» opens the season as a grid.
+              if (inSeason.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: d.pageInsets.left,
+                      right: d.pageInsets.right,
+                      top: d.isTv ? 10 : 12,
+                    ),
+                    child: Row(
                       children: [
-                        for (final s in seasons)
-                          LiquidTab(
-                            key: ValueKey('show-season-$s'),
-                            focusNode: s == season ? _seasonNode : null,
-                            label: _seasonLabel(l, eps.order, s),
-                            selected: s == season,
-                            onTap: () => setState(() {
-                              _season = s;
-                              _seasonFromRoute = false;
-                            }),
-                            onMenu: canMark
-                                ? (p) => showSeasonMarkMenu(
-                                    context,
-                                    eps.inSeason(s),
-                                    position: p,
-                                  )
-                                : null,
+                        Expanded(
+                          child: Text(
+                            seasonLine,
+                            key: const ValueKey('show-runtime-season'),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontSize: d.type.caption + 1,
+                              color: KColors.textSecondary,
+                            ),
                           ),
+                        ),
+                        const SizedBox(width: 12),
+                        _ArrowKeys(
+                          onLeft: () => _focus(_seasonNode),
+                          onUp: () => _focus(_seasonNode),
+                          child: d.isCompact(context)
+                              ? TextButton(
+                                  key: showAllEpisodesKey,
+                                  focusNode: _allNode,
+                                  onPressed: () => _openAll(eps, tab),
+                                  child: Text(l.showEpisodesAll),
+                                )
+                              : KButton(
+                                  key: showAllEpisodesKey,
+                                  focusNode: _allNode,
+                                  icon: Icons.grid_view_rounded,
+                                  label: l.showEpisodesAll,
+                                  onPressed: () => _openAll(eps, tab),
+                                ),
+                        ),
                       ],
                     ),
                   ),
                 ),
-              ),
-            // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
-            // «Все серии» opens the season as a grid.
-            if (inSeason.isNotEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: d.pageInsets.left,
-                    right: d.pageInsets.right,
-                    top: d.isTv ? 10 : 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          seasonLine,
-                          key: const ValueKey('show-runtime-season'),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontSize: d.type.caption + 1,
-                            color: KColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      _ArrowKeys(
-                        onLeft: () => _focus(_seasonNode),
-                        onUp: () => _focus(_seasonNode),
-                        child: d.isCompact(context)
-                            ? TextButton(
-                                key: showAllEpisodesKey,
-                                focusNode: _allNode,
-                                onPressed: () => _openAll(eps, tab),
-                                child: Text(l.showEpisodesAll),
-                              )
-                            : KButton(
-                                key: showAllEpisodesKey,
-                                focusNode: _allNode,
-                                icon: Icons.grid_view_rounded,
-                                label: l.showEpisodesAll,
-                                onPressed: () => _openAll(eps, tab),
-                              ),
-                      ),
-                    ],
+              // UI-055: one lazy row of the season's episodes (BUG-019: a
+              // thousand of them as fast as ten).
+              if (inSeason.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
+                    child: _SeasonRow(
+                      // A new row per order and season: it opens on «Далее».
+                      key: ValueKey('episodes-${eps.order.name}-$season'),
+                      episodes: inSeason,
+                      order: eps.order,
+                      hideSpoilers: hideSpoilers,
+                      nextId: _nextId(eps),
+                      all: eps.episodes,
+                      canMark: canMark,
+                      onUp: _upFromRow,
+                      upcoming: upcoming,
+                    ),
                   ),
                 ),
-              ),
-            // UI-055: one lazy row of the season's episodes (BUG-019: a
-            // thousand of them as fast as ten).
-            if (inSeason.isNotEmpty)
+              // SUB-023: only where this title has achievements.
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
-                  child: _SeasonRow(
-                    // A new row per order and season: it opens on «Далее».
-                    key: ValueKey('episodes-${eps.order.name}-$season'),
-                    episodes: inSeason,
-                    order: eps.order,
-                    hideSpoilers: hideSpoilers,
-                    nextId: _nextId(eps),
-                    all: eps.episodes,
-                    canMark: canMark,
-                    onUp: _upFromRow,
-                    upcoming: upcoming,
+                child: ItemAchievements(
+                  itemId: _show.id,
+                  section: (title, strip) =>
+                      DetailSection(title: title, child: strip),
+                ),
+              ),
+              if (cast.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailCastCrew,
+                    child: CreditsRow(credits: cast),
                   ),
                 ),
-              ),
-            // SUB-023: only where this title has achievements.
-            SliverToBoxAdapter(
-              child: ItemAchievements(
-                itemId: _show.id,
-                section: (title, strip) =>
-                    DetailSection(title: title, child: strip),
-              ),
-            ),
-            if (cast.isNotEmpty)
-              SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailCastCrew,
-                  child: CreditsRow(credits: cast),
-                ),
-              ),
-            if (techItem != null && (_targetTech != null || _probes))
-              SliverToBoxAdapter(
-                child: DetailSection(
-                  title: l.detailTechInfo,
-                  child: TechInfoSection(
-                    item: techItem,
-                    tech: _targetTech,
-                    notProbedHint: _probes && _targetTech == null,
+              // BUG-335: openings, bonus videos, files without a number.
+              if (details.extras.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailExtras,
+                    child: ExtrasRow(item: show, extras: details.extras),
                   ),
                 ),
+              if (techItem != null && (_targetTech != null || _probes))
+                SliverToBoxAdapter(
+                  child: DetailSection(
+                    title: l.detailTechInfo,
+                    child: TechInfoSection(
+                      item: techItem,
+                      tech: _targetTech,
+                      notProbedHint: _probes && _targetTech == null,
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: SizedBox(height: d.bottomOf(context) + 24),
               ),
-            SliverToBoxAdapter(
-              child: SizedBox(height: d.bottomOf(context) + 24),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1372,8 +1401,25 @@ class _EpisodeCard extends StatelessWidget {
   /// press, right click, a held OK, the menu key, «⋯»).
   final ValueChanged<Offset>? onMenu;
 
+  // SYNC-023: the bar moves with another device that plays the episode.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LiveProgress(
+    itemId: episode.item.id,
+    builder: (context, live) => _card(
+      context,
+      // Playing it again does not take its watched mark away.
+      live == null || episode.watched
+          ? episode
+          : ShowEpisode(
+              item: episode.item,
+              tmdbSeason: episode.tmdbSeason,
+              tmdbEpisode: episode.tmdbEpisode,
+              progress: live,
+            ),
+    ),
+  );
+
+  Widget _card(BuildContext context, ShowEpisode episode) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final l = context.l10n;
@@ -1434,7 +1480,7 @@ class _EpisodeCard extends StatelessWidget {
               Positioned(
                 top: 6,
                 left: 6,
-                child: OfflineBadge(itemId: e.id, size: 16),
+                child: OfflineBadge(itemId: e.id, size: 16, onArt: true),
               ),
             if (more != null && !horizontal && !d.isCompact(context))
               Positioned(top: 2, right: 2, child: more),

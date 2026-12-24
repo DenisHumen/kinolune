@@ -64,6 +64,7 @@ import '../platform/android_tv.dart';
 import '../platform/app_links.dart';
 import '../platform/app_menu.dart';
 import '../platform/form_factor.dart';
+import '../platform/open_recent.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_locks.dart';
 import '../theme/kinolune_theme.dart';
@@ -74,9 +75,11 @@ import '../widgets/logo.dart';
 import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
+import '../widgets/unsaved_changes.dart';
 import 'breakpoints.dart';
 import 'chrome_veil.dart';
 import 'inline_title.dart';
+import 'mini_player_space.dart';
 import 'phone_tab_bar.dart';
 import 'section_active.dart';
 import 'shell_bleed.dart';
@@ -158,6 +161,9 @@ class AppShellState extends State<AppShell> {
   /// The minimized Twitch live stream (TWI-051).
   final twitchMini = TwitchMiniPlayerController();
 
+  /// The height of the mini player, for the messages above it (BUG-292).
+  final miniHeight = ValueNotifier<double?>(null);
+
   /// PLAY-AND-009: Watch Next and launcher links on Android TV.
   AndroidTvLauncher? _tv;
   ShareIntake? _share;
@@ -218,6 +224,7 @@ class AppShellState extends State<AppShell> {
       _services?.profileControl.relockSettings();
     }
     if (s == _section) _reselect(s);
+    if (s != _section) _closeDownloads();
     // UI-065: another section is a page change (the TV menu selects on
     // focus, so this one replaces the focus tick).
     if (s != _section) UiSounds.play(UiSound.page);
@@ -233,6 +240,10 @@ class AppShellState extends State<AppShell> {
   void _reselect(Section s) {
     final nav = _navKeys[s]!.currentState;
     if (nav == null) return;
+    if (UnsavedChangesScope.holds(nav)) {
+      nav.maybePop().ignore();
+      return;
+    }
     if (nav.canPop()) {
       // A popped route hands the focus to the page below; a menu item
       // activated by Enter / Space / OK keeps it (the next press scrolls
@@ -321,9 +332,30 @@ class AppShellState extends State<AppShell> {
   }
 
   /// Opens the Downloads screen (UI-018) over the current section.
-  void openDownloads() => _navKeys[_section]!.currentState?.push(
-    MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
-  );
+  /// It is a place of its own in the menu, not a page of that section: the
+  /// next section closes it (BUG-305), a second press does not stack it.
+  void openDownloads() {
+    final nav = _navKeys[_section]!.currentState;
+    if (nav == null) return;
+    final open = _downloads;
+    if (open != null && open.isCurrent && open.navigator == nav) return;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => const DownloadsScreen(),
+    );
+    _downloads = route;
+    nav.push(route);
+  }
+
+  Route<void>? _downloads;
+
+  /// Removed without a transition: the section it covers is leaving the
+  /// screen. A film opened from Downloads stays, like any other page.
+  void _closeDownloads() {
+    final route = _downloads;
+    if (route == null || !route.isCurrent) return;
+    _downloads = null;
+    route.navigator?.removeRoute(route);
+  }
 
   /// The phone Library tab: the last of Movies / TV Shows that was open.
   void selectLibrary() => select(
@@ -363,11 +395,13 @@ class AppShellState extends State<AppShell> {
     if (!identical(services, _services)) {
       _services?.twitchShown.removeListener(_onShowTwitch);
       _services?.profileControl.removeListener(_onShowTwitch);
+      _services?.profileControl.removeListener(_onLock);
       _services?.audiobooks.shown.removeListener(_onShowBooks);
       services.audiobooks.shown.addListener(_onShowBooks);
       _showBooks = services.audiobooks.shown.value;
       _services = services..twitchShown.addListener(_onShowTwitch);
       services.profileControl.addListener(_onShowTwitch);
+      services.profileControl.addListener(_onLock);
       _showTwitch = services.twitchVisible;
       _showMusic = !services.profileControl.musicHidden;
       if (!_showTwitch && _section == Section.twitch) _section = Section.home;
@@ -381,6 +415,7 @@ class AppShellState extends State<AppShell> {
       _startTv(services);
       _startShare(services);
       _startLinks();
+      OpenRecent.instance.follow(services.profileControl);
     }
   }
 
@@ -415,6 +450,13 @@ class AppShellState extends State<AppShell> {
   }
 
   Future<bool> _takeLink(AppLink link) => takeAppLink(this, link);
+
+  /// BUG-267: a link that came under the App Lock pad opens after the PIN.
+  void _onLock() {
+    if (!_services!.profileControl.locked) {
+      AppLinkQueue.instance.attach(_takeLink);
+    }
+  }
 
   /// UI-035, LIB-027: files shared to Kinolune go to the library (movies,
   /// shows, music, discs) or to «Личное» (photos, camera videos).
@@ -465,18 +507,21 @@ class AppShellState extends State<AppShell> {
   void dispose() {
     _services?.twitchShown.removeListener(_onShowTwitch);
     _services?.profileControl.removeListener(_onShowTwitch);
+    _services?.profileControl.removeListener(_onLock);
     _services?.audiobooks.shown.removeListener(_onShowBooks);
     _tv?.dispose();
     _share?.dispose();
     _links?.dispose();
     AppLinkQueue.instance.detach(_takeLink);
     inlineTitle.dispose();
+    miniHeight.dispose();
     twitchMini.dispose();
     AppShell.chromeLeft.value = 0;
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
     _bleedHost.dispose();
+    _tvMini.dispose();
     for (final f in _menuFocus.values) {
       f.dispose();
     }
@@ -533,6 +578,104 @@ class AppShellState extends State<AppShell> {
 
   bool get _nestedCanPop => _navKeys[_section]!.currentState?.canPop() ?? false;
 
+  /// BUG-287: the music (a book, a cast) over the page of the TV layout.
+  final _tvMini = FocusNode(
+    debugLabel: 'tv-mini', // l10n-ignore
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// Where focus was before [_tvMini].
+  FocusNode? _beforeMini;
+
+  KeyEventResult _tvPageKey(FocusNode node, KeyEvent event) {
+    final up = _tvUp(node, event);
+    return up == KeyEventResult.ignored ? _tvDown(event) : up;
+  }
+
+  /// Down from the last line of the page goes to what plays over it: the
+  /// menu goes to the page, not to it. A held arrow stops
+  /// at the end of the page.
+  KeyEventResult _tvDown(KeyEvent event) {
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.arrowDown ||
+        node == null ||
+        ctx == null ||
+        !ctx.mounted ||
+        ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return KeyEventResult.ignored;
+    }
+    final scope = _tvPageScope(node);
+    final below = scope?.traversalDescendants.any(
+      (n) =>
+          !identical(n, node) &&
+          n is! FocusScopeNode &&
+          (n.context?.mounted ?? false) &&
+          !n.rect.isEmpty &&
+          n.rect.bottom > node.rect.bottom &&
+          n.rect.center.dy > node.rect.center.dy,
+    );
+    final mini = _tvMini.traversalDescendants.firstOrNull;
+    if (mini == null || (below ?? true)) return KeyEventResult.ignored;
+    _beforeMini = node;
+    mini.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// Past the last button of the menu is what plays, too: the way there
+  /// without going through a long page.
+  KeyEventResult _tvMenuKey(FocusNode menu, KeyEvent event) {
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (event is! KeyDownEvent || node == null || ctx == null || !ctx.mounted) {
+      return KeyEventResult.ignored;
+    }
+    final rtl = Directionality.of(ctx) == TextDirection.rtl;
+    if (event.logicalKey !=
+        (rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight)) {
+      return KeyEventResult.ignored;
+    }
+    final x = node.rect.center.dx;
+    final more = menu.traversalDescendants.any(
+      (n) =>
+          !n.rect.isEmpty &&
+          (rtl ? n.rect.center.dx < x : n.rect.center.dx > x),
+    );
+    final mini = _tvMini.traversalDescendants.firstOrNull;
+    if (more || mini == null) return KeyEventResult.ignored;
+    _beforeMini = node;
+    mini.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// Up from what plays returns to where it was entered from.
+  KeyEventResult _tvMiniKey(FocusNode _, KeyEvent event) {
+    final before = _beforeMini;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.arrowUp ||
+        before == null ||
+        !(before.context?.mounted ?? false) ||
+        !before.canRequestFocus) {
+      return KeyEventResult.ignored;
+    }
+    _beforeMini = null;
+    before.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  /// The page's route: the scope right under the section's navigator (whose
+  /// own node is not a scope: TV-002, it was never found).
+  FocusNode? _tvPageScope(FocusNode node) {
+    final nav = _navKeys[_section]!.currentState?.focusNode;
+    for (final n in [node, ...node.ancestors]) {
+      if (identical(n.parent, nav)) return n;
+    }
+    return null;
+  }
+
   /// UI-060: on TV, Up from the top row of a page goes to the section's
   /// tab in the top menu (tvOS tab bar) and shows the page from its top.
   /// Anything focusable above keeps Up inside the page (a row above is
@@ -546,16 +689,7 @@ class AppShellState extends State<AppShell> {
     if (node == null || ctx == null || !ctx.mounted) {
       return KeyEventResult.ignored;
     }
-    // The page's route: the scope right under the section's navigator
-    // (whose own node is not a scope: TV-002, it was never found).
-    final nav = _navKeys[_section]!.currentState?.focusNode;
-    FocusNode? scope;
-    for (final n in [node, ...node.ancestors]) {
-      if (identical(n.parent, nav)) {
-        scope = n;
-        break;
-      }
-    }
+    final scope = _tvPageScope(node);
     final top = node.rect.top;
     // TV-002: what is laid out and shown, not a scope or an element of
     // nothing (a page's own scope, a hidden field).
@@ -610,7 +744,8 @@ class AppShellState extends State<AppShell> {
     }
     final nav = _navKeys[_section]!.currentState;
     if (nav != null && nav.canPop()) {
-      nav.pop();
+      // BUG-336: a page with unsaved changes asks first.
+      UnsavedChangesScope.holds(nav) ? nav.maybePop().ignore() : nav.pop();
       return;
     }
     if (d.isTv && !(_menuFocus[_section]!.hasFocus)) {
@@ -640,10 +775,16 @@ class AppShellState extends State<AppShell> {
         for (final s in Section.values)
           SectionActive(
             active: s == _section,
-            // BUG-015: an inactive section is out of the semantics tree.
-            child: HiddenSemantics(
-              hidden: s != _section,
-              child: _sectionNavigator(s),
+            // BUG-270: an IndexedStack leaves the tickers of its hidden
+            // children on, and a page takes them for "I am on screen": its
+            // trailer went on playing behind the other section.
+            child: TickerMode(
+              enabled: s == _section,
+              // BUG-015: an inactive section is out of the semantics tree.
+              child: HiddenSemantics(
+                hidden: s != _section,
+                child: _sectionNavigator(s),
+              ),
             ),
           ),
       ],
@@ -697,9 +838,14 @@ class AppShellState extends State<AppShell> {
       },
       child: Shortcuts(
         shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.escape): _BackIntent(),
+          // One step a press, however long it is held (BUG-257).
+          SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+              _BackIntent(),
           // TV-002: gamepad B is Back, as on Android TV.
-          SingleActivator(LogicalKeyboardKey.gameButtonB): _BackIntent(),
+          SingleActivator(
+            LogicalKeyboardKey.gameButtonB,
+            includeRepeats: false,
+          ): _BackIntent(),
         },
         child: Actions(
           actions: {
@@ -716,7 +862,7 @@ class AppShellState extends State<AppShell> {
             child: HiddenSemantics(
               hidden: false,
               // DIST-036: «a Kinolune OS update is out», top right.
-              child: OsUpdateNoticeHost(child: body),
+              child: OsUpdateNoticeHost(child: AppMenuCover(child: body)),
             ),
           ),
         ),
@@ -1210,6 +1356,8 @@ class _SidebarLayout extends StatelessWidget {
     final collapsed = Services.of(context).sidebarCollapsed;
     return Scaffold(
       key: const ValueKey('nav-sidebar'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 20),
       // DSN-040: the page is drawn under the panel (see [_PanelRow]).
       body: _PanelRow(
         children: [
@@ -1273,14 +1421,17 @@ class _SidebarLayout extends StatelessWidget {
                             network: NetworkStatusButton(),
                           ),
                         ),
-                      const Positioned(
+                      Positioned(
                         left: 24,
                         right: 24,
                         bottom: 20,
                         child: Center(
-                          child: _MiniPlayer(
-                            maxWidth: 1040,
-                            style: MiniPlayerStyle.bar,
+                          child: PlayerBarHeight(
+                            height: shell.miniHeight,
+                            child: const _MiniPlayer(
+                              maxWidth: 1040,
+                              style: MiniPlayerStyle.bar,
+                            ),
                           ),
                         ),
                       ),
@@ -1634,6 +1785,8 @@ class _RailLayout extends StatelessWidget {
     final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-rail'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 16),
       // DSN-040: the page is drawn under the rail (see [_PanelRow]).
       body: _PanelRow(
         children: [
@@ -1704,14 +1857,17 @@ class _RailLayout extends StatelessWidget {
                         network: NetworkStatusButton(),
                       ),
                     ),
-                  const Positioned(
+                  Positioned(
                     left: 16,
                     right: 16,
                     bottom: 16,
                     child: Center(
-                      child: _MiniPlayer(
-                        maxWidth: 1040,
-                        style: MiniPlayerStyle.bar,
+                      child: PlayerBarHeight(
+                        height: shell.miniHeight,
+                        child: const _MiniPlayer(
+                          maxWidth: 1040,
+                          style: MiniPlayerStyle.bar,
+                        ),
                       ),
                     ),
                   ),
@@ -1818,6 +1974,11 @@ class _TabletLayout extends StatelessWidget {
     final settings = shell.section == Section.settings;
     return Scaffold(
       key: const ValueKey('nav-top-tabs'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(
+        height: shell.miniHeight,
+        gap: 16 + media.padding.bottom,
+      ),
       body: Stack(
         children: [
           Positioned.fill(
@@ -1900,8 +2061,14 @@ class _TabletLayout extends StatelessWidget {
             left: 16,
             right: 16,
             bottom: 16 + media.padding.bottom,
-            child: const Center(
-              child: _MiniPlayer(maxWidth: 1040, style: MiniPlayerStyle.bar),
+            child: Center(
+              child: PlayerBarHeight(
+                height: shell.miniHeight,
+                child: const _MiniPlayer(
+                  maxWidth: 1040,
+                  style: MiniPlayerStyle.bar,
+                ),
+              ),
             ),
           ),
         ],
@@ -1958,6 +2125,8 @@ class _PhoneLayout extends StatelessWidget {
     );
     return Scaffold(
       key: const ValueKey('nav-tabs'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 8),
       // DSN-043: the page runs on under the glass; its scrollables end
       // clear of the bar (KDensity.bottomOf).
       extendBody: true,
@@ -2019,7 +2188,10 @@ class _PhoneLayout extends StatelessWidget {
                 padding: EdgeInsets.only(
                   bottom: 8 + MediaQuery.paddingOf(context).bottom,
                 ),
-                child: const _MiniPlayer(),
+                child: PlayerBarHeight(
+                  height: shell.miniHeight,
+                  child: const _MiniPlayer(),
+                ),
               ),
             ),
           ),
@@ -2077,6 +2249,8 @@ class _TvLayout extends StatelessWidget {
     final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-top-menu'),
+      floatingActionButtonLocation: MiniPlayerSpace.location,
+      floatingActionButton: MiniPlayerSpace(height: shell.miniHeight, gap: 24),
       body: Column(
         children: [
           Padding(
@@ -2086,76 +2260,81 @@ class _TvLayout extends StatelessWidget {
               d.pageInsets.right,
               6,
             ),
-            child: FocusTraversalGroup(
-              child: Row(
-                children: [
-                  const KinoluneLogo(size: 26),
-                  const SizedBox(width: 28),
-                  // Scrolls when the labels do not fit (long translations,
-                  // the Streams section, TWI-013); left-aligned otherwise.
-                  // DSN-030: the tabs sit in one glass capsule.
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: PaGlass(
-                        key: const ValueKey('nav-top-glass'),
-                        level: PaGlassLevel.thin,
-                        borderRadius: BorderRadius.circular(999),
-                        padding: const EdgeInsets.all(4),
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          clipBehavior: Clip.none,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final s in shell.menuSections)
-                                if (s != Section.search &&
-                                    s != Section.settings) ...[
-                                  _TvTab(shell: shell, section: s),
-                                  const SizedBox(width: 4),
-                                ],
-                            ],
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: shell._tvMenuKey,
+              child: FocusTraversalGroup(
+                child: Row(
+                  children: [
+                    const KinoluneLogo(size: 26),
+                    const SizedBox(width: 28),
+                    // Scrolls when the labels do not fit (long translations,
+                    // the Streams section, TWI-013); left-aligned otherwise.
+                    // DSN-030: the tabs sit in one glass capsule.
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: PaGlass(
+                          key: const ValueKey('nav-top-glass'),
+                          level: PaGlassLevel.thin,
+                          borderRadius: BorderRadius.circular(999),
+                          padding: const EdgeInsets.all(4),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            clipBehavior: Clip.none,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final s in shell.menuSections)
+                                  if (s != Section.search &&
+                                      s != Section.settings) ...[
+                                    _TvTab(shell: shell, section: s),
+                                    const SizedBox(width: 4),
+                                  ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  // DIST-032 / DIST-036: Kinolune OS update, Wi-Fi and
-                  // network (Linux).
-                  const SystemStatusButtons(
-                    network: NetworkStatusButton(size: 20),
-                  ),
-                  const SizedBox(width: 6),
-                  // DSN-051: search and settings sit in a capsule of the
-                  // same glass as the tabs, the same height, so they read as
-                  // part of the bar rather than loose icons.
-                  PaGlass(
-                    key: const ValueKey('nav-top-tools'),
-                    level: PaGlassLevel.thin,
-                    borderRadius: BorderRadius.circular(999),
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _TvTab(
-                          shell: shell,
-                          section: Section.search,
-                          iconOnly: true,
-                        ),
-                        const SizedBox(width: 4),
-                        _TvTab(
-                          shell: shell,
-                          section: Section.settings,
-                          iconOnly: true,
-                        ),
-                      ],
+                    // DIST-032 / DIST-036: Kinolune OS update, Wi-Fi and
+                    // network (Linux).
+                    const SystemStatusButtons(
+                      network: NetworkStatusButton(size: 20),
                     ),
-                  ),
-                  if (Services.of(context).tvMode.on) ...[
                     const SizedBox(width: 6),
-                    const _LeaveTvMode(),
+                    // DSN-051: search and settings sit in a capsule of the
+                    // same glass as the tabs, the same height, so they read as
+                    // part of the bar rather than loose icons.
+                    PaGlass(
+                      key: const ValueKey('nav-top-tools'),
+                      level: PaGlassLevel.thin,
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.all(4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _TvTab(
+                            shell: shell,
+                            section: Section.search,
+                            iconOnly: true,
+                          ),
+                          const SizedBox(width: 4),
+                          _TvTab(
+                            shell: shell,
+                            section: Section.settings,
+                            iconOnly: true,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (Services.of(context).tvMode.on) ...[
+                      const SizedBox(width: 6),
+                      const _LeaveTvMode(),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -2166,14 +2345,24 @@ class _TvLayout extends StatelessWidget {
                   child: Focus(
                     canRequestFocus: false,
                     skipTraversal: true,
-                    onKeyEvent: shell._tvUp,
+                    onKeyEvent: shell._tvPageKey,
                     child: content,
                   ),
                 ),
-                const Positioned(
+                Positioned(
                   right: 40,
                   bottom: 24,
-                  child: _MiniPlayer(maxWidth: 420, style: MiniPlayerStyle.tv),
+                  child: Focus(
+                    focusNode: shell._tvMini,
+                    onKeyEvent: shell._tvMiniKey,
+                    child: PlayerBarHeight(
+                      height: shell.miniHeight,
+                      child: const _MiniPlayer(
+                        maxWidth: 420,
+                        style: MiniPlayerStyle.tv,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -82,7 +82,7 @@ enum MusicArtwork {
 }
 
 /// Pictures of the screens: `pa-art:` ones from the open library, the rest
-/// from the network.
+/// from the network or, for the demo, from the app.
 final class LibraryImageSource: ImageSource, @unchecked Sendable {
     static let shared = LibraryImageSource()
 
@@ -96,6 +96,13 @@ final class LibraryImageSource: ImageSource, @unchecked Sendable {
     }
 
     func fetchImage(_ remoteURL: String) async throws -> Data {
+        // PKG-013: pictures of the demo, in the app itself; no other file.
+        if let file = URL(string: remoteURL), file.isFileURL {
+            guard let own = Bundle.main.resourceURL?.standardizedFileURL.path,
+                  file.standardizedFileURL.path.hasPrefix(own + "/")
+            else { throw ImageSourceError.badURL(remoteURL) }
+            return try Data(contentsOf: file)
+        }
         guard let reference = MusicArtwork.reference(remoteURL) else { return try await web.fetchImage(remoteURL) }
         guard let library else { throw ImageSourceError.badURL(remoteURL) }
         return try await Task.detached(priority: .utility) {

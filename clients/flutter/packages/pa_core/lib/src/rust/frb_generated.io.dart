@@ -23,6 +23,8 @@ import 'api/episodes.dart';
 import 'api/events.dart';
 import 'api/files.dart';
 import 'api/folder_rules.dart';
+import 'api/franchise.dart';
+import 'api/hash_dataset.dart';
 import 'api/images.dart';
 import 'api/jellyfin.dart';
 import 'api/knowledge.dart';
@@ -877,6 +879,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreChatWordRule dco_decode_box_autoadd_core_chat_word_rule(dynamic raw);
 
   @protected
+  CoreCloudChanged dco_decode_box_autoadd_core_cloud_changed(dynamic raw);
+
+  @protected
   CoreDiscPlayback dco_decode_box_autoadd_core_disc_playback(dynamic raw);
 
   @protected
@@ -904,10 +909,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFileRef dco_decode_box_autoadd_core_file_ref(dynamic raw);
 
   @protected
+  CoreFranchiseNext dco_decode_box_autoadd_core_franchise_next(dynamic raw);
+
+  @protected
   CoreInputField dco_decode_box_autoadd_core_input_field(dynamic raw);
 
   @protected
   CoreItem dco_decode_box_autoadd_core_item(dynamic raw);
+
+  @protected
+  CoreItemKeys dco_decode_box_autoadd_core_item_keys(dynamic raw);
 
   @protected
   CoreJellyfinPlayback dco_decode_box_autoadd_core_jellyfin_playback(
@@ -1247,6 +1258,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreCloudAuth dco_decode_core_cloud_auth(dynamic raw);
 
   @protected
+  CoreCloudChanged dco_decode_core_cloud_changed(dynamic raw);
+
+  @protected
+  CoreCloudFile dco_decode_core_cloud_file(dynamic raw);
+
+  @protected
   CoreCloudProvider dco_decode_core_cloud_provider(dynamic raw);
 
   @protected
@@ -1334,6 +1351,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFamilySource dco_decode_core_family_source(dynamic raw);
 
   @protected
+  CoreFieldSource dco_decode_core_field_source(dynamic raw);
+
+  @protected
   CoreFileEntry dco_decode_core_file_entry(dynamic raw);
 
   @protected
@@ -1364,6 +1384,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFolderSync dco_decode_core_folder_sync(dynamic raw);
 
   @protected
+  CoreFranchiseNext dco_decode_core_franchise_next(dynamic raw);
+
+  @protected
+  CoreHashExport dco_decode_core_hash_export(dynamic raw);
+
+  @protected
+  CoreHashImport dco_decode_core_hash_import(dynamic raw);
+
+  @protected
   CoreHdrFacet dco_decode_core_hdr_facet(dynamic raw);
 
   @protected
@@ -1389,6 +1418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreItemDetails dco_decode_core_item_details(dynamic raw);
+
+  @protected
+  CoreItemKeys dco_decode_core_item_keys(dynamic raw);
 
   @protected
   CoreItemKind dco_decode_core_item_kind(dynamic raw);
@@ -2214,6 +2246,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreChatWordRule> dco_decode_list_core_chat_word_rule(dynamic raw);
 
   @protected
+  List<CoreCloudFile> dco_decode_list_core_cloud_file(dynamic raw);
+
+  @protected
   List<CoreCloudProvider> dco_decode_list_core_cloud_provider(dynamic raw);
 
   @protected
@@ -2262,6 +2297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreFamilySource> dco_decode_list_core_family_source(dynamic raw);
+
+  @protected
+  List<CoreFieldSource> dco_decode_list_core_field_source(dynamic raw);
 
   @protected
   List<CoreFileEntry> dco_decode_list_core_file_entry(dynamic raw);
@@ -2654,6 +2692,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreChatStatus? dco_decode_opt_box_autoadd_core_chat_status(dynamic raw);
 
   @protected
+  CoreCloudChanged? dco_decode_opt_box_autoadd_core_cloud_changed(dynamic raw);
+
+  @protected
   CoreDiscPlayback? dco_decode_opt_box_autoadd_core_disc_playback(dynamic raw);
 
   @protected
@@ -2675,10 +2716,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFileRef? dco_decode_opt_box_autoadd_core_file_ref(dynamic raw);
 
   @protected
+  CoreFranchiseNext? dco_decode_opt_box_autoadd_core_franchise_next(
+    dynamic raw,
+  );
+
+  @protected
   CoreInputField? dco_decode_opt_box_autoadd_core_input_field(dynamic raw);
 
   @protected
   CoreItem? dco_decode_opt_box_autoadd_core_item(dynamic raw);
+
+  @protected
+  CoreItemKeys? dco_decode_opt_box_autoadd_core_item_keys(dynamic raw);
 
   @protected
   CoreJellyfinPlayback? dco_decode_opt_box_autoadd_core_jellyfin_playback(
@@ -3666,6 +3715,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreCloudChanged sse_decode_box_autoadd_core_cloud_changed(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreDiscPlayback sse_decode_box_autoadd_core_disc_playback(
     SseDeserializer deserializer,
   );
@@ -3709,12 +3763,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreFranchiseNext sse_decode_box_autoadd_core_franchise_next(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreInputField sse_decode_box_autoadd_core_input_field(
     SseDeserializer deserializer,
   );
 
   @protected
   CoreItem sse_decode_box_autoadd_core_item(SseDeserializer deserializer);
+
+  @protected
+  CoreItemKeys sse_decode_box_autoadd_core_item_keys(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreJellyfinPlayback sse_decode_box_autoadd_core_jellyfin_playback(
@@ -4174,6 +4238,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreCloudAuth sse_decode_core_cloud_auth(SseDeserializer deserializer);
 
   @protected
+  CoreCloudChanged sse_decode_core_cloud_changed(SseDeserializer deserializer);
+
+  @protected
+  CoreCloudFile sse_decode_core_cloud_file(SseDeserializer deserializer);
+
+  @protected
   CoreCloudProvider sse_decode_core_cloud_provider(
     SseDeserializer deserializer,
   );
@@ -4275,6 +4345,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFamilySource sse_decode_core_family_source(SseDeserializer deserializer);
 
   @protected
+  CoreFieldSource sse_decode_core_field_source(SseDeserializer deserializer);
+
+  @protected
   CoreFileEntry sse_decode_core_file_entry(SseDeserializer deserializer);
 
   @protected
@@ -4305,6 +4378,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFolderSync sse_decode_core_folder_sync(SseDeserializer deserializer);
 
   @protected
+  CoreFranchiseNext sse_decode_core_franchise_next(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreHashExport sse_decode_core_hash_export(SseDeserializer deserializer);
+
+  @protected
+  CoreHashImport sse_decode_core_hash_import(SseDeserializer deserializer);
+
+  @protected
   CoreHdrFacet sse_decode_core_hdr_facet(SseDeserializer deserializer);
 
   @protected
@@ -4332,6 +4416,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreItemDetails sse_decode_core_item_details(SseDeserializer deserializer);
+
+  @protected
+  CoreItemKeys sse_decode_core_item_keys(SseDeserializer deserializer);
 
   @protected
   CoreItemKind sse_decode_core_item_kind(SseDeserializer deserializer);
@@ -5383,6 +5470,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreCloudFile> sse_decode_list_core_cloud_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreCloudProvider> sse_decode_list_core_cloud_provider(
     SseDeserializer deserializer,
   );
@@ -5455,6 +5547,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreFamilySource> sse_decode_list_core_family_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreFieldSource> sse_decode_list_core_field_source(
     SseDeserializer deserializer,
   );
 
@@ -6055,6 +6152,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreCloudChanged? sse_decode_opt_box_autoadd_core_cloud_changed(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreDiscPlayback? sse_decode_opt_box_autoadd_core_disc_playback(
     SseDeserializer deserializer,
   );
@@ -6090,12 +6192,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreFranchiseNext? sse_decode_opt_box_autoadd_core_franchise_next(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreInputField? sse_decode_opt_box_autoadd_core_input_field(
     SseDeserializer deserializer,
   );
 
   @protected
   CoreItem? sse_decode_opt_box_autoadd_core_item(SseDeserializer deserializer);
+
+  @protected
+  CoreItemKeys? sse_decode_opt_box_autoadd_core_item_keys(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreJellyfinPlayback? sse_decode_opt_box_autoadd_core_jellyfin_playback(
@@ -7286,6 +7398,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_cloud_changed(
+    CoreCloudChanged self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_disc_playback(
     CoreDiscPlayback self,
     SseSerializer serializer,
@@ -7340,6 +7458,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_franchise_next(
+    CoreFranchiseNext self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_input_field(
     CoreInputField self,
     SseSerializer serializer,
@@ -7348,6 +7472,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_item(
     CoreItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_item_keys(
+    CoreItemKeys self,
     SseSerializer serializer,
   );
 
@@ -7940,6 +8070,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_cloud_auth(CoreCloudAuth self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_cloud_changed(
+    CoreCloudChanged self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_cloud_file(CoreCloudFile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_cloud_provider(
     CoreCloudProvider self,
     SseSerializer serializer,
@@ -8093,6 +8232,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_field_source(
+    CoreFieldSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_file_entry(CoreFileEntry self, SseSerializer serializer);
 
   @protected
@@ -8144,6 +8289,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_franchise_next(
+    CoreFranchiseNext self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_hash_export(
+    CoreHashExport self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_hash_import(
+    CoreHashImport self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_hdr_facet(CoreHdrFacet self, SseSerializer serializer);
 
   @protected
@@ -8184,6 +8347,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreItemDetails self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_item_keys(CoreItemKeys self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_item_kind(CoreItemKind self, SseSerializer serializer);
@@ -9620,6 +9786,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_cloud_file(
+    List<CoreCloudFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_cloud_provider(
     List<CoreCloudProvider> self,
     SseSerializer serializer,
@@ -9712,6 +9884,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_family_source(
     List<CoreFamilySource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_field_source(
+    List<CoreFieldSource> self,
     SseSerializer serializer,
   );
 
@@ -10448,6 +10626,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_core_cloud_changed(
+    CoreCloudChanged? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_core_disc_playback(
     CoreDiscPlayback? self,
     SseSerializer serializer,
@@ -10490,6 +10674,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_core_franchise_next(
+    CoreFranchiseNext? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_core_input_field(
     CoreInputField? self,
     SseSerializer serializer,
@@ -10498,6 +10688,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_item(
     CoreItem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_item_keys(
+    CoreItemKeys? self,
     SseSerializer serializer,
   );
 

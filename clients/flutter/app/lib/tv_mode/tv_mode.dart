@@ -7,6 +7,7 @@
 
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -35,6 +36,11 @@ class TvMode extends ChangeNotifier {
   /// «Открывать при запуске».
   final ValueNotifier<bool> onStart = ValueNotifier(false);
 
+  /// «Размер интерфейса»: how much larger than drawn, one of
+  /// [TvModeScale.sizes].
+  double get interfaceSize => _interfaceSize;
+  double _interfaceSize = 1;
+
   bool _on = false;
   bool get on => _on;
 
@@ -42,6 +48,12 @@ class TvMode extends ChangeNotifier {
   Future<void> load({List<String> arguments = const []}) async {
     if (!supported) return;
     onStart.value = await preferences.read(Preferences.tvModeOnStart) == 'true';
+    final percent = int.tryParse(
+      await preferences.read(Preferences.tvModeSize) ?? '',
+    );
+    for (final size in TvModeScale.sizes) {
+      if (_percent(size) == percent) _interfaceSize = size;
+    }
     if (onStart.value || arguments.contains(kTvModeArgument)) set(true);
   }
 
@@ -68,6 +80,19 @@ class TvMode extends ChangeNotifier {
     return preferences.write(Preferences.tvModeOnStart, value ? 'true' : null);
   }
 
+  static int _percent(double size) => (size * 100).round();
+
+  Future<void> setInterfaceSize(double size) {
+    if (size != _interfaceSize) {
+      _interfaceSize = size;
+      notifyListeners();
+    }
+    return preferences.write(
+      Preferences.tvModeSize,
+      size == 1 ? null : '${_percent(size)}',
+    );
+  }
+
   /// How the app looks now on a device that is [own] by itself.
   FormFactor formFactor(FormFactor own) => _on ? FormFactor.tv : own;
 
@@ -78,24 +103,48 @@ class TvMode extends ChangeNotifier {
   }
 }
 
-/// Draws [child] as if the screen were [height] points high, as TV boxes
-/// report it: on a 1440 or 2160 point monitor the TV layout would be tiny.
+/// Draws [child] on the canvas the TV layout is made for, 960 by 540 points
+/// as TV boxes report it, and enlarges it to the screen: on a 1440 or 2160
+/// point monitor the TV layout would be tiny.
+///
+/// The smaller side decides (BUG-257): the canvas is never narrower than
+/// [width] or lower than [height] at the normal size, and what is left of a
+/// wide or a tall screen is more room for the page.
 class TvModeScale extends StatelessWidget {
-  const TvModeScale({super.key, required this.enabled, required this.child});
+  const TvModeScale({
+    super.key,
+    required this.enabled,
+    this.interfaceSize = 1,
+    required this.child,
+  });
 
   final bool enabled;
+
+  /// One of [sizes]; the canvas gets as much smaller.
+  final double interfaceSize;
   final Widget child;
 
-  /// What the TV layout is drawn for.
-  static const height = 720.0;
+  /// What the TV layout is drawn for: half of the 1920 by 1080 the
+  /// `density/tv` tokens are in (`KDensity.tv`).
+  static const width = 960.0, height = 540.0;
+
+  /// «Размер интерфейса».
+  static const sizes = [1.0, 1.15, 1.3];
+
+  /// The large text of the system and the size of the interface together
+  /// make the text no larger than this.
+  static const maxText = 1.5;
+
+  /// How much larger than its canvas the interface is on [screen].
+  static double scaleOn(Size screen, [double interfaceSize = 1]) =>
+      (math.min(screen.width / width, screen.height / height) * interfaceSize)
+          .clamp(.5, 16.0);
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final size = media.size;
-    final scale = enabled && size.height > 0
-        ? (size.height / height).clamp(.6, 4.0)
-        : 1.0;
+    final scale = enabled && !size.isEmpty ? scaleOn(size, interfaceSize) : 1.0;
     final inner = size / scale;
     // Always the same tree: entering and leaving keeps every page.
     return FittedBox(
@@ -103,7 +152,7 @@ class TvModeScale extends StatelessWidget {
       child: SizedBox.fromSize(
         size: inner.isEmpty ? const Size(1, 1) : inner,
         child: MediaQuery(
-          data: scale == 1
+          data: !enabled
               ? media
               : media.copyWith(
                   size: inner,
@@ -112,6 +161,9 @@ class TvModeScale extends StatelessWidget {
                   padding: media.padding / scale,
                   viewPadding: media.viewPadding / scale,
                   viewInsets: media.viewInsets / scale,
+                  textScaler: media.textScaler.clamp(
+                    maxScaleFactor: maxText / interfaceSize,
+                  ),
                 ),
           child: child,
         ),

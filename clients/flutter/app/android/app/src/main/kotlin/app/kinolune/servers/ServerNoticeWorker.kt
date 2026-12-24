@@ -251,7 +251,7 @@ class ServerNoticeWorker(context: Context, params: WorkerParameters) : Worker(co
                 .setPackage(context.packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val notification = NotificationCompat.Builder(context, channel.first)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_kinolune)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)

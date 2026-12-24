@@ -63,6 +63,10 @@ just tests::media-selftest     # юнит-тесты инструментов (F
   что `dovi_tool generate`) и добавляет NAL 62 в каждый access unit; конфигурацию контейнера
   (`dvcC` в MP4, BlockAdditionMapping в MKV) пишет BSF FFmpeg `dovi_rpu`. Профиль 5 — с
   неуказанным VUI, как настоящие P5-файлы: без RPU-reshaping цвета неверные, это и проверяется.
+- **Dolby Vision 7** (рецепт `hdr-dv-p7`) — RPU 8.1 того же крейта, переведённый в MEL; для FEL в него
+  вписан выдуманный остаток (NLQ). Слой улучшения — NAL базового слоя, обёрнутые в тип 63, или отдельная
+  дорожка в `.m2ts`. Картинки в нём нет: сэмпл проверяет разбор, а не сборку слоёв. Запись о профиле 7
+  вписывает `generate.py` (`add_dvcc`).
 - **PGS** — у FFmpeg нет PGS-энкодера, поэтому `.sup` пишет `tools/qa/media/pgs.py`; VobSub и DVB
   получаются из него перекодированием битмапов. Событие N показывает N жёлтых квадратов.
 - **Многоканальный звук** — канал i звучит частотой 300 + 100·i Гц (FL 300, FR 400, FC 500, LFE 600…),
@@ -71,10 +75,14 @@ just tests::media-selftest     # юнит-тесты инструментов (F
   размеру кадра кодека, в FLAC, MP3 (LAME delay/padding), AAC/M4A и Opus. Щелчок на стыке —
   ошибка gapless.
 
-Чего нет и почему: Dolby Atmos (E-AC-3 JOC, TrueHD), DTS-HD MA и DTS:X, DV профиль 7 (FEL),
+Чего нет и почему: Dolby Atmos (E-AC-3 JOC, TrueHD), DTS-HD MA и DTS:X, настоящий слой FEL в DV 7,
 DSD, CEA-608 — свободных энкодеров нет, а коммерческие демо-ролики несвободны. Их проверяют на
 устройствах владельца по чек-листу QA-011. Дисковые структуры (BDMV, VIDEO_TS, ISO) — в фикстурах
 LIB-007.
+
+## Диски
+
+`tools/qa/media/discs.sh OUT_DIR` делает диски с картинкой для живых проверок (PLAY-017): образ Blu-ray с двумя ракурсами, образ с одним клипом, папку `BDMV` и образ DVD, около 260 МБ. Нужны ffmpeg, python3 и cargo. В манифест они не входят. Играет их `clients/flutter/app/integration_test/disc_live_test.dart`.
 
 ## Внешние файлы
 

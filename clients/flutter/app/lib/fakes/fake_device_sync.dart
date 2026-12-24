@@ -12,6 +12,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import '../account/sync_events.dart';
 import '../sync/device_sync.dart';
 
 /// Fakes that can find each other's invitations ("the LAN").
@@ -105,6 +106,12 @@ class FakeDeviceSync implements DeviceSync {
   CloudSyncState cloud = CloudSyncState.off;
   final cloudRounds = <(Uri, String, String)>[];
 
+  /// BUG-246: the number of the event stream each round was given, and how
+  /// long the server wants to be left alone.
+  final cloudHeard = <int?>[];
+  final cloudChanged = <SyncChanged?>[];
+  Duration? cloudRetryAfter;
+
   /// SYNC-022: a change made here, as the core tells of it.
   void changeHere() => _events.add(const SyncEvent(SyncEventKind.cloudPending));
 
@@ -192,14 +199,19 @@ class FakeDeviceSync implements DeviceSync {
     required Uri baseUrl,
     required String accountId,
     required String serviceToken,
+    int? heard,
+    SyncChanged? changed,
   }) async {
     if (!cloud.enabled) return cloud;
     cloudRounds.add((baseUrl, accountId, serviceToken));
+    cloudHeard.add(heard);
+    cloudChanged.add(changed);
     return cloud = CloudSyncState(
       enabled: true,
       lastSync: clock(),
       error: cloudError ?? (paired ? null : FolderSyncError.unpaired),
       devices: paired ? 1 : 0,
+      retryAfter: cloudRetryAfter,
     );
   }
 
@@ -235,6 +247,33 @@ class FakeDeviceSync implements DeviceSync {
     );
     openInvite = invite;
     return invite;
+  }
+
+  /// SYNC-023: servers connected here, and the error the next one gets.
+  final servers = <({String id, String address, String code})>[];
+  SyncErrorCode? serverError;
+
+  @override
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  }) async {
+    if (serverError case final e?) throw SyncException(e);
+    servers.add((id: serverId, address: address, code: code));
+    final known = _family.where((d) => d.id == serverId).firstOrNull;
+    if (known != null) return known;
+    final server = SyncDevice(
+      id: serverId,
+      name: 'Kinolune server', // l10n-ignore
+      kind: SyncDeviceKind.server,
+      fingerprint: '19c4 77e0 d2ab',
+      online: true,
+    );
+    _family = [if (_family.isEmpty) _self else ..._family, server];
+    _events.add(const SyncEvent(SyncEventKind.devicesChanged));
+    return server;
   }
 
   @override

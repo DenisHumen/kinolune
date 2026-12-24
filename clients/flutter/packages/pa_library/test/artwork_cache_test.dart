@@ -29,6 +29,17 @@ void main() {
       cache.cached('https://image.tmdb.org/t/p/w500/x.jpg', width: 200),
       isNull,
     );
+    // A picture over the whole screen (BUG-260): the same rules here.
+    expect(cache.cachedScreen(poster, width: 3840), poster);
+    expect(await cache.resolveScreen(poster, width: 3840), poster);
+    expect(
+      cache.cachedScreen('https://image.tmdb.org/t/p/w1280/x.jpg', width: 3840),
+      isNull,
+    );
+    expect(
+      await cache.resolveScreen('ftp://example.org/x.jpg', width: 3840),
+      isNull,
+    );
     // Unsupported scheme: no exception, just no image.
     expect(await cache.resolve('ftp://example.org/x.jpg'), isNull);
     expect(cache.usage, (bytes: 0, files: 0, maxBytes: 1 << 20));

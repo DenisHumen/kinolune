@@ -651,15 +651,16 @@ fn a_folder_of_a_main_source_becomes_personal_and_back() {
     lib.cat
         .add_personal_folder(open, lib.main, "Home videos")
         .unwrap();
-    // Recognized before: it keeps its match but leaves the main library.
+    // Recognized before: it keeps its match but leaves the main library,
+    // and goes by its file name (BUG-309).
     assert_eq!(lib.movie_titles(), ["Arrival", "Dune"]);
-    assert_eq!(lib.personal_titles(open), ["Beach"]);
+    assert_eq!(lib.personal_titles(open), ["Beach.2019"]);
     let info = lib.cat.personal_library(open).unwrap();
     assert_eq!(info.folders.len(), 1);
     assert_eq!(info.folders[0].path, "/Home videos");
     // A library without a lock stays open after "lock all".
     lib.cat.lock_personal_libraries();
-    assert_eq!(lib.personal_titles(open), ["Beach"]);
+    assert_eq!(lib.personal_titles(open), ["Beach.2019"]);
     // In one library at a time.
     lib.cat.unlock_personal_library(lib.family, "2468").unwrap();
     assert!(matches!(
@@ -674,6 +675,62 @@ fn a_folder_of_a_main_source_becomes_personal_and_back() {
     );
     assert_eq!(lib.movie_titles(), ["Arrival", "Beach", "Dune"]);
     assert!(lib.personal_titles(open).is_empty());
+}
+
+/// BUG-309: a folder recognized before it became personal. What the machine
+/// made of its files names nothing and joins nothing there.
+#[test]
+fn a_folder_recognized_before_keeps_the_names_of_its_files() {
+    let lib = setup();
+    let id = lib.family;
+    let conn = pa_library::open(lib.cat.path()).unwrap();
+    // The machine took both for one movie.
+    let joined = conn
+        .execute(
+            "UPDATE matches SET work_id = (SELECT id FROM works WHERE title = 'Dune')
+             WHERE file_id = (SELECT id FROM files WHERE path LIKE '%Arrival.2016%')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(joined, 1);
+    lib.cat.add_personal_folder(id, lib.main, "Movies").unwrap();
+    let items = || {
+        lib.cat
+            .personal_items(id, &PersonalFilter::default(), PersonalSort::Title)
+            .unwrap()
+    };
+    let find = |rel: &str| items().into_iter().find(|i| i.rel_path == rel).unwrap();
+    assert_eq!(find(DUNE).title, "Dune.2021.2160p");
+    assert_eq!(find(ARRIVAL).title, "Arrival.2016.1080p");
+    assert_eq!(find(DUNE).item, None);
+
+    // Each keeps its own position and stars.
+    for (rel, at) in [(DUNE, 1_000), (ARRIVAL, 2_000)] {
+        let file = find(rel).file_id;
+        assert!(
+            lib.cat
+                .save_personal_progress(id, file, 60_000 * at / 1_000, 600_000, at, false)
+                .unwrap()
+        );
+    }
+    assert_eq!(find(DUNE).progress.unwrap().position_ms, 60_000);
+    assert_eq!(find(ARRIVAL).progress.unwrap().position_ms, 120_000);
+    assert_eq!(lib.cat.personal_continue(id, 10).unwrap().len(), 2);
+    lib.cat
+        .personal_labels(id)
+        .set_rating(find(DUNE).key.unwrap(), Some(5))
+        .unwrap();
+    assert_eq!(find(DUNE).stars, Some(5));
+    assert_eq!(find(ARRIVAL).stars, None);
+
+    // A match the user confirmed is the user's word: it stays.
+    conn.execute(
+        "UPDATE matches SET state = 'user_confirmed'
+         WHERE file_id = (SELECT id FROM files WHERE path LIKE '%Dune.2021%')",
+        [],
+    )
+    .unwrap();
+    assert_eq!(find(DUNE).title, "Dune");
 }
 
 #[test]

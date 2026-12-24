@@ -11,6 +11,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "mini_window.h"
 #include "twitch_webview.h"
+#include "window_presence.h"
 
 // UI-022 (ADR-0117): one copy of the app per user. GApplication owns the
 // D-Bus name APPLICATION_ID; a second start hands its command line to the
@@ -42,11 +43,35 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // gtk_window_fullscreen() (the player's fullscreen button) is a no-op, so the
 // app and its player would stay in a 1280x800 corner of a larger screen: the
 // window fills the monitor's work area instead.
+//
+// A small screen (a 1366x768 laptop, 1920x1080 at 150 %): KDE Plasma opens a
+// window taller than the screen as it is, with the title bar above the top
+// edge and the bottom under the panel, so the size leaves room for both
+// (BUG-282). With no larger monitor the window opens maximized. Wayland tells
+// neither the work area nor the monitor the window will open on, hence the
+// constants and the smallest monitor.
 static void set_initial_size(GtkWindow* window) {
+  constexpr gint kSideRoom = 40;      // window borders, a side panel's edge
+  constexpr gint kTitleAndPanel = 100;  // the title bar and the panel
   gint width = 1280;
   gint height = 800;
-#ifdef GDK_WINDOWING_X11
   GdkDisplay* display = gdk_display_get_default();
+  const gint monitors =
+      display == nullptr ? 0 : gdk_display_get_n_monitors(display);
+  bool large = monitors == 0;
+  for (gint i = 0; i < monitors; i++) {
+    GdkRectangle screen_size;
+    gdk_monitor_get_geometry(gdk_display_get_monitor(display, i),
+                             &screen_size);
+    const gint w = screen_size.width - kSideRoom;
+    const gint h = screen_size.height - kTitleAndPanel;
+    if (w <= 0 || h <= 0) continue;
+    if (w >= 1280 && h >= 800) large = true;
+    width = MIN(width, w);
+    height = MIN(height, h);
+  }
+  if (!large) gtk_window_maximize(window);
+#ifdef GDK_WINDOWING_X11
   GdkScreen* screen = gdk_screen_get_default();
   if (GDK_IS_X11_DISPLAY(display) && screen != nullptr &&
       !gdk_x11_screen_supports_net_wm_hint(
@@ -207,7 +232,7 @@ static void my_application_activate(GApplication* application) {
   GdkRGBA background_color;
   // Background defaults to black, override it here if necessary, e.g. #00000000
   // for transparent.
-  gdk_rgba_parse(&background_color, "#0B0B0F");
+  gdk_rgba_parse(&background_color, "#08080A");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   // TWI-029: the Flutter view under an overlay, so the Twitch embed's web
@@ -239,6 +264,9 @@ static void my_application_activate(GApplication* application) {
 
   // PLAY-DSK-008: the monitor a film fills.
   display_window_register(view, window);
+
+  // BUG-330: a minimized window is hidden under Wayland too.
+  window_presence_register(view, window);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

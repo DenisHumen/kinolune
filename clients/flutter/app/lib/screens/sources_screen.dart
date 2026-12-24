@@ -637,6 +637,8 @@ class _SourceCard extends StatelessWidget {
         content: Text(
           [
             l.settingsRemoveSourceBody(source.name),
+            // BUG-234: only network sources have downloads.
+            if (source.type != SourceType.local) l.sourcesRemoveDownloads,
             // A synced source goes from every device of the family.
             if (source.sync != SourceSyncMode.off && services.sync.paired)
               l.sourcesRemoveEverywhere,

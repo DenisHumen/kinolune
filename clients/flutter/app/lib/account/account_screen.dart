@@ -98,10 +98,16 @@ class _AccountScreenState extends State<AccountScreen> {
     });
     if (!mounted) return;
     if (ok) {
-      _say(context.l10n.accountSignedInDone);
+      final l = context.l10n;
+      _say(_c.notSaved ? l.secretsNotSaved : l.accountSignedInDone);
     } else if (_c.error != null) {
       _say(accountErrorText(context.l10n, _c.error!));
     }
+  }
+
+  Future<void> _signOut() async {
+    await _c.signOut();
+    if (mounted && _c.notSaved) _say(context.l10n.secretsNotSaved);
   }
 
   /// The gift code field (the dialog's closing animation still reads it,
@@ -464,7 +470,7 @@ class _AccountScreenState extends State<AccountScreen> {
               title: l.accountSignOut,
               subtitle: l.accountSignOutHint,
               subtitleLines: 2,
-              onTap: _c.busy ? null : () => unawaited(_c.signOut()),
+              onTap: _c.busy ? null : () => unawaited(_signOut()),
             ),
             SettingsTile(
               key: const ValueKey('account-delete'),
@@ -538,5 +544,7 @@ String accountErrorText(AppLocalizations l, String code) => switch (code) {
   // again, like an expired sign-in page.
   'expired' || 'id_token_reused' => l.accountErrorExpired,
   'unauthorized' => l.accountErrorUnauthorized,
+  // BUG-259: the keychain did not take the session.
+  'not_saved' => l.secretsNotSaved,
   _ => l.accountErrorServer,
 };

@@ -354,6 +354,7 @@ void main() {
       await settle(t, 4);
       await t.sendKeyDownEvent(LogicalKeyboardKey.select);
       await t.pump(const Duration(milliseconds: 600));
+      await t.sendKeyRepeatEvent(LogicalKeyboardKey.select);
       await settle(t, 6);
       expect(_key('item-menu-play'), findsOneWidget);
       await capture(t, 'qa-015-tv-long-ok-menu');

@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Storage
+  Storage         ■     │
+  Shared folders        │ > ▲ media     Needs attention   4.0 TB, 70 % used
+  Services        ■     │     1 disk is missing, replace it
+  Network               │
+  Updates         ▲     │ Drives
+  Users                 │   ● nvme0n1   500 GB   38 °C  OK, system
+  Log                   │   ● sdb       4.0 TB   35 °C  OK, media
+  Power                 │   ▲ sdc       4.0 TB   41 °C  Needs attention
+  Command line          │     has data
+                        │   ● sdd       4.0 TB   33 °C  OK, free
+                        │   ○ sde       8.0 TB   —      State unknown, free
+                        │   ■ sdf       64 GB    —      Failing — replace
+                        │
+                        │   Create pool…
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter open · Esc back · ? help

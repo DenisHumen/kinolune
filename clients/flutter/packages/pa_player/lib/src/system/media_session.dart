@@ -117,6 +117,37 @@ class MediaSessionInfo {
 typedef MediaSessionHandler =
     void Function(MediaSessionCommand command, Duration? position);
 
+/// What a player gives the app's menu bar besides the system's commands
+/// (UI-081): its own jump, the track panels and the volume. A null member
+/// is an item the menu shows greyed out.
+@immutable
+class MediaSessionControls {
+  const MediaSessionControls({
+    this.seekBy,
+    this.canSeek,
+    this.openAudio,
+    this.openSubtitles,
+    this.changeVolume,
+    this.toggleMute,
+  });
+
+  /// Jumps one step forward or back.
+  final void Function({required bool forward})? seekBy;
+
+  /// Whether [seekBy] does anything now.
+  final bool Function()? canSeek;
+  final VoidCallback? openAudio;
+  final VoidCallback? openSubtitles;
+
+  /// Louder or quieter by some points of 100.
+  final ValueChanged<double>? changeVolume;
+  final VoidCallback? toggleMute;
+}
+
+class _Changes extends ChangeNotifier {
+  void ping() => notifyListeners();
+}
+
 /// The app's single system media session (PLAY-AND-008, ADR-0065).
 ///
 /// On Android it drives a Media3 `MediaSessionService` whose player is a
@@ -185,18 +216,42 @@ class SystemMediaSession {
   /// The claim the system shows now, if any.
   MediaSessionClaim? get active => _claims.isEmpty ? null : _claims.last;
 
+  final _Changes _changes = _Changes();
+  bool _changeScheduled = false;
+
+  /// Another player is on top, or the state of the one there changed (not
+  /// its playhead). Out of the build: players claim in `initState`.
+  Listenable get changes => _changes;
+
+  void _changed() {
+    if (_changeScheduled) return;
+    _changeScheduled = true;
+    scheduleMicrotask(() {
+      _changeScheduled = false;
+      _changes.ping();
+    });
+  }
+
   /// Starts showing [handler]'s playback; call [MediaSessionClaim.update]
   /// with its state and [MediaSessionClaim.release] when it is gone.
-  MediaSessionClaim claim(MediaSessionHandler handler, {String? debugLabel}) {
-    final c = MediaSessionClaim._(this, handler, debugLabel);
+  /// [controls] are what the app's own menu may do with it.
+  MediaSessionClaim claim(
+    MediaSessionHandler handler, {
+    String? debugLabel,
+    MediaSessionControls? controls,
+  }) {
+    final c = MediaSessionClaim._(this, handler, debugLabel, controls);
     _claims.add(c);
     _sent = null; // the new top is sent in full
+    _changed();
     return c;
   }
 
   void _update(MediaSessionClaim c, MediaSessionInfo info) {
+    final before = c._info;
     c._info = info;
     if (!identical(active, c)) return;
+    if (before == null || !before.sameExceptPosition(info)) _changed();
     _push(info);
   }
 
@@ -204,6 +259,7 @@ class SystemMediaSession {
     final wasTop = identical(active, c);
     _claims.remove(c);
     if (!wasTop) return;
+    _changed();
     _sent = null;
     final top = active;
     final info = top?._info;
@@ -282,8 +338,13 @@ class SystemMediaSession {
     top._handler(command, position);
   }
 
+  /// What Play starts while nothing is in the session: the music queue of
+  /// the last run, which the app shows but the system does not (BUG-287).
+  void Function()? whenIdle;
+
   /// Play/Pause: pauses what plays, plays what is paused (UI-022).
   void togglePlay() {
+    if (active == null) return whenIdle?.call();
     final info = active?.info;
     send(
       info != null && info.playing
@@ -291,15 +352,47 @@ class SystemMediaSession {
           : MediaSessionCommand.play,
     );
   }
+
+  /// One step of [seekBy] where the player has none of its own.
+  static const seekStep = Duration(seconds: 10);
+
+  /// Whether [seekBy] would move what plays now.
+  bool get canSeek {
+    final top = active;
+    final info = top?.info;
+    if (top == null || info == null) return false;
+    final own = top.controls?.canSeek;
+    if (own != null) return own();
+    return info.seekable && !info.live && info.duration > Duration.zero;
+  }
+
+  /// A jump forward or back in what plays now (the menu bar, UI-081).
+  void seekBy({required bool forward}) {
+    if (!canSeek) return;
+    final top = active!;
+    final own = top.controls?.seekBy;
+    if (own != null) return own(forward: forward);
+    final info = top.info!;
+    var to = info.position + (forward ? seekStep : -seekStep);
+    if (to < Duration.zero) to = Duration.zero;
+    if (to > info.duration) to = info.duration;
+    send(MediaSessionCommand.seek, to);
+  }
 }
 
 /// One player's hold on the [SystemMediaSession].
 class MediaSessionClaim {
-  MediaSessionClaim._(this._session, this._handler, this.debugLabel);
+  MediaSessionClaim._(
+    this._session,
+    this._handler,
+    this.debugLabel,
+    this.controls,
+  );
 
   final SystemMediaSession _session;
   final MediaSessionHandler _handler;
   final String? debugLabel;
+  final MediaSessionControls? controls;
   MediaSessionInfo? _info;
   bool _released = false;
 

@@ -14,12 +14,23 @@ class UpNextItem {
   const UpNextItem({
     required this.request,
     required this.onProgress,
+    this.onStart,
     this.loadNext,
+    this.franchiseTitle,
   });
 
   final PlayRequest request;
   final ProgressCallback onProgress;
+
+  /// The player went on to this item; the last one had its final report.
+  final VoidCallback? onStart;
   final Future<UpNextItem?> Function()? loadNext;
+
+  /// The name of another title of the franchise (META-044) that [request]
+  /// starts: it is offered, never started by itself.
+  final String? franchiseTitle;
+
+  bool get franchise => franchiseTitle != null;
 }
 
 /// State of the Up Next card.
@@ -74,7 +85,7 @@ class UpNextController extends ChangeNotifier {
     _timer?.cancel();
     _item = item;
     _paused = false;
-    if (continuous) {
+    if (continuous && !item.franchise) {
       _remaining = countdown;
       _count();
     } else {

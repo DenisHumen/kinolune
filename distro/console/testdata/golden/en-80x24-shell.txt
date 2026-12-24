@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Command line
+  Storage         ■     │
+  Shared folders        │ The program ends and you are back in the terminal.
+  Services        ■     │
+  Network               │ To come back, type menu.
+  Updates         ▲     │
+  Users                 │ > Go to the command line
+  Log                   │
+  Power                 │
+  Command line          │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter confirm · Esc back · ? help
