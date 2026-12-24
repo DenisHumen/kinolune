@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -17,6 +18,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
+import 'package:kinolune/profiles/pin_pad.dart' show showPinDialog;
 import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
@@ -455,6 +457,82 @@ void main() {
     s.profileControl.onBackground();
     await settle(t, 4);
     expect(find.byKey(const ValueKey('profiles-app-lock')), findsOneWidget);
+  });
+
+  // BUG-267: the iOS app switcher keeps the last frame; a Mac says
+  // `inactive` when another window is clicked.
+  testWidgets(
+    'App Lock covers the app switcher of iOS, not a window without focus',
+    (t) async {
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      final cover = find.byKey(const ValueKey('personal-privacy-cover'));
+      Future<void> go(AppLifecycleState state) async {
+        t.binding.handleAppLifecycleStateChanged(state);
+        await settle(t, 2);
+      }
+
+      final prefs = _prefs()..values[Preferences.profilesAppLock] = 'true';
+      final s = await _services(prefs: prefs);
+      await _open(t, s);
+      await _tapPin(t, '1234');
+      await go(AppLifecycleState.inactive);
+      expect(cover, ios ? findsOneWidget : findsNothing);
+      await go(AppLifecycleState.resumed);
+      expect(cover, findsNothing);
+      expect(find.byKey(const ValueKey('profiles-app-lock')), findsNothing);
+      // The island on the Lock Screen follows the same lock.
+      expect(s.remoteIsland.mayShowTitle!(), !ios);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets('without App Lock nothing covers the app', (t) async {
+    final s = await _services();
+    await _open(t, s);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await settle(t, 2);
+    expect(find.byKey(const ValueKey('personal-privacy-cover')), findsNothing);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(t, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  // BUG-267: a link that waited for the profile opens during the check.
+  testWidgets('the PIN dialog closes itself, not a page opened above it', (
+    t,
+  ) async {
+    final s = await _services();
+    await _open(t, s);
+    final context = t.element(find.byType(AppShell));
+    const page = ValueKey('opened-above');
+    bool? ok;
+    unawaited(
+      showPinDialog(
+        context,
+        title: 'PIN',
+        check: (pin) async {
+          unawaited(
+            Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(key: page),
+              ),
+            ),
+          );
+          return PinCheck.ok;
+        },
+      ).then((v) => ok = v),
+    );
+    await settle(t, 4);
+    await _tapPin(t, '1234');
+    await settle(t, 6);
+    expect(ok, isTrue);
+    expect(find.byKey(page), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('pin-dialog'), skipOffstage: false),
+      findsNothing,
+    );
   });
 
   testWidgets('Search Lock asks for the parent PIN before Search', (t) async {

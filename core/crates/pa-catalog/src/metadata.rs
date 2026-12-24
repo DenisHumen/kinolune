@@ -158,6 +158,22 @@ macro_rules! not_found_matches {
     };
 }
 
+/// SQL (on `works AS w`): nothing but a doubt that lost the type marker of
+/// the name links the work to its provider title (BUG-258). Files that
+/// joined it by its own names and were not decided yet do not change that.
+macro_rules! lost_marker_doubt {
+    () => {
+        "(EXISTS (SELECT 1 FROM matches m WHERE m.work_id = w.id AND m.state = 'auto_review'
+                    AND m.decided_by = 'scorer' AND json_valid(m.explanation_json)
+                    AND json_extract(m.explanation_json, '$.signals.lost_marker') IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.work_id = w.id
+                    AND (m.state IN ('user_confirmed', 'user_set')
+                         OR m.decided_by IN ('user', 'nfo')
+                         OR (m.state = 'auto' AND m.decided_by = 'scorer'))))"
+    };
+}
+pub(crate) use lost_marker_doubt;
+
 /// Title queries tried per work.
 const MAX_QUERIES: usize = 3;
 
@@ -1085,17 +1101,21 @@ const TYPE_MARKERS: &[&str] = &[
 /// candidate's `matched` title does not have, if any (META-016). The plural
 /// (`OVAs`) is the same marker.
 fn lost_marker(work: &WorkQuery, matched: &str) -> Option<&'static str> {
+    marker_lost(work.titles.first()?, matched)
+}
+
+/// The type marker of `name` that `title` does not have, if any.
+pub(crate) fn marker_lost(name: &str, title: &str) -> Option<&'static str> {
     let words = |s: &str| -> Vec<String> {
         pa_recognition::title::normalize::fold(s)
             .split_whitespace()
             .map(str::to_owned)
             .collect()
     };
-    let title = words(work.titles.first()?);
-    let matched = words(matched);
+    let (name, title) = (words(name), words(title));
     TYPE_MARKERS.iter().copied().find(|m| {
-        title.iter().any(|w| w == m)
-            && !matched
+        name.iter().any(|w| w == m)
+            && !title
                 .iter()
                 .any(|w| w.strip_suffix('s').unwrap_or(w) == m.trim_end_matches('s'))
     })
@@ -2920,6 +2940,74 @@ pub(crate) fn merge_work(tx: &Transaction<'_>, from: i64, into: i64) -> Result<(
     Ok(())
 }
 
+/// The provider id that decides `fetched`: TMDB's, else AniList's.
+fn deciding_id(fetched: &Fetched) -> Option<(&'static str, &'static str, String)> {
+    match (&fetched.tmdb, &fetched.anime) {
+        (Some(t), _) => Some(("tmdb", t.kind.as_str(), t.details.id.to_string())),
+        (None, Some(a)) => Some(("anilist", "", a.media.id.to_string())),
+        (None, None) => None,
+    }
+}
+
+/// A match that lost the type marker of the name (`Fairy Tail` for `Fairy
+/// Tail OVA`) never joins two works (BUG-258). When another work already
+/// has the id `fetched` was decided for:
+///
+/// - `fetched` is such a doubt: `false`, the match is not written. The
+///   files stay a work of their own, for the user to decide, instead of
+///   mixing with the episodes of the series;
+/// - that work is such a doubt and `fetched` is certain: it gives the id
+///   up and waits for the user under its own name;
+/// - otherwise they are joined ([`claim_external`]): a sequel in a folder
+///   of its own is a season of its series.
+fn may_join(
+    tx: &Transaction<'_>,
+    work: i64,
+    fetched: &Fetched,
+    language: &str,
+    now: i64,
+) -> Result<bool, Error> {
+    let Some((provider, ext_kind, ext_id)) = deciding_id(fetched) else {
+        return Ok(true);
+    };
+    let owner: Option<i64> = tx
+        .query_row(
+            "SELECT work_id FROM external_ids
+             WHERE provider = ?1 AND ext_kind = ?2 AND ext_id = ?3 AND work_id <> ?4",
+            params![provider, ext_kind, ext_id, work],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(owner) = owner else {
+        return Ok(true);
+    };
+    let certain = fetched.confidence.is_none_or(|c| c >= AUTO);
+    if !certain {
+        return Ok(fetched.explanation["signals"]["lost_marker"].is_null());
+    }
+    let doubtful: bool = tx.query_row(
+        concat!(
+            "SELECT EXISTS (SELECT 1 FROM works w WHERE w.id = ?1 AND ",
+            lost_marker_doubt!(),
+            ")"
+        ),
+        [owner],
+        |r| r.get(0),
+    )?;
+    if doubtful {
+        crate::review::clear_provider_data(tx, owner, now)?;
+        tx.execute(
+            "UPDATE matches SET state = 'auto', decided_by = 'rule', explanation_json = NULL,
+                                updated_at_ms = ?2
+             WHERE work_id = ?1 AND state = 'auto_review'",
+            params![owner, now],
+        )?;
+        record_state(tx, owner, "not_found", language, None, now)?;
+        set_anime_pending(tx, owner, false)?;
+    }
+    Ok(true)
+}
+
 /// Sets `provider:ext_kind:ext_id` on `work`. If another work owns the id,
 /// `work` is merged into it; returns the work that carries the id now.
 pub(crate) fn claim_external(
@@ -3861,14 +3949,24 @@ impl Catalog {
                 .query_row("SELECT 1 FROM works WHERE id = ?1", [work.id], |_| Ok(()))
                 .optional()?
                 .is_some();
+            // An uncertain match of another work's title is not a match.
+            let apart = match outcome {
+                Outcome::Matched(f) if exists && !may_join(&t, work.id, f, &language, now)? => {
+                    Some((&f.candidates, &f.extras))
+                }
+                Outcome::NotFound(candidates, extras) if exists => Some((candidates, &**extras)),
+                _ => None,
+            };
             match outcome {
-                Outcome::Matched(fetched) => {
+                Outcome::Matched(fetched) if apart.is_none() => {
                     let target = apply(&t, work, fetched, &language, now, &mut report.merged)?;
                     if let (Some(target), Some(pending)) = (target, anime_pending) {
                         set_anime_pending(&t, target, pending)?;
                     }
                 }
-                Outcome::NotFound(candidates, extras) if exists => {
+                Outcome::Matched(_) | Outcome::NotFound(..)
+                    if let Some((candidates, extras)) = apart =>
+                {
                     record_state(&t, work.id, "not_found", &language, None, now)?;
                     // The scorer that found nothing (BUG-009): a newer one
                     // asks again on its first run.

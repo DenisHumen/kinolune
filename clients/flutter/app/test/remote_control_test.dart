@@ -500,6 +500,56 @@ void main() {
       c.dispose();
     });
 
+    // BUG-267: the Lock Screen is outside App Lock.
+    test('with a lock it names the device, not the film', () async {
+      final (tv, phone) = await _pair();
+      final c = RemoteController(phone)..start();
+      final open = ValueNotifier(false);
+      final posters = <String>[];
+      final island = RemoteIsland(
+        c,
+        channel: channel,
+        supported: true,
+        poster: (url) async {
+          posters.add(url);
+          return Uint8List.fromList([1, 2]);
+        },
+        mayShowTitle: () => open.value,
+        privacy: open,
+      )..start();
+      await _tell(
+        tv,
+        const RemoteState(
+          profile: 'default',
+          title: 'Harbor Lights',
+          subtitle: '2024',
+          posterUrl: 'https://img.example/p.jpg',
+          positionMs: 600000,
+          durationMs: 6000000,
+          playing: true,
+        ),
+      );
+      await pumpEventQueue();
+      expect(calls.last.method, 'show');
+      expect(calls.last.arguments, containsPair('title', 'Big TV'));
+      expect(calls.last.arguments, containsPair('subtitle', null));
+      expect(calls.last.arguments, containsPair('art', null));
+      expect(calls.last.arguments, containsPair('playing', true));
+      expect(posters, isEmpty);
+
+      // The lock is taken off, then set again while the island is out.
+      open.value = true;
+      await pumpEventQueue();
+      expect(calls.last.arguments, containsPair('title', 'Harbor Lights'));
+      expect(calls.last.arguments, containsPair('art', isNotNull));
+      open.value = false;
+      await pumpEventQueue();
+      expect(calls.last.arguments, containsPair('title', 'Big TV'));
+      expect(calls.last.arguments, containsPair('art', null));
+      island.dispose();
+      c.dispose();
+    });
+
     testWidgets('silence of a sleeping phone does not end it', (t) async {
       final (tv, phone) = await _pair();
       final c = RemoteController(phone)..start();
