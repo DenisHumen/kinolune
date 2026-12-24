@@ -18,6 +18,7 @@ import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
@@ -268,6 +269,17 @@ void offerMusicResume(
     });
 }
 
+/// The title of the series [id]: the second line of the system's player
+/// widget under an episode (BUG-281).
+Future<String?> _titleOf(Library library, String id) async {
+  try {
+    return (await library.item(id))?.title;
+  } catch (e) {
+    debugPrint('Title of $id not read: $e');
+    return null;
+  }
+}
+
 Future<PlayRequest> _request(
   AppServices services,
   AppLocalizations l,
@@ -296,6 +308,7 @@ Future<PlayRequest> _request(
     title: item.kind == ItemKind.episode
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title,
+    artist: series == null ? null : await _titleOf(services.library, series),
     startPositionMs: startMs,
     artworkUri: item.backdropUrl ?? item.posterUrl,
     durationMs: item.durationMs,
@@ -488,7 +501,7 @@ Future<void> playWithServerTranscode(
           child: Text(l.detailTranscodeHint),
         ),
         for (final (i, bitrate) in serverTranscodeSteps.indexed)
-          SimpleDialogOption(
+          DialogOption(
             key: ValueKey('server-transcode-$i'),
             onPressed: () =>
                 Navigator.pop(context, ServerTranscode(maxBitrate: bitrate)),
