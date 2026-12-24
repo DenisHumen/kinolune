@@ -24,7 +24,7 @@ import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/liquid_tabs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show CoverSwap, FocusIconButton, NowPlayingScreen;
+    show CoverSwap, FocusIconButton, NowPlayingScreen, ScrollFade;
 
 import 'support/test_app.dart';
 
@@ -309,6 +309,76 @@ void main() {
     }
     expect(on(), isTrue);
     await _done(t, s);
+  });
+
+  testWidgets('TV: the remote goes from the bar into the queue', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await _playing();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.music),
+    );
+    await settle(t);
+    await t.tap(_key('mini-player-tv'));
+    await settle(t, 20);
+    await t.tap(_key('np-show-queue'));
+    await settle(t, 20);
+    // The line, then the nearest row, not the tabs over the list.
+    await pressKey(t, LogicalKeyboardKey.arrowUp, times: 2);
+    await settle(t, 6);
+    String? key;
+    FocusManager.instance.primaryFocus!.context!.visitAncestorElements((e) {
+      if (e.widget.key case final ValueKey<String> k) key = k.value;
+      return key == null;
+    });
+    expect(key, startsWith('queue-'));
+    await _done(t, s);
+  });
+
+  testWidgets('TV: a chapter under the remote stands clear of the edge', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            height: 300,
+            child: ScrollFade(
+              child: ListView(
+                children: [
+                  for (var i = 0; i < 30; i++)
+                    TextButton(
+                      key: ValueKey('row-$i'),
+                      onPressed: () {},
+                      child: Text('$i'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final list = t.getRect(find.byType(ScrollFade));
+    Future<Rect> press(LogicalKeyboardKey k, int times) async {
+      for (var i = 0; i < times; i++) {
+        await t.sendKeyEvent(k);
+        await settle(t, 8);
+      }
+      return FocusManager.instance.primaryFocus!.rect;
+    }
+
+    await press(LogicalKeyboardKey.tab, 1);
+    expect(
+      (await press(LogicalKeyboardKey.arrowDown, 14)).bottom,
+      lessThanOrEqualTo(list.bottom - 39),
+    );
+    expect(
+      (await press(LogicalKeyboardKey.arrowUp, 8)).top,
+      greaterThanOrEqualTo(list.top + 39),
+    );
+    // The first row has nothing before it.
+    expect((await press(LogicalKeyboardKey.arrowUp, 8)).top, list.top + 5);
   });
 
   test('a playlist shows four covers of its music, or one', () {

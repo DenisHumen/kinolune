@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/widgets.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 /// A list whose rows melt at an edge that has more behind it (DSN-054) and
 /// stand whole at an edge that has nothing: the start of a list is never
-/// dimmed, and a cut row never looks like the last one.
+/// dimmed, and a cut row never looks like the last one. The row under the
+/// remote is kept clear of the melting edges.
 class ScrollFade extends StatefulWidget {
   const ScrollFade({super.key, required this.child, this.extent = 40});
 
@@ -23,6 +26,71 @@ class _ScrollFadeState extends State<ScrollFade> {
 
   @visibleForTesting
   (double, double) get hidden => (_above, _below);
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_focused);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_focused);
+    super.dispose();
+  }
+
+  void _focused() {
+    final node = FocusManager.instance.primaryFocus;
+    if (FocusManager.instance.highlightMode != FocusHighlightMode.traditional ||
+        node?.context?.findAncestorStateOfType<_ScrollFadeState>() != this) {
+      return;
+    }
+    // After the row itself has asked to be seen.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _clear(node!, 2))
+      ..scheduleFrame();
+  }
+
+  void _clear(FocusNode node, int frames) {
+    final context = node.context;
+    if (!mounted || !node.hasPrimaryFocus || !(context?.mounted ?? false)) {
+      return;
+    }
+    if (frames > 0) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _clear(node, frames - 1))
+        ..scheduleFrame();
+      return;
+    }
+    final position = Scrollable.maybeOf(
+      context!,
+      axis: Axis.vertical,
+    )?.position;
+    final row = context.findRenderObject();
+    if (position == null ||
+        position.isScrollingNotifier.value ||
+        row == null ||
+        !row.attached) {
+      return;
+    }
+    final viewport = RenderAbstractViewport.maybeOf(row);
+    if (viewport == null) return;
+    // The offsets that put the row right inside of either edge.
+    final first = viewport.getOffsetToReveal(row, 1).offset + widget.extent;
+    final last = viewport.getOffsetToReveal(row, 0).offset - widget.extent;
+    final at = position.pixels;
+    final to = (first > last ? (first + last) / 2 : at.clamp(first, last))
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((to - at).abs() < 1) return;
+    final time = PaMotion.of(
+      this.context,
+    ).duration(const Duration(milliseconds: 150));
+    if (time == Duration.zero) {
+      position.jumpTo(to);
+    } else {
+      position.animateTo(to, duration: time, curve: Curves.easeOut);
+    }
+  }
 
   bool _look(ScrollMetrics m, int depth) {
     if (depth != 0 || m.axis != Axis.vertical) return false;
@@ -58,7 +126,11 @@ class _ScrollFadeState extends State<ScrollFade> {
                 stops: [0, edge, 1 - edge, 1],
               ).createShader(r);
             },
-            child: widget.child,
+            // The mask ends between two pixels; the list ends before it.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1),
+              child: widget.child,
+            ),
           ),
         ),
       );

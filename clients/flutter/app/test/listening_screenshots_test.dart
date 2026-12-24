@@ -130,7 +130,14 @@ class _Library extends FakeLibrary implements LibraryLyrics {
         }
       }
     }
-    await lib.createMusicPlaylist('Evening walk');
+    // Music of every album: four covers in one.
+    final walk = await lib.createMusicPlaylist('Evening walk');
+    for (final n in [0, 1]) {
+      for (final album in _covers.keys.take(4)) {
+        final of = tracks.where((t) => t.item.album == album);
+        await lib.addToMusicPlaylist(walk.id, of.elementAt(n).id);
+      }
+    }
     await lib.createMusicPlaylist('Focus');
     lib
       ..addServerMusicPlaylist('On the road', 'Navidrome', [
@@ -515,6 +522,12 @@ void main() {
       await _tap(t, find.text('On the road'));
       await _load(t);
       await _frame(t, 'playlist-$name');
+      t.state<NavigatorState>(find.byType(Navigator).last).pop();
+      await settle(t, 24);
+      await _top(t);
+      await _tap(t, find.text('Evening walk'));
+      await _load(t);
+      await _frame(t, 'playlist-covers-$name');
       await _done(t, s);
     });
 
