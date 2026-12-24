@@ -186,12 +186,14 @@ abstract final class PaLiquidGlass {
 
   /// Loads the shader; safe to call more than once. The app awaits it
   /// before its first frame so the glass does not change under the eye.
-  static Future<void> preload() => _loading ??= _load();
+  /// The tests of this package name the shader by its own path in [asset].
+  static Future<void> preload(
+          {String asset = 'packages/pa_design/shaders/liquid_glass.frag'}) =>
+      _loading ??= _load(asset);
 
-  static Future<void> _load() async {
+  static Future<void> _load(String asset) async {
     try {
-      _program = await ui.FragmentProgram.fromAsset(
-          'packages/pa_design/shaders/liquid_glass.frag');
+      _program = await ui.FragmentProgram.fromAsset(asset);
     } on Object catch (e) {
       debugPrint('liquid glass: shader not loaded ($e); frosted glass instead');
     }

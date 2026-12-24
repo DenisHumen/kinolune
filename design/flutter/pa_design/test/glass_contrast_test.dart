@@ -3,15 +3,19 @@
 // The text on real glass (DSN-053): the lens is drawn by its shader over
 // plain bright pages and the colours of the text are measured against what
 // comes out. Refraction needs Impeller, without it there is nothing to
-// measure and the test is skipped:
+// measure and the test is skipped. CI runs it on a software Vulkan driver
+// (.github/workflows/design.yml); there KINOLUNE_IMPELLER=1 makes a skip a
+// failure:
 //   flutter test --enable-impeller test/glass_contrast_test.dart
+// On Linux it takes the package mesa-vulkan-drivers.
 
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 const _pages = {
@@ -30,7 +34,10 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  setUpAll(PaLiquidGlass.preload);
+  setUpAll(
+    () => PaLiquidGlass.preload(asset: 'shaders/liquid_glass.frag'),
+  );
+  tearDownAll(PaLiquidGlass.reset);
 
   // The palettes a user can choose; the app has no light theme.
   for (final palette in PaPalette.values.keys) {
@@ -38,6 +45,9 @@ void main() {
     final text = PaColorScheme.values[palette]!;
     testWidgets('text on glass, $palette', (t) async {
       if (!PaLiquidGlass.available) {
+        if (Platform.environment['KINOLUNE_IMPELLER'] == '1') {
+          fail('no Impeller here: the lens is not drawn');
+        }
         markTestSkipped('needs --enable-impeller');
         return;
       }
@@ -69,9 +79,8 @@ void main() {
           );
           final centre = t.getCenter(find.byType(PaGlass));
           final body = (await t.runAsync(() async {
-            final boundary =
-                key.currentContext!.findRenderObject()!
-                    as RenderRepaintBoundary;
+            final boundary = key.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
             final image = await boundary.toImage();
             final data = (await image.toByteData(
               format: ui.ImageByteFormat.rawStraightRgba,
@@ -80,8 +89,7 @@ void main() {
             final sum = [0.0, 0.0, 0.0];
             for (var y = -2; y <= 2; y++) {
               for (var x = -2; x <= 2; x++) {
-                final p =
-                    ((centre.dy.round() + y) * image.width +
+                final p = ((centre.dy.round() + y) * image.width +
                         centre.dx.round() +
                         x) *
                     4;

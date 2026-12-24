@@ -83,7 +83,8 @@ void main() {
     await mouse.removePointer();
   });
 
-  testWidgets('loading under Reduce Motion is a whole ring that breathes, not '
+  testWidgets(
+      'loading under Reduce Motion is a whole ring that breathes, not '
       'a progress that stands still', (t) async {
     final semantics = t.ensureSemantics();
     await t.pumpWidget(const MediaQuery(
@@ -95,7 +96,8 @@ void main() {
     final ring = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Edge');
     expect(ring, isNot(paints..arc()));
     double there() => t
-        .widget<Opacity>(find.ancestor(of: ring, matching: find.byType(Opacity)))
+        .widget<Opacity>(
+            find.ancestor(of: ring, matching: find.byType(Opacity)))
         .opacity;
     await t.pump(const Duration(milliseconds: 100));
     final low = there();
