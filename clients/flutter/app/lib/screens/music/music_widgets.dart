@@ -989,7 +989,10 @@ class CoverHero extends StatelessWidget {
 /// The shapes of a shelf that is being read (DSN-054): quiet plates in the
 /// places of the hero and a row of covers.
 class CoverShelfShape extends StatelessWidget {
-  const CoverShelfShape({super.key});
+  const CoverShelfShape({super.key, this.tabs = false});
+
+  /// The section has a switch above the hero.
+  final bool tabs;
 
   @override
   Widget build(BuildContext context) {
@@ -1011,6 +1014,10 @@ class CoverShelfShape extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (tabs) ...[
+                plate(compact ? 330 : 640, d.isTv ? 48 : 40, 999),
+                SizedBox(height: d.isTv ? 16 : 22),
+              ],
               Row(
                 children: [
                   plate(hero, hero, LiftedCover.coverRadius(hero)),

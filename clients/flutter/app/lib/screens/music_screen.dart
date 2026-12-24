@@ -158,7 +158,7 @@ class _MusicScreenState extends State<MusicScreen> {
               )
             else if (!snap.hasData)
               // Being read: the shapes of what comes, not «No music yet».
-              const SliverToBoxAdapter(child: CoverShelfShape())
+              const SliverToBoxAdapter(child: CoverShelfShape(tabs: true))
             else if (index.isEmpty)
               SliverFillRemaining(hasScrollBody: false, child: _empty(context))
             else ...[

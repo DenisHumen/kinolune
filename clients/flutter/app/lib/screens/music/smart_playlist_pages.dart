@@ -282,11 +282,27 @@ class _SmartEditorState extends State<_SmartEditor> {
                 label: (s) => smartSortLabel(l, s),
                 onChanged: (s) => setState(() => _sort = s),
               ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // The name stays beside the number: «50» alone says nothing.
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ExcludeSemantics(
+                child: Text(
+                  l.musicSmartLimit,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
               SizedBox(
-                width: 190,
+                width: 96,
                 child: MusicField(
                   fieldKey: const ValueKey('smart-limit'),
                   name: l.musicSmartLimit,
+                  hint: '∞',
                   controller: _limit,
                   number: true,
                 ),

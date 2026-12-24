@@ -113,6 +113,7 @@ class MusicField extends StatelessWidget {
     super.key,
     this.fieldKey,
     required this.name,
+    this.hint,
     required this.controller,
     this.autofocus = false,
     this.number = false,
@@ -121,6 +122,9 @@ class MusicField extends StatelessWidget {
 
   final Key? fieldKey;
   final String name;
+
+  /// Instead of [name] where the name stands beside the field.
+  final String? hint;
   final TextEditingController controller;
   final bool autofocus;
   final bool number;
@@ -132,30 +136,28 @@ class MusicField extends StatelessWidget {
       borderRadius: BorderRadius.circular(22),
       borderSide: side,
     );
-    return NamedField(
-      name: name,
+    final field = TextField(
+      key: fieldKey,
       controller: controller,
-      child: TextField(
-        key: fieldKey,
-        controller: controller,
-        autofocus: autofocus,
-        keyboardType: number ? TextInputType.number : TextInputType.text,
-        onSubmitted: onSubmitted,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: name,
-          filled: true,
-          fillColor: KColors.overlay(.1),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 13,
-          ),
-          border: line(BorderSide.none),
-          enabledBorder: line(BorderSide.none),
-          focusedBorder: line(BorderSide(color: KColors.accentSoft, width: 2)),
+      autofocus: autofocus,
+      keyboardType: number ? TextInputType.number : TextInputType.text,
+      onSubmitted: onSubmitted,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: hint ?? name,
+        filled: true,
+        fillColor: KColors.overlay(.1),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 13,
         ),
+        border: line(BorderSide.none),
+        enabledBorder: line(BorderSide.none),
+        focusedBorder: line(BorderSide(color: KColors.accentSoft, width: 2)),
       ),
     );
+    if (hint != null) return Semantics(label: name, child: field);
+    return NamedField(name: name, controller: controller, child: field);
   }
 }
 
@@ -193,7 +195,7 @@ class MusicPick<T> extends StatelessWidget {
             LongPressMenuAction<(T,)>(
               value: (v,),
               key: ValueKey('music-pick-$v'),
-              icon: v == value ? Icons.check_rounded : Icons.circle_outlined,
+              icon: v == value ? Icons.check_rounded : null,
               label: label(v),
             ),
         ],
