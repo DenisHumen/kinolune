@@ -7,7 +7,7 @@
 
 ## Контекст и проблема
 
-Половина сложенного iPhone Duo занята сгибом: читать и нажимать там неудобно. UIKit сообщает его как `UIViewReservedRegion` вида `divisionRegionKind` (iOS 27.1+). Движок Flutter 3.50 на iOS этого не передаёт: `MediaQuery.displayFeatures` пуст, он заполняется только на Android.
+Посередине наполовину сложенного iPhone Duo проходит сгиб: читать и нажимать на нём неудобно. UIKit сообщает его как `UIViewReservedRegion` вида `divisionRegionKind` (iOS 27.1+). Движок Flutter 3.50 на iOS этого не передаёт: `MediaQuery.displayFeatures` пуст, он заполняется только на Android.
 
 ## Факторы решения
 
