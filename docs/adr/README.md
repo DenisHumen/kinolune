@@ -262,6 +262,7 @@
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |
 | [NNNN](NNNN-console-tui-over-local-api.md) | Терминал управляет сервером через тот же API по локальному сокету: вход и подтверждения общие с веб-управлением | Предложен | DIST-039 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
+| [NNNN](NNNN-full-size-art-for-the-whole-screen.md) | Картинка на весь экран: отдельная просьба к кэшу, оригинал TMDB вместо `w1280`, на диске — копия шириной с экран; уточняет ADR-0036 | Предложен | BUG-260 |
 | [NNNN](NNNN-tv-mode-one-lamp.md) | Режим ТВ: одна лампа — свет и цвет только от элемента в фокусе; числа — в `docs/design/tv-mode.md`; меняет ADR-0257 и ADR-0258 в строках своей таблицы | Предложен | DSN-059, DSN-057 |
 
 ## Запланированные ADR
