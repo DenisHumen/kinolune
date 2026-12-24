@@ -154,7 +154,12 @@ fn cloud_address(kind: SourceKind, address: &str) -> Result<String> {
     let path = address
         .strip_prefix(&format!("{scheme}:"))
         .unwrap_or(address);
-    if path.contains("://") || path.contains('@') {
+    // `anna@…` in front is a login; a folder may have `@` in its name.
+    let login = path
+        .split(['/', '\\'])
+        .next()
+        .is_some_and(|p| p.contains('@'));
+    if path.contains("://") || login {
         return Err(Error::Invalid(format!(
             "a {scheme} address is {scheme}:/<folder>"
         )));

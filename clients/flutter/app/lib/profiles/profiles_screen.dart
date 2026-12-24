@@ -44,6 +44,22 @@ const kProfileRatingCountries = <String>[
   'KR',
 ];
 
+String _countryLabel(AppLocalizations l, String code) => switch (code) {
+  '' => l.profilesRatingCountryStrictest,
+  'US' => l.profilesRatingCountryUs,
+  'GB' => l.profilesRatingCountryGb,
+  'DE' => l.profilesRatingCountryDe,
+  'FR' => l.profilesRatingCountryFr,
+  'NL' => l.profilesRatingCountryNl,
+  'RU' => l.profilesRatingCountryRu,
+  'AU' => l.profilesRatingCountryAu,
+  'CA' => l.profilesRatingCountryCa,
+  'BR' => l.profilesRatingCountryBr,
+  'JP' => l.profilesRatingCountryJp,
+  'KR' => l.profilesRatingCountryKr,
+  _ => code,
+};
+
 String _ageLabel(AppLocalizations l, int? age) =>
     age == null ? l.profilesRatingNone : l.profilesRatingUpTo(age);
 
@@ -184,6 +200,8 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   late AvatarRef _avatar = AvatarRef.parse(
     widget.profile?.avatar ?? (widget.kid ? 'icon:0:3' : 'color:1'),
   );
+  final _nameFocus = FocusNode(debugLabel: 'profile-name');
+  final _scroll = ScrollController();
   List<ProfileFolder> _folders = const [];
   bool? _hideTwitch;
   bool _justWatch = false;
@@ -213,6 +231,8 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -321,6 +341,10 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
     final name = _name.text.trim();
     if (name.isEmpty && !_mayStayUnnamed) {
       setState(() => _nameError = l.profilesNameRequired);
+      // The name is at the top, «Save» at the bottom of a long page: the
+      // error must be seen (BUG-297).
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      _nameFocus.requestFocus();
       return;
     }
     final s = _settings.copyWith(name: name, avatar: _avatar.ref);
@@ -430,6 +454,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
         ),
       ),
       body: ListView(
+        controller: _scroll,
         padding: EdgeInsets.fromLTRB(
           d.pageInsets.left,
           8,
@@ -460,6 +485,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                         child: TextField(
                           key: const ValueKey('profile-name'),
                           controller: _name,
+                          focusNode: _nameFocus,
                           maxLength: 40,
                           onChanged: (_) {
                             if (_nameError != null) {
@@ -577,8 +603,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                         hint: l.profilesRatingCountrySubtitle,
                         value: _settings.ratingCountry,
                         options: kProfileRatingCountries,
-                        label: (c) =>
-                            c.isEmpty ? l.profilesRatingCountryStrictest : c,
+                        label: (c) => _countryLabel(l, c),
                         onChanged: (c) =>
                             _set(_settings.copyWith(ratingCountry: c)),
                       ),

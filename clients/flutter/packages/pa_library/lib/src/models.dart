@@ -165,12 +165,14 @@ class LibraryItem {
   });
 
   /// This item playing another file: one of its versions (LIB-010), with
-  /// that file's [unplayable] reason.
+  /// that file's [unplayable] reason. [versionCount] 1: that file and no
+  /// other, without the question which version to play (UI-079).
   LibraryItem withFile(
     String filePath, {
     String? streamUri,
     int? durationMs,
     Unplayable? unplayable,
+    int? versionCount,
   }) => LibraryItem(
     id: id,
     kind: kind,
@@ -192,7 +194,7 @@ class LibraryItem {
     matchConfidence: matchConfidence,
     tmdbId: tmdbId,
     addedAt: addedAt,
-    versionCount: versionCount,
+    versionCount: versionCount ?? this.versionCount,
     unplayable: unplayable,
   );
 

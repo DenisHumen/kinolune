@@ -5,12 +5,16 @@
 //
 //     flutter test test/folder_access_test.dart
 
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/fakes/fake_twitch_archive.dart';
 import 'package:kinolune/platform/folder_access.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/twitch/twitch_archive.dart';
 
@@ -213,6 +217,98 @@ void main() {
       expect(calls.single.arguments, '/drive/My Films');
     });
 
+    // BUG-266: the app was started without the drive.
+    test('a drive connected later opens when the app comes back', () async {
+      var moved = const <String, String>{};
+      runner((call) async => call.method == 'restore' ? moved : null);
+      FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final s = await start();
+      final added = await s.createSource(_folder('/drive/Films'));
+      await s.checkLibraryNow();
+      expect(calls.map((c) => c.method), ['restore']);
+      expect(s.managedSource(added.id)!.address, '/drive/Films');
+
+      moved = const {'/drive/Films': '/drive 2/Films'};
+      calls.clear();
+      await s.checkLibraryNow();
+      expect(calls.map((c) => c.method), ['restore', 'followed']);
+      expect(s.managedSource(added.id)!.address, '/drive 2/Films');
+
+      // So do a check and a scan asked for by hand.
+      moved = const {};
+      calls.clear();
+      await s.checkSource(added.id);
+      await s.scan(sourceId: added.id);
+      expect(calls.map((c) => c.method), ['restore', 'restore']);
+    });
+
+    test('a folder that is back is checked and watched again', () async {
+      final drive = Directory.systemTemp.createTempSync('kinolune-drive-');
+      addTearDown(() {
+        if (drive.existsSync()) drive.deleteSync(recursive: true);
+      });
+      final monitor = FakeAvailability();
+      final library = FakeLibrary(scanStepDelay: Duration.zero);
+      final s = await demoServices(
+        library: library,
+        availability: monitor,
+        sourceManager: FakeSourceManager.new,
+      );
+      final added = await s.createSource(_folder(drive.path));
+      monitor.targets = [
+        TargetAvailability(
+          id: 'source:${added.id}',
+          kind: 'local',
+          name: 'Films',
+          status: Availability.unavailable,
+        ),
+      ];
+      drive.deleteSync();
+      final before = library.watchStarts;
+      await s.checkLibraryNow();
+      expect(monitor.retried, isEmpty);
+      expect(library.watchStarts, before);
+
+      drive.createSync();
+      await s.checkLibraryNow();
+      expect(monitor.retried, ['source:${added.id}']);
+      expect(library.watchStarts, before + 1);
+      // The new watcher is there before the check.
+      expect(library.checks, hasLength(2));
+    });
+
+    test('a folder the monitor sees first is watched again too', () async {
+      final drive = Directory.systemTemp.createTempSync('kinolune-drive-');
+      addTearDown(() => drive.deleteSync(recursive: true));
+      final monitor = FakeAvailability();
+      final library = FakeLibrary(scanStepDelay: Duration.zero);
+      final s = await demoServices(
+        library: library,
+        availability: monitor,
+        sourceManager: FakeSourceManager.new,
+      );
+      final added = await s.createSource(_folder(drive.path));
+      List<TargetAvailability> now(Availability status) => [
+        TargetAvailability(
+          id: 'source:${added.id}',
+          kind: 'local',
+          name: 'Films',
+          status: status,
+        ),
+      ];
+      monitor.targets = now(Availability.noAccess);
+      runner((_) async {
+        monitor.targets = now(Availability.available);
+        return null;
+      });
+      FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+      addTearDown(() => FolderAccess.instance = FolderAccess());
+      final before = library.watchStarts;
+      await s.checkLibraryNow();
+      expect(library.watchStarts, before + 1);
+    });
+
     test('a source follows its folder', () async {
       runner((_) async => null);
       FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
@@ -265,6 +361,33 @@ void main() {
           await restart(archive);
           expect(calls.single.method, 'followed');
           expect(calls.single.arguments, {'/drive/Films': '/drive/New'});
+        }
+      });
+
+      // BUG-266: no source on the drive, only the archive.
+      test('follow a drive connected later', () async {
+        runner(
+          (call) async => call.method == 'restore'
+              ? const {'/drive/VODs': '/drive 2/VODs'}
+              : null,
+        );
+        FolderAccess.instance = FolderAccess(channel: channel, onIos: true);
+        addTearDown(() => FolderAccess.instance = FolderAccess());
+        for (final (archive, folder, told) in [
+          (_Archive(), '/drive 2/VODs', ['restore', 'followed']),
+          (_Archive(writable: false), '/drive/VODs', ['restore']),
+        ]) {
+          calls.clear();
+          final library = FakeLibrary(scanStepDelay: Duration.zero);
+          final s = await demoServices(
+            library: library,
+            twitchArchive: archive,
+          );
+          final before = library.watchStarts;
+          await s.checkLibraryNow();
+          expect((await archive.settings()).downloadsDir, folder);
+          expect(calls.map((c) => c.method), told);
+          expect(library.watchStarts, before, reason: 'no source moved');
         }
       });
 

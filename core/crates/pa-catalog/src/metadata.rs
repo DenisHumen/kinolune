@@ -2619,7 +2619,7 @@ fn open_into(providers: &MetadataProviders, work: &WorkInfo, part: &mut TitlesPa
             client,
             &by_id,
             providers.anime_mappings.as_deref(),
-            None,
+            (None, false),
             providers.anime_titles.as_deref(),
             &mut ignored,
             &mut Vec::new(),

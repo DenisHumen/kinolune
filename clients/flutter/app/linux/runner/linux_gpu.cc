@@ -13,7 +13,8 @@
 //    the app has, while the quad's vertices already span -1..1. The frame
 //    lands at -2..0 in clip space, a quarter of it visible. Fixed upstream
 //    in flutter#196083 (offset (2x/w + sx - 1, 1 - 2y/h - sy), (0, 0) for
-//    a window-sized layer), which is not in 3.50. Mesa (software GL) is not
+//    a window-sized layer), which is not in 3.50.0; 3.50.4, which CI builds
+//    with since BUG-283, has it (flutter#196418). Mesa (software GL) is not
 //    on the list, so forcing it hid the bug.
 //
 //    The engine calls OpenGL through libepoxy, whose dispatch pointers are

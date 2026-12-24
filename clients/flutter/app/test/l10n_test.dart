@@ -289,6 +289,11 @@ void main() {
         'frameSearch',
         // META-043: which database each field of a title came from.
         'fieldSources',
+        'sourceField',
+        'sourceOpen',
+        'sourceWikipedia',
+        // UI-079: files opened from the Finder.
+        'openFiles',
         // UI-039: uploading from a computer's browser into «Личное».
         'webUpload',
       ];
