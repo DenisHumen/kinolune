@@ -39,6 +39,8 @@ import 'start_device.dart';
 import 'start_trace.dart';
 
 class AppStart {
+  /// [system]: talk to the network and update services of this computer
+  /// (Linux); tests do not.
   AppStart({
     required this.device,
     required this.library,
@@ -50,6 +52,7 @@ class AppStart {
     BuildInfo buildInfo = const BuildInfo(),
     ImageCacheControl? imageCache,
     PlayerEngineFactory? playerEngineFactory,
+    bool system = true,
   }) {
     liveNotifier = PluginLiveNotifier(l10n: () => l10n);
     services = AppServices(
@@ -90,9 +93,9 @@ class AppStart {
           : null,
       // DIST-032: Wi-Fi and network from Home, Linux with NetworkManager
       // only.
-      network: openNetwork(demo: false),
+      network: system ? openNetwork(demo: false) : null,
       // DIST-036: Kinolune OS updates from the device's own screen.
-      osUpdates: openOsUpdates(demo: false),
+      osUpdates: system ? openOsUpdates(demo: false) : null,
       liveNotifier: liveNotifier,
       // UI-027: "Type from your phone" while a phone app is in the
       // background.

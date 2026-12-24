@@ -119,6 +119,7 @@ AppStart _start({
       preferences ??
       (MemoryPreferences()..values[Preferences.onboardingDone] = 'true'),
   secureStore: store ?? _HungStore(),
+  system: false,
 );
 
 Future<void> _show(WidgetTester t, AppServices s, FormFactor ff) async {

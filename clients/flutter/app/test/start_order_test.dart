@@ -78,6 +78,7 @@ void main() {
       'services.first',
       'tv_mode',
     ]);
+    expect(_awaited(steps), hasLength(2), reason: 'only the steps above');
     final init = _function(
       'lib/services/app_services.dart',
       'Future<void> initFirst(',
