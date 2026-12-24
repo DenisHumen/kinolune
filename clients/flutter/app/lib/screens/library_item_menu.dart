@@ -88,6 +88,23 @@ enum LibraryItemAction {
   hideContinue,
   markPrevious,
   markSeason,
+  playlistRemove,
+  playlistUp,
+  playlistDown,
+}
+
+/// Where the item stands in the user's playlist whose page opened its menu
+/// (UI-083): the menu takes it out or moves it by one.
+class PlaylistPlace {
+  const PlaylistPlace({required this.onRemove, this.onUp, this.onDown});
+
+  final VoidCallback onRemove;
+
+  /// Null at the top.
+  final VoidCallback? onUp;
+
+  /// Null at the end.
+  final VoidCallback? onDown;
 }
 
 /// Actions that need [LibraryLists] (LIB-010).
@@ -106,7 +123,7 @@ const _notForKids = {
 /// chosen action. For an episode, [show] is its show when the caller has
 /// it (the preview names it, «Go to show» opens it). [continueAt] is the
 /// progress time of a «Continue watching» or «Up next» card: the menu then
-/// offers to hide it from Home.
+/// offers to hide it from Home. [playlist]: opened on a playlist's page.
 Future<void> showLibraryItemMenu(
   BuildContext context,
   LibraryItem item, {
@@ -114,6 +131,7 @@ Future<void> showLibraryItemMenu(
   ItemBadge? badge,
   LibraryItem? show,
   DateTime? continueAt,
+  PlaylistPlace? playlist,
 }) async {
   final l = context.l10n;
   final services = Services.read(context);
@@ -135,11 +153,19 @@ Future<void> showLibraryItemMenu(
   // core runs downloads.
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
+  // BUG-334: a show has no file of its own, its network episodes have.
+  final missing = offline == null || item.kind != ItemKind.show
+      ? const <String>[]
+      : await _episodesToDownload(services.library, offline, item);
+  if (!context.mounted) return;
+  final downloadable = item.kind == ItemKind.show
+      ? missing.isNotEmpty
+      : offlineCapable(item);
   final marks = watchMarksOf(services.library);
   final soon = {
     if (marks == null) LibraryItemAction.markUnwatched,
     if (lists == null) ..._needLists,
-    if (offline == null || !offlineCapable(item)) LibraryItemAction.download,
+    if (offline == null || !downloadable) LibraryItemAction.download,
   };
   // UI-025: movies and shows move to personal media where the library
   // keeps it; elsewhere the entry is not shown.
@@ -204,6 +230,9 @@ Future<void> showLibraryItemMenu(
             ? null
             : a == LibraryItemAction.deleteMedia
             ? l.libraryDeleteReadOnlyNote
+            // BUG-334: nothing to wait for, the file is here already.
+            : a == LibraryItemAction.download && offline != null
+            ? l.libraryMenuOnDevice
             : l.libraryMenuSoon,
         destructive:
             a == LibraryItemAction.deleteDownload ||
@@ -270,6 +299,11 @@ Future<void> showLibraryItemMenu(
         if (continueAt != null) LibraryItemAction.hideContinue,
       ]),
       group([
+        if (playlist?.onUp != null) LibraryItemAction.playlistUp,
+        if (playlist?.onDown != null) LibraryItemAction.playlistDown,
+        if (playlist != null) LibraryItemAction.playlistRemove,
+      ]),
+      group([
         LibraryItemAction.playlist,
         if (labels != null) LibraryItemAction.rate,
         if (traktShown) LibraryItemAction.traktWatchlist,
@@ -317,7 +351,9 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.editMetadata:
       await showFixMatchDialog(context, item);
     case LibraryItemAction.download:
-      await downloadItem(context, item);
+      item.kind == ItemKind.show
+          ? await runOfflineDownload(context, (o) => o.downloadItems(missing))
+          : await downloadItem(context, item);
     case LibraryItemAction.deleteDownload:
       await confirmDeleteDownload(context, item.id, item.title);
     case LibraryItemAction.deleteMedia:
@@ -359,6 +395,12 @@ Future<void> showLibraryItemMenu(
         item,
         season: chosen == LibraryItemAction.markSeason,
       );
+    case LibraryItemAction.playlistRemove:
+      playlist?.onRemove();
+    case LibraryItemAction.playlistUp:
+      playlist?.onUp?.call();
+    case LibraryItemAction.playlistDown:
+      playlist?.onDown?.call();
     case LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
         LibraryItemAction.playlist ||
@@ -665,6 +707,25 @@ Future<void> _openShow(
 /// What the preview of a menu shows besides the art.
 typedef _Peek = ({double? progress, LibraryItem? resume});
 
+/// The network episodes of [show] that are not on this device yet.
+Future<List<String>> _episodesToDownload(
+  Library library,
+  OfflineController offline,
+  LibraryItem show,
+) async {
+  try {
+    return [
+      for (final e in await library.episodes(show.id).first)
+        if (offlineCapable(e) &&
+            offline.stateOf(e.id)?.state != OfflineState.done)
+          e.id,
+    ];
+  } catch (e) {
+    debugPrint('Episodes of ${show.id} not read: $e');
+    return const [];
+  }
+}
+
 Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
   try {
     if (item.kind == ItemKind.show) {
@@ -772,6 +833,9 @@ IconData _icon(
   LibraryItemAction.hideContinue => Icons.visibility_off_outlined,
   LibraryItemAction.markPrevious => Icons.done_all,
   LibraryItemAction.markSeason => Icons.playlist_add_check_rounded,
+  LibraryItemAction.playlistRemove => Icons.playlist_remove_rounded,
+  LibraryItemAction.playlistUp => Icons.arrow_upward_rounded,
+  LibraryItemAction.playlistDown => Icons.arrow_downward_rounded,
 };
 
 String _label(
@@ -806,6 +870,9 @@ String _label(
   LibraryItemAction.hideContinue => l.libraryMenuHideContinue,
   LibraryItemAction.markPrevious => l.showMarkPreviousWatched,
   LibraryItemAction.markSeason => l.showMarkSeasonWatched,
+  LibraryItemAction.playlistRemove => l.musicPlaylistRemoveTrack,
+  LibraryItemAction.playlistUp => l.libraryPlaylistMoveUp,
+  LibraryItemAction.playlistDown => l.libraryPlaylistMoveDown,
 };
 
 /// Plays a movie from its saved position; a show from its episode in

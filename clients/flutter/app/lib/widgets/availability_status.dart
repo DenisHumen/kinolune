@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../profiles/profile_flows.dart';
 import '../screens/add_source_dialog.dart' show showEditSourceDialog;
 import '../screens/connection_status_screen.dart';
 import '../services/app_services.dart';
@@ -200,6 +201,8 @@ Future<void> runAvailabilityFix(
   if (fix != AvailabilityFix.retry && sourceId != null) {
     final source = services.managedSource(sourceId);
     if (source != null) {
+      // BUG-337: a restricted profile needs the parent PIN for this.
+      if (!await ensureSourcesAllowed(context) || !context.mounted) return;
       final edited = await showEditSourceDialog(context, source);
       if (edited == null) return;
     }

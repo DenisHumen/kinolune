@@ -37,6 +37,11 @@
 		9A1B2C3D4E5F6000000A4004 /* ContinueWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */; };
 		9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */; };
 		9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */; };
+		9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */; };
+		9A1B2C3D4E5F60000078B002 /* ContinueIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */; };
+		9A1B2C3D4E5F60000078B004 /* ContinueControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */; };
+		9A1B2C3D4E5F60000078B006 /* QuickActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B007 /* QuickActions.swift */; };
+		9A1B2C3D4E5F60000078B008 /* QuickActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F60000078B009 /* QuickActionsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -127,6 +132,10 @@
 		9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidget.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidgetBridge.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWidgetTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueIntent.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueControl.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B007 /* QuickActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActions.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F60000078B009 /* QuickActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickActionsTests.swift; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppGroup.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -184,6 +193,7 @@
 				9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */,
 				9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */,
 				9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */,
+				9A1B2C3D4E5F60000078B009 /* QuickActionsTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -256,6 +266,7 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				72B6DA94E367A91C19027436 /* RemoteIsland.swift */,
 				9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */,
+				9A1B2C3D4E5F60000078B007 /* QuickActions.swift */,
 				9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */,
 			);
 			path = Runner;
@@ -268,6 +279,8 @@
 				1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */,
 				9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */,
 				9A1B2C3D4E5F6000000A4005 /* ContinueWidget.swift */,
+				9A1B2C3D4E5F60000078B003 /* ContinueIntent.swift */,
+				9A1B2C3D4E5F60000078B005 /* ContinueControl.swift */,
 				8572969994CA717A481F68E2 /* Info.plist */,
 				F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */,
 				9007FF9FC3768FDDBFA44788 /* Localizable.strings */,
@@ -520,6 +533,7 @@
 				9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2541 /* KeychainServiceTests.swift in Sources */,
 				9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */,
+				9A1B2C3D4E5F60000078B008 /* QuickActionsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -539,6 +553,8 @@
 				0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */,
 				9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */,
 				9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */,
+				9A1B2C3D4E5F60000078B001 /* ContinueIntent.swift in Sources */,
+				9A1B2C3D4E5F60000078B006 /* QuickActions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -550,6 +566,8 @@
 				A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */,
 				9A1B2C3D4E5F6000000A4002 /* ContinueShared.swift in Sources */,
 				9A1B2C3D4E5F6000000A4004 /* ContinueWidget.swift in Sources */,
+				9A1B2C3D4E5F60000078B002 /* ContinueIntent.swift in Sources */,
+				9A1B2C3D4E5F60000078B004 /* ContinueControl.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
