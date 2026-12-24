@@ -5528,6 +5528,7 @@
     }
   },
   "personalName": "Name",
+  "personalNameRequired": "Enter a name for the library",
   "personalNewCategory": "New category",
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
@@ -6777,6 +6778,10 @@
   "searchVoicePrompt": "Say what to find",
   "@searchVoicePrompt": {
     "description": "Prompt on the system listening screen of voice search (UI-045)."
+  },
+  "secretsNotSaved": "Not saved: the system keychain is unavailable. Try again.",
+  "@secretsNotSaved": {
+    "description": "A password, key or sign-in was not kept: the keychain of the device refused it (BUG-259)."
   },
   "secretsNoticeFallback": "{appName} keeps passwords and tokens in an encrypted file in its data folder because the system keychain {why}. This keeps them out of plain sight, but programs running under your account can still read them. Settings → Privacy shows where they are.",
   "@secretsNoticeFallback": {

@@ -19,6 +19,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
 import 'package:path_provider/path_provider.dart';
@@ -87,6 +88,9 @@ Future<TwitchStart> joinServices(
 }) async {
   final services = start.services;
   final twitch = TwitchStart();
+  // BUG-259: started in the background on a locked iPhone, the app has no
+  // secrets until it comes to the front. Before the first of them is read.
+  AppLifecycleListener(onResume: () => unawaited(services.readMissedSecrets()));
   // Late ones wait for the next start: the scan has begun without them.
   services.movedFolders = await openStep('folders', () => folders) ?? const {};
   if (start.library case final RustLibrary library when start.onRustCore) {

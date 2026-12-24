@@ -45,9 +45,7 @@ import '../profiles/pin_pad.dart';
 import '../profiles/profile_controller.dart' show PinCheck;
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
-import '../screens/playback.dart'
-    show claimPausedMusic, offerMusicResume, pauseMusicForVideo;
-import '../screens/video_opening.dart';
+import '../screens/outside_library.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
@@ -423,6 +421,11 @@ class _LockDialogState extends State<_LockDialog> {
     return null;
   }
 
+  /// The errors follow the text once they are shown.
+  void _edited() {
+    if (_submitted) setState(() {});
+  }
+
   void _submit() {
     final l = context.l10n;
     setState(() => _submitted = true);
@@ -457,9 +460,10 @@ class _LockDialogState extends State<_LockDialog> {
                   decoration: InputDecoration(
                     labelText: l.personalName,
                     errorText: _submitted && _name.text.trim().isEmpty
-                        ? l.personalName
+                        ? l.personalNameRequired
                         : null,
                   ),
+                  onChanged: (_) => _edited(),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -482,7 +486,11 @@ class _LockDialogState extends State<_LockDialog> {
                   ),
                 ],
                 selected: {_lock},
-                onSelectionChanged: (s) => setState(() => _lock = s.first),
+                // Another lock asks for other things: no old errors.
+                onSelectionChanged: (s) => setState(() {
+                  _lock = s.first;
+                  _submitted = false;
+                }),
               ),
               if (_lock == PersonalLock.password) ...[
                 const SizedBox(height: 12),
@@ -497,6 +505,7 @@ class _LockDialogState extends State<_LockDialog> {
                     helperText: l.personalPasswordShort,
                     errorText: _passwordError(l),
                   ),
+                  onChanged: (_) => _edited(),
                 ),
                 // The label of this field sits on its top edge: room for it
                 // under the hint of the field above.
@@ -511,6 +520,7 @@ class _LockDialogState extends State<_LockDialog> {
                     labelText: l.personalPasswordRepeat,
                     errorText: _repeatError(l),
                   ),
+                  onChanged: (_) => _edited(),
                   onSubmitted: (_) => _submit(),
                 ),
               ],
@@ -646,57 +656,49 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       list.contains(v) ? ([...list]..remove(v)) : [...list, v];
 
   Future<void> _play(PersonalVideo v) async {
-    final services = Services.read(context);
     final personal = _personal!;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    VideoOpening.drop(forVideo: true);
-    final video = claimPausedMusic();
-    var played = false;
-    try {
-      final uris = await personal.playUris(_library.id, v);
-      if (!mounted) return;
-      if (uris.isEmpty) {
-        messenger?.showSnackBar(SnackBar(content: Text(l.personalCannotPlay)));
-        return;
-      }
-      pauseMusicForVideo(services.music);
-      played = true;
-      final id = _library.id;
-      await Navigator.of(context, rootNavigator: true).push(
-        _PersonalVideoRoute(
-          libraryId: id,
-          fullscreenDialog: true,
-          builder: (_) => PlayerScreen(
-            request: PlayRequest(
-              uri: uris.first,
-              title: v.title,
-              durationMs: v.durationMs,
-              startPositionMs: personalResumeMs(v),
-            ),
-            // UI-033: the position stays in this library — no shared
-            // "Continue", no Watch Next, no sync.
-            onProgress: (pos, dur) => unawaited(
-              personal
-                  .saveProgress(id, v, pos, dur)
-                  .then<void>(
-                    (_) {},
-                    // Locked meanwhile (the app went to the background).
-                    onError: (Object _) {},
-                  ),
-            ),
-            engineFactory: services.playerEngineFactory,
-            subtitleSettings: services.subtitleSettings,
-            subtitleLanguages: services.subtitleLanguages,
-            seekStep: Duration(seconds: services.skipSeconds.value),
-          ),
-        ),
-      );
-    } finally {
-      // Also when it did not play: the film it dropped may have paused the
-      // music (UI-076).
-      offerMusicResume(services, messenger, l, video: video, queued: !played);
+    final playing = OutsideVideo(context);
+    final uris = await personal.playUris(_library.id, v).onError((
+      Object e,
+      st,
+    ) {
+      playing.ended(played: false);
+      return Error.throwWithStackTrace(e, st);
+    });
+    if (!mounted) return playing.ended(played: false);
+    if (uris.isEmpty) {
+      messenger?.showSnackBar(SnackBar(content: Text(l.personalCannotPlay)));
+      return playing.ended(played: false);
     }
+    final id = _library.id;
+    await playOutsideLibrary(
+      context,
+      PlayRequest(
+        uri: uris.first,
+        title: v.title,
+        durationMs: v.durationMs,
+        startPositionMs: personalResumeMs(v),
+      ),
+      // UI-033: the position stays in this library — no shared
+      // "Continue", no Watch Next, no sync.
+      onProgress: (pos, dur) => unawaited(
+        personal
+            .saveProgress(id, v, pos, dur)
+            .then<void>(
+              (_) {},
+              // Locked meanwhile (the app went to the background).
+              onError: (Object _) {},
+            ),
+      ),
+      route: (builder) => _PersonalVideoRoute(
+        libraryId: id,
+        fullscreenDialog: true,
+        builder: builder,
+      ),
+      video: playing,
+    );
     // The row and the tiles show where it was left.
     unawaited(_load());
   }

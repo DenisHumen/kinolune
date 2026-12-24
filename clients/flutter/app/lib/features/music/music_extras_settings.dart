@@ -11,7 +11,9 @@ import 'package:pa_player/pa_player.dart' show Equalizer, EqualizerPreset;
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
+import '../../services/secure_store.dart';
 import '../../widgets/k_slider.dart';
+import '../../widgets/secret_storage_text.dart';
 import '../../widgets/settings_tiles.dart';
 import 'scrobbling.dart';
 import '../../widgets/k_overlays.dart';
@@ -201,7 +203,7 @@ class ScrobbleSettingsSection extends StatelessWidget {
                   onPressed: waits
                       ? null
                       : () => a.lastfmConnected && !st.lastfmNeedsAuth
-                            ? unawaited(s.disconnectLastfm())
+                            ? unawaited(saveSecret(context, s.disconnectLastfm))
                             : unawaited(_connectLastfm(context, s)),
                   child: Text(
                     a.lastfmConnected && !st.lastfmNeedsAuth
@@ -240,7 +242,9 @@ class ScrobbleSettingsSection extends StatelessWidget {
                       ? null
                       : () =>
                             a.listenbrainzConnected && !st.listenbrainzNeedsAuth
-                            ? unawaited(s.disconnectListenbrainz())
+                            ? unawaited(
+                                saveSecret(context, s.disconnectListenbrainz),
+                              )
                             : unawaited(_connectListenbrainz(context, s)),
                   child: Text(
                     a.listenbrainzConnected && !st.listenbrainzNeedsAuth
@@ -260,6 +264,7 @@ class ScrobbleSettingsSection extends StatelessWidget {
 String _error(AppLocalizations l, Object e) => switch (e) {
   ScrobbleException(code: 'no_key') => l.scrobbleErrorNoKey,
   ScrobbleException(code: 'refused') => l.scrobbleErrorRefused,
+  SecureStoreException() => l.secretsNotSaved,
   _ => l.scrobbleErrorUnavailable,
 };
 
@@ -363,9 +368,9 @@ Future<void> _editLastfmKey(
   final sec = secret.text;
   key.dispose();
   secret.dispose();
-  if (ok != true) return;
+  if (ok != true || !context.mounted) return;
   try {
-    await s.setLastfmKey(k, sec);
+    await saveSecret(context, () => s.setLastfmKey(k, sec));
   } catch (e) {
     if (context.mounted) _snack(context, _error(l, e));
   }

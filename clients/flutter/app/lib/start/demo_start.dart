@@ -42,7 +42,7 @@ Future<AppServices> openDemo(StartDevice device, List<String> arguments) async {
       lookupAppLocalizations(services.locale.value ?? services.systemLocale());
   services = AppServices(
     library: library,
-    secureStore: PlatformSecureStore(),
+    secureStore: platformSecureStore(),
     preferences: FilePreferences('${device.dataDir}/preferences.json'),
     sourceManager: FakeSourceManager(library),
     sync: FakeDeviceSync.demo(),

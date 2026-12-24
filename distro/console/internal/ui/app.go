@@ -50,6 +50,10 @@ const (
 	idleLimit  = 10 * time.Minute
 	heldKey    = 300 * time.Millisecond
 	retryEvery = 5 * time.Second
+	lookEvery  = 15 * time.Second
+	// giveUp: the server's own screen shows the ordinary log-in when there is
+	// nothing to manage for so long.
+	giveUp = 90 * time.Second
 )
 
 // Sections of the menu, in order.
@@ -63,11 +67,12 @@ const (
 	secUsers
 	secJournal
 	secPower
+	secShell
 	numSections
 )
 
 var sectionNames = [numSections]string{"tab.summary", "tree.storage", "tree.shares", "tree.services", "tree.network",
-	"tab.updates", "tab.users", "sys.journal_tab", "task.power"}
+	"tab.updates", "tab.users", "sys.journal_tab", "task.power", "tui.shell"}
 
 // Model is the whole program.
 type Model struct {
@@ -100,6 +105,8 @@ type Model struct {
 	lastKey time.Time
 	hits    []hit
 	done    bool
+	code    int
+	lostAt  time.Time // alpha-admin does not answer since then
 }
 
 // operation is a request that works for minutes.
@@ -151,6 +158,27 @@ func (m *Model) n(key string, n int, kv ...any) string { return m.d.N(key, n, kv
 
 // Done tells that the person left the program.
 func (m *Model) Done() bool { return m.done }
+
+// Codes the program on the server's own screen ends with: what the unit does
+// next (kinolune-console@.service).
+const (
+	// ExitShell: a person asked for the ordinary log-in.
+	ExitShell = 3
+	// ExitDown: alpha-admin has not answered for giveUp.
+	ExitDown = 4
+)
+
+// Code is the exit code of the program.
+func (m *Model) Code() int { return m.code }
+
+// end ends the program, on the server's own screen with a code.
+func (m *Model) end(code int) tea.Cmd {
+	m.done = true
+	if m.o.Kiosk {
+		m.code = code
+	}
+	return tea.Quit
+}
 
 // Working tells that a request of minutes is still running.
 func (m *Model) Working() bool { return len(m.ops) > 0 }
@@ -229,12 +257,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) onTick() tea.Cmd {
 	now := m.o.Now()
 	if m.down {
+		if m.o.Kiosk && now.Sub(m.lostAt) >= giveUp {
+			return m.end(ExitDown)
+		}
 		if now.Sub(m.tried) >= retryEvery {
 			return m.reach()
 		}
 		return nil
 	}
 	if m.login != nil {
+		if now.Sub(m.tried) >= lookEvery {
+			// Nobody asks for anything here, so this is how the screen of the
+			// server learns that there is nothing behind it.
+			return tea.Batch(m.endLocked(), m.reach())
+		}
 		return m.endLocked()
 	}
 	if m.Idle() {
@@ -248,7 +284,12 @@ func (m *Model) onTick() tea.Cmd {
 }
 
 // lose shows that alpha-admin does not answer; the help would hide it.
-func (m *Model) lose() { m.down, m.help = true, false }
+func (m *Model) lose() {
+	if !m.down {
+		m.lostAt = m.o.Now()
+	}
+	m.down, m.help = true, false
+}
 
 // endLocked closes a locked session once nothing works in it any more. What
 // the work ended with is told to the same person after the next log-in: the
@@ -394,8 +435,7 @@ func (m *Model) exit() tea.Cmd {
 	if m.o.Kiosk {
 		return m.leave("")
 	}
-	m.done = true
-	return tea.Quit
+	return m.end(0)
 }
 
 // --- pages ------------------------------------------------------------------
@@ -480,6 +520,8 @@ func (m *Model) root(sec int) *page {
 		return m.journalsPage()
 	case secPower:
 		return m.powerPage()
+	case secShell:
+		return m.shellPage()
 	}
 	return m.overviewPage()
 }
@@ -627,6 +669,9 @@ func (m *Model) onKey(k tea.KeyMsg) tea.Cmd {
 	if s == "f2" {
 		m.nextLang()
 		return nil
+	}
+	if s == "f3" {
+		return m.toShell()
 	}
 	if m.small() {
 		return nil // nobody sees what a key would do
@@ -784,8 +829,8 @@ func (m *Model) menuKey(s string) tea.Cmd {
 		m.help = true
 		return nil
 	default:
-		if len(s) == 1 && s[0] >= '1' && s[0] < '1'+numSections {
-			to = int(s[0] - '1')
+		if len(s) == 1 && s[0] >= '0' && s[0] <= '9' {
+			to = (int(s[0]-'0') + 9) % 10 // 0 is the tenth
 		}
 	}
 	if to != m.sec {

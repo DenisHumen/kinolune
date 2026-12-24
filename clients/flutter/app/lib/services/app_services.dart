@@ -92,7 +92,8 @@ import 'local_profile.dart';
 import 'preferences.dart';
 import 'secret_storage.dart';
 import 'secure_store.dart';
-import '../account/account_controller.dart' show sharedAccountController;
+import '../account/account_controller.dart'
+    show currentAccountController, sharedAccountController;
 import '../config.dart';
 import '../notices/push_relay.dart';
 
@@ -1186,8 +1187,12 @@ class AppServices extends ChangeNotifier {
   );
 
   /// UI-076: [aiFallback] is what the user saved, not the value before it
-  /// was read.
-  bool get aiFallbackKnown => _aiRead || _joining == null;
+  /// was read. After a refusal of the keychain (BUG-259) the form opens too:
+  /// [setAiFallback] keeps the key it could not show.
+  bool get aiFallbackKnown =>
+      _aiRead ||
+      _joining == null ||
+      (joined && _secretLoads.isMissed(_aiHelper));
   bool _aiRead = false;
 
   /// The anime database in use (META-030); null before it is known or
@@ -1701,7 +1706,10 @@ class AppServices extends ChangeNotifier {
     // MUS-003: the queue of the profile, paused where it stopped.
     unawaited(step('rest.music', musicQueue.load));
     unawaited(
-      step('rest.scrobbling', scrobbling.load).catchError((Object e) {
+      step(
+        'rest.scrobbling',
+        () => _secretLoads.run('scrobbling', scrobbling.load),
+      ).catchError((Object e) {
         debugPrint('Scrobbling not loaded: $e');
       }),
     );
@@ -1725,7 +1733,10 @@ class AppServices extends ChangeNotifier {
     _applyAnimeFrameSearch(animeFrameSearch.value);
     await step(
       'rest.ai',
-      () async => _applyAiFallback(await _loadAiFallback()),
+      () => _secretLoads.run(
+        _aiHelper,
+        () async => _applyAiFallback(await _loadAiFallback()),
+      ),
     );
     final limit = int.tryParse(
       await preferences.read(Preferences.imageCacheMaxBytes) ?? '',
@@ -1761,27 +1772,52 @@ class AppServices extends ChangeNotifier {
   /// Passwords and keys the user saved, before the first scan.
   Future<void> _applySavedKeys() async {
     await migrateLegacySmbPasswords();
-    final key = await secureStore.read(SecureStore.tmdbKey);
-    if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    await _secretLoads.run('TMDB', () async {
+      final key = await secureStore.read(SecureStore.tmdbKey);
+      if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    });
     // META-012: the optional TheTVDB and Fanart.tv keys.
     final lib = library;
     if (lib is RustLibrary) {
-      final extra = await extraProviderKeys();
-      if (extra.tvdb != null || extra.fanart != null) {
-        await lib.setExtraProviderKeys(
-          tvdb: extra.tvdb,
-          tvdbPin: extra.tvdbPin,
-          fanart: extra.fanart,
-        );
-      }
+      await _secretLoads.run('TheTVDB and Fanart.tv', () async {
+        final extra = await extraProviderKeys();
+        if (extra.tvdb != null || extra.fanart != null) {
+          await lib.setExtraProviderKeys(
+            tvdb: extra.tvdb,
+            tvdbPin: extra.tvdbPin,
+            fanart: extra.fanart,
+          );
+        }
+      });
       // META-011: the AniDB account (desktops only).
       if (anidbAvailable) {
-        final anidb = await anidbAccount();
-        if (anidb.user != null && anidb.password != null) {
-          await lib.setAnidbAccount(user: anidb.user, password: anidb.password);
-        }
+        await _secretLoads.run('AniDB', () async {
+          final anidb = await anidbAccount();
+          if (anidb.user != null && anidb.password != null) {
+            await lib.setAnidbAccount(
+              user: anidb.user,
+              password: anidb.password,
+            );
+          }
+        });
       }
     }
+  }
+
+  /// BUG-259: secrets a locked keychain refused, read at every coming of
+  /// the app to the front until it gives them.
+  final _secretLoads = SecretLoads();
+  static const _aiHelper = 'the AI helper';
+
+  /// The app came to the front: whatever could not read its secrets (the
+  /// app was started on a locked iPhone) reads them now.
+  Future<void> readMissedSecrets() async {
+    await Future.wait([
+      _secretLoads.again().then((any) {
+        if (any) notifyListeners();
+      }),
+      currentAccountController?.cameToFront() ?? Future.value(),
+    ]);
   }
 
   /// Starts the sync service if devices are paired; [initFirst] listens to
@@ -2847,15 +2883,27 @@ class AppServices extends ChangeNotifier {
       return (off || t == null || t.isEmpty) ? null : t;
     }
 
+    var key = clean(settings.apiKey);
+    // BUG-259: the form could not show the kept key, so no key there does not
+    // mean "remove it". It is kept only for the address it was made for.
+    if (!off &&
+        key == null &&
+        _secretLoads.isMissed(_aiHelper) &&
+        clean(settings.endpoint) ==
+            await preferences.read(Preferences.aiEndpoint)) {
+      key = await secureStore.read(SecureStore.aiKey);
+    }
     final stored = off
         ? AiFallbackSettings.off
         : AiFallbackSettings(
             mode: settings.mode,
             endpoint: clean(settings.endpoint) ?? '',
             model: clean(settings.model) ?? '',
-            apiKey: clean(settings.apiKey),
+            apiKey: key,
             shareNames: settings.shareNames,
           );
+    // First: a key the keychain does not take leaves the old choice whole.
+    await secureStore.write(SecureStore.aiKey, stored.apiKey);
     await preferences.write(Preferences.aiMode, off ? null : stored.mode.name);
     await preferences.write(Preferences.aiEndpoint, clean(stored.endpoint));
     await preferences.write(Preferences.aiModel, clean(stored.model));
@@ -2863,7 +2911,7 @@ class AppServices extends ChangeNotifier {
       Preferences.aiShareNames,
       stored.shareNames ? 'true' : null,
     );
-    await secureStore.write(SecureStore.aiKey, stored.apiKey);
+    _secretLoads.settle(_aiHelper);
     await _applyAiFallback(stored);
   }
 
@@ -3112,7 +3160,7 @@ class AppServices extends ChangeNotifier {
     // MUS-003: the music queue and smart playlists are per profile.
     await music;
     try {
-      await scrobbling.load();
+      await _secretLoads.run('scrobbling', scrobbling.load);
       await smartPlaylists.load();
     } catch (e) {
       debugPrint('Music accounts not switched for the profile: $e');

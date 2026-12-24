@@ -57,7 +57,7 @@ class AppStart {
     liveNotifier = PluginLiveNotifier(l10n: () => l10n);
     services = AppServices(
       library: library,
-      secureStore: secureStore ?? PlatformSecureStore(),
+      secureStore: secureStore ?? platformSecureStore(),
       v0SourceIds: v0SourceIds,
       preferences: preferences,
       buildInfo: buildInfo,

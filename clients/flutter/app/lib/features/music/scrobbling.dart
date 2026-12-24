@@ -336,7 +336,8 @@ class MusicScrobbleController extends ChangeNotifier {
   bool get waits => available && _profile == null && !_loadEnded;
 
   /// Loads the accounts of the active profile and starts following the
-  /// player.
+  /// player. Throws [SecureStoreException] when the keychain refuses: the
+  /// profile has no accounts until the next [load].
   Future<void> load() {
     if (backend == null || _disposed) return Future.value();
     // Whatever becomes of the reading: without an account they do nothing.
@@ -437,18 +438,26 @@ class MusicScrobbleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Saves [change] of the accounts of [person], who asked for it.
+  /// Saves [change] of the accounts of [person], who asked for it. Throws
+  /// [SecureStoreException], and changes nothing, when the keychain refuses.
   Future<void> _save(
     int person,
     ScrobbleAccounts Function(ScrobbleAccounts saved) change,
   ) async {
     await _read(person);
     _reading++;
-    final a = _accounts = change(_accounts);
-    await secureStore.write(
-      scrobbleAccountsKey(_profile!),
-      a.toJson().isEmpty ? null : jsonEncode(a.toJson()),
-    );
+    // At once: a change of the other service may be saved meanwhile.
+    final before = _accounts;
+    final a = _accounts = change(before);
+    try {
+      await secureStore.write(
+        scrobbleAccountsKey(_profile!),
+        a.toJson().isEmpty ? null : jsonEncode(a.toJson()),
+      );
+    } catch (_) {
+      if (identical(_accounts, a)) _accounts = before;
+      rethrow;
+    }
     await _apply();
   }
 

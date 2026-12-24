@@ -24,9 +24,7 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
-import 'playback.dart'
-    show claimPausedMusic, offerMusicResume, pauseMusicForVideo;
-import 'video_opening.dart';
+import 'outside_library.dart';
 import '../widgets/k_overlays.dart';
 
 /// The content kinds of the app's library, if it has them (the Rust core).
@@ -66,44 +64,27 @@ Future<void> playOwnVideo(
   LibraryContentKinds kinds,
   OwnVideo video,
 ) async {
-  final services = Services.read(context);
   final l = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final navigator = Navigator.of(context, rootNavigator: true);
-  VideoOpening.drop(forVideo: true);
-  final claim = claimPausedMusic();
-  var played = false;
-  try {
-    final uris = await kinds.ownVideoPlayUris(video);
-    if (uris.isEmpty) {
-      messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));
-      return;
-    }
-    pauseMusicForVideo(services.music);
-    played = true;
-    await navigator.push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => PlayerScreen(
-          request: PlayRequest(
-            uri: uris.first,
-            title: video.title,
-            durationMs: video.durationMs,
-          ),
-          // Not an item of the library: no shared «Продолжить», no sync.
-          onProgress: (_, _) {},
-          engineFactory: services.playerEngineFactory,
-          subtitleSettings: services.subtitleSettings,
-          subtitleLanguages: services.subtitleLanguages,
-          seekStep: Duration(seconds: services.skipSeconds.value),
-        ),
-      ),
-    );
-  } finally {
-    // Also when it did not play: the film it dropped may have paused the
-    // music (UI-076).
-    offerMusicResume(services, messenger, l, video: claim, queued: !played);
+  final playing = OutsideVideo(context);
+  final uris = await kinds.ownVideoPlayUris(video).onError((Object e, st) {
+    playing.ended(played: false);
+    return Error.throwWithStackTrace(e, st);
+  });
+  if (uris.isEmpty) {
+    messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));
+    return playing.ended(played: false);
   }
+  if (!context.mounted) return playing.ended(played: false);
+  await playOutsideLibrary(
+    context,
+    PlayRequest(
+      uri: uris.first,
+      title: video.title,
+      durationMs: video.durationMs,
+    ),
+    video: playing,
+  );
 }
 
 /// «Мои видео» of [kinds], reloaded when the library changes.

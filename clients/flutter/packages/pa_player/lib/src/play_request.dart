@@ -46,7 +46,8 @@ class PlayRequest {
   /// External subtitle (SRT/ASS/VTT) to load on open.
   final String? subtitleUri;
 
-  /// Music: track artist (shown under the title).
+  /// Music: track artist (shown under the title). An episode: its series,
+  /// for the system's player widget.
   final String? artist;
 
   /// Music: album name.
