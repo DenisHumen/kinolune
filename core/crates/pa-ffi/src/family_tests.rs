@@ -281,14 +281,16 @@ fn a_phone_sets_up_the_tv() {
     press(&profile, "eject");
     press(&profile, "skip");
     press(&profile, "skip");
+    press(&profile, "next");
     press(&profile, "ok");
     wait("the key reaches the TV", || {
-        heard.1.lock().unwrap().len() >= 2
+        heard.1.lock().unwrap().len() >= 3
     });
     assert_eq!(
         *heard.1.lock().unwrap(),
         [
             FamilyRemoteCommand::Skip { by_ms: -10_000 },
+            FamilyRemoteCommand::Next,
             FamilyRemoteCommand::Ok
         ],
         "a key sent twice is done once"
