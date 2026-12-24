@@ -70,31 +70,38 @@ Future<void> playOwnVideo(
   final messenger = ScaffoldMessenger.maybeOf(context);
   final navigator = Navigator.of(context, rootNavigator: true);
   VideoOpening.drop(forVideo: true);
-  final uris = await kinds.ownVideoPlayUris(video);
-  if (uris.isEmpty) {
-    messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));
-    return;
-  }
-  final musicInterrupted = pauseMusicForVideo(services.music);
-  await navigator.push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => PlayerScreen(
-        request: PlayRequest(
-          uri: uris.first,
-          title: video.title,
-          durationMs: video.durationMs,
+  var played = false;
+  try {
+    final uris = await kinds.ownVideoPlayUris(video);
+    if (uris.isEmpty) {
+      messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));
+      return;
+    }
+    pauseMusicForVideo(services.music);
+    played = true;
+    await navigator.push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => PlayerScreen(
+          request: PlayRequest(
+            uri: uris.first,
+            title: video.title,
+            durationMs: video.durationMs,
+          ),
+          // Not an item of the library: no shared «Продолжить», no sync.
+          onProgress: (_, _) {},
+          engineFactory: services.playerEngineFactory,
+          subtitleSettings: services.subtitleSettings,
+          subtitleLanguages: services.subtitleLanguages,
+          seekStep: Duration(seconds: services.skipSeconds.value),
         ),
-        // Not an item of the library: no shared «Продолжить», no sync.
-        onProgress: (_, _) {},
-        engineFactory: services.playerEngineFactory,
-        subtitleSettings: services.subtitleSettings,
-        subtitleLanguages: services.subtitleLanguages,
-        seekStep: Duration(seconds: services.skipSeconds.value),
       ),
-    ),
-  );
-  if (musicInterrupted) offerMusicResume(services, messenger, l);
+    );
+  } finally {
+    // Also when it did not play: the film it dropped may have paused the
+    // music (UI-076).
+    offerMusicResume(services, messenger, l, queued: !played);
+  }
 }
 
 /// «Мои видео» of [kinds], reloaded when the library changes.

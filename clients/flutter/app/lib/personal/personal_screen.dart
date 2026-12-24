@@ -645,44 +645,51 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     VideoOpening.drop(forVideo: true);
-    final uris = await personal.playUris(_library.id, v);
-    if (!mounted) return;
-    if (uris.isEmpty) {
-      messenger?.showSnackBar(SnackBar(content: Text(l.personalCannotPlay)));
-      return;
-    }
-    final musicInterrupted = pauseMusicForVideo(services.music);
-    final id = _library.id;
-    await Navigator.of(context, rootNavigator: true).push(
-      _PersonalVideoRoute(
-        libraryId: id,
-        fullscreenDialog: true,
-        builder: (_) => PlayerScreen(
-          request: PlayRequest(
-            uri: uris.first,
-            title: v.title,
-            durationMs: v.durationMs,
-            startPositionMs: personalResumeMs(v),
+    var played = false;
+    try {
+      final uris = await personal.playUris(_library.id, v);
+      if (!mounted) return;
+      if (uris.isEmpty) {
+        messenger?.showSnackBar(SnackBar(content: Text(l.personalCannotPlay)));
+        return;
+      }
+      pauseMusicForVideo(services.music);
+      played = true;
+      final id = _library.id;
+      await Navigator.of(context, rootNavigator: true).push(
+        _PersonalVideoRoute(
+          libraryId: id,
+          fullscreenDialog: true,
+          builder: (_) => PlayerScreen(
+            request: PlayRequest(
+              uri: uris.first,
+              title: v.title,
+              durationMs: v.durationMs,
+              startPositionMs: personalResumeMs(v),
+            ),
+            // UI-033: the position stays in this library — no shared
+            // "Continue", no Watch Next, no sync.
+            onProgress: (pos, dur) => unawaited(
+              personal
+                  .saveProgress(id, v, pos, dur)
+                  .then<void>(
+                    (_) {},
+                    // Locked meanwhile (the app went to the background).
+                    onError: (Object _) {},
+                  ),
+            ),
+            engineFactory: services.playerEngineFactory,
+            subtitleSettings: services.subtitleSettings,
+            subtitleLanguages: services.subtitleLanguages,
+            seekStep: Duration(seconds: services.skipSeconds.value),
           ),
-          // UI-033: the position stays in this library — no shared
-          // "Continue", no Watch Next, no sync.
-          onProgress: (pos, dur) => unawaited(
-            personal
-                .saveProgress(id, v, pos, dur)
-                .then<void>(
-                  (_) {},
-                  // Locked meanwhile (the app went to the background).
-                  onError: (Object _) {},
-                ),
-          ),
-          engineFactory: services.playerEngineFactory,
-          subtitleSettings: services.subtitleSettings,
-          subtitleLanguages: services.subtitleLanguages,
-          seekStep: Duration(seconds: services.skipSeconds.value),
         ),
-      ),
-    );
-    if (musicInterrupted && mounted) offerMusicResume(services, messenger, l);
+      );
+    } finally {
+      // Also when it did not play: the film it dropped may have paused the
+      // music (UI-076).
+      offerMusicResume(services, messenger, l, queued: !played);
+    }
     // The row and the tiles show where it was left.
     unawaited(_load());
   }

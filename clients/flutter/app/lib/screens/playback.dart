@@ -94,6 +94,9 @@ Future<void> playVideo(
   final services = Services.read(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l = context.l10n;
+  // A film before this one may still be offering it: from here on this one
+  // does, whatever becomes of it.
+  _resumeOffer?.withdraw();
   try {
     await _playVideo(
       context,
@@ -262,39 +265,92 @@ Future<void> _playVideo(
 
 /// A video starts: true when it paused the music, or takes the place of a
 /// film that did (UI-076).
-bool pauseMusicForVideo(MusicPlayerController music) =>
-    (music.interruptedByVideo && !music.playing) || music.pauseForVideo();
+bool pauseMusicForVideo(MusicPlayerController music) {
+  _resumeOffer?.withdraw();
+  return (music.interruptedByVideo && !music.playing) || music.pauseForVideo();
+}
 
-/// After a video that paused the music: "Music paused · Resume".
+/// The last "Music paused · Resume". Only it may say that the music is not
+/// wanted any more: an older one goes away because of another video, and
+/// that one offers the music again (UI-076).
+_ResumeOffer? _resumeOffer;
+
+class _ResumeOffer {
+  _ResumeOffer(this._music, this._messenger);
+
+  final MusicPlayerController _music;
+  final ScaffoldMessengerState _messenger;
+  late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
+
+  /// On the screen, not behind another message: only then it can be closed.
+  bool _shown = false;
+
+  bool get _current => identical(_resumeOffer, this);
+
+  void shown() {
+    // Told once for each scaffold.
+    if (_shown) return;
+    _shown = true;
+    if (!_current) _close();
+  }
+
+  void resume() {
+    if (_current) _music.resumeAfterVideo();
+  }
+
+  /// Another video starts: the offer goes, the music still waits.
+  void withdraw() {
+    if (!_current) return;
+    _resumeOffer = null;
+    if (_shown) _close();
+  }
+
+  void _close() {
+    if (_messenger.mounted) bar.close();
+  }
+
+  void closed(SnackBarClosedReason reason) {
+    if (!_current) return;
+    _resumeOffer = null;
+    if (reason != SnackBarClosedReason.action) _music.dismissInterruption();
+  }
+}
+
+/// After a video that paused the music: "Music paused · Resume". [queued]:
+/// after the message on the screen (why the video did not play), not in its
+/// place.
 void offerMusicResume(
   AppServices services,
   ScaffoldMessengerState? messenger,
-  AppLocalizations l,
-) {
+  AppLocalizations l, {
+  bool queued = false,
+}) {
   final music = services.music;
   if (!music.interruptedByVideo) return;
   if (messenger == null || !messenger.mounted) {
     music.dismissInterruption();
     return;
   }
-  messenger
-    ..removeCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        key: const ValueKey('music-resume-offer'),
-        content: Text(l.musicPausedByVideo),
-        duration: const Duration(seconds: 8),
-        // BUG-178: with an action Flutter keeps it until it is pressed.
-        persist: false,
-        action: SnackBarAction(
-          key: const ValueKey('music-resume'),
-          label: l.musicResume,
-          onPressed: music.resumeAfterVideo,
-        ),
+  _resumeOffer?.withdraw();
+  if (!queued) messenger.removeCurrentSnackBar();
+  final offer = _ResumeOffer(music, messenger);
+  offer.bar = messenger.showSnackBar(
+    SnackBar(
+      key: const ValueKey('music-resume-offer'),
+      content: Text(l.musicPausedByVideo),
+      duration: const Duration(seconds: 8),
+      // BUG-178: with an action Flutter keeps it until it is pressed.
+      persist: false,
+      onVisible: offer.shown,
+      action: SnackBarAction(
+        key: const ValueKey('music-resume'),
+        label: l.musicResume,
+        onPressed: offer.resume,
       ),
-    ).closed.then((reason) {
-      if (reason != SnackBarClosedReason.action) music.dismissInterruption();
-    });
+    ),
+  );
+  _resumeOffer = offer;
+  unawaited(offer.bar.closed.then(offer.closed));
 }
 
 Future<PlayRequest> _request(

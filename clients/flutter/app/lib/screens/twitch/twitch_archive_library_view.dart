@@ -33,6 +33,7 @@ import '../episode_row.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
 import '../../widgets/liquid_tabs.dart';
 import '../playback.dart' show ProgressWriter;
+import '../video_opening.dart';
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_menu.dart';
 import 'twitch_saved_player.dart';
@@ -1106,6 +1107,7 @@ Future<void> _openPlayer(
   required _OnProgress onProgress,
   Future<TwitchSavedNext?> Function()? loadNext,
 }) async {
+  VideoOpening.drop(forVideo: true);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

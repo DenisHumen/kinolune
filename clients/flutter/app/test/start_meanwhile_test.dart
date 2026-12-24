@@ -26,10 +26,12 @@ import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/profile_controller.dart' show PinCheck;
 import 'package:kinolune/screens/ai_fallback_settings.dart';
+import 'package:kinolune/screens/detail_sections.dart' show playExtra;
 import 'package:kinolune/screens/episode_marks.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
 import 'package:kinolune/screens/library_lists_ui.dart';
-import 'package:kinolune/screens/playback.dart' show playVideo;
+import 'package:kinolune/screens/own_videos.dart' show playOwnVideo;
+import 'package:kinolune/screens/playback.dart' show openNowPlaying, playVideo;
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -44,7 +46,13 @@ import 'package:kinolune/start/late_twitch_backend.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/twitch/live_notifications.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_library/pa_library.dart' show watchMarksOf;
+import 'package:pa_library/pa_library.dart'
+    show
+        LibraryContentKinds,
+        MediaExtra,
+        MediaExtraKind,
+        OwnVideo,
+        watchMarksOf;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
 
@@ -691,6 +699,134 @@ void main() {
       await t.pump(const Duration(seconds: 10));
       await _end(t);
     });
+
+    /// The film is dropped, and the offer is on the screen.
+    Future<void> openAndDrop(WidgetTester t) async {
+      await open(t);
+      t.state<AppShellState>(find.byType(AppShell)).select(Section.settings);
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(offer, findsOneWidget);
+    }
+
+    Future<void> playNext(WidgetTester t) async {
+      final film = (await s.library.item('movie-harbor-lights'))!;
+      unawaited(
+        playVideo(t.element(find.byType(AppShell)), film, fromStart: true),
+      );
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(_players, findsOneWidget);
+      // Not over the film either.
+      expect(offer, findsNothing);
+    }
+
+    Future<void> closePlayer(WidgetTester t) async {
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await settle(t, 6);
+      expect(_players, findsNothing);
+    }
+
+    testWidgets('the next film is closed at once: its offer works', (t) async {
+      await openAndDrop(t);
+      await playNext(t);
+      await closePlayer(t);
+      expect(offer, findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('music-resume')));
+      await settle(t, 4);
+      expect(s.music.playing, isTrue);
+      await _end(t);
+    });
+
+    testWidgets('the next film outlasts the offer: a new one comes', (t) async {
+      await openAndDrop(t);
+      await playNext(t);
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(s.music.interruptedByVideo, isTrue);
+      await closePlayer(t);
+      expect(offer, findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('music-resume')));
+      await settle(t, 4);
+      expect(s.music.playing, isTrue);
+      await _end(t);
+    });
+
+    testWidgets('an offer nobody takes is the end of it', (t) async {
+      await openAndDrop(t);
+      await t.pump(const Duration(seconds: 10));
+      await settle(t, 4);
+      expect(offer, findsNothing);
+      expect(s.music.interruptedByVideo, isFalse);
+      await _end(t);
+    });
+
+    testWidgets('by Now Playing, which is no video: offered', (t) async {
+      await open(t);
+      openNowPlaying(t.element(find.byType(AppShell)));
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(_players, findsNothing);
+      expect(offer, findsWidgets);
+      await t.pump(const Duration(seconds: 10));
+      await _end(t);
+    });
+
+    testWidgets('by an extra: nothing is offered over it', (t) async {
+      await open(t);
+      final film = (await s.library.item('movie-harbor-lights'))!;
+      unawaited(
+        playExtra(
+          t.element(find.byType(AppShell)),
+          film,
+          const MediaExtra(
+            kind: MediaExtraKind.trailer,
+            title: 'Extra',
+            filePath: '/videos/extra.mkv',
+            sizeBytes: 1,
+          ),
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(_players, findsOneWidget);
+      expect(offer, findsNothing);
+      await _end(t);
+    });
+
+    testWidgets('by an own video that cannot be played: why, then the '
+        'offer', (t) async {
+      await open(t);
+      unawaited(
+        playOwnVideo(
+          t.element(find.byType(AppShell)),
+          _NoUris(),
+          OwnVideo(
+            fileId: 1,
+            sourceId: 1,
+            relPath: 'clip.mp4',
+            title: 'clip',
+            sizeBytes: 1,
+            takenAt: DateTime(2026),
+          ),
+        ),
+      );
+      await t.pump(const Duration(seconds: 1));
+      await settle(t, 4);
+      expect(_players, findsNothing);
+      expect(find.text(l.browserCannotPlay), findsOneWidget);
+      expect(offer, findsNothing);
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      await settle(t, 4);
+      expect(offer, findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('music-resume')));
+      await settle(t, 4);
+      expect(s.music.playing, isTrue);
+      await _end(t);
+    });
   });
 
   group('the servers hear of it when they are there', () {
@@ -873,6 +1009,15 @@ void main() {
 }
 
 /// The other devices do not answer in the time they are given.
+/// Nothing of it can be played here.
+class _NoUris implements LibraryContentKinds {
+  @override
+  Future<List<String>> ownVideoPlayUris(OwnVideo video) async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _SlowHint extends LateDeviceSync {
   _SlowHint() {
     giveUp();

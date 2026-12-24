@@ -94,12 +94,14 @@ class VideoOpening {
 /// A page opened over the one where the film was asked for (another player,
 /// a detail page) drops it. Dialogs and menus do not: some come by
 /// themselves, and the choice of a version is one.
+///
+/// What the page is cannot be seen from here (Now Playing and the remote are
+/// full-screen dialogs as well as the players), so a video calls
+/// [VideoOpening.drop] with `forVideo` itself, before its page: otherwise
+/// the music is offered back over it.
 class VideoOpeningWatch extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is PageRoute && previousRoute != null) {
-      // Players are the full-screen dialogs.
-      VideoOpening.drop(forVideo: route.fullscreenDialog);
-    }
+    if (route is PageRoute && previousRoute != null) VideoOpening.drop();
   }
 }

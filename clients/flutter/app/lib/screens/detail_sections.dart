@@ -40,6 +40,7 @@ import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
 import '../widgets/local_pictures.dart';
 import 'season_art.dart';
+import 'video_opening.dart';
 import '../widgets/k_panel.dart';
 
 // ------------------------------------------------------------------ badges
@@ -1148,6 +1149,7 @@ Future<void> playExtra(
   MediaExtra extra,
 ) async {
   final services = Services.read(context);
+  VideoOpening.drop(forVideo: true);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

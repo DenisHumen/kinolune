@@ -13,6 +13,9 @@ import '../integration/library.dart';
 class FakePersonalMedia implements PersonalMedia {
   FakePersonalMedia({this.onMove});
 
+  /// False: no video can be played here.
+  bool playable = true;
+
   /// The demo: a family library with a PIN (2468) and an open one.
   factory FakePersonalMedia.demo({
     void Function(String itemId, bool toPersonal)? onMove,
@@ -462,7 +465,7 @@ class FakePersonalMedia implements PersonalMedia {
   @override
   Future<List<String>> playUris(int libraryId, PersonalVideo video) async {
     _require(libraryId);
-    return ['/media/${video.relPath}'];
+    return [if (playable) '/media/${video.relPath}'];
   }
 
   @override

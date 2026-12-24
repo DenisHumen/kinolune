@@ -308,6 +308,23 @@ void main() {
       expect(slow.values[scrobbleAccountsKey('mum')], isNull);
       expect(s.enabled, isFalse);
     });
+
+    // A wait that never ends takes the whole isolate with it, so a failure
+    // here is a hung run.
+    test('and the app is closed: the wait ends', () async {
+      final s = controller();
+      unawaited(s.load());
+      final refused = expectLater(
+        s.connectListenbrainz('good'),
+        throwsA(isA<ScrobbleException>()),
+      );
+      await pumpEventQueue();
+      s.dispose();
+      slow.answered.complete();
+      await refused;
+      expect(saved('kid').listenbrainzToken, isNull);
+      expect(saved('kid').lastfmSession, 'sk-kid');
+    });
   });
 
   test('without the core nothing runs', () async {
@@ -321,5 +338,6 @@ void main() {
     await s.load();
     expect(s.available, isFalse);
     await s.flush();
+    await expectLater(s.disconnectLastfm(), throwsA(isA<ScrobbleException>()));
   });
 }

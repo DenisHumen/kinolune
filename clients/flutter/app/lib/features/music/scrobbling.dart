@@ -305,6 +305,7 @@ class MusicScrobbleController extends ChangeNotifier {
   /// Counts the people: an account connected by one of them is not saved
   /// for the next.
   int _person = 0;
+  bool _disposed = false;
   bool _listening = false;
   Timer? _flushTimer;
 
@@ -337,7 +338,7 @@ class MusicScrobbleController extends ChangeNotifier {
   /// Loads the accounts of the active profile and starts following the
   /// player.
   Future<void> load() {
-    if (backend == null) return Future.value();
+    if (backend == null || _disposed) return Future.value();
     // Whatever becomes of the reading: without an account they do nothing.
     if (!_listening) {
       _listening = true;
@@ -382,11 +383,14 @@ class MusicScrobbleController extends ChangeNotifier {
   /// Waits until the accounts of [person] are read: what is saved must not
   /// be written over by what is not known yet.
   Future<void> _read(int person) async {
-    while (person == _person && _profile == null) {
+    // Without the core or after [dispose] nothing is read any more: waiting
+    // for it would never end.
+    bool wanted() => backend != null && !_disposed && person == _person;
+    while (wanted() && _profile == null) {
       await (_loading ?? load());
     }
     // Somebody else is there by now.
-    if (person != _person) throw const ScrobbleException('unavailable');
+    if (!wanted()) throw const ScrobbleException('unavailable');
   }
 
   /// Counts [load] and what makes a running one out of date.
@@ -590,6 +594,7 @@ class MusicScrobbleController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _reading++;
     _flushTimer?.cancel();
     if (_listening) player.removeListener(_onPlayer);
