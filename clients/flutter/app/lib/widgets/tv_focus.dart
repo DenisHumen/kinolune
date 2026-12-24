@@ -343,6 +343,10 @@ class _PageBackAction extends Action<_PageBackIntent> {
     final context = FocusManager.instance.primaryFocus?.context;
     if (context == null || !context.mounted) return null;
     if (ModalRoute.of(context) is! PageRoute) return null;
+    // An open menu lies over the page and has its route: it closes first, by
+    // Flutter's own Esc or by the gamepad's Back (BUG-342).
+    final above = _TvBackAction._context;
+    if (above != null && _TvBackAction._dismissOf(above) != null) return null;
     return _TvBackAction._navigatorOf(context);
   }
 
