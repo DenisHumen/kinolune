@@ -121,6 +121,7 @@ filter skipped». В PR больше 300 файлов она находит work
 - что угодно в `design/flutter/**` (pa_design), `design/fonts/**`, `fonts-fetch.mjs`;
 - вход, оболочка, роутер и тема: `main.dart`, `app.dart`, `lib/shell/**`, `routes.dart`,
   `app_services.dart`, `lib/theme/**`, `assets/**`;
+- клавиши и геймпад всего приложения: `lib/widgets/tv_focus.dart`, `lib/tv_mode/**` (BUG-342);
 - тестовый хелпер (не `_test.dart` в `test/`), до которого доходят не меньше **40** тестовых
   файлов (`FLUTTER_IMPACTED_HELPER_FANIN`). `test_app.dart` достают 162 из 201, следующие
   хелперы — не больше 8, так что порог отделяет «общий для всех» от узкого фейка;

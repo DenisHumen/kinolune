@@ -7,8 +7,12 @@
 // logical pixels of the Flutter view, which are GTK's). Dart hides it while
 // another route (a dialog) is on top.
 //
+// The view is the child of a GtkLayout as large as the part of the
+// rectangle that is on screen (`clip`): a page scrolls the rest away, and it
+// must not hang over other parts of the window or outside it (BUG-299).
+//
 // * X11: the window's child is a GtkOverlay whose main child is the FlView,
-//   and the web view is an overlay child.
+//   and that box is an overlay child.
 // * Wayland (BUG-028): Flutter 3.50 draws the FlView into its own
 //   wl_subsurface (FlViewRendererSubsurface), which the compositor stacks
 //   above the window's surface, so an overlay child stays hidden under
@@ -31,7 +35,8 @@
 //
 // Channel `app.kinolune/twitch_webview` (standard codec):
 //   Dart -> native: available -> bool; create {html, baseUrl} -> bool;
-//     rect {x, y, width, height, visible}; runJavaScript {script}; dispose.
+//     rect {x, y, width, height, clipX, clipY, clipWidth, clipHeight,
+//     visible}; runJavaScript {script}; dispose.
 //   native -> Dart: message (string from the page), external (URL that
 //     would leave the page), fullscreen (bool), back (Escape in the view),
 //     failed (the web process died).
@@ -41,6 +46,7 @@
 #include "twitch_webview.h"
 
 #include <dlfcn.h>
+#include <math.h>
 #include <gdk/gdkkeysyms.h>
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/gdkwayland.h>
@@ -106,11 +112,15 @@ struct State {
   GtkOverlay* overlay = nullptr;
   FlView* view = nullptr;
   GtkWidget* web_view = nullptr;
-  // Wayland: the popup (a subsurface of the window) that holds web_view.
+  // Cuts web_view to `clip`.
+  GtkWidget* box = nullptr;
+  // Wayland: the popup (a subsurface of the window) that holds box.
   GtkWidget* popup = nullptr;
   gchar* base_url = nullptr;
   gchar* html = nullptr;
   GdkRectangle rect = {0, 0, 0, 0};
+  // The part of `rect` on screen, in the same coordinates.
+  GdkRectangle clip = {0, 0, 0, 0};
   gboolean visible = FALSE;
   gboolean fullscreen = FALSE;
 };
@@ -213,7 +223,9 @@ void destroy_web_view() {
     return;
   }
   GtkWidget* view = state.web_view;
+  GtkWidget* box = state.box;
   state.web_view = nullptr;
+  state.box = nullptr;
   g_signal_handlers_disconnect_matched(view, G_SIGNAL_MATCH_DATA, 0, 0,
                                        nullptr, nullptr, &state);
   if (state.popup != nullptr) {
@@ -221,7 +233,7 @@ void destroy_web_view() {
     state.popup = nullptr;
     gtk_widget_destroy(popup);  // and the web view in it
   } else {
-    gtk_widget_destroy(view);
+    gtk_widget_destroy(box);
   }
   if (state.fullscreen) {
     state.fullscreen = FALSE;
@@ -248,11 +260,11 @@ void place_popup(gboolean show) {
   if (!gtk_widget_get_mapped(top)) {
     return;  // window_map_cb places it.
   }
-  gint x = state.rect.x;
-  gint y = state.rect.y;
+  gint x = state.clip.x;
+  gint y = state.clip.y;
   if (GTK_IS_WINDOW(top)) {
     gtk_widget_translate_coordinates(GTK_WIDGET(state.view), top,
-                                     state.rect.x, state.rect.y, &x, &y);
+                                     state.clip.x, state.clip.y, &x, &y);
     GdkWindow* window = gtk_widget_get_window(top);
     if (window != nullptr) {
       gint ox = 0;
@@ -262,12 +274,16 @@ void place_popup(gboolean show) {
       y += oy;
     }
   }
-  gtk_widget_set_size_request(state.web_view, state.rect.width,
-                              state.rect.height);
-  gtk_window_resize(GTK_WINDOW(state.popup), state.rect.width,
-                    state.rect.height);
+  gtk_window_resize(GTK_WINDOW(state.popup), state.clip.width,
+                    state.clip.height);
   gtk_window_move(GTK_WINDOW(state.popup), x, y);
   if (!gtk_widget_get_visible(state.popup)) {
+    // GTK does not pass on a move of a hidden popup it has shown before: the
+    // video came back where it was last seen (BUG-299).
+    GdkWindow* hidden = gtk_widget_get_window(state.popup);
+    if (hidden != nullptr) {
+      gdk_window_move(hidden, x, y);
+    }
     // Mapped now, its subsurface goes on top of Flutter's.
     gtk_widget_show(state.popup);
   }
@@ -278,12 +294,18 @@ void apply_rect() {
     return;
   }
   const gboolean show =
-      state.visible && state.rect.width > 0 && state.rect.height > 0;
+      state.visible && state.clip.width > 0 && state.clip.height > 0;
+  if (show) {
+    gtk_widget_set_size_request(state.web_view, state.rect.width,
+                                state.rect.height);
+    gtk_layout_move(GTK_LAYOUT(state.box), state.web_view,
+                    state.rect.x - state.clip.x, state.rect.y - state.clip.y);
+  }
   if (state.popup != nullptr) {
     place_popup(show);
     return;
   }
-  gtk_widget_set_visible(state.web_view, show);
+  gtk_widget_set_visible(state.box, show);
   gtk_widget_queue_resize(GTK_WIDGET(state.overlay));
 }
 
@@ -308,10 +330,10 @@ gboolean window_map_cb(GtkWidget* window, GdkEvent* event, gpointer data) {
 
 gboolean get_child_position_cb(GtkOverlay* overlay, GtkWidget* widget,
                                GdkRectangle* allocation, gpointer data) {
-  if (widget != state.web_view) {
+  if (widget != state.box) {
     return FALSE;
   }
-  *allocation = state.rect;
+  *allocation = state.clip;
   return TRUE;
 }
 
@@ -504,7 +526,14 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
   g_signal_connect(view, "web-process-terminated",
                    G_CALLBACK(web_process_terminated_cb), &state);
 
+  // A layout asks for no size of its own, so the popup can be smaller than
+  // the view in it.
+  GtkWidget* box = gtk_layout_new(nullptr, nullptr);
+  gtk_container_add(GTK_CONTAINER(box), view);
+  gtk_widget_show(view);
+
   state.web_view = view;
+  state.box = box;
   state.base_url = g_strdup(base_url);
   state.html = g_strdup(html);
   GtkWindow* window = main_window();
@@ -517,12 +546,12 @@ bool create_web_view(const gchar* html, const gchar* base_url) {
     gtk_window_set_decorated(GTK_WINDOW(popup), FALSE);
     gtk_window_set_accept_focus(GTK_WINDOW(popup), FALSE);
     gtk_window_set_skip_taskbar_hint(GTK_WINDOW(popup), TRUE);
-    gtk_container_add(GTK_CONTAINER(popup), view);
-    gtk_widget_show(view);
+    gtk_container_add(GTK_CONTAINER(popup), box);
+    gtk_widget_show(box);
     state.popup = popup;
     g_message("Twitch embed: WebKitGTK in a subsurface (Wayland)");
   } else {
-    gtk_overlay_add_overlay(state.overlay, view);
+    gtk_overlay_add_overlay(state.overlay, box);
   }
   apply_rect();
   webkit.load_html(view, html, base_url);
@@ -556,6 +585,16 @@ double number_arg(FlValue* args, const char* key) {
   }
 }
 
+// A scrolled page puts the rectangle above the window's top: rounded down,
+// not towards zero.
+GdkRectangle rect_args(FlValue* args, const char* x, const char* y,
+                       const char* width, const char* height) {
+  auto round = [args](const char* key) {
+    return static_cast<int>(floor(number_arg(args, key) + 0.5));
+  };
+  return {round(x), round(y), round(width), round(height)};
+}
+
 void method_cb(FlMethodChannel* channel, FlMethodCall* call, gpointer data) {
   const gchar* name = fl_method_call_get_name(call);
   FlValue* args = fl_method_call_get_args(call);
@@ -568,10 +607,8 @@ void method_cb(FlMethodChannel* channel, FlMethodCall* call, gpointer data) {
     result = fl_value_new_bool(html != nullptr && base_url != nullptr &&
                                create_web_view(html, base_url));
   } else if (g_strcmp0(name, "rect") == 0) {
-    state.rect.x = static_cast<int>(number_arg(args, "x") + 0.5);
-    state.rect.y = static_cast<int>(number_arg(args, "y") + 0.5);
-    state.rect.width = static_cast<int>(number_arg(args, "width") + 0.5);
-    state.rect.height = static_cast<int>(number_arg(args, "height") + 0.5);
+    state.rect = rect_args(args, "x", "y", "width", "height");
+    state.clip = rect_args(args, "clipX", "clipY", "clipWidth", "clipHeight");
     FlValue* visible = fl_value_lookup_string(args, "visible");
     state.visible = visible != nullptr &&
                     fl_value_get_type(visible) == FL_VALUE_TYPE_BOOL &&

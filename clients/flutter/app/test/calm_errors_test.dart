@@ -6,7 +6,9 @@
 
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/calm_error.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,5 +42,32 @@ void main() {
     expect(text.data, 'Could not connect');
     expect(text.style?.color, KColors.textSecondary);
     expect(find.byType(Icon), findsOneWidget);
+  });
+
+  // BUG-315: «Слишком много неверных попыток, подождите 0:30» lost its end.
+  testWidgets('a long field error is wrapped, not cut', (t) async {
+    const error = 'Too many wrong attempts, wait 0:30 before you try again';
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildKinoluneTheme(FormFactor.desktop),
+        home: const Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 260,
+              child: TextField(
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  errorText: error,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    final text = t.renderObject<RenderParagraph>(find.text(error));
+    expect(text.didExceedMaxLines, isFalse);
+    expect(t.takeException(), isNull);
   });
 }

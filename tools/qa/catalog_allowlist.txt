@@ -190,6 +190,7 @@ smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
+title-*  # rebuilds a title page whose title was corrected, not interactive
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
 tracks-section-languages  # section container on the Languages and sound screen

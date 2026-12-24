@@ -364,7 +364,8 @@ pub struct OwnVideo {
     pub title: String,
     pub size_bytes: i64,
     pub duration_ms: Option<i64>,
-    /// When the file was modified (shot, for a camera), else added.
+    /// When it was shot (`crate::shot`, BUG-313), else when the file was
+    /// modified or added.
     pub taken_at_ms: i64,
 }
 
@@ -382,7 +383,7 @@ pub struct FolderKind {
 const OWN_SQL: &str = concat!(
     "
 SELECT f.id, f.source_id, s.uri, f.path, f.size_bytes, f.duration_ms,
-       coalesce(f.mtime_ms, f.added_at_ms)
+       coalesce(f.mtime_ms, f.added_at_ms), f.embedded_tags_json
 FROM file_content_kinds k
 JOIN files f ON f.id = k.file_id AND f.missing_since_ms IS NULL
 JOIN sources s ON s.id = f.source_id
@@ -392,7 +393,7 @@ WHERE k.kind = 'own_video'
   AND ",
     pa_library::file_visible!("f"),
     "
-ORDER BY coalesce(f.mtime_ms, f.added_at_ms) DESC, f.path"
+ORDER BY f.path"
 );
 
 fn file_stem(path: &str) -> String {
@@ -456,25 +457,33 @@ impl Catalog {
     pub fn own_videos(&self) -> Result<Vec<OwnVideo>, Error> {
         let conn = self.lock();
         let mut stmt = conn.prepare_cached(OWN_SQL)?;
-        let rows = stmt
-            .query_map([], |r| {
-                let uri: String = r.get(2)?;
-                let path: String = r.get(3)?;
-                let rel = relative(&path);
-                Ok(OwnVideo {
-                    file_id: r.get(0)?,
-                    source_id: r.get(1)?,
-                    local_path: local_path(&uri, &rel),
-                    source_uri: uri,
-                    title: file_stem(&path),
-                    rel_path: rel,
-                    size_bytes: r.get(4)?,
-                    duration_ms: r.get(5)?,
-                    taken_at_ms: r.get(6)?,
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        let mut out = Vec::new();
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let uri: String = r.get(2)?;
+            let path: String = r.get(3)?;
+            let rel = relative(&path);
+            let title = file_stem(&path);
+            let (tags, _) = embedded(r.get::<_, Option<String>>(7)?.as_deref());
+            let taken_at_ms = match crate::shot::shot_at_ms(&conn, &title, &tags)? {
+                Some(ms) => ms,
+                None => r.get(6)?,
+            };
+            out.push(OwnVideo {
+                file_id: r.get(0)?,
+                source_id: r.get(1)?,
+                local_path: local_path(&uri, &rel),
+                source_uri: uri,
+                title,
+                rel_path: rel,
+                size_bytes: r.get(4)?,
+                duration_ms: r.get(5)?,
+                taken_at_ms,
+            });
+        }
+        // Stable: files of one moment stay in the order of their paths.
+        out.sort_by_key(|v| std::cmp::Reverse(v.taken_at_ms));
+        Ok(out)
     }
 
     /// What the subfolders of `dir` (relative to the source root, `""` for

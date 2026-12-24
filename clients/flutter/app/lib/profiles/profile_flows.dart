@@ -22,6 +22,10 @@ void sayProfileError(BuildContext context, Object error) {
   _say(context, switch (error) {
     ProfileChangeException(error: ProfileChangeError.needsParentPin) =>
       l.profilesNeedsParentPin,
+    ProfileChangeException(error: ProfileChangeError.lastParentPin) =>
+      l.profilesLastParentPin,
+    ProfileChangeException(error: ProfileChangeError.lockNeedsPin) =>
+      l.profilesLockNeedsPin,
     ProfileChangeException(error: ProfileChangeError.deleteActive) =>
       l.profilesDeleteActive,
     ProfileChangeException(error: ProfileChangeError.parentPinAgain) =>
@@ -62,6 +66,13 @@ Future<bool> askGrownUp(BuildContext context, {required String why}) async {
     check: ctl.verifyParentOnce,
   );
 }
+
+/// The parent PIN before the sources are changed from outside Settings: a
+/// restricted profile has its Settings closed, a button elsewhere must not
+/// be a way around that (BUG-337).
+Future<bool> ensureSourcesAllowed(BuildContext context, {String? why}) async =>
+    !Services.read(context).profileControl.settingsLocked ||
+    await askGrownUp(context, why: why ?? context.l10n.sourcesParentPin);
 
 /// Makes sure a parent PIN exists: offers to set one on the active profile
 /// (when it is not restricted). True when there is one now.

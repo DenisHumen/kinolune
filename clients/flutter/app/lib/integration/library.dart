@@ -33,6 +33,9 @@ export 'package:pa_library/pa_library.dart'
         RustArtworkCache,
         RustLibrary,
         ScanProgress,
+        // META-022 open dataset of file hashes
+        HashVotes,
+        LibraryHashDataset,
         // META-020 opt-in LLM fallback of recognition
         AiFallbackMode,
         AiFallbackSettings,
