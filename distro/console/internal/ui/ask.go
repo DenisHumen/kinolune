@@ -47,25 +47,42 @@ func (m *Model) inhibitors(list []client.Inhibitor) []row {
 	return out
 }
 
-// guarded is a request that ends with a reboot. The server answers the first
-// one with a one-time token and the work it would break; the person sees that
-// work before agreeing. A token lives a minute: when it is over, the page asks
+// question is a request the server does only after a second step.
+type question struct {
+	method string // "": POST
+	path   string
+	body   map[string]any
+	title  func() string
+	texts  func() []string
+	ok     func() string
+	after  func() tea.Cmd
+	// refused is an own answer to an error of the first step (nil: none); it
+	// returns false for the errors it leaves to the common handling.
+	refused func(err error) (tea.Cmd, bool)
+}
+
+// guarded asks before such a request. The server answers the first one with a
+// one-time token and the work it would break; the person sees that work
+// before agreeing. A token lives a minute: when it is over, the page asks
 // again with the work of that moment.
-func (m *Model) guarded(path string, body map[string]any, title func() string, texts func() []string, ok func() string, after func() tea.Cmd) tea.Cmd {
+func (m *Model) guarded(q question) tea.Cmd {
+	if q.method == "" {
+		q.method = "POST"
+	}
 	from := m.page()
-	return m.token(path, body, func(now *client.Error) tea.Cmd {
+	return m.token(q, func(now *client.Error) tea.Cmd {
 		if m.inMenu || m.page() != from {
 			return nil // the person went elsewhere: no question there
 		}
 		var p *page
-		p = m.confirmPage(title, texts, ok, func() tea.Cmd {
+		p = m.confirmPage(q.title, q.texts, q.ok, func() tea.Cmd {
 			with := map[string]any{"confirm": now.Confirm}
-			maps.Copy(with, body)
-			return m.changeOr("POST", path, with, nil, func() tea.Cmd { m.close(p); return after() }, func(err error) (tea.Cmd, bool) {
+			maps.Copy(with, q.body)
+			return m.changeOr(q.method, q.path, with, nil, func() tea.Cmd { m.close(p); return q.after() }, func(err error) (tea.Cmd, bool) {
 				if client.Code(err) != "confirmation_invalid" {
 					return nil, false
 				}
-				return m.token(path, body, func(next *client.Error) tea.Cmd {
+				return m.token(q, func(next *client.Error) tea.Cmd {
 					now = next
 					p.focus, p.free, p.born = "cancel", "", m.o.Now()
 					if m.page() == p {
@@ -79,7 +96,9 @@ func (m *Model) guarded(path string, body map[string]any, title func() string, t
 		p.rows = func() []row {
 			rows := ask()
 			busy := m.inhibitors(now.Inhibitors)
-			if len(busy) == 0 {
+			// A new address has its own words: it may break more than what is
+			// listed (copies to shares), and not all of that.
+			if len(busy) == 0 || q.method != "POST" {
 				return rows
 			}
 			return slices.Insert(rows, len(rows)-2, append(busy, row{})...)
@@ -89,10 +108,17 @@ func (m *Model) guarded(path string, body map[string]any, title func() string, t
 }
 
 // token sends a request the server will not do yet and gives next its answer.
-func (m *Model) token(path string, body map[string]any, next func(*client.Error) tea.Cmd) tea.Cmd {
-	return m.changeOr("POST", path, body, nil, nil, func(err error) (tea.Cmd, bool) {
+func (m *Model) token(q question, next func(*client.Error) tea.Cmd) tea.Cmd {
+	body := q.body
+	if body == nil {
+		body = map[string]any{}
+	}
+	return m.changeOr(q.method, q.path, body, nil, nil, func(err error) (tea.Cmd, bool) {
 		e, is := err.(*client.Error)
 		if !is || e.Code != "confirmation_required" {
+			if q.refused != nil {
+				return q.refused(err)
+			}
 			return nil, false
 		}
 		return next(e), true

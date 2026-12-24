@@ -24,6 +24,8 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/just_watch_pick_screen.dart';
+import 'package:kinolune/profiles/just_watch_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_player_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -116,8 +118,10 @@ Future<AppServices> _profiles({
   bool kid = false,
   bool picker = false,
   bool appLock = false,
+  bool kidJustWatch = false,
 }) {
   final p = MemoryPreferences();
+  if (kidJustWatch) p.values[Preferences.profileJustWatch('p-mia')] = 'true';
   if (!picker) p.values[Preferences.profilesPickerOnStart] = 'false';
   if (appLock) p.values[Preferences.profilesAppLock] = 'true';
   return demoServices(
@@ -463,6 +467,31 @@ final _screens = <String, _Screen>{
     step: (t, _, _) => _tapKey(t, 'profile-pick-2'),
   ),
   'app-lock': _Screen(Section.home, services: () => _profiles(appLock: true)),
+  // UI-084: the "just watch" mode and choosing its films.
+  'just-watch': _Screen(
+    Section.home,
+    services: () => _profiles(kid: true, kidJustWatch: true),
+  ),
+  'just-watch-pick': _Screen(
+    Section.home,
+    services: () => _profiles(kid: true, kidJustWatch: true),
+    step: (t, _, _) async {
+      await t.scrollUntilVisible(
+        find.byKey(justWatchPickKey),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(JustWatchScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await _tapKey(t, 'just-watch-pick');
+      await _tapPin(t, '1234');
+      await settle(t, 10);
+      expect(find.byType(JustWatchPickScreen), findsOneWidget);
+    },
+  ),
   'settings-pin-gate': _Screen(
     Section.settings,
     services: () => _profiles(kid: true),
