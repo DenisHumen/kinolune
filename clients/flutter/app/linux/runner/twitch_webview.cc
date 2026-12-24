@@ -435,7 +435,9 @@ void web_process_terminated_cb(GtkWidget* view, int reason, gpointer data) {
 
 // The view that may start a video with sound by itself. WebKitGTK's default
 // policy lets only muted videos start, whatever the user gesture setting
-// says: a trailer waited for a second press, a stream started muted.
+// says: a trailer waited for a second press, a stream started muted, and
+// Twitch's ad break, a video of its own with sound, never started and left
+// the player on «Ad (0:00)» (BUG-029).
 GtkWidget* new_web_view(WebKitUserContentManager* manager) {
   if (webkit.website_policies_new_with_policies == nullptr) {
     return webkit.web_view_new_with_user_content_manager(manager);
