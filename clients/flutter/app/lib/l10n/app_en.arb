@@ -5207,6 +5207,11 @@
   "offlineErrorLocal": "This file is on this device already",
   "offlineErrorNoSpace": "Not enough space on this device",
   "offlineErrorUnplayable": "This file cannot be played, so it is not downloaded",
+  "offlineFailedAuth": "The source does not accept the user name or password",
+  "offlineFailedDenied": "No access to the file on the source",
+  "offlineFailedMissing": "The file is no longer on the source",
+  "offlineFailedServer": "The server could not make the copy",
+  "offlineFailedUnavailable": "The source is unavailable",
   "offlineOptimizedLabel": "Optimized · {mbps} Mbit/s",
   "@offlineOptimizedLabel": {
     "description": "Label of a download that is an optimized copy.",

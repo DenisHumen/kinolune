@@ -7,6 +7,8 @@
 // settings (Wi-Fi only kept in preferences, delete watched) and the
 // network the queue is told.
 
+import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -212,6 +214,77 @@ void main() {
     await settle(t, 4);
     expect(await prefs.read(Preferences.offlineWifiOnly), 'false');
     expect((await backend.settings()).wifiOnly, isFalse);
+    await _close(t);
+  });
+
+  testWidgets('a download whose source went away says so (BUG-303)', (t) async {
+    final (s, backend, _) = await _services();
+    await s.offline!.download(const OfflineTarget.item('m1'));
+    setSurface(t, const Size(1280, 900));
+    await t.pumpWidget(testApp(s));
+    await settle(t, 4);
+    final nav = t.state<NavigatorState>(find.byType(Navigator).first);
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
+      ),
+    );
+    await settle(t, 6);
+    backend.advance(.25);
+    await settle(t, 4);
+    final away = find.textContaining('Source unavailable, will retry');
+    expect(away, findsNothing);
+
+    // No bytes for a while: the core reconnects, still «running».
+    await t.pump(OfflineController.stallAfter);
+    await settle(t, 2);
+    expect(away, findsOneWidget);
+    expect(find.textContaining('268 MB of 1.1 GB'), findsOneWidget);
+    // The list read again does not forget it.
+    await s.offline!.refresh();
+    await settle(t, 2);
+    expect(away, findsOneWidget);
+
+    backend.advance(.5);
+    await settle(t, 4);
+    expect(away, findsNothing);
+    expect(find.textContaining('Downloading'), findsOneWidget);
+    // On pause nothing is awaited.
+    await t.tap(find.byKey(const ValueKey('download-j100-pause')));
+    await t.pump(OfflineController.stallAfter * 2);
+    await settle(t, 2);
+    expect(away, findsNothing);
+    await _close(t);
+  });
+
+  testWidgets('a pause looks like a pause, a failure tells why (BUG-303)', (
+    t,
+  ) async {
+    final (s, backend, _) = await _services();
+    await s.offline!.download(const OfflineTarget.item('m1'));
+    await _openMovie(t, s, 'Arrival');
+    final button = find.byKey(const ValueKey('offline-button'));
+    Finder icon(IconData i) =>
+        find.descendant(of: button, matching: find.byIcon(i));
+
+    await s.offline!.pauseAll();
+    await settle(t, 4);
+    expect(icon(Icons.pause_circle_outline_rounded), findsOneWidget);
+    expect(_offlineLabel(t), 'Paused');
+
+    await s.offline!.resumeAll();
+    for (final (error, text) in [
+      ('source_missing: not found', 'The file is no longer on the source'),
+      ('auth: logon failure', 'The source does not accept the user name'),
+      ('denied: access', 'No access to the file on the source'),
+      ('source unavailable: timed out', 'The source is unavailable'),
+      ('storage: broken', 'Failed'),
+    ]) {
+      backend.fail(error);
+      await settle(t, 4);
+      expect(_offlineLabel(t), startsWith(text));
+      await s.offline!.control(s.offline!.stateOf('m1')!, OfflineAction.retry);
+    }
     await _close(t);
   });
 
