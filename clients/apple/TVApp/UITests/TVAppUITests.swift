@@ -242,6 +242,21 @@ final class TVAppUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         XCTAssertFalse(app.buttons["detail-play"].hasFocus)
         attachScreenshot("detail-show-back-from-episode")
+
+        // BUG-261: the focus is taken once: passing over the tab of that
+        // season later leaves it on the tabs.
+        remote.press(.up)
+        XCTAssertTrue(app.buttons["season-tab-2"].takesFocus())
+        remote.press(.left)
+        XCTAssertTrue(app.buttons["season-tab-1"].takesFocus())
+        XCTAssertTrue(app.buttons["card-e111"].waitForExistence(timeout: 5))
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["season-tab-2"].takesFocus())
+        XCTAssertTrue(app.buttons["card-e122"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.buttons["season-tab-2"].hasFocus)
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["season-tab-0"].takesFocus())
     }
 
     // TV-019: a movie page has three lines of the overview; «More» above Play

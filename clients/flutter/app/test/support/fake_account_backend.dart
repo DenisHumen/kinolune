@@ -106,6 +106,9 @@ class FakeAccountServer {
   final eventStreams = <HttpResponse>[];
   int writes = 0;
 
+  /// The stream is refused with 429 and this `Retry-After`.
+  String? eventsBusy;
+
   Future<void> wake() async {
     writes++;
     for (final s in eventStreams) {
@@ -240,6 +243,9 @@ class FakeAccountServer {
           json(401, {'error': 'invalid_token'});
         } else if (deviceError() case final error?) {
           json(401, {'error': error});
+        } else if (eventsBusy case final after?) {
+          res.headers.set(HttpHeaders.retryAfterHeader, after);
+          json(429, {'error': 'rate_limited'});
         } else {
           res.headers.contentType = ContentType('text', 'event-stream');
           res.bufferOutput = false;

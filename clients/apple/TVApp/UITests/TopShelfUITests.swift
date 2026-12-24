@@ -63,6 +63,30 @@ final class TopShelfUITests: XCTestCase {
         XCTAssertTrue(app.buttons["card-m3"].exists)
     }
 
+    /// BUG-261: a card opens its page also while Now Playing is up.
+    func testALinkClosesNowPlaying() throws {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        // To the Music tab, down to its pills, the first of them, the first
+        // album, Play (as MusicUITests does).
+        let way: [XCUIRemote.Button] = [.up, .up, .right, .right, .right, .right, .down, .left, .left, .left, .down, .select]
+        for button in way {
+            remote.press(button)
+            Thread.sleep(forTimeInterval: 0.35)
+        }
+        XCTAssertTrue(app.buttons["music-play"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["music-play"].takesFocus())
+        remote.press(.select)
+        let music = app.staticTexts["now-playing-title"]
+        XCTAssertTrue(music.waitForExistence(timeout: 10))
+
+        let title = app.staticTexts["detail-title"]
+        try open("kinolune-tv://item/m5") { title.exists }
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.label, "Sample Movie 5")
+        XCTAssertFalse(music.exists)
+    }
+
     /// BUG-164: the app is not running: it starts with the link.
     func testALinkThatStartsTheAppOpensThePage() throws {
         #if compiler(>=6.2)
