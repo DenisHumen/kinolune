@@ -6076,6 +6076,48 @@
   "@profilesWhoIsWatching": {
     "description": "Title of the profile picker at start."
   },
+  "relayFull": "The Kinolune+ relay has no traffic left for anyone for now. It is not your account or your server.",
+  "@relayFull": {
+    "description": "BUG-349: our relay is used up by all subscribers together, the date is not known"
+  },
+  "relayFullUntil": "The Kinolune+ relay has no traffic left for anyone for now. It is not your account or your server. It works again from {date}.",
+  "@relayFullUntil": {
+    "description": "BUG-349: relayFull with the date and time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "relayRefusedStillWorks": "At home and over a direct connection everything works as before.",
+  "@relayRefusedStillWorks": {
+    "description": "BUG-349: after the sentence about our relay being used up"
+  },
+  "relayUsage": "Used: {used} of {limit}.",
+  "@relayUsage": {
+    "description": "BUG-349: traffic of the month at our relay; sizes with units",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "relayUsedUp": "Your traffic through the Kinolune+ relay is used up for this month.",
+  "@relayUsedUp": {
+    "description": "BUG-349: our relay is used up by this account, the date is not known"
+  },
+  "relayUsedUpUntil": "Your traffic through the Kinolune+ relay is used up for this month. The relay works again from {date}.",
+  "@relayUsedUpUntil": {
+    "description": "BUG-349: relayUsedUp with the date and time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "remoteBack": "Back",
   "@remoteBack": {
     "description": "Remote on the phone (UI-050): the Back key of the TV."
