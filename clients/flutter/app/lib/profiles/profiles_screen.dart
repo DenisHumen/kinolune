@@ -113,12 +113,17 @@ class ProfilesScreen extends StatelessWidget {
                                   icon: Icons.person_outline,
                                   leading: ProfileAvatar.of(p, size: 48),
                                   title: profileName(l, p),
-                                  subtitle: profileSummary(
+                                  // Nothing to say: the name stands in the
+                                  // middle of its row.
+                                  subtitle: switch (profileSummary(
                                     l,
                                     p,
                                     active: p.id == ctl.active?.id,
                                     justWatch: ctl.justWatch(p),
-                                  ),
+                                  )) {
+                                    '' => null,
+                                    final s => s,
+                                  },
                                   subtitleLines: 2,
                                   onTap: () => _open(
                                     context,

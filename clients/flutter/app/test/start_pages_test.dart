@@ -27,6 +27,7 @@ import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:kinolune/widgets/moon.dart';
+import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 import 'package:pa_player/testing.dart';
@@ -349,6 +350,26 @@ void main() {
       expect(focused('profile-avatar-color-$colour'), isTrue);
       // Not the name: the keyboard would cover the page.
       expect(t.testTextInput.isVisible, isFalse);
+    });
+
+    testWidgets('a profile with nothing to say stands in the middle of its '
+        'row', (t) async {
+      final s = await family();
+      await _open(t, s, ff: FormFactor.desktop, size: const Size(1280, 800));
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(builder: (_) => const ProfilesScreen()),
+          );
+      await settle(t);
+      final row = find.ancestor(
+        of: find.text('Sam'),
+        matching: find.byType(SettingsTile),
+      );
+      expect(
+        t.getCenter(find.text('Sam')).dy,
+        moreOrLessEquals(t.getCenter(row).dy, epsilon: 1),
+      );
     });
 
     testWidgets('age steps and the rare limits of the editor', (t) async {
