@@ -7,7 +7,8 @@
 // movement is, with its speed.
 
 import 'package:flutter/physics.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/rendering.dart'
+    show BoxHitTestResult, RenderProxyBox, ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -102,6 +103,51 @@ class LiquidStep extends ChangeNotifier {
     _c.dispose();
     super.dispose();
   }
+}
+
+/// One place of a bar that steps back: [child] at [opacity]. Nearly gone it
+/// is out of the way of fingers and of the mouse, and of nothing else: a
+/// screen reader still reads and presses it, the keyboard still reaches it.
+class BarPlace extends StatelessWidget {
+  const BarPlace({super.key, required this.opacity, required this.child});
+
+  final double opacity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _Untouchable(
+    on: opacity < .3,
+    child: Opacity(
+      opacity: opacity,
+      alwaysIncludeSemantics: true,
+      child: child,
+    ),
+  );
+}
+
+/// [IgnorePointer] takes the actions of a screen reader away too.
+class _Untouchable extends SingleChildRenderObjectWidget {
+  const _Untouchable({required this.on, required super.child});
+
+  final bool on;
+
+  @override
+  _RenderUntouchable createRenderObject(BuildContext context) =>
+      _RenderUntouchable(on);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderUntouchable r) =>
+      r.on = on;
+}
+
+class _RenderUntouchable extends RenderProxyBox {
+  _RenderUntouchable(this.on);
+
+  bool on;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      !on && super.hitTest(result, position: position);
 }
 
 /// Watches the page under the bars: they step back after a short way down

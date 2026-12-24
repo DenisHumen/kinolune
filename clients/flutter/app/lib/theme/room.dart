@@ -21,6 +21,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../shell/section_active.dart';
+import '../widgets/k_panel.dart' show KPanel;
+import 'kinolune_theme.dart';
+
+/// The brightest light the pages of the palette take: the small grey text
+/// keeps 4.5:1 on the page and on a panel ([PaRoomField.ceilingFor]).
+double get roomCeiling {
+  final (base, text) = (KColors.bgBase, KColors.textSecondary);
+  final known = _ceiling;
+  if (known != null && known.$1 == base && known.$2 == text) return known.$3;
+  final ceiling = PaRoomField.ceilingFor(base, [
+    (text, base.withValues(alpha: 0)),
+    (text, KPanel.matte),
+    (KColors.textTertiary, base.withValues(alpha: 0)),
+  ]);
+  _ceiling = (base, text, ceiling);
+  return ceiling;
+}
+
+(Color, Color, double)? _ceiling;
 
 /// Where the light comes from now, and how far it has changed.
 class KRoom extends ChangeNotifier {
@@ -34,6 +53,10 @@ class KRoom extends ChangeNotifier {
 
   PaRoomLamp? _from, _to;
   Object? _key;
+
+  /// The art [_key] stands for could not be read: the page is dark, and the
+  /// file is not asked for again until another art comes.
+  bool _dark = false;
   double _t = 1;
   double _fromGain = 0;
   int _ticket = 0;
@@ -86,12 +109,15 @@ class KRoom extends ChangeNotifier {
     final quiet = active == null;
     final key = (source._key, quiet);
     if (key == _key) {
-      _move(screen, quiet ? quietGain : _gainOf(screen));
+      if (!_dark) _move(screen, quiet ? quietGain : _gainOf(screen));
       return;
     }
-    // Settings after a film page: the light that was on, not Home's.
+    _dark = false;
+    // Settings after a film page: the light that was on, not Home's. A light
+    // still being worked out comes too late: its film is not on screen.
     if (quiet && _to != null) {
       _key = key;
+      ++_ticket;
       _swap(PaRoomLamp(field: _to!.field, screen: screen, gain: quietGain));
       return;
     }
@@ -101,7 +127,11 @@ class KRoom extends ChangeNotifier {
     void lit(PaRoomField? field) {
       if (_disposed || ticket != _ticket) return;
       if (field == null) {
-        _key = null;
+        _dark = true;
+        // Not the light of the film before: its picture is gone.
+        if (_to case final to? when to.gain > 0) {
+          _swap(PaRoomLamp(field: to.field, screen: to.screen, gain: 0));
+        }
         return;
       }
       _swap(
@@ -191,6 +221,7 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
     with SingleTickerProviderStateMixin {
   KRoom? _own;
   AnimationController? _fade;
+  final _brush = PaRoomBrush();
 
   KRoom _room(BuildContext context) {
     final above = KRoom.maybeOf(context);
@@ -225,6 +256,7 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
   void dispose() {
     _fade?.dispose();
     _own?.dispose();
+    _brush.dispose();
     super.dispose();
   }
 
@@ -239,6 +271,7 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
     final body = CustomPaint(
       painter: _RoomPainter(
         room: room,
+        brush: _brush,
         base: widget.base,
         lit: !off,
         // Where this page stands in the window: its navigator does not move
@@ -265,12 +298,14 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
 class _RoomPainter extends CustomPainter {
   _RoomPainter({
     required this.room,
+    required this.brush,
     required this.base,
     required this.lit,
     required this.origin,
   }) : super(repaint: lit ? room : null);
 
   final KRoom room;
+  final PaRoomBrush brush;
   final Color base;
   final bool lit;
   final Offset Function()? origin;
@@ -283,6 +318,7 @@ class _RoomPainter extends CustomPainter {
       from: from,
       to: to,
       offset: origin?.call() ?? Offset.zero,
+      brush: brush,
     ).paint(canvas, size);
   }
 

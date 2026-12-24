@@ -24,8 +24,13 @@ class KPanel extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final Widget child;
 
-  /// The matte over the lit page.
-  static const matte = .055;
+  /// The matte over the lit page: a little lighter than the page, and it
+  /// holds a part of the light back, so its small text keeps 4.5:1 without
+  /// the page around it going dark ([roomCeiling]).
+  static Color get matte => Color.alphaBlend(
+    KColors.overlay(.06),
+    KColors.bgBase.withValues(alpha: .4),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +40,7 @@ class KPanel extends StatelessWidget {
       child: ClipRRect(
         borderRadius: borderRadius,
         child: ColoredBox(
-          color: lit ? KColors.overlay(matte) : KColors.bgElevated,
+          color: lit ? matte : KColors.bgElevated,
           child: padding == null
               ? child
               : Padding(padding: padding!, child: child),

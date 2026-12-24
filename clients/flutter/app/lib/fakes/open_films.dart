@@ -259,5 +259,6 @@ const kOpenFilmsNotice =
     'Foundation, Andy Goralczyk), Coffee Run (2020, Blender Foundation) and '
     'Caminandes: Llamigos (2016, Blender Foundation), licensed under '
     'Creative Commons Attribution 4.0 '
-    '(https://creativecommons.org/licenses/by/4.0/). The images were resized '
+    '(https://creativecommons.org/licenses/by/4.0/). The still of Sintel is '
+    'a frame of its trailer. The images were resized '
     'and cropped; the films\' descriptions are our own.';

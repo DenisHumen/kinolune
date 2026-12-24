@@ -50,6 +50,7 @@ import 'package:kinolune/twitch/twitch_backend.dart';
 import 'package:kinolune/twitch/twitch_downloads.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaPerformanceProfile;
 import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
 import 'package:pa_player/testing.dart';
 
@@ -380,11 +381,13 @@ Widget testApp(
   AppServices services, {
   FormFactor formFactor = FormFactor.desktop,
   Section section = Section.home,
+  PaPerformanceProfile performance = PaPerformanceProfile.full,
 }) {
   return RepaintBoundary(
     key: screenshotKey,
     child: KinoluneApp(
       services: services,
+      performance: performance,
       formFactor: formFactor,
       initialSection: section,
     ),

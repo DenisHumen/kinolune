@@ -216,7 +216,13 @@ class GeneratedArt extends StatelessWidget {
           builder: (context, c) {
             final w = c.maxWidth;
             return Padding(
-              padding: EdgeInsets.all(w * .08),
+              // On a poster clear of the bar that says how far it was watched.
+              padding: EdgeInsets.fromLTRB(
+                w * .08,
+                w * .08,
+                w * .08,
+                w * (style == ArtStyle.poster ? .17 : .08),
+              ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,7 +235,7 @@ class GeneratedArt extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: KColors.onArt,
-                      fontSize: (w * .115).clamp(8.0, 40.0),
+                      fontSize: _wholeWords(t, w),
                       fontWeight: FontWeight.w800,
                       height: 1.05,
                       letterSpacing: w * .006,
@@ -260,6 +266,16 @@ class GeneratedArt extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The size of the title of a drawn poster [w] wide: no word of it is broken.
+double _wholeWords(String title, double w) {
+  final size = (w * .115).clamp(8.0, 40.0);
+  final longest = title
+      .split(RegExp(r'\s+'))
+      .fold(0, (n, x) => math.max(n, x.length));
+  // A capital of this weight with its spacing is about .8 of its size wide.
+  return math.min(size, w * .84 / math.max(longest, 1) / .8);
 }
 
 class _ArtPainter extends CustomPainter {

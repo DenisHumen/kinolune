@@ -3,9 +3,9 @@
 // A film opens out of its poster (DSN-053). The poster that was touched
 // grows into the page: its corners straighten, its picture gives way to the
 // picture of the page, then the words come ([FilmWords]); the list sinks
-// into the dark underneath. Going back the page folds into the same poster. One spring drives all of it, so «Back»
-// in the middle turns it round where it is, and on a touch screen a swipe
-// from the edge moves it by hand. With Reduce Motion, or when the poster is
+// into the dark underneath. Going back the page folds into the same poster.
+// One spring drives all of it, so «Back» in the middle turns it round where
+// it is, and on a touch screen a swipe from the edge moves it by hand. With Reduce Motion, or when the poster is
 // not known (a search result, a link), the page opens as any other.
 
 import 'package:flutter/physics.dart';
@@ -282,20 +282,35 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
   }
 
   void _move(DragUpdateDetails d) {
-    if (_nav == null) return;
+    // Closed meanwhile (the system's Back): the page is on its way out.
+    if (_nav == null || !widget.route.isCurrent) return;
     _c?.value -= d.primaryDelta! * _sign / (context.size!.width * .9);
   }
 
   void _end(double velocity) {
     final nav = _nav, c = _c;
     _nav = null;
-    if (nav == null || c == null) return;
-    if (velocity * _sign > 500 || c.value < .62) {
+    if (nav == null) return;
+    if (c == null || !widget.route.isCurrent) {
+      // Nothing to decide any more, and the page under it must not close.
+    } else if (velocity * _sign > 500 || c.value < .62) {
       nav.pop();
     } else {
       c.animateWith(SpringSimulation(FilmRoute._spring, c.value, 1, 0));
     }
     nav.didStopUserGesture();
+  }
+
+  @override
+  void dispose() {
+    // Taken away under the finger: the navigator still waits for its end.
+    if (_nav case final nav?) {
+      _nav = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (nav.mounted) nav.didStopUserGesture();
+      });
+    }
+    super.dispose();
   }
 
   @override

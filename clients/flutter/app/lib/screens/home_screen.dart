@@ -981,7 +981,7 @@ class _Hero extends StatelessWidget {
         ? (screen * .6).clamp(400.0, 560.0)
         : d.isPhone
         ? (screen * .62).clamp(440.0, 680.0)
-        : (screen * .74).clamp(440.0, 860.0);
+        : (screen * .69).clamp(420.0, 860.0);
     return math.max(base, top + 240);
   }
 

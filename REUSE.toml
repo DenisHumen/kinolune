@@ -238,6 +238,7 @@ SPDX-License-Identifier = "MPL-2.0"
 # DOC-015: posters and stills of Blender Foundation open films for the demo
 # library, from Wikimedia Commons (resized and cropped). Authors and sources:
 # clients/flutter/app/lib/fakes/open_films.dart (kOpenFilmsNotice).
+# sintel-backdrop.jpg: a frame of the official 1080p trailer (durian.blender.org).
 [[annotations]]
 path = [
   "clients/flutter/app/assets/demo-films/big-buck-bunny-*.jpg",

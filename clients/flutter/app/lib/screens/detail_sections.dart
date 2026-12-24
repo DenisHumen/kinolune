@@ -21,7 +21,7 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../shell/film_route.dart' show FilmWords;
-import '../shell/glass_nav_bar.dart' show BarBack;
+import '../shell/glass_nav_bar.dart' show BarBack, BarBackPages;
 import '../shell/shell_bleed.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
@@ -745,17 +745,19 @@ class DetailPageBody extends StatefulWidget {
 }
 
 class _DetailPageBodyState extends State<DetailPageBody> {
-  Set<ModalRoute<Object?>>? _bar;
+  BarBackPages? _bar;
   ModalRoute<Object?>? _route;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // DSN-053: under the floating bar the button stands in its row.
+    final bar = BarBack.maybeOf(context), route = ModalRoute.of(context);
+    if (bar == _bar && route == _route) return;
     _bar?.remove(_route);
-    _bar = BarBack.maybeOf(context);
-    _route = ModalRoute.of(context);
-    if (_route case final r?) _bar?.add(r);
+    _bar = bar;
+    _route = route;
+    if (route != null) bar?.add(route);
   }
 
   @override
@@ -859,7 +861,7 @@ class GlassBackButton extends StatelessWidget {
 }
 
 /// The widest column of words on the page of a title.
-double detailColumnWidth(KDensity d) => d.isTv ? 600 : 700;
+double detailColumnWidth(KDensity d) => d.isTv ? 640 : 700;
 
 /// How far that column reaches from the start edge of the page: a show has
 /// its poster before it.

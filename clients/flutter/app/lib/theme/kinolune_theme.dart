@@ -192,6 +192,9 @@ class KDensity {
     double s(TextStyle t) => t.fontSize! * k;
     final tv = f == FormFactor.tv;
     final touch = f == FormFactor.phone;
+    // DSN-053: beside the large titles the 11 and 10 of macOS lists are lost
+    // on a computer: captions and facts are a step larger here.
+    final small = f == FormFactor.desktop ? 1.0 : 0.0;
     return KDensity(
       formFactor: f,
       pageInsets: EdgeInsets.fromLTRB(
@@ -220,8 +223,8 @@ class KDensity {
         headline: s(p.typeHeadline),
         body: s(p.typeBody),
         callout: s(p.typeCallout),
-        caption: s(p.typeCaption),
-        caption2: s(p.typeCaption2),
+        caption: s(p.typeCaption) + small,
+        caption2: s(p.typeCaption2) + small,
       ),
     );
   }

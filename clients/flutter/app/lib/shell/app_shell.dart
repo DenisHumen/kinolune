@@ -23,6 +23,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
@@ -159,7 +160,7 @@ class AppShellState extends State<AppShell> {
   final barsBack = ValueNotifier<bool>(false);
 
   /// Pages of titles that want «Back» in the bar ([BarBack]).
-  final _titlePages = <ModalRoute<Object?>>{};
+  final _titlePages = BarBackPages();
 
   /// Such a page is on screen.
   bool get _titleOpen => _titlePages.any(
@@ -509,6 +510,7 @@ class AppShellState extends State<AppShell> {
     inlineTitle.dispose();
     barsBack.dispose();
     barsOver.dispose();
+    _titlePages.dispose();
     twitchMini.dispose();
     AppShell.chromeLeft.value = 0;
     AppMenuModel.instance.detach(this);
@@ -820,6 +822,12 @@ class _RebuildObserver extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
       _later(previousRoute);
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _later(top == null || top == oldRoute ? newRoute : top);
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _later(top == route ? previousRoute : top);
 }
 
 /// Mini player docked over the content when music is queued, or a book is
@@ -830,8 +838,11 @@ class _MiniPlayer extends StatelessWidget {
   const _MiniPlayer({
     this.maxWidth = 560,
     this.style = MiniPlayerStyle.capsule,
+    this.above = 0,
   });
 
+  /// Space over it, while it is there.
+  final double above;
   final double maxWidth;
   final MiniPlayerStyle style;
 
@@ -882,6 +893,7 @@ class _MiniPlayer extends StatelessWidget {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            SizedBox(height: above),
             if (casting)
               docked(CastMiniBar(controller: cast), radius: CastMiniBar.radius),
             if (casting && (music || remote.isNotEmpty))
@@ -1745,53 +1757,54 @@ class _BarLayout extends StatelessWidget {
             right: d.pageInsets.right,
             top: top + _top,
             child: FocusTraversalGroup(
-              child: Stack(
-                children: [
-                  GlassNavBar(
-                    key: const ValueKey('nav-desktop-bar'),
-                    back: shell.barsBack,
-                    lead: logo ? 150 : (shell._titleOpen ? bar : 0),
-                    tabs: [for (final s in tabs) item(s)],
-                    tools: [
-                      item(Section.search),
-                      touch
-                          ? item(
-                              Section.settings,
-                              label: l.navProfile,
-                              sign: _ProfileSign(size: bar - 22),
-                            )
-                          : item(Section.settings),
-                      if (tv.supported)
-                        GlassNavItem(
-                          key: const ValueKey('nav-tv-mode'),
-                          icon: Icons.tv_rounded,
-                          label: l.tvModeTitle,
-                          onTap: tv.toggle,
-                        ),
-                    ],
-                    selectedTab: at < 0 ? null : at,
-                    selectedTool: tool < 0 ? null : tool,
-                  ),
-                  if (shell._titleOpen)
-                    GlassBackButton(
-                      size: bar,
-                      tooltip: l.commonBack,
-                      onPressed: () => shell
-                          ._navKeys[shell._section]!
-                          .currentState
-                          ?.maybePop()
-                          .ignore(),
+              // A page may ask for «Back» while it is on screen: the window
+              // was made wider, the phone was turned.
+              child: ListenableBuilder(
+                listenable: shell._titlePages,
+                builder: (context, _) => Stack(
+                  children: [
+                    GlassNavBar(
+                      key: const ValueKey('nav-desktop-bar'),
+                      back: shell.barsBack,
+                      lead: logo ? 150 : (shell._titleOpen ? bar : 0),
+                      tabs: [for (final s in tabs) item(s)],
+                      tools: [
+                        item(Section.search),
+                        touch
+                            ? item(
+                                Section.settings,
+                                label: l.navProfile,
+                                sign: _ProfileSign(
+                                  size: bar - 22,
+                                  onGlass: true,
+                                ),
+                              )
+                            : item(Section.settings),
+                        if (tv.supported)
+                          GlassNavItem(
+                            key: const ValueKey('nav-tv-mode'),
+                            icon: Icons.tv_rounded,
+                            label: l.tvModeTitle,
+                            onTap: tv.toggle,
+                          ),
+                      ],
+                      selectedTab: at < 0 ? null : at,
+                      selectedTool: tool < 0 ? null : tool,
                     ),
-                ],
+                    if (shell._titleOpen)
+                      GlassBackButton(
+                        size: bar,
+                        tooltip: l.commonBack,
+                        onPressed: () => shell
+                            ._navKeys[shell._section]!
+                            .currentState
+                            ?.maybePop()
+                            .ignore(),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-          // What runs in the background, quietly in the corner.
-          Positioned(
-            right: d.pageInsets.right,
-            bottom: 20 + media.padding.bottom,
-            width: 236,
-            child: _BackgroundWork(shell: shell),
           ),
           // DIST-032: Wi-Fi and network under the tools of Home.
           if (shell.section == Section.home && !shell._nestedCanPop)
@@ -1804,8 +1817,30 @@ class _BarLayout extends StatelessWidget {
             left: 24,
             right: 24,
             bottom: 20 + media.padding.bottom,
-            child: const Center(
-              child: _MiniPlayer(maxWidth: 1040, style: MiniPlayerStyle.bar),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // What runs in the background, quietly in the corner, over
+                // the mini player when both are there.
+                Align(
+                  alignment: Alignment.centerRight,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: math.max(d.pageInsets.right - 24, 0),
+                    ),
+                    child: SizedBox(
+                      width: 236,
+                      child: _BackgroundWork(shell: shell),
+                    ),
+                  ),
+                ),
+                const _MiniPlayer(
+                  maxWidth: 1040,
+                  style: MiniPlayerStyle.bar,
+                  above: 12,
+                ),
+              ],
             ),
           ),
         ],
@@ -1816,14 +1851,22 @@ class _BarLayout extends StatelessWidget {
 
 /// The picture of the active profile (UI-015), or a plain sign.
 class _ProfileSign extends StatelessWidget {
-  const _ProfileSign({required this.size});
+  const _ProfileSign({required this.size, this.onGlass = false});
 
   final double size;
+
+  /// On the glass of the bar: a sign as its neighbours, no disc under it.
+  final bool onGlass;
 
   @override
   Widget build(BuildContext context) =>
       switch (Services.of(context).profileControl.active) {
         final p? => ProfileAvatar.of(p, size: size),
+        null when onGlass => Icon(
+          CupertinoIcons.person,
+          size: 20,
+          color: KColors.textPrimary,
+        ),
         null => CircleAvatar(
           radius: size / 2,
           backgroundColor: KColors.bgElevated2,
@@ -1864,13 +1907,13 @@ class _BarShade extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               // Eased by hand: a straight ramp shows where it ends.
-              // Behind the logo and the sections nearly solid: words of the
+              // Behind the logo and the sections solid: words of the
               // page never mix with theirs.
               colors: [
-                for (final a in const [.97, .95, .86, .52, .16, 0.0])
+                for (final a in const [1.0, 1.0, .9, .64, .34, .1, 0.0])
                   KColors.bgBase.withValues(alpha: a),
               ],
-              stops: const [0, .34, .56, .76, .9, 1],
+              stops: const [0, .54, .64, .74, .84, .94, 1],
             ),
           ),
         ),
@@ -1899,28 +1942,43 @@ class _StepAside extends StatelessWidget {
 class _BottomShade extends StatelessWidget {
   const _BottomShade();
 
+  /// How far above the glass the page begins to fade.
+  static const _reach = 34.0;
+
   @override
-  Widget build(BuildContext context) => Positioned(
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: MediaQuery.paddingOf(context).bottom + 34,
-    child: IgnorePointer(
-      child: DecoratedBox(
-        key: const ValueKey('nav-tabs-shade'),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              for (final a in const [0.0, .1, .36, .66, .84, .92])
-                KColors.bgBase.withValues(alpha: a),
-            ],
+  Widget build(BuildContext context) {
+    // The bar with its insets; the glass begins 10 px down in it.
+    final height = MediaQuery.paddingOf(context).bottom + _reach - 10;
+    double at(double y) => (y / height).clamp(0.0, 1.0);
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: height,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          key: const ValueKey('nav-tabs-shade'),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              // Gone right under the edge of the glass, not half way down
+              // it: no piece of a heading looks out over the tabs.
+              colors: [
+                for (final a in const [0.0, .12, .46, .82, .97, 1.0, 1.0])
+                  KColors.bgBase.withValues(alpha: a),
+              ],
+              stops: [
+                0,
+                for (final y in const [10.0, 20.0, 30.0, 40.0, 50.0]) at(y),
+                1,
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Downloads and the library scan in the corner of a computer's window: a

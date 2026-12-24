@@ -120,6 +120,26 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   int _searchSeq = 0;
   Timer? _searchDebounce;
   bool _list = false;
+
+  /// The field stands open: the sign in the toolbar was pressed, a key was
+  /// typed, or there are words in it (DSN-053: folded it costs no line).
+  bool _searching = false;
+
+  void _openSearch() {
+    setState(() => _searching = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  /// Left empty it folds away again.
+  void _onSearchFocus() {
+    if (_searchFocus.hasFocus || !_searching || _searchCtl.text.isNotEmpty) {
+      return;
+    }
+    setState(() => _searching = false);
+  }
+
   PagedItems? _paged;
   int _pagedGeneration = -1;
   LibraryFacets? _facets;
@@ -150,6 +170,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _started = true;
     HardwareKeyboard.instance.addHandler(_typeToSearch);
     _scroll.addListener(_placeIndex);
+    _searchFocus.addListener(_onSearchFocus);
     _badgeSub = _queries
         .badges(widget.kind)
         .listen((b) => setState(() => _badges = b));
@@ -326,7 +347,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         unawaited(
           Scrollable.ensureVisible(
             tile,
-            alignment: .5,
+            // Clear of the banner by the lift; the chips over the first row
+            // are out of sight then, not cut in half.
+            alignment: .2,
             duration: PaMotion.of(context).fast,
             curve: Curves.easeOut,
           ),
@@ -514,7 +537,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _searchCtl.selection = TextSelection.collapsed(
       offset: _searchCtl.text.length,
     );
-    _searchFocus.requestFocus();
+    _openSearch();
     _onSearch(_searchCtl.text);
     return true;
   }
@@ -549,7 +572,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           focusNode: _searchFocus,
           onChanged: _onSearch,
           textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
+          decoration: searchDecoration(
             isDense: true,
             prefixIcon: const Icon(Icons.search),
             hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
@@ -785,12 +808,14 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 filter: _filter,
                 facets: _facets,
                 onFilter: _setFilter,
+                onSearch: _searching ? null : _openSearch,
               ),
             ),
           ),
-        // The phone searches on the Search tab; the field is there once a
-        // keyboard has typed into the page (UI-070).
-        if (!d.isPhone || _searchCtl.text.isNotEmpty)
+        // Folded into a sign of the toolbar until it is asked for. The phone
+        // searches on the Search tab; the field is there once a keyboard has
+        // typed into the page (UI-070).
+        if (_searching || _searchCtl.text.isNotEmpty)
           SliverToBoxAdapter(
             child: _searchField(
               d,
@@ -982,7 +1007,11 @@ class _Toolbar extends StatelessWidget {
     required this.filter,
     required this.facets,
     required this.onFilter,
+    this.onSearch,
   });
+
+  /// Opens the search field; null where it stands open or there is none.
+  final VoidCallback? onSearch;
 
   final LibrarySort sort;
   final ValueChanged<LibrarySort> onSort;
@@ -1156,6 +1185,16 @@ class _Toolbar extends StatelessWidget {
                   selected: list,
                   onTap: () => onList(true),
                 ),
+                if (onSearch case final search?) ...[
+                  const SizedBox(width: 4),
+                  _IconPill(
+                    key: const ValueKey('library-open-search'),
+                    icon: Icons.search,
+                    label: l.navSearch,
+                    selected: false,
+                    onTap: search,
+                  ),
+                ],
                 const SizedBox(width: 12),
                 _SortButton(value: sort, onChanged: onSort),
                 if (filters && chips.isNotEmpty) ...[
@@ -1367,11 +1406,15 @@ class _OptionsSheet extends StatelessWidget {
                 dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                 selected: f == t.sort.field,
-                selectedColor: KColors.accentSoft,
+                selectedColor: KColors.textPrimary,
                 title: Text(
                   toBeginningOfSentenceCase(_sortLabel(l, f)),
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: f == t.sort.field ? KColors.accentSoft : null,
+                    // The chosen one is the brighter one.
+                    color: f == t.sort.field
+                        ? KColors.textPrimary
+                        : KColors.textSecondary,
+                    fontWeight: f == t.sort.field ? FontWeight.w600 : null,
                   ),
                 ),
                 // Picking the current field turns the order around.

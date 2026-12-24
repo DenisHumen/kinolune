@@ -85,9 +85,10 @@ class FilterPill extends StatelessWidget {
   }
 }
 
-/// The capsule of a chip: frosted glass at rest, the
-/// accent when selected, the focus fill under the pointer or the remote's
-/// focus.
+/// The capsule of a chip: frosted glass at rest, a lens when selected
+/// (DSN-053: as in the navigation), the focus fill under the pointer or the
+/// remote's focus. White is the focus only: on a TV two white capsules would
+/// not say which one the remote is on.
 class GlassPillSurface extends StatelessWidget {
   const GlassPillSurface({
     super.key,
@@ -106,9 +107,7 @@ class GlassPillSurface extends StatelessWidget {
   /// At rest the primary text colour: the frosted capsule is faint on the
   /// dark backdrop, the label is what reads as a chip.
   static Color foreground({required bool focused, required bool selected}) =>
-      focused
-      ? KColors.focusLabel
-      : (selected ? KColors.onAccent : KColors.textPrimary);
+      focused ? KColors.focusLabel : KColors.textPrimary;
 
   @override
   Widget build(BuildContext context) {
@@ -121,8 +120,19 @@ class GlassPillSurface extends StatelessWidget {
         decoration: BoxDecoration(
           color: focused
               ? KColors.focusFill
-              : (selected ? KColors.accent : Colors.transparent),
+              : KColors.overlay(selected ? .2 : 0),
           borderRadius: shape,
+        ),
+        // The line of a chosen chip is what tells it from the others
+        // (WCAG 1.4.11).
+        foregroundDecoration: BoxDecoration(
+          borderRadius: shape,
+          border: Border.all(
+            color: KColors.textPrimary.withValues(
+              alpha: selected && !focused ? .8 : 0,
+            ),
+            width: 1.25,
+          ),
         ),
         child: child,
       ),

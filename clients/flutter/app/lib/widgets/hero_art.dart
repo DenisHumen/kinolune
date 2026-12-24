@@ -169,16 +169,23 @@ class HeroArt extends StatelessWidget {
         if (url == null || url.startsWith(kDemoArtScheme)) {
           return Artwork(url: url, seed: seed, style: ArtStyle.backdrop);
         }
-        // Decoded as wide as the picture will stand (a poster on a wide
-        // hero is far narrower than the hero), by its expected shape — a
+        // Decoded as wide as the picture will stand: a poster on a wide hero
+        // is far narrower than the hero, a backdrop on the tall hero of a
+        // phone far wider (its sides are cut, the rest must stay sharp). A
         // backdrop of unknown size may be as wide as 2.4:1.
         final box = c.biggest;
         final shown = box.width.isFinite && box.height.isFinite
             ? backdrop == null
                   ? heroArtRect(box, 2 / 3, maxZoom: kHeroNarrowMaxZoom).width
-                  : math.min(
-                      box.width,
-                      heroArtRect(box, math.max(aspectOf(backdrop), 2.4)).width,
+                  : math.max(
+                      heroArtRect(box, aspectOf(backdrop)).width,
+                      math.min(
+                        box.width,
+                        heroArtRect(
+                          box,
+                          math.max(aspectOf(backdrop), 2.4),
+                        ).width,
+                      ),
                     )
             : c.maxWidth;
         final width = decodeWidth(context, shown);

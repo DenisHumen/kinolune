@@ -12,6 +12,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCrescent;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -267,7 +268,13 @@ class _SearchScreenState extends State<SearchScreen> {
               focusedBorder: capsule(
                 BorderSide(color: KColors.accentSoft, width: 2),
               ),
-              contentPadding: EdgeInsets.symmetric(vertical: d.isTv ? 18 : 16),
+              contentPadding: EdgeInsetsDirectional.fromSTEB(
+                0,
+                d.isTv ? 18 : 16,
+                // Clear of the round end.
+                24,
+                d.isTv ? 18 : 16,
+              ),
               prefixIcon: Padding(
                 padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
                 child: Icon(Icons.search, color: KColors.textSecondary),
@@ -304,33 +311,44 @@ class _SearchScreenState extends State<SearchScreen> {
             d.pageInsets.right,
             24,
           ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: d.isTv ? 960 : 760),
-            child: !(_voice && d.isTv) && !phone
-                ? field
-                : Row(
-                    children: [
-                      Expanded(child: field),
-                      if (_voice && d.isTv) ...[
-                        const SizedBox(width: 12),
-                        KButton(
-                          key: const ValueKey('search-voice'),
-                          label: l.searchVoice,
-                          icon: Icons.mic,
-                          onPressed: _listen,
-                        ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                // A line to read on a computer; a touch screen has the width
+                // of its page.
+                maxWidth: d.isTv
+                    ? 960
+                    : d.isDesktop
+                    ? 720
+                    : double.infinity,
+              ),
+              child: !(_voice && d.isTv) && !phone
+                  ? field
+                  : Row(
+                      children: [
+                        Expanded(child: field),
+                        if (_voice && d.isTv) ...[
+                          const SizedBox(width: 12),
+                          KButton(
+                            key: const ValueKey('search-voice'),
+                            label: l.searchVoice,
+                            icon: Icons.mic,
+                            onPressed: _listen,
+                          ),
+                        ],
+                        if (phone) ...[
+                          const SizedBox(width: 12),
+                          KButton(
+                            key: const ValueKey('search-phone'),
+                            label: l.searchFromPhone,
+                            icon: Icons.smartphone,
+                            onPressed: _fromPhone,
+                          ),
+                        ],
                       ],
-                      if (phone) ...[
-                        const SizedBox(width: 12),
-                        KButton(
-                          key: const ValueKey('search-phone'),
-                          label: l.searchFromPhone,
-                          icon: Icons.smartphone,
-                          onPressed: _fromPhone,
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+            ),
           ),
         ),
         ListenableBuilder(
@@ -347,11 +365,10 @@ class _SearchScreenState extends State<SearchScreen> {
       final history = _history!.value;
       if (history.isEmpty) {
         return SizedBox(
-          height: 260,
+          height: 320,
           child: EmptyState(
             icon: Icons.search,
-            art: EmptyArt.search,
-            artHeight: 96,
+            picture: const PaCrescent(size: 132),
             title: l.searchPromptTitle,
             message: l.searchPromptMessage,
           ),

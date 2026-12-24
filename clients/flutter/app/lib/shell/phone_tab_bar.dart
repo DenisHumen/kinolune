@@ -121,18 +121,38 @@ class _PhoneTabBarState extends State<PhoneTabBar>
     child: SizedBox(
       height: _h,
       child: LayoutBuilder(
-        builder: (context, box) => ListenableBuilder(
-          listenable: Listenable.merge([_step, _lens]),
-          builder: (context, _) => _bar(context, box.maxWidth),
-        ),
+        builder: (context, box) {
+          // Built once: while the bar draws together they only move and fade.
+          final tabs = [
+            for (final (i, tab) in widget.tabs.indexed)
+              _Tab(
+                tab: tab,
+                selected: i == widget.selected,
+                index: i,
+                count: widget.tabs.length + 1,
+                word: _step,
+                onTap: () => _tap(i),
+              ),
+          ];
+          final search = _Tab(
+            tab: widget.search,
+            selected: widget.searchSelected,
+            index: widget.tabs.length,
+            count: widget.tabs.length + 1,
+            onTap: widget.onSearch,
+          );
+          return ListenableBuilder(
+            listenable: Listenable.merge([_step, _lens]),
+            builder: (context, _) => _bar(box.maxWidth, tabs, search),
+          );
+        },
       ),
     ),
   );
 
-  Widget _bar(BuildContext context, double width) {
+  Widget _bar(double width, List<Widget> tabs, Widget searchTab) {
     final t = _step.value;
-    final n = widget.tabs.length;
-    final count = n + 1;
+    final n = tabs.length;
     final open = Rect.fromLTWH(0, 0, width - _h - 8, _h);
     const low = (_h - _small) / 2;
     final capsule = Rect.lerp(
@@ -148,7 +168,7 @@ class _PhoneTabBarState extends State<PhoneTabBar>
     final tabW = (open.width - 2 * _inset) / n;
     final at = widget.selected;
     final pivot = at ?? 0;
-    final fade = (1 - t * 2.4).clamp(0.0, 1.0);
+    final fade = _wordsAt(_step);
     double tabLeft(int i) =>
         capsule.left +
         _inset +
@@ -207,39 +227,18 @@ class _PhoneTabBarState extends State<PhoneTabBar>
                 ),
               ),
             ),
-          for (final (i, tab) in widget.tabs.indexed)
+          for (final (i, tab) in tabs.indexed)
             Positioned(
               left: tabLeft(i),
               top: 0,
               bottom: 0,
               width: tabW,
-              child: IgnorePointer(
-                ignoring: i != pivot && fade < .3,
-                child: Opacity(
-                  opacity: i == pivot ? 1 : fade,
-                  alwaysIncludeSemantics: true,
-                  child: _Tab(
-                    tab: tab,
-                    selected: i == at,
-                    index: i,
-                    count: count,
-                    word: fade,
-                    onTap: () => _tap(i),
-                  ),
-                ),
-              ),
+              child: BarPlace(opacity: i == pivot ? 1 : fade, child: tab),
             ),
           Positioned.fromRect(
             key: const ValueKey('nav-search-glass'),
             rect: search,
-            child: _Tab(
-              tab: widget.search,
-              selected: widget.searchSelected,
-              index: n,
-              count: count,
-              showLabel: false,
-              onTap: widget.onSearch,
-            ),
+            child: searchTab,
           ),
         ],
       ),
@@ -254,18 +253,17 @@ class _Tab extends StatelessWidget {
     required this.index,
     required this.count,
     required this.onTap,
-    this.showLabel = true,
-    this.word = 1,
+    this.word,
   });
 
   final PhoneTab tab;
   final bool selected;
   final int index;
   final int count;
-  final bool showLabel;
 
-  /// 0..1: the word under the sign goes as the bar steps back.
-  final double word;
+  /// The step of the bar: the word under the sign goes with it. Null: a sign
+  /// without a word.
+  final LiquidStep? word;
   final VoidCallback onTap;
 
   @override
@@ -274,7 +272,7 @@ class _Tab extends StatelessWidget {
     final color = KColors.textPrimary;
     final icon = Icon(
       selected ? tab.selectedIcon : tab.icon,
-      size: showLabel ? 23 : 24,
+      size: word != null ? 23 : 24,
       color: color,
     );
     return Semantics(
@@ -296,36 +294,30 @@ class _Tab extends StatelessWidget {
           borderRadius: BorderRadius.circular(PhoneTabBar.height / 2),
           onTap: onTap,
           child: ExcludeSemantics(
-            child: showLabel
+            child: word != null
                 ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       icon,
-                      if (word > 0)
-                        ClipRect(
-                          child: Align(
-                            heightFactor: word,
-                            child: Opacity(
-                              opacity: word,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
-                                child: Text(
-                                  tab.label,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: color,
-                                        fontSize: 11,
-                                        height: 1.2,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                      _Word(
+                        step: word!,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+                          child: Text(
+                            tab.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: color,
+                                  fontSize: 11,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
                                 ),
-                              ),
-                            ),
                           ),
                         ),
+                      ),
                     ],
                   )
                 : Center(
@@ -336,4 +328,30 @@ class _Tab extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How much of the words under the signs is there.
+double _wordsAt(LiquidStep step) => (1 - step.value * 2.4).clamp(0.0, 1.0);
+
+/// The word under a sign, folding away with the bar.
+class _Word extends StatelessWidget {
+  const _Word({required this.step, required this.child});
+
+  final LiquidStep step;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: step,
+    builder: (context, child) {
+      final t = _wordsAt(step);
+      return ClipRect(
+        child: Align(
+          heightFactor: t,
+          child: Opacity(opacity: t, child: child),
+        ),
+      );
+    },
+    child: child,
+  );
 }

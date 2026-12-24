@@ -30,8 +30,10 @@ class _KSwitchState extends State<KSwitch> {
   @override
   Widget build(BuildContext context) {
     final on = widget.value;
+    final works = widget.onChanged != null;
     final motion = PaMotion.of(context);
-    final lens = _hot ? 27.0 : 24.0;
+    final hot = _hot && works;
+    final lens = hot ? 27.0 : 24.0;
     return MouseRegion(
       onEnter: (_) => setState(() => _hot = true),
       onExit: (_) => setState(() => _hot = false),
@@ -41,57 +43,62 @@ class _KSwitchState extends State<KSwitch> {
         onPointerCancel: (_) => setState(() => _hot = false),
         child: SizedBox.fromSize(
           size: KSwitch.size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Drawn by us, worked by Material: the switch itself is clear.
-              AnimatedContainer(
-                duration: motion.fast,
-                decoration: BoxDecoration(
-                  color: on ? KColors.accent : KColors.overlay(.08),
-                  borderRadius: BorderRadius.circular(999),
-                  // WCAG 1.4.11: the empty switch is seen by its outline.
-                  border: Border.all(
-                    color: on ? KColors.accent : KColors.textTertiary,
-                    width: 1.5,
-                  ),
-                ),
-              ),
-              AnimatedAlign(
-                duration: motion.normal,
-                curve: Curves.easeOutBack,
-                alignment: on
-                    ? AlignmentDirectional.centerEnd
-                    : AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: (32 - lens) / 2),
-                  child: AnimatedContainer(
-                    duration: motion.fast,
-                    width: lens,
-                    height: lens,
-                    decoration: BoxDecoration(
-                      color: on ? KColors.lens : KColors.textSecondary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: PaSpectralEdge(
-                      radius: 99,
-                      light: _hot ? PaEdgeLight.lit : PaEdgeLight.quiet,
-                      visible: on,
-                      child: const SizedBox.expand(),
+          // One that cannot be used steps back and does not answer.
+          child: Opacity(
+            opacity: works ? 1 : .38,
+            alwaysIncludeSemantics: true,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Drawn by us, worked by Material: the switch itself is clear.
+                AnimatedContainer(
+                  duration: motion.fast,
+                  decoration: BoxDecoration(
+                    color: on ? KColors.accent : KColors.overlay(.08),
+                    borderRadius: BorderRadius.circular(999),
+                    // WCAG 1.4.11: the empty switch is seen by its outline.
+                    border: Border.all(
+                      color: on ? KColors.accent : KColors.textTertiary,
+                      width: 1.5,
                     ),
                   ),
                 ),
-              ),
-              Opacity(
-                opacity: 0,
-                alwaysIncludeSemantics: true,
-                child: Switch.adaptive(
-                  value: on,
-                  onChanged: widget.onChanged,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                AnimatedAlign(
+                  duration: motion.normal,
+                  curve: Curves.easeOutBack,
+                  alignment: on
+                      ? AlignmentDirectional.centerEnd
+                      : AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: (32 - lens) / 2),
+                    child: AnimatedContainer(
+                      duration: motion.fast,
+                      width: lens,
+                      height: lens,
+                      decoration: BoxDecoration(
+                        color: on ? KColors.lens : KColors.textSecondary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: PaSpectralEdge(
+                        radius: 99,
+                        light: hot ? PaEdgeLight.lit : PaEdgeLight.quiet,
+                        visible: on,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                Opacity(
+                  opacity: 0,
+                  alwaysIncludeSemantics: true,
+                  child: Switch.adaptive(
+                    value: on,
+                    onChanged: widget.onChanged,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

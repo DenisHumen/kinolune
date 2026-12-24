@@ -817,7 +817,11 @@ class EmptyState extends StatelessWidget {
     this.action,
     this.art,
     this.artHeight = defaultArtHeight,
+    this.picture,
   });
+
+  /// Drawn instead of [art], under the same rule.
+  final Widget? picture;
 
   final IconData icon;
   final String title;
@@ -846,7 +850,10 @@ class EmptyState extends StatelessWidget {
     final roomy = MediaQuery.sizeOf(context).height >= minScreenHeightForArt;
     return _body(
       context,
-      art != null && roomy ? EmptyArtImage(art, height: artHeight) : null,
+      !roomy
+          ? null
+          : picture ??
+                (art == null ? null : EmptyArtImage(art, height: artHeight)),
     );
   }
 

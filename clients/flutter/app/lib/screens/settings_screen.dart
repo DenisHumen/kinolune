@@ -18,7 +18,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMotion, PaSpectralEdge;
 import 'package:pa_player/pa_player.dart'
     show
         ReplayGainMode,
@@ -232,7 +233,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               focusNode: _field,
               textInputAction: TextInputAction.search,
               style: Theme.of(context).textTheme.bodyLarge,
-              decoration: InputDecoration(
+              decoration: searchDecoration(
                 prefixIcon: const Icon(Icons.search),
                 hintText: l.settingsSearchHint,
                 suffixIcon: _query.text.isEmpty
@@ -290,13 +291,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }
             Widget column(Widget child) => Padding(
               padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: child,
-                ),
-              ),
+              // The full width of the page: its edges are the edges of the bar.
+              child: child,
             );
             if (d.isTv) {
               return _tvPanes(
@@ -680,7 +676,11 @@ class _GroupTile extends StatelessWidget {
         light: false,
         shadow: false,
         radius: d.controlRadius,
-        semanticLabel: group.title(l),
+        // What is inside is said by the large sign beside the list on a TV,
+        // which a screen reader skips.
+        semanticLabel: d.isTv
+            ? '${group.title(l)}, ${group.subtitle(l)}'
+            : group.title(l),
         builder: (context, focused) {
           // TV: the focused row is the light plaque of the remote; pointer
           // and keyboard: a soft highlight; the chosen group keeps a tint.
@@ -688,12 +688,17 @@ class _GroupTile extends StatelessWidget {
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
+            // On a TV the white plaque stands off the line of the focus by
+            // the same dark gap as everywhere (DSN-053).
+            margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
             padding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: d.isTv ? 12 : 10,
+              horizontal: d.isTv ? 12 - tvPlaqueGap : 12,
+              vertical: d.isTv ? 12 - tvPlaqueGap : 10,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(d.controlRadius),
+              borderRadius: BorderRadius.circular(
+                d.controlRadius - (d.isTv ? tvPlaqueGap - 1 : 0),
+              ),
               color: plaque
                   ? KColors.focusFill
                   : focused
@@ -751,8 +756,9 @@ class _GroupTile extends StatelessWidget {
   }
 }
 
-/// The group under the remote, large: its sign in a lens of dark glass with
-/// the ring of light, its name and what is inside.
+/// The group under the remote, large: its sign on a quiet disc of dark
+/// glass, its name and what is inside. No ring: that one is the main action
+/// and its progress, and the brightest thing here is the row in focus.
 class _GroupSign extends StatelessWidget {
   const _GroupSign({required this.group});
 
@@ -762,7 +768,7 @@ class _GroupSign extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
-    const disc = 132.0;
+    const disc = 104.0;
     return AnimatedSwitcher(
       duration: PaMotion.of(context).fast,
       layoutBuilder: (current, before) =>
@@ -775,16 +781,15 @@ class _GroupSign extends StatelessWidget {
           SizedBox(height: MediaQuery.sizeOf(context).height * .14),
           SizedBox.square(
             dimension: disc,
-            child: PaMoonRing(
-              greet: true,
-              inset: 7,
-              scale: 1.9,
+            child: PaSpectralEdge(
+              radius: disc,
+              light: PaEdgeLight.quiet,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: KColors.lens,
                 ),
-                child: Icon(group.icon, size: 52, color: KColors.onArt),
+                child: Icon(group.icon, size: 42, color: KColors.onArt),
               ),
             ),
           ),

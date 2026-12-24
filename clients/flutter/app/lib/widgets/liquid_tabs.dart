@@ -33,7 +33,7 @@ enum LiquidTone {
   /// labels in the colour on art.
   art,
 
-  /// On a page: the accent bubble, like a picked [FilterPill].
+  /// On a page: the same lens, the size of the chips.
   accent,
 }
 
@@ -219,9 +219,11 @@ class LiquidTabsState extends State<LiquidTabs>
       for (var i = 0; i < widget.children.length; i++)
         KeyedSubtree(key: _keyFor(i), child: widget.children[i]),
     ];
+    // DSN-053: the chosen one lies under a lens, as in the navigation. White
+    // is the focus.
     final fill = switch (widget.tone) {
       LiquidTone.art => KColors.onArt.withValues(alpha: .18),
-      LiquidTone.accent => KColors.accent,
+      LiquidTone.accent => KColors.overlay(.18),
     };
     return _LiquidScope(
       tone: widget.tone,
@@ -482,8 +484,7 @@ class LiquidTab extends StatelessWidget {
             : switch ((art, selected)) {
                 (true, true) => KColors.onArt,
                 (true, false) => KColors.textSecondary,
-                (false, true) => KColors.onAccent,
-                (false, false) => KColors.textPrimary,
+                (false, _) => KColors.textPrimary,
               };
         final style = art
             ? theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600)

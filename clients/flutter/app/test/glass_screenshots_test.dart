@@ -31,6 +31,7 @@ import 'package:pa_design/pa_design.dart'
         PaAmbientLight,
         PaAmbientMode,
         PaLiquidGlass,
+        PaPerformanceProfile,
         PaRoomField,
         PaRoomShader,
         PaSpectral;
@@ -361,6 +362,105 @@ void main() {
       await settle(t, 20);
       await _load(t);
       await _frame(t, 'quiet-home-$name');
+      await _done(t);
+    });
+  }
+
+  // The states met at once beside the plain pages: results of a search, a
+  // weak device, high contrast, a menu and a sheet over a bright picture.
+  for (final (name, ff, size, dpr) in _targets) {
+    final tv = ff == FormFactor.tv;
+    film('search with results, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      await t.pumpWidget(
+        testApp(await _services(), formFactor: ff, section: Section.search),
+      );
+      await settle(t, 20);
+      await t.enterText(find.byType(TextField).hitTestable().first, 'the');
+      await settle(t, 20);
+      await _load(t);
+      await _frame(t, 'search-results-$name');
+      await _done(t);
+    });
+
+    film('weak device, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      await t.pumpWidget(
+        testApp(
+          await _services(),
+          formFactor: ff,
+          performance: PaPerformanceProfile.reduced,
+        ),
+      );
+      await settle(t, 20);
+      if (tv) await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
+      await _load(t);
+      await _frame(t, 'weak-home-$name');
+      await _done(t);
+    });
+
+    film('high contrast, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(highContrast: true);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      // As in the app: this one turns the light of the page off.
+      PaAmbientLight.forceMode = null;
+      await t.pumpWidget(testApp(await _services(), formFactor: ff));
+      await settle(t, 20);
+      await _load(t);
+      await _frame(t, 'contrast-home-$name');
+      await _done(t);
+    });
+
+    film('the menu of a film with a bright picture, $name', (t) async {
+      setSurface(t, size, dpr: dpr);
+      await t.pumpWidget(
+        testApp(await _services(), formFactor: ff, section: Section.movies),
+      );
+      await settle(t, 20);
+      final bright = find.byWidgetPredicate(
+        (w) => w is PosterCard && w.item.title == 'Big Buck Bunny',
+      );
+      await t.ensureVisible(bright.first);
+      await settle(t, 6);
+      await t.tap(bright.hitTestable().first);
+      await settle(t, 20);
+      await _load(t);
+      await t.tap(find.byKey(const ValueKey('detail-more')));
+      await settle(t, 14);
+      await _frame(t, 'menu-$name');
+      await _done(t);
+    });
+  }
+
+  film('the sheet of filters, phone', (t) async {
+    setSurface(t, const Size(390, 844), dpr: 2);
+    await t.pumpWidget(
+      testApp(
+        await _services(),
+        formFactor: FormFactor.phone,
+        section: Section.movies,
+      ),
+    );
+    await settle(t, 20);
+    await _load(t);
+    await t.tap(find.byKey(const ValueKey('library-options')).hitTestable());
+    await settle(t, 14);
+    await _frame(t, 'sheet-phone');
+    await _done(t);
+  });
+
+  // The bar at its tightest, with the real lens: the drops stand apart.
+  for (final width in const [600.0, 700.0]) {
+    film('a narrow bar in Russian, ${width.round()}', (t) async {
+      setSurface(t, Size(width, 700), dpr: 2);
+      final services = await _services();
+      services.locale.value = const Locale('ru');
+      await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+      await settle(t, 20);
+      await _load(t);
+      await _frame(t, 'narrow-ru-${width.round()}');
       await _done(t);
     });
   }

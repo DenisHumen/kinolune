@@ -53,15 +53,44 @@ class GlassNavItem {
 class BarBack extends InheritedWidget {
   const BarBack({super.key, required this.pages, required super.child});
 
-  /// Routes of the pages that ask for the button.
-  final Set<ModalRoute<Object?>> pages;
+  /// The pages that ask for the button.
+  final BarBackPages pages;
 
   /// Null where no bar floats over the page.
-  static Set<ModalRoute<Object?>>? maybeOf(BuildContext context) =>
+  static BarBackPages? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<BarBack>()?.pages;
 
   @override
   bool updateShouldNotify(BarBack old) => old.pages != pages;
+}
+
+/// Routes of the pages that want «Back» in the bar. They say so while the
+/// tree is built (a window made wider, a phone turned), so the bar hears of
+/// it after the frame.
+class BarBackPages extends ChangeNotifier {
+  final _routes = <ModalRoute<Object?>>{};
+  bool _disposed = false;
+
+  /// Whether one of them fits [test].
+  bool any(bool Function(ModalRoute<Object?> route) test) => _routes.any(test);
+
+  void add(ModalRoute<Object?> route) {
+    if (_routes.add(route)) _tell();
+  }
+
+  void remove(ModalRoute<Object?>? route) {
+    if (_routes.remove(route)) _tell();
+  }
+
+  void _tell() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!_disposed) notifyListeners();
+  });
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }
 
 /// A page without a picture (DSN-053): it begins below the bar that floats
@@ -256,6 +285,39 @@ class _GlassNavBarState extends State<GlassNavBar>
       h,
     );
 
+    final chosen = widget.selectedTool != null
+        ? widget.tabs.length + widget.selectedTool!
+        : widget.selectedTab;
+    // Built once: while the bar draws together its words only move and fade.
+    final tabs = [
+      for (final (i, item) in widget.tabs.indexed)
+        _Item(
+          item: item,
+          word: words,
+          style: style,
+          selected: i == widget.selectedTab,
+          lit: _focused == i,
+          onFocus: (f) => _onFocus(i, item, f),
+        ),
+    ];
+    final signs = [
+      for (final (i, item) in widget.tools.indexed)
+        Positioned(
+          left: openTools.left + inset + i * cell,
+          top: 0,
+          width: cell,
+          height: h,
+          child: _Item(
+            item: item,
+            word: false,
+            style: style,
+            selected: i == widget.selectedTool,
+            lit: _focused == widget.tabs.length + i,
+            onFocus: (f) => _onFocus(widget.tabs.length + i, item, f),
+          ),
+        ),
+    ];
+
     return SizedBox(
       height: h,
       child: ListenableBuilder(
@@ -263,7 +325,6 @@ class _GlassNavBarState extends State<GlassNavBar>
         builder: (context, _) {
           final t = _step.value;
           final capsule = Rect.lerp(openCapsule, shutCapsule, t)!;
-          final tools = openTools;
           final fade = (1 - t * 2.6).clamp(0.0, 1.0);
           final rowH = capsule.height;
           double tabLeft(int i) =>
@@ -271,7 +332,6 @@ class _GlassNavBarState extends State<GlassNavBar>
               inset +
               offsets[at] * (1 - t) +
               (offsets[i] - offsets[at]) * (1 - .3 * t);
-          double toolLeft(int i) => tools.left + inset + i * cell;
 
           // The lens follows the choice; its place is relative to the open
           // bar, so stepping back carries it along.
@@ -287,7 +347,7 @@ class _GlassNavBarState extends State<GlassNavBar>
                 );
           _lens.go(l, r, still: liquidStill(context));
           final shift = tool != null
-              ? toolLeft(tool) - l
+              ? 0.0
               : tabLeft(at) - (openCapsule.left + inset + offsets[at]);
           final lens = Rect.fromLTRB(
             _lens.left + shift,
@@ -295,14 +355,11 @@ class _GlassNavBarState extends State<GlassNavBar>
             math.max(_lens.right, _lens.left + 8) + shift,
             rowH - inset,
           );
-          final chosen = tool != null
-              ? widget.tabs.length + tool
-              : widget.selectedTab;
           final lit = _focused != null && _focused == chosen;
           // Between the drops the lens carries the glass with it.
           final outside =
-              lens.right > capsule.right && lens.left < tools.left ||
-              lens.right < tools.left && lens.left > capsule.right;
+              lens.right > capsule.right && lens.left < openTools.left ||
+              lens.right < openTools.left && lens.left > capsule.right;
 
           return PaGlassDrops(
             key: const ValueKey('nav-top-glass'),
@@ -313,7 +370,7 @@ class _GlassNavBarState extends State<GlassNavBar>
             edge: d.isTv ? (_focused == null ? .4 : .7) : 1,
             drops: [
               PaDrop.capsule(capsule),
-              PaDrop.capsule(tools),
+              PaDrop.capsule(openTools),
               if (outside && _lens.moving) PaDrop.capsule(lens.inflate(inset)),
             ],
             child: Stack(
@@ -330,38 +387,15 @@ class _GlassNavBarState extends State<GlassNavBar>
                       ),
                     ),
                   ),
-                for (final (i, item) in widget.tabs.indexed)
+                for (final (i, tab) in tabs.indexed)
                   Positioned(
                     left: tabLeft(i),
                     top: 0,
                     width: widths[i],
                     height: rowH,
-                    child: _Item(
-                      item: item,
-                      word: words,
-                      style: style,
-                      selected: i == widget.selectedTab,
-                      lit: _focused == i,
-                      opacity: i == at ? 1 : fade,
-                      onFocus: (f) => _onFocus(i, item, f),
-                    ),
+                    child: BarPlace(opacity: i == at ? 1 : fade, child: tab),
                   ),
-                for (final (i, item) in widget.tools.indexed)
-                  Positioned(
-                    left: toolLeft(i),
-                    top: 0,
-                    width: cell,
-                    height: rowH,
-                    child: _Item(
-                      item: item,
-                      word: false,
-                      style: style,
-                      selected: i == widget.selectedTool,
-                      lit: _focused == widget.tabs.length + i,
-                      opacity: 1,
-                      onFocus: (f) => _onFocus(widget.tabs.length + i, item, f),
-                    ),
-                  ),
+                ...signs,
               ],
             ),
           );
@@ -378,7 +412,6 @@ class _Item extends StatelessWidget {
     required this.style,
     required this.selected,
     required this.lit,
-    required this.opacity,
     required this.onFocus,
   });
 
@@ -387,7 +420,6 @@ class _Item extends StatelessWidget {
   final TextStyle? style;
   final bool selected;
   final bool lit;
-  final double opacity;
   final ValueChanged<bool> onFocus;
 
   @override
@@ -424,19 +456,8 @@ class _Item extends StatelessWidget {
         ),
       ),
     );
-    return IgnorePointer(
-      ignoring: opacity < .3,
-      child: Opacity(
-        opacity: opacity,
-        alwaysIncludeSemantics: true,
-        child: word
-            ? body
-            : Tooltip(
-                message: item.label,
-                excludeFromSemantics: true,
-                child: body,
-              ),
-      ),
-    );
+    return word
+        ? body
+        : Tooltip(message: item.label, excludeFromSemantics: true, child: body);
   }
 }

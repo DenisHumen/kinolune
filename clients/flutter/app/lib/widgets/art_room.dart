@@ -53,7 +53,8 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
   /// stays until the next is measured.
   PaArtGlare _glare = PaArtGlare.unknown;
 
-  /// So nothing more is downloaded: the size the hero asks for.
+  /// At the size the hero asks for: a file kept on disk is not downloaded
+  /// again (one from this computer is read once more, decoded small).
   ImageProvider _image(String url) => artworkSource(
     url,
     width: decodeWidth(context, MediaQuery.sizeOf(context).width),
@@ -99,15 +100,15 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
       final colour = widget._colour;
       return KRoomSource(
         art: colour,
-        peek: (aspect) => PaRoomField.peek(colour, aspect),
-        load: (aspect) => PaRoomField.solid(colour, aspect),
+        peek: (aspect) => PaRoomField.peek(colour, aspect, roomCeiling),
+        load: (aspect) => PaRoomField.solid(colour, aspect, roomCeiling),
         child: child,
       );
     }
     return KRoomSource(
       art: url,
-      peek: (aspect) => PaRoomField.peek(url, aspect),
-      load: (aspect) => PaRoomField.load(url, _image(url), aspect),
+      peek: (aspect) => PaRoomField.peek(url, aspect, roomCeiling),
+      load: (aspect) => PaRoomField.load(url, _image(url), aspect, roomCeiling),
       child: child,
     );
   }

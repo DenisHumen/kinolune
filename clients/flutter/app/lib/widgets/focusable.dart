@@ -27,6 +27,7 @@ import 'package:pa_design/pa_design.dart'
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
+import '../platform/key_press.dart';
 import '../theme/kinolune_theme.dart';
 import 'tv_idle.dart';
 
@@ -619,12 +620,15 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     super.initState();
     FocusManager.instance.addListener(_changed);
     HardwareKeyboard.instance.addHandler(_key);
+    // A gamepad and the phone as a remote.
+    keyPressWatchers.add(_key);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_changed);
     HardwareKeyboard.instance.removeHandler(_key);
+    keyPressWatchers.remove(_key);
     super.dispose();
   }
 
@@ -1006,9 +1010,14 @@ extension on _KButtonState {
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final disc = _discOf(d);
     const inset = _discInset;
+    // As wide as the page (a phone), the words stand in its middle, under
+    // the title and over the row below; the ring stays at the start.
+    final wide = widget.expand;
     final label = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       children: [
         Text(
           widget.label,
@@ -1036,7 +1045,12 @@ extension on _KButtonState {
     return AnimatedContainer(
       duration: KMotion.focus,
       constraints: BoxConstraints(minHeight: disc + 2 * inset),
-      padding: EdgeInsets.fromLTRB(inset, inset, d.isTv ? 20 : 24, inset),
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        inset,
+        wide ? inset : (d.isTv ? 20 : 24),
+        inset,
+      ),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular((disc / 2 + inset) * scale),
@@ -1067,7 +1081,12 @@ extension on _KButtonState {
               ),
             ),
             SizedBox(width: d.isTv ? 11 : 13),
-            Flexible(child: label),
+            if (wide) ...[
+              Expanded(child: Center(child: label)),
+              // The other side of the ring, so the middle is the middle.
+              SizedBox(width: disc + 13),
+            ] else
+              Flexible(child: label),
           ],
         ),
       ),

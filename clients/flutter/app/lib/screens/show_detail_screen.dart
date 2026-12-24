@@ -798,9 +798,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                 child: info,
               ),
             ),
-            // UI-072: one season needs no tab on a phone.
-            if (seasons.length > 1 ||
-                (seasons.isNotEmpty && !d.isCompact(context)))
+            // UI-072, DSN-053: one season has nothing to switch: no tab, the
+            // line under it names it.
+            if (seasons.length > 1)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.only(
@@ -850,7 +850,13 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          seasonLine,
+                          seasons.length == 1 &&
+                                  !d.isCompact(context) &&
+                                  // «Все серии · 24 серии» says it twice.
+                                  eps.order != EpisodeOrder.absolute
+                              ? '${_seasonLabel(l, eps.order, seasons.first)}'
+                                    ' · $seasonLine'
+                              : seasonLine,
                           key: const ValueKey('show-runtime-season'),
                           style: theme.textTheme.labelMedium?.copyWith(
                             fontSize: d.type.caption + 1,
@@ -1391,9 +1397,6 @@ class _EpisodeCard extends StatelessWidget {
             id: e.id,
             label: l.showEpisodeActions,
             onMenu: onMenu!,
-            // UI-072: beside the caption on touch, where it hid the
-            // «просмотрено» mark; over the still for a mouse.
-            onArt: !horizontal && !d.isCompact(context),
           );
     Widget still(bool focused) => ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -1414,16 +1417,17 @@ class _EpisodeCard extends StatelessWidget {
               hiddenLabel: hidden ? code : null,
               radius: radius,
               highlighted: focused,
-              nextOutline: !d.isTv,
+              nextOutline: false,
               // BUG-205: at most two marks on a still of a TV.
               dot: !d.isTv || !next,
             ),
-            // BUG-205: with a remote or a mouse only on the chosen card.
-            if (!hidden && (focused || d.isPhone))
+            // BUG-205, DSN-053: only on the chosen card; a finger needs no
+            // sign to tap a picture.
+            if (!hidden && focused && !d.isPhone)
               Center(
                 child: Icon(
                   Icons.play_circle_outline,
-                  color: KColors.onArt.withValues(alpha: focused ? .95 : .6),
+                  color: KColors.onArt.withValues(alpha: .95),
                   size: 30,
                 ),
               ),
@@ -1434,8 +1438,6 @@ class _EpisodeCard extends StatelessWidget {
                 left: 6,
                 child: OfflineBadge(itemId: e.id, size: 16),
               ),
-            if (more != null && !horizontal && !d.isCompact(context))
-              Positioned(top: 2, right: 2, child: more),
           ],
         ),
       ),
@@ -1549,7 +1551,9 @@ class _EpisodeCard extends StatelessWidget {
               d.isTv ? 4 : 0,
               0,
             ),
-            child: more != null && d.isCompact(context)
+            // UI-072: beside the caption: on the still it hid the
+            // «просмотрено» mark.
+            child: more != null
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1573,15 +1577,11 @@ class _EpisodeMoreButton extends StatelessWidget {
     required this.id,
     required this.label,
     required this.onMenu,
-    required this.onArt,
   });
 
   final String id;
   final String label;
   final ValueChanged<Offset> onMenu;
-
-  /// Over the still: on a dark disc so it reads on any frame.
-  final bool onArt;
 
   @override
   Widget build(BuildContext context) => ExcludeFocus(
@@ -1593,12 +1593,11 @@ class _EpisodeMoreButton extends StatelessWidget {
         // (Android asks for 48, iOS for 44).
         visualDensity: VisualDensity.standard,
         iconSize: 20,
-        color: KColors.onArt,
+        color: KColors.textSecondary,
         style: IconButton.styleFrom(
           minimumSize: const Size.square(32),
           padding: const EdgeInsets.all(6),
           tapTargetSize: MaterialTapTargetSize.padded,
-          backgroundColor: onArt ? KColors.sunken.withValues(alpha: .45) : null,
         ),
         icon: const Icon(Icons.more_horiz),
         onPressed: () => onMenu(centreOf(context)),

@@ -2845,6 +2845,7 @@ class _Osd extends StatelessWidget {
     // Reduce Motion: no slide, an instant fade (design 01 §4.7).
     final still = MediaQuery.of(context).disableAnimations;
     final fade = still ? Duration.zero : PaTokens.osdFade;
+    double ease(double t) => t * t * t * (t * (t * 6 - 15) + 10);
     Widget shade({required bool top, required double height}) => Positioned(
       left: 0,
       right: 0,
@@ -2857,10 +2858,11 @@ class _Osd extends StatelessWidget {
             begin: top ? Alignment.topCenter : Alignment.bottomCenter,
             end: top ? Alignment.bottomCenter : Alignment.topCenter,
             // DSN-030: a calm veil of the palette's deepest tone
-            // (`bg.sunken`) behind the title and the timeline, eased by hand.
+            // (`bg.sunken`) behind the title and the timeline. A long curve
+            // without a corner at either end: no line where it stops.
             colors: [
-              for (final a in const [.84, .78, .64, .3, .08, 0.0])
-                PaTokens.sunken.withValues(alpha: a),
+              for (var i = 0; i <= 12; i++)
+                PaTokens.sunken.withValues(alpha: .84 * ease(1 - i / 12)),
             ],
           ),
         ),
@@ -2894,8 +2896,11 @@ class _Osd extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                shade(top: true, height: 190),
-                shade(top: false, height: layout.scale * 260),
+                shade(top: true, height: math.min(340, size.height * .5)),
+                shade(
+                  top: false,
+                  height: math.min(layout.scale * 340, size.height * .6),
+                ),
               ],
             ),
           ),
@@ -2958,11 +2963,7 @@ class _Osd extends StatelessWidget {
                         for (final w
                             in state.widget.osdActions?.call(context) ??
                                 const <Widget>[])
-                          _FadeWith(
-                            visible: visible,
-                            duration: fade,
-                            child: w,
-                          ),
+                          _FadeWith(visible: visible, duration: fade, child: w),
                         if (compact && state.widget.osdActions == null)
                           _OnDrop(
                             visible: visible,
