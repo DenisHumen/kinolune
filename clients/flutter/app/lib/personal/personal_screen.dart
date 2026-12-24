@@ -42,7 +42,6 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
-import '../profiles/profile_controller.dart' show PinCheck;
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
 import '../screens/outside_library.dart';
@@ -50,6 +49,7 @@ import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/settings_tiles.dart';
@@ -253,16 +253,15 @@ Future<void> openPersonalLibrary(
   );
 }
 
-PinCheck _check(PinResult r) =>
-    r.ok ? PinCheck.ok : (r.locked ? PinCheck.locked : PinCheck.wrong);
-
 /// Asks for the PIN or password of [library]; true once it is unlocked.
 Future<bool> unlockPersonalLibrary(
   BuildContext context,
   PersonalLibrary library,
 ) async {
-  final personal = Services.read(context).personal;
+  final services = Services.read(context);
+  final personal = services.personal;
   if (personal == null) return false;
+  final profiles = services.profileControl;
   final l = context.l10n;
   switch (library.lock) {
     case PersonalLock.none:
@@ -271,7 +270,10 @@ Future<bool> unlockPersonalLibrary(
       return showPinDialog(
         context,
         title: l.personalUnlockTitle(library.name),
-        check: (pin) async => _check(await personal.unlock(library.id, pin)),
+        // BUG-331: too many wrong PINs: the pad says how long to wait.
+        limiter: profiles.limiter,
+        check: (pin) =>
+            profiles.checkCounted(() => personal.unlock(library.id, pin)),
       );
     case PersonalLock.password:
       final ok = await showKDialog<bool>(
@@ -308,7 +310,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Future<void> _submit() async {
     final l = context.l10n;
     setState(() => _busy = true);
+    final limiter = Services.read(context).profileControl.limiter;
     final r = await widget.personal.unlock(widget.library.id, _field.text);
+    limiter.restore(r.attempts);
     if (!mounted) return;
     if (r.ok) {
       Navigator.pop(context, true);
@@ -1274,6 +1278,7 @@ class _VideoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     final ms = video.durationMs;
     final stars = video.stars;
     final progress = video.progress;
@@ -1284,142 +1289,171 @@ class _VideoTile extends StatelessWidget {
       color: KColors.overlay(.05),
       borderRadius: BorderRadius.circular(KDensity.of(context).cardRadius),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: ValueKey('$keyPrefix-${video.fileId}'),
-        onTap: onPlay,
-        onLongPress: onMore,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      HSLColor.fromAHSL(1, hue.toDouble(), .35, .28).toColor(),
-                      HSLColor.fromAHSL(
-                        1,
-                        (hue + 40) % 360,
-                        .30,
-                        .14,
-                      ).toColor(),
-                    ],
+      // BUG-312: a screen reader hears one button: the name, how long it is,
+      // the stars and where it was left. The frame says nothing.
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          key: ValueKey('$keyPrefix-${video.fileId}'),
+          onTap: onPlay,
+          onLongPress: onMore,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        HSLColor.fromAHSL(
+                          1,
+                          hue.toDouble(),
+                          .35,
+                          .28,
+                        ).toColor(),
+                        HSLColor.fromAHSL(
+                          1,
+                          (hue + 40) % 360,
+                          .30,
+                          .14,
+                        ).toColor(),
+                      ],
+                    ),
                   ),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: VideoFrameImage(
-                        key: ValueKey('$keyPrefix-frame-box-${video.fileId}'),
-                        load: frame,
-                        imageKey: ValueKey('$keyPrefix-frame-${video.fileId}'),
-                        fallback: const SizedBox.expand(),
-                      ),
-                    ),
-                    Center(
-                      child: Icon(
-                        Icons.play_circle_outline_rounded,
-                        size: 44,
-                        color: KColors.onArt.withValues(alpha: .8),
-                      ),
-                    ),
-                    if (ms != null && ms > 0)
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: KColors.sunken.withValues(alpha: .7),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: VideoFrameImage(
+                            key: ValueKey(
+                              '$keyPrefix-frame-box-${video.fileId}',
                             ),
-                            child: Text(
-                              formatClock(ms),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: KColors.onArt,
+                            load: frame,
+                            imageKey: ValueKey(
+                              '$keyPrefix-frame-${video.fileId}',
+                            ),
+                            fallback: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 44,
+                          color: KColors.onArt.withValues(alpha: .8),
+                        ),
+                      ),
+                      if (ms != null && ms > 0)
+                        Positioned(
+                          right: 8,
+                          bottom: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: KColors.sunken.withValues(alpha: .7),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                formatClock(ms),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: KColors.onArt,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    if (video.moved)
-                      Positioned(
-                        left: 8,
-                        top: 8,
-                        child: Icon(
-                          Icons.movie_outlined,
-                          size: 18,
-                          color: KColors.onArt.withValues(alpha: .8),
+                      if (video.moved)
+                        Positioned(
+                          left: 8,
+                          top: 8,
+                          child: Icon(
+                            Icons.movie_outlined,
+                            size: 18,
+                            color: KColors.onArt.withValues(alpha: .8),
+                          ),
                         ),
-                      ),
-                    // UI-033: where it was left, or watched.
-                    if (progress != null && progress.watched)
-                      Positioned(
-                        right: 8,
-                        top: 8,
-                        child: Icon(
-                          Icons.check_circle_rounded,
-                          key: ValueKey('$keyPrefix-watched-${video.fileId}'),
-                          size: 18,
-                          color: KColors.onArt.withValues(alpha: .8),
+                      // UI-033: where it was left, or watched.
+                      if (progress != null && progress.watched)
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: Icon(
+                            Icons.check_circle_rounded,
+                            key: ValueKey('$keyPrefix-watched-${video.fileId}'),
+                            semanticLabel: l.watchedDone,
+                            size: 18,
+                            color: KColors.onArt.withValues(alpha: .8),
+                          ),
+                        )
+                      else if (progress?.fraction case final f?)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Semantics(
+                            label: l.watchedPercent((f * 100).round()),
+                            child: ExcludeSemantics(
+                              child: LinearProgressIndicator(
+                                key: ValueKey(
+                                  '$keyPrefix-progress-${video.fileId}',
+                                ),
+                                value: f,
+                                minHeight: 3,
+                                color: KColors.accent,
+                                backgroundColor: KColors.sunken.withValues(
+                                  alpha: .4,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      )
-                    else if (progress?.fraction case final f?)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: LinearProgressIndicator(
-                          key: ValueKey('$keyPrefix-progress-${video.fileId}'),
-                          value: f,
-                          minHeight: 3,
-                          color: KColors.accent,
-                          backgroundColor: KColors.sunken.withValues(alpha: .4),
-                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            video.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            stars == null ? ' ' : '★' * stars,
+                            semanticsLabel: stars == null
+                                ? ''
+                                : l.personalStars(stars),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: KColors.accent,
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
+                    IconButton(
+                      key: ValueKey('$keyPrefix-more-${video.fileId}'),
+                      tooltip: l.commonMore,
+                      icon: const Icon(Icons.more_vert),
+                      onPressed: onMore,
+                    ),
                   ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          video.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        Text(
-                          stars == null ? ' ' : '★' * stars,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: KColors.accent,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    key: ValueKey('$keyPrefix-more-${video.fileId}'),
-                    tooltip: context.l10n.commonMore,
-                    icon: const Icon(Icons.more_vert),
-                    onPressed: onMore,
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1631,15 +1665,22 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
       _error = null;
     });
     try {
-      final listing = await browser.list(source, dir);
-      if (!mounted || _source != source || _dir != dir) return;
-      final folders = [
-        for (final e in listing.entries)
-          if (e.isFolder && !isHiddenName(e.name)) e,
-      ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
-      setState(() => _entries = folders);
+      await for (final listing in browser.listings(source, dir)) {
+        if (!mounted || _source != source || _dir != dir) return;
+        final folders = [
+          for (final e in listing.entries)
+            if (e.isFolder && !isHiddenName(e.name)) e,
+        ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
+        setState(() {
+          _entries = folders;
+          // Out of reach is not «no folders inside».
+          _error = folders.isEmpty ? listing.liveError : null;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && _source == source && _dir == dir) {
+        setState(() => _error = e);
+      }
     }
   }
 
@@ -1785,7 +1826,7 @@ Future<PersonalLibrary?> pickPersonalLibrary(BuildContext context) async {
             title: Text(l.personalChooseLibrary),
             children: [
               for (final lib in libraries)
-                SimpleDialogOption(
+                DialogOption(
                   key: ValueKey('personal-target-${lib.id}'),
                   onPressed: () => Navigator.pop(c, lib),
                   child: Row(

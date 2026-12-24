@@ -80,8 +80,8 @@ pub struct PersonalItem {
     pub source_uri: String,
     /// Path relative to the source root.
     pub rel_path: String,
-    /// The recognized title of an item moved from the main library, else
-    /// the file name without its extension.
+    /// The title of an item moved from the main library or recognized by
+    /// the user, else the file name without its extension.
     pub title: String,
     pub size_bytes: i64,
     pub duration_ms: Option<i64>,
@@ -89,7 +89,8 @@ pub struct PersonalItem {
     /// Moved from the main library ([`Catalog::move_to_main`] puts it
     /// back).
     pub moved: bool,
-    /// The main-library item of a moved, recognized file.
+    /// The main-library item of a file moved with its item, or recognized
+    /// by the user.
     pub item: Option<ItemRef>,
     /// 1–5 stars of the active profile.
     pub stars: Option<u8>,
@@ -182,16 +183,22 @@ impl Drop for Scoped<'_> {
     }
 }
 
-/// SQL: the main-library item (`ItemRef` text) of the file row `f`, if it
-/// was recognized (a moved item, or a file recognized before its folder
-/// became personal); NULL otherwise.
+/// SQL: the main-library item (`ItemRef` text) of the file row `f`: of a
+/// moved item, or of a file the user recognized by hand; NULL otherwise.
+/// What the machine made of a file before its folder became personal does
+/// not count (BUG-309): two home videos taken for one movie would share
+/// its name, position and stars.
 macro_rules! item_of_file {
     () => {
         "(SELECT CASE WHEN w.kind = 'movie' THEN 'm' || w.id
                       ELSE ifnull((SELECT 'e' || min(me.episode_id) FROM match_episodes me
                                     WHERE me.match_id = m.id), 's' || w.id) END
             FROM matches m JOIN works w ON w.id = m.work_id
-           WHERE m.file_id = f.id AND m.state <> 'rejected' ORDER BY m.id LIMIT 1)"
+           WHERE m.file_id = f.id
+             AND (m.state IN ('user_confirmed', 'user_set')
+                  OR (m.state <> 'rejected' AND EXISTS
+                      (SELECT 1 FROM personal_library_files x WHERE x.file_id = f.id)))
+           ORDER BY m.id LIMIT 1)"
     };
 }
 
@@ -909,6 +916,29 @@ fn progress_key(
         return Ok(Some(key.to_string()));
     }
     Ok(file_key.map(|k| k.to_string()))
+}
+
+/// While a personal library is in scope: the item its file with
+/// `fingerprint` stands for, as in the library's list (`Some(None)`: the
+/// file is only itself). `None` outside a personal library.
+pub(crate) fn item_in_scope(
+    conn: &Connection,
+    fingerprint: &str,
+) -> Result<Option<Option<ItemRef>>, Error> {
+    if lib::scope(conn)?.is_none() {
+        return Ok(None);
+    }
+    let item: Option<Option<String>> = conn
+        .prepare_cached(concat!(
+            "SELECT ",
+            item_of_file!(),
+            " FROM files f WHERE f.fingerprint = ?1 AND f.missing_since_ms IS NULL AND ",
+            pa_library::file_allowed!("f"),
+            " ORDER BY f.id LIMIT 1"
+        ))?
+        .query_row([fingerprint], |r| r.get(0))
+        .optional()?;
+    Ok(Some(item.flatten().and_then(|s| s.parse().ok())))
 }
 
 /// Fills the positions of `items` (library `id` in scope).

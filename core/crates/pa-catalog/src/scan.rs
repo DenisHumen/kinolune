@@ -435,6 +435,8 @@ impl Catalog {
                 crate::recognize::run(&mut conn, src.id, &mut |d, t| {
                     report_step(ScanStep::Recognizing, d, t);
                 })?;
+                // META-022: known by its hash, whatever the name says.
+                crate::hash_dataset::apply_known(&mut conn, Some(src.id))?;
                 // MUS-012: the playlists of a music server, once its songs
                 // are hashed. A failure is reported; the scan goes on.
                 match self.connector().server_playlists(src) {
@@ -688,6 +690,7 @@ impl Catalog {
             crate::main_title::follow(&mut conn, source_id)?;
             crate::content_kind::classify(&mut conn, source_id)?;
             crate::recognize::run(&mut conn, source_id, &mut |_, _| {})?;
+            crate::hash_dataset::apply_known(&mut conn, Some(source_id))?;
             {
                 let tx = conn.transaction()?;
                 crate::recognize::remove_orphans(&tx)?;

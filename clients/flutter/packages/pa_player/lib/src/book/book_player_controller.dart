@@ -144,6 +144,12 @@ class BookPlayerController extends ChangeNotifier {
   /// While the engine moves to another part: the book position it goes to.
   int? _pendingMs;
 
+  /// Where the last seek went. Audio lands a little before it, by the file:
+  /// 155 ms in an m4b (BUG-340). The start of a chapter then still
+  /// was the chapter before, and «next chapter» went nowhere.
+  int? _soughtMs;
+  static const _seekSlackMs = 1000;
+
   SleepTimer? _sleep;
   Timer? _sleepTimer;
   DateTime? _sleepAt;
@@ -173,7 +179,15 @@ class BookPlayerController extends ChangeNotifier {
     final pending = _pendingMs;
     if (pending != null) return Duration(milliseconds: pending);
     final i = _s.playlistIndex.clamp(0, _starts.length - 1);
-    return Duration(milliseconds: _starts[i]) + _s.position;
+    final at = Duration(milliseconds: _starts[i]) + _s.position;
+    final sought = _soughtMs;
+    if (sought != null) {
+      final before = sought - at.inMilliseconds;
+      if (before > 0 && before <= _seekSlackMs) {
+        return Duration(milliseconds: sought);
+      }
+    }
+    return at;
   }
 
   /// The whole book: the parts the library measured, the playing part as
@@ -263,6 +277,7 @@ class BookPlayerController extends ChangeNotifier {
     _savedAt = null;
     final (part, offset) = _locate(start.inMilliseconds);
     _pendingMs = null;
+    _soughtMs = start.inMilliseconds;
     await _e.open(
       [for (final p in book.parts) p.uri],
       index: part,
@@ -329,6 +344,7 @@ class BookPlayerController extends ChangeNotifier {
     if (ms < 0) ms = 0;
     if (total > 0 && ms > total) ms = total;
     final (part, offset) = _locate(ms);
+    _soughtMs = ms;
     if (part == _s.playlistIndex) {
       await _e.seek(Duration(milliseconds: offset));
     } else {
@@ -336,9 +352,10 @@ class BookPlayerController extends ChangeNotifier {
       await _reopen(ms, play: _s.playing);
     }
     if (_sleep?.endOfChapter ?? false) {
-      _sleepAtMs = chapterBounds(chapterIndex).$2;
+      _sleepAtMs = chapterBounds(_chapterAt(ms)).$2;
     }
-    await _save(force: true);
+    // The engine may still report the old place.
+    await _save(force: true, at: ms);
     notifyListeners();
   }
 
@@ -446,8 +463,8 @@ class BookPlayerController extends ChangeNotifier {
   }
 
   /// Saves the place every [saveEvery] while playing, and at once when
-  /// [force]d (pause, seek, close, the end).
-  Future<void> _save({bool force = false}) async {
+  /// [force]d (pause, seek, close, the end); [at] is where a seek went.
+  Future<void> _save({bool force = false, int? at}) async {
     final b = _book;
     final key = b?.key;
     final save = onSave;
@@ -455,7 +472,7 @@ class BookPlayerController extends ChangeNotifier {
     final now = DateTime.now();
     final last = _savedAt;
     if (!force && last != null && now.difference(last) < saveEvery) return;
-    final ms = position.inMilliseconds;
+    final ms = at ?? position.inMilliseconds;
     if (force && ms == _lastSaved) return;
     _lastSaved = ms;
     _savedAt = now;

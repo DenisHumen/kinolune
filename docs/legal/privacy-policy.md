@@ -51,7 +51,8 @@
 | **Shikimori** | Распознавание аниме, русские названия | Название, ID |
 | **Kitsu** (kitsu.app) | Распознавание аниме, которое AniList не нашёл уверенно по названию, записанному кириллицей (META-041); без ключа | Название (латиницей, транслитерация названия из имени файла или папки) |
 | **AniDB** | Аниме, если вы ввели свой аккаунт AniDB | ed2k-хэш файла и размер, ID; ваш логин AniDB |
-| **TVmaze** (tvmaze.com) | Эпизоды ежедневных шоу по дате эфира, если в имени файла дата вместо номера (META-012); без ключа | Название шоу или его ID TheTVDB/IMDb и дата эфира |
+| **TVmaze** (tvmaze.com) | Эпизоды ежедневных шоу по дате эфира, если в имени файла дата вместо номера (META-012), и сериалы, которых нет в TMDB (META-043); без ключа | Название шоу или его ID TheTVDB/IMDb и дата эфира |
+| **Wikidata, Википедия, Викисклад** (wikidata.org, wikipedia.org, commons.wikimedia.org) | Фильмы и сериалы, которых нет в TMDB или у которых там нет описания, постера, года или длительности (META-043); без ключа | Название или ID IMDb/TMDB, язык описания; адрес страницы или картинки, которую показывает карточка |
 | **TheTVDB** (thetvdb.com) | **Только если вы ввели свой ключ** в «Настройки → Метаданные»: эпизоды ежедневных шоу, которых нет в TMDB и TVmaze (META-012) | Название шоу или его ID и дата эфира; ваш ключ и PIN (только при входе) |
 | **Fanart.tv** (fanart.tv) | Прозрачные логотипы и арты распознанных фильмов и сериалов (META-012) | ID TMDB фильма или ID TheTVDB сериала; ключ проекта и ваш личный ключ, если указан |
 | **OpenSubtitles** | Поиск и загрузка субтитров; распознавание фильма или сериала, который TMDB не нашёл по названию (META-012) | Хэш файла (moviehash) и размер, ID фильма или серии, язык; ваш логин OpenSubtitles, если указан. Для распознавания — только хэш (16 символов), без имени и пути файла |
@@ -181,7 +182,8 @@ Requests go **from your device or your own server straight to the service**, nev
 | **Shikimori** | Anime matching, Russian titles | Title, IDs |
 | **Kitsu** (kitsu.app) | Anime that AniList did not match confidently by a title written in Cyrillic (META-041); no key | Title (in Latin script, a transliteration of the file or folder name) |
 | **AniDB** | Anime, if you add your AniDB account | ed2k file hash and size, IDs; your AniDB login |
-| **TVmaze** (tvmaze.com) | Episodes of daily shows by air date, when a file name has a date instead of a number (META-012); no key | Show title or its TheTVDB/IMDb ID and the air date |
+| **TVmaze** (tvmaze.com) | Episodes of daily shows by air date, when a file name has a date instead of a number (META-012), and series TMDB does not have (META-043); no key | Show title or its TheTVDB/IMDb ID and the air date |
+| **Wikidata, Wikipedia, Wikimedia Commons** (wikidata.org, wikipedia.org, commons.wikimedia.org) | Films and series that TMDB does not have, or has without a description, poster, year or running time (META-043); no key | The title or an IMDb/TMDB ID and the language of the description; the address of the page or picture the card shows |
 | **TheTVDB** (thetvdb.com) | **Only if you entered your own key** in «Settings → Metadata»: daily-show episodes that TMDB and TVmaze do not have (META-012) | Show title or its ID and the air date; your key and PIN (at sign-in only) |
 | **Fanart.tv** (fanart.tv) | Clear logos and clear art of recognized movies and shows (META-012) | TMDB movie ID or TheTVDB show ID; the project key and your personal key, if set |
 | **OpenSubtitles** | Subtitle search and download; recognizing a movie or show that TMDB did not find by its name (META-012) | File hash (moviehash) and size, movie/episode IDs, language; your OpenSubtitles login if set. For recognition only the hash (16 characters), never the file name or path |

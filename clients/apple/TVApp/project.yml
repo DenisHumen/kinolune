@@ -256,6 +256,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kinolune.tv.topshelf
+        # Only inside the app: a second product at the top of an archive makes
+        # it one that Xcode cannot export for the App Store (PKG-012).
+        SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "3"
 

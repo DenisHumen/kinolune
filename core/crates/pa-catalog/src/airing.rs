@@ -638,7 +638,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// RFC 3339 (`2026-12-04T18:30:00.000+03:00`, `…Z`) → Unix ms.
-fn parse_rfc3339_ms(s: &str) -> Option<i64> {
+pub(crate) fn parse_rfc3339_ms(s: &str) -> Option<i64> {
     let s = s.trim();
     let b = s.as_bytes();
     if b.len() < 20 || !matches!(b[10], b'T' | b't' | b' ') {

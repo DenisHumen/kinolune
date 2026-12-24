@@ -20,6 +20,7 @@ import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/twitch_clip_native.dart';
 import '../../../twitch/twitch_models.dart';
 import '../../../twitch/twitch_native.dart';
+import '../../../widgets/dialog_option.dart';
 import '../twitch_player_screen.dart' show qualityLabel;
 import '../twitch_widgets.dart' show showOpenOnTwitch;
 import '../../../widgets/k_overlays.dart';
@@ -137,7 +138,7 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
         title: Text(l.twitchPlayerQuality),
         children: [
           for (final q in stream.qualities)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('twitch-clip-quality-${q.id}'),
               onPressed: () => Navigator.pop(context, q),
               child: Row(

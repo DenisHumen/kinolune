@@ -158,8 +158,11 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
   }
 
   /// Off a TV a held OK presses once too: Flutter's own Enter goes on, and a
-  /// menu that a hold opened would be picked from at once.
+  /// menu that a hold opened would be picked from at once. Esc closes the
+  /// pages over the shell (BUG-320).
   static final _always = <ShortcutActivator, Intent>{
+    for (final key in _ownBackKeys)
+      SingleActivator(key, includeRepeats: false): const _PageBackIntent(),
     _Repeats(_selectKeys, inFields: false): const DoNothingIntent(),
   };
 
@@ -217,7 +220,7 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
                     _LeaveFieldIntent: _LeaveFieldAction(_action),
                     _TvBackIntent: _TvBackAction(),
                   }
-                : const {},
+                : <Type, Action<Intent>>{_PageBackIntent: _PageBackAction()},
             child: widget.child,
           ),
         ),
@@ -336,6 +339,34 @@ class _TvBackAction extends Action<_TvBackIntent> {
     if (context == null) return;
     unawaited(_navigatorOf(context)?.maybePop());
   }
+}
+
+/// Esc in a window, that neither the page nor the shell took.
+class _PageBackIntent extends Intent {
+  const _PageBackIntent();
+}
+
+/// Closes the page the focus is in, as the system's Back does: a title
+/// opened from a notice or a link, Now Playing, the book player. Menus and
+/// dialogs are left to Flutter's own Esc: in a window it does not close a
+/// dialog that a click beside it does not close.
+class _PageBackAction extends Action<_PageBackIntent> {
+  static NavigatorState? get _navigator {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null || !context.mounted) return null;
+    if (ModalRoute.of(context) is! PageRoute) return null;
+    // An open menu lies over the page and has its route: it closes first, by
+    // Flutter's own Esc or by the gamepad's Back (BUG-342).
+    final above = _TvBackAction._context;
+    if (above != null && _TvBackAction._dismissOf(above) != null) return null;
+    return _TvBackAction._navigatorOf(context);
+  }
+
+  @override
+  bool isEnabled(_PageBackIntent intent) => _navigator != null;
+
+  @override
+  void invoke(_PageBackIntent intent) => unawaited(_navigator?.maybePop());
 }
 
 /// Closes the menu the focus is in, or a dialog that a click beside it

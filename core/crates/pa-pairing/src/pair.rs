@@ -285,6 +285,10 @@ pub enum PairMessage {
     /// The roster and the family key, sealed (hex).
     #[serde(rename = "pair.welcome")]
     Welcome { sealed: String },
+    /// A server that joined the family of the inviter has saved it
+    /// (SYNC-023): only now does the inviter keep it.
+    #[serde(rename = "pair.done")]
+    Done,
     /// See [`code`].
     #[serde(rename = "pair.error")]
     Error {

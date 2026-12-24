@@ -3,7 +3,7 @@
 //! (UI-056): «3 сезона · 30 серий · всего 21 ч 40 мин · осталось 12 ч 5 мин».
 //!
 //! One query reads every episode of the show that has a present file in the
-//! library, with its duration and its progress; the sums are added up here.
+//! library, with its duration; the sums are added up here.
 //!
 //! - **Duration** of an episode: what its file plays (`play_duration!`, all
 //!   parts of a split episode, BUG-021), from the file the episode list
@@ -14,18 +14,17 @@
 //! - **Left**: unwatched episodes whole, the rest of a started one (LIB-011
 //!   thresholds: below [`Thresholds::in_progress_min`] the episode counts as
 //!   not started, from [`Thresholds::watched_after`] on as watched),
-//!   nothing of a watched one. The progress is the row the Show Detail
-//!   screen reads for the episode ([`crate::episode_order`]): the key of
-//!   [`crate::progress::key_of`], `tmdb:episode:` or `file:`.
+//!   nothing of a watched one. The progress is what the Show Detail screen
+//!   reads for the episode ([`crate::episode_order`]), over all its keys.
 //! - **Seasons** are those of the chosen episode order, like the season tabs;
 //!   specials (season 0) count only in their own season, never in the
 //!   total of the show.
 
 use pa_library::progress::Thresholds;
-use pa_library::rusqlite::{Connection, params};
+use pa_library::rusqlite::Connection;
 
-use crate::episode_order::EpisodeOrder;
-use crate::progress::profile;
+use crate::episode_order::{EpisodeOrder, episode_progress};
+use crate::progress::ItemProgress;
 use crate::{Catalog, Error, ItemRef};
 
 /// Runtime of a set of episodes: a season or a whole show.
@@ -127,33 +126,16 @@ fn season_sql(order: EpisodeOrder) -> &'static str {
 }
 
 /// Every episode of `?1` with a present file, one row each: season, the
-/// duration of the file the list shows, the metadata runtime and the
-/// progress row of the episode on the profile `?2`. The progress key is
-/// that of `progress::key_of`: `tmdb:episode:<show>:<season>:<episode>`
-/// when the show has a TMDB id and the episode both numbers, else `file:`
-/// with the first valid fingerprint of its files.
+/// duration of the file the list shows, the metadata runtime and the id.
 const EPISODES_SQL: &str = concat!(
     "
 SELECT {season}, ",
     crate::items::play_duration!(),
-    ", e.runtime_ms, p.position_ms, p.duration_ms, p.watched, min(f.id)
+    ", e.runtime_ms, e.id, min(f.id)
 FROM episodes e
 JOIN match_episodes me ON me.episode_id = e.id
 JOIN matches m ON m.id = me.match_id AND m.state <> 'rejected'
 JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
-LEFT JOIN external_ids tv ON tv.work_id = e.work_id AND tv.provider = 'tmdb'
-     AND tv.ext_kind = 'tv' AND tv.ext_id GLOB '[1-9]*' AND tv.ext_id NOT GLOB '*[^0-9]*'
-LEFT JOIN progress p ON p.profile_id = ?2 AND p.media_key =
-     CASE WHEN tv.ext_id IS NOT NULL AND e.season_number IS NOT NULL
-               AND e.episode_number IS NOT NULL
-          THEN 'tmdb:episode:' || tv.ext_id || ':' || e.season_number || ':' || e.episode_number
-          ELSE 'file:' || (SELECT kf.fingerprint FROM match_episodes kme
-                            JOIN matches km ON km.id = kme.match_id AND km.state <> 'rejected'
-                            JOIN files kf ON kf.id = km.file_id
-                           WHERE kme.episode_id = e.id AND kf.fingerprint <> ''
-                             AND kf.fingerprint NOT GLOB '*[^0-9a-f]*'
-                           ORDER BY kf.missing_since_ms IS NOT NULL, kf.id LIMIT 1)
-     END
 WHERE e.work_id = ?1
   AND ",
     pa_library::file_visible!("f"),
@@ -184,36 +166,37 @@ fn left_of(duration: i64, position: i64, seen: i64, th: &Thresholds) -> i64 {
     }
 }
 
-/// Runtime of the show `work` with its seasons in `order` (one query).
+/// Runtime of the show `work` with its seasons in `order` (one query);
+/// `progress` gives the progress of an episode.
 pub(crate) fn show_runtime(
     conn: &Connection,
     work: i64,
     order: EpisodeOrder,
+    progress: &dyn Fn(i64) -> Result<Option<ItemProgress>, Error>,
 ) -> Result<ShowRuntime, Error> {
     let th = Thresholds::default();
     let sql = EPISODES_SQL.replacen("{season}", season_sql(order), 1);
     let mut stmt = conn.prepare_cached(&sql)?;
-    let rows = stmt.query_map(params![work, profile(conn)?], |r| {
+    let rows = stmt.query_map([work], |r| {
         Ok((
             r.get::<_, i64>(0)?,
             r.get::<_, Option<i64>>(1)?,
             r.get::<_, Option<i64>>(2)?,
-            r.get::<_, Option<i64>>(3)?,
-            r.get::<_, Option<i64>>(4)?,
-            r.get::<_, Option<bool>>(5)?,
+            r.get::<_, i64>(3)?,
         ))
     })?;
     let mut seasons: Vec<SeasonRuntime> = Vec::new();
     let mut show = RuntimeTotal::default();
     for row in rows {
-        let (season, probed, runtime, position, seen, watched) = row?;
+        let (season, probed, runtime, id) = row?;
+        let at = progress(id)?;
         let probed = probed.filter(|d| *d > 0);
         let (duration_ms, exact) = match (probed, runtime.filter(|d| *d > 0)) {
             (Some(d), _) => (d, true),
             (None, Some(d)) => (d, false),
             (None, None) => (0, false),
         };
-        let watched = watched.unwrap_or(false);
+        let watched = at.as_ref().is_some_and(|p| p.watched);
         let ep = EpisodeRuntime {
             duration_ms,
             exact,
@@ -221,7 +204,8 @@ pub(crate) fn show_runtime(
             remaining_ms: if watched || duration_ms == 0 {
                 0
             } else {
-                left_of(duration_ms, position.unwrap_or(0), seen.unwrap_or(0), &th)
+                let (position, seen) = at.map_or((0, 0), |p| (p.position_ms, p.duration_ms));
+                left_of(duration_ms, position, seen, &th)
             },
         };
         match seasons.iter_mut().find(|s| s.season == season) {
@@ -251,7 +235,9 @@ impl Catalog {
         };
         let conn = self.lock();
         crate::profiles::require_visible(&conn, show)?;
-        show_runtime(&conn, work, order)
+        show_runtime(&conn, work, order, &|id| {
+            episode_progress(&conn, ItemRef::Episode(id))
+        })
     }
 }
 
