@@ -680,9 +680,13 @@ class CoverPageHeader extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final page = MediaQuery.sizeOf(context);
-    final compact = d.isCompact(context) || page.width < 620;
+    // A phone on its side has the width to put the words beside the cover.
+    final compact = CoverHero.stacked(context);
+    final side = !compact && d.isCompact(context);
     final size = compact
         ? math.min(page.width * .66, math.max(180.0, page.height * .36))
+        : side
+        ? page.height * .5
         : (d.isTv ? 216.0 : math.min(300.0, page.height * .36));
     final align = compact ? TextAlign.center : TextAlign.start;
     final quiet = theme.textTheme.labelMedium?.copyWith(
@@ -704,7 +708,10 @@ class CoverPageHeader extends StatelessWidget {
           child: Text(
             title,
             key: const ValueKey('music-header-title'),
-            style: heroTitleStyle(context, scale: d.isTv ? .72 : .84),
+            style: heroTitleStyle(
+              context,
+              scale: side ? .62 : (d.isTv ? .72 : .84),
+            ),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             textAlign: align,
@@ -764,7 +771,7 @@ class CoverPageHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   cover,
-                  SizedBox(width: d.isTv ? 32 : 40),
+                  SizedBox(width: side ? 24 : (d.isTv ? 32 : 40)),
                   Expanded(child: FilmWords(child: words)),
                 ],
               ),

@@ -683,6 +683,22 @@ void main() {
     await _done(t, s);
   });
 
+  shot('an album on a phone on its side', (t) async {
+    setSurface(t, const Size(844, 390), dpr: 2);
+    final s = await _services();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.music),
+    );
+    await settle(t, 20);
+    await _load(t);
+    await _tap(t, _key('music-section-albums'));
+    await _load(t);
+    await _tap(t, find.text('Nocturne Avenue').first);
+    await _load(t);
+    await _frame(t, 'album-side');
+    await _done(t, s);
+  });
+
   shot('large text on a small phone', (t) async {
     setSurface(t, const Size(360, 720), dpr: 2);
     final s = await _services();

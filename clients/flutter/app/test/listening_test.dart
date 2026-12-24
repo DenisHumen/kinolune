@@ -133,6 +133,26 @@ void main() {
     await _done(t, s);
   });
 
+  testWidgets('a phone on its side: the words of an album stand beside it', (
+    t,
+  ) async {
+    setSurface(t, const Size(844, 390));
+    final s = await demoServices();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.music),
+    );
+    await settle(t);
+    await t.tap(_key('music-section-albums'));
+    await settle(t, 14);
+    await t.tap(find.text('Nocturne Avenue').first);
+    await settle(t, 20);
+    final cover = t.getRect(find.byType(FilmLanding).first);
+    final title = t.getRect(_key('music-header-title'));
+    expect(title.left, greaterThan(cover.right));
+    expect(title.top, lessThan(cover.bottom));
+    await _done(t, s);
+  });
+
   testWidgets('a finger pulls the page back; let go early it stays', (t) async {
     setSurface(t, const Size(390, 844));
     final s = await _playing();
