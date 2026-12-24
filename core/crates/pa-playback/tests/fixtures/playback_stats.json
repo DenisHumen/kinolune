@@ -17,6 +17,7 @@
   "max_cll": 1000,
   "max_fall": 400,
   "dv_profile": 8,
+  "dv_fel_lost": null,
   "hw_decoder": "vaapi",
   "decoder_dropped_frames": 0,
   "output_width": 1920,
