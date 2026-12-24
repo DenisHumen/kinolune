@@ -322,6 +322,19 @@ void main() {
     expect(rects.last['visible'], isTrue);
     expect(color(), KColors.sunken);
 
+    // A card over the page (a notice) is no route: the trailer steps
+    // aside for it too.
+    final overlay = OverlayEntry(
+      builder: (_) => const FloatingCard(child: SizedBox()),
+    );
+    Overlay.of(t.element(find.byType(EmbedWaiting))).insert(overlay);
+    await t.pumpAndSettle();
+    expect(rects.last['visible'], isFalse);
+    expect(color(), Colors.transparent);
+    overlay.remove();
+    await t.pumpAndSettle();
+    expect(rects.last['visible'], isTrue);
+
     // The app goes away with a dialog open (another profile): nobody pops
     // it, and it must not cover the next page for good.
     unawaited(

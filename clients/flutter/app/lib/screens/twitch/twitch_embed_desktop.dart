@@ -346,7 +346,10 @@ class _NativeViewportState extends State<_NativeViewport> {
   var _overPicture = false;
 
   bool get _covered =>
-      twitchEmbedCovered.value > 0 || PopupRouteWatch.covers(_route);
+      twitchEmbedCovered.value > 0 ||
+      PopupRouteWatch.covers(_route) ||
+      // A stream or a full-screen trailer goes on under a card.
+      (_overPicture && FloatingCard.shown.value > 0);
 
   bool get _shown => _routeShown && !_covered;
 
@@ -355,6 +358,7 @@ class _NativeViewportState extends State<_NativeViewport> {
     super.initState();
     twitchEmbedCovered.addListener(_coverChanged);
     PopupRouteWatch.open.addListener(_coverChanged);
+    FloatingCard.shown.addListener(_coverChanged);
   }
 
   void _coverChanged() {
@@ -388,6 +392,7 @@ class _NativeViewportState extends State<_NativeViewport> {
   void dispose() {
     twitchEmbedCovered.removeListener(_coverChanged);
     PopupRouteWatch.open.removeListener(_coverChanged);
+    FloatingCard.shown.removeListener(_coverChanged);
     widget.surface._place(Rect.zero, Rect.zero, false);
     super.dispose();
   }

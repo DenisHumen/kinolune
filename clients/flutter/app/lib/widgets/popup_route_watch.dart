@@ -71,3 +71,43 @@ class PopupRouteWatch extends NavigatorObserver {
     _add(newRoute);
   }
 }
+
+/// A card that floats over the page without a route of its own: a notice,
+/// the update card. A trailer in the page's banner steps aside while one is
+/// there, because a desktop's native web view lies over Flutter and would
+/// hide the card (BUG-299).
+class FloatingCard extends StatefulWidget {
+  const FloatingCard({super.key, required this.child});
+
+  /// The cards shown now.
+  static final ValueNotifier<int> shown = ValueNotifier<int>(0);
+
+  final Widget child;
+
+  @override
+  State<FloatingCard> createState() => _FloatingCardState();
+}
+
+class _FloatingCardState extends State<FloatingCard> {
+  static void _add(int n) {
+    // Cards come and go during a build.
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) => FloatingCard.shown.value += n)
+      ..ensureVisualUpdate();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _add(1);
+  }
+
+  @override
+  void dispose() {
+    _add(-1);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
