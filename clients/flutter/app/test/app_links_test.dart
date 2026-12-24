@@ -6,8 +6,11 @@
 // and a file.
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart'
+    show Navigator, PageRouteBuilder, SizedBox, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
@@ -18,7 +21,8 @@ import 'support/test_app.dart';
 const _channel = MethodChannel('app.kinolune/links');
 
 AppShellState _shell(WidgetTester t) =>
-    t.state<AppShellState>(find.byType(AppShell));
+    // The player covers the shell.
+    t.state<AppShellState>(find.byType(AppShell, skipOffstage: false));
 
 /// The runner hands over [args] as a second start does.
 Future<Object?> _open(WidgetTester t, List<String> args) async {
@@ -90,7 +94,8 @@ void main() {
         'projectalpha://item/1',
         'https://example.org/item/1',
         'kinolune://unknown/1',
-        'kinolune://search',
+        'kinolune://search?q=',
+        'kinolune://downloads/1',
         'kinolune://search/x?q=a',
       ]) {
         expect(AppLink.parse(bad), isNull, reason: bad);
@@ -264,6 +269,47 @@ void main() {
       final screen = t.widget<SearchScreen>(find.byType(SearchScreen).last);
       expect(screen.initialQuery, 'orbit');
       expect(find.text('The Quiet Orbit'), findsWidgets);
+    });
+
+    testWidgets('links of the app icon open Search and Downloads (UI-078)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      openAppLink(_shell(t), AppLink.parse('kinolune://search')!).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.search);
+      expect(find.byType(SearchScreen), findsOneWidget);
+
+      openAppLink(_shell(t), AppLink.parse('kinolune://downloads')!).ignore();
+      await settle(t);
+      expect(_shell(t).section, Section.home);
+      expect(find.byType(DownloadsScreen), findsOneWidget);
+    });
+
+    testWidgets('Search and Downloads do not open under the player (UI-078)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      const player = ValueKey('player');
+      for (final link in ['kinolune://search', 'kinolune://downloads']) {
+        Navigator.of(_shell(t).context, rootNavigator: true)
+            .push(
+              PageRouteBuilder<void>(
+                pageBuilder: (_, _, _) => const SizedBox.expand(key: player),
+              ),
+            )
+            .ignore();
+        await settle(t);
+        expect(find.byKey(player), findsOneWidget);
+        openAppLink(_shell(t), AppLink.parse(link)!).ignore();
+        await settle(t);
+        expect(find.byKey(player), findsNothing, reason: link);
+      }
+      expect(find.byType(DownloadsScreen), findsOneWidget);
     });
 
     testWidgets('channel link opens the channel while Streams is on', (

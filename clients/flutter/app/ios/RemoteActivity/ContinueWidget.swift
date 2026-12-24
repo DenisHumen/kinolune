@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 // UI-040: «Continue Watching» on the home screen: started films and episodes
 // with a poster and the watched part. A tap resumes the title in the app.
+// UI-078: the same widget on the desktop of a Mac (macos/ContinueWidget).
 import SwiftUI
-import UIKit
 import WidgetKit
 import os
+
+#if os(macOS)
+import AppKit
+private typealias PlatformImage = NSImage
+#else
+import UIKit
+private typealias PlatformImage = UIImage
+#endif
 
 struct ContinueWidget: Widget {
   /// `ContinueWidgetBridge.kind` of the app.
@@ -209,18 +217,26 @@ private struct ContinuePoster: View {
       .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 
-  private var image: UIImage? {
+  private var image: PlatformImage? {
     guard let name, let store = ContinueStore.shared() else { return nil }
-    return UIImage(contentsOfFile: store.poster(name).path)
+    return PlatformImage(contentsOfFile: store.poster(name).path)
   }
 
   /// A poster keeps its colours on a tinted home screen.
-  @ViewBuilder private func picture(_ image: UIImage) -> some View {
-    if #available(iOS 18.0, *) {
-      Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
+  @ViewBuilder private func picture(_ image: PlatformImage) -> some View {
+    if #available(iOS 18.0, macOS 15.0, *) {
+      Self.view(image).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
     } else {
-      Image(uiImage: image).resizable().scaledToFill()
+      Self.view(image).resizable().scaledToFill()
     }
+  }
+
+  private static func view(_ image: PlatformImage) -> Image {
+    #if os(macOS)
+    return Image(nsImage: image)
+    #else
+    return Image(uiImage: image)
+    #endif
   }
 }
 
