@@ -163,7 +163,8 @@ void main() {
     await _close(t);
   });
 
-  // Words of a hero over the worst picture there is: a white one.
+  // Words of a hero over a white picture, the worst there is, and over
+  // darker ones, where the shade is weaker.
   for (final (name, ff, size, hero, from, words) in [
     // Name, form, window, height of the hero, share where its fade begins,
     // where the words stand (px across, shares of the height).
@@ -216,31 +217,43 @@ void main() {
       const Rect.fromLTRB(16, .66, 374, .99),
     ),
   ]) {
-    testWidgets('words over a white picture keep 4.5:1, $name', (t) async {
-      setSurface(t, size);
-      final key = GlobalKey();
-      await t.pumpWidget(
-        FormFactorScope(
-          formFactor: ff,
-          child: MaterialApp(
-            theme: buildKinoluneTheme(ff),
-            home: RepaintBoundary(
-              key: key,
-              child: ColoredBox(
-                color: KColors.bgBase,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: SizedBox(
-                    height: hero,
-                    width: size.width,
-                    child: HeroFadeOut(
-                      from: from,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          const ColoredBox(color: Colors.white),
-                          HeroScrim(words: words.right),
-                        ],
+    for (final tone in const [0xFF, 0xD0, 0xA8, 0x80, 0x60]) {
+      testWidgets('words over a picture of tone $tone keep 4.5:1, $name', (
+        t,
+      ) async {
+        setSurface(t, size);
+        final key = GlobalKey();
+        await t.pumpWidget(
+          FormFactorScope(
+            formFactor: ff,
+            child: MaterialApp(
+              theme: buildKinoluneTheme(ff),
+              home: RepaintBoundary(
+                key: key,
+                child: ColoredBox(
+                  color: KColors.bgBase,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      height: hero,
+                      width: size.width,
+                      child: HeroFadeOut(
+                        from: from,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(
+                              color: Color.fromARGB(255, tone, tone, tone),
+                            ),
+                            HeroGlare(
+                              glare: PaArtGlare(
+                                start: tone / 255,
+                                all: tone / 255,
+                              ),
+                              child: HeroScrim(words: words.right),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -248,35 +261,35 @@ void main() {
               ),
             ),
           ),
-        ),
-      );
-      final boundary =
-          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final data = await t.runAsync(() async {
-        final image = await boundary.toImage();
-        return image.toByteData();
-      });
-      var worst = double.infinity;
-      var at = Offset.zero;
-      for (var y = words.top; y <= words.bottom; y += .02) {
-        for (var x = words.left; x <= words.right; x += 12) {
-          final px = x.round(), py = (y * hero).round();
-          final o = (py * size.width.round() + px) * 4;
-          final c = Color.fromARGB(
-            255,
-            data!.getUint8(o),
-            data.getUint8(o + 1),
-            data.getUint8(o + 2),
-          );
-          final r = PaContrast.ratio(textOnHero, c);
-          if (r < worst) {
-            worst = r;
-            at = Offset(x, y);
+        );
+        final boundary =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final data = await t.runAsync(() async {
+          final image = await boundary.toImage();
+          return image.toByteData();
+        });
+        var worst = double.infinity;
+        var at = Offset.zero;
+        for (var y = words.top; y <= words.bottom; y += .02) {
+          for (var x = words.left; x <= words.right; x += 12) {
+            final px = x.round(), py = (y * hero).round();
+            final o = (py * size.width.round() + px) * 4;
+            final c = Color.fromARGB(
+              255,
+              data!.getUint8(o),
+              data.getUint8(o + 1),
+              data.getUint8(o + 2),
+            );
+            final r = PaContrast.ratio(textOnHero, c);
+            if (r < worst) {
+              worst = r;
+              at = Offset(x, y);
+            }
           }
         }
-      }
-      expect(worst, greaterThanOrEqualTo(4.5), reason: '$worst at $at');
-    });
+        expect(worst, greaterThanOrEqualTo(4.5), reason: '$worst at $at');
+      });
+    }
   }
 
   testWidgets('the ring of the main button is the watched share', (t) async {

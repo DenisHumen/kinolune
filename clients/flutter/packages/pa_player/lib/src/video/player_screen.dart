@@ -2859,7 +2859,7 @@ class _Osd extends StatelessWidget {
             // DSN-030: a calm veil of the palette's deepest tone
             // (`bg.sunken`) behind the title and the timeline, eased by hand.
             colors: [
-              for (final a in const [.82, .7, .5, .24, .07, 0.0])
+              for (final a in const [.84, .78, .64, .3, .08, 0.0])
                 PaTokens.sunken.withValues(alpha: a),
             ],
           ),

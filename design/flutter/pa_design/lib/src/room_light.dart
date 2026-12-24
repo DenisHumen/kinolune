@@ -247,6 +247,7 @@ class PaRoomField {
   static void clear() {
     _done.clear();
     _pending.clear();
+    PaArtGlare._done.clear();
   }
 
   static Future<PaRoomField?> _load(
@@ -328,6 +329,71 @@ class PaRoomField {
     );
     stream.addListener(listener);
     return done.future;
+  }
+}
+
+/// How bright a picture is where words stand on it: a shade under them needs
+/// to be strong over a white picture only (DSN-053).
+@immutable
+class PaArtGlare {
+  /// Brightness of the lower half of a picture, 0..1 (sRGB).
+  const PaArtGlare({required this.start, required this.all});
+
+  /// Nothing is known of the picture: as if it were white.
+  static const unknown = PaArtGlare(start: 1, all: 1);
+
+  /// In its first half across.
+  final double start;
+
+  /// Across the whole picture.
+  final double all;
+
+  /// Of [rgba] (straight, 8 bits) of [w] × [h] pixels: the brightest of its
+  /// cells, each a mean, so one spark does not count.
+  static PaArtGlare of(Uint8List rgba, int w, int h) {
+    const columns = 9, rows = 6;
+    var start = 0.0, all = 0.0;
+    for (var j = rows ~/ 2; j < rows; j++) {
+      for (var i = 0; i < columns; i++) {
+        final x0 = i * w ~/ columns, y0 = j * h ~/ rows;
+        final x1 = math.max(x0 + 1, (i + 1) * w ~/ columns);
+        final y1 = math.max(y0 + 1, (j + 1) * h ~/ rows);
+        var sum = 0.0, n = 0;
+        for (var y = y0; y < y1 && y < h; y++) {
+          for (var x = x0; x < x1 && x < w; x++) {
+            final p = (y * w + x) * 4;
+            sum += (.2126 * rgba[p] + .7152 * rgba[p + 1] + .0722 * rgba[p + 2]) /
+                255;
+            n++;
+          }
+        }
+        final v = n == 0 ? 0.0 : sum / n;
+        all = math.max(all, v);
+        if (i < columns * .55) start = math.max(start, v);
+      }
+    }
+    return PaArtGlare(start: start, all: all);
+  }
+
+  static final _done = LinkedHashMap<Object, PaArtGlare>();
+
+  /// The measure of [key] when it is known already.
+  static PaArtGlare? peek(Object key) => _done[key];
+
+  /// Measures [image] once per [key]; [unknown] when it cannot be read. The
+  /// picture is the small one the light of the room is worked out from.
+  static Future<PaArtGlare> load(Object key, ImageProvider image) async {
+    final known = _done[key];
+    if (known != null) return known;
+    final pixels = await PaRoomField._pixels(image);
+    if (pixels == null) return unknown;
+    final (bytes, w, h) = pixels;
+    final measured = of(bytes, w, h);
+    _done[key] = measured;
+    while (_done.length > PaRoomField.cacheSize) {
+      _done.remove(_done.keys.first);
+    }
+    return measured;
   }
 }
 
