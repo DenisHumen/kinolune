@@ -122,6 +122,32 @@ void main() {
     expect(find.text('Locked'), findsOneWidget);
   });
 
+  testWidgets('too many wrong PINs: the pad says how long to wait '
+      '(BUG-311)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '1111');
+    expect(_key('pin-error'), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      await _typePin(t, '1111');
+    }
+    expect(_key('pin-locked'), findsOneWidget);
+    // The right PIN has to wait too, and closing the pad does not help.
+    await _typePin(t, '2468');
+    expect(_key('personal-library-page-1'), findsNothing);
+    await t.tap(find.text('Cancel'));
+    await settle(t, 4);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    expect(_key('pin-locked'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('going to the background locks and covers', (t) async {
     setSurface(t, const Size(1280, 800));
     final personal = FakePersonalMedia.demo();
