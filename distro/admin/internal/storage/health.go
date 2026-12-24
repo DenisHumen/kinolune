@@ -203,7 +203,7 @@ func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(s
 		return Health{State: HealthUnknown, Rebuild: -1}
 	}
 	var stats, replace string
-	if _, _, mounted := usage(mnt); mounted {
+	if _, _, mounted := Usage(mnt); mounted {
 		stats, _ = run.Run(ctx, "", "btrfs", "device", "stats", mnt)
 		replace, _ = run.Run(ctx, "", "btrfs", "replace", "status", "-1", mnt)
 	}
@@ -258,7 +258,7 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 		return errors.New("no failed or missing disk to replace in this pool")
 	}
 	mnt := filepath.Join(c.Paths.Pools, pool)
-	if _, _, mounted := usage(mnt); !mounted && c.Exists == nil {
+	if _, _, mounted := Usage(mnt); !mounted && c.Exists == nil {
 		// Lost a disk before this boot: btrfs mounts it only degraded.
 		uuid := poolUUID(c.Paths, pool)
 		if uuid == "" {

@@ -6,8 +6,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeRun records commands and answers the few that print something.
@@ -48,11 +50,41 @@ func paths(t *testing.T) Paths {
 	return p
 }
 
+// udevRun is a udev that missed mkfs and looks at the disk only when asked.
+type udevRun struct {
+	fakeRun
+	dir string
+}
+
+func (u *udevRun) Run(ctx context.Context, in, name string, args ...string) (string, error) {
+	if name == "udevadm" && args[0] == "trigger" && u.dir != "" {
+		time.AfterFunc(100*time.Millisecond, func() { _ = os.WriteFile(filepath.Join(u.dir, "1111-2222"), nil, 0o600) })
+	}
+	return u.fakeRun.Run(ctx, in, name, args...)
+}
+
+func TestNewFilesystemWaitsForUdev(t *testing.T) {
+	p := Paths{ByUUID: t.TempDir()}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if uuid, err := NewFilesystem(ctx, &udevRun{}, p, "/dev/vdb"); err == nil {
+		t.Fatalf("%q, but udev does not know it", uuid)
+	}
+	u := &udevRun{dir: p.ByUUID}
+	uuid, err := NewFilesystem(context.Background(), u, p, "/dev/vdb", "/dev/vdc")
+	if err != nil || uuid != "1111-2222" {
+		t.Fatalf("%q %v", uuid, err)
+	}
+	if !slices.Contains(u.calls, "udevadm trigger --action=change /dev/vdb /dev/vdc") {
+		t.Errorf("%q", u.calls)
+	}
+}
+
 func TestCreateRAID5(t *testing.T) {
 	p := paths(t)
 	f := &fakeRun{}
 	c := &Creator{Run: f, Paths: p}
-	disks := []Disk{{"/dev/vdb", gib(8)}, {"/dev/vdc", gib(8)}, {"/dev/vdd", gib(8)}}
+	disks := []Disk{{Path: "/dev/vdb", Size: gib(8)}, {Path: "/dev/vdc", Size: gib(8)}, {Path: "/dev/vdd", Size: gib(8)}}
 	plan, err := c.Create(context.Background(), "media", GoalBalanced, disks)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +149,7 @@ func TestCreateRAID5(t *testing.T) {
 func TestCreateMirrorHasNoArray(t *testing.T) {
 	f := &fakeRun{}
 	c := &Creator{Run: f, Paths: paths(t)}
-	if _, err := c.Create(context.Background(), "photos2", GoalMirror, []Disk{{"/dev/sdb", gib(4)}, {"/dev/sdc", gib(4)}}); err != nil {
+	if _, err := c.Create(context.Background(), "photos2", GoalMirror, []Disk{{Path: "/dev/sdb", Size: gib(4)}, {Path: "/dev/sdc", Size: gib(4)}}); err != nil {
 		t.Fatal(err)
 	}
 	all := strings.Join(f.calls, "\n")
@@ -160,7 +192,11 @@ func TestCheckDisksRefusesBusyOnes(t *testing.T) {
 		t.Fatal("busy disk not seen")
 	}
 	member := lsblkDev{Type: "disk", UUID: "pool-uuid"}
-	if !member.inPool(map[string]bool{"pool-uuid": true}) || member.inPool(nil) {
+	if member.taken(map[string]string{"pool-uuid": "belongs to a pool"}) == "" || member.taken(nil) != "" {
 		t.Fatal("pool member not seen")
+	}
+	old := lsblkDev{Type: "disk", Children: []lsblkDev{{Type: "part", UUID: "b", Label: CopiesLabel}}}
+	if old.taken(map[string]string{"b": "holds copies"}) != "holds copies" || !old.copies() || member.copies() {
+		t.Fatal("a disk with copies not seen")
 	}
 }

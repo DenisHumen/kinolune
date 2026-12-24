@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Runner runs a system command without a shell (privhelper.Runner).
@@ -34,6 +35,9 @@ type Paths struct {
 	MDConf string
 	// Work: a place for temporary mounts (/run/alpha-storage).
 	Work string
+	// ByUUID: udev's links to filesystems (/dev/disk/by-uuid); "" when there
+	// is no udev to wait for (tests).
+	ByUUID string
 }
 
 // DefaultPaths are the paths on Kinolune OS.
@@ -43,6 +47,7 @@ var DefaultPaths = Paths{
 	Media:  "/var/srv/media",
 	MDConf: "/etc/mdadm.conf",
 	Work:   "/run/alpha-storage",
+	ByUUID: "/dev/disk/by-uuid",
 }
 
 // NotifyProgram is mdadm's PROGRAM: it turns a failed disk into a notice.
@@ -70,7 +75,12 @@ func ValidName(name string) error {
 type Disk struct {
 	Path string
 	Size uint64
+	// Copies: we formatted it for backup copies (its label says so).
+	Copies bool
 }
+
+// CopiesLabel of the filesystem on a disk formatted for copies (DIST-027).
+const CopiesLabel = "kinolune-backup"
 
 type lsblkDev struct {
 	Name        string     `json:"name"`
@@ -79,6 +89,7 @@ type lsblkDev struct {
 	Size        uint64     `json:"size"`
 	RO          bool       `json:"ro"`
 	UUID        string     `json:"uuid"`
+	Label       string     `json:"label"`
 	MountPoints []string   `json:"mountpoints"`
 	Children    []lsblkDev `json:"children"`
 }
@@ -99,16 +110,21 @@ func (d lsblkDev) busy() bool {
 	return false
 }
 
-func (d lsblkDev) inPool(uuids map[string]bool) bool {
-	if d.UUID != "" && uuids[d.UUID] {
-		return true
+// taken: why a filesystem on the disk may not go (uuid → words), or "".
+func (d lsblkDev) taken(uuids map[string]string) string {
+	if w := uuids[d.UUID]; d.UUID != "" && w != "" {
+		return w
 	}
 	for _, c := range d.Children {
-		if c.inPool(uuids) {
-			return true
+		if w := c.taken(uuids); w != "" {
+			return w
 		}
 	}
-	return false
+	return ""
+}
+
+func (d lsblkDev) copies() bool {
+	return d.Label == CopiesLabel || slices.ContainsFunc(d.Children, lsblkDev.copies)
 }
 
 // PoolUUIDs are the filesystem UUIDs of the pools.
@@ -123,10 +139,10 @@ func PoolUUIDs(p Paths) map[string]bool {
 }
 
 // CheckDisks reads the disks at paths with lsblk and refuses any that is
-// not a whole disk, is read-only, mounted, in use or a member of a pool
-// (its filesystem UUID in poolUUIDs: the other disks of a btrfs pool show
+// not a whole disk, is read-only, mounted, in use or taken by a pool or a
+// backup (its filesystem UUID and why: the other disks of a btrfs pool show
 // it unmounted). Returns their sizes.
-func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[string]bool) ([]Disk, error) {
+func CheckDisks(ctx context.Context, run Runner, paths []string, taken map[string]string) ([]Disk, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no disks chosen")
 	}
@@ -144,7 +160,7 @@ func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[s
 			return nil, fmt.Errorf("%s chosen twice", p)
 		}
 		seen[real] = true
-		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,MOUNTPOINTS", real)
+		js, err := run.Run(ctx, "", "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,RO,UUID,LABEL,MOUNTPOINTS", real)
 		if err != nil {
 			return nil, fmt.Errorf("lsblk %s: %w", real, err)
 		}
@@ -162,12 +178,12 @@ func CheckDisks(ctx context.Context, run Runner, paths []string, poolUUIDs map[s
 			return nil, fmt.Errorf("%s is read-only", p)
 		case d.busy():
 			return nil, fmt.Errorf("%s is in use (mounted or part of an array)", p)
-		case d.inPool(poolUUIDs):
-			return nil, fmt.Errorf("%s belongs to a pool", p)
+		case d.taken(taken) != "":
+			return nil, fmt.Errorf("%s %s", p, d.taken(taken))
 		case d.Size < MinDiskSize:
 			return nil, fmt.Errorf("%s is too small", p)
 		}
-		out = append(out, Disk{Path: real, Size: d.Size})
+		out = append(out, Disk{Path: real, Size: d.Size, Copies: d.copies()})
 	}
 	return out, nil
 }
@@ -180,6 +196,38 @@ type Creator struct {
 	Chown func(path string, uid, gid int) error
 	// Exists tells whether a device node is there (nil: look in /dev).
 	Exists func(string) bool
+}
+
+// NewFilesystem returns the UUID of the filesystem just made on devices once
+// udev knows it: lsblk, the mount units and the backups find it through udev.
+// udev does not watch a disk while it handles its last change, so it may miss
+// mkfs right after wipefs, for good ("udevadm settle" does not help). It is
+// asked to look again. No "udevadm trigger --settle" or "udevadm wait": they
+// wait for messages that do not reach the private network of the helper.
+func NewFilesystem(ctx context.Context, run Runner, p Paths, devices ...string) (string, error) {
+	out, err := run.Run(ctx, "", "blkid", "-s", "UUID", "-o", "value", devices[0])
+	uuid := strings.TrimSpace(out)
+	if err != nil || uuid == "" {
+		return "", errors.New("the new filesystem has no UUID")
+	}
+	if _, err := run.Run(ctx, "", "udevadm", append([]string{"trigger", "--action=change"}, devices...)...); err != nil {
+		return "", fmt.Errorf("udevadm trigger: %w", err)
+	}
+	if p.ByUUID == "" {
+		return uuid, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	for {
+		if _, err := os.Stat(filepath.Join(p.ByUUID, uuid)); err == nil {
+			return uuid, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("the system does not see the new filesystem on %s", devices[0])
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // Create wipes disks and builds the pool name with goal on them: an mdadm
@@ -246,15 +294,9 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if _, err := run("mkfs.btrfs", append(mkfs, devices...)...); err != nil {
 		return Plan{}, err
 	}
-	// udev may not have the new filesystem yet.
-	_, _ = run("udevadm", "settle")
-	uuid, err := run("blkid", "-s", "UUID", "-o", "value", devices[0])
+	uuid, err := NewFilesystem(ctx, c.Run, c.Paths, devices...)
 	if err != nil {
 		return Plan{}, err
-	}
-	uuid = strings.TrimSpace(uuid)
-	if uuid == "" {
-		return Plan{}, errors.New("the new filesystem has no UUID")
 	}
 
 	tmp := filepath.Join(c.Paths.Work, name)
@@ -423,7 +465,7 @@ func List(p Paths) []Pool {
 		if _, layout, ok := strings.Cut(desc, "("); ok {
 			pool.Layout = strings.TrimSuffix(layout, ")")
 		}
-		pool.Size, pool.Free, pool.Mounted = usage(where)
+		pool.Size, pool.Free, pool.Mounted = Usage(where)
 		out = append(out, pool)
 	}
 	return out

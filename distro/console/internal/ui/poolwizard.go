@@ -109,12 +109,34 @@ func (m *Model) contents(c client.Candidate) string {
 		parts = append(parts, s)
 	}
 	switch {
+	case c.Copies:
+		return m.t("pool.has_copies")
 	case len(parts) > 0:
 		return strings.Join(parts, ", ")
 	case c.HasData:
 		return m.t("pool.has_data")
 	}
 	return m.t("tui.disk_empty")
+}
+
+// askCopies is one more question before disks with backup copies are erased
+// (DIST-027), false when there are none among them; run does it.
+func (m *Model) askCopies(list []client.Candidate, run func() tea.Cmd) (tea.Cmd, bool) {
+	var old []string
+	for _, c := range list {
+		if c.Copies {
+			old = append(old, strings.TrimSpace(shortDev(c.Device)+" "+c.Model))
+		}
+	}
+	if len(old) == 0 {
+		return nil, false
+	}
+	var p *page
+	p = m.confirmPage(func() string { return m.t("pool.copies_title") },
+		func() []string { return []string{m.t("pool.copies_text", "disks", strings.Join(old, ", "))} },
+		func() string { return m.t("pool.copies_erase") },
+		func() tea.Cmd { m.close(p); return run() })
+	return m.push(p), true
 }
 
 // newPool is what the three steps fill in.
@@ -318,7 +340,7 @@ func (m *Model) wizardErase(w *newPool) *page {
 			// The warning at the top is out of sight here.
 			rows = append(append(rows, row{}), m.para(m.t("pool.erase_warning"))...)
 		}
-		return append(rows, row{}, button("go", erase, "tui.k.run", func() tea.Cmd { return m.create(w, p) }))
+		return append(rows, row{}, button("go", erase, "tui.k.run", func() tea.Cmd { return m.create(w, p, false) }))
 	}
 	return p
 }
@@ -335,7 +357,8 @@ func (m *Model) eraseMistake(p *page, want []string) (tea.Cmd, bool) {
 	return nil, false
 }
 
-func (m *Model) create(w *newPool, p *page) tea.Cmd {
+// create sends the form; eraseCopies is the answer to askCopies.
+func (m *Model) create(w *newPool, p *page, eraseCopies bool) tea.Cmd {
 	name, list := p.form.Value("name"), m.picked(w)
 	if !poolNameRE.MatchString(name) {
 		return m.refuse(p, "name", m.t("pool.bad_name"))
@@ -355,6 +378,11 @@ func (m *Model) create(w *newPool, p *page) tea.Cmd {
 		return nil
 	}
 	body := map[string]any{"name": name, "goal": w.goal, "disks": slices.Clone(w.ids), "admin_password": p.form.Get("password").In.Value()}
+	if eraseCopies {
+		body["erase_copies"] = true
+	} else if cmd, asked := m.askCopies(list, func() tea.Cmd { return m.create(w, p, true) }); asked {
+		return cmd
+	}
 	wipe(p.form, "password")
 	since := m.o.Now()
 	toList := func() tea.Cmd { return m.goTo(secStorage, nil) }
@@ -442,11 +470,17 @@ func (m *Model) replacePage(name string) *page {
 				return cmd
 			}
 			body := map[string]any{"disk": pick, "admin_password": f.Get("password").In.Value()}
-			return m.changeOr("POST", "/storage/pools/"+url.PathEscape(name)+"/replace", body, nil, func() tea.Cmd {
-				m.close(p)
-				m.say(m.t("pool.replace_started"), false)
-				return nil
-			}, m.badPassword(p))
+			send := func() tea.Cmd {
+				return m.changeOr("POST", "/storage/pools/"+url.PathEscape(name)+"/replace", body, nil, func() tea.Cmd {
+					m.close(p)
+					m.say(m.t("pool.replace_started"), false)
+					return nil
+				}, m.badPassword(p))
+			}
+			if cmd, asked := m.askCopies([]client.Candidate{*disk}, func() tea.Cmd { body["erase_copies"] = true; return send() }); asked {
+				return cmd
+			}
+			return send()
 		}))
 	}
 	return p

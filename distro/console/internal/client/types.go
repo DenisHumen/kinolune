@@ -93,7 +93,10 @@ type Candidate struct {
 	Model   string `json:"model"`
 	Size    uint64 `json:"size"`
 	HasData bool   `json:"has_data"`
-	Health  Health `json:"health"`
+	// Copies: it was formatted for backup copies (DIST-027); the server erases
+	// it only when the request says erase_copies.
+	Copies bool   `json:"copies"`
+	Health Health `json:"health"`
 }
 
 // PlanAnswer is what a goal gives on the chosen disks.
