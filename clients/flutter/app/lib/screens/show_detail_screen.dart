@@ -56,6 +56,7 @@ import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
 import '../widgets/card_preview.dart';
 import '../widgets/cards.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -362,7 +363,7 @@ class _ShowDetailState extends State<_ShowDetail> {
         title: Text(l.showEpisodeOrder),
         children: [
           for (final o in eps.available)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('show-order-${o.name}'),
               onPressed: () => Navigator.of(context).pop(o),
               child: Row(

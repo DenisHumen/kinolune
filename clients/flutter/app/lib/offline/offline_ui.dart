@@ -11,6 +11,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import 'offline_downloads.dart';
 import '../widgets/k_overlays.dart';
@@ -196,7 +197,7 @@ Future<void> downloadItem(
         title: Text(context.l10n.offlineChooseVersion),
         children: [
           for (final v in playable)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('offline-version-${v.id}'),
               onPressed: () => Navigator.pop(context, v),
               child: Text(
