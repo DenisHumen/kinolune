@@ -278,3 +278,10 @@ path = "docs/design/os-v3/**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# Flat sketches of the TV mode (DSN-059), drawn by our own script; the text is Inter.
+[[annotations]]
+path = "docs/design/tv-mode/*.webp"
+precedence = "override"
+SPDX-FileCopyrightText = "project_alpha contributors"
+SPDX-License-Identifier = "MPL-2.0"

@@ -61,6 +61,12 @@ Free and open source; works without a cloud or an account.</p>
     <td width="25%"><img alt="Library on iPhone" src="docs/screenshots/readme/phone-library.png"></td>
     <td width="25%"><img alt="Music on iPhone" src="docs/screenshots/readme/phone-music.png"></td>
   </tr>
+  <tr>
+    <td width="25%"><img alt="Home on Android" src="docs/screenshots/readme/android-home.png"></td>
+    <td width="25%"><img alt="Film page on Android" src="docs/screenshots/readme/android-movie-detail.png"></td>
+    <td width="25%"><img alt="Library on Android" src="docs/screenshots/readme/android-library.png"></td>
+    <td width="25%"><img alt="Music on Android" src="docs/screenshots/readme/android-music.png"></td>
+  </tr>
 </table>
 
 ## Download

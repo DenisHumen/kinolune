@@ -13,6 +13,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show Listenable;
+
 import '../twitch/live_notifications.dart' show LiveAlertInfo;
 import 'in_app_notices.dart';
 import 'notifier.dart';
@@ -166,6 +168,41 @@ class NoPushTokens implements PushTokens {
   Stream<Map<String, Object?>> get messages => const Stream.empty();
 }
 
+/// Starts the push channels once for every sign-in (BUG-267): the address
+/// belongs to an account and its device, so the next account registers it
+/// anew. Without an account nothing starts (BUG-155: iOS would ask for the
+/// permission over the first-run steps), nor before the backend knows the
+/// device: it signs the registration.
+class PushAccountWatch {
+  PushAccountWatch(
+    this.account, {
+    required this.accountId,
+    required this.deviceId,
+    required this.start,
+  }) {
+    account.addListener(check);
+  }
+
+  /// Tells that [accountId] or [deviceId] may have changed.
+  final Listenable account;
+  final String? Function() accountId;
+  final String? Function() deviceId;
+  final void Function() start;
+  (String, String)? _started;
+
+  void check() {
+    final a = accountId();
+    if (a == null) {
+      _started = null;
+      return;
+    }
+    final d = deviceId();
+    if (d == null || (a, d) == _started) return;
+    _started = (a, d);
+    start();
+  }
+}
+
 /// Gives every new address of [tokens] to the backend and every incoming
 /// push to [inbox].
 class PushRegistrar {
@@ -176,10 +213,15 @@ class PushRegistrar {
   final Future<void> Function(PushAddress address) register;
   final _subs = <StreamSubscription<Object?>>[];
 
+  /// The addresses given out so far: signing out takes them back.
+  Iterable<PushAddress> get known => _known;
+  final _known = <PushAddress>{};
+
   void start() {
     _subs
       ..add(
         tokens.addresses.listen((a) {
+          _known.add(a);
           unawaited(register(a).catchError((Object _) {}));
         }),
       )

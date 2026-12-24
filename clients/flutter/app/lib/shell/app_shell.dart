@@ -400,11 +400,13 @@ class AppShellState extends State<AppShell> {
     if (!identical(services, _services)) {
       _services?.twitchShown.removeListener(_onShowTwitch);
       _services?.profileControl.removeListener(_onShowTwitch);
+      _services?.profileControl.removeListener(_onLock);
       _services?.audiobooks.shown.removeListener(_onShowBooks);
       services.audiobooks.shown.addListener(_onShowBooks);
       _showBooks = services.audiobooks.shown.value;
       _services = services..twitchShown.addListener(_onShowTwitch);
       services.profileControl.addListener(_onShowTwitch);
+      services.profileControl.addListener(_onLock);
       _showTwitch = services.twitchVisible;
       _showMusic = !services.profileControl.musicHidden;
       if (!_showTwitch && _section == Section.twitch) _section = Section.home;
@@ -452,6 +454,13 @@ class AppShellState extends State<AppShell> {
   }
 
   Future<bool> _takeLink(AppLink link) => takeAppLink(this, link);
+
+  /// BUG-267: a link that came under the App Lock pad opens after the PIN.
+  void _onLock() {
+    if (!_services!.profileControl.locked) {
+      AppLinkQueue.instance.attach(_takeLink);
+    }
+  }
 
   /// UI-035, LIB-027: files shared to Kinolune go to the library (movies,
   /// shows, music, discs) or to «Личное» (photos, camera videos).
@@ -502,6 +511,7 @@ class AppShellState extends State<AppShell> {
   void dispose() {
     _services?.twitchShown.removeListener(_onShowTwitch);
     _services?.profileControl.removeListener(_onShowTwitch);
+    _services?.profileControl.removeListener(_onLock);
     _services?.audiobooks.shown.removeListener(_onShowBooks);
     _tv?.dispose();
     _share?.dispose();

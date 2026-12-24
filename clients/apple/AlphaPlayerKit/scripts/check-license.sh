@@ -50,17 +50,25 @@ manifest() {
 }
 
 binary() {
-  local dir="${1:?usage: $0 binary [--store] <dir>}" found_lgpl=0 found_lgpl21=0 scanned=0 file strs
+  local dir="${1:?usage: $0 binary [--store] <dir>}" found_lgpl=0 found_lgpl21=0 scanned=0 file strs hits
   local forbidden='-Dgpl=true|--enable-gpl|--enable-nonfree|(^|[^L])GPL version [23]'
   [ "$store" = 1 ] && forbidden="$forbidden|--enable-version3|LGPL version 3"
   [ -d "$dir" ] || fail "$dir not found"
+  # A file, not a variable: the core's debug archive has over 700 MB of strings.
+  strs="$(mktemp)"
+  # shellcheck disable=SC2064 # the name is known now, the local is gone at exit
+  trap "rm -f '$strs'" EXIT
   while IFS= read -r -d '' file; do
     file -b "$file" | grep -q 'Mach-O' || continue
     scanned=$((scanned + 1))
-    strs="$(strings -a "$file")"
-    if grep -q -- '-Dgpl=false' <<<"$strs"; then found_lgpl=1; fi
-    if grep -q -- 'LGPL version 2.1 or later' <<<"$strs"; then found_lgpl21=1; fi
-    if grep -n -o -E -- ".{0,60}($forbidden).{0,40}" <<<"$strs" | head -5; then
+    strings -a "$file" >"$strs"
+    if LC_ALL=C grep -q -- '-Dgpl=false' "$strs"; then found_lgpl=1; fi
+    if LC_ALL=C grep -q -- 'LGPL version 2.1 or later' "$strs"; then found_lgpl21=1; fi
+    # The markers alone first: with the context around them in the same pattern
+    # BSD grep needs many minutes. No `| head` either: grep dies of SIGPIPE on
+    # many hits, and pipefail would read that as "nothing found".
+    if hits="$(LC_ALL=C grep -n -E -- "$forbidden" "$strs")"; then
+      LC_ALL=C grep -o -E -- ".{0,60}($forbidden).{0,40}" <<<"${hits:0:20000}" | sed -n 1,5p || true
       fail "$([ "$store" = 1 ] && echo "store profile: ")forbidden licence markers in $file"
     fi
   done < <(find "$dir" -type f -print0)

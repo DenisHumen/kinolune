@@ -90,6 +90,8 @@ final class ProfileModel: ObservableObject {
     private let defaults: UserDefaults
     private var settingsToken: String?
     private var launching = true
+    /// The start that ``follow(_:)`` began.
+    private var starting: Task<Void, Never>?
     /// The picker App Lock covered when the app went to the background: it
     /// comes back once the App Lock PIN is right.
     private var resumeAfterAppLock: Gate?
@@ -136,6 +138,21 @@ final class ProfileModel: ObservableObject {
         if gate == nil { launching = false }
     }
 
+    /// Starts once the library is open, before its lists are read. A launch
+    /// that could not open it asks who watches at the load that does
+    /// (BUG-261).
+    func follow(_ browse: BrowseModel) {
+        browse.onOpened = { [weak self] service in
+            guard let self, let service, !self.started else { return }
+            // Loads that overlap all wait: none shows its lists before the
+            // gate is up.
+            if self.starting == nil {
+                self.starting = Task { await self.start(service: service) }
+            }
+            await self.starting?.value
+        }
+    }
+
     private func launchGate() -> Gate? {
         if appLockActive { return .pin(appLockRequest) }
         if wantsPicker { return .picker(cancellable: false) }
@@ -172,6 +189,7 @@ final class ProfileModel: ObservableObject {
 
     /// Menu/Back on a pad or the picker that allows it.
     func cancel() {
+        guard !busy else { return }
         clearPad()
         switch gate {
         case let .pin(request) where request.cancellable:
@@ -185,6 +203,7 @@ final class ProfileModel: ObservableObject {
 
     /// A profile picked: enter it, asking the PINs it needs.
     func choose(_ profile: TVProfile) async {
+        guard !busy else { return }
         clearPad()
         guard let active else { return }
         if profile.id == active.id {
@@ -237,9 +256,11 @@ final class ProfileModel: ObservableObject {
         case .success:
             lockSettings()
             await refresh()
-            finishGate()
+            // Under the gate: the screens still hold the profile before.
             await onProfileChanged?()
+            profileEntered()
         case .failure(.parentPinNeeded):
+            guard !appLockIsUp else { return }
             // The parent token expired in between: ask it again.
             pinError = String(localized: "Enter the parent PIN again.")
             gate = .pin(PinRequest(
@@ -257,6 +278,20 @@ final class ProfileModel: ObservableObject {
         case let .failure(.failed(details)):
             pinError = details
         }
+    }
+
+    /// App Lock came up while the core worked: it stays over whatever that
+    /// work ends in.
+    private var appLockIsUp: Bool {
+        if case let .pin(request) = gate { return request.purpose == .appLock }
+        return false
+    }
+
+    private func profileEntered() {
+        guard appLockIsUp else { return finishGate() }
+        // Its PIN opens the app: the choice under it is made.
+        resumeAfterAppLock = nil
+        launching = false
     }
 
     private func finishGate() {
@@ -304,13 +339,14 @@ final class ProfileModel: ObservableObject {
             let outcome = await check { try service.verifyProfilePin(id: profile.id, pin: pin, orParent: false) }
             guard outcome?.ok == true else { return }
             service.endParentSession()
-            finishGate()
+            profileEntered()
         }
     }
 
     private func parentPinAccepted(_ token: String, for request: PinRequest) async {
         switch request.purpose {
         case let .parent(profile):
+            guard !appLockIsUp else { return }
             if profile.asksOwnPin {
                 gate = .pin(profilePinRequest(profile, token: token))
             } else {
