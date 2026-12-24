@@ -218,6 +218,11 @@ class Data:
     def __init__(self, titles, facts):
         self.movies = [m for m in facts["movies"] if not m.get("problems") and m.get("tmdb")]
         self.shows = [s for s in facts["shows"] if not s.get("problems") and s.get("tmdb") and s.get("episodes")]
+        # `seasons`: the seasons TMDB keeps in this series (META-025).
+        kept = {(s["t"], s["y"]): s["seasons"] for s in titles["shows"] if s.get("seasons")}
+        for s in self.shows:
+            if only := kept.get((s["title"], s["year"])):
+                s["episodes"] = [e for e in s["episodes"] if e[0] in only]
         self.daily = [s for s in facts["daily"] if not s.get("problems") and s.get("tmdb") and s.get("episodes")]
         for m in self.movies + self.shows + self.daily:
             # `year` is what releasers write (titles.yaml); `work_year` is the
@@ -1490,7 +1495,8 @@ def plan(data: Data):
             claim = {"aid": f["anidb"], "title": f["title"], "year": f.get("year"), "episodes": f["episodes"],
                      "long": bool(fr.get("long"))}
             if x.get("tmdb_season") and fr["tmdb"]:
-                later = [y for y in fr["entries"][i + 1:] if y.get("tmdb_season") == x["tmdb_season"]]
+                later = x.get("tmdb_open") or any(y.get("tmdb_season") == x["tmdb_season"]
+                                                  for y in fr["entries"][i + 1:])
                 claim["tmdb"] = {"series": fr["tmdb"], "season": x["tmdb_season"],
                                  "first": x.get("tmdb_offset", 0) + 1, "last_in_season": not later}
             if fr.get("abs") and fr["tmdb"]:
@@ -1502,19 +1508,26 @@ def plan(data: Data):
 
 def position_verdict(rec: Rec, checks):
     """(status, notes) of a draft record from the verdicts of positions.json;
-    None while a position it carries is not checked."""
+    "draft" when only its TMDB positions are confirmed, None when nothing is."""
     if not checks:
         return None
     works = {w["ref"]: w for w in rec.works}
     shows, anime = checks.get("shows", {}), checks.get("anime", {})
     verdicts, notes = [], []
+    schemes = set()
     for lab in rec.labels:
         w = works.get(lab.get("work"))
         for e in lab.get("episodes", []):
             for scheme, pos in e.get("numbering", {}).items():
                 if w and w["kind"] == "show" and scheme == "tmdb":
                     row = shows.get(w["ids"].get("tmdb"), {})
-                    verdicts.append(row.get("seasons", {}).get(str(pos["season"])))
+                    season = str(pos["season"])
+                    verdict = row.get("seasons", {}).get(season)
+                    # A season can differ in a few episodes only.
+                    bad = row.get("episodes", {}).get(season)
+                    if verdict == "disputed" and bad and pos["episode"] not in bad:
+                        verdict = "verified"
+                    verdicts.append(verdict)
                 elif w and w["kind"] == "anime" and scheme in ("tmdb", "tvdb_absolute", "anidb"):
                     row = anime.get(str(w["ids"].get("anidb")), {})
                     if scheme == "anidb":
@@ -1528,12 +1541,15 @@ def position_verdict(rec: Rec, checks):
                         verdicts.append(row.get(scheme))
                 else:
                     verdicts.append(None)
+                schemes.add((scheme, verdicts[-1]))
                 if verdicts[-1] == "disputed" and row.get("notes"):
                     notes.append(row["notes"])
     if "disputed" in verdicts:
         return "disputed", notes
     if verdicts and all(v == "verified" for v in verdicts):
         return "verified", []
+    if {v for k, v in schemes if k == "tmdb"} == {"verified"}:
+        return "draft", []
     return None
 
 
@@ -1560,7 +1576,10 @@ def finalize(rec: Rec, primary, idx, title, checks=None):
     if rec.unchecked and (judged := position_verdict(rec, checks)):
         status, problems = judged
         notes = [n for n in notes if n not in NOT_CHECKED_NOTES]
-        notes.append(f"Episode positions checked against TMDB/TheTVDB (META-025, {checks.get('checked')}).")
+        checked = f"(META-025, {checks.get('checked')})"
+        notes.append(f"TMDB positions checked against the TMDB API {checked}; the absolute order is not checked "
+                     "against TheTVDB." if status == "draft" else
+                     f"Episode positions checked against TMDB/TheTVDB {checked}.")
         notes += [f"Disputed: {p}." for p in problems]
         if status == "verified" and not all(
                 (w["ids"].get("anidb") if w["kind"] == "anime" else w["ids"].get("tmdb")) for w in rec.works):

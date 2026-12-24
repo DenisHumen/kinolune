@@ -48,6 +48,11 @@ typedef struct {
     // Video.
     int width, height;
     int sar_num, sar_den;
+    /// Degrees to turn the picture by before it is shown, counterclockwise,
+    /// -180 to 180: a phone stores a film shot upright lying on its side.
+    int rotation;
+    /// Frames of two half-frames taken one after the other (DVD, TV).
+    bool interlaced;
     double fps;
     /// Bits per component and chroma: 420, 422, 444; 0 if unknown.
     int bit_depth;

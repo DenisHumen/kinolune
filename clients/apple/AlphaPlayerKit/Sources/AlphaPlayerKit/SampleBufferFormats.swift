@@ -38,6 +38,16 @@ enum SampleBufferFormats {
         }
     }
 
+    /// Why libmpv has to show a stream (BUG-265); `nil`: the engine can. The
+    /// layer takes frames as they are stored, turned or in half-frames.
+    static func unshown(_ stream: PAFFStream) -> String? {
+        if stream.rotation % 360 != 0 { return "rotated picture" }
+        // libmpv joins only half-frames that FFmpeg has decoded: with those
+        // of the chip the change of engine would win nothing.
+        if stream.interlaced, path(stream) == .software { return "interlaced picture" }
+        return nil
+    }
+
     /// The Dolby Vision profile of a stream; `nil`: it is not Dolby Vision.
     static func dolbyVisionProfile(_ stream: PAFFStream) -> UInt8? {
         stream.has_dovi ? UInt8(clamping: stream.dovi_profile) : nil

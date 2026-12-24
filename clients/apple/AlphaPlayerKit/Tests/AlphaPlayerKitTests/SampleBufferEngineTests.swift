@@ -154,6 +154,38 @@ final class SampleBufferEngineMediaTests: XCTestCase {
         XCTAssertNil(shown.text)
     }
 
+    /// BUG-265: pictures the layer would show lying down or combed go to
+    /// the second engine; the same frames without that play here.
+    func testTurnedAndInterlacedPicturesGoToTheSecondEngine() throws {
+        let dir = try TestMedia.directory("PA_PLAYER_FIXTURES")
+        for name in ["rotated.mp4", "interlaced.mkv"] {
+            let file = dir.appendingPathComponent(name)
+            let engine = try play(file)
+            defer { try? engine.closeEngine() }
+            guard case .Source? = engine.state().error else {
+                XCTFail("\(name): \(engine.state())")
+                continue
+            }
+
+            let mpv = try MPVEngine(configuration: .headless)
+            let both = FallbackEngine(first: SampleBufferEngine(configuration: SampleBufferEngineConfiguration(muted: true) { _ in })) { mpv }
+            defer { try? both.closeEngine() }
+            // It learns of the refusal only while somebody listens.
+            both.setListener(listener: EngineEventHub())
+            try both.openMedia(request: OpenRequest(
+                items: [MediaSource(uri: file.absoluteString, title: nil)], index: 0, startPositionMs: 0, play: true
+            ))
+            XCTAssertTrue(waitUntil(timeout: 60) { mpv.state().loaded }, name)
+            XCTAssertTrue(both.current === mpv, name)
+        }
+        for name in ["contract-1.mp4", "progressive.mkv"] {
+            let engine = try play(dir.appendingPathComponent(name))
+            defer { try? engine.closeEngine() }
+            XCTAssertNil(engine.state().error, name)
+            XCTAssertTrue(engine.state().loaded, name)
+        }
+    }
+
     private final class Shown: @unchecked Sendable {
         private let lock = NSLock()
         private var value: String?
@@ -186,6 +218,31 @@ final class SampleBufferFormatTests: XCTestCase {
         XCTAssertEqual(SampleBufferFormats.path(stream("av1", depth: 10), hardwareAV1: false), .software)
         XCTAssertEqual(SampleBufferFormats.path(stream("av1", depth: 10), hardwareAV1: true), .hardware)
         XCTAssertEqual(SampleBufferFormats.path(stream("vp9")), .software)
+    }
+
+    /// BUG-265.
+    func testWhatTheLayerCannotShow() {
+        var turned = stream("h264")
+        XCTAssertNil(SampleBufferFormats.unshown(turned))
+        for degrees: Int32 in [90, -90, 180] {
+            turned.rotation = degrees
+            XCTAssertNotNil(SampleBufferFormats.unshown(turned))
+        }
+        var combed = stream("h264", depth: 10)
+        XCTAssertNil(SampleBufferFormats.unshown(combed))
+        combed.interlaced = true
+        XCTAssertNotNil(SampleBufferFormats.unshown(combed))
+        var chip = stream("h264")
+        chip.interlaced = true
+        XCTAssertNil(SampleBufferFormats.unshown(chip), "libmpv would not join them either")
+    }
+
+    /// BUG-265: an ASS file in Windows-1251 reaches libass in UTF-8.
+    func testOldASSFile() throws {
+        let text = "[Script Info]\nScriptType: v4.00+\n\n[Events]\nDialogue: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,Ёлки-палки\n"
+        let data = try XCTUnwrap(text.data(using: .windowsCP1251))
+        guard case let .styled(styled) = try SampleBufferEngine.parse(data, "a.ass") else { return XCTFail("not ASS") }
+        XCTAssertEqual(String(data: styled, encoding: .utf8), text)
     }
 
     func testDynamicRange() {
