@@ -13,6 +13,7 @@ import 'media_session.dart';
 class MusicSessionBinding {
   MusicSessionBinding(this.music, this.session) {
     music.addListener(_sync);
+    session.whenIdle = _playQueue;
   }
 
   final MusicPlayerController music;
@@ -83,6 +84,11 @@ class MusicSessionBinding {
     }
   }
 
+  /// Tear-offs of one method are equal: [dispose] takes back only its own.
+  void _playQueue() {
+    if (music.hasQueue) music.resume();
+  }
+
   void _drop() {
     _claim?.release();
     _claim = null;
@@ -90,6 +96,7 @@ class MusicSessionBinding {
 
   void dispose() {
     music.removeListener(_sync);
+    if (session.whenIdle == _playQueue) session.whenIdle = null;
     _drop();
   }
 }

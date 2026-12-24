@@ -12,6 +12,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import '../account/sync_events.dart';
 import '../sync/device_sync.dart';
 
 /// Fakes that can find each other's invitations ("the LAN").
@@ -108,6 +109,7 @@ class FakeDeviceSync implements DeviceSync {
   /// BUG-246: the number of the event stream each round was given, and how
   /// long the server wants to be left alone.
   final cloudHeard = <int?>[];
+  final cloudChanged = <SyncChanged?>[];
   Duration? cloudRetryAfter;
 
   /// SYNC-022: a change made here, as the core tells of it.
@@ -198,10 +200,12 @@ class FakeDeviceSync implements DeviceSync {
     required String accountId,
     required String serviceToken,
     int? heard,
+    SyncChanged? changed,
   }) async {
     if (!cloud.enabled) return cloud;
     cloudRounds.add((baseUrl, accountId, serviceToken));
     cloudHeard.add(heard);
+    cloudChanged.add(changed);
     return cloud = CloudSyncState(
       enabled: true,
       lastSync: clock(),

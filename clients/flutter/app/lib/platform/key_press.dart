@@ -3,8 +3,34 @@
 // A press of a key that no keyboard made: the phone as a remote (UI-050),
 // a gamepad on a computer (TV-005).
 
+import 'dart:ui' show KeyEventDeviceType;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
+/// A key by both of its names.
+typedef KeyPair = (LogicalKeyboardKey, PhysicalKeyboardKey);
+
+/// The key was held long enough, whatever the time between the events: a
+/// phone sends «hold OK» as one message (BUG-257).
+class WholeHoldEvent extends KeyRepeatEvent {
+  const WholeHoldEvent({
+    required super.physicalKey,
+    required super.logicalKey,
+    required super.timeStamp,
+  });
+}
+
+/// The key is up, but nobody let it go: the gamepad is gone or the window
+/// is behind another one. Nothing may be opened by it (BUG-257).
+class CancelledKeyUpEvent extends KeyUpEvent {
+  const CancelledKeyUpEvent({
+    required super.physicalKey,
+    required super.logicalKey,
+    required super.timeStamp,
+    super.deviceType,
+  }) : super(synthesized: true);
+}
 
 /// Gives [event] to the focused widget first, then to those around it, as
 /// Flutter does with a key. True when one of them took it.
@@ -23,20 +49,46 @@ bool sendKeyEvent(KeyEvent event) {
 }
 
 /// Down and up at once.
-bool pressKey(LogicalKeyboardKey key, PhysicalKeyboardKey physical) {
+bool pressKey(
+  LogicalKeyboardKey key,
+  PhysicalKeyboardKey physical, {
+  KeyEventDeviceType deviceType = KeyEventDeviceType.keyboard,
+}) => _press(key, physical, deviceType, hold: false);
+
+/// A whole hold at once: down, held long enough, up.
+bool holdKey(LogicalKeyboardKey key, PhysicalKeyboardKey physical) =>
+    _press(key, physical, KeyEventDeviceType.keyboard, hold: true);
+
+bool _press(
+  LogicalKeyboardKey key,
+  PhysicalKeyboardKey physical,
+  KeyEventDeviceType deviceType, {
+  required bool hold,
+}) {
   final down = sendKeyEvent(
     KeyDownEvent(
       physicalKey: physical,
       logicalKey: key,
       timeStamp: Duration.zero,
+      deviceType: deviceType,
     ),
   );
+  final held =
+      hold &&
+      sendKeyEvent(
+        WholeHoldEvent(
+          physicalKey: physical,
+          logicalKey: key,
+          timeStamp: Duration.zero,
+        ),
+      );
   final up = sendKeyEvent(
     KeyUpEvent(
       physicalKey: physical,
       logicalKey: key,
       timeStamp: Duration.zero,
+      deviceType: deviceType,
     ),
   );
-  return down || up;
+  return down || held || up;
 }
