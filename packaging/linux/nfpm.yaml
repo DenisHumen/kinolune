@@ -46,7 +46,7 @@ contents:
   # AppStream metainfo (DSN-016): GNOME Software and KDE Discover show the app from it.
   - src: ${PA_PKG_STAGE}/app.kinolune.metainfo.xml
     dst: /usr/share/metainfo/app.kinolune.metainfo.xml
-  # App icon (logo v2, DSN-027): hicolor PNG for every launcher size, SVG and symbolic.
+  # App icon (logo v3, DSN-058): hicolor PNG for every launcher size, SVG and symbolic.
   - src: ${PA_PKG_STAGE}/icons/hicolor/16x16/apps/app.kinolune.png
     dst: /usr/share/icons/hicolor/16x16/apps/app.kinolune.png
   - src: ${PA_PKG_STAGE}/icons/hicolor/22x22/apps/app.kinolune.png

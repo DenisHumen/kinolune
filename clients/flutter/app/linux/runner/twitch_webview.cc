@@ -17,8 +17,11 @@
 //   GTK 3 maps as a wl_subsurface of the window. A new subsurface goes on
 //   top of its siblings, and the popup is mapped after Flutter's surface
 //   (and again on every show), so the web view is above Flutter. It moves
-//   with the window; keys stay with the window (Flutter handles Escape,
-//   Space, F and arrows), clicks reach the player.
+//   with the window. A link at the start of the app opens the player before
+//   the window's first frame, and GTK never attaches a popup shown then
+//   (sound without a picture, BUG-277), so it waits for the window. Keys
+//   stay with the window (Flutter handles Escape, Space, F and arrows),
+//   clicks reach the player.
 //
 // WebKitGTK (LGPL-2.1/BSD) is the system's: libwebkit2gtk-4.1 (GTK 3, like
 // the app), or the older 4.0 ABI, opened with dlopen. Nothing links to it,
@@ -242,6 +245,9 @@ void place_popup(gboolean show) {
     return;
   }
   GtkWidget* top = gtk_widget_get_toplevel(GTK_WIDGET(state.view));
+  if (!gtk_widget_get_mapped(top)) {
+    return;  // window_map_cb places it.
+  }
   gint x = state.rect.x;
   gint y = state.rect.y;
   if (GTK_IS_WINDOW(top)) {
@@ -288,6 +294,16 @@ void overlay_allocate_cb(GtkWidget* widget, GdkRectangle* allocation,
   if (state.popup != nullptr) {
     apply_rect();
   }
+}
+
+// BUG-277: the window is on the screen (again): a popup asked for before
+// that is shown now, and one that lost its parent surface is attached anew.
+gboolean window_map_cb(GtkWidget* window, GdkEvent* event, gpointer data) {
+  if (state.popup != nullptr) {
+    gtk_widget_hide(state.popup);
+    apply_rect();
+  }
+  return FALSE;
 }
 
 gboolean get_child_position_cb(GtkOverlay* overlay, GtkWidget* widget,
@@ -601,6 +617,10 @@ void twitch_webview_register(FlView* view, GtkOverlay* overlay) {
                    G_CALLBACK(get_child_position_cb), &state);
   g_signal_connect(overlay, "size-allocate", G_CALLBACK(overlay_allocate_cb),
                    &state);
+  GtkWindow* window = main_window();
+  if (window != nullptr) {
+    g_signal_connect(window, "map-event", G_CALLBACK(window_map_cb), &state);
+  }
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   state.channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)), kChannel,
