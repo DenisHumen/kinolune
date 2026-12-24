@@ -306,7 +306,8 @@ class _GlassNavBarState extends State<GlassNavBar>
 
           return PaGlassDrops(
             key: const ValueKey('nav-top-glass'),
-            blend: 22,
+            // In a narrow window the drops stand close: apart at rest.
+            blend: openTools.left - openCapsule.right < 24 ? 6 : 22,
             // On a TV the strong edge belongs to the focus: the menu is
             // quiet until the remote comes up to it.
             edge: d.isTv ? (_focused == null ? .4 : .7) : 1,
