@@ -674,6 +674,108 @@ fn a_restart_and_a_rollback() {
     integrity(&conn);
 }
 
+/// The copies lose the conversation of a deleted profile, also what was
+/// deleted in it before, and a rollback brings the profile back without it.
+#[test]
+fn a_deleted_profile_and_a_rollback() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    let kid = profiles::create(&conn, &settings("Second"), NOW).unwrap();
+    let lines = [
+        line("a", "viewer_one", NOW, "@test_me walrus"),
+        line("b", "viewer_two", NOW + 9, "@test_me giraffe"),
+    ];
+    chat::add(&conn, kid.id, &lines).unwrap();
+    chat::add(&conn, 1, &[line("m", "viewer_one", NOW, "@test_me mine")]).unwrap();
+    let copy = backups::make_copy(&conn, &db, backups::CopyKind::Daily).unwrap();
+    let pristine = std::fs::read(&copy).unwrap();
+    // The newest line goes first: the copy still has it.
+    let f = Forget::new(Scope::Person, "u-viewer_two", "viewer_two", NOW + 10);
+    chat::forget(&conn, kid.id, &[f]).unwrap();
+    profiles::delete(&conn, kid.id).unwrap();
+    assert!(chat::unfinished(&conn).unwrap());
+    chat::forget_everywhere(&conn, &db).unwrap();
+    assert!(!chat::unfinished(&conn).unwrap());
+    assert!(!on_disk(&copy, "walrus") && !on_disk(&copy, "giraffe"));
+    assert!(on_disk(&copy, "mine") && backups::is_intact(&copy));
+    drop(conn);
+    std::fs::write(&copy, pristine).unwrap();
+    std::fs::write(&db, b"damaged").unwrap();
+    let (conn, report) = repair::open_repairing(&db).unwrap();
+    assert!(report.unwrap().restored.is_some());
+    let back = chat::profile_id(&conn, &kid.sync_id).unwrap().unwrap();
+    assert!(chat::people(&conn, back, "", 9).unwrap().is_empty());
+    assert!(!on_disk(&db, "walrus") && !on_disk(&db, "giraffe"));
+    assert_eq!(search(&conn, "mine"), ["m"]);
+    // What is said in it from now on is kept.
+    let next = line("n", "viewer_one", NOW + 60_000, "@test_me again");
+    chat::add(&conn, back, &[next]).unwrap();
+    drop(conn);
+    let conn = open(&db).unwrap();
+    assert_eq!(chat::people(&conn, back, "", 9).unwrap().len(), 1);
+    integrity(&conn);
+}
+
+/// The database went back to before the profile was made: the list still
+/// remembers what the other copies must lose.
+#[test]
+fn a_deleted_profile_the_library_forgot() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    let kid = profiles::create(&conn, &settings("Second"), NOW).unwrap();
+    chat::add(
+        &conn,
+        kid.id,
+        &[line("a", "viewer_one", NOW, "@test_me walrus")],
+    )
+    .unwrap();
+    let copy = backups::make_copy(&conn, &db, backups::CopyKind::Daily).unwrap();
+    let pristine = std::fs::read(&copy).unwrap();
+    profiles::delete(&conn, kid.id).unwrap();
+    chat::forget_everywhere(&conn, &db).unwrap();
+    drop(conn);
+    for ext in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(dir.path().join(format!("library.db{ext}")));
+    }
+    std::fs::write(&copy, pristine).unwrap();
+    let conn = open(&db).unwrap();
+    chat::forget_everywhere(&conn, &db).unwrap();
+    assert!(!on_disk(&copy, "walrus"));
+    // Again: the list was not lost by writing it.
+    assert!(
+        std::fs::read_to_string(chat::mirror_path(&db))
+            .unwrap()
+            .contains(&kid.sync_id)
+    );
+}
+
+/// Another device kept the profile, so it came back by sync: its
+/// conversation there is not deleted by the next start here.
+#[test]
+fn a_deleted_profile_another_device_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = open(&db).unwrap();
+    let kid = profiles::create(&conn, &settings("Second"), NOW).unwrap();
+    let l = line("a", "viewer_one", NOW, "@test_me walrus");
+    chat::add(&conn, kid.id, std::slice::from_ref(&l)).unwrap();
+    profiles::delete(&conn, kid.id).unwrap();
+    chat::forget_everywhere(&conn, &db).unwrap();
+    let again = profiles::create(&conn, &settings("Second"), NOW).unwrap();
+    conn.execute(
+        "UPDATE profiles SET sync_id = ?2 WHERE id = ?1",
+        rusqlite::params![again.id, kid.sync_id],
+    )
+    .unwrap();
+    chat::add(&conn, again.id, &[l]).unwrap();
+    drop(conn);
+    let conn = open(&db).unwrap();
+    assert!(!chat::reapply(&conn, &db).unwrap());
+    assert_eq!(chat::people(&conn, again.id, "", 9).unwrap().len(), 1);
+}
+
 /// Damaged pages: the lines come back by the ids their index lists, and the
 /// words are searchable again.
 #[test]

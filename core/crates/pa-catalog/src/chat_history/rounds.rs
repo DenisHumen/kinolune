@@ -139,6 +139,9 @@ pub struct ChatFilesStatus {
     pub error: Option<String>,
     /// The storage is only read.
     pub read_only: bool,
+    /// The file of this device has conversations of the active profile;
+    /// also after its sync was turned off, until the file could be cleaned.
+    pub holds: bool,
     /// What the user deleted is not out of the files yet.
     pub deleting: bool,
     /// Lines up to this time are not in the files: they did not fit.
@@ -271,15 +274,23 @@ impl Catalog {
     pub fn chat_files_status(&self, dest: Dest) -> Result<ChatFilesStatus, Error> {
         let conn = chat::connect(self.path())?;
         let st = load(&conn, dest)?;
-        let synced: Vec<i64> = chat::synced_profiles(&conn)?
+        let active = self.active_profile()?.sync_id;
+        let own = st.own.iter().flat_map(|o| o.profiles.keys());
+        let holds = own.clone().any(|p| *p == active);
+        // The profiles that may have something there.
+        let mut there: BTreeSet<i64> = chat::synced_profiles(&conn)?
             .into_iter()
             .map(|(id, _)| id)
             .collect();
+        for p in own {
+            there.extend(chat::profile_id(&conn, p)?);
+        }
         let floor = st.floor();
         Ok(ChatFilesStatus {
             deleting: chat::unswept(&conn, dest)?
                 .iter()
-                .any(|u| synced.contains(&u.0)),
+                .any(|u| there.contains(&u.0)),
+            holds,
             last_ms: (st.at_ms > 0).then_some(st.at_ms),
             older_only_here_ms: (floor > 0).then_some(floor),
             error: st.error,

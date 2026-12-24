@@ -32,12 +32,13 @@ abstract class CoreChatHistory implements RustOpaqueInterface {
   /// until it is done there). `forever`: later messages of the person or
   /// channel are not kept either; `false` takes that back for new ones.
   /// An account is deleted in all profiles of the library, anything else
-  /// in the active one. An error: what is left goes with the next start.
+  /// in `profile` (its sync id; `None`: the active one). An error: what is left goes with the next start.
   Future<void> forget({
     required CoreForgetScope scope,
     required String id,
     required String login,
     required bool forever,
+    String? profile,
   });
 
   /// The image of an emote by [`CoreChatFragment::emote_key`] of a line
@@ -430,6 +431,10 @@ class CoreHistorySync {
   /// Only read: the subscription ended, or the source cannot be written.
   final bool readOnly;
 
+  /// The file of this device has conversations of the profile; also when
+  /// their sync was turned off and the file could not be cleaned since.
+  final bool holds;
+
   /// What the user deleted is not out of the files yet: it goes with the
   /// next round.
   final bool deleting;
@@ -442,6 +447,7 @@ class CoreHistorySync {
     this.lastMs,
     this.error,
     required this.readOnly,
+    required this.holds,
     required this.deleting,
     this.olderOnlyHereMs,
   });
@@ -455,6 +461,7 @@ class CoreHistorySync {
       lastMs.hashCode ^
       error.hashCode ^
       readOnly.hashCode ^
+      holds.hashCode ^
       deleting.hashCode ^
       olderOnlyHereMs.hashCode;
 
@@ -467,6 +474,7 @@ class CoreHistorySync {
           lastMs == other.lastMs &&
           error == other.error &&
           readOnly == other.readOnly &&
+          holds == other.holds &&
           deleting == other.deleting &&
           olderOnlyHereMs == other.olderOnlyHereMs;
 }

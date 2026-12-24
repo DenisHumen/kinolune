@@ -52,11 +52,13 @@ abstract class TwitchHistory {
 
   /// Deletes for good, also from the copies of the library and, when the
   /// conversations are synced, on the other devices and in the cloud. An
-  /// account goes from every profile, anything else from the active one.
+  /// account goes from every profile, anything else from [profile] (its
+  /// syncId), whichever is active by now; empty: from the active one.
   Future<void> forget(
     CoreForgetScope scope, {
     String id = '',
     String login = '',
+    String profile = '',
   });
 
   /// Lines of conversations of a Twitch account in all profiles.
@@ -179,11 +181,13 @@ class CoreTwitchHistory implements TwitchHistory {
     CoreForgetScope scope, {
     String id = '',
     String login = '',
+    String profile = '',
   }) async => (await _open()).forget(
     scope: scope,
     id: id,
     login: login,
     forever: false,
+    profile: profile.isEmpty ? null : profile,
   );
 
   @override

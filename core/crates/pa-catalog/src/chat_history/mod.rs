@@ -61,19 +61,22 @@ impl std::fmt::Debug for ChatShared {
     }
 }
 
-/// Twitch's time, as far as a live chat has told it: the clock of the
+/// Twitch's time, as far as its answers or a live chat have told it: the clock of the
 /// device may be wrong, and what a deletion covers is counted in Twitch's
 /// time.
 #[derive(Debug)]
 struct Clock {
     /// How far Twitch is ahead of the device; [`i64::MIN`]: not known.
     ahead_ms: AtomicI64,
+    /// The same by an answer of Twitch, which is exact.
+    told_ms: AtomicI64,
 }
 
 impl Default for Clock {
     fn default() -> Self {
         Self {
             ahead_ms: AtomicI64::new(i64::MIN),
+            told_ms: AtomicI64::new(i64::MIN),
         }
     }
 }
@@ -86,10 +89,11 @@ impl Clock {
     }
 
     fn now_ms(&self) -> i64 {
-        match self.ahead_ms.load(Ordering::Acquire) {
-            i64::MIN => now_ms(),
-            ahead => now_ms() + ahead,
-        }
+        let known = [&self.told_ms, &self.ahead_ms]
+            .map(|ms| ms.load(Ordering::Acquire))
+            .into_iter()
+            .find(|ms| *ms != i64::MIN);
+        now_ms().saturating_add(known.unwrap_or(0))
     }
 }
 
@@ -204,22 +208,25 @@ pub(crate) fn on_open(conn: &Connection, db: &Path, shared: &Arc<ChatShared>) {
     }
     match unfinished {
         Ok(false) => {}
-        Ok(true) => {
-            let db = db.to_path_buf();
-            let shared = Arc::clone(shared);
-            let _ = std::thread::Builder::new()
-                .name("chat-history-finish".into())
-                .spawn(move || {
-                    if let Err(e) = finish(&db) {
-                        tracing::warn!(target: "pa_catalog::chat_history", error = %e, "deletion not finished");
-                    }
-                    shared.changed();
-                });
-        }
+        Ok(true) => finish_later(db, shared),
         Err(e) => {
             tracing::warn!(target: "pa_catalog::chat_history", error = %e, "chat history not checked");
         }
     }
+}
+
+/// [`finish`] in the background.
+fn finish_later(db: &Path, shared: &Arc<ChatShared>) {
+    let db = db.to_path_buf();
+    let shared = Arc::clone(shared);
+    let _ = std::thread::Builder::new()
+        .name("chat-history-finish".into())
+        .spawn(move || {
+            if let Err(e) = finish(&db) {
+                tracing::warn!(target: "pa_catalog::chat_history", error = %e, "deletion not finished");
+            }
+            shared.changed();
+        });
 }
 
 /// Starts the thread that deletes what gets a day old while the library is
@@ -271,11 +278,15 @@ struct Active {
 impl Catalog {
     fn chat_active(&self) -> Result<Active, Error> {
         let profile = self.active_profile()?;
+        self.chat_of(chat::connect(self.path())?, profile.id, profile.sync_id)
+    }
+
+    fn chat_of(&self, conn: Connection, id: i64, sync_id: String) -> Result<Active, Error> {
         Ok(Active {
-            conn: chat::connect(self.path())?,
-            id: profile.id,
-            recent: chat::recent_dir(self.path(), &profile.sync_id),
-            sync_id: profile.sync_id,
+            conn,
+            id,
+            recent: chat::recent_dir(self.path(), &sync_id),
+            sync_id,
         })
     }
 
@@ -283,6 +294,13 @@ impl Catalog {
     /// again when it is another one.
     pub fn chat_revision(&self) -> u64 {
         self.chat.revision.load(Ordering::Acquire)
+    }
+
+    /// How far the clock of Twitch is ahead of this device's, by an answer
+    /// of Twitch. Without it, and before a live chat runs, a deletion can
+    /// only go by the clock of the device.
+    pub fn set_chat_time(&self, ahead_ms: i64) {
+        self.chat.clock.told_ms.store(ahead_ms, Ordering::Release);
     }
 
     /// Conversations of the active profile with all the words of `query`,
@@ -366,18 +384,30 @@ impl Catalog {
     /// other devices, in the cloud and in the folder
     /// ([`Catalog::chat_files_status`]). `forever`: later lines of the
     /// person or channel are not kept either. An account is deleted in all
-    /// profiles, which share the sign-in, anything else in the active one.
+    /// profiles, which share the sign-in, anything else in `profile` (its
+    /// sync id), whichever is active by now; `None`: in the active one. Of a
+    /// profile that is no more nothing is left to delete.
     ///
     /// «Now» is the time of Twitch, whatever the clock of the device says.
     /// An error: what is left is deleted with the next start.
     pub fn chat_delete(
         &self,
+        profile: Option<&str>,
         scope: Scope,
         id: &str,
         login: &str,
         forever: bool,
     ) -> Result<(), Error> {
-        let a = self.chat_active()?;
+        let a = match profile {
+            Some(sync_id) if scope != Scope::Account => {
+                let conn = chat::connect(self.path())?;
+                let Some(id) = chat::profile_id(&conn, sync_id)? else {
+                    return Ok(());
+                };
+                self.chat_of(conn, id, sync_id.to_owned())?
+            }
+            _ => self.chat_active()?,
+        };
         let of = match scope {
             Scope::Account => profiles(&a.conn)?,
             _ => vec![(a.id, a.sync_id.clone())],
@@ -438,7 +468,8 @@ impl Catalog {
         Ok(chat::account_lines(&chat::connect(self.path())?, account)?)
     }
 
-    /// The recent chat of profiles that are no more goes.
+    /// A profile was deleted: its recent chat goes, and in the background
+    /// its conversation from the copies of the library.
     pub(crate) fn chat_drop_strangers(&self, conn: &Connection) {
         if let Ok(all) = profiles(conn) {
             let known: Vec<PathBuf> = all
@@ -446,6 +477,9 @@ impl Catalog {
                 .map(|(_, s)| chat::recent_dir(self.path(), s))
                 .collect();
             recent::tidy(&chat::recent_root(self.path()), now_ms(), Some(&known));
+        }
+        if chat::unfinished(conn).unwrap_or(true) {
+            finish_later(self.path(), &self.chat);
         }
     }
 

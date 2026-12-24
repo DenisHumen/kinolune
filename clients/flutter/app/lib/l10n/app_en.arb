@@ -12366,6 +12366,7 @@
     "description": "Sign-in dialog on the TV: sends the activation page, code included, to the family's phones."
   },
   "twitchSignOut": "Sign out of Twitch",
+  "twitchSignOutTitle": "Sign out of Twitch?",
   "twitchSignedInAs": "Signed in as {login}",
   "@twitchSignedInAs": {
     "placeholders": {

@@ -633,7 +633,8 @@ pub fn synced_profiles(conn: &Connection) -> Result<Vec<(i64, String)>, Error> {
 /// Removes the lines of a profile that is about to be deleted, in short
 /// steps: the rows would follow by cascade, but at once, and their words
 /// would stay in the index. The text leaves the files of the devices with
-/// their next rounds.
+/// their next rounds, and the copies of the library with
+/// [`forget_everywhere`]: [`unfinished`] says so.
 pub(crate) fn before_profile_delete(conn: &Connection, profile: i64) -> Result<(), Error> {
     if let Some(newest) = newest_ms(conn, profile)? {
         let at = forgets(conn, profile)?
@@ -643,6 +644,16 @@ pub(crate) fn before_profile_delete(conn: &Connection, profile: i64) -> Result<(
         let mut all = Forget::all(newest);
         all.at_ms = at.saturating_add(1);
         forget(conn, profile, &[all])?;
+    }
+    // Also without a line left: an older copy may have some.
+    let deleted = forgets(conn, profile)?;
+    if !deleted.is_empty() {
+        let sync_id: String = conn.query_row(
+            "SELECT sync_id FROM profiles WHERE id = ?1",
+            [profile],
+            |r| r.get(0),
+        )?;
+        copies::profile_gone(conn, &sync_id, &deleted)?;
     }
     Ok(())
 }

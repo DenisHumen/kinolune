@@ -6,12 +6,13 @@
 //! beside the copies ([`mirror_path`]). The database is what goes back in
 //! time, the file is not. The file holds what the forgets hold — scopes, ids
 //! and logins, no text of messages — and the ids of the conversation lines
-//! whose text or quote a moderator deleted.
+//! whose text or quote a moderator deleted. A profile that is no more stays
+//! in it: its rows are gone from the database, but not from the copies.
 //!
 //! The database knows whether the copies are behind ([`unfinished`]): what a
 //! crash, a full disk or a busy file left undone is done later.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
@@ -92,7 +93,41 @@ fn read_mirror(path: &Path) -> List {
     out
 }
 
-/// What the database knows as deleted.
+/// A profile is about to be deleted, and its `forgets` with it: the copies
+/// still have to lose its conversation. Part of the same transaction.
+pub(super) fn profile_gone(
+    conn: &Connection,
+    sync_id: &str,
+    forgets: &[Forget],
+) -> Result<(), Error> {
+    outdated(conn)?;
+    let text = serde_json::to_string(forgets).map_err(|e| Error::Io(e.to_string()))?;
+    conn.execute(
+        "UPDATE twitch_chat_sync SET
+             state = json_patch(state, json_object('gone', json_object(?1, json(?2))))
+         WHERE dest = 'copies'",
+        [sync_id, &text],
+    )?;
+    Ok(())
+}
+
+/// What [`profile_gone`] noted, by the sync id of the profile.
+fn gone(conn: &Connection) -> Result<BTreeMap<String, Vec<Forget>>, Error> {
+    let text: Option<String> = conn
+        .query_row(
+            "SELECT state ->> '$.gone' FROM twitch_chat_sync WHERE dest = 'copies'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(text
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default())
+}
+
+/// What the database knows as deleted. A profile that is there speaks for
+/// itself, also when it was deleted once and another device kept it.
 fn list(conn: &Connection) -> Result<List, Error> {
     let profiles: Vec<(i64, String)> = conn
         .prepare("SELECT id, sync_id FROM profiles ORDER BY id")?
@@ -106,7 +141,7 @@ fn list(conn: &Connection) -> Result<List, Error> {
             .query_map([profile], |r| r.get(0))?
             .collect::<Result<_, _>>()?)
     };
-    profiles
+    let mut out = profiles
         .into_iter()
         .map(|(id, sync_id)| {
             let listed = Listed {
@@ -116,7 +151,14 @@ fn list(conn: &Connection) -> Result<List, Error> {
             };
             Ok((sync_id, listed))
         })
-        .collect()
+        .collect::<Result<List, Error>>()?;
+    for (sync_id, forgets) in gone(conn)? {
+        out.entry(sync_id).or_insert_with(|| Listed {
+            forgets,
+            ..Listed::default()
+        });
+    }
+    Ok(out)
 }
 
 fn write_mirror(all: &List, db: &Path) -> Result<(), Error> {
@@ -197,7 +239,11 @@ pub fn unfinished(conn: &Connection) -> Result<bool, Error> {
 /// copies are other files, so this may run on a connection of its own.
 pub fn forget_everywhere(conn: &Connection, db: &Path) -> Result<Wiped, Error> {
     let was = behind(conn)?;
-    let all = list(conn)?;
+    let mut all = list(conn)?;
+    // Deleted profiles the database went back to before.
+    for (sync_id, listed) in read_mirror(&mirror_path(db)) {
+        all.entry(sync_id).or_insert(listed);
+    }
     // First, so that no rollback in between brings anything back; without
     // the list (a full disk) the lines go all the same.
     let listed = write_mirror(&all, db);
@@ -321,9 +367,19 @@ pub(super) fn profile_id(conn: &Connection, sync_id: &str) -> Result<Option<i64>
 /// has open: after a rollback the database does not know what was deleted
 /// since. Returns whether something was news. Every open does it.
 pub fn reapply(conn: &Connection, db: &Path) -> Result<bool, Error> {
-    let list = read_mirror(&mirror_path(db));
+    let mut list = read_mirror(&mirror_path(db));
     if list.is_empty() || !has_tables(conn)? {
         return Ok(false);
+    }
+    // This database knows that the profile was deleted, and has it: another
+    // device kept it, and its conversation there stays.
+    for (sync_id, known) in gone(conn)? {
+        if let Some(listed) = list.get_mut(&sync_id) {
+            let known: BTreeSet<_> = known.iter().map(|f| (f.scope, &f.key, f.at_ms)).collect();
+            listed
+                .forgets
+                .retain(|f| !known.contains(&(f.scope, &f.key, f.at_ms)));
+        }
     }
     apply(conn, &list)
 }

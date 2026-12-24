@@ -235,6 +235,7 @@ abstract class RustLibApi extends BaseApi {
     required String id,
     required String login,
     required bool forever,
+    String? profile,
   });
 
   Future<CoreChatImage?> crateApiTwitchChatHistoryCoreChatHistoryImage({
@@ -4485,6 +4486,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String id,
     required String login,
     required bool forever,
+    String? profile,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4498,6 +4500,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(id, serializer);
           sse_encode_String(login, serializer);
           sse_encode_bool(forever, serializer);
+          sse_encode_opt_String(profile, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -4510,7 +4513,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_library_error,
         ),
         constMeta: kCrateApiTwitchChatHistoryCoreChatHistoryForgetConstMeta,
-        argValues: [that, scope, id, login, forever],
+        argValues: [that, scope, id, login, forever, profile],
         apiImpl: this,
       ),
     );
@@ -4519,7 +4522,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiTwitchChatHistoryCoreChatHistoryForgetConstMeta =>
       const TaskConstMeta(
         debugName: "CoreChatHistory_forget",
-        argNames: ["that", "scope", "id", "login", "forever"],
+        argNames: ["that", "scope", "id", "login", "forever", "profile"],
       );
 
   @override
@@ -33002,15 +33005,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreHistorySync dco_decode_core_history_sync(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return CoreHistorySync(
       enabled: dco_decode_bool(arr[0]),
       lastMs: dco_decode_opt_box_autoadd_i_64(arr[1]),
       error: dco_decode_opt_String(arr[2]),
       readOnly: dco_decode_bool(arr[3]),
-      deleting: dco_decode_bool(arr[4]),
-      olderOnlyHereMs: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      holds: dco_decode_bool(arr[4]),
+      deleting: dco_decode_bool(arr[5]),
+      olderOnlyHereMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
     );
   }
 
@@ -36253,16 +36257,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreTwitchSharedState dco_decode_core_twitch_shared_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return CoreTwitchSharedState(
       login: dco_decode_opt_String(arr[0]),
-      signedInHere: dco_decode_bool(arr[1]),
-      offHere: dco_decode_bool(arr[2]),
-      shared: dco_decode_bool(arr[3]),
-      devices: dco_decode_list_core_twitch_device_sign_in(arr[4]),
-      removedDeviceMaySignIn: dco_decode_bool(arr[5]),
-      note: dco_decode_opt_String(arr[6]),
+      userId: dco_decode_opt_String(arr[1]),
+      signedInHere: dco_decode_bool(arr[2]),
+      offHere: dco_decode_bool(arr[3]),
+      shared: dco_decode_bool(arr[4]),
+      devices: dco_decode_list_core_twitch_device_sign_in(arr[5]),
+      removedDeviceMaySignIn: dco_decode_bool(arr[6]),
+      note: dco_decode_opt_String(arr[7]),
     );
   }
 
@@ -41954,6 +41959,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_lastMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_error = sse_decode_opt_String(deserializer);
     var var_readOnly = sse_decode_bool(deserializer);
+    var var_holds = sse_decode_bool(deserializer);
     var var_deleting = sse_decode_bool(deserializer);
     var var_olderOnlyHereMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CoreHistorySync(
@@ -41961,6 +41967,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       lastMs: var_lastMs,
       error: var_error,
       readOnly: var_readOnly,
+      holds: var_holds,
       deleting: var_deleting,
       olderOnlyHereMs: var_olderOnlyHereMs,
     );
@@ -45875,6 +45882,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_login = sse_decode_opt_String(deserializer);
+    var var_userId = sse_decode_opt_String(deserializer);
     var var_signedInHere = sse_decode_bool(deserializer);
     var var_offHere = sse_decode_bool(deserializer);
     var var_shared = sse_decode_bool(deserializer);
@@ -45883,6 +45891,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_note = sse_decode_opt_String(deserializer);
     return CoreTwitchSharedState(
       login: var_login,
+      userId: var_userId,
       signedInHere: var_signedInHere,
       offHere: var_offHere,
       shared: var_shared,
@@ -53163,6 +53172,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.lastMs, serializer);
     sse_encode_opt_String(self.error, serializer);
     sse_encode_bool(self.readOnly, serializer);
+    sse_encode_bool(self.holds, serializer);
     sse_encode_bool(self.deleting, serializer);
     sse_encode_opt_box_autoadd_i_64(self.olderOnlyHereMs, serializer);
   }
@@ -56021,6 +56031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.login, serializer);
+    sse_encode_opt_String(self.userId, serializer);
     sse_encode_bool(self.signedInHere, serializer);
     sse_encode_bool(self.offHere, serializer);
     sse_encode_bool(self.shared, serializer);
@@ -59618,18 +59629,20 @@ class CoreChatHistoryImpl extends RustOpaque implements CoreChatHistory {
   /// until it is done there). `forever`: later messages of the person or
   /// channel are not kept either; `false` takes that back for new ones.
   /// An account is deleted in all profiles of the library, anything else
-  /// in the active one. An error: what is left goes with the next start.
+  /// in `profile` (its sync id; `None`: the active one). An error: what is left goes with the next start.
   Future<void> forget({
     required CoreForgetScope scope,
     required String id,
     required String login,
     required bool forever,
+    String? profile,
   }) => RustLib.instance.api.crateApiTwitchChatHistoryCoreChatHistoryForget(
     that: this,
     scope: scope,
     id: id,
     login: login,
     forever: forever,
+    profile: profile,
   );
 
   /// The image of an emote by [`CoreChatFragment::emote_key`] of a line

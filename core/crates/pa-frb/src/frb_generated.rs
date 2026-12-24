@@ -986,6 +986,7 @@ fn wire__crate__api__twitch_chat_history__CoreChatHistory_forget_impl(
             let api_id = <String>::sse_decode(&mut deserializer);
             let api_login = <String>::sse_decode(&mut deserializer);
             let api_forever = <bool>::sse_decode(&mut deserializer);
+            let api_profile = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::library::LibraryError>((move || {
@@ -1009,6 +1010,7 @@ fn wire__crate__api__twitch_chat_history__CoreChatHistory_forget_impl(
                         api_id,
                         api_login,
                         api_forever,
+                        api_profile,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -37716,6 +37718,7 @@ impl SseDecode for crate::api::twitch_chat_history::CoreHistorySync {
         let mut var_lastMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_error = <Option<String>>::sse_decode(deserializer);
         let mut var_readOnly = <bool>::sse_decode(deserializer);
+        let mut var_holds = <bool>::sse_decode(deserializer);
         let mut var_deleting = <bool>::sse_decode(deserializer);
         let mut var_olderOnlyHereMs = <Option<i64>>::sse_decode(deserializer);
         return crate::api::twitch_chat_history::CoreHistorySync {
@@ -37723,6 +37726,7 @@ impl SseDecode for crate::api::twitch_chat_history::CoreHistorySync {
             last_ms: var_lastMs,
             error: var_error,
             read_only: var_readOnly,
+            holds: var_holds,
             deleting: var_deleting,
             older_only_here_ms: var_olderOnlyHereMs,
         };
@@ -41979,6 +41983,7 @@ impl SseDecode for crate::api::twitch_auth_sync::CoreTwitchSharedState {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_login = <Option<String>>::sse_decode(deserializer);
+        let mut var_userId = <Option<String>>::sse_decode(deserializer);
         let mut var_signedInHere = <bool>::sse_decode(deserializer);
         let mut var_offHere = <bool>::sse_decode(deserializer);
         let mut var_shared = <bool>::sse_decode(deserializer);
@@ -41988,6 +41993,7 @@ impl SseDecode for crate::api::twitch_auth_sync::CoreTwitchSharedState {
         let mut var_note = <Option<String>>::sse_decode(deserializer);
         return crate::api::twitch_auth_sync::CoreTwitchSharedState {
             login: var_login,
+            user_id: var_userId,
             signed_in_here: var_signedInHere,
             off_here: var_offHere,
             shared: var_shared,
@@ -51602,6 +51608,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_chat_history::CoreHist
             self.last_ms.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
             self.read_only.into_into_dart().into_dart(),
+            self.holds.into_into_dart().into_dart(),
             self.deleting.into_into_dart().into_dart(),
             self.older_only_here_ms.into_into_dart().into_dart(),
         ]
@@ -57062,6 +57069,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_auth_sync::CoreTwitchS
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.login.into_into_dart().into_dart(),
+            self.user_id.into_into_dart().into_dart(),
             self.signed_in_here.into_into_dart().into_dart(),
             self.off_here.into_into_dart().into_dart(),
             self.shared.into_into_dart().into_dart(),
@@ -60288,6 +60296,7 @@ impl SseEncode for crate::api::twitch_chat_history::CoreHistorySync {
         <Option<i64>>::sse_encode(self.last_ms, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
         <bool>::sse_encode(self.read_only, serializer);
+        <bool>::sse_encode(self.holds, serializer);
         <bool>::sse_encode(self.deleting, serializer);
         <Option<i64>>::sse_encode(self.older_only_here_ms, serializer);
     }
@@ -63119,6 +63128,7 @@ impl SseEncode for crate::api::twitch_auth_sync::CoreTwitchSharedState {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.login, serializer);
+        <Option<String>>::sse_encode(self.user_id, serializer);
         <bool>::sse_encode(self.signed_in_here, serializer);
         <bool>::sse_encode(self.off_here, serializer);
         <bool>::sse_encode(self.shared, serializer);

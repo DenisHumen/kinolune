@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
+import '../features/twitch/history/history_forget.dart';
 import '../features/twitch/history/history_page.dart';
 import '../flavor.dart';
 import '../l10n/l10n.dart';
@@ -459,7 +460,8 @@ class _AccountButton extends StatelessWidget {
               child: Text(l.twitchAccountRefresh),
             ),
             PopupMenuItem(
-              onTap: () => unawaited(twitch.signOut()),
+              key: const ValueKey('twitch-account-sign-out'),
+              onTap: () => unawaited(signOutOfTwitch(context)),
               child: Text(l.twitchSignOut),
             ),
           ],

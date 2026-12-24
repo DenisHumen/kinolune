@@ -26,11 +26,13 @@ class FakeTwitchHistory implements TwitchHistory {
     this.cloud = const CoreHistorySync(
       enabled: false,
       readOnly: false,
+      holds: false,
       deleting: false,
     ),
     this.folder = const CoreHistorySync(
       enabled: false,
       readOnly: false,
+      holds: false,
       deleting: false,
     ),
     this.recordError,
@@ -133,6 +135,9 @@ class FakeTwitchHistory implements TwitchHistory {
 
   /// What was deleted: `scope:login or id`.
   final forgotten = <String>[];
+
+  /// The profile of each of [forgotten]; empty: the active one.
+  final forgottenIn = <String>[];
 
   @override
   int revision = 1;
@@ -296,9 +301,11 @@ class FakeTwitchHistory implements TwitchHistory {
     CoreForgetScope scope, {
     String id = '',
     String login = '',
+    String profile = '',
   }) async {
     if (forgetFailure case final f?) throw f;
     forgotten.add('${scope.name}:${login.isEmpty ? id : login}');
+    forgottenIn.add(profile);
     switch (scope) {
       case CoreForgetScope.all || CoreForgetScope.account:
         lines.clear();

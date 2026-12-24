@@ -236,6 +236,13 @@ fn moderation_is_about_the_lines_before_it() {
     assert_eq!(ids(&c), ["c", "a"]);
 }
 
+fn named(name: &str) -> ProfileSettings {
+    ProfileSettings {
+        name: name.into(),
+        ..ProfileSettings::default()
+    }
+}
+
 fn open() -> (tempfile::TempDir, Catalog) {
     let dir = tempfile::tempdir().unwrap();
     let c = Catalog::open(dir.path().join("library.db")).unwrap();
@@ -344,10 +351,10 @@ fn a_wrong_clock_does_not_save_what_is_deleted() {
         assert!(ids(&c).is_empty(), "{what}");
     };
     hears("a");
-    c.chat_delete(Scope::Message, "a", "", false).unwrap();
+    c.chat_delete(None, Scope::Message, "a", "", false).unwrap();
     gone("a message");
     hears("b");
-    c.chat_delete(Scope::Person, "id_viewer_one", "viewer_one", false)
+    c.chat_delete(None, Scope::Person, "id_viewer_one", "viewer_one", false)
         .unwrap();
     gone("a conversation");
     assert_eq!(c.chat_search_recent("hello", &f, 9).unwrap().len(), 2);
@@ -356,10 +363,10 @@ fn a_wrong_clock_does_not_save_what_is_deleted() {
     r.line(line("d", "viewer_one", twitch(), "@test_me hello"));
     r.finish();
     assert_eq!(ids(&c), ["d"]);
-    c.chat_delete(Scope::Person, "id_viewer_one", "viewer_one", false)
+    c.chat_delete(None, Scope::Person, "id_viewer_one", "viewer_one", false)
         .unwrap();
     gone("the same once more");
-    c.chat_delete(Scope::All, "", "", false).unwrap();
+    c.chat_delete(None, Scope::All, "", "", false).unwrap();
     assert!(c.chat_search_recent("hello", &f, 9).unwrap().is_empty());
     // What is said afterwards is kept.
     let r = c.record_chat(me(), true).unwrap();
@@ -376,12 +383,51 @@ fn a_fast_clock_does_not_refuse_the_next_lines() {
     let r = c.record_chat(me(), true).unwrap();
     r.line(line("a", "viewer_one", t, "@test_me one"));
     r.flush();
-    c.chat_delete(Scope::Person, "id_viewer_one", "viewer_one", false)
+    c.chat_delete(None, Scope::Person, "id_viewer_one", "viewer_one", false)
         .unwrap();
     assert!(ids(&c).is_empty());
     r.line(line("b", "viewer_one", t + 60_000, "@test_me two"));
     r.flush();
     assert_eq!(ids(&c), ["b"]);
+}
+
+/// The same right after a start, before any chat was opened: an answer of
+/// Twitch has told the time.
+#[test]
+fn a_fast_clock_is_known_without_a_chat() {
+    let day = 24 * 60 * 60 * 1000;
+    let (_dir, c) = open();
+    // What Twitch calls now: the device is a day ahead.
+    let twitch = || now() - day;
+    c.set_chat_time(-day);
+    c.chat_delete(None, Scope::All, "", "", false).unwrap();
+    let r = c.record_chat(me(), true).unwrap();
+    r.replayed(line("a", "viewer_one", twitch() + 60_000, "@test_me hello"));
+    r.finish();
+    assert_eq!(ids(&c), ["a"]);
+}
+
+/// The profile was switched while «Undo» was on the screen.
+#[test]
+fn a_message_goes_from_the_profile_it_was_deleted_in() {
+    let (_dir, c) = open();
+    let mine = c.active_profile().unwrap();
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me hello"));
+    r.finish();
+    let other = c.create_profile(&named("Other"), None).unwrap();
+    c.switch_profile(other.id, None, None).unwrap();
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me hello"));
+    r.finish();
+    c.chat_delete(Some(&mine.sync_id), Scope::Message, "a", "", false)
+        .unwrap();
+    assert_eq!(ids(&c), ["a"], "the other profile keeps its own");
+    c.switch_profile(mine.id, None, None).unwrap();
+    assert!(ids(&c).is_empty());
+    // A profile that is no more: nothing to do, and not an error.
+    c.chat_delete(Some("gone"), Scope::Message, "a", "", false)
+        .unwrap();
 }
 
 /// The library is busy when the chat is closed: closing does not wait, and
@@ -469,6 +515,36 @@ fn a_deleted_profile_leaves_no_recent_chat() {
     assert!(!recent.exists());
 }
 
+/// A deleted profile takes its conversation out of the copies as well, and a
+/// library that goes back to one does not bring it back.
+#[test]
+fn a_deleted_profile_leaves_the_copies() {
+    let (_dir, c) = open();
+    let mine = c.active_profile().unwrap().id;
+    let other = c.create_profile(&named("Other"), None).unwrap();
+    c.switch_profile(other.id, None, None).unwrap();
+    let r = c.record_chat(me(), true).unwrap();
+    r.line(line("a", "viewer_one", now(), "@test_me walrus"));
+    r.finish();
+    let conn = pa_library::twitch_chat::connect(c.path()).unwrap();
+    let copy = backups::make_copy(&conn, c.path(), backups::CopyKind::Daily).unwrap();
+    let has = || {
+        let bytes = std::fs::read(&copy).unwrap();
+        bytes.windows(6).any(|w| w == b"walrus")
+    };
+    assert!(has());
+    c.switch_profile(mine, None, None).unwrap();
+    c.delete_profile(other.id, None).unwrap();
+    for _ in 0..100 {
+        if !pa_library::twitch_chat::unfinished(&conn).unwrap() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(!has());
+    assert!(backups::is_intact(&copy));
+}
+
 /// The app has one Twitch sign-in for all profiles: signing out takes the
 /// conversations of the account from each of them.
 #[test]
@@ -486,7 +562,8 @@ fn an_account_is_deleted_in_every_profile() {
     c.switch_profile(other.id, None, None).unwrap();
     assert_eq!(c.chat_account_lines("1001").unwrap(), 1);
     assert_eq!(c.chat_account_lines("2002").unwrap(), 0);
-    c.chat_delete(Scope::Account, "1001", "", false).unwrap();
+    c.chat_delete(None, Scope::Account, "1001", "", false)
+        .unwrap();
     assert_eq!(c.chat_account_lines("1001").unwrap(), 0);
     c.switch_profile(mine, None, None).unwrap();
     assert!(ids(&c).is_empty());
@@ -963,14 +1040,25 @@ fn the_file_of_a_removed_device_goes_and_its_lines_stay() {
 
 #[test]
 fn turned_off_the_own_file_goes() {
-    let (_dir, cloud) = storage();
+    let (dir, cloud) = storage();
     let phone = device("phone");
     phone.say(&[line("a", "viewer_one", now(), "@test_me hi")]);
     phone.round(&cloud);
     assert_eq!(pages::list(&cloud).unwrap().len(), 1);
+    let status = || phone.catalog.chat_files_status(Dest::Cloud).unwrap();
     phone.catalog.set_chat_sync(false).unwrap();
+    // The subscription ended first: the file stays, and that is said.
+    phone.round(&Counted::new(dir.path(), false));
+    assert_eq!(pages::list(&cloud).unwrap().len(), 1);
+    assert!(status().holds && status().read_only && !status().deleting);
+    phone
+        .catalog
+        .chat_delete(None, Scope::Message, "gone", "", false)
+        .unwrap();
+    assert!(status().deleting);
     phone.round(&cloud);
     assert!(pages::list(&cloud).unwrap().is_empty());
+    assert!(!status().holds && !status().deleting);
     assert_eq!(phone.ids(), ["a"]);
     phone.catalog.set_chat_sync(true).unwrap();
     phone.round(&cloud);

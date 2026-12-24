@@ -2705,10 +2705,7 @@ class AppServices extends ChangeNotifier {
     final history = twitchHistory;
     if (history == null) return;
     try {
-      final pending = PendingForgets(preferences);
-      if ((await pending.read()).isEmpty) return;
-      final profile = (await profiles?.activeProfile())?.syncId ?? '';
-      await pending.finish(history, profile);
+      await PendingForgets(preferences).finish(history);
     } catch (e) {
       debugPrint('Chat history: pending deletions: $e');
     }

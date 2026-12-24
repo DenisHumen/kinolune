@@ -36,6 +36,7 @@ import '../diagnostics/diagnostics.dart';
 import '../diagnostics/diagnostics_section.dart';
 import '../diagnostics/health_screen.dart' show openHealthScreen;
 import '../features/music/music_extras_settings.dart';
+import '../features/twitch/history/history_forget.dart';
 import '../features/twitch/history/history_settings_page.dart';
 import '../files/storage_settings.dart';
 import '../flavor.dart';
@@ -2422,7 +2423,7 @@ class _TwitchAccountCard extends StatelessWidget {
             ),
             TextButton(
               key: const ValueKey('settings-twitch-sign-out'),
-              onPressed: twitch.signOut,
+              onPressed: () => unawaited(signOutOfTwitch(context)),
               child: Text(l.settingsTwitchAccountSignOut),
             ),
           ] else

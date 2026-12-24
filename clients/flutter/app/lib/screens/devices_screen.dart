@@ -8,7 +8,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_core/pa_core.dart' show CoreForgetScope;
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../branding.dart';
@@ -22,7 +21,6 @@ import '../sync/family_join.dart';
 import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_auth_sync.dart';
-import '../twitch/history_pending.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
@@ -823,65 +821,19 @@ class _TwitchSignInPanel extends StatelessWidget {
   final TwitchAuthSync? auth;
   final List<SyncDevice> devices;
 
-  Future<void> _signOutEverywhere(BuildContext context) async {
+  Future<void> _signOutEverywhere(BuildContext context) {
     final l = context.l10n;
-    // TWI-053: signing out everywhere takes the account's conversations
-    // with it; a sign-in that ran out deletes nothing.
-    final services = Services.read(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final account = services.twitch.account?.userId;
-    final history = account == null ? null : services.visibleHistory;
-    var kept = false;
-    var from = l.twitchHistoryDeleteWhereSynced;
-    try {
-      if (history != null) {
-        // In every profile: they share the sign-in.
-        kept = await history.accountLines(account!) > 0;
-        if (kept) from = deletedFrom(l, await history.status());
-      }
-    } catch (e) {
-      debugPrint('Chat history: $e');
-    }
-    if (!context.mounted) return;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(l.devicesTwitchSignOutAllTitle),
-        content: SingleChildScrollView(
-          child: Text(
-            [
-              l.devicesTwitchSignOutAllBody,
-              if (kept) ...[
-                l.twitchHistorySignOutWarning,
-                // Without the sync the other devices keep theirs.
-                from,
-              ],
-            ].join('\n\n'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(l.commonCancel),
-          ),
-          TextButton(
-            key: const ValueKey('devices-twitch-signout-all-confirm'),
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(l.devicesTwitchSignOutAll),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    await auth?.signOutEverywhere();
-    if (!kept) return;
-    await forgetUnlessUndone(
-      services,
-      history!,
-      messenger,
-      l,
-      PendingForget(CoreForgetScope.account, account!),
-      message: l.twitchHistorySignOutDeleted,
+    return signOutAndForget(
+      context,
+      // Signed out here, the family's sign-in is still the one that ends.
+      account:
+          auth?.state.value.userId ??
+          Services.read(context).twitch.account?.userId,
+      signOut: () async => auth?.signOutEverywhere(),
+      title: l.devicesTwitchSignOutAllTitle,
+      body: l.devicesTwitchSignOutAllBody,
+      action: l.devicesTwitchSignOutAll,
+      confirmKey: const ValueKey('devices-twitch-signout-all-confirm'),
     );
   }
 

@@ -3256,6 +3256,7 @@
   "twitchSignInWaiting": "Ждём подтверждения…",
   "twitchSignInWithPhone": "Войти с телефона",
   "twitchSignOut": "Выйти из Twitch",
+  "twitchSignOutTitle": "Выйти из Twitch?",
   "twitchSignedInAs": "Вход выполнен: {login}",
   "twitchSkipChatting": "К игре",
   "twitchSkipChattingTooltip": "Пропустить болтовню: {game} с {time}",

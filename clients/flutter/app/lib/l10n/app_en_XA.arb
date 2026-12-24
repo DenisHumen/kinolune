@@ -3256,6 +3256,7 @@
   "twitchSignInWaiting": "[Ŵáíţíñĝ ƒóŕ çóñƒíŕɱáţíóñ…··········]",
   "twitchSignInWithPhone": "[Šíĝñ íñ ŵíţĥ ýóúŕ þĥóñé··········]",
   "twitchSignOut": "[Šíĝñ óúţ óƒ Ţŵíţçĥ········]",
+  "twitchSignOutTitle": "[Šíĝñ óúţ óƒ Ţŵíţçĥ?········]",
   "twitchSignedInAs": "[Šíĝñéð íñ áš····· {login}]",
   "twitchSkipChatting": "[Šķíþ ţó ţĥé ĝáɱé·······]",
   "twitchSkipChattingTooltip": "[Šķíþ ţĥé çĥáţţíñĝ:········ {game} ƒŕóɱ·· {time}]",

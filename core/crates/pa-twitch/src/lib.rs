@@ -86,6 +86,7 @@ pub mod public;
 mod ratelimit;
 #[cfg(feature = "reqwest")]
 mod reqwest_transport;
+mod server_time;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod transport;
@@ -114,6 +115,7 @@ pub use pagination::{Cursor, HasId, MAX_PAGE_SIZE, Page, collect_pages};
 pub use ratelimit::RateLimitState;
 #[cfg(feature = "reqwest")]
 pub use reqwest_transport::ReqwestTransport;
+pub use server_time::server_ahead_ms;
 pub use transport::{
     BoxFuture, Clock, HttpRequest, HttpResponse, Method, SystemClock, Transport, TransportError,
 };

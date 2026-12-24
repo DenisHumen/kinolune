@@ -98,6 +98,8 @@ pub struct CoreTwitchDeviceSignIn {
 pub struct CoreTwitchSharedState {
     /// Login of the shared account, if any device is signed in.
     pub login: Option<String>,
+    /// Twitch id of the same account.
+    pub user_id: Option<String>,
     /// This device is signed in (its own copy).
     pub signed_in_here: bool,
     /// This device does not take the shared sign-in ("signed out here").
@@ -423,7 +425,8 @@ impl CoreTwitchAuthSync {
     pub fn state(&self) -> CoreTwitchSharedState {
         let signed_in_here = self.auth.as_ref().is_some_and(|a| a.account().is_some());
         let read = self.catalog.with_twitch_auth(|state, key, me| {
-            let login = twitch_auth::shared_account(state, PROFILE).map(|a| a.login.clone());
+            let account = twitch_auth::shared_account(state, PROFILE)
+                .map(|a| (a.login.clone(), a.user_id.clone()));
             let mut devices: Vec<CoreTwitchDeviceSignIn> = twitch_auth::devices(state, PROFILE)
                 .into_iter()
                 .map(|d| CoreTwitchDeviceSignIn {
@@ -437,17 +440,19 @@ impl CoreTwitchAuthSync {
                 device_id: me.to_owned(),
                 active: signed_in_here,
             });
-            (login, devices, key.is_some())
+            (account, devices, key.is_some())
         });
-        let (login, devices, shared) = read.unwrap_or((None, Vec::new(), false));
-        let login = login.or_else(|| {
+        let (account, devices, shared) = read.unwrap_or((None, Vec::new(), false));
+        let account = account.or_else(|| {
             self.auth
                 .as_ref()
                 .and_then(|a| a.account())
-                .map(|a| a.login)
+                .map(|a| (a.login, a.user_id))
         });
+        let (login, user_id) = account.unzip();
         CoreTwitchSharedState {
             login,
+            user_id,
             signed_in_here,
             off_here: flag(self.dir.as_deref(), OFF_FILE),
             shared,

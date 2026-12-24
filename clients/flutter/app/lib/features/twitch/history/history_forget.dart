@@ -4,6 +4,8 @@
 // goes and from where, the answer afterwards says what is already gone and
 // what still waits for a connection.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart';
 
@@ -126,7 +128,8 @@ Future<bool> forgetUnlessUndone(
     return false;
   }
   try {
-    await history.forget(what.scope, id: what.id);
+    // The profile may be another one by now.
+    await history.forget(what.scope, id: what.id, profile: what.profile);
     await pending.remove(what);
     return true;
   } catch (e) {
@@ -139,19 +142,127 @@ Future<bool> forgetUnlessUndone(
   }
 }
 
+var _signingOut = false;
+
+/// Signs out of Twitch with [signOut], which revokes the access: the
+/// conversations of the account go with it from every profile, said before
+/// and with «Undo» after (TWI-053). A sign-in that ran out does not come
+/// here and deletes nothing.
+///
+/// Without a conversation it asks nothing, unless there is a [body]: what
+/// signing out does besides.
+Future<void> signOutAndForget(
+  BuildContext context, {
+  required String? account,
+  required Future<void> Function() signOut,
+  required String title,
+  required String action,
+  required Key confirmKey,
+  String? body,
+}) async {
+  if (_signingOut) return;
+  _signingOut = true;
+  try {
+    final l = context.l10n;
+    final services = Services.read(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    // Also where the active profile hides the streams: they share the
+    // sign-in.
+    final history = account == null ? null : services.twitchHistory;
+    var kept = false;
+    var from = l.twitchHistoryDeleteWhereSynced;
+    if (history != null) {
+      try {
+        kept = await history.accountLines(account!) > 0;
+        if (kept) from = deletedFrom(l, await history.status());
+      } catch (e) {
+        // There may be some: they go, and it is said.
+        debugPrint('Chat history: $e');
+        kept = true;
+      }
+    }
+    if (!context.mounted) return;
+    if (kept || body != null) {
+      final ok = await showKDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          key: const ValueKey('twitch-sign-out-dialog'),
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Text(
+              [
+                ?body,
+                if (kept) ...[l.twitchHistorySignOutWarning, from],
+              ].join('\n\n'),
+            ),
+          ),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(l.commonCancel),
+            ),
+            TextButton(
+              key: confirmKey,
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    await signOut();
+    if (!kept) return;
+    // Not waited for: another account may sign in and out meanwhile.
+    unawaited(
+      forgetUnlessUndone(
+        services,
+        history!,
+        messenger,
+        l,
+        PendingForget(CoreForgetScope.account, account!),
+        message: l.twitchHistorySignOutDeleted,
+      ),
+    );
+  } finally {
+    _signingOut = false;
+  }
+}
+
+/// «Sign out» of the account of this device.
+Future<void> signOutOfTwitch(BuildContext context) {
+  final l = context.l10n;
+  final twitch = Services.read(context).twitch;
+  return signOutAndForget(
+    context,
+    account: twitch.account?.userId,
+    signOut: () async {
+      try {
+        await twitch.signOut();
+      } catch (e) {
+        // Twitch may not hear of it now; signed out here all the same.
+        debugPrint('Twitch sign-out: $e');
+        if (twitch.account != null) rethrow;
+      }
+    },
+    title: l.twitchSignOutTitle,
+    action: l.twitchSignOut,
+    confirmKey: const ValueKey('twitch-sign-out-confirm'),
+  );
+}
+
 /// Why a copy of the conversations stays where the app cannot delete it
 /// now; null: it can.
 String? staysThere(AppLocalizations l, CoreHistoryStatus s) {
-  // A place that never had them has nothing to keep.
+  // A place that never had them has nothing to keep. With their sync
+  // switched off it is only the file this device wrote before.
+  bool there(CoreHistorySync p) =>
+      p.holds || (s.sync_ == true && p.lastMs != null);
   final (cloud, folder) = (s.cloud, s.folder);
-  if (s.sync_ != true) return null;
-  if (cloud.lastMs != null && !cloud.enabled) {
-    return l.twitchHistoryStaysCloudOff;
-  }
-  if (cloud.lastMs != null && cloud.readOnly) {
-    return l.twitchHistoryStaysCloudReadOnly;
-  }
-  if (folder.lastMs != null && (!folder.enabled || folder.readOnly)) {
+  if (there(cloud) && !cloud.enabled) return l.twitchHistoryStaysCloudOff;
+  if (there(cloud) && cloud.readOnly) return l.twitchHistoryStaysCloudReadOnly;
+  if (there(folder) && (!folder.enabled || folder.readOnly)) {
     return l.twitchHistoryStaysFolder;
   }
   return null;
@@ -166,7 +277,8 @@ String deletedFrom(AppLocalizations l, CoreHistoryStatus s) => [
 ].join('\n\n');
 
 /// Files of [s] still hold what was deleted.
-bool stillDeleting(CoreHistorySync s) => s.deleting && s.lastMs != null;
+bool stillDeleting(CoreHistorySync s) =>
+    s.deleting && (s.holds || s.lastMs != null);
 
 /// What is true right after a deletion.
 String deletedText(AppLocalizations l, CoreHistoryStatus s) {

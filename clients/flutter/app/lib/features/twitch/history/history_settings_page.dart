@@ -144,7 +144,8 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
 
   /// Where the conversations are besides this device, in one line.
   String _syncLine(AppLocalizations l, CoreHistoryStatus s) {
-    if (s.sync_ != true) return l.twitchHistorySyncHint;
+    // Switched off, and the copy of before is still where it was.
+    if (s.sync_ != true) return staysThere(l, s) ?? l.twitchHistorySyncHint;
     if (stillDeleting(s.cloud) || stillDeleting(s.folder)) {
       return deletedText(l, s);
     }
@@ -282,7 +283,11 @@ class _TwitchHistorySettingsState extends State<TwitchHistorySettings>
     final s = _status;
     return Scaffold(
       key: const ValueKey('twitch-history-settings-page'),
-      appBar: kLargeTitleBar(context, l.twitchHistorySettings),
+      appBar: kLargeTitleBar(
+        context,
+        l.twitchHistorySettings,
+        centerTitle: false,
+      ),
       body: s == null
           ? HistoryWait(
               failed: _failed,

@@ -27,6 +27,7 @@ FakeTwitchHistory _history() {
     cloud: CoreHistorySync(
       enabled: true,
       readOnly: false,
+      holds: true,
       deleting: false,
       lastMs: demoNow
           .subtract(const Duration(minutes: 4))

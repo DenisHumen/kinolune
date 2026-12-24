@@ -170,6 +170,9 @@ pub struct CoreHistorySync {
     pub error: Option<String>,
     /// Only read: the subscription ended, or the source cannot be written.
     pub read_only: bool,
+    /// The file of this device has conversations of the profile; also when
+    /// their sync was turned off and the file could not be cleaned since.
+    pub holds: bool,
     /// What the user deleted is not out of the files yet: it goes with the
     /// next round.
     pub deleting: bool,
@@ -184,6 +187,7 @@ impl CoreHistorySync {
             last_ms: s.last_ms,
             error: s.error,
             read_only: s.read_only,
+            holds: s.holds,
             deleting: s.deleting,
             older_only_here_ms: s.older_only_here_ms,
         }
@@ -352,17 +356,21 @@ impl CoreChatHistory {
     /// until it is done there). `forever`: later messages of the person or
     /// channel are not kept either; `false` takes that back for new ones.
     /// An account is deleted in all profiles of the library, anything else
-    /// in the active one. An error: what is left goes with the next start.
+    /// in `profile` (its sync id; `None`: the active one). An error: what is left goes with the next start.
     pub fn forget(
         &self,
         scope: CoreForgetScope,
         id: String,
         login: String,
         forever: bool,
+        profile: Option<String>,
     ) -> Result<()> {
+        if let Some(ahead) = pa_twitch::server_ahead_ms() {
+            self.catalog.set_chat_time(ahead);
+        }
         Ok(self
             .catalog
-            .chat_delete(scope.into(), &id, &login, forever)?)
+            .chat_delete(profile.as_deref(), scope.into(), &id, &login, forever)?)
     }
 
     /// Lines of conversations seen with the Twitch account `id`, in all
@@ -721,6 +729,7 @@ mod tests {
             "id_viewer_one".into(),
             "viewer_one".into(),
             false,
+            None,
         )
         .unwrap();
         assert!(h.revision() > revision);

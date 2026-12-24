@@ -81,13 +81,12 @@ class PendingForgets {
   Future<void> remove(PendingForget p) async =>
       _write([...(await read()).where((e) => e != p)]);
 
-  /// Carries out what the last run of the app left, for the active
-  /// [profile]. What fails stays for the next start.
-  Future<void> finish(TwitchHistory history, String profile) async {
+  /// Carries out what the last run of the app left, in whichever profile
+  /// it was. What fails stays for the next start.
+  Future<void> finish(TwitchHistory history) async {
     for (final p in await read()) {
-      if (p.scope != CoreForgetScope.account && p.profile != profile) continue;
       try {
-        await history.forget(p.scope, id: p.id);
+        await history.forget(p.scope, id: p.id, profile: p.profile);
         await remove(p);
       } catch (e) {
         debugPrint('Chat history not deleted: $e');

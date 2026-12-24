@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/fakes/fake_twitch_archive.dart';
 import 'package:kinolune/fakes/fake_twitch_history.dart';
@@ -909,6 +910,7 @@ void main() {
           lastMs: demoNow.millisecondsSinceEpoch,
           error: 'quota',
           readOnly: false,
+          holds: true,
           deleting: false,
           olderOnlyHereMs: demoNow.millisecondsSinceEpoch,
         );
@@ -952,6 +954,7 @@ void main() {
           enabled: true,
           lastMs: demoNow.millisecondsSinceEpoch,
           readOnly: false,
+          holds: true,
           deleting: true,
         );
       await _pump(t, await _services(h), const TwitchHistorySettings());
@@ -978,23 +981,31 @@ void main() {
     });
 
     testWidgets('a copy the app cannot delete is not promised', (t) async {
-      for (final (cloud, folder, says) in [
+      final cases = [
         ((false, false), null, en.twitchHistoryStaysCloudOff),
         ((true, true), null, en.twitchHistoryStaysCloudReadOnly),
         (null, (false, false), en.twitchHistoryStaysFolder),
+      ];
+
+      for (final ((cloud, folder, says), sync) in [
+        for (final c in cases) ...[(c, true), (c, false)],
       ]) {
         CoreHistorySync at((bool, bool)? s) => CoreHistorySync(
           enabled: s?.$1 ?? false,
           readOnly: s?.$2 ?? false,
+          // Switched off first: only the file of before is left there.
+          holds: s != null && !sync,
           deleting: true,
           lastMs: s == null ? null : demoNow.millisecondsSinceEpoch,
         );
         await t.pumpWidget(const SizedBox());
         final h = _demo()
-          ..sync = true
+          ..sync = sync
           ..cloud = at(cloud)
           ..folder = at(folder);
         await _pump(t, await _services(h), const TwitchHistorySettings());
+        // The settings say it all the time, not only when asked.
+        expect(_text(says), findsOne);
         await t.ensureVisible(_k('twitch-history-delete-all'));
         await t.tap(_k('twitch-history-delete-all'));
         await settle(t);
@@ -1044,23 +1055,36 @@ void main() {
       await settle(t);
     });
 
-    test('an account goes with any profile, a message with its own', () async {
+    test('each goes from the profile it was deleted in', () async {
       final services = await _services(FakeTwitchHistory());
       final pending = PendingForgets(services.preferences);
-      const mine = PendingForget(
-        CoreForgetScope.message,
-        'line-1',
-        profile: 'mine',
+      await pending.add(
+        const PendingForget(CoreForgetScope.message, 'line-1', profile: 'mine'),
       );
-      await pending.add(mine);
       await pending.add(const PendingForget(CoreForgetScope.account, '7'));
       final h = _demo();
-      await pending.finish(h, 'other');
-      expect(h.forgotten, ['account:7']);
-      expect(await pending.read(), [mine]);
-      await pending.finish(h, 'mine');
-      expect(h.forgotten, ['account:7', 'message:line-1']);
+      await pending.finish(h);
+      expect(h.forgotten, ['message:line-1', 'account:7']);
+      expect(h.forgottenIn, ['mine', '']);
       expect(await pending.read(), isEmpty);
+    });
+
+    testWidgets('the profile is switched while «Undo» is there', (t) async {
+      final h = _demo();
+      final profiles = FakeProfiles.demo();
+      final services = await demoServices(twitchHistory: h, profiles: profiles);
+      await _pump(t, services, const TwitchTalkScreen(who: _moss));
+      final mine = (await profiles.activeProfile()).syncId;
+      await t.tap(_text('sure, after the stream'));
+      await settle(t);
+      await t.tap(_k('twitch-history-delete-message'));
+      await settle(t);
+      await profiles.switchProfile(2);
+      expect((await profiles.activeProfile()).syncId, isNot(mine));
+      await t.pump(const Duration(seconds: 12));
+      await settle(t);
+      expect(h.forgotten, ['message:line-6']);
+      expect(h.forgottenIn, [mine]);
     });
 
     testWidgets('sync is asked once, with somebody to sync with', (t) async {
