@@ -248,6 +248,7 @@ class MediaKitEngine
   BufferPlan? _appliedPlan;
   bool _wasBuffering = false;
   DateTime _lastSeek = DateTime.fromMillisecondsSinceEpoch(0);
+  Duration _lastSeekTo = Duration.zero;
 
   /// False until the first buffer sample after open or a seek (QA-007).
   bool _speedWarm = false;
@@ -534,7 +535,10 @@ class MediaKitEngine
         }),
       )
       ..add(
-        s.completed.listen((v) => _set(_state.value.copyWith(completed: v))),
+        s.completed.listen((v) {
+          _set(_state.value.copyWith(completed: v));
+          if (v && _seekedRecently) unawaited(_playingAfterEnd());
+        }),
       )
       ..add(s.rate.listen((v) => _set(_state.value.copyWith(rate: v))))
       ..add(s.volume.listen((v) => _set(_state.value.copyWith(volume: v))))
@@ -1049,10 +1053,35 @@ class MediaKitEngine
   Future<void> pause() => _player.pause();
 
   @override
-  Future<void> seek(Duration position) {
+  Future<void> seek(Duration position) async {
     _lastSeek = DateTime.now();
+    _lastSeekTo = position;
     _speedWarm = false;
-    return _player.seek(position);
+    final atEnd = _state.value.completed;
+    await _player.seek(position);
+    if (atEnd) await _playingAfterEnd();
+  }
+
+  bool get _seekedRecently =>
+      DateTime.now().difference(_lastSeek) < const Duration(seconds: 1);
+
+  /// BUG-296: libmpv says the file ended a moment before it pauses itself on
+  /// the last frame. A seek in between and it plays on, while media_kit has
+  /// already said «paused»: the sound goes, the button offers to play. Asks
+  /// libmpv which it is.
+  Future<void> _playingAfterEnd() async {
+    final p = _player.platform;
+    if (p is! mk.NativePlayer) return;
+    try {
+      if (_disposed || await p.getProperty('eof-reached') != 'no') return;
+      if (_disposed || await p.getProperty('pause') != 'no') return;
+      if (_disposed || _state.value.playing) return;
+      // media_kit starts a file it takes for finished from the beginning.
+      if (_player.state.completed) await _player.seek(_lastSeekTo);
+      if (!_disposed) await _player.play();
+    } catch (_) {
+      // The player is closing.
+    }
   }
 
   @override

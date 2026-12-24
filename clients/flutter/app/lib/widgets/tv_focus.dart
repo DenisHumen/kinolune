@@ -24,7 +24,9 @@
 // nearest element that way on the page («Try the demo» left of «Get
 // started»), never to the menu. The arrows leave a text field
 // when the caret has nowhere to go; Flutter's move at the edge of a page
-// never lands on a page under it; gamepad B closes dialogs. The initial focus on Play (detail screens) and the long OK /
+// never lands on a page under it; Back that no page took closes what is
+// open, dialogs and the pages over the shell alike (BUG-257), and a held OK
+// or Back works once. The initial focus on Play (detail screens) and the long OK /
 // Select for the context menu are in the screens and [KFocusable].
 //
 // UI-065: a D-pad move that changed focus ticks softly and OK / Select on
@@ -32,9 +34,16 @@
 
 import 'dart:async';
 
-import 'package:flutter/rendering.dart' show SliverMultiBoxAdaptorParentData;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/rendering.dart'
+    show ScrollDirection, SliverMultiBoxAdaptorParentData;
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyEvent,
+        KeyRepeatEvent,
+        LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -119,6 +128,8 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     final moved = _TvDirectionalFocusAction._moved;
     if (moved == null) return false;
     if (!moved.hasPrimaryFocus ||
+        // A finger, a mouse wheel, the right stick of a gamepad.
+        (n is UserScrollNotification && n.direction != ScrollDirection.idle) ||
         (n is ScrollStartNotification && n.dragDetails != null) ||
         (n is ScrollUpdateNotification && n.dragDetails != null)) {
       _TvDirectionalFocusAction._moved = null;
@@ -136,7 +147,34 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     return false;
   }
 
-  static const _shortcuts = <ShortcutActivator, Intent>{
+  /// Off a TV a held OK presses once too: Flutter's own Enter goes on, and a
+  /// menu that a hold opened would be picked from at once.
+  static final _always = <ShortcutActivator, Intent>{
+    _Repeats(_selectKeys, inFields: false): const DoNothingIntent(),
+  };
+
+  static final _shortcuts = <ShortcutActivator, Intent>{
+    ..._moves,
+    for (final key in _ownBackKeys)
+      SingleActivator(key, includeRepeats: false): const _TvBackIntent(),
+    _Repeats(_selectKeys, inFields: false): const DoNothingIntent(),
+    // Also in a text field: there Flutter's own Esc would close one dialog
+    // after another.
+    _Repeats(_ownBackKeys): const DoNothingIntent(),
+  };
+
+  /// Back that the engine does itself. On Android the Back key is left
+  /// alone: the system turns it into its own, which also leaves the app.
+  static final _ownBackKeys = {
+    LogicalKeyboardKey.escape,
+    LogicalKeyboardKey.gameButtonB,
+    if (defaultTargetPlatform != TargetPlatform.android) ...{
+      LogicalKeyboardKey.goBack,
+      LogicalKeyboardKey.browserBack,
+    },
+  };
+
+  static const _moves = <ShortcutActivator, Intent>{
     SingleActivator(LogicalKeyboardKey.arrowUp): _LeaveFieldIntent(
       TraversalDirection.up,
     ),
@@ -149,9 +187,6 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     SingleActivator(LogicalKeyboardKey.arrowRight): _LeaveFieldIntent(
       TraversalDirection.right,
     ),
-    // Gamepad B closes a dialog or a sheet as Esc does (the shell maps it
-    // to its own Back first).
-    SingleActivator(LogicalKeyboardKey.gameButtonB): DismissIntent(),
   };
 
   /// Always the same tree: a computer turns the TV mode on and off while
@@ -164,12 +199,13 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
       child: NotificationListener<ScrollMetricsNotification>(
         onNotification: on ? _contentChanged : null,
         child: Shortcuts(
-          shortcuts: on ? _shortcuts : const {},
+          shortcuts: on ? _shortcuts : _always,
           child: Actions(
             actions: on
                 ? <Type, Action<Intent>>{
                     DirectionalFocusIntent: _action,
                     _LeaveFieldIntent: _LeaveFieldAction(_action),
+                    _TvBackIntent: _TvBackAction(),
                   }
                 : const {},
             child: widget.child,
@@ -179,6 +215,122 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     );
   }
 }
+
+/// A key that goes on because it is held.
+class _Repeats extends ShortcutActivator {
+  const _Repeats(this.keys, {this.inFields = true});
+
+  final Set<LogicalKeyboardKey> keys;
+
+  /// Also while a text field has the focus; there a held Enter is new lines.
+  final bool inFields;
+
+  @override
+  Iterable<LogicalKeyboardKey> get triggers => keys;
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      event is KeyRepeatEvent && (inFields || !_typing);
+
+  static bool get _typing {
+    final context = FocusManager.instance.primaryFocus?.context;
+    return context != null &&
+        context.mounted &&
+        (context.widget is EditableText ||
+            context.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
+  @override
+  String debugDescribeKeys() => 'held'; // l10n-ignore
+}
+
+/// Back that neither the page nor the shell took.
+class _TvBackIntent extends Intent {
+  const _TvBackIntent();
+}
+
+/// Closes what the focus is in: a menu or a dialog that says how, or the
+/// page itself, as the system's Back does. Pages over the shell (Now
+/// Playing, the book player, a trailer) have nobody else to close them on a
+/// gamepad: Flutter's own Esc is only for what a click beside it closes.
+class _TvBackAction extends Action<_TvBackIntent> {
+  static BuildContext? get _context {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null || !context.mounted) return null;
+    // A text field has a DismissIntent of its own that takes the key and,
+    // with no toolbar shown, closes nothing: begin above it.
+    BuildContext from = context;
+    if (context.widget is EditableText) return _parent(context);
+    context.visitAncestorElements((e) {
+      if (e.widget is! EditableText) return true;
+      from = _parent(e) ?? e;
+      return false;
+    });
+    return from;
+  }
+
+  static BuildContext? _parent(BuildContext context) {
+    BuildContext? parent;
+    context.visitAncestorElements((e) {
+      parent = e;
+      return false;
+    });
+    return parent;
+  }
+
+  static const _dismiss = DismissIntent();
+
+  /// Closes the menu or the dialog the focus is in, if one says how.
+  static bool dismiss() {
+    final context = _context;
+    final action = context == null ? null : _dismissOf(context);
+    if (context == null || action == null) return false;
+    Actions.of(context).invokeAction(action, _dismiss, context);
+    return true;
+  }
+
+  static Action<DismissIntent>? _dismissOf(BuildContext context) {
+    final action = Actions.maybeFind<DismissIntent>(context);
+    if (action == null) return null;
+    final enabled = action is ContextAction<DismissIntent>
+        ? action.isEnabled(_dismiss, context)
+        : action.isEnabled(_dismiss);
+    return enabled ? action : null;
+  }
+
+  /// The navigator that has something to close, the nearest first.
+  static NavigatorState? _navigatorOf(BuildContext context) {
+    final near = Navigator.maybeOf(context);
+    if (near == null) return null;
+    if (near.canPop() ||
+        ModalRoute.of(context)?.popDisposition ==
+            RoutePopDisposition.doNotPop) {
+      return near;
+    }
+    final root = Navigator.of(context, rootNavigator: true);
+    return root.canPop() ? root : null;
+  }
+
+  /// Not when there is nothing to close: the key goes on to the system.
+  @override
+  bool isEnabled(_TvBackIntent intent) {
+    final context = _context;
+    return context != null &&
+        (_dismissOf(context) != null || _navigatorOf(context) != null);
+  }
+
+  @override
+  void invoke(_TvBackIntent intent) {
+    if (dismiss()) return;
+    final context = _context;
+    if (context == null) return;
+    unawaited(_navigatorOf(context)?.maybePop());
+  }
+}
+
+/// Closes the menu the focus is in, or a dialog that a click beside it
+/// closes. False when there is none: Back is then for the page.
+bool closeFocusedMenu() => _TvBackAction.dismiss();
 
 /// The last focused element of each row.
 final _lastInRow = Expando<FocusNode>('tv-row-focus');

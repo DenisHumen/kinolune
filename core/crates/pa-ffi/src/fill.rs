@@ -9,7 +9,7 @@ use std::sync::{Arc, PoisonError, Weak};
 
 use pa_catalog as c;
 use pa_secrets::SecretString;
-use pa_sources::{NewSource, SourceKind};
+use pa_sources::{NewSource, SourceKind, SourceStatus};
 use pa_sync::lan::service::SyncService;
 
 use crate::{CoreLibraryBrowser, LibraryBrowseError, PlayCheck};
@@ -78,7 +78,10 @@ pub struct FillReport {
 fn address_of(kind: NewSourceKind, typed: &str) -> Result<String, LibraryBrowseError> {
     let typed = typed.trim().trim_start_matches(r"\\").replace('\\', "/");
     let typed = typed.trim_start_matches("//");
-    if typed.is_empty() || typed.contains('@') {
+    // Only in front of the host: a folder may have `@` in its name (BUG-266).
+    let rest = typed.split_once("://").map_or(typed, |(_, r)| r);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    if typed.is_empty() || host.contains('@') {
         return Err(LibraryBrowseError::Invalid {
             details: "the address is empty or has a login in it".into(),
         });
@@ -89,6 +92,17 @@ fn address_of(kind: NewSourceKind, typed: &str) -> Result<String, LibraryBrowseE
         // A bare name is our guess: the safe one.
         None => format!("https://{typed}"),
     })
+}
+
+/// Whether the source is still to be read: no scan of it ended, or the last
+/// one ended with an error (its server was off or asleep, BUG-266). An error
+/// after a good scan counts too: one scan too many, never one too few.
+fn unread(status: &SourceStatus) -> bool {
+    match (status.last_scan_finished_at_ms, status.last_error_at_ms) {
+        (None, _) => true,
+        (Some(end), Some(error)) => error >= end,
+        (Some(_), None) => false,
+    }
 }
 
 /// `Movies` of `smb://nas/media/Movies`, else the host.
@@ -253,8 +267,9 @@ impl CoreLibraryBrowser {
     }
 
     /// Sources whose files were never read to the end on this device: they
-    /// came from another device of the family, or the app was closed during
-    /// the scan. A source without its password waits for it.
+    /// came from another device of the family, the app was closed during the
+    /// scan, or the server did not answer. A source without its password
+    /// waits for it.
     pub fn sources_to_fill(&self) -> Result<Vec<i64>, LibraryBrowseError> {
         let Some(manager) = self.manager() else {
             return Ok(Vec::new());
@@ -265,7 +280,7 @@ impl CoreLibraryBrowser {
         Ok(all
             .into_iter()
             .filter(|s| s.enabled && s.scan_into_library)
-            .filter(|s| s.status.last_scan_finished_at_ms.is_none())
+            .filter(|s| unread(&s.status))
             .map(|s| s.id)
             .filter(|id| !manager.password_missing(*id).unwrap_or(true))
             .collect())
@@ -339,7 +354,13 @@ mod tests {
         let dav = address_of(NewSourceKind::WebDav, "host/dav").unwrap();
         assert_eq!(dav, "https://host/dav");
         assert!(address_of(NewSourceKind::Smb, "smb://me:secret@nas/Movies").is_err());
+        assert!(address_of(NewSourceKind::Smb, "me@nas/Movies").is_err());
+        assert!(address_of(NewSourceKind::WebDav, "https://me:secret@host/dav").is_err());
         assert!(address_of(NewSourceKind::Smb, "  ").is_err());
+        // BUG-266: `@` in a folder is no login.
+        assert_eq!(smb("nas/Movies/@new"), "smb://nas/Movies/@new");
+        let mail = "https://host/dav/files/me@example.com/";
+        assert_eq!(address_of(NewSourceKind::WebDav, mail).unwrap(), mail);
         assert_eq!(name_of("smb://nas/media/Movies/"), "Movies");
         assert_eq!(name_of("smb://nas"), "nas");
         assert_eq!(name_host("smb://nas.local/Movies"), "nas.local");

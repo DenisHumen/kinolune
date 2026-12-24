@@ -45,7 +45,7 @@ class PluginRemoteInputNotifier implements RemoteInputNotifier {
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: AndroidInitializationSettings('@drawable/ic_stat_kinolune'),
           // Asked when the user is looking (ensurePermission), not here.
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,

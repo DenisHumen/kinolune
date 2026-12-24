@@ -13,6 +13,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -166,6 +167,7 @@ late _FakePlatform _platform;
 Future<(AppServices, FakeLibrary)> _services({
   Map<String, String> prefs = const {},
   PlayerEngineFactory? engines,
+  FakeProfiles? profiles,
 }) async {
   final lib = FakeLibrary.items(
     [_own, _online],
@@ -177,6 +179,7 @@ Future<(AppServices, FakeLibrary)> _services({
     library: lib,
     secureStore: MemorySecureStore(),
     preferences: p,
+    profileStore: profiles,
     playerEngineFactory: engines ?? ({bool video = true}) => FakePlayerEngine(),
     clock: () => _now,
   );
@@ -423,6 +426,44 @@ void main() {
     expect(_platform.surfaces, isEmpty);
     await _close(t);
   });
+
+  for (final (what, profile, asked) in [
+    (
+      'a restricted profile: the core is asked without internet',
+      const LibraryProfile(
+        id: 1,
+        syncId: 'kid',
+        name: 'Kid',
+        maxAge: 12,
+        isRestricted: true,
+      ),
+      [('m-online', false)],
+    ),
+    (
+      'a profile without artwork: no trailer at all',
+      const LibraryProfile(
+        id: 1,
+        syncId: 'kid',
+        name: 'Kid',
+        hideArtwork: true,
+        isRestricted: true,
+      ),
+      <(String, bool)>[],
+    ),
+  ]) {
+    testWidgets('$what (BUG-297)', (t) async {
+      final (s, lib) = await _services(
+        profiles: FakeProfiles(profiles: [profile]),
+      );
+      expect(s.profileControl.restricted, isTrue);
+      await _open(t, s, 'Dune');
+      await settle(t, 20);
+      expect(lib.trailerRequests, asked);
+      expect(find.byKey(trailerButtonKey), findsNothing);
+      expect(_platform.surfaces, isEmpty);
+      await _close(t);
+    });
+  }
 
   testWidgets('online trailer plays in a frame nothing covers', (t) async {
     final (s, _) = await _services();

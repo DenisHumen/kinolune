@@ -298,9 +298,9 @@ class AppServices extends ChangeNotifier {
   /// be written (UI-035); null: the app documents folder.
   final Future<String> Function()? deviceFolder;
 
-  /// Folders iOS found at another path on this start, old to new
-  /// ([FolderAccess.restore]).
-  final Map<String, String> movedFolders;
+  /// Folders iOS found at another path on this start or when the app came
+  /// back ([reopenFolders]), old to new ([FolderAccess.restore]).
+  Map<String, String> movedFolders;
 
   /// BUG-096: the app's folder in «Files» (iOS: `Documents`, with
   /// `UIFileSharingEnabled`) is the device folder, and «Личное» gets its
@@ -1329,6 +1329,7 @@ class AppServices extends ChangeNotifier {
     Duration minAge = const Duration(minutes: 2),
     bool networkBack = false,
   }) async {
+    await reopenFolders();
     final lib = library;
     if (lib is! LibraryAutoRecognition) return;
     try {
@@ -1338,6 +1339,77 @@ class AppServices extends ChangeNotifier {
       );
     } catch (e) {
       debugPrint('Library check not started: $e');
+    }
+  }
+
+  Future<void>? _reopening;
+
+  /// BUG-266: a drive connected while the app runs. iOS lets in only an app
+  /// that opens the folder again, and the library watcher does not follow a
+  /// folder that was not there when it started. Calls at the same time share
+  /// one run.
+  Future<void> reopenFolders() =>
+      _reopening ??= _reopenFolders().whenComplete(() => _reopening = null);
+
+  Future<void> _reopenFolders() async {
+    // The folders of the Twitch archive may be on a drive too (BUG-262).
+    if (twitchArchive == null &&
+        !_managed.any((m) => m.type == SourceType.local)) {
+      return;
+    }
+    // Before the folders open: the monitor may see them first.
+    final down = {
+      for (final m in _managed)
+        if (m.type == SourceType.local &&
+            const {
+              Availability.unavailable,
+              Availability.noAccess,
+            }.contains(availability.ofSource(m.id)?.status))
+          m.id,
+    };
+    try {
+      final moved = await FolderAccess.instance.restore(
+        wait: const Duration(seconds: 5),
+      );
+      // A move that nobody could follow yet comes again on every call: only
+      // a source at a new address needs a new watcher.
+      var followed = false;
+      if (moved.isNotEmpty) {
+        final before = {for (final m in _managed) m.id: m.address};
+        movedFolders = moved;
+        await _followMovedFolders();
+        followed = _managed.any((m) => before[m.id] != m.address);
+        if (followed) await refreshSources();
+      }
+      final back = <String>[];
+      await Future.wait([
+        for (final m in List.of(_managed))
+          if (down.contains(m.id))
+            _readable(displayLocalPath(m.address)).then((ok) {
+              if (ok) back.add(m.id);
+            }),
+      ]);
+      if (!followed && back.isEmpty) return;
+      await startWatching(scanOnStart: false);
+      for (final id in back) {
+        availability.retry('source:$id');
+      }
+    } catch (e) {
+      debugPrint('Folders are not opened again: $e');
+    }
+  }
+
+  /// A folder of a dead network mount may never answer: it must not hold the
+  /// checks and scans that wait for [reopenFolders].
+  static Future<bool> _readable(String folder) async {
+    try {
+      await Directory(folder)
+          .list()
+          .isEmpty
+          .timeout(const Duration(seconds: 5));
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -1999,6 +2071,7 @@ class AppServices extends ChangeNotifier {
 
   /// Checks a source; the new status is in [managedSources].
   Future<SourceStatusInfo> checkSource(String id) async {
+    if (managedSource(id)?.type == SourceType.local) await reopenFolders();
     try {
       return await sourceManager.check(id);
     } finally {
@@ -2062,6 +2135,9 @@ class AppServices extends ChangeNotifier {
     final errors = <String>[];
     var found = 0;
     try {
+      if (targets.any((s) => managedSource(s.id)?.type == SourceType.local)) {
+        await reopenFolders();
+      }
       for (final s in targets) {
         String? sourceError;
         // The source that did not let in or answer (BUG-230): told before the

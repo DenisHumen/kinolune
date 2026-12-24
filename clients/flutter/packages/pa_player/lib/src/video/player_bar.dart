@@ -229,6 +229,10 @@ class _PlayerBarRowState extends State<PlayerBarRow>
       padding: EdgeInsets.all(children.isEmpty ? 0 : padding ?? pad),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
+    // A side with more buttons than fit (TV mode with large text) gets
+    // smaller ones; the drop is measured round what is drawn.
+    Widget fitted(Widget child) =>
+        phone ? child : FittedBox(fit: BoxFit.scaleDown, child: child);
     return AnimatedBuilder(
       animation: _t,
       builder: (context, _) {
@@ -257,10 +261,12 @@ class _PlayerBarRowState extends State<PlayerBarRow>
           transformHitTests: false,
           child: Opacity(
             opacity: sideSigns,
-            child: group([
-              ?widget.volume,
-              ...spaced(widget.leading),
-            ], padding: phone ? 0 : null),
+            child: fitted(
+              group([
+                ?widget.volume,
+                ...spaced(widget.leading),
+              ], padding: phone ? 0 : null),
+            ),
           ),
         );
         final centre = group(key: _groups[1], [
@@ -284,7 +290,9 @@ class _PlayerBarRowState extends State<PlayerBarRow>
           transformHitTests: false,
           child: Opacity(
             opacity: sideSigns,
-            child: group(spaced(widget.trailing), padding: phone ? 0 : null),
+            child: fitted(
+              group(spaced(widget.trailing), padding: phone ? 0 : null),
+            ),
           ),
         );
         final row = phone

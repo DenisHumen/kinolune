@@ -401,6 +401,7 @@ class PlayerScreenState extends State<PlayerScreen>
   bool _enteringPip = false;
   bool _closing = false;
   Offset? _doubleTapAt;
+  PointerDeviceKind? _doubleTapKind;
 
   // ---- UI-013 OSD state ----------------------------------------------------
 
@@ -1270,6 +1271,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _markWatchedFromCredits();
     _progress?.close();
     _progress = null;
+    next.onStart?.call();
     final old = request.trickplay;
     if (!identical(old, next.request.trickplay)) old?.dispose();
     setState(() {
@@ -2266,8 +2268,10 @@ class PlayerScreenState extends State<PlayerScreen>
                             excludeFromSemantics: true,
                             behavior: HitTestBehavior.opaque,
                             onTap: osd.toggle,
-                            onDoubleTapDown: (d) =>
-                                _doubleTapAt = d.localPosition,
+                            onDoubleTapDown: (d) {
+                              _doubleTapAt = d.localPosition;
+                              _doubleTapKind = d.kind;
+                            },
                             onDoubleTap: _onDoubleTap,
                             onLongPressStart: (_) => startHold(),
                             onLongPressEnd: (_) => endHold(),
@@ -2340,7 +2344,15 @@ class PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  /// A finger on a side of the picture seeks; a mouse on a computer switches
+  /// full screen wherever it stands (BUG-290). The place of the click is not
+  /// even known for sure there: after the switch the window changed under a
+  /// still pointer, and the next click may carry the old coordinates.
   void _onDoubleTap() {
+    if (_isDesktop && _doubleTapKind == PointerDeviceKind.mouse) {
+      toggleFullscreen();
+      return;
+    }
     final at = _doubleTapAt;
     final w = MediaQuery.sizeOf(context).width;
     if (at == null || w <= 0) return;

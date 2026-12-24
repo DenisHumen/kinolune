@@ -49,11 +49,14 @@ final class SourcesModel: ObservableObject {
         rows[i].checking = true
         let check = await Task.detached { library.checkSource(id: id) }.value
         await load()
+        // It did not answer before, or was not checked here yet.
+        var newly = false
         if let j = rows.firstIndex(where: { $0.id == id }) {
+            newly = rows[j].check != .ready
             rows[j].check = check
             rows[j].checking = false
         }
-        if check == .ready { await setup.fillArrived() }
+        if check == .ready { await setup.answers(source: id, newly: newly) }
     }
 
     func setPassword(_ password: String, for id: Int64, setup: SetupModel) async {

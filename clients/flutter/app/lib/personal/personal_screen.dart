@@ -43,6 +43,7 @@ import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
 import '../profiles/profile_controller.dart' show PinCheck;
+import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
 import '../screens/playback.dart' show offerMusicResume;
 import '../services/app_services.dart';
@@ -109,6 +110,10 @@ class _PersonalScreenState extends State<PersonalScreen> {
   Future<void> _create() async {
     final personal = _personal;
     if (personal == null) return;
+    if (!await askGrownUp(context, why: context.l10n.personalParentPin) ||
+        !mounted) {
+      return;
+    }
     final created = await showCreatePersonalLibraryDialog(context, personal);
     if (created != null && mounted) {
       await openPersonalLibrary(context, created);
@@ -688,6 +693,11 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   Future<void> _menu(String action) async {
     final personal = _personal!;
     final l = context.l10n;
+    // BUG-297: closing it is anyone's, changing it is the parent's.
+    if (action != 'lock' &&
+        (!await askGrownUp(context, why: l.personalParentPin) || !mounted)) {
+      return;
+    }
     switch (action) {
       case 'lock':
         await personal.lockLibrary(_library.id);

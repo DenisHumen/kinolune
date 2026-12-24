@@ -296,7 +296,15 @@ fn a_phone_sets_up_the_tv() {
     lib.catalog
         .scan(None, &c::CancelToken::new(), &mut |_| {})
         .unwrap();
-    assert_eq!(lib.sources_to_fill().unwrap(), Vec::<i64>::new());
+    let to_fill = || -> Vec<String> {
+        let ids = lib.sources_to_fill().unwrap();
+        let mut all = lib.sources().unwrap();
+        all.retain(|s| ids.contains(&s.id));
+        all.into_iter().map(|s| s.name).collect()
+    };
+    // The first source is still to be read: its server does not answer
+    // (BUG-266).
+    assert_eq!(to_fill(), ["Sample NAS"]);
     let mut later = NewSource::new(SourceKind::Smb, "Second NAS", "smb://nas2.invalid/Shows")
         .with_login("viewer", SecretString::new(PASSWORD));
     later.sync = SourceSync::WithPassword;
@@ -304,12 +312,11 @@ fn a_phone_sets_up_the_tv() {
     catalog.sync_sources().unwrap();
     phone.flush();
     wait("the later source of the phone", || {
-        lib.sources_to_fill().unwrap().len() == 1
+        to_fill().iter().any(|name| name == "Second NAS")
     });
-    let id = lib.sources_to_fill().unwrap()[0];
-    let row = lib.sources().unwrap().into_iter().find(|s| s.id == id);
+    let mut rows = lib.sources().unwrap().into_iter();
+    let row = rows.find(|s| s.name == "Second NAS");
     let row = row.expect("the source is listed");
-    assert_eq!(row.name, "Second NAS");
     assert!(!row.password_missing);
     let names: Vec<_> = family.devices().into_iter().map(|d| d.name).collect();
     assert_eq!(names, ["Living room", "Phone"]);
@@ -433,6 +440,36 @@ fn a_phone_sets_up_the_tv() {
     family.leave().unwrap();
     assert!(!family.is_paired());
     assert_eq!(lib.sources().unwrap().len(), 4);
+}
+
+/// BUG-266: a scan that found no server does not count as one.
+#[test]
+fn a_source_whose_scan_failed_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    std::fs::create_dir_all(&root).unwrap();
+    let (lib, _family) = tv(dir.path());
+    let added = lib
+        .catalog
+        .add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    let fill = || {
+        let seen = Arc::new(Seen::default());
+        lib.fill_library(Some(added.id), String::new(), "en-US".into(), seen)
+            .unwrap()
+    };
+    std::fs::remove_dir(&root).unwrap();
+    assert_eq!(fill().errors.len(), 1);
+    assert_eq!(lib.sources_to_fill().unwrap(), [added.id]);
+
+    let folder = root.join("Amber Road (2001)");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Amber Road (2001).mkv"), vec![7u8; 150_000]).unwrap();
+    // The times of the two scans are in milliseconds.
+    std::thread::sleep(Duration::from_millis(5));
+    let report = fill();
+    assert_eq!((report.files, report.errors), (1, Vec::new()));
+    assert_eq!(lib.sources_to_fill().unwrap(), Vec::<i64>::new());
 }
 
 #[test]
