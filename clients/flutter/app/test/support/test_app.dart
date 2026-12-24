@@ -454,6 +454,16 @@ Future<void> loadImages(
   await settle(tester, 4);
 }
 
+/// Unfolds the search field of a library page (DSN-053) and gives it back.
+Future<Finder> openLibrarySearch(WidgetTester tester) async {
+  final sign = find.byKey(const ValueKey('library-open-search'));
+  await tester.ensureVisible(sign);
+  await settle(tester, 2);
+  await tester.tap(sign);
+  await settle(tester, 4);
+  return find.byKey(const ValueKey('library-tab-search'));
+}
+
 Future<void> pressKey(
   WidgetTester tester,
   LogicalKeyboardKey key, {

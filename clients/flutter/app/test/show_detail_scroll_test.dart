@@ -521,7 +521,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.byIcon(Icons.play_circle_outline), findsOneWidget);
-    expect(find.byKey(const ValueKey('watched-next')), findsNothing);
 
     // A long focus: the preview card, the tile does not grow.
     await t.pump(const Duration(seconds: 4));
@@ -667,10 +666,8 @@ void main() {
       expect(
         find.descendant(
           of: _card(121),
-          // A TV has the label only: a frame there means focus (BUG-205).
-          matching: ff == FormFactor.tv
-              ? find.text(t.element(_card(121)).l10n.watchedNext)
-              : find.byKey(const ValueKey('watched-next')),
+          // The label only: a frame means focus (BUG-205, DSN-053).
+          matching: find.text(t.element(_card(121)).l10n.watchedNext),
         ),
         findsOneWidget,
       );

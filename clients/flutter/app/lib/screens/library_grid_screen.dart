@@ -491,6 +491,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   void _clearSearch() {
     _searchCtl.clear();
     _onSearch('');
+    // Cleared with the mouse from outside the field: nothing left to show.
+    if (!_searchFocus.hasFocus) setState(() => _searching = false);
   }
 
   /// Whether this tab is what the user sees: its shell section is the one

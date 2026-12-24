@@ -145,7 +145,8 @@ Set<String> _underTheTabs(WidgetTester t) {
       r.right / dpr,
       r.bottom / dpr,
     );
-    if (at.overlaps(edge) && at.top < edge.top) out.add(n.label);
+    // The tabs themselves («Home, tab 1 of 4», two lines) are checked.
+    if (at.overlaps(edge) && !n.label.contains('\n')) out.add(n.label);
     n.visitChildren((c) {
       visit(c, here);
       return true;

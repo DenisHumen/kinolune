@@ -1417,7 +1417,6 @@ class _EpisodeCard extends StatelessWidget {
               hiddenLabel: hidden ? code : null,
               radius: radius,
               highlighted: focused,
-              nextOutline: false,
               // BUG-205: at most two marks on a still of a TV.
               dot: !d.isTv || !next,
             ),

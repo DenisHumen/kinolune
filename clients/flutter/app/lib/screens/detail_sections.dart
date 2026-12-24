@@ -445,7 +445,10 @@ class _DetailHeroState extends State<DetailHero> {
     // DSN-046: on a phone the picture is seen first, the title stands under
     // it (in landscape there is no height to give away).
     final topPad = math.max(
-      d.safeTop(context) + (d.isTv ? 0 : 56),
+      // With the floating bar «Назад» stands in its row (DSN-053): that room
+      // goes to the words, and to an online trailer over them.
+      d.safeTop(context) +
+          (d.isTv || BarBack.maybeOf(context) != null ? 0 : 56),
       d.isCompact(context) && screen.height > screen.width
           ? screen.height * .36
           : 0.0,
