@@ -10,6 +10,8 @@
 *-more-*  # dynamic prefix; «Ещё» button of a personal video tile, cited as PERS-12
 *-progress-*  # dynamic prefix; progress bar on a personal video tile, cited as PERS-11
 *-watched-*  # dynamic prefix; watched check on a personal video tile, cited as PERS-11
+about-more  # DSN-054: section container on About
+about-page  # DSN-054: scrolling content of About
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
@@ -41,6 +43,7 @@ detail-poster  # DSN-030: poster beside the title on the detail page (decoration
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 downloads-page  # page scaffold of the Downloads screen
 downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
+equalizer-page  # DSN-054: scrolling content of the equalizer
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
 files-page  # file view scaffold
@@ -154,6 +157,7 @@ server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
 settings-content  # DSN-029: the scrolling content of a settings group (right pane or group page)
 settings-group-title  # DSN-029: heading of the open group in the right pane
 settings-groups  # DSN-029: the glass list of settings groups (rows are settings-group-*, SET-784)
+settings-profile-active  # DSN-054: the active profile in Settings, a line without an action
 settings-search-empty  # «nothing found» text of the settings search, cited as SET-98
 settings-section-about  # settings section container
 settings-section-connections  # UI-053: settings section container
@@ -189,6 +193,7 @@ smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
+subtitles-page  # DSN-054: scrolling content of the subtitle style
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
 tracks-section-languages  # section container on the Languages and sound screen
@@ -225,3 +230,4 @@ twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is c
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
+waiting  # DSN-054: ring of a health line that is being checked
