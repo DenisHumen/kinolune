@@ -249,6 +249,7 @@ void main() {
     late List<String> order;
     late LocalImageIndex index;
     late List<String> found;
+    late List<String> mounts;
     String film(int i, [String drive = '/']) => p.join(drive, 'f$i', 'x.mkv');
     String? see(String path) => index.find(path, video: true);
     Future<void> answer(String path, Map<String, String>? images) async {
@@ -260,7 +261,9 @@ void main() {
       asked = {};
       order = [];
       found = [];
+      mounts = [];
       index = LocalImageIndex(
+        mounts: () => mounts,
         list: (dir) {
           order.add(dir);
           return (asked[dir] = Completer()).future;
@@ -331,6 +334,80 @@ void main() {
       see(film(1, r'C:\'));
       expect(order, hasLength(before + 1));
     }, testOn: 'windows');
+
+    test('nor does a silent mount on a Mac, Linux or Android', () async {
+      mounts = ['/home', '/home/me/nas', '/mnt', '/storage/12AB-34CD'];
+      for (final silent in [
+        '/Volumes/NAS',
+        '/home/me/nas',
+        '/mnt',
+        '/storage/12AB-34CD',
+      ]) {
+        final before = order.length;
+        for (var i = 0; i < 20; i++) {
+          see('$silent/f$i/x.mkv');
+        }
+        expect(
+          order,
+          hasLength(before + LocalImageIndex.atOnce),
+          reason: silent,
+        );
+      }
+      for (final here in ['/Users/me/a', '/home/me/a', '/home/me/nas2/a']) {
+        see('$here/x.mkv');
+        expect(order.last, here);
+      }
+    });
+
+    test('a drive mounted later gets a queue of its own', () async {
+      for (var i = 0; i < 20; i++) {
+        see('/media/nas/f$i/x.mkv');
+      }
+      mounts = ['/media/nas'];
+      index.clear();
+      for (var i = 0; i < 20; i++) {
+        see('/media/nas/f$i/x.mkv');
+      }
+      expect(order, hasLength(LocalImageIndex.atOnce * 2));
+      // Both queues know the folders: each is read once.
+      while (asked.isNotEmpty) {
+        await answer('${asked.keys.first}/x.mkv', {});
+      }
+      for (var i = 6; i < 20; i++) {
+        expect(order.where((d) => d == '/media/nas/f$i'), hasLength(1));
+      }
+    });
+
+    test('the mount points of /proc/self/mounts', () {
+      expect(
+        mountPointsIn(
+          '/dev/sda1 / ext4 rw 0 0\n'
+          r'//nas/films /mnt/My\040films cifs rw 0 0'
+          '\ntmpfs /run tmpfs rw 0 0\n',
+        ),
+        ['/mnt/My films', '/run'],
+      );
+    });
+
+    test('a picture that appears during the reading is not missed', () async {
+      see(film(1));
+      index.clear();
+      see(film(1)); // the card is drawn again
+      expect(order, hasLength(1));
+      await answer(film(1), {});
+      expect(order, hasLength(2));
+      await answer(film(1), {'poster': '/f1/poster.jpg'});
+      expect(found, [p.dirname(film(1))]);
+      expect(see(film(1)), endsWith('poster.jpg'));
+      expect(order, hasLength(2));
+      // Who takes the address once gets the new one too.
+      index.clear();
+      final soon = index.findSoon(film(1), video: true);
+      index.clear();
+      await answer(film(1), {'poster': '/f1/old.jpg'});
+      await answer(film(1), {'poster': '/f1/new.jpg'});
+      expect(await soon, endsWith('new.jpg'));
+    });
 
     test('closing lets go of who waits', () async {
       for (var i = 0; i < 20; i++) {

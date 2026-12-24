@@ -165,11 +165,19 @@ String? findLocalImage(
 /// and never while a picture is asked for (UI-076: a folder of a mapped
 /// network drive may take a second).
 class LocalImageIndex {
-  /// [list] reads one folder, null if it cannot be read.
-  LocalImageIndex({Future<Map<String, String>?> Function(String dir)? list})
-    : _list = list ?? _listImages;
+  /// [list] reads one folder, null if it cannot be read; [mounts] says where
+  /// other drives are in the tree of a POSIX system.
+  LocalImageIndex({
+    Future<Map<String, String>?> Function(String dir)? list,
+    List<String> Function() mounts = _systemMounts,
+  }) : _list = list ?? _listImages,
+       _readMounts = mounts;
 
   final Future<Map<String, String>?> Function(String dir) _list;
+  final List<String> Function() _readMounts;
+
+  /// The longest first; read again after [clear].
+  List<String>? _mounts;
 
   /// Folders of one drive read at the same time. Counted for each drive:
   /// a network drive that does not answer keeps the others going.
@@ -182,6 +190,9 @@ class LocalImageIndex {
   final _queues = <String, Set<String>>{};
   final _busy = <String, int>{};
   final _reading = <String, Completer<void>>{};
+
+  /// Asked for again while they were being read.
+  final _again = <String>{};
   final _waiting = <String, Completer<void>>{};
   final _found = StreamController<String>.broadcast(sync: true);
   int _age = 0;
@@ -217,7 +228,8 @@ class LocalImageIndex {
     bool allowGeneric = true,
   }) async {
     final dir = p.dirname(mediaPath);
-    if (_folders[dir]?.age != _age) {
+    // Twice: files may change during the first reading.
+    for (var i = 0; i < 2 && _folders[dir]?.age != _age; i++) {
       _ask(dir);
       final reading = _reading[dir] ?? _waiting[dir];
       await reading?.future;
@@ -227,7 +239,10 @@ class LocalImageIndex {
 
   /// Files may have changed: every folder is read again when it is asked for
   /// the next time. Until then the old pictures stay on the screen.
-  void clear() => _age++;
+  void clear() {
+    _age++;
+    _mounts = null;
+  }
 
   void close() {
     _closed = true;
@@ -240,8 +255,12 @@ class LocalImageIndex {
   }
 
   void _ask(String dir) {
-    if (_closed || _reading.containsKey(dir)) return;
-    final drive = p.rootPrefix(dir);
+    if (_closed) return;
+    if (_reading.containsKey(dir)) {
+      _again.add(dir);
+      return;
+    }
+    final drive = _driveOf(dir);
     (_queues[drive] ??= {})
       ..remove(dir)
       ..add(dir);
@@ -249,12 +268,32 @@ class LocalImageIndex {
     _next(drive);
   }
 
+  /// The drive or the share on Windows, the mount point elsewhere.
+  String _driveOf(String dir) {
+    final root = p.rootPrefix(dir);
+    if (root != '/') return root;
+    final volume = _volume.stringMatch(dir);
+    if (volume != null) return volume;
+    final mounts = _mounts ??= [..._readMounts()]
+      ..sort((a, b) => b.length - a.length);
+    return mounts.firstWhere(
+      (m) => dir == m || dir.startsWith('$m/'),
+      orElse: () => root,
+    );
+  }
+
+  /// Where a Mac puts every other drive.
+  static final _volume = RegExp('^/Volumes/[^/]+');
+
   void _next(String drive) {
     final queue = _queues[drive];
     while (queue != null && queue.isNotEmpty && (_busy[drive] ?? 0) < atOnce) {
       final dir = queue.last;
       queue.remove(dir);
-      _reading[dir] = _waiting.remove(dir)!;
+      final waiting = _waiting.remove(dir);
+      // Read already from the queue of a drive found since.
+      if (waiting == null) continue;
+      _reading[dir] = waiting;
       _busy[drive] = (_busy[drive] ?? 0) + 1;
       unawaited(_read(dir, drive, _age));
     }
@@ -273,14 +312,40 @@ class LocalImageIndex {
     _folders[dir] = (images: now, age: age);
     _reading.remove(dir)!.complete();
     _busy[drive] = _busy[drive]! - 1;
+    final again = _again.remove(dir);
     if (_closed) return;
     if (!_same(before, now)) _found.add(dir);
+    // Files changed during the reading, and the card has asked since: it
+    // would not ask once more.
+    if (again && age != _age) _ask(dir);
     _next(drive);
   }
 
   static bool _same(Map<String, String> a, Map<String, String> b) =>
       a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 }
+
+/// The mount points of Linux and Android; the file is made by the kernel, no
+/// drive is asked. Empty elsewhere and when it cannot be read.
+List<String> _systemMounts() {
+  if (!Platform.isLinux && !Platform.isAndroid) return [];
+  try {
+    return mountPointsIn(File('/proc/self/mounts').readAsStringSync());
+  } on FileSystemException {
+    return [];
+  }
+}
+
+/// The mount points in [table] (`/proc/self/mounts`), without the root.
+List<String> mountPointsIn(String table) => [
+  for (final line in table.split('\n'))
+    if (line.split(' ') case [_, final point, ...] when point != '/')
+      // Spaces and the like are written as `\040`.
+      point.replaceAllMapped(
+        RegExp(r'\\([0-7]{3})'),
+        (m) => String.fromCharCode(int.parse(m[1]!, radix: 8)),
+      ),
+];
 
 /// [_imagesIn] without holding the isolate: the system is asked on a thread
 /// of the runtime. Null: the folder cannot be read.
