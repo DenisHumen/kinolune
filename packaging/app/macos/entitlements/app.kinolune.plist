@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!--
+  Entitlements of the Developer ID build (PKG-008): none. Checked against
+  what the app loads:
+  - allow-jit, allow-unsigned-executable-memory: a release build is Dart AOT;
+    mpv is built without Lua and JavaScript (tools/mpv); web pages run in the
+    processes of WKWebView, which are Apple's.
+  - disable-library-validation: libmpv, FFmpeg, libsmb2, the Rust core and the
+    plugins are in Contents/Frameworks and get the same Team ID here; everything
+    else that is loaded belongs to macOS. mpv is built without C plugins.
+  - allow-dyld-environment-variables: no DYLD_* is used.
+  - automation.apple-events, device.camera, device.audio-input: not used.
+  - keychain-access-groups: secrets use the login keychain (ADR-0089).
+  - network.*, files.*: rights of the App Sandbox, which is off (ADR-0089);
+    they do nothing without it.
+  tools/release/apple_signing.py refuses the exceptions of the hardened runtime.
+-->
+<plist version="1.0">
+<dict/>
+</plist>

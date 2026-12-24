@@ -50,12 +50,26 @@ String offlineStateText(
     _ => l.offlineStateWaiting,
   },
   OfflineState.running when d.preparing != null => l.offlineStatePreparing,
+  OfflineState.running when d.stalled => l.offlineStateRetrying,
   OfflineState.running => l.offlineStateRunning,
   OfflineState.retrying => l.offlineStateRetrying,
-  OfflineState.failed => l.offlineStateFailed,
+  OfflineState.failed => _failedText(l, d),
   OfflineState.cancelled => l.offlineStateCancelled,
   OfflineState.done => d.watched ? l.offlineStateWatched : l.offlineStateDone,
 };
+
+/// Why a download failed, by the code the core's error starts with
+/// (pa-offline, copy.rs).
+String _failedText(AppLocalizations l, OfflineDownload d) =>
+    switch ((d.error ?? '').split(':').first) {
+      'source_missing' => l.offlineFailedMissing,
+      'auth' => l.offlineFailedAuth,
+      'denied' => l.offlineFailedDenied,
+      'source unavailable' => l.offlineFailedUnavailable,
+      'source' ||
+      'unsupported' when d.optimizeKbps != null => l.offlineFailedServer,
+      _ => l.offlineStateFailed,
+    };
 
 (IconData, String) offlineActionLook(AppLocalizations l, OfflineAction a) =>
     switch (a) {
@@ -305,12 +319,13 @@ Future<void> confirmDeleteDownload(
       Icons.downloading_rounded,
       l.offlineStatePreparing,
     ),
+    OfflineState.running when d.stalled => (Icons.wifi_off_rounded, text),
     OfflineState.running => (
       Icons.downloading_rounded,
       l.offlineDownloading(formatOfflinePercent(locale, d.progress ?? 0)),
     ),
     OfflineState.failed => (Icons.error_outline_rounded, text),
-    OfflineState.paused when d.waitingFor == null => (
+    OfflineState.paused when d.waitingFor == null || d.waitingFor == 'user' => (
       Icons.pause_circle_outline_rounded,
       text,
     ),
@@ -365,13 +380,26 @@ Future<void> _activeMenu(
   if (action != null) await offline.control(d, action);
 }
 
-/// A small mark on an episode or track: downloaded, or downloading with
-/// its progress. Nothing for items without a copy.
+/// A small mark on an episode or track: downloaded, downloading with its
+/// progress, or waiting. Nothing for items without a copy.
 class OfflineBadge extends StatelessWidget {
-  const OfflineBadge({super.key, required this.itemId, this.size = 18});
+  const OfflineBadge({
+    super.key,
+    required this.itemId,
+    this.size = 18,
+    this.onArt = false,
+    this.padding = EdgeInsets.zero,
+  });
 
   final String itemId;
   final double size;
+
+  /// Over a picture: on a dark disc, or a light still hides the mark
+  /// (BUG-304).
+  final bool onArt;
+
+  /// Around the mark, only when there is one.
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -382,25 +410,52 @@ class OfflineBadge extends StatelessWidget {
       builder: (context, _) {
         final d = offline.stateOf(itemId);
         if (d == null) return const SizedBox.shrink();
-        if (d.state == OfflineState.done) {
-          return Icon(
-            Icons.download_done_rounded,
-            key: ValueKey('offline-badge-$itemId'),
-            size: size,
-            color: KColors.accent,
-            semanticLabel: context.l10n.offlineDownloaded,
+        final color = onArt ? KColors.onArt : KColors.accent;
+        final icon = switch (d.state) {
+          OfflineState.done => Icons.download_done_rounded,
+          // A ring at 0 % is not seen.
+          OfflineState.queued => Icons.schedule_rounded,
+          OfflineState.paused => Icons.pause_rounded,
+          OfflineState.waiting => Icons.hourglass_top_rounded,
+          OfflineState.running || OfflineState.retrying => null,
+          OfflineState.failed || OfflineState.cancelled => null,
+        };
+        if (d.state != OfflineState.done && !d.state.isActive) {
+          return const SizedBox.shrink();
+        }
+        final label = d.state == OfflineState.done
+            ? context.l10n.offlineDownloaded
+            : offlineStateText(context.l10n, d);
+        Widget mark = icon != null
+            ? Icon(icon, size: size, color: color, semanticLabel: label)
+            : Semantics(
+                label: label,
+                child: SizedBox.square(
+                  dimension: size,
+                  child: Padding(
+                    padding: const EdgeInsets.all(1),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      value: d.progress,
+                      color: color,
+                      backgroundColor: color.withValues(alpha: .25),
+                    ),
+                  ),
+                ),
+              );
+        if (onArt) {
+          mark = DecoratedBox(
+            decoration: const BoxDecoration(
+              color: KColors.scrimStrong,
+              shape: BoxShape.circle,
+            ),
+            child: Padding(padding: const EdgeInsets.all(4), child: mark),
           );
         }
-        if (!d.state.isActive) return const SizedBox.shrink();
-        return SizedBox(
+        return Padding(
           key: ValueKey('offline-badge-$itemId'),
-          width: size,
-          height: size,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            value: d.progress,
-            color: KColors.accent,
-          ),
+          padding: padding,
+          child: mark,
         );
       },
     );

@@ -610,6 +610,71 @@ void main() {
     expect(s.profileControl.hidesTwitch(leo), isTrue);
   });
 
+  testWidgets('leaving a changed profile asks first (BUG-336)', (t) async {
+    final store = FakeProfiles.demo();
+    final s = await _services(profiles: store);
+    await _open(t, s);
+    await _select(t, Section.settings);
+    await openSettingsGroup(t, 'profile');
+    await t.tap(find.byKey(const ValueKey('settings-profiles-manage')));
+    await settle(t, 6);
+    await _tapPin(t, '1234');
+    final kid = (await store.profiles()).firstWhere((p) => p.isKid);
+    final editor = find.byKey(const ValueKey('profile-editor'));
+    final dialog = find.byKey(const ValueKey('unsaved-dialog'));
+    Future<void> edit() async {
+      await t.tap(find.byKey(ValueKey('profiles-item-${kid.id}')));
+      await settle(t, 6);
+      expect(editor, findsOneWidget);
+    }
+
+    Future<bool> isKid() async =>
+        (await store.profiles()).firstWhere((p) => p.id == kid.id).isKid;
+    Future<void> toggle() async {
+      final kidSwitch = find.byKey(const ValueKey('profile-kid'));
+      await t.ensureVisible(kidSwitch);
+      await settle(t, 2);
+      await t.tap(kidSwitch);
+      await settle(t, 4);
+    }
+
+    // Nothing changed: no question.
+    await edit();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsNothing);
+
+    // «Back» and Esc ask, a closed question stays on the page.
+    await edit();
+    await toggle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(dialog, findsOneWidget);
+    await t.tapAt(const Offset(4, 4));
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsOneWidget);
+    // The menu item of the open section is a way out too.
+    await _select(t, Section.settings);
+    expect(dialog, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('unsaved-discard')));
+    await settle(t, 6);
+    expect(editor, findsNothing);
+    expect(await isKid(), isTrue);
+
+    // «Save» in the question saves and leaves; so does the page's own.
+    await edit();
+    await toggle();
+    await t.tap(find.byType(BackButton).hitTestable());
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('unsaved-save')));
+    await settle(t, 6);
+    expect(dialog, findsNothing);
+    expect(editor, findsNothing);
+    expect(await isKid(), isFalse);
+  });
+
   testWidgets('Downloads show a kid only what the kid may see, without the '
       'settings (BUG-189)', (t) async {
     final backend = FakeOfflineBackend(titles: const {});
