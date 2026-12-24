@@ -5,11 +5,14 @@
 // of the cover; the cover is round, as a record, and what was heard goes
 // round its edge. The page of what is playing grows out of it.
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaGlassSettings, PaMotion, PaPerformanceProfile;
 
 import '../l10n/pa_player_strings.dart';
 import '../ui/focus_button.dart';
@@ -526,7 +529,11 @@ class _TappableState extends State<_Tappable> {
 
 /// Three small columns that move while something plays and lie low on pause
 /// (DSN-054): the track of a list, the capsule of a TV. With Reduce Motion
-/// they stand.
+/// and on a weak device they stand.
+///
+/// Every frame of theirs also draws the glass over the page anew, so they
+/// follow the rule of the light of a page: a slow timer instead of the frames
+/// of the display, and only while the page is in sight.
 class PlayingLevel extends StatefulWidget {
   const PlayingLevel({
     super.key,
@@ -539,21 +546,41 @@ class PlayingLevel extends StatefulWidget {
   final Color color;
   final double size;
 
+  /// How often the columns are drawn while they move.
+  static const frameInterval = Duration(milliseconds: 100);
+
+  /// One turn of their dance.
+  static const period = Duration(milliseconds: 4800);
+
   @override
-  State<PlayingLevel> createState() => _PlayingLevelState();
+  State<PlayingLevel> createState() => PlayingLevelState();
 }
 
-class _PlayingLevelState extends State<PlayingLevel>
-    with SingleTickerProviderStateMixin {
-  late final _t = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2400),
-  );
+/// State of a [PlayingLevel]; [moving] tells whether the columns move.
+class PlayingLevelState extends State<PlayingLevel> {
+  final _t = ValueNotifier<double>(0);
+  Timer? _tick;
+
+  bool get moving => _tick != null;
 
   void _run() {
-    final move = widget.playing && !PaMotion.of(context).reduceMotion;
-    if (move && !_t.isAnimating) _t.repeat();
-    if (!move && _t.isAnimating) _t.stop();
+    final move =
+        widget.playing &&
+        TickerMode.valuesOf(context).enabled &&
+        !PaMotion.of(context).reduceMotion &&
+        PaGlassSettings.maybeOf(context)?.performance !=
+            PaPerformanceProfile.reduced;
+    if (move == moving) return;
+    _tick?.cancel();
+    _tick = !move
+        ? null
+        : Timer.periodic(PlayingLevel.frameInterval, (_) {
+            _t.value =
+                (_t.value +
+                    PlayingLevel.frameInterval.inMicroseconds /
+                        PlayingLevel.period.inMicroseconds) %
+                1;
+          });
   }
 
   @override
@@ -563,13 +590,14 @@ class _PlayingLevelState extends State<PlayingLevel>
   }
 
   @override
-  void didUpdateWidget(PlayingLevel old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(PlayingLevel oldWidget) {
+    super.didUpdateWidget(oldWidget);
     _run();
   }
 
   @override
   void dispose() {
+    _tick?.cancel();
     _t.dispose();
     super.dispose();
   }
@@ -586,7 +614,7 @@ class _PlayingLevelState extends State<PlayingLevel>
 class _LevelPainter extends CustomPainter {
   _LevelPainter(this.t, this.color, this.playing) : super(repaint: t);
 
-  final Animation<double> t;
+  final ValueListenable<double> t;
   final Color color;
   final bool playing;
 

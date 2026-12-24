@@ -465,6 +465,115 @@ class ArtistCard extends StatelessWidget {
   }
 }
 
+/// The picture of an album: its file and what it is drawn from without one.
+typedef CoverArt = ({String url, String seed});
+
+/// The covers a playlist of [items] shows: the first four different ones,
+/// or the first one while there are fewer; empty: nothing has a picture.
+List<CoverArt> playlistCovers(Iterable<LibraryItem> items) {
+  final seen = <String>{};
+  final covers = <CoverArt>[];
+  for (final t in items) {
+    final url = t.posterUrl ?? '';
+    final seed = albumSeedFor(t);
+    if (url.isEmpty || !seen.add(url.startsWith(kDemoArtScheme) ? seed : url)) {
+      continue;
+    }
+    covers.add((url: url, seed: seed));
+    if (covers.length == 4) return covers;
+  }
+  return covers.take(1).toList();
+}
+
+/// The cover of a playlist (DSN-054): four covers of its music, one, or the
+/// picture drawn from its name when nothing in it has any. Null [covers]:
+/// they are being read.
+class PlaylistArt extends StatelessWidget {
+  const PlaylistArt({super.key, required this.name, required this.covers});
+
+  final String name;
+  final List<CoverArt>? covers;
+
+  @override
+  Widget build(BuildContext context) {
+    final covers = this.covers;
+    if (covers == null) return ColoredBox(color: KColors.bgElevated);
+    if (covers.isEmpty) {
+      return Artwork(url: kDemoArtScheme, seed: name, style: ArtStyle.album);
+    }
+    Widget one(CoverArt c) => SizedBox.expand(
+      child: Artwork(url: c.url, seed: c.seed, style: ArtStyle.album),
+    );
+    if (covers.length < 4) return one(covers.first);
+    return Column(
+      children: [
+        for (final row in [covers.take(2), covers.skip(2).take(2)])
+          Expanded(
+            child: Row(
+              children: [for (final c in row) Expanded(child: one(c))],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Reads the covers of [playlist] for its card, again when it changes; the
+/// old ones stay meanwhile.
+class PlaylistCovers extends StatefulWidget {
+  const PlaylistCovers({
+    super.key,
+    required this.music,
+    required this.playlist,
+    required this.builder,
+  });
+
+  final LibraryMusic music;
+  final MusicPlaylist playlist;
+  final Widget Function(List<CoverArt>? covers) builder;
+
+  @override
+  State<PlaylistCovers> createState() => _PlaylistCoversState();
+}
+
+class _PlaylistCoversState extends State<PlaylistCovers> {
+  List<CoverArt>? _covers;
+  int _asked = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  @override
+  void didUpdateWidget(PlaylistCovers old) {
+    super.didUpdateWidget(old);
+    // Every change of a playlist sends a new object.
+    if (!identical(old.playlist, widget.playlist) ||
+        !identical(old.music, widget.music)) {
+      _read();
+    }
+  }
+
+  Future<void> _read() async {
+    final asked = ++_asked;
+    var covers = const <CoverArt>[];
+    try {
+      covers = playlistCovers(
+        await widget.music.musicPlaylistItems(widget.playlist.id),
+      );
+    } catch (e) {
+      // The drawn cover does as well.
+      debugPrint('Covers of a playlist not read: ${e.runtimeType}');
+    }
+    if (mounted && asked == _asked) setState(() => _covers = covers);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_covers);
+}
+
 /// Marks of the pictures pages open out of ([FilmOrigin]).
 String coverOrigin(String seed) => 'cover:$seed';
 String artistOrigin(String name) => 'artist:$name';
@@ -697,6 +806,7 @@ class CoverPageHeader extends StatelessWidget {
       crossAxisAlignment: compact
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (overline case final o? when o.isNotEmpty) ...[
@@ -768,11 +878,20 @@ class CoverPageHeader extends StatelessWidget {
                 ],
               )
             : Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   cover,
                   SizedBox(width: side ? 24 : (d.isTv ? 32 : 40)),
-                  Expanded(child: FilmWords(child: words)),
+                  Expanded(
+                    child: FilmWords(
+                      // On the foot of the cover; words taller than it begin
+                      // at its top and do not rise into the navigation.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: size),
+                        child: words,
+                      ),
+                    ),
+                  ),
                 ],
               ),
       ),

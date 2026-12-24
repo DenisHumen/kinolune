@@ -25,6 +25,7 @@ export 'package:pa_player/pa_player.dart'
         PlayerBarRow,
         PlayerBarSurface,
         PlayerGlyph,
+        ScrollFade,
         Scrubber,
         sideButton,
         transportButton,

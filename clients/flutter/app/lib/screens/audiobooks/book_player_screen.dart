@@ -363,26 +363,28 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
       isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _SheetTitle(l.audiobookSleepTimer),
-              option('off', l.audiobookSleepOff, null),
-              // The one most books are left with.
-              option(
-                'end-of-chapter',
-                l.audiobookSleepEndOfChapter,
-                const SleepTimer.endOfChapter(),
-              ),
-              for (final m in sleepMinutes)
+        child: ScrollFade(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _SheetTitle(l.audiobookSleepTimer),
+                option('off', l.audiobookSleepOff, null),
+                // The one most books are left with.
                 option(
-                  '$m',
-                  l.audiobookSleepMinutes(m),
-                  SleepTimer.after(Duration(minutes: m)),
+                  'end-of-chapter',
+                  l.audiobookSleepEndOfChapter,
+                  const SleepTimer.endOfChapter(),
                 ),
-            ],
+                for (final m in sleepMinutes)
+                  option(
+                    '$m',
+                    l.audiobookSleepMinutes(m),
+                    SleepTimer.after(Duration(minutes: m)),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -530,14 +532,7 @@ class _ChapterListState extends State<_ChapterList> {
     final chapters = player.chapters;
     final at = player.position.inMilliseconds;
     return FocusTraversalGroup(
-      child: ShaderMask(
-        shaderCallback: (r) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
-          stops: [0, .92, 1],
-        ).createShader(r),
-        blendMode: BlendMode.dstIn,
+      child: ScrollFade(
         child: ListView.builder(
           key: const ValueKey('book-chapter-list'),
           controller: _scroll,

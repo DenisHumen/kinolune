@@ -16,6 +16,7 @@ import '../../widgets/undo_snack.dart';
 import '../detail_actions.dart';
 import 'music_dialog.dart';
 import 'music_pages.dart';
+import 'music_widgets.dart' show PlaylistArt, playlistCovers;
 import 'playlist_io.dart';
 
 String smartFieldLabel(AppLocalizations l, SmartField f) => switch (f) {
@@ -348,12 +349,14 @@ class _SmartPlaylistScreenState extends State<SmartPlaylistScreen> {
         if (p == null) return const SizedBox.shrink();
         _last = p;
         final tracks = p.evaluate(index.tracks);
+        final covers = playlistCovers([for (final t in tracks) t.item]);
         return TrackListScreen(
           overline: l.musicSmartLabel,
           title: p.name,
           tracks: tracks,
-          artUrl: kDemoArtScheme,
-          artSeed: p.name,
+          art: PlaylistArt(name: p.name, covers: covers),
+          artUrl: covers.firstOrNull?.url ?? kDemoArtScheme,
+          artSeed: covers.firstOrNull?.seed ?? p.name,
           more: [
             DetailMenuSection([
               DetailMenuEntry(

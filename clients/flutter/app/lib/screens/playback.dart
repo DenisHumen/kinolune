@@ -748,7 +748,10 @@ void openNowPlaying(
         landing: (cover, radius) => FilmLanding(radius: radius, child: cover),
         // MUS-015: «Продолжить на…» / «Забрать сюда» (hidden while no other
         // device is paired).
-        tools: const [MusicHandoffButton(color: KColors.onArt)],
+        tools: (layout) => [
+          if (MusicHandoffButton.shownIn(context))
+            MusicHandoffButton(layout: layout),
+        ],
       ),
       pull: true,
     ),

@@ -172,6 +172,27 @@ class FilmRoute<T> extends PageRoute<T> {
     child: builder(context),
   );
 
+  /// How far the words beside or under the landing picture travel with it
+  /// (DSN-054): on its way it never covers them.
+  Offset _carry(double v) {
+    final from = _from, landing = _landing;
+    if (!_flying || from == null || landing == null || v >= 1) {
+      return Offset.zero;
+    }
+    final to = landing._place(navigator?.context);
+    if (to == null) return Offset.zero;
+    final at = Rect.lerp(from, to, v)!;
+    final centred = (to.center.dx - (_size?.width ?? 0) / 2).abs() < 2;
+    return Offset(
+      centred
+          ? at.center.dx - to.center.dx
+          : to.center.dx < (_size?.width ?? 0) / 2
+          ? at.right - to.right
+          : at.left - to.left,
+      at.bottom - to.bottom,
+    );
+  }
+
   @override
   Widget buildTransitions(
     BuildContext context,
@@ -186,7 +207,8 @@ class FilmRoute<T> extends PageRoute<T> {
         return _EdgeSwipe(
           route: this,
           enabled: KDensity.of(context).isPhone,
-          pull: pull,
+          // Any screen under a finger: a tablet, a computer with touch.
+          pull: pull && !KDensity.of(context).isTv,
           child: AnimatedBuilder(
             animation: animation,
             child: page,
@@ -407,7 +429,11 @@ class _EdgeSwipe extends StatefulWidget {
   });
 
   final FilmRoute<Object?> route;
+
+  /// From the edge.
   final bool enabled;
+
+  /// Down, only a finger.
   final bool pull;
   final Widget child;
 
@@ -474,14 +500,12 @@ class _EdgeSwipeState extends State<_EdgeSwipe> {
       GestureDetector(
         excludeFromSemantics: true,
         supportedDevices: const {PointerDeviceKind.touch},
-        onVerticalDragStart: widget.enabled && widget.pull ? _start : null,
-        onVerticalDragUpdate: widget.enabled && widget.pull ? _pull : null,
-        onVerticalDragEnd: widget.enabled && widget.pull
+        onVerticalDragStart: widget.pull ? _start : null,
+        onVerticalDragUpdate: widget.pull ? _pull : null,
+        onVerticalDragEnd: widget.pull
             ? (d) => _end(d.primaryVelocity ?? 0)
             : null,
-        onVerticalDragCancel: widget.enabled && widget.pull
-            ? () => _end(0)
-            : null,
+        onVerticalDragCancel: widget.pull ? () => _end(0) : null,
         child: widget.child,
       ),
       if (widget.enabled)
@@ -523,15 +547,21 @@ class FilmWords extends StatefulWidget {
 
 class _FilmWordsState extends State<FilmWords> {
   CurvedAnimation? _words;
+  FilmRoute<Object?>? _route;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_words != null) return;
     if (ModalRoute.of(context) case final FilmRoute<Object?> r) {
+      _route = r;
       _words = CurvedAnimation(
         parent: r.animation!,
-        curve: const Interval(.5, .92, curve: Curves.easeOut),
+        // Under words that travel with a landing picture the rows wait
+        // until those are nearly in place.
+        curve: widget._sliver
+            ? const Interval(.8, 1, curve: Curves.easeOut)
+            : const Interval(.5, .92, curve: Curves.easeOut),
       )..addListener(_faded);
       _fading = _words!.value < 1;
     }
@@ -566,7 +596,17 @@ class _FilmWordsState extends State<FilmWords> {
         : FadeTransition(
             opacity: opacity,
             alwaysIncludeSemantics: true,
-            child: child,
+            child: switch (_route) {
+              null => child,
+              final route => AnimatedBuilder(
+                animation: route.animation!,
+                child: child,
+                builder: (context, child) => Transform.translate(
+                  offset: route._carry(route.animation!.value),
+                  child: child,
+                ),
+              ),
+            },
           );
   }
 }

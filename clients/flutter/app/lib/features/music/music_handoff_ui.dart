@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
+import '../../integration/player.dart' show PlayerBarLayout, sideButton;
 import '../../l10n/l10n.dart';
 import '../../screens/detail_actions.dart' show DetailRoundButton;
 import '../../services/app_services.dart';
@@ -36,32 +37,38 @@ Future<void> showMusicHandoffSheet(BuildContext context) {
 
 /// The «devices» button: hidden without sync.
 class MusicHandoffButton extends StatelessWidget {
-  const MusicHandoffButton({super.key, this.color});
+  const MusicHandoffButton({super.key, this.layout});
 
-  final Color? color;
+  /// In the player: one of the buttons of its bar, in the bar's size.
+  final PlayerBarLayout? layout;
+
+  /// Whether there is a family to hand the music to.
+  static bool shownIn(BuildContext context) {
+    final sync = Services.of(context).sync;
+    return sync.available && sync.paired;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final services = Services.of(context);
-    if (!services.sync.available || !services.sync.paired) {
-      return const SizedBox.shrink();
-    }
-    // On a page it is one of its round buttons, in the player a word of the
-    // quiet row.
-    if (color == null) {
-      return DetailRoundButton(
-        key: const ValueKey('music-handoff-button'),
+    if (!shownIn(context)) return const SizedBox.shrink();
+    const key = ValueKey('music-handoff-button');
+    final label = context.l10n.musicHandoffTitle;
+    void open() => unawaited(showMusicHandoffSheet(context));
+    if (layout case final layout?) {
+      return sideButton(
+        layout,
+        key: key,
         icon: Icons.devices_outlined,
-        label: context.l10n.musicHandoffTitle,
-        onPressed: () => unawaited(showMusicHandoffSheet(context)),
+        tooltip: label,
+        onPressed: open,
       );
     }
-    return IconButton(
-      key: const ValueKey('music-handoff-button'),
-      icon: const Icon(Icons.devices_outlined),
-      color: color,
-      tooltip: context.l10n.musicHandoffTitle,
-      onPressed: () => unawaited(showMusicHandoffSheet(context)),
+    // On a page it is one of its round buttons.
+    return DetailRoundButton(
+      key: key,
+      icon: Icons.devices_outlined,
+      label: label,
+      onPressed: open,
     );
   }
 }

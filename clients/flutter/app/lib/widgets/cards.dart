@@ -544,10 +544,14 @@ class AlbumCard extends StatelessWidget {
     required this.width,
     this.onTap,
     this.artUrl,
+    this.art,
     this.onContextMenu,
     this.onHighlight,
     this.mark,
   });
+
+  /// Another picture than the cover at [artUrl]: the covers of a playlist.
+  final WidgetBuilder? art;
 
   /// The card is under the pointer or the remote, or no longer.
   final ValueChanged<bool>? onHighlight;
@@ -573,7 +577,9 @@ class AlbumCard extends StatelessWidget {
     final theme = Theme.of(context);
     // DSN-054: the page of the album opens out of its cover.
     BuildContext? picture;
-    Widget art() => Artwork(url: artUrl, seed: seed, style: ArtStyle.album);
+    Widget art() =>
+        this.art?.call(context) ??
+        Artwork(url: artUrl, seed: seed, style: ArtStyle.album);
     final onTap = this.onTap == null
         ? null
         : () {

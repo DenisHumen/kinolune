@@ -458,8 +458,8 @@ class _Line extends StatelessWidget {
     final color = switch (state) {
       _LineState.current => PaTokens.text,
       // Large type: 3:1 is enough, and it stays above it on the lit room.
-      _LineState.past => PaTokens.text.withValues(alpha: 0.42),
-      _LineState.future => PaTokens.text.withValues(alpha: 0.56),
+      _LineState.past => PaTokens.text.withValues(alpha: 0.48),
+      _LineState.future => PaTokens.text.withValues(alpha: 0.6),
     };
     return Semantics(
       selected: current,

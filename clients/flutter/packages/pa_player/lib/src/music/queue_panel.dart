@@ -5,6 +5,7 @@ import 'package:pa_haptics/pa_haptics.dart';
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
 import '../ui/focus_button.dart';
+import '../ui/scroll_fade.dart';
 import '../ui/tokens.dart';
 import 'artwork.dart';
 import 'music_player_controller.dart';
@@ -168,17 +169,8 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
     ),
   );
 
-  /// Rows fade out at the bottom edge instead of being cut.
-  Widget _faded(Widget list) => ShaderMask(
-    shaderCallback: (r) => const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-      stops: [0, .9, 1],
-    ).createShader(r),
-    blendMode: BlendMode.dstIn,
-    child: list,
-  );
+  /// Rows fade out at an edge instead of being cut.
+  Widget _faded(Widget list) => ScrollFade(child: list);
 
   /// Up-next entries [from]..[to] as a list reorderable within itself.
   Widget _section(PaPlayerStrings l, List<QueueEntry> up, int from, int to) {

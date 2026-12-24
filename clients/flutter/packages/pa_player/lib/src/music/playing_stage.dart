@@ -471,7 +471,10 @@ class _PlayingStageState extends State<PlayingStage>
           24;
       // With large text or in a low window the page scrolls instead of
       // squeezing the cover out.
-      final least = 56 + 200 + words + 48 + 64 + (tools.isEmpty ? 0 : 56) + 40;
+      // Large text wants more air under the last row too.
+      final foot = 12 + 20 * (_scale - 1).clamp(0.0, 1.0);
+      final least =
+          56 + 200 + words + 48 + 64 + (tools.isEmpty ? 0 : 56) + 28 + foot;
       final height = math.max(c.maxHeight, least);
       final side = big ? 40.0 : 24.0;
       Widget narrow(Widget child) => Center(
@@ -538,7 +541,7 @@ class _PlayingStageState extends State<PlayingStage>
                     ),
                   ),
                 ),
-              const SizedBox(height: 12),
+              SizedBox(height: foot),
             ],
           ),
         ),

@@ -45,8 +45,10 @@ class NowPlayingScreen extends StatefulWidget {
     this.lamp,
     this.landing,
     this.route,
-    this.tools = const [],
+    this.tools = _none,
   });
+
+  static List<Widget> _none(PlayerBarLayout _) => const [];
 
   final MusicPlayerController controller;
 
@@ -75,8 +77,9 @@ class NowPlayingScreen extends StatefulWidget {
   /// The app's route for the pages this one opens, with its room behind them.
   final Route<void> Function(WidgetBuilder page)? route;
 
-  /// More buttons for the quiet row (continue on another device).
-  final List<Widget> tools;
+  /// More buttons for the quiet row (continue on another device),
+  /// in the size of its bar: [sideButton].
+  final StageButtons tools;
 
   @override
   State<NowPlayingScreen> createState() => _NowPlayingScreenState();
@@ -243,7 +246,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
         tooltip: l.audioOutput,
         onPressed: o.showPicker,
       ),
-    ...widget.tools,
+    ...widget.tools(layout),
     sideButton(
       layout,
       key: const ValueKey('np-show-queue'),

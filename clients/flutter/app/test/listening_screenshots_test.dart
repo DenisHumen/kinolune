@@ -324,6 +324,32 @@ Future<void> _tap(WidgetTester t, Finder f) async {
   await settle(t, 24);
 }
 
+/// Presses [arrow] until the remote stands on a widget whose key begins
+/// with [key].
+Future<void> _aim(
+  WidgetTester t,
+  LogicalKeyboardKey arrow,
+  String key, {
+  int most = 9,
+}) async {
+  bool there() {
+    var hit = false;
+    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+      final k = e.widget.key;
+      hit = k is ValueKey<String> && k.value.startsWith(key);
+      return !hit;
+    });
+    return hit;
+  }
+
+  for (var i = 0; i < most && !there(); i++) {
+    await pressKey(t, arrow);
+    await settle(t, 6);
+  }
+  expect(there(), isTrue, reason: 'the remote never came to $key');
+  await _load(t);
+}
+
 /// Back to the start of the page: far rows and the header are not built.
 Future<void> _top(WidgetTester t) async {
   for (final e in pageScrollables().hitTestable().evaluate()) {
@@ -457,6 +483,14 @@ void main() {
       await _tap(t, find.text('Nocturne Avenue'));
       await _load(t);
       await _frame(t, 'album-$name');
+      if (tv) {
+        await _aim(t, LogicalKeyboardKey.arrowDown, 'track-');
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        await _load(t);
+        await _frame(t, 'album-row-$name');
+        await pressKey(t, LogicalKeyboardKey.arrowUp, times: 3);
+        await _load(t);
+      }
       await _top(t);
       await _tap(t, _key('detail-more'));
       await _frame(t, 'album-menu-$name');
@@ -519,9 +553,17 @@ void main() {
       await _load(t);
       await settle(t, 30);
       await _frame(t, 'playing-$name');
+      if (tv) {
+        await _aim(t, LogicalKeyboardKey.arrowRight, 'music-handoff-button');
+        await _frame(t, 'playing-devices-$name');
+      }
       await _tap(t, _key('np-show-queue'));
       await _load(t);
       await _frame(t, 'playing-queue-$name');
+      if (tv) {
+        await _aim(t, LogicalKeyboardKey.arrowUp, 'queue-');
+        await _frame(t, 'playing-queue-row-$name');
+      }
       await _tap(t, _key('np-lyrics'));
       await _load(t);
       await _frame(t, 'playing-lyrics-$name');
@@ -562,6 +604,10 @@ void main() {
       await _tap(t, _key('book-chapters'));
       await _load(t);
       await _frame(t, 'book-chapters-$name');
+      if (tv) {
+        await _aim(t, LogicalKeyboardKey.arrowUp, 'book-chapter-');
+        await _frame(t, 'book-chapters-row-$name');
+      }
       await _tap(t, _key('book-chapters'));
       await _tap(t, _key('book-speed'));
       await _load(t);

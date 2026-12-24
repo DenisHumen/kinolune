@@ -57,6 +57,7 @@ export 'src/tracks/track_policy.dart';
 export 'src/trickplay.dart';
 export 'src/ui/focus_button.dart' show FocusIconButton;
 export 'src/ui/player_glyphs.dart';
+export 'src/ui/scroll_fade.dart';
 export 'src/ui/scrubber.dart' show Scrubber;
 export 'src/ui/min_tap_target.dart';
 export 'src/ui/tokens.dart' show PaTokens, formatDuration;

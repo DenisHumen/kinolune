@@ -15,6 +15,7 @@ import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/music/music_pages.dart';
+import 'package:kinolune/screens/music/music_widgets.dart';
 import 'package:kinolune/screens/music/player_covers.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -22,7 +23,8 @@ import 'package:kinolune/shell/film_route.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/liquid_tabs.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show CoverSwap, NowPlayingScreen;
+import 'package:pa_player/pa_player.dart'
+    show CoverSwap, FocusIconButton, NowPlayingScreen;
 
 import 'support/test_app.dart';
 
@@ -243,6 +245,151 @@ void main() {
     // Only one album is the last one.
     expect(over('Last played'), findsNothing);
     expect(over('Recently played'), findsOneWidget);
+    await _done(t, s);
+  });
+
+  testWidgets('TV: a deleted album leaves the large place', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices();
+    final library = s.library as FakeLibrary;
+    final tracks = await library.musicTracks().first;
+    for (final album in ['Nocturne Avenue', 'Analog Dawn']) {
+      await library.recordTrackPlay(
+        tracks.firstWhere((x) => x.item.album == album).id,
+      );
+    }
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.music),
+    );
+    await settle(t);
+    String title() => t.widget<Text>(_key('cover-hero-title')).data!;
+    final first = title();
+    for (var i = 0; i < 6 && title() == first; i++) {
+      await pressKey(
+        t,
+        i < 4 ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowRight,
+      );
+      await settle(t, 6);
+    }
+    final lit = title();
+    expect(lit, isNot(first));
+    await library.deleteMedia([
+      for (final x in tracks)
+        if (x.item.album == lit) x.id,
+    ], permanent: false);
+    await settle(t, 8);
+    expect(title(), isNot(lit), reason: 'nothing of it is left to play');
+    await _done(t, s);
+  });
+
+  testWidgets('TV: the devices button is one of the player bar', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await _playing();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.music),
+    );
+    await settle(t);
+    await t.tap(_key('mini-player-tv'));
+    await settle(t, 20);
+    final queue = _key('np-show-queue');
+    FocusIconButton look(Finder f) => t.widget<FocusIconButton>(f);
+    expect(look(_key('music-handoff-button')).size, look(queue).size);
+    expect(look(_key('music-handoff-button')).iconSize, look(queue).iconSize);
+    // And the remote comes to it on the way to the queue.
+    bool on() => Focus.of(
+      t.element(
+        find.descendant(
+          of: _key('music-handoff-button'),
+          matching: find.byIcon(Icons.devices_outlined),
+        ),
+      ),
+    ).hasPrimaryFocus;
+    for (var i = 0; i < 8 && !on(); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+    }
+    expect(on(), isTrue);
+    await _done(t, s);
+  });
+
+  test('a playlist shows four covers of its music, or one', () {
+    LibraryItem track(int i, String? cover) => LibraryItem(
+      id: '$i',
+      kind: ItemKind.track,
+      title: 'Track $i',
+      artist: 'Artist',
+      album: 'Album $i',
+      posterUrl: cover,
+      filePath: '/music/$i.flac',
+      addedAt: DateTime(2026),
+    );
+    expect(playlistCovers([track(1, null), track(2, '')]), isEmpty);
+    expect(
+      [
+        for (final c in playlistCovers([
+          for (final (i, u) in ['a', 'a', null, 'b', 'c'].indexed) track(i, u),
+        ]))
+          c.url,
+      ],
+      ['a'],
+      reason: 'three different ones do not fill the square',
+    );
+    expect(
+      [
+        for (final c in playlistCovers([
+          for (final (i, u) in ['a', 'b', 'a', 'c', 'd', 'e'].indexed)
+            track(i, u),
+        ]))
+          c.url,
+      ],
+      ['a', 'b', 'c', 'd'],
+    );
+  });
+
+  testWidgets('on the way a cover never covers the words beside it', (t) async {
+    setSurface(t, const Size(1440, 900));
+    final s = await demoServices();
+    await t.pumpWidget(testApp(s, section: Section.music));
+    await settle(t);
+    await t.tap(_key('music-section-albums'));
+    await settle(t, 14);
+    await t.tap(find.text('Tides & Tunnels').first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 16));
+    final title = _key('music-header-title');
+    final landing = find.byType(FilmLanding);
+    final rest = t.getRect(landing);
+    var seen = 0;
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 30));
+      final v = ModalRoute.of(t.element(title))!.animation!.value;
+      if (v >= 1) break;
+      seen++;
+      // The gap between them is the one of the page at rest.
+      final at = t.getRect(title).left;
+      expect(at, greaterThan(rest.right - .5), reason: 'v = $v');
+    }
+    expect(seen, greaterThan(3));
+    await settle(t, 14);
+    expect(t.getRect(title).left, closeTo(rest.right + 40, 1));
+    await _done(t, s);
+  });
+
+  testWidgets('a tablet: a finger pulls the page back too', (t) async {
+    setSurface(t, const Size(1112, 834));
+    final s = await _playing();
+    await t.pumpWidget(testApp(s, section: Section.music));
+    await settle(t);
+    await t.tap(_key('bar-title'));
+    await settle(t, 14);
+    expect(find.byType(NowPlayingScreen), findsOneWidget);
+    final g = await t.startGesture(t.getCenter(find.byType(CoverSwap).last));
+    for (var i = 0; i < 10; i++) {
+      await g.moveBy(const Offset(0, 45));
+      await t.pump(const Duration(milliseconds: 40));
+    }
+    await g.up();
+    await settle(t, 14);
+    expect(find.byType(NowPlayingScreen), findsNothing);
     await _done(t, s);
   });
 

@@ -79,9 +79,10 @@ class _MusicScreenState extends State<MusicScreen> {
   /// Null: Home.
   MusicSection? _section;
 
-  /// TV: the album under the remote; it stands in the large place and lights
-  /// the page.
-  MusicAlbum? _lamp;
+  /// TV: the key of the album under the remote; it stands in the large place
+  /// and lights the page. Only the key: the album itself may change or go
+  /// with the next index.
+  String? _lamp;
   final _lampLater = Debouncer(const Duration(milliseconds: 160));
   final Set<MusicChip> _chips = {};
 
@@ -264,9 +265,10 @@ class _MusicScreenState extends State<MusicScreen> {
     // The large place: what was played last, else what came last; on a TV
     // the album under the remote.
     final first = recent.firstOrNull ?? added.firstOrNull;
-    final hero = d.isTv ? (_lamp ?? first) : first;
+    final lit = d.isTv && _lamp != null ? index.albumByKey(_lamp!) : null;
+    final hero = lit ?? first;
     void light(MusicAlbum a) => _lampLater(() {
-      if (mounted && _lamp?.key != a.key) setState(() => _lamp = a);
+      if (mounted && _lamp != a.key) setState(() => _lamp = a.key);
     });
     final artists = [...index.artists]
       ..sort((a, b) => b.tracks.length.compareTo(a.tracks.length));
@@ -628,43 +630,51 @@ class _MusicScreenState extends State<MusicScreen> {
           stream: _playlists,
           builder: (context, snap) {
             final lists = snap.data ?? const <MusicPlaylist>[];
-            // Every playlist has the cover drawn from its name; what
-            // kind it is stands on it.
+            // A playlist has the covers of its music; what kind it is
+            // stands on them.
             final cards = <Widget Function(double width)>[
               for (final p in smartLists)
-                (w) => AlbumCard(
+                (w) => _playlistCard(
                   key: ValueKey('music-smart-${p.id}'),
                   width: w,
-                  seed: p.name,
-                  artUrl: kDemoArtScheme,
+                  name: p.name,
+                  covers: playlistCovers([
+                    for (final t in p.evaluate(index.tracks)) t.item,
+                  ]),
                   mark: Icons.auto_awesome_rounded,
-                  title: p.name,
                   subtitle: l.musicPlaylistTrackCount(
                     p.evaluate(index.tracks).length,
                   ),
-                  onTap: () => open(
+                  onTap: (_) => open(
                     SmartPlaylistScreen(index: index, playlistId: p.id),
                     p.name,
                   ),
                 ),
               for (final p in lists)
-                (w) => AlbumCard(
+                (w) => PlaylistCovers(
                   key: ValueKey('music-playlist-${p.id}'),
-                  width: w,
-                  seed: p.name,
-                  artUrl: kDemoArtScheme,
-                  // MUS-012: a playlist of a music server.
-                  mark: p.fromServer ? Icons.cloud_queue : null,
-                  title: p.name,
-                  subtitle: p.fromServer
-                      ? l.musicServerPlaylistSubtitle(
-                          p.server!,
-                          l.musicPlaylistTrackCount(p.trackCount),
-                        )
-                      : l.musicPlaylistTrackCount(p.trackCount),
-                  onTap: () => open(
-                    MusicPlaylistScreen(index: index, playlist: p),
-                    p.name,
+                  music: music,
+                  playlist: p,
+                  builder: (covers) => _playlistCard(
+                    width: w,
+                    name: p.name,
+                    covers: covers,
+                    // MUS-012: a playlist of a music server.
+                    mark: p.fromServer ? Icons.cloud_queue : null,
+                    subtitle: p.fromServer
+                        ? l.musicServerPlaylistSubtitle(
+                            p.server!,
+                            l.musicPlaylistTrackCount(p.trackCount),
+                          )
+                        : l.musicPlaylistTrackCount(p.trackCount),
+                    onTap: (covers) => open(
+                      MusicPlaylistScreen(
+                        index: index,
+                        playlist: p,
+                        covers: covers,
+                      ),
+                      p.name,
+                    ),
                   ),
                 ),
             ];
@@ -714,6 +724,25 @@ class _MusicScreenState extends State<MusicScreen> {
       ),
     ];
   }
+
+  Widget _playlistCard({
+    Key? key,
+    required double width,
+    required String name,
+    required List<CoverArt>? covers,
+    required String subtitle,
+    required ValueChanged<List<CoverArt>?> onTap,
+    IconData? mark,
+  }) => AlbumCard(
+    key: key,
+    width: width,
+    seed: name,
+    art: (_) => PlaylistArt(name: name, covers: covers),
+    mark: mark,
+    title: name,
+    subtitle: subtitle,
+    onTap: () => onTap(covers),
+  );
 
   Future<void> _newPlaylist(BuildContext context, LibraryMusic music) async {
     final name = await askPlaylistName(

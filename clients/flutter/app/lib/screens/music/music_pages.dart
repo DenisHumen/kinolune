@@ -247,10 +247,10 @@ Future<void> showAddToMusicPlaylist(
               key: ValueKey('music-add-to-${p.id}'),
               title: p.name,
               subtitle: l.musicPlaylistTrackCount(p.trackCount),
-              art: Artwork(
-                url: kDemoArtScheme,
-                seed: p.name,
-                style: ArtStyle.album,
+              art: PlaylistCovers(
+                music: music,
+                playlist: p,
+                builder: (covers) => PlaylistArt(name: p.name, covers: covers),
               ),
               onTap: () => Navigator.pop(context, p),
             ),
@@ -598,6 +598,7 @@ class TrackListScreen extends StatelessWidget {
     required this.tracks,
     required this.artSeed,
     this.artUrl,
+    this.art,
     this.round = const [],
     this.more = const [],
   });
@@ -607,6 +608,9 @@ class TrackListScreen extends StatelessWidget {
   final List<MusicTrack> tracks;
   final String? artUrl;
   final String artSeed;
+
+  /// Instead of the cover at [artUrl], which still lights the page.
+  final Widget? art;
 
   /// More round buttons after Shuffle (a playlist's download).
   final List<Widget> round;
@@ -623,7 +627,9 @@ class TrackListScreen extends StatelessWidget {
       slivers: [
         SliverToBoxAdapter(
           child: CoverPageHeader(
-            art: Artwork(url: artUrl, seed: artSeed, style: ArtStyle.album),
+            art:
+                art ??
+                Artwork(url: artUrl, seed: artSeed, style: ArtStyle.album),
             artUrl: artUrl,
             artSeed: artSeed,
             overline: overline,
@@ -668,10 +674,14 @@ class MusicPlaylistScreen extends StatelessWidget {
     super.key,
     required this.index,
     required this.playlist,
+    this.covers,
   });
 
   final MusicIndex index;
   final MusicPlaylist playlist;
+
+  /// The covers its card had: the page opens out of them.
+  final List<CoverArt>? covers;
 
   @override
   Widget build(BuildContext context) {
@@ -684,6 +694,7 @@ class MusicPlaylistScreen extends StatelessWidget {
           for (final i in snap.data ?? const <LibraryItem>[])
             byId[i.id] ?? MusicTrack.fromItem(i),
         ];
+        final covers = snap.hasData ? playlistCovers(snap.data!) : this.covers;
         return TrackListScreen(
           overline: switch (playlist.server) {
             final server? => context.l10n.musicServerPlaylistLabel(server),
@@ -691,9 +702,9 @@ class MusicPlaylistScreen extends StatelessWidget {
           },
           title: playlist.name,
           tracks: tracks,
-          // The cover it has in the list: the page opens out of it.
-          artUrl: kDemoArtScheme,
-          artSeed: playlist.name,
+          art: PlaylistArt(name: playlist.name, covers: covers),
+          artUrl: covers?.firstOrNull?.url ?? kDemoArtScheme,
+          artSeed: covers?.firstOrNull?.seed ?? playlist.name,
           round: [
             ?offlineListButton(
               context,
