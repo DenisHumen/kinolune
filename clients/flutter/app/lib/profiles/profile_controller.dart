@@ -99,6 +99,10 @@ class ProfileController extends ChangeNotifier {
   /// Called after the active profile changed (AppServices reloads).
   Future<void> Function(LibraryProfile active)? onSwitched;
 
+  /// What must still be written with the active profile before another one
+  /// is (UI-076: the place of a film cut off with the app).
+  Future<void> Function()? beforeSwitch;
+
   bool get available => store != null;
 
   List<LibraryProfile> _all = const [];
@@ -418,6 +422,7 @@ class ProfileController extends ChangeNotifier {
     final own = asksOwnPin(target);
     if (own && limiter.locked) return PinCheck.locked;
     final failures = limiter.failures;
+    await beforeSwitch?.call().timeout(switchWaitsAtMost, onTimeout: () {});
     final LibraryProfile? p;
     try {
       p = await s.switchProfile(target.id, pin: own ? pin : null);

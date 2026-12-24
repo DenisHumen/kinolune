@@ -9,17 +9,40 @@ import 'dart:async';
 class Late<T extends Object> {
   final _joined = Completer<T>();
   T? _value;
+  bool _standIn = false;
 
-  /// Null until [attach].
+  /// Null until [attach] or [giveUp].
   T? get value => _value;
 
-  Future<T> get future => _joined.future;
+  /// Nobody waits any more, but the service itself is not there: it failed
+  /// or has not answered yet.
+  bool get standIn => _standIn;
 
-  /// Puts the service in its place, once.
-  void attach(T service) {
+  /// The service, or what stands in for it.
+  Future<T> get future => switch (_value) {
+    final v? => Future.value(v),
+    null => _joined.future,
+  };
+
+  /// Puts the service in its place, once; also after [giveUp]. False when
+  /// there is one already.
+  bool attach(T service) {
+    if (_value != null && !_standIn) return false;
+    _standIn = false;
+    _put(service);
+    return true;
+  }
+
+  /// [none] answers from now on, until the service comes after all.
+  void giveUp(T none) {
     if (_value != null) return;
+    _standIn = true;
+    _put(none);
+  }
+
+  void _put(T service) {
     _value = service;
-    _joined.complete(service);
+    if (!_joined.isCompleted) _joined.complete(service);
   }
 
   /// A stream of the service; listened to before [attach], it begins then.

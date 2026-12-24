@@ -50,7 +50,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   unawaited(
     collectAndroidExitReasons(Diagnostics.instance, services.preferences),
   );
-  unawaited(_startLive(services));
+  _startLive(services);
   unawaited(services.serverNotices?.start());
   _familyNotices(start);
   // LIB-024: sources are checked when the app comes back and when the
@@ -60,15 +60,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   watchSyncPace(services.sync);
   // SUB-012: cloud sync rounds (only with an account backend).
   if (AppConfig.accountBackendUrl.isNotEmpty) _followAccount(services);
-  // NET-019 (ADR-0072): downloads go on in the background on Android (a
-  // dataSync foreground service, WorkManager kicks) and, NET-022 (ADR-0261),
-  // on iOS (background tasks of the system).
-  if (services.offline case final offline?
-      when Platform.isAndroid || Platform.isIOS) {
-    unawaited(
-      BackgroundDownloads(offline, preferences: services.preferences).start(),
-    );
-  }
+  followOffline(services);
   await _followRemoteConfig(start, twitch);
   // UI-054: online trailers play in the same web view on Windows and Linux
   // once its runtime is found.
@@ -88,14 +80,24 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   if (kinolunePlusActive) unawaited(startPlusStoreSync());
 }
 
-/// The system may ask about notifications here: nothing waits for it.
-Future<void> _startLive(AppServices services) async {
-  try {
-    await services.initLive();
-  } catch (e) {
-    debugPrint('Live notifications not started: $e');
-  }
-  _watchLiveNotifications(services);
+/// NET-019 (ADR-0072): downloads go on in the background on Android (a
+/// dataSync foreground service, WorkManager kicks) and, NET-022 (ADR-0261),
+/// on iOS (background tasks of the system).
+void followOffline(AppServices services) {
+  final offline = services.offline;
+  if (offline == null || !(Platform.isAndroid || Platform.isIOS)) return;
+  unawaited(
+    BackgroundDownloads(offline, preferences: services.preferences).start(),
+  );
+}
+
+/// The system may ask about notifications here: nothing waits for it, and
+/// the account is followed from before the question.
+void _startLive(AppServices services) {
+  final started = services.initLive().catchError(
+    (Object e) => debugPrint('Live notifications not started: $e'),
+  );
+  _watchLiveNotifications(services, started);
 }
 
 void _registerTwitchPlayers(AppStart start, TwitchStart found) {
@@ -215,18 +217,23 @@ Future<void> _followRemoteConfig(AppStart start, TwitchStart twitch) async {
 
 /// TWI-009: polls when the app comes back; restarts the watcher after a
 /// sign-in change; schedules the Android background check while
-/// notifications are on and someone is signed in.
-void _watchLiveNotifications(AppServices services) {
+/// notifications are on and someone is signed in ([started]: the settings
+/// are read and the system has answered).
+void _watchLiveNotifications(AppServices services, Future<void> started) {
   final live = services.liveNotifications;
   AppLifecycleListener(onResume: live.resumed);
   var account = services.twitch.account?.userId;
   bool? scheduled;
+  var ready = false;
   void sync() {
+    // UI-076: not opened yet: that is no sign-out.
+    if (!services.twitch.accountKnown) return;
     final now = services.twitch.account?.userId;
     if (now != account) {
       account = now;
       unawaited(live.restart());
     }
+    if (!ready) return;
     final on = !AppConfig.demo && live.enabled && now != null;
     if (on != scheduled) {
       scheduled = on;
@@ -236,7 +243,12 @@ void _watchLiveNotifications(AppServices services) {
 
   services.twitch.addListener(sync);
   live.addListener(sync);
-  sync();
+  unawaited(
+    started.then((_) {
+      ready = true;
+      sync();
+    }),
+  );
 }
 
 /// BUG-030: checks [config] after start, on a timer and on resume; a newer

@@ -7,6 +7,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../sync/device_sync.dart';
 import 'late.dart';
 
@@ -14,6 +16,7 @@ class LateDeviceSync implements DeviceSync {
   final _late = Late<DeviceSync>();
   final _events = StreamController<SyncEvent>.broadcast();
   ({bool foreground, bool metered})? _appState;
+  bool _started = false;
 
   /// The opened service itself; null until [attach].
   DeviceSync? get opened => _late.value;
@@ -21,13 +24,30 @@ class LateDeviceSync implements DeviceSync {
   /// [sync] takes over. It must not have been started yet: its first events
   /// go to everyone who listens already.
   void attach(DeviceSync sync) {
-    if (_late.value != null) return;
+    if (_late.value != null && !_late.standIn) return;
+    final after = _late.standIn;
     sync.events.listen(_events.add, onError: _events.addError);
     if (_appState case (:final foreground, :final metered)?) {
       sync.setAppState(foreground: foreground, metered: metered);
     }
     _late.attach(sync);
     // Whether there is a family is known now.
+    _events.add(const SyncEvent(SyncEventKind.devicesChanged));
+    // It came after [giveUp]: the start of the sync has been and gone.
+    if (after && _started) {
+      unawaited(
+        sync.start().then(
+          (_) {},
+          onError: (Object e) => debugPrint('Late sync not started: $e'),
+        ),
+      );
+    }
+  }
+
+  /// No sync, until [attach] after all.
+  void giveUp() {
+    if (_late.value != null) return;
+    _late.giveUp(const NoDeviceSync());
     _events.add(const SyncEvent(SyncEventKind.devicesChanged));
   }
 
@@ -53,7 +73,10 @@ class LateDeviceSync implements DeviceSync {
   String get fingerprint => _late.value?.fingerprint ?? '';
 
   @override
-  Future<bool> start() async => (await _late.future).start();
+  Future<bool> start() async {
+    _started = true;
+    return (await _late.future).start();
+  }
 
   @override
   Future<FolderSyncState> folderSync() async =>

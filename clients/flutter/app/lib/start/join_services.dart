@@ -12,7 +12,8 @@
 //  5. follow_services.dart: what only reacts (notices, pushes, updates).
 //
 // A service that fails to open costs only itself; one that does not answer
-// costs the others [stepWaitsAtMost] once, and is «none» for this session.
+// costs the others [stepWaitsAtMost] once. Until it answers it is «none»; if
+// it does after all, it takes its place then (`late` of [openStep]).
 
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -41,7 +42,6 @@ import '../sources/core_discovery.dart';
 import '../sources/core_server_admin.dart';
 import '../sources/core_server_family.dart';
 import '../sources/core_source_manager.dart';
-import '../sources/discovery.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/kinolune_link.dart';
 import '../sources/library_source_manager.dart';
@@ -49,6 +49,7 @@ import '../sources/nextcloud_link.dart';
 import '../sources/plex_link.dart';
 import '../sources/remote_access.dart';
 import '../sources/server_notice.dart' show ServerNoticeSeen;
+import '../sources/source_manager.dart';
 import '../sources/subsonic_link.dart';
 import '../sync/device_info.dart';
 import '../sync/device_sync.dart';
@@ -59,11 +60,11 @@ import '../twitch/core_twitch_backend.dart';
 import '../twitch/core_twitch_native.dart';
 import '../twitch/twitch_archive.dart';
 import '../twitch/twitch_auth_sync.dart';
-import '../twitch/twitch_backend.dart';
 import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_native.dart';
 import 'app_start.dart';
-import 'late_sources.dart';
+import 'follow_services.dart' show followOffline;
+import 'running_time.dart';
 import 'start_trace.dart';
 
 /// What the Twitch part of [joinServices] leaves for follow_services.dart.
@@ -86,6 +87,7 @@ Future<TwitchStart> joinServices(
 }) async {
   final services = start.services;
   final twitch = TwitchStart();
+  // Late ones wait for the next start: the scan has begun without them.
   services.movedFolders = await openStep('folders', () => folders) ?? const {};
   if (start.library case final RustLibrary library when start.onRustCore) {
     await _group('sources', _sources(start, library));
@@ -104,21 +106,42 @@ Future<TwitchStart> joinServices(
   return twitch;
 }
 
-/// Longer than the deadlines of the core's secret store (5 s to open it,
-/// 10 s for a call), which the first steps may meet.
+/// Longer than the deadlines of the core's secret store on a desktop (5 s to
+/// open it, 10 s for a call). On a phone a call may take 30 s
+/// (`PLATFORM_CALL_TIMEOUT` in the core): such a service comes late.
 const stepWaitsAtMost = Duration(seconds: 20);
 
 /// Runs [open] as the step [name]; null (and a line in the log) when it
-/// fails or does not answer: the next steps go on.
+/// fails or does not answer in [stepWaitsAtMost] of the app's running time:
+/// the next steps go on. What answers later goes to [late], which gives it
+/// the place it would have had: opened, it works in the core already.
 @visibleForTesting
-Future<T?> openStep<T>(String name, Future<T> Function() open) async {
+Future<T?> openStep<T extends Object>(
+  String name,
+  Future<T?> Function() open, {
+  void Function(T service)? late,
+  Duration Function()? clock,
+}) async {
+  Future<T?>? opening;
   try {
     return await StartTrace.instance.step(
       name,
-      () => open().timeout(stepWaitsAtMost),
+      () => withinRunningTime(opening = open(), stepWaitsAtMost, clock: clock),
     );
   } catch (e) {
     debugPrint('$name unavailable: $e');
+    // Nothing comes from one that has failed.
+    if (late != null && e is TimeoutException) {
+      unawaited(
+        opening
+            ?.then((service) {
+              if (service == null) return;
+              debugPrint('$name is there after all');
+              late(service);
+            })
+            .catchError((Object e) => debugPrint('$name not taken: $e')),
+      );
+    }
     return null;
   }
 }
@@ -139,9 +162,13 @@ Future<void> _sources(AppStart start, RustLibrary library) async {
   // Keystore through this callback; desktop uses the OS keychain or, when
   // it does not work, an encrypted file (CORE-007). Before everything that
   // takes the store opened here.
-  final secrets =
-      await openStep('secrets', () => _openSecrets(dir)) ??
-      const SecretStorageInfo.unknown();
+  void secretsThere(SecretStorageInfo info) =>
+      start.services.join((s) => s.secretStorage = info);
+  final secrets = await openStep(
+    'secrets',
+    () => _openSecrets(dir),
+    late: secretsThere,
+  );
   // LIB-018: the core scans and streams SMB and WebDAV sources itself,
   // with the passwords of the store opened above.
   await openStep('library.sources', () => library.connectSources(dir));
@@ -149,98 +176,131 @@ Future<void> _sources(AppStart start, RustLibrary library) async {
   // UI-005: the Rust source manager over the same database. Without it
   // (the secret store cannot open) the Sources screen runs reduced: local
   // folders only.
+  Future<void> managerThere(SourceManager manager) async {
+    start.sources.attach(manager);
+    // NET-020: shares and servers on the LAN for the add-source flow (mDNS
+    // through the core; browses only while that flow is open).
+    final discovery = await openStep(
+      'discovery',
+      CoreSourceDiscovery.open,
+      late: start.discovery.attach,
+    );
+    if (discovery != null) start.discovery.attach(discovery);
+  }
+
   final manager = await openStep(
     'source_manager',
     () => CoreSourceManager.open(dbPath: '$dir/$coreDbFileName', dataDir: dir),
+    late: (manager) {
+      unawaited(managerThere(manager));
+      unawaited(start.services.refreshSources());
+    },
   );
-  start.sources.attach(manager ?? LibrarySourceManager(library));
-  // NET-020: shares and servers on the LAN for the add-source flow (mDNS
-  // through the core; browses only while that flow is open).
-  start.discovery.attach(
-    (manager == null
-            ? null
-            : await openStep('discovery', CoreSourceDiscovery.open)) ??
-        const NoSourceDiscovery(),
-  );
-  start.services.join((s) => s.secretStorage = secrets);
+  if (manager != null) {
+    await managerThere(manager);
+  } else {
+    start.sources.giveUp(LibrarySourceManager(library));
+  }
+  start.discovery.giveUp();
+  if (secrets != null) secretsThere(secrets);
 }
 
 /// Media servers, the own server, clouds.
 Future<void> _servers(AppStart start, RustLibrary library) async {
   final dir = start.device.dataDir;
   final lib = library.core;
+  final join = start.services.join;
   // NET-014: Jellyfin sign-in, playback method and reports.
   final jellyfin = await openStep(
     'jellyfin',
     () => CoreJellyfinLink.open(library: lib, dataDir: dir),
+    late: (link) => join((s) => s.jellyfin = link),
   );
   // NET-012: Plex sign-in with a code at plex.tv/link.
   final plex = await openStep(
     'plex',
     () => CorePlexLink.open(library: lib, dataDir: dir),
+    late: (link) => join((s) => s.plex = link),
   );
   // NET-025: Nextcloud sign-in in the browser.
   final nextcloud = await openStep(
     'nextcloud',
     () => CoreNextcloudLink.open(library: lib, dataDir: dir),
+    late: (link) => join((s) => s.nextcloud = link),
   );
   // SRV-006: the own Kinolune server.
   final own = await openStep(
     'own_server',
     () => CoreKinoluneLink.open(dbPath: '$dir/$coreDbFileName', dataDir: dir),
+    late: (own) => unawaited(_ownServerLate(start, library, own)),
   );
   // NET-016: Subsonic server checks and scrobbles.
   final subsonic = await openStep(
     'subsonic',
     () => CoreSubsonicLink.open(library: lib, dataDir: dir),
+    late: (link) => join((s) => s.subsonic = link),
   );
   // SYNC-011: Trakt sign-in, scrobbles, history, watchlist, ratings.
   final trakt = await openStep(
     'trakt',
     () => CoreTraktLink.open(library: lib, dataDir: dir),
+    late: (link) => join((s) => s.trakt = link),
   );
   // NET-017: cloud storages (MEGA, Google Drive, OneDrive, Dropbox).
   final cloud = await openStep(
     'cloud',
     () => CoreCloudLink.open(library: lib, dataDir: dir),
+    late: (link) => join((s) => s.cloud = link),
   );
+  if (own != null) {
+    await _ownServer(start, library, own);
+  } else {
+    start.servers.giveUp();
+  }
+  // Those that came late meanwhile stay.
+  join(
+    (s) => s
+      ..jellyfin ??= jellyfin
+      ..plex ??= plex
+      ..nextcloud ??= nextcloud
+      ..subsonic ??= subsonic
+      ..trakt ??= trakt
+      ..cloud ??= cloud,
+  );
+}
+
+/// What stands on the own Kinolune server (SRV-006).
+Future<void> _ownServer(
+  AppStart start,
+  RustLibrary library,
+  CoreKinoluneLink own,
+) async {
+  final dir = start.device.dataDir;
   final cache = await openStep('cache_dir', getApplicationCacheDirectory);
   // SRV-025: one library of all the user's servers, read again every minute
   // (a server that comes back shows up by itself).
   start.servers.attach(
-    own == null
-        ? const NoServerFamilyLink()
-        : CoreServerFamilyLink(
-            own.core,
-            library,
-            posterDir: '${cache?.path ?? dir}/server-posters',
-          ),
+    CoreServerFamilyLink(
+      own.core,
+      library,
+      posterDir: '${cache?.path ?? dir}/server-posters',
+    ),
   );
   start.services.serverFamily?.startAutoRefresh();
-  if (own != null) {
-    // SRV-013: the way to the server is chosen again when the device
-    // changes networks.
-    final LibraryRemoteAccess remote = library;
-    listenConnectivity(
-      (_) => unawaited(
-        remote.networkChanged().catchError(
-          (Object e) => debugPrint('Network change not handled: $e'),
-        ),
+  // SRV-013: the way to the server is chosen again when the device changes
+  // networks.
+  final LibraryRemoteAccess remote = library;
+  listenConnectivity(
+    (_) => unawaited(
+      remote.networkChanged().catchError(
+        (Object e) => debugPrint('Network change not handled: $e'),
       ),
-      what: 'remote access',
-    );
-  }
-  start.services.join((s) {
-    s
-      ..jellyfin = jellyfin
-      ..plex = plex
-      ..nextcloud = nextcloud
-      ..subsonic = subsonic
-      ..trakt = trakt
-      ..cloud = cloud
-      ..kinolune = own;
-    if (own == null) return;
-    s
+    ),
+    what: 'remote access',
+  );
+  start.services.join(
+    (s) => s
+      ..kinolune = own
       ..remoteAccess = CoreRemoteAccessLink(own.core)
       // SRV-021: setting the own server up from the app.
       ..serverSetup = const CoreServerSetupLink()
@@ -256,16 +316,37 @@ Future<void> _servers(AppStart start, RustLibrary library) async {
                 AppConfig.askNotifications
             ? requestNotificationPermission
             : null,
-      );
-  });
+      ),
+  );
+}
+
+Future<void> _ownServerLate(
+  AppStart start,
+  RustLibrary library,
+  CoreKinoluneLink own,
+) async {
+  await _ownServer(start, library, own);
+  unawaited(start.services.serverFamily?.refreshAll());
+  // Else followServices starts them.
+  if (start.services.joined) await start.services.serverNotices?.start();
 }
 
 /// The family of devices and what is reachable now.
 Future<void> _family(AppStart start, RustLibrary library) async {
   final dir = start.device.dataDir;
   final formFactor = start.device.formFactor;
-  // UI-019: pairing and LAN sync over the same database.
-  final sync = await openStep(
+  CoreAvailabilityService? monitor;
+  CoreDeviceSync? sync;
+  Future<void> syncThere(CoreDeviceSync opened) async {
+    sync = opened;
+    start.sync.attach(opened);
+    monitor?.attachSync(opened.core);
+    await openStep('multicast', () => holdMulticastLock(true));
+  }
+
+  // UI-019: pairing and LAN sync over the same database. A late one is taken
+  // too: the core syncs through a folder from the moment it is open.
+  final opened = await openStep(
     'device_sync',
     () async => CoreDeviceSync.open(
       library: library.core,
@@ -277,24 +358,31 @@ Future<void> _family(AppStart start, RustLibrary library) async {
         FormFactor.desktop => CoreDeviceClass.desktop,
       },
     ),
+    late: (sync) => unawaited(syncThere(sync)),
   );
-  start.sync.attach(sync ?? const NoDeviceSync());
-  if (sync != null) {
-    await openStep('multicast', () => holdMulticastLock(true));
+  if (opened != null) {
+    await syncThere(opened);
+  } else {
+    start.sync.giveUp();
   }
   // NET-024: one availability monitor for every source, the devices of the
   // family and the sync folder (the indicator is UI-053).
-  final monitor = await openStep(
+  void monitorThere(CoreAvailabilityService opened) {
+    monitor = opened;
+    if (sync case final sync?) opened.attachSync(sync.core);
+    start.availability.attach(opened);
+  }
+
+  final availability = await openStep(
     'availability',
     () => CoreAvailabilityService.open(
       dbPath: '$dir/$coreDbFileName',
       dataDir: dir,
       mobile: formFactor == FormFactor.phone,
     ),
+    late: monitorThere,
   );
-  if (monitor == null) return;
-  if (sync != null) monitor.attachSync(sync.core);
-  start.availability.attach(monitor);
+  if (availability != null) monitorThere(availability);
 }
 
 /// The Streams section, its native player and recordings.
@@ -307,6 +395,7 @@ Future<void> _twitch(
   final services = start.services;
   // TWI-013: the Streams section over the same database (favourites, cache,
   // progress); Helix only with a client id.
+  core.CoreRemoteConfig? chapters;
   final backend = await openStep(
     'twitch',
     () => CoreTwitchBackend.open(
@@ -316,18 +405,20 @@ Future<void> _twitch(
           ? null
           : AppConfig.twitchClientId,
     ),
+    late: (backend) => unawaited(() async {
+      backend.chaptersConfig = chapters;
+      start.twitch.attach(backend);
+      await services.twitch.initAccount();
+      await _twitchAccount(start, library, backend);
+      await _twitchArchive(start, library, backend);
+      if (services.joined) await services.initArchive();
+    }()),
   );
-  start.twitch.attach(backend ?? const LocalTwitchBackend());
-  // TWI-045: the Twitch sign-in on all of the family's devices.
-  if (start.sync.opened case final CoreDeviceSync family when backend != null) {
-    twitchAuthSync.value = await openStep(
-      'twitch.family',
-      () => CoreTwitchAuthSyncService.open(
-        library: library.core,
-        twitch: backend.coreTwitch,
-        events: family.events,
-      ),
-    );
+  if (backend != null) {
+    start.twitch.attach(backend);
+    await _twitchAccount(start, library, backend);
+  } else {
+    start.twitch.giveUp();
   }
   // TWI-004: native Twitch playback only in full builds and only while the
   // signed remote config allows it (the player: TWI-014).
@@ -348,7 +439,10 @@ Future<void> _twitch(
       channelPanelsLoader = coreChannelPanelsLoader(config);
     }
     // TWI-042: VOD chapters from GQL when the config allows.
-    backend?.chaptersConfig = config;
+    chapters = config;
+    if (start.twitch.opened case final CoreTwitchBackend backend) {
+      backend.chaptersConfig = config;
+    }
     services.twitch.applyNativeConfig(allowed: source != null, killed: killed);
   }
   // TWI-014: the player lab (manual checks) stands in for usher; full
@@ -358,14 +452,57 @@ Future<void> _twitch(
     out.native = LabTwitchNativeSource(lab);
     services.twitch.applyNativeConfig(allowed: true, killed: false);
   }
-  // TWI-017: VOD downloads, full builds only, while the signed remote
-  // config allows them (`twitch.archive`) and someone is signed in.
-  if (!AppFlavor.twitchArchive || backend == null) return;
+  if (backend != null) await _twitchArchive(start, library, backend);
+}
+
+/// TWI-045: the Twitch sign-in on all of the family's devices.
+Future<void> _twitchAccount(
+  AppStart start,
+  RustLibrary library,
+  CoreTwitchBackend backend,
+) async {
+  final family = start.sync.opened;
+  if (family is! CoreDeviceSync) return;
+  void there(CoreTwitchAuthSyncService service) =>
+      twitchAuthSync.value = service;
+  final service = await openStep(
+    'twitch.family',
+    () => CoreTwitchAuthSyncService.open(
+      library: library.core,
+      twitch: backend.coreTwitch,
+      events: family.events,
+    ),
+    late: there,
+  );
+  if (service != null) there(service);
+}
+
+/// TWI-017: VOD downloads, full builds only, while the signed remote config
+/// allows them (`twitch.archive`) and someone is signed in.
+Future<void> _twitchArchive(
+  AppStart start,
+  RustLibrary library,
+  CoreTwitchBackend backend,
+) async {
+  if (!AppFlavor.twitchArchive) return;
+  void there(CoreTwitchDownloadsSource queue) =>
+      _archiveOn(start, library, queue);
   final queue = await openStep(
     'twitch.downloads',
-    () => _twitchDownloads(backend, library, dir),
+    () => _twitchDownloads(backend, library, start.device.dataDir),
+    late: (queue) {
+      there(queue);
+      if (start.services.joined) unawaited(start.services.initArchive());
+    },
   );
-  if (queue == null) return;
+  if (queue != null) there(queue);
+}
+
+void _archiveOn(
+  AppStart start,
+  RustLibrary library,
+  CoreTwitchDownloadsSource queue,
+) {
   // TWI-019: recordings, rules, saved files on the same queue; rule changes
   // carry the library's parent token (ADR-0097).
   final archive = CoreTwitchArchive(
@@ -373,7 +510,7 @@ Future<void> _twitch(
     parentToken: () => library.parentToken,
   );
   start.followLive = archive.followLive;
-  services.join(
+  start.services.join(
     (s) => s
       ..twitchDownloads = queue
       ..twitchArchive = archive,
@@ -385,13 +522,24 @@ Future<void> _device(AppStart start, RustLibrary library) async {
   final dir = start.device.dataDir;
   // NET-019: offline copies of network items, on the job queue of the
   // library database.
+  void offlineThere(CoreOfflineBackend backend) {
+    final offline = OfflineController(backend);
+    watchNetwork(offline);
+    start.services.join((s) => s.offline = offline);
+  }
+
   final backend = await openStep(
     'offline',
     () async => CoreOfflineBackend.open(
       library: library.core,
       folder: await offlineFolder(dir),
     ),
+    late: (backend) {
+      offlineThere(backend);
+      if (start.services.joined) followOffline(start.services);
+    },
   );
+  if (backend != null) offlineThere(backend);
   // PKG-018: full builds only; the daily check starts in the background.
   final updates = await openStep(
     'updates',
@@ -402,17 +550,9 @@ Future<void> _device(AppStart start, RustLibrary library) async {
       // PKG-024: a TV never restarts by itself.
       tv: start.device.formFactor == FormFactor.tv,
     ),
+    late: (updates) => start.services.join((s) => s.updates = updates),
   );
-  OfflineController? offline;
-  if (backend != null) {
-    offline = OfflineController(backend);
-    watchNetwork(offline);
-  }
-  start.services.join(
-    (s) => s
-      ..offline = offline
-      ..updates = updates,
-  );
+  if (updates != null) start.services.join((s) => s.updates = updates);
 }
 
 /// Opens the core's secret store: the platform store on Android and iOS

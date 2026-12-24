@@ -753,7 +753,13 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
     final List<Widget> rows;
     if (source == null) {
       rows = [
-        if (services.managedSources.isEmpty)
+        // UI-076: on the first screen they may not be read yet.
+        if (services.managedSources.isEmpty && !services.managedSourcesKnown)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (services.managedSources.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(l.settingsNoSources),

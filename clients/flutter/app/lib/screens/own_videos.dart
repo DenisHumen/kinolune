@@ -24,6 +24,7 @@ import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
 import 'playback.dart' show offerMusicResume;
+import 'video_opening.dart';
 import '../widgets/k_overlays.dart';
 
 /// The content kinds of the app's library, if it has them (the Rust core).
@@ -67,6 +68,7 @@ Future<void> playOwnVideo(
   final l = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final navigator = Navigator.of(context, rootNavigator: true);
+  VideoOpening.drop();
   final uris = await kinds.ownVideoPlayUris(video);
   if (uris.isEmpty) {
     messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));

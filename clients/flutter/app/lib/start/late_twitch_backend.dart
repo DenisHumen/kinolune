@@ -20,6 +20,13 @@ class LateTwitchBackend implements TwitchBackend {
 
   void attach(TwitchBackend backend) => _late.attach(backend);
 
+  /// Favourites only, until [attach] after all.
+  void giveUp() => _late.giveUp(const LocalTwitchBackend());
+
+  /// The section could not be opened: whether someone is signed in is not
+  /// known, so nothing of theirs may be forgotten.
+  bool get givenUp => _late.standIn;
+
   @override
   bool get canSignIn => _late.value?.canSignIn ?? expectSignIn;
 

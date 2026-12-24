@@ -311,6 +311,13 @@ class TwitchService extends ChangeNotifier {
     LateTwitchBackend(:final opened?) => opened,
     final b => b,
   };
+
+  /// UI-076: false when the section could not be opened in time: then
+  /// [account] says nothing about a sign-in.
+  bool get accountKnown => switch (_backend) {
+    LateTwitchBackend(givenUp: true) => false,
+    _ => true,
+  };
   final Preferences preferences;
   final DateTime Function() clock;
 
@@ -585,7 +592,9 @@ class TwitchService extends ChangeNotifier {
   /// The signed-in account, once the backend is open: before that there is
   /// none to see, and its cached profile must stay.
   Future<void> initAccount() async {
-    if (_profile != null && account == null) await _forgetProfile();
+    if (_profile != null && account == null && accountKnown) {
+      await _forgetProfile();
+    }
     notifyListeners();
     // At start: at most once a day (refreshAccount checks the age).
     if (account != null) unawaited(refreshAccount());

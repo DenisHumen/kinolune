@@ -31,7 +31,6 @@ import '../sync/remote_input_platform.dart';
 import '../twitch/core_twitch_backend.dart';
 import '../twitch/live_notifications.dart' show LivePower;
 import '../twitch/live_notifications_platform.dart';
-import '../twitch/twitch_backend.dart' show LocalTwitchBackend;
 import '../widgets/artwork_image.dart' show loopbackArtReady;
 import 'late_device_sync.dart';
 import 'late_sources.dart';
@@ -165,14 +164,14 @@ class AppStart {
   }
 
   /// After everything was tried: a place that is still empty gets «there is
-  /// none», so nobody waits for a service that will not come.
+  /// none», so nobody waits for a service that may not come.
   void settle() {
     if (!sourcesReached.isCompleted) sourcesReached.complete();
-    sources.attach(LibrarySourceManager(library));
-    discovery.attach(const NoSourceDiscovery());
-    sync.attach(const NoDeviceSync());
-    servers.attach(const NoServerFamilyLink());
-    twitch.attach(const LocalTwitchBackend());
+    sources.giveUp(LibrarySourceManager(library));
+    discovery.giveUp();
+    sync.giveUp();
+    servers.giveUp();
+    twitch.giveUp();
   }
 }
 

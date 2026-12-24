@@ -326,12 +326,16 @@ class MusicScrobbleController extends ChangeNotifier {
   Future<void> load() async {
     final b = backend;
     if (b == null) return;
+    final reading = ++_reading;
     try {
       _profile = await profileId() ?? 'default';
     } catch (_) {
       _profile = 'default';
     }
     final raw = await secureStore.read(scrobbleAccountsKey(_profile));
+    // Another profile was picked while the keychain was silent, or the user
+    // has connected an account.
+    if (reading != _reading) return;
     try {
       _accounts = ScrobbleAccounts.fromJson(
         raw == null ? null : jsonDecode(raw),
@@ -347,11 +351,23 @@ class MusicScrobbleController extends ChangeNotifier {
     _flushTimer ??= Timer.periodic(flushEvery, (_) => unawaited(flush()));
   }
 
-  /// Another profile became active.
+  /// Counts [load] and what makes a running one out of date.
+  int _reading = 0;
+
+  /// Another profile became active: nothing goes to the old one's accounts
+  /// from here on, however long the new ones take to read.
   Future<void> switchProfile() async {
+    detach();
+    await load();
+  }
+
+  /// The first half of [switchProfile]: no accounts until [load].
+  void detach() {
+    _reading++;
     _currentId = null;
     _enqueue(() => backend?.stopped() ?? Future.value());
-    await load();
+    _accounts = const ScrobbleAccounts();
+    unawaited(_apply());
   }
 
   Future<void> _apply() async {
@@ -376,6 +392,7 @@ class MusicScrobbleController extends ChangeNotifier {
   }
 
   Future<void> _save(ScrobbleAccounts a) async {
+    _reading++;
     _accounts = a;
     await secureStore.write(
       scrobbleAccountsKey(_profile),

@@ -33,6 +33,7 @@ import '../../twitch/twitch_watch_host.dart' show twitchSignInLinkKind;
 import '../../widgets/qr_code.dart';
 import '../playback.dart' show ProgressWriter;
 import 'channel/channel_links.dart' show channelLinkToPhone;
+import '../video_opening.dart';
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
 import '../../widgets/k_overlays.dart';
@@ -111,6 +112,7 @@ Future<void> playTwitchFile(
   final services = Services.read(context);
   final source = plan.source;
   final uri = source.uri!;
+  VideoOpening.drop();
   final archive = services.visibleArchive;
   TwitchSavedFile? saved;
   if (archive != null && source.route == TwitchSourceRoute.device) {

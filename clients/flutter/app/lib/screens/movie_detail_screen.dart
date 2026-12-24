@@ -213,19 +213,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       context,
       'Watched mark of ${_item.id}', // l10n-ignore
       () => on
-          ? markWatched(
-              services.library,
-              _item,
-              server: services.jellyfin,
-              trakt: services.trakt,
-            )
-          : markUnwatched(
-              services.library,
-              marks!,
-              _item,
-              server: services.jellyfin,
-              trakt: services.trakt,
-            ),
+          ? markWatched(services.library, _item, services: services)
+          : markUnwatched(services.library, marks!, _item, services: services),
     );
     if (ok && mounted) setState(() => _watched = on);
   }

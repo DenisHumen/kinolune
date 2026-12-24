@@ -47,10 +47,14 @@ class SourcesScreen extends StatefulWidget {
 class _SourcesScreenState extends State<SourcesScreen> {
   final Set<String> _checking = {};
 
+  late bool _toCheck = widget.checkOnOpen;
+
   @override
-  void initState() {
-    super.initState();
-    if (widget.checkOnOpen) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // UI-076: opened on the first screen: once the sources are known.
+    if (_toCheck && Services.of(context).managedSourcesKnown) {
+      _toCheck = false;
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkAll());
     }
   }
@@ -167,7 +171,16 @@ class _SourcesScreenState extends State<SourcesScreen> {
                         ),
                       // UI-053: sync through a source that is down waits.
                       const SyncPausedPlate(),
-                      if (sources.isEmpty)
+                      if (sources.isEmpty && !services.managedSourcesKnown)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 16),
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              key: ValueKey('sources-waits'),
+                            ),
+                          ),
+                        )
+                      else if (sources.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 16),
                           child: Text(

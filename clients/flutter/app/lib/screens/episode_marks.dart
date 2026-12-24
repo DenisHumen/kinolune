@@ -20,7 +20,6 @@ import 'package:pa_library/pa_library.dart' show WatchMarkState, watchMarksOf;
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
-import '../sources/jellyfin_link.dart';
 import '../widgets/undo_snack.dart';
 
 /// Key of the «⋯» button of an episode card.
@@ -87,10 +86,7 @@ Future<int> setEpisodesWatched(
     messenger?.showSnackBar(SnackBar(content: Text(l.detailActionFailed)));
     return 0;
   }
-  // UI-076: a mark made on the first screen reaches the server too.
-  if (!services.joined) await services.waitJoined();
-  final server = services.jellyfin;
-  _toServer(server, [for (final s in before) (s.itemId, watched)]);
+  _toServer(services, [for (final s in before) (s.itemId, watched)]);
   if (!undo || before.isEmpty) return before.length;
   final undone = await showUndoSnack(
     messenger,
@@ -106,25 +102,29 @@ Future<int> setEpisodesWatched(
     debugPrint('Watched marks of ${before.length} items not restored: $e');
     return before.length;
   }
-  _toServer(server, [for (final s in before) (s.itemId, s.watched)]);
+  _toServer(services, [for (final s in before) (s.itemId, s.watched)]);
   return before.length;
 }
 
 /// NET-014/NET-012: the marks of server items go to Jellyfin, Emby or
 /// Plex too, one call per item (their APIs have no bulk call); local
 /// items are skipped by the link. Not awaited: the page does not wait for
-/// the network.
-void _toServer(JellyfinLink? server, List<(String, bool)> marks) {
-  if (server == null || marks.isEmpty) return;
-  unawaited(() async {
-    for (final (id, watched) in marks) {
-      try {
-        await server.setWatched(id, watched);
-      } catch (e) {
-        debugPrint('Server watched mark of $id not sent: $e');
+/// the network, nor for the services after the start (UI-076).
+void _toServer(AppServices services, List<(String, bool)> marks) {
+  if (marks.isEmpty) return;
+  unawaited(
+    services.tellServers(() async {
+      final server = services.jellyfin;
+      if (server == null) return;
+      for (final (id, watched) in marks) {
+        try {
+          await server.setWatched(id, watched);
+        } catch (e) {
+          debugPrint('Server watched mark of $id not sent: $e');
+        }
       }
-    }
-  }());
+    }),
+  );
 }
 
 /// The menu of [episode] at [position] (global); [all] are the episodes

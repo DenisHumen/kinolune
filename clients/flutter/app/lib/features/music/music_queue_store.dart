@@ -94,21 +94,34 @@ class MusicQueueStore {
   /// saving changes.
   Future<void> load() => _loading = _load();
 
+  /// The key whose saved queue is being read: until it is in the player, an
+  /// empty player says nothing about it and is not saved over it.
+  String? _restoring;
+
+  /// UI-076: Home is there before the saved queue is read, and the user may
+  /// have started something: that stays, and is what is kept from now on.
+  bool _started() =>
+      player.hasQueue &&
+      (player.playing || player.queue.revision != _untouched);
+
   Future<void> _load() async {
-    // UI-076: Home is there before the saved queue is read, and the user may
-    // have started something: that stays, and is what is kept from now on.
-    bool started() =>
-        player.hasQueue &&
-        (player.playing || player.queue.revision != _untouched);
     final key = await _keyFor();
-    _key = key;
+    _key = _restoring = key;
+    try {
+      await _restore(key);
+    } finally {
+      if (_key == key) _restoring = null;
+    }
+  }
+
+  Future<void> _restore(String key) async {
     if (!_listening) {
       _listening = true;
       player.addListener(_onChange);
     }
     final raw = await preferences.read(key);
     if (_key != key) return;
-    if (started()) return save();
+    if (_started()) return save();
     if (raw == null || raw.isEmpty) {
       _untouched = player.queue.revision;
       _markSaved();
@@ -125,7 +138,7 @@ class MusicQueueStore {
       }
       // A key switch while the library was read: that profile wins.
       if (_key != key) return;
-      if (started()) return await save();
+      if (_started()) return await save();
       await player.restore(
         json,
         // No tracks yet (a library still loading): keep the queue as saved.
@@ -180,7 +193,7 @@ class MusicQueueStore {
     do {
       _dirty = false;
       final key = _key;
-      if (key == null) return;
+      if (key == null || (_restoring == key && !_started())) return;
       _markSaved();
       final value = player.hasQueue ? jsonEncode(player.snapshot()) : null;
       await preferences.write(key, value);

@@ -21,6 +21,9 @@ class LateSourceManager extends SourceManager {
     _late.attach(manager);
   }
 
+  /// Local folders only, until [attach] after all.
+  void giveUp(SourceManager reduced) => _late.giveUp(reduced);
+
   bool get opened => _late.value != null;
 
   @override
@@ -100,6 +103,7 @@ class LateDiscovery implements SourceDiscovery {
   final _late = Late<SourceDiscovery>();
 
   void attach(SourceDiscovery discovery) => _late.attach(discovery);
+  void giveUp() => _late.giveUp(const NoSourceDiscovery());
 
   @override
   bool get supported => _late.value?.supported ?? true;
@@ -144,6 +148,7 @@ class LateServerFamilyLink implements ServerFamilyLink {
   final _late = Late<ServerFamilyLink>();
 
   void attach(ServerFamilyLink link) => _late.attach(link);
+  void giveUp() => _late.giveUp(const NoServerFamilyLink());
 
   @override
   Future<FamilyCatalogSnapshot> catalog(ItemKind kind) async =>

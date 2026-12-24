@@ -65,6 +65,7 @@ import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
 import '../sources/source_manager.dart';
 import '../start/late_sources.dart';
+import '../start/running_time.dart';
 import '../start/start_trace.dart';
 import '../sync/device_sync.dart';
 import '../remote/remote_controller.dart';
@@ -239,9 +240,12 @@ class AppServices extends ChangeNotifier {
 
   /// UI-076: [put] sets the services that opened after the first screen
   /// (`lib/start/join_services.dart`), before [initRest].
+  /// One that comes after [initRest] (`late` in join_services.dart) is set
+  /// up here.
   void join(void Function(AppServices services) put) {
     put(this);
     _followLinks();
+    if (joined) unawaited(_initOffline());
     notifyListeners();
   }
 
@@ -257,6 +261,27 @@ class AppServices extends ChangeNotifier {
   /// needs a service (playing reports to a server, a downloaded copy).
   Future<void> waitJoined({Duration atMost = const Duration(seconds: 5)}) =>
       _joining?.future.timeout(atMost, onTimeout: () {}) ?? Future.value();
+
+  /// What the servers have not been told yet, in the order it was done.
+  Future<void>? _telling;
+
+  /// UI-076: tells the servers (Jellyfin, Plex, Trakt) of something the user
+  /// did and the library has kept. Before [joined] there is nobody to tell:
+  /// [send] runs then and is not waited for. It must read the links itself.
+  Future<void> tellServers(Future<void> Function() send) {
+    if (_telling == null && joined) return send();
+    final before = _telling ?? _joining!.future;
+    late final Future<void> mine;
+    mine = _telling = before
+        .then((_) => send())
+        .catchError((Object e) {
+          debugPrint('Servers not told: $e');
+        })
+        .whenComplete(() {
+          if (identical(_telling, mine)) _telling = null;
+        });
+    return Future.value();
+  }
 
   /// Trakt (SYNC-011): sign-in, scrobbles, sync, watchlist; null without
   /// the Rust core.
@@ -479,9 +504,12 @@ class AppServices extends ChangeNotifier {
     await offline?.setWifiOnly(on);
   }
 
+  OfflineController? _offlineOn;
+
   Future<void> _initOffline() async {
     final off = offline;
-    if (off == null) return;
+    if (off == null || identical(off, _offlineOn)) return;
+    _offlineOn = off;
     try {
       await off.backend.setWifiOnly(
         await preferences.read(Preferences.offlineWifiOnly) != 'false',
@@ -1157,6 +1185,11 @@ class AppServices extends ChangeNotifier {
     AiFallbackSettings.off,
   );
 
+  /// UI-076: [aiFallback] is what the user saved, not the value before it
+  /// was read.
+  bool get aiFallbackKnown => _aiRead || _joining == null;
+  bool _aiRead = false;
+
   /// The anime database in use (META-030); null before it is known or
   /// without one.
   final ValueNotifier<AnimeDbStatus?> animeDbStatus = ValueNotifier(null);
@@ -1313,6 +1346,12 @@ class AppServices extends ChangeNotifier {
 
   /// [sources] with settings and status, from [sourceManager].
   List<ManagedSource> get managedSources => _managed;
+
+  bool _managedRead = false;
+
+  /// UI-076: false while an empty [managedSources] only means that the
+  /// source manager is still being opened.
+  bool get managedSourcesKnown => _managedRead || _joining == null;
 
   /// Why [managedSources] could not be read, if it failed.
   Object? get managedSourcesError => _managedError;
@@ -1498,7 +1537,18 @@ class AppServices extends ChangeNotifier {
     } catch (e) {
       debugPrint('Profiles not loaded: $e');
     }
+    // PLAY-AND-003: a Media3 playback cut off with the app keeps its place,
+    // with the profile that watched: before another one can be picked.
+    final watched = profileControl.active?.id;
+    final cutOff = restoreMedia3Progress(
+      library,
+      since: clock(),
+      stillWanted: () => profileControl.active?.id == watched,
+    );
+    // Folder sync may change the library before [startSync].
+    _syncSub ??= sync.events.listen(_onSyncEvent);
     profileControl
+      ..beforeSwitch = (() => cutOff)
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
       ..addListener(_updateTwitchShown);
@@ -1523,7 +1573,7 @@ class AppServices extends ChangeNotifier {
   Future<void> initRest() async {
     final setUp = _setUpServices();
     try {
-      await setUp.timeout(setUpWaitsAtMost);
+      await withinRunningTime(setUp, setUpWaitsAtMost);
     } on TimeoutException {
       debugPrint('Services are still being set up: the scan does not wait');
       unawaited(
@@ -1536,11 +1586,14 @@ class AppServices extends ChangeNotifier {
       if (!joined) _joining!.complete();
       notifyListeners();
       _startWork();
+      if (_changedWhileJoining) unawaited(_refreshSourcesOnce());
     }
   }
 
   /// Scans, sync and uploads go on, whatever of the services failed.
   void _startWork() {
+    // One opened after its step in [_setUpServices].
+    unawaited(_initOffline());
     unawaited(startWatching());
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
@@ -1560,8 +1613,12 @@ class AppServices extends ChangeNotifier {
   Future<void> initLive() async {
     // TWI-009: after the profile is known (no notifications for kids).
     await liveNotifications.init();
-    // TWI-019: name templates, and channels with a record rule keep the
-    // watcher running.
+    await initArchive();
+  }
+
+  /// TWI-019: name templates, and channels with a record rule keep the
+  /// watcher running.
+  Future<void> initArchive() async {
     await _applyNameTemplates();
     await refreshRecordingChannels();
   }
@@ -1578,8 +1635,6 @@ class AppServices extends ChangeNotifier {
     );
     unawaited(step('rest.playlists', smartPlaylists.load));
     await step('rest.twitch', twitch.initAccount);
-    // PLAY-AND-003: a Media3 playback cut off with the app keeps its place.
-    unawaited(restoreMedia3Progress(library));
     await step(
       'rest.anime',
       () async => _initAnimeDb(
@@ -1657,9 +1712,9 @@ class AppServices extends ChangeNotifier {
     }
   }
 
-  /// Listens to the sync service and starts it if devices are paired.
+  /// Starts the sync service if devices are paired; [initFirst] listens to
+  /// it already.
   Future<void> startSync() async {
-    _syncSub ??= sync.events.listen(_onSyncEvent);
     handoff.start();
     musicHandoff.start();
     twitchWatch.start();
@@ -1683,6 +1738,10 @@ class AppServices extends ChangeNotifier {
       (library as RustLibrary).notifyExternalChange();
     }
   }
+
+  /// Another device's change came before the services joined: sources are
+  /// read and scanned only after that.
+  bool _changedWhileJoining = false;
 
   bool _sourcesBusy = false;
   bool _sourcesDirty = false;
@@ -1770,7 +1829,11 @@ class AppServices extends ChangeNotifier {
         _libraryChangedElsewhere();
         // A source (SYNC-010) or profile (SYNC-009) added, edited or
         // removed on another device.
-        unawaited(_refreshSourcesOnce());
+        if (joined) {
+          unawaited(_refreshSourcesOnce());
+        } else {
+          _changedWhileJoining = true;
+        }
       case SyncEventKind.devicesChanged ||
           SyncEventKind.paired ||
           SyncEventKind.inviteClosed:
@@ -1828,6 +1891,7 @@ class AppServices extends ChangeNotifier {
     } catch (e) {
       _managedError = e;
     }
+    _managedRead = true;
   }
 
   ManagedSource? managedSource(String id) =>
@@ -2728,7 +2792,9 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> _applyAiFallback(AiFallbackSettings settings) async {
+    _aiRead = true;
     aiFallback.value = settings;
+    notifyListeners();
     final lib = library;
     if (lib is LibraryAiFallback) {
       await (lib as LibraryAiFallback).setAiFallback(settings);
@@ -2933,15 +2999,23 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
+    // UI-076: first what is going on for the old profile ends, then the new
+    // one's things are read, which may take long: nothing the new person
+    // plays goes to the old one's accounts or queue.
+    scrobbling.detach();
+    final music = musicQueue.switchProfile().catchError((Object e) {
+      debugPrint('Music queue not switched for the profile: $e');
+    });
     // SYNC-021: the interface settings the new profile has in the family.
     await applySyncedSettings();
     // TWI-009: a kid profile stops "X is live" alerts at once; recordings
-    // by the household's rules go on (ADR-0097). Before what may take long.
-    try {
-      await refreshLiveProfile();
-    } catch (e) {
-      debugPrint('Live notifications not refreshed for the profile: $e');
-    }
+    // by the household's rules go on (ADR-0097). Not waited for: the system
+    // may be asking the user about notifications.
+    unawaited(
+      refreshLiveProfile().catchError((Object e) {
+        debugPrint('Live notifications not refreshed for the profile: $e');
+      }),
+    );
     try {
       await refreshSources();
     } catch (e) {
@@ -2960,12 +3034,12 @@ class AppServices extends ChangeNotifier {
       debugPrint('Audiobook not closed for the profile: $e');
     }
     // MUS-003: the music queue and smart playlists are per profile.
+    await music;
     try {
-      await musicQueue.switchProfile();
-      await scrobbling.switchProfile();
+      await scrobbling.load();
       await smartPlaylists.load();
     } catch (e) {
-      debugPrint('Music queue not switched for the profile: $e');
+      debugPrint('Music accounts not switched for the profile: $e');
     }
     // TWI-024: the chat filters of the new profile.
     try {

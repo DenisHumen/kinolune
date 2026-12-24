@@ -25,6 +25,7 @@ import 'music/playlist_io.dart' show saveQueueAsPlaylist;
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
+import 'video_opening.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
 
@@ -81,7 +82,7 @@ Future<void> playVideo(
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
   // UI-076: the same film pressed again while it is being opened is one
   // press; another film takes its place.
-  final opening = _VideoOpening.of((
+  final opening = VideoOpening.of((
     Services.read(context),
     original.id,
     startPositionMs,
@@ -103,69 +104,10 @@ Future<void> playVideo(
   }
 }
 
-/// The film between the press on «Смотреть» and its player: one in the app.
-class _VideoOpening {
-  _VideoOpening(this._what);
-
-  /// After this long a second press tries again.
-  static const _patience = Duration(seconds: 10);
-
-  static _VideoOpening? _now;
-  final Object _what;
-  final _since = Stopwatch()..start();
-  bool _replaced = false;
-  OverlayEntry? _busy;
-  Timer? _soon;
-
-  /// Null when [what] is being opened already.
-  static _VideoOpening? of(Object what) {
-    if (_now case final now?) {
-      if (now._what == what && now._since.elapsed < _patience) return null;
-      now
-        .._replaced = true
-        ..ready();
-    }
-    return _now = _VideoOpening(what);
-  }
-
-  /// Nobody pressed something else since.
-  bool get wanted => !_replaced;
-
-  /// Shows that the press was heard, when it takes a while.
-  void waiting(BuildContext context) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) return;
-    _soon = Timer(const Duration(milliseconds: 250), () {
-      if (!wanted || !overlay.mounted) return;
-      overlay.insert(
-        _busy = OverlayEntry(
-          builder: (_) => const IgnorePointer(
-            child: Center(
-              child: CircularProgressIndicator(key: ValueKey('video-opening')),
-            ),
-          ),
-        ),
-      );
-    });
-  }
-
-  void ready() {
-    _soon?.cancel();
-    _busy?.remove();
-    _busy?.dispose();
-    _busy = null;
-  }
-
-  void end() {
-    ready();
-    if (identical(_now, this)) _now = null;
-  }
-}
-
 Future<void> _playVideo(
   BuildContext context,
   LibraryItem original,
-  _VideoOpening opening, {
+  VideoOpening opening, {
   required int startPositionMs,
   required bool fromStart,
   ServerTranscode? transcode,
@@ -544,7 +486,9 @@ Future<void> playWithServerTranscode(
   LibraryItem item, {
   int startPositionMs = 0,
 }) async {
-  final link = Services.read(context).jellyfin;
+  final services = Services.read(context);
+  if (!services.joined) await services.waitJoined();
+  final link = services.jellyfin;
   if (link == null) return;
   bool server;
   try {
@@ -788,6 +732,7 @@ Future<void> playLooseFile(
     services.music.play([request]);
     return;
   }
+  VideoOpening.drop();
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

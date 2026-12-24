@@ -44,6 +44,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
 import 'screens/twitch/twitch_play.dart' show playTwitch;
+import 'screens/video_opening.dart';
 import 'remote/remote_target_host.dart';
 import 'services/app_services.dart';
 import 'services/notification_taps.dart';
@@ -116,6 +117,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   // DSN-034: dialogs and menus on the root navigator hide the banner.
   final _popupWatch = PopupRouteWatch();
+  final _videoOpening = VideoOpeningWatch();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
@@ -483,7 +485,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   Widget _app(bool tv, Locale? locale) => MaterialApp(
     title: kAppName,
     navigatorKey: _navigatorKey,
-    navigatorObservers: [_popupWatch],
+    navigatorObservers: [_popupWatch, _videoOpening],
     // null = system locale; unsupported system locales fall back to
     // English (the first supported locale).
     locale: locale,
