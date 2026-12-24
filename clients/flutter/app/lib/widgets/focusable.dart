@@ -971,6 +971,7 @@ class KButton extends StatefulWidget {
     this.tall = false,
     this.progress,
     this.detail,
+    this.busy = false,
   });
 
   /// The one main action of a page (DSN-053): the sign sits in a disc of
@@ -982,6 +983,9 @@ class KButton extends StatefulWidget {
 
   /// How far the film was watched, 0..1: the ring runs that far.
   final double? progress;
+
+  /// What a [lens] button started is on its way: its ring runs (DSN-054).
+  final bool busy;
 
   /// A quiet second line («8 min left») under the label of a [lens] button.
   final String? detail;
@@ -1166,6 +1170,7 @@ extension on _KButtonState {
                 child: PaMoonRing(
                   greet: true,
                   progress: widget.progress,
+                  busy: widget.busy,
                   active: active,
                   inset: 3.4 * disc / 44,
                   scale: disc / 40,

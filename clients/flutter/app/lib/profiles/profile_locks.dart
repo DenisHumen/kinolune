@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../theme/backdrop.dart';
 import '../theme/kinolune_theme.dart';
 import 'pin_pad.dart';
 import 'profile_avatar.dart';
@@ -94,32 +95,35 @@ class AppLockScreen extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final active = controller.active;
-    return Material(
+    // Nothing of the app shows through, but the page has the light of the
+    // person it waits for (DSN-054).
+    return KBackdrop(
       key: const ValueKey('profiles-app-lock'),
-      color: KColors.bgBase,
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: d.pageInsets.left,
-              vertical: 16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (active != null && !d.isTv) ...[
-                  ProfileAvatar.of(active, size: 64),
-                  const SizedBox(height: 16),
-                ],
-                PinPad(
-                  title: l.profilesAppLockTitle,
-                  subtitle: active == null
-                      ? null
-                      : l.profilesAppLockBody(profileName(l, active)),
-                  limiter: controller.limiter,
-                  onSubmit: controller.unlockApp,
-                ),
-              ],
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: d.pageInsets.left,
+                vertical: 16,
+              ),
+              child: PinPad(
+                head: active == null
+                    ? null
+                    : PersonLamp(
+                        key: ValueKey('app-lock-${active.id}'),
+                        avatar: AvatarRef.parse(active.avatar),
+                        size: d.isTv ? 72 : 88,
+                        child: ProfileAvatar.of(active, size: d.isTv ? 72 : 88),
+                      ),
+                title: l.profilesAppLockTitle,
+                subtitle: active == null
+                    ? null
+                    : l.profilesAppLockBody(profileName(l, active)),
+                limiter: controller.limiter,
+                onSubmit: controller.unlockApp,
+              ),
             ),
           ),
         ),

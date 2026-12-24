@@ -3244,12 +3244,21 @@
   },
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
-  "homeEmptyMessage": "Add a folder with movies and shows",
-  "homeEmptyTitle": "Your library is empty",
+  "homeEmptyMessage": "Show the folder or the server they are on",
+  "homeEmptyTitle": "This is where your movies will be",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
   "@homeFavorites": {
     "description": "Home row with the user's favorite movies, shows and episodes."
+  },
+  "homeFoundNearby": "Found nearby: {count}",
+  "@homeFoundNearby": {
+    "description": "Empty Home: the button that opens what was found on the network",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeKindShow": "TV Show",
   "@homeKindShow": {
@@ -5236,14 +5245,17 @@
       }
     }
   },
-  "onboardingDoneLaterTitle": "Later is fine too",
+  "onboardingDoneLaterTitle": "Your movies can wait",
   "onboardingDoneTitle": "All set",
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
+  "onboardingFindAddressHint": "A NAS, a server or a shared folder",
   "onboardingFindAgain": "Find on the network",
-  "onboardingFindFound": "Found:",
+  "onboardingFindFolderHint": "Movies already on it",
+  "onboardingFindFound": "Found nearby",
   "onboardingFindNone": "Nothing found on the network yet",
+  "onboardingFindOther": "Another way",
   "onboardingFindSearching": "Looking on your network…",
   "onboardingFindTitle": "Where are your movies?",
   "onboardingFinish": "Done",
@@ -5728,6 +5740,8 @@
   "profilesKidProfileSubtitle": "Safe defaults: up to 12+, unrated video hidden, only chosen folders",
   "profilesManage": "Manage profiles",
   "profilesManageSubtitle": "Add profiles, kid profiles, PINs and limits",
+  "profilesMoreLimits": "More limits",
+  "profilesMoreLimitsNone": "Unrated videos, pictures, streams, folders",
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",

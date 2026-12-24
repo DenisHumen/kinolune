@@ -14,10 +14,18 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
+import '../profiles/profile_avatar.dart';
+import '../services/app_services.dart';
 import '../services/external_links.dart';
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import '../widgets/k_panel.dart';
+import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/moon.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import 'account_backend.dart';
@@ -187,26 +195,15 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _delete() async {
     final l = context.l10n;
-    final sure = await showKDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.accountDeleteTitle),
-        content: Text(l.accountDeleteBody),
-        actions: [
-          TextButton(
-            key: const ValueKey('account-delete-cancel'),
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('account-delete-confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.accountDelete),
-          ),
-        ],
-      ),
+    final sure = await confirmDestructive(
+      context,
+      title: l.accountDeleteTitle,
+      message: l.accountDeleteBody,
+      confirmLabel: l.accountDelete,
+      confirmKey: const ValueKey('account-delete-confirm'),
+      cancelKey: const ValueKey('account-delete-cancel'),
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     final ok = await _c.deleteAccount();
     if (!mounted) return;
     _say(
@@ -221,55 +218,93 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final d = KDensity.of(context);
     return Scaffold(
       appBar: kLargeTitleBar(context, l.accountTitle),
       body: ListenableBuilder(
         listenable: _c,
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            8,
+            d.pageInsets.right,
+            d.bottomOf(context) + 24,
+          ),
           children: [
-            switch (_c.phase) {
-              AccountPhase.unavailable => SettingsTile(
-                key: const ValueKey('account-unavailable'),
-                icon: Icons.cloud_off_outlined,
-                title: l.accountUnavailable,
-                subtitle: l.accountFreeWithout,
-                subtitleLines: 3,
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: switch (_c.phase) {
+                  AccountPhase.unavailable => _message(
+                    key: const ValueKey('account-unavailable'),
+                    title: l.accountUnavailable,
+                    text: l.accountFreeWithout,
+                  ),
+                  AccountPhase.signedOut => _signedOut(l),
+                  AccountPhase.waitingForBrowser => _waiting(l),
+                  AccountPhase.signedIn => _signedIn(l),
+                },
               ),
-              AccountPhase.signedOut => _signedOut(l),
-              AccountPhase.waitingForBrowser => _waiting(l),
-              AccountPhase.signedIn => _signedIn(l),
-            },
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _signedOut(AppLocalizations l) => SettingsSection(
-    key: const ValueKey('account-signed-out'),
-    icon: Icons.account_circle_outlined,
-    title: l.accountSignInTitle,
-    subtitle: l.accountSignInHint,
-    children: [
-      SettingsTile(
-        key: const ValueKey('account-sign-in-apple'),
-        icon: Icons.apple,
-        title: l.accountSignInApple,
-        onTap: _c.busy ? null : () => _signIn(AccountProvider.apple),
-      ),
-      SettingsTile(
-        key: const ValueKey('account-sign-in-google'),
-        icon: Icons.g_mobiledata,
-        title: l.accountSignInGoogle,
-        onTap: _c.busy ? null : () => _signIn(AccountProvider.google),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          l.accountFreeWithout,
-          style: Theme.of(context).textTheme.bodySmall,
+  /// The moon over a page without a person: one sentence and what it means.
+  Widget _message({Key? key, required String title, required String text}) {
+    final theme = Theme.of(context).textTheme;
+    final d = KDensity.of(context);
+    return Column(
+      key: key,
+      children: [
+        MoonLamp(size: d.isTv ? 130 : 190, rise: true),
+        const SizedBox(height: 4),
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.headlineLarge,
+          ),
         ),
+        const SizedBox(height: 10),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  Widget _signedOut(AppLocalizations l) => Column(
+    key: const ValueKey('account-signed-out'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _message(title: l.accountSignInTitle, text: l.accountSignInHint),
+      _Rows([
+        SettingsTile(
+          key: const ValueKey('account-sign-in-apple'),
+          icon: Icons.apple,
+          title: l.accountSignInApple,
+          onTap: _c.busy ? null : () => _signIn(AccountProvider.apple),
+        ),
+        SettingsTile(
+          key: const ValueKey('account-sign-in-google'),
+          icon: Icons.g_mobiledata,
+          title: l.accountSignInGoogle,
+          onTap: _c.busy ? null : () => _signIn(AccountProvider.google),
+        ),
+      ]),
+      Text(
+        l.accountFreeWithout,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: KColors.textSecondary),
       ),
     ],
   );
@@ -294,7 +329,7 @@ class _AccountScreenState extends State<AccountScreen> {
             excludeSemantics: true,
             child: Text(
               code,
-              style: theme.textTheme.headlineMedium?.copyWith(
+              style: theme.textTheme.displayMedium?.copyWith(
                 letterSpacing: 4,
                 fontWeight: FontWeight.w600,
               ),
@@ -383,98 +418,110 @@ class _AccountScreenState extends State<AccountScreen> {
                 ),
             ],
           ),
-        SettingsSection(
+        // The person first (DSN-054), then what they have, their data, and
+        // apart from all of it the one step that cannot be taken back.
+        KeyedSubtree(
           key: const ValueKey('account-signed-in'),
-          icon: Icons.account_circle_outlined,
-          title: account == null
-              ? l.accountSignedIn
-              : l.accountSignedInAs(account.label),
-          subtitle: account == null
-              ? null
-              : switch (account.provider) {
-                  AccountProvider.apple => l.accountViaApple,
-                  AccountProvider.google => l.accountViaGoogle,
-                },
-          children: [
+          child: _Person(
+            title: account == null
+                ? l.accountSignedIn
+                : l.accountSignedInAs(account.label),
+            note: account == null
+                ? null
+                : switch (account.provider) {
+                    AccountProvider.apple => l.accountViaApple,
+                    AccountProvider.google => l.accountViaGoogle,
+                  },
+          ),
+        ),
+        _Rows([
+          SettingsTile(
+            key: const ValueKey('account-subscription'),
+            icon: Icons.workspace_premium_outlined,
+            title: _statusText(l, sub),
+            subtitle: _c.offline
+                ? l.accountOffline
+                : features.isEmpty
+                ? null
+                : l.accountFeatures(
+                    features.map((f) => featureName(l, f)).join(', '),
+                  ),
+            subtitleLines: 3,
+            trailing: _c.busy
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: PaMoonRing(busy: true, inset: 1.5),
+                  )
+                : null,
+          ),
+          if (widget.subscribe != null && !sub.status.entitles)
             SettingsTile(
-              key: const ValueKey('account-subscription'),
-              icon: Icons.workspace_premium_outlined,
-              title: _statusText(l, sub),
-              subtitle: _c.offline
-                  ? l.accountOffline
-                  : features.isEmpty
-                  ? null
-                  : l.accountFeatures(
-                      features.map((f) => featureName(l, f)).join(', '),
-                    ),
-              subtitleLines: 3,
-              trailing: _c.busy
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : null,
+              key: const ValueKey('account-subscribe'),
+              icon: Icons.add_circle_outline_rounded,
+              title: l.accountSubscribe,
+              onTap: widget.subscribe,
             ),
-            if (widget.subscribe != null && !sub.status.entitles)
-              SettingsTile(
-                key: const ValueKey('account-subscribe'),
-                icon: Icons.shopping_bag_outlined,
-                title: l.accountSubscribe,
-                onTap: widget.subscribe,
-              ),
-            if (ban == null)
-              SettingsTile(
-                key: const ValueKey('account-gift'),
-                icon: Icons.redeem_outlined,
-                title: l.accountGiftRedeem,
-                subtitle: l.accountGiftHint,
-                subtitleLines: 2,
-                onTap: _c.busy ? null : () => unawaited(_redeemGift()),
-              ),
-            if (widget.cloudSync case final cloud?)
-              ListenableBuilder(
-                listenable: cloud,
-                builder: (context, _) => SettingsSwitchTile(
-                  key: const ValueKey('account-cloud-sync'),
-                  icon: Icons.cloud_sync_outlined,
-                  title: l.accountCloudSync,
-                  subtitle: _cloudText(l, cloud),
-                  value: cloud.state.enabled,
-                  onChanged: (on) => unawaited(cloud.setEnabled(on)),
-                ),
-              ),
+          if (ban == null)
             SettingsTile(
-              key: const ValueKey('account-refresh'),
-              icon: Icons.refresh,
-              title: l.accountRefresh,
-              onTap: _c.busy ? null : () => unawaited(_c.refresh()),
-            ),
-            SettingsTile(
-              key: const ValueKey('account-export'),
-              icon: Icons.download_outlined,
-              title: l.accountExport,
-              subtitle: l.accountExportHint,
+              key: const ValueKey('account-gift'),
+              icon: Icons.redeem_outlined,
+              title: l.accountGiftRedeem,
+              subtitle: l.accountGiftHint,
               subtitleLines: 2,
-              onTap: _c.busy ? null : _export,
+              onTap: _c.busy ? null : () => unawaited(_redeemGift()),
             ),
-            SettingsTile(
-              key: const ValueKey('account-sign-out'),
-              icon: Icons.logout,
-              title: l.accountSignOut,
-              subtitle: l.accountSignOutHint,
-              subtitleLines: 2,
-              onTap: _c.busy ? null : () => unawaited(_c.signOut()),
+          SettingsTile(
+            key: const ValueKey('account-refresh'),
+            icon: Icons.refresh,
+            title: l.accountRefresh,
+            onTap: _c.busy ? null : () => unawaited(_c.refresh()),
+          ),
+        ]),
+        _Rows([
+          if (widget.cloudSync case final cloud?)
+            ListenableBuilder(
+              listenable: cloud,
+              builder: (context, _) => SettingsSwitchTile(
+                key: const ValueKey('account-cloud-sync'),
+                icon: Icons.cloud_sync_outlined,
+                title: l.accountCloudSync,
+                subtitle: _cloudText(l, cloud),
+                value: cloud.state.enabled,
+                onChanged: (on) => unawaited(cloud.setEnabled(on)),
+              ),
             ),
-            SettingsTile(
-              key: const ValueKey('account-delete'),
-              icon: Icons.delete_forever_outlined,
-              title: l.accountDelete,
-              subtitle: l.accountDeleteHint,
-              subtitleLines: 2,
-              onTap: _c.busy ? null : _delete,
-            ),
-          ],
+          SettingsTile(
+            key: const ValueKey('account-export'),
+            icon: Icons.download_outlined,
+            title: l.accountExport,
+            subtitle: l.accountExportHint,
+            subtitleLines: 2,
+            onTap: _c.busy ? null : _export,
+          ),
+          SettingsTile(
+            key: const ValueKey('account-sign-out'),
+            icon: Icons.logout,
+            title: l.accountSignOut,
+            subtitle: l.accountSignOutHint,
+            subtitleLines: 2,
+            onTap: _c.busy ? null : () => unawaited(_c.signOut()),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Center(
+          child: KButton(
+            key: const ValueKey('account-delete'),
+            icon: Icons.delete_forever_outlined,
+            label: l.accountDelete,
+            onPressed: _c.busy ? null : _delete,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          l.accountDeleteHint,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: KColors.textSecondary),
         ),
       ],
     );
@@ -499,6 +546,82 @@ class _AccountScreenState extends State<AccountScreen> {
             ? l.accountPlanRenews(until)
             : l.accountPlanEnds(until),
     };
+  }
+}
+
+/// A group of rows without a name of its own.
+class _Rows extends StatelessWidget {
+  const _Rows(this.children);
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: FocusTraversalGroup(
+        child: KPanel(
+          borderRadius: BorderRadius.circular(d.panelRadius),
+          padding: const EdgeInsets.all(6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Who is signed in: the disc of the person who watches now and the name of
+/// the account.
+class _Person extends StatelessWidget {
+  const _Person({required this.title, this.note});
+
+  final String title;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final active = Services.maybeOf(context)?.profileControl.active;
+    final avatar = AvatarRef.parse(active?.avatar);
+    const size = 96.0;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 26),
+      child: Column(
+        children: [
+          PersonLamp(
+            key: const ValueKey('account-lamp'),
+            avatar: avatar,
+            size: size,
+            child: ProfileAvatar(
+              avatar: avatar,
+              name: active?.name ?? '',
+              size: size,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: theme.headlineSmall,
+            ),
+          ),
+          if (note case final n?) ...[
+            const SizedBox(height: 4),
+            Text(
+              n,
+              textAlign: TextAlign.center,
+              style: theme.bodyMedium?.copyWith(color: KColors.textSecondary),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

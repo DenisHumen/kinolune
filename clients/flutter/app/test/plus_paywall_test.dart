@@ -23,6 +23,7 @@ import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
@@ -169,7 +170,7 @@ void main() {
         }
 
         while (!onMonthly() && steps++ < 6) {
-          await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
           await settle(t);
         }
         expect(onMonthly(), isTrue);
@@ -213,9 +214,9 @@ void main() {
     await open(t);
     await t.tap(_key('plus-paywall-buy'));
     await t.pump();
-    expect(t.widget<FilledButton>(_key('plus-paywall-buy')).onPressed, isNull);
+    expect(t.widget<KButton>(_key('plus-paywall-buy')).onPressed, isNull);
     expect(
-      t.widget<TextButton>(_key('plus-paywall-restore')).onPressed,
+      t.widget<FilterPill>(_key('plus-paywall-restore')).onTap,
       isNull,
     );
     store.buyGate!.complete();

@@ -10,9 +10,11 @@
 *-more-*  # dynamic prefix; «Ещё» button of a personal video tile, cited as PERS-12
 *-progress-*  # dynamic prefix; progress bar on a personal video tile, cited as PERS-11
 *-watched-*  # dynamic prefix; watched check on a personal video tile, cited as PERS-11
+account-lamp  # light of the person on the account page (DSN-054)
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
+app-lock-*  # dynamic prefix; light of the person on the app lock (DSN-054)
 art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
@@ -58,6 +60,7 @@ handoff-banner-glass  # glass panel of the handoff banner (DSN-030); its buttons
 health-list  # list of the health screen (UI-044)
 hero-art-extended  # DSN-040: hero art narrower than the hero, continued in its edge colours (decoration)
 hero-art-picture  # BUG-083, DSN-040: the picture with feathered sides over its extension (decoration)
+home-empty  # container of the empty Home (DSN-054), its buttons are cited in HOME-01
 home-hero  # DSN-030: container of the Home hero (its buttons are cited as home-hero-play / home-hero-details in HOME-03, HOME-04)
 home-list  # Home page scroll view
 home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710
@@ -102,6 +105,7 @@ network-wired  # cable status text of the network panel
 notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
+onboarding-film-*  # dynamic prefix; decorative poster round the moon (DSN-054), cited as ONB-35
 os-update-failure  # DIST-036: refusal text of the update menu (HOME-645)
 os-update-headline  # DIST-036: what goes on, in the update menu
 os-update-last-error  # DIST-036: last failed operation text
@@ -126,8 +130,10 @@ personal-page  # personal media section scaffold
 personal-videos  # scroll view of a personal library
 pin-dots  # PIN pad dots showing how many digits are typed (status)
 player-cursor  # BUG-085: mouse region of the player that hides the cursor with the OSD, not interactive
+profile-lamp-*  # dynamic prefix; light of a person (DSN-054), cited as PROF-44
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
+profile-tile-*  # dynamic prefix; tile of the picker, the pressed part is cited as profile-pick-*
 remote-title  # UI-050: title of what plays elsewhere (text)
 review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)

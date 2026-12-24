@@ -161,6 +161,8 @@ void main() {
     final prefs = MemoryPreferences();
     final services = await _services(prefs: prefs);
     await _start(tester, services);
+    await tester.tap(find.byKey(const ValueKey('onboarding-language')));
+    await settle(tester, 6);
     await tester.tap(find.byKey(const ValueKey('onboarding-language-ru')));
     await settle(tester, 4);
     expect(services.locale.value, const Locale('ru'));

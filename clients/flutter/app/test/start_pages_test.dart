@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// The first pages in glass and light (DSN-054): what they do, not how they
+// look (test/start_screenshots_test.dart draws them). The moon is one object
+// that travels between the steps, nothing holds the first choice up, there
+// is one white action, and what is closed is still reachable.
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/profile_avatar.dart';
+import 'package:kinolune/profiles/profiles_screen.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/image_cache_control.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/sources/discovery.dart';
+import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/moon.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
+import 'package:pa_player/testing.dart';
+
+import 'support/test_app.dart';
+
+final _en = lookupAppLocalizations(const Locale('en'));
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+const _box = DiscoveredSource(
+  type: SourceType.dlna,
+  name: 'Living-room TV box',
+  host: '192.168.1.40',
+  port: 8200,
+  url: 'http://192.168.1.40:8200/rootDesc.xml',
+  stableName: 'uuid:4d696e69-444c-164e-9d41-b827eb000001',
+);
+const _pc = DiscoveredSource(
+  type: SourceType.dlna,
+  name: 'Study PC',
+  host: '192.168.1.31',
+  port: 8200,
+  url: 'http://192.168.1.31:8200/rootDesc.xml',
+  stableName: 'uuid:4d696e69-444c-164e-9d41-b827eb000002',
+);
+
+Future<AppServices> _fresh({
+  List<DiscoveredSource> found = const [_box, _pc],
+  bool done = false,
+}) async {
+  final library = FakeLibrary(scanStepDelay: Duration.zero);
+  final prefs = MemoryPreferences();
+  if (done) prefs.values[Preferences.onboardingDone] = 'true';
+  final s = AppServices(
+    library: library,
+    secureStore: MemorySecureStore(),
+    preferences: prefs,
+    playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+    sourceManager: FakeSourceManager(library),
+    discovery: StaticSourceDiscovery(found),
+    sync: FakeDeviceSync.demo(),
+    clock: () => demoNow,
+    imageCache: demoImageCache(),
+  );
+  await s.init();
+  return s;
+}
+
+Future<void> _open(
+  WidgetTester t,
+  AppServices s, {
+  FormFactor ff = FormFactor.desktop,
+  Size size = const Size(1280, 800),
+}) async {
+  setSurface(t, size);
+  await t.pumpWidget(testApp(s, formFactor: ff));
+  await settle(t);
+}
+
+/// The white buttons of the page.
+int _white(WidgetTester t) => t
+    .widgetList<KButton>(find.byType(KButton))
+    .where((b) => b.primary || b.lens)
+    .length;
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('the first choice is there in the first frame', (t) async {
+    final s = await _fresh();
+    setSurface(t, const Size(390, 844));
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+    // The services are loaded: no time passes, nothing fades in.
+    await t.pump();
+    final start = _key('onboarding-next');
+    expect(start.hitTestable(), findsOneWidget);
+    for (final f in t.widgetList<FadeTransition>(
+      find.ancestor(of: start, matching: find.byType(FadeTransition)),
+    )) {
+      expect(f.opacity.value, 1);
+    }
+    await t.tap(start);
+    await t.pump();
+    expect(find.text(_en.onboardingFindTitle), findsOneWidget);
+    await settle(t);
+  });
+
+  testWidgets('one moon travels through the steps', (t) async {
+    await _open(t, await _fresh());
+    final moon = find.byType(PaCrescent);
+    final state = t.state(moon);
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    expect(t.state(moon), same(state));
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    expect(t.state(moon), same(state));
+    expect(find.byType(MoonFlight), findsOneWidget);
+  });
+
+  testWidgets('one white action: «Add» until something is added, then «Next»', (
+    t,
+  ) async {
+    await _open(t, await _fresh());
+    expect(_white(t), 1);
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    bool white(String key) => t.widget<KButton>(_key(key)).primary;
+    expect(white('onboarding-add-dlna-192.168.1.40'), isTrue);
+    expect(white('onboarding-add-dlna-192.168.1.31'), isFalse);
+    expect(white('onboarding-next'), isFalse);
+    await t.tap(_key('onboarding-add-dlna-192.168.1.40'));
+    await settle(t, 20);
+    expect(_white(t), 1);
+    expect(white('onboarding-next'), isTrue);
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    expect(_white(t), 1);
+    // What was found comes out from behind the moon.
+    expect(
+      find.byWidgetPredicate((w) => '${w.key}'.contains('onboarding-film-')),
+      findsNWidgets(5),
+    );
+  });
+
+  testWidgets('the system «back» goes a step back, not out of the setup', (
+    t,
+  ) async {
+    await _open(t, await _fresh());
+    await t.tap(_key('onboarding-next'));
+    await settle(t);
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    expect(find.text(_en.onboardingStep(1, 3)), findsOneWidget);
+  });
+
+  testWidgets('Reduce Motion: the steps change at once, the moon stands', (
+    t,
+  ) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await _open(t, await _fresh());
+    await t.tap(_key('onboarding-next'));
+    await t.pump();
+    await t.pump();
+    for (final f in t.widgetList<FadeTransition>(
+      find.ancestor(
+        of: find.text(_en.onboardingFindTitle),
+        matching: find.byType(FadeTransition),
+      ),
+    )) {
+      expect(f.opacity.value, 1);
+    }
+    await settle(t);
+  });
+
+  testWidgets('an empty Home says how much is nearby', (t) async {
+    await _open(t, await _fresh(done: true));
+    expect(find.text(_en.homeEmptyTitle), findsOneWidget);
+    expect(find.text(_en.homeFoundNearby(2)), findsOneWidget);
+    expect(_white(t), 1);
+    await _open(t, await _fresh(done: true, found: const []));
+    expect(find.text(_en.onboardingFindAgain), findsOneWidget);
+  });
+
+  group('profiles', () {
+    Future<AppServices> family({bool picker = false}) async {
+      final prefs = MemoryPreferences();
+      if (!picker) prefs.values[Preferences.profilesPickerOnStart] = 'false';
+      return demoServices(preferences: prefs, profiles: FakeProfiles.demo());
+    }
+
+    testWidgets('the one in focus is the lamp of the page', (t) async {
+      await _open(
+        t,
+        await family(picker: true),
+        ff: FormFactor.tv,
+        size: const Size(960, 540),
+      );
+      List<Key?> lit() => [
+        for (final w in t.widgetList<PersonLamp>(find.byType(PersonLamp)))
+          if (w.lit) w.key,
+      ];
+      expect(lit(), [const ValueKey('profile-lamp-1')]);
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      await settle(t, 4);
+      expect(lit(), [const ValueKey('profile-lamp-2')]);
+    });
+
+    testWidgets('a wrong PIN shakes the dots, not with Reduce Motion', (
+      t,
+    ) async {
+      Future<double> shift({required bool still}) async {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: still);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        await t.pumpWidget(const SizedBox());
+        await _open(t, await family(picker: true));
+        await t.tap(_key('profile-pick-2'));
+        await settle(t);
+        final rest = t.getCenter(_key('pin-dots')).dx;
+        for (final digit in '0000'.split('')) {
+          await t.tap(_key('pin-key-$digit'));
+          await t.pump();
+        }
+        await t.tap(_key('pin-key-ok'));
+        await t.pump();
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 40));
+        final by = (t.getCenter(_key('pin-dots')).dx - rest).abs();
+        await settle(t);
+        expect(_key('pin-error'), findsOneWidget);
+        return by;
+      }
+
+      expect(await shift(still: false), greaterThan(1));
+      expect(await shift(still: true), 0);
+    });
+
+    testWidgets('age steps and the rare limits of the editor', (t) async {
+      final s = await family();
+      await _open(t, s, size: const Size(1280, 1600));
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => ProfileEditorScreen(
+                profile: s.profileControl.all.firstWhere(
+                  (p) => p.name == 'Mia',
+                ),
+              ),
+            ),
+          );
+      await settle(t);
+      // Closed, the row says what is on; a tap shows every limit.
+      expect(_key('profile-hide-unrated'), findsNothing);
+      await t.ensureVisible(_key('profile-limits-more'));
+      await settle(t, 3);
+      expect(find.textContaining(_en.profilesHideUnrated), findsOneWidget);
+      await t.tap(_key('profile-limits-more'));
+      await settle(t, 4);
+      for (final k in [
+        'profile-country',
+        'profile-hide-unrated',
+        'profile-hide-artwork',
+        'profile-hide-twitch',
+        'profile-restrict-folders',
+      ]) {
+        expect(_key(k), findsOneWidget, reason: k);
+      }
+      await t.ensureVisible(_key('profile-max-age-2'));
+      await settle(t, 3);
+      await t.tap(_key('profile-max-age-2'));
+      await settle(t, 3);
+      await t.ensureVisible(_key('profile-save'));
+      await settle(t, 3);
+      await t.tap(_key('profile-save'));
+      await settle(t);
+      expect(
+        s.profileControl.all.firstWhere((p) => p.name == 'Mia').maxAge,
+        kProfileAgeLimits[2],
+      );
+    });
+  });
+}

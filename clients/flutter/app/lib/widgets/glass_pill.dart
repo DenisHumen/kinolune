@@ -25,7 +25,8 @@ class FilterPill extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  /// Null: not now.
+  final VoidCallback? onTap;
   final IconData? icon;
 
   /// Read by screen readers instead of [label].

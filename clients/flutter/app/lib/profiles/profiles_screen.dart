@@ -8,6 +8,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -16,6 +17,9 @@ import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/glass_pill.dart';
+import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/named_field.dart';
 import '../widgets/page_bar.dart';
 import '../widgets/settings_tiles.dart';
 import 'pin_pad.dart';
@@ -70,8 +74,8 @@ class ProfilesScreen extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final ctl = Services.of(context).profileControl;
-    // DSN-030: the profiles as one group on glass, like Settings v2; the
-    // two ways to add one as capsules, the usual one in the accent.
+    // DSN-030: the profiles as one group, like Settings v2; the two ways to
+    // add one as capsules, the usual one white.
     return Scaffold(
       key: const ValueKey('profiles-screen'),
       appBar: kLargeTitleBar(context, l.profilesTitle),
@@ -86,7 +90,7 @@ class ProfilesScreen extends StatelessWidget {
           ),
           children: [
             Align(
-              alignment: Alignment.topLeft,
+              alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
                 child: Column(
@@ -101,7 +105,7 @@ class ProfilesScreen extends StatelessWidget {
                             SettingsTile(
                               key: ValueKey('profiles-item-${p.id}'),
                               icon: Icons.person_outline,
-                              leading: ProfileAvatar.of(p),
+                              leading: ProfileAvatar.of(p, size: 48),
                               title: profileName(l, p),
                               subtitle: profileSummary(
                                 l,
@@ -124,7 +128,7 @@ class ProfilesScreen extends StatelessWidget {
                       children: [
                         KButton(
                           key: const ValueKey('profiles-add'),
-                          primary: true,
+                          primary: !d.isTv,
                           icon: Icons.person_add_alt_1_outlined,
                           label: l.profilesAdd,
                           onPressed: () =>
@@ -144,7 +148,8 @@ class ProfilesScreen extends StatelessWidget {
                     const SizedBox(height: 16),
                     Text(
                       l.profilesNote,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: KColors.textSecondary),
                     ),
                   ],
                 ),
@@ -373,31 +378,75 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   Future<void> _delete() async {
     final l = context.l10n;
     final p = widget.profile!;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(l.profilesDeleteTitle(profileName(l, p))),
-        content: Text(l.profilesDeleteBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('profile-delete-confirm'),
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(l.profilesDelete),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: l.profilesDeleteTitle(profileName(l, p)),
+      message: l.profilesDeleteBody,
+      confirmLabel: l.profilesDelete,
+      confirmKey: const ValueKey('profile-delete-confirm'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     try {
       await _ctl.delete(p.id);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) sayProfileError(context, e);
     }
+  }
+
+  static double _discSize(KDensity d) => d.isTv ? 120 : 136;
+
+  Widget _nameField(AppLocalizations l) => NamedField(
+    name: l.profilesName,
+    controller: _name,
+    child: TextField(
+      key: const ValueKey('profile-name'),
+      controller: _name,
+      maxLength: 40,
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.headlineSmall,
+      onChanged: (_) {
+        if (_nameError != null) setState(() => _nameError = null);
+      },
+      decoration: InputDecoration(
+        hintText: _mayStayUnnamed ? l.profilesDefaultName : l.profilesName,
+        errorText: _nameError,
+        // The name says how long it is; the limit is far away.
+        counterText: '',
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 24,
+          vertical: 14,
+        ),
+        border: _capsule(BorderSide.none),
+        enabledBorder: _capsule(BorderSide.none),
+        focusedBorder: _capsule(
+          BorderSide(color: KColors.accentSoft, width: 2),
+        ),
+      ),
+    ),
+  );
+
+  static OutlineInputBorder _capsule(BorderSide side) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(28),
+    borderSide: side,
+  );
+
+  /// The rare limits: open from the start when one of them is on.
+  late bool _allLimits =
+      !_settings.isKid &&
+      (_settings.hideUnrated ||
+          _settings.hideArtwork ||
+          _settings.restrictFolders);
+
+  /// The limits that are on, in words, so that the closed row says enough.
+  String _limitsSummary(AppLocalizations l) {
+    final on = [
+      if (_settings.hideUnrated) l.profilesHideUnrated,
+      if (_settings.hideArtwork) l.profilesHideArtwork,
+      if (_effectiveHideTwitch) l.profilesHideTwitch,
+      if (_settings.restrictFolders) l.profilesRestrictFolders,
+    ];
+    return on.isEmpty ? l.profilesMoreLimitsNone : on.join(' · ');
   }
 
   String _folderLabel(AppLocalizations l, ProfileFolder f) {
@@ -438,58 +487,44 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
         ),
         children: [
           Align(
-            alignment: Alignment.topLeft,
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      ValueListenableBuilder(
-                        valueListenable: _name,
-                        builder: (context, v, _) => ProfileAvatar(
-                          avatar: _avatar,
-                          name: v.text,
-                          size: 56,
-                          kid: _settings.isKid,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('profile-name'),
-                          controller: _name,
-                          maxLength: 40,
-                          onChanged: (_) {
-                            if (_nameError != null) {
-                              setState(() => _nameError = null);
-                            }
-                          },
-                          decoration: InputDecoration(
-                            labelText: l.profilesName,
-                            hintText: _mayStayUnnamed
-                                ? l.profilesDefaultName
-                                : null,
-                            floatingLabelBehavior: _mayStayUnnamed
-                                ? FloatingLabelBehavior.always
-                                : null,
-                            errorText: _nameError,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                  // DSN-054: the person first, as large as on «Who is
+                  // watching», lighting the page; then what makes them up.
                   ValueListenableBuilder(
                     valueListenable: _name,
-                    builder: (context, v, _) => AvatarPicker(
-                      value: _avatar,
-                      name: v.text,
-                      onChanged: (a) => setState(() => _avatar = a),
+                    builder: (context, v, _) => Column(
+                      children: [
+                        PersonLamp(
+                          key: ValueKey('profile-lamp-${_avatar.color}'),
+                          avatar: _avatar,
+                          size: _discSize(d),
+                          child: ProfileAvatar(
+                            avatar: _avatar,
+                            name: v.text,
+                            size: _discSize(d),
+                            kid: _settings.isKid,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: _nameField(l),
+                        ),
+                        const SizedBox(height: 24),
+                        AvatarPicker(
+                          value: _avatar,
+                          name: v.text,
+                          onChanged: (a) => setState(() => _avatar = a),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 28),
                   // TWI-032: the Twitch avatar of the signed-in account
                   // instead of the colour or picture (they come back when
                   // it is off).
@@ -559,105 +594,117 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                         value: _settings.isKid,
                         onChanged: _setKid,
                       ),
-                      SettingsChoiceTile<int?>(
-                        key: const ValueKey('profile-max-age'),
-                        icon: Icons.eighteen_up_rating_outlined,
-                        title: l.profilesRatingLimit,
-                        hint: l.profilesRatingLimitSubtitle,
+                      _AgeLevels(
                         value: _settings.maxAge,
-                        options: kProfileAgeLimits,
-                        label: (a) => _ageLabel(l, a),
                         onChanged: (a) =>
                             _set(_settings.copyWith(maxAge: () => a)),
                       ),
-                      SettingsChoiceTile<String>(
-                        key: const ValueKey('profile-country'),
-                        icon: Icons.public,
-                        title: l.profilesRatingCountry,
-                        hint: l.profilesRatingCountrySubtitle,
-                        value: _settings.ratingCountry,
-                        options: kProfileRatingCountries,
-                        label: (c) =>
-                            c.isEmpty ? l.profilesRatingCountryStrictest : c,
-                        onChanged: (c) =>
-                            _set(_settings.copyWith(ratingCountry: c)),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-hide-unrated'),
-                        icon: Icons.help_outline,
-                        title: l.profilesHideUnrated,
-                        subtitle: l.profilesHideUnratedSubtitle,
-                        value: _settings.hideUnrated,
-                        onChanged: (v) =>
-                            _set(_settings.copyWith(hideUnrated: v)),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-hide-artwork'),
-                        icon: Icons.hide_image_outlined,
-                        title: l.profilesHideArtwork,
-                        subtitle: l.profilesHideArtworkSubtitle,
-                        value: _settings.hideArtwork,
-                        onChanged: (v) =>
-                            _set(_settings.copyWith(hideArtwork: v)),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-hide-twitch'),
-                        icon: Icons.live_tv_outlined,
-                        title: l.profilesHideTwitch,
-                        subtitle: l.profilesHideTwitchSubtitle,
-                        value: _effectiveHideTwitch,
-                        onChanged: (v) => setState(() => _hideTwitch = v),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-restrict-folders'),
-                        icon: Icons.folder_special_outlined,
-                        title: l.profilesRestrictFolders,
-                        subtitle: l.profilesRestrictFoldersSubtitle,
-                        value: _settings.restrictFolders,
-                        onChanged: (v) =>
-                            _set(_settings.copyWith(restrictFolders: v)),
-                      ),
-                      if (_settings.restrictFolders) ...[
-                        if (_folders.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              l.profilesFoldersEmpty,
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ),
-                        for (final f in _folders)
-                          SettingsTile(
-                            key: ValueKey(
-                              'profile-folder-${f.sourceId}-${f.relPath}',
-                            ),
-                            icon: Icons.folder_outlined,
-                            title: _folderLabel(l, f),
-                            trailing: IconButton(
-                              tooltip: l.profilesFolderRemove,
-                              onPressed: () => setState(
-                                () => _folders = [
-                                  for (final e in _folders)
-                                    if (e != f) e,
-                                ],
-                              ),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            key: const ValueKey('profile-add-folder'),
-                            onPressed: _addFolder,
-                            icon: const Icon(Icons.create_new_folder_outlined),
-                            label: Text(l.profilesFolderAdd),
+                      SettingsTile(
+                        key: const ValueKey('profile-limits-more'),
+                        icon: Icons.tune_rounded,
+                        title: l.profilesMoreLimits,
+                        subtitle: _limitsSummary(l),
+                        subtitleLines: 3,
+                        onTap: () => setState(() => _allLimits = !_allLimits),
+                        trailing: AnimatedRotation(
+                          turns: _allLimits ? .25 : 0,
+                          duration: PaMotion.of(context).fast,
+                          child: Icon(
+                            Icons.chevron_right,
+                            color: KColors.textTertiary,
                           ),
                         ),
-                        if (ctl.restricted)
-                          Text(
-                            l.profilesFoldersFromKid,
-                            style: theme.textTheme.bodySmall,
+                      ),
+                      if (_allLimits) ...[
+                        SettingsChoiceTile<String>(
+                          key: const ValueKey('profile-country'),
+                          icon: Icons.public,
+                          title: l.profilesRatingCountry,
+                          hint: l.profilesRatingCountrySubtitle,
+                          value: _settings.ratingCountry,
+                          options: kProfileRatingCountries,
+                          label: (c) =>
+                              c.isEmpty ? l.profilesRatingCountryStrictest : c,
+                          onChanged: (c) =>
+                              _set(_settings.copyWith(ratingCountry: c)),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-hide-unrated'),
+                          icon: Icons.help_outline,
+                          title: l.profilesHideUnrated,
+                          subtitle: l.profilesHideUnratedSubtitle,
+                          value: _settings.hideUnrated,
+                          onChanged: (v) =>
+                              _set(_settings.copyWith(hideUnrated: v)),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-hide-artwork'),
+                          icon: Icons.hide_image_outlined,
+                          title: l.profilesHideArtwork,
+                          subtitle: l.profilesHideArtworkSubtitle,
+                          value: _settings.hideArtwork,
+                          onChanged: (v) =>
+                              _set(_settings.copyWith(hideArtwork: v)),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-hide-twitch'),
+                          icon: Icons.live_tv_outlined,
+                          title: l.profilesHideTwitch,
+                          subtitle: l.profilesHideTwitchSubtitle,
+                          value: _effectiveHideTwitch,
+                          onChanged: (v) => setState(() => _hideTwitch = v),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-restrict-folders'),
+                          icon: Icons.folder_special_outlined,
+                          title: l.profilesRestrictFolders,
+                          subtitle: l.profilesRestrictFoldersSubtitle,
+                          value: _settings.restrictFolders,
+                          onChanged: (v) =>
+                              _set(_settings.copyWith(restrictFolders: v)),
+                        ),
+                        if (_settings.restrictFolders) ...[
+                          if (_folders.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                l.profilesFoldersEmpty,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          for (final f in _folders)
+                            SettingsTile(
+                              key: ValueKey(
+                                'profile-folder-${f.sourceId}-${f.relPath}',
+                              ),
+                              icon: Icons.folder_outlined,
+                              title: _folderLabel(l, f),
+                              trailing: IconButton(
+                                tooltip: l.profilesFolderRemove,
+                                onPressed: () => setState(
+                                  () => _folders = [
+                                    for (final e in _folders)
+                                      if (e != f) e,
+                                  ],
+                                ),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: KButton(
+                              key: const ValueKey('profile-add-folder'),
+                              onPressed: _addFolder,
+                              icon: Icons.create_new_folder_outlined,
+                              label: l.profilesFolderAdd,
+                            ),
                           ),
+                          if (ctl.restricted)
+                            Text(
+                              l.profilesFoldersFromKid,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                        ],
                       ],
                     ],
                   ),
@@ -666,21 +713,73 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
                     spacing: 12,
                     runSpacing: 12,
                     children: [
-                      FilledButton(
+                      KButton(
                         key: const ValueKey('profile-save'),
+                        lens: true,
+                        icon: Icons.check_rounded,
+                        label: l.commonSave,
                         onPressed: _saving ? null : _save,
-                        child: Text(l.commonSave),
                       ),
                       if (canDelete)
-                        OutlinedButton(
+                        KButton(
                           key: const ValueKey('profile-delete'),
+                          tall: true,
+                          icon: Icons.delete_outline_rounded,
+                          label: l.profilesDelete,
                           onPressed: _delete,
-                          child: Text(l.profilesDelete),
                         ),
                     ],
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The age limit as steps, each one tap away, with what it means under them.
+class _AgeLevels extends StatelessWidget {
+  const _AgeLevels({required this.value, required this.onChanged});
+
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Padding(
+      key: const ValueKey('profile-max-age'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.profilesRatingLimit, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (i, a) in kProfileAgeLimits.indexed)
+                FilterPill(
+                  key: ValueKey('profile-max-age-$i'),
+                  label: a == null
+                      ? l.profilesRatingNone
+                      : '$a+', // l10n-ignore
+                  semanticLabel: _ageLabel(l, a),
+                  selected: a == value,
+                  onTap: () => onChanged(a),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            l.profilesRatingLimitSubtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: KColors.textSecondary,
             ),
           ),
         ],
@@ -778,7 +877,12 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
       rows = const [
         Padding(
           padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(
+            child: SizedBox.square(
+              dimension: 36,
+              child: PaMoonRing(busy: true),
+            ),
+          ),
         ),
       ];
     } else {

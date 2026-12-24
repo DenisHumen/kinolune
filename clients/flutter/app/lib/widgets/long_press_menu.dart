@@ -144,6 +144,8 @@ Future<bool> confirmDestructive(
   required String title,
   String? message,
   required String confirmLabel,
+  Key confirmKey = const ValueKey('long-press-menu-confirm-ok'),
+  Key cancelKey = const ValueKey('long-press-menu-confirm-cancel'),
 }) async {
   final l = context.l10n;
   final ok = await showKDialog<bool>(
@@ -154,12 +156,12 @@ Future<bool> confirmDestructive(
       content: message == null ? null : Text(message),
       actions: [
         TextButton(
-          key: const ValueKey('long-press-menu-confirm-cancel'),
+          key: cancelKey,
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(l.commonCancel),
         ),
         TextButton(
-          key: const ValueKey('long-press-menu-confirm-ok'),
+          key: confirmKey,
           onPressed: () => Navigator.of(context).pop(true),
           style: TextButton.styleFrom(foregroundColor: KColors.statusProblem),
           child: Text(confirmLabel),
