@@ -46,6 +46,9 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
   var target = asked;
   final services = Services.read(context);
   final twitch = services.twitch;
+  // UI-076: the stream may wait for its player: a film pressed before it
+  // must not open meanwhile.
+  VideoOpening.drop(forVideo: true);
   if (target.videoId case final id?) {
     final plan = await planTwitchPlayback(
       library: services.library,

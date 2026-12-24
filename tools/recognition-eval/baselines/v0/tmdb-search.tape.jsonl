@@ -673,8 +673,7 @@
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Hellsing Ultimate"}},"response":{"results":[{"kind":"show","title":"Hellsing Ultimate","year":2006,"ids":{"tmdb":"tv:61752"}}]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Hellsing"}},"response":{"results":[{"kind":"show","title":"Hellsing","year":2001,"ids":{"tmdb":"tv:16830"}}]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"House - S02E14-E15"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"House of Cards 3x08"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"House of Cards 5x11"}},"response":{"results":[]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"House of Cards 4x08"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"House of Cards 6x06-6x07"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"House of Cards 6x08"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"House of Cards"}},"response":{"results":[{"kind":"show","title":"House of Cards","year":2013,"ids":{"tmdb":"tv:1425","imdb":"tt1856010"}},{"kind":"show","title":"House of Cards","year":1990,"ids":{"tmdb":"tv:21720","imdb":"tt0098825"}}]}}
@@ -766,18 +765,18 @@
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen - 22-23"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 0","year":"2021"}},"response":{"results":[{"kind":"movie","title":"Jujutsu Kaisen 0 Movie","year":2021,"ids":{"tmdb":"movie:810693","imdb":"tt14331144"}}]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 0"}},"response":{"results":[{"kind":"movie","title":"Jujutsu Kaisen 0 Movie","year":2021,"ids":{"tmdb":"movie:810693","imdb":"tt14331144"}}]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 1x34"}},"response":{"results":[]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 1x35"}},"response":{"results":[]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 1x36"}},"response":{"results":[]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 1x41"}},"response":{"results":[]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 1x42"}},"response":{"results":[]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 1x43"}},"response":{"results":[]}}
+{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 1x44"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2nd Season - NCED"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2nd Season - NCED2"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2nd Season - NCOP"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2nd Season - NCOP2"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2nd Season"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2x10"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2x11"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2x12"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2x17"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2x18"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2x19"}},"response":{"results":[]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen 2x20"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen Season 2"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Jujutsu Kaisen"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Juubee Ninpuuchou"}},"response":{"results":[{"kind":"movie","title":"Juubee Ninpuuchou","year":1993,"ids":{"tmdb":"movie:14282","imdb":"tt0107692"}}]}}
@@ -832,7 +831,6 @@
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Kimetsu no Yaiba - Mugen Ressha-hen - 03-04"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Kimetsu no Yaiba - Mugen Ressha-hen - 05-06"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Kimetsu no Yaiba - Mugen Ressha-hen","year":"2020"}},"response":{"results":[{"kind":"movie","title":"Kimetsu no Yaiba Movie: Mugen Ressha-hen","year":2020,"ids":{"tmdb":"movie:635302","imdb":"tt11032374"}}]}}
-{"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Kimetsu no Yaiba - Mugen Ressha-hen"}},"response":{"results":[{"kind":"movie","title":"Kimetsu no Yaiba Movie: Mugen Ressha-hen","year":2020,"ids":{"tmdb":"movie:635302","imdb":"tt11032374"}}]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Kimetsu no Yaiba"}},"response":{"results":[]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Kimi no Na wa","year":"2016"}},"response":{"results":[{"kind":"movie","title":"Kimi no Na wa.","year":2016,"ids":{"tmdb":"movie:372058","imdb":"tt5311514"}}]}}
 {"request":{"provider":"tmdb","endpoint":"search","params":{"query":"Kimi no Na wa"}},"response":{"results":[{"kind":"movie","title":"Kimi no Na wa.","year":2016,"ids":{"tmdb":"movie:372058","imdb":"tt5311514"}}]}}

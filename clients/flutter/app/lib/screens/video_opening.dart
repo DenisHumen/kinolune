@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// One in the app.
 class VideoOpening {
-  VideoOpening._(this._what);
+  VideoOpening._(this._what, this._still);
 
   /// After this long a second press tries again.
   static const _patience = Duration(seconds: 10);
@@ -22,6 +22,7 @@ class VideoOpening {
   static final ValueNotifier<bool> waits = ValueNotifier(false);
 
   final Object _what;
+  final bool Function()? _still;
   final _since = Stopwatch()..start();
   bool _dropped = false;
   bool _gaveWay = false;
@@ -29,14 +30,15 @@ class VideoOpening {
   Timer? _soon;
 
   /// Null when [what] is being opened already; another film takes the place
-  /// of the first.
-  static VideoOpening? of(Object what) {
+  /// of the first. [wanted]: false once whoever asked for it does not need it
+  /// any more.
+  static VideoOpening? of(Object what, {bool Function()? wanted}) {
     if (_now case final now?
         when now._what == what && now._since.elapsed < _patience) {
       return null;
     }
     drop(forVideo: true);
-    return _now = VideoOpening._(what);
+    return _now = VideoOpening._(what, wanted);
   }
 
   /// The person did something else: the film does not open. True when there
@@ -53,7 +55,7 @@ class VideoOpening {
   }
 
   /// Nobody did something else since.
-  bool get wanted => !_dropped;
+  bool get wanted => !_dropped && (_still?.call() ?? true);
 
   /// Another video took the place: the music it paused stays paused.
   bool get gaveWay => _gaveWay;

@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../account/sync_events.dart';
 import '../sync/device_sync.dart';
 import 'late.dart';
 
@@ -112,11 +113,13 @@ class LateDeviceSync implements DeviceSync {
     required String accountId,
     required String serviceToken,
     int? heard,
+    SyncChanged? changed,
   }) async => (await _late.future).cloudSyncNow(
     baseUrl: baseUrl,
     accountId: accountId,
     serviceToken: serviceToken,
     heard: heard,
+    changed: changed,
   );
 
   @override

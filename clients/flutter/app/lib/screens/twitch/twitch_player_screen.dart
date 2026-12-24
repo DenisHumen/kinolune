@@ -514,7 +514,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     if (login == null || login.isEmpty) return;
     try {
       final channel = _services.twitch.channelOf(login);
-      final panels = await loadChannelPanels(channel.userId);
+      final panels = await loadChannelPanels(
+        channel.userId ?? await channelIdFromChat(() => mounted ? _chat : null),
+      );
       if (!mounted) return;
       final data = ChannelLinksData.of(channel.description, panels);
       if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
@@ -673,6 +675,12 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       return;
     }
     setState(() => _chat = feed);
+    // Now the chat can tell whose channel it is.
+    if (feed != null &&
+        _links == null &&
+        _services.twitch.channelOf(login).userId == null) {
+      unawaited(_loadLinks());
+    }
   }
 
   /// After a sign-in from the chat: open it again, now signed in. The old

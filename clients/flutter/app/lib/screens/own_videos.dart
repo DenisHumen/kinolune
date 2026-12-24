@@ -24,7 +24,8 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
-import 'playback.dart' show offerMusicResume, pauseMusicForVideo;
+import 'playback.dart'
+    show claimPausedMusic, offerMusicResume, pauseMusicForVideo;
 import 'video_opening.dart';
 import '../widgets/k_overlays.dart';
 
@@ -70,6 +71,7 @@ Future<void> playOwnVideo(
   final messenger = ScaffoldMessenger.maybeOf(context);
   final navigator = Navigator.of(context, rootNavigator: true);
   VideoOpening.drop(forVideo: true);
+  final claim = claimPausedMusic();
   var played = false;
   try {
     final uris = await kinds.ownVideoPlayUris(video);
@@ -100,7 +102,7 @@ Future<void> playOwnVideo(
   } finally {
     // Also when it did not play: the film it dropped may have paused the
     // music (UI-076).
-    offerMusicResume(services, messenger, l, queued: !played);
+    offerMusicResume(services, messenger, l, video: claim, queued: !played);
   }
 }
 

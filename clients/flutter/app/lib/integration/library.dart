@@ -178,6 +178,7 @@ export 'package:pa_library/pa_library.dart'
         folderOfPath,
         MusicTrack,
         TracksOnlyMusic,
+        commonParentFolder,
         libraryMusic,
         stableShuffle,
         // LIB-020 discs and split movies

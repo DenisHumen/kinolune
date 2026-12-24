@@ -309,6 +309,14 @@ class ProfileController extends ChangeNotifier {
   Future<PinCheck> verifyProfile(LibraryProfile p, String pin) =>
       _check(() => store!.verifyProfilePin(p.id, pin));
 
+  /// The parent PIN for one action outside Settings (BUG-297): the core's
+  /// parent session it starts ends at once, Settings stay locked.
+  Future<PinCheck> verifyParentOnce(String pin) async {
+    final r = await verifyParent(pin);
+    if (r == PinCheck.ok && !_settingsUnlocked) _endElevation();
+    return r;
+  }
+
   /// The parent PIN opens Settings (and profile management) until the user
   /// leaves Settings ([relockSettings]).
   Future<PinCheck> unlockSettings(String pin) async {

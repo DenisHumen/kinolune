@@ -17,12 +17,13 @@ import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/open_recent.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show MediaSessionInfo, MediaSessionKind;
+    show MediaSessionInfo, MediaSessionKind, debugRunnerFullscreen;
 
 import 'support/test_app.dart';
 
@@ -37,6 +38,12 @@ class _Recorder implements AppMenuActions {
   void openAbout() => calls.add('about');
   @override
   void openSources() => calls.add('sources');
+  @override
+  void openFile() => calls.add('open');
+  @override
+  void openRecent(RecentFile file) => calls.add('recent:${file.path}');
+  @override
+  void clearRecent() => calls.add('clearRecent');
   @override
   void search() => calls.add('search');
   @override
@@ -177,7 +184,8 @@ void main() {
       );
       final expected = {
         'Settings…': '⌘,',
-        'Sources…': '⌘O',
+        'Open…': '⌘O',
+        'Sources…': '⇧⌘O',
         'Search': '⌘F',
         'Close Window': '⌘W',
         'Undo': '⌘Z',
@@ -237,6 +245,7 @@ void main() {
       for (final label in [
         'About Kinolune',
         'Settings…',
+        'Open…',
         'Sources…',
         'Search',
         'Close Window',
@@ -255,6 +264,7 @@ void main() {
       expect(r.calls, [
         'about',
         'settings',
+        'open',
         'sources',
         'search',
         'close',
@@ -268,6 +278,33 @@ void main() {
         'help',
         'issue',
       ]);
+    });
+
+    test('Open Recent: the files, then Clear Menu (UI-079)', () {
+      final r = _Recorder();
+      Map<String, PlatformMenuItem> menu(List<RecentFile>? recents) => _items(
+        buildAppMenus(
+          l: _en,
+          actions: r,
+          sections: _allSections,
+          recents: recents,
+        ),
+      );
+      final items = menu(const [
+        RecentFile('/b/two.mkv', 'two.mkv'),
+        RecentFile('/a/one.mkv', 'one.mkv'),
+      ]);
+      expect(_items((items['Open Recent']! as PlatformMenu).menus).keys, [
+        'two.mkv',
+        'one.mkv',
+        'Clear Menu',
+      ]);
+      items['one.mkv']!.onSelected!();
+      items['Clear Menu']!.onSelected!();
+      expect(r.calls, ['recent:/a/one.mkv', 'clearRecent']);
+      // Nothing to clear; a private profile has no such menu at all.
+      expect(menu(const [])['Clear Menu']!.onSelected, isNull);
+      expect(menu(null), isNot(contains('Open Recent')));
     });
 
     test('without a shell the app items are off, the window ones not', () {
@@ -637,11 +674,14 @@ void main() {
         calls.add(c);
         return null;
       });
+      // Windows and Linux, whatever computer the test runs on.
+      debugRunnerFullscreen = false;
       final quit = ShellMenuActions.quitApp;
       ShellMenuActions.quitApp = () async =>
           calls.add(const MethodCall('System.exitApplication'));
       addTearDown(() {
         ShellMenuActions.quitApp = quit;
+        debugRunnerFullscreen = null;
         m.setMockMethodCallHandler(SystemChannels.menu, null);
         m.setMockMethodCallHandler(mkv, null);
       });

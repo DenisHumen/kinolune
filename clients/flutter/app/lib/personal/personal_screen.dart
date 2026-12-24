@@ -43,8 +43,10 @@ import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
 import '../profiles/profile_controller.dart' show PinCheck;
+import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
-import '../screens/playback.dart' show offerMusicResume, pauseMusicForVideo;
+import '../screens/playback.dart'
+    show claimPausedMusic, offerMusicResume, pauseMusicForVideo;
 import '../screens/video_opening.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
@@ -110,6 +112,10 @@ class _PersonalScreenState extends State<PersonalScreen> {
   Future<void> _create() async {
     final personal = _personal;
     if (personal == null) return;
+    if (!await askGrownUp(context, why: context.l10n.personalParentPin) ||
+        !mounted) {
+      return;
+    }
     final created = await showCreatePersonalLibraryDialog(context, personal);
     if (created != null && mounted) {
       await openPersonalLibrary(context, created);
@@ -645,6 +651,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     VideoOpening.drop(forVideo: true);
+    final video = claimPausedMusic();
     var played = false;
     try {
       final uris = await personal.playUris(_library.id, v);
@@ -688,7 +695,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     } finally {
       // Also when it did not play: the film it dropped may have paused the
       // music (UI-076).
-      offerMusicResume(services, messenger, l, queued: !played);
+      offerMusicResume(services, messenger, l, video: video, queued: !played);
     }
     // The row and the tiles show where it was left.
     unawaited(_load());
@@ -697,6 +704,11 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   Future<void> _menu(String action) async {
     final personal = _personal!;
     final l = context.l10n;
+    // BUG-297: closing it is anyone's, changing it is the parent's.
+    if (action != 'lock' &&
+        (!await askGrownUp(context, why: l.personalParentPin) || !mounted)) {
+      return;
+    }
     switch (action) {
       case 'lock':
         await personal.lockLibrary(_library.id);

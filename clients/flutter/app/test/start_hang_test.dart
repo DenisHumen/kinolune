@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/main.dart' as app;
 import 'package:kinolune/platform/system_transparency.dart';
+import 'package:kinolune/start/start_screen.dart';
 import 'package:kinolune/start/start_trace.dart';
 
 import 'support/native_library.dart';
@@ -54,6 +55,7 @@ void main() {
     final network = _HungNetwork();
     HttpOverrides.global = network;
     addTearDown(() {
+      StartScreen.dismiss();
       HttpOverrides.global = http;
       binding.defaultBinaryMessenger.allMessagesHandler = null;
       SystemTransparency.debugPlatformHasFlag = null;

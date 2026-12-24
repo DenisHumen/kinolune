@@ -138,22 +138,36 @@ class PlayRequest {
   PlayRequest withSkipSegments(List<SkipSegment> segments) =>
       _copy(skipSegments: segments);
 
+  /// The same request with subtitle files the user opened together with it
+  /// (UI-079): the first is shown, the others are in the list.
+  PlayRequest withOpenedSubtitles(List<ExternalSubtitle> opened) =>
+      opened.isEmpty
+      ? this
+      : _copy(
+          subtitleUri: opened.first.uri,
+          subtitles: opened.length == 1
+              ? null
+              : [...?subtitles, ...opened.skip(1)],
+        );
+
   PlayRequest _copy({
     String? uri,
+    String? subtitleUri,
+    List<ExternalSubtitle>? subtitles,
     int? startPositionMs,
     List<SkipSegment>? skipSegments,
   }) => PlayRequest(
     uri: uri ?? this.uri,
     title: title,
     startPositionMs: startPositionMs ?? this.startPositionMs,
-    subtitleUri: subtitleUri,
+    subtitleUri: subtitleUri ?? this.subtitleUri,
     artist: artist,
     album: album,
     albumId: albumId,
     artworkUri: _artworkUri,
     artworkLater: artworkLater,
     durationMs: durationMs,
-    subtitles: subtitles,
+    subtitles: subtitles ?? this.subtitles,
     seriesKey: seriesKey,
     subtitleMemory: subtitleMemory,
     originalLanguage: originalLanguage,

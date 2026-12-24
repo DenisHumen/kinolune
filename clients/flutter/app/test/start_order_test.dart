@@ -110,7 +110,7 @@ void main() {
       'Future<OpenedLibrary> openLibraryOrAsk(',
     );
     expect(_awaited(library), [
-      'showIfSlow', // The library itself.
+      'StartTrace.instance.step', // The library itself.
       'canRestorePreMigrationCopy', // Only when it did not open, and below.
       'repairAppLibrary',
       'retry.future',

@@ -129,6 +129,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _engines = services.playerEngineFactory;
     _language = Localizations.localeOf(context).toLanguageTag();
     WidgetsBinding.instance.addObserver(this);
+    SystemPip.instance.windowClosed.addListener(_update);
     _settings = await TrailerSettings.read(services.preferences);
     final found = await findTrailer(
       services,
@@ -175,6 +176,8 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
       _visible &&
       !_covered &&
       _foreground &&
+      // BUG-263: a banner with sound must not play on without a window.
+      !SystemPip.instance.windowClosed.value &&
       !_focusAway;
 
   /// What the top of the page shows now.
@@ -356,6 +359,7 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _disposed = true;
     _delay?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    SystemPip.instance.windowClosed.removeListener(_update);
     final s = _surface;
     if (s != null) unawaited(_drop(s));
     super.dispose();
@@ -366,12 +370,19 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
 /// one, else what the core picks ([LibraryTrailers]); null when there is
 /// none or the library cannot look. [internet] off keeps TMDB, YouTube and
 /// Vimeo out.
+///
+/// BUG-297: a restricted profile gets no internet trailers: their players
+/// offer other videos and a way to the site, past every limit of the
+/// profile. One that hides artwork gets none: a trailer is all stills.
 Future<Trailer?> findTrailer(
   AppServices services,
   LibraryItem item, {
   required String language,
   required bool internet,
 }) async {
+  final profile = services.profileControl;
+  if (profile.active?.hideArtwork ?? false) return null;
+  final online = internet && !profile.restricted;
   String? server;
   if (services.jellyfin case final JellyfinTrailers j) {
     try {
@@ -385,7 +396,7 @@ Future<Trailer?> findTrailer(
       return await lib.trailer(
         item.id,
         uiLanguage: language,
-        internet: internet,
+        internet: online,
         serverUrl: server,
       );
     } catch (e) {
@@ -533,6 +544,7 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
   @override
   void initState() {
     super.initState();
+    SystemPip.instance.dismissals.addListener(_pause);
     _open();
   }
 
@@ -554,7 +566,8 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
     _surface = s;
     s?.ended.addListener(_onEnded);
     s?.failed.addListener(_onFailed);
-    unawaited(s?.play());
+    // BUG-263: the next trailer does not start behind a closed window.
+    if (!SystemPip.instance.windowClosed.value) unawaited(s?.play());
   }
 
   Future<void> _close(TrailerSurface? s) async {
@@ -586,8 +599,12 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
     unawaited(_close(s));
   }
 
+  /// BUG-263: a Mac's window was closed, the app stays.
+  void _pause() => unawaited(_surface?.pause());
+
   @override
   void dispose() {
+    SystemPip.instance.dismissals.removeListener(_pause);
     unawaited(_close(_surface));
     super.dispose();
   }

@@ -11,6 +11,10 @@
 //   KINOLUNE_START home_ms=640
 //   KINOLUNE_START step library.open at=210.4 took=35.0 busy=1.2 …
 //
+// Frames of the start screen (DSN-058), shown when the start is slow, do not
+// count: the first frame is the first one built after the app was handed to
+// runApp. After a slow start the mark still melts away over it.
+//
 // An empty library has no artwork: only the KINOLUNE_START lines come, with
 // `first_frame_ms` among them. With `exit` it quits right after
 // (tool/perf_bench.sh starts it in a loop). Linux, Android and Windows take
@@ -45,7 +49,7 @@ void armStartupProbe() {
 class _StartupProbe {
   _StartupProbe(this.trace, {required this.exitAfter}) {
     final b = SchedulerBinding.instance;
-    b.addTimingsCallback(_timings.addAll);
+    b.addTimingsCallback(_onTimings);
     b.addPersistentFrameCallback((_) {
       if (_posterUs == null) b.addPostFrameCallback(_check);
     });
@@ -59,6 +63,9 @@ class _StartupProbe {
   final StartTrace trace;
   final bool exitAfter;
 
+  /// Frames built before this belong to the start screen (DSN-058).
+  final int _armedUs = Timeline.now;
+
   int? _posterUs;
   late final Timer _tick;
   final _timings = <FrameTiming>[];
@@ -66,6 +73,12 @@ class _StartupProbe {
   /// After Home is there: how long to wait for a poster and for the
   /// services that join after the first screen.
   static const _posterWaitUs = 3000000, _joinWaitUs = 15000000;
+
+  void _onTimings(List<FrameTiming> timings) => _timings.addAll(
+    timings.where(
+      (t) => t.timestampInMicroseconds(FramePhase.buildStart) >= _armedUs,
+    ),
+  );
 
   void _check(Duration _) {
     if (_posterUs == null && _hasPoster()) _posterUs = Timeline.now;
@@ -101,7 +114,7 @@ class _StartupProbe {
     final posterShown = poster == null ? null : _shown(poster);
     if (homeShown == null || (poster != null && posterShown == null)) return;
     _tick.cancel();
-    SchedulerBinding.instance.removeTimingsCallback(_timings.addAll);
+    SchedulerBinding.instance.removeTimingsCallback(_onTimings);
     int ms(int us) => ((us - trace.startUs) / 1000).round();
     final first = ms(
       _timings.first.timestampInMicroseconds(FramePhase.rasterFinish),

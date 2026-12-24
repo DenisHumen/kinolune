@@ -9,14 +9,18 @@
 // album menu (album_menu.dart), «Удалить альбом» on the album page and
 // «Удалить» in the track menu.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/music/playlist_actions.dart';
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
 import '../../widgets/local_pictures.dart';
@@ -26,6 +30,7 @@ import 'playlist_io.dart';
 import 'music_widgets.dart';
 import '../../widgets/k_overlays.dart';
 import '../../widgets/long_press_menu.dart';
+import '../../widgets/undo_snack.dart';
 import '../media_delete_ui.dart';
 
 void openAlbum(BuildContext context, MusicIndex index, MusicAlbum album) =>
@@ -65,7 +70,8 @@ void openTrackList(
 
 /// A track row that plays [list] from [i] ([source] names the list in the
 /// queue); long press or right click opens the track menu: Play Next, Add
-/// to Queue, Add to playlist (MUS-003).
+/// to Queue, Add to playlist (MUS-003). [onRemove]: the list is the user's
+/// own playlist, the menu takes the track out of it (BUG-295).
 Widget musicTrackRow(
   BuildContext context,
   List<MusicTrack> list,
@@ -75,6 +81,7 @@ Widget musicTrackRow(
   int? number,
   String? subtitle,
   String? source,
+  ValueChanged<MusicTrack>? onRemove,
 }) {
   final t = list[i];
   final music = libraryMusic(Services.read(context).library);
@@ -86,14 +93,21 @@ Widget musicTrackRow(
     subtitle: subtitle,
     badge: badge ? t.formatLabel : null,
     onTap: () => playMusic(context, list, index: i, source: source),
-    onContextMenu: (at) => showTrackMenu(context, music, t, position: at),
+    onContextMenu: (at) => showTrackMenu(
+      context,
+      music,
+      t,
+      position: at,
+      onRemove: onRemove == null ? null : () => onRemove(t),
+    ),
   );
 }
 
 /// The track menu in the UI-063 style (long press, right click, the menu
 /// key or a held OK): the cover lifts into a preview (title, artists,
 /// album) with a quick row (Play, Play Next, Add to Queue), «Add to
-/// playlist» when the library keeps playlists and «Удалить» (LIB-029) in
+/// playlist» when the library keeps playlists, «Убрать из плейлиста» with
+/// [onRemove] (a track of the user's playlist) and «Удалить» (LIB-029) in
 /// red at the bottom, not on a kid profile: greyed out with «только
 /// чтение» when the source of the track cannot be written. [position] is
 /// where the gesture was (global).
@@ -102,6 +116,7 @@ Future<void> showTrackMenu(
   LibraryMusic music,
   MusicTrack track, {
   Offset? position,
+  VoidCallback? onRemove,
 }) async {
   final l = context.l10n;
   final services = Services.read(context);
@@ -172,6 +187,13 @@ Future<void> showTrackMenu(
             Icons.playlist_add_rounded,
             l.musicAddToPlaylist,
           ),
+        if (onRemove != null)
+          entry(
+            const ValueKey('track-menu-remove'),
+            'remove',
+            Icons.playlist_remove_rounded,
+            l.musicPlaylistRemoveTrack,
+          ),
       ],
       [
         if (delete != MediaDeleteOffer.none)
@@ -194,6 +216,8 @@ Future<void> showTrackMenu(
       await queueMusic(context, [track], next: false);
     case 'playlist':
       await showAddToMusicPlaylist(context, music, track);
+    case 'remove':
+      onRemove?.call();
     case 'delete':
       await confirmDeleteMedia(context, track.item);
   }
@@ -240,7 +264,10 @@ Future<void> showAddToMusicPlaylist(
                 ),
               const SizedBox(height: 8),
               TextField(
+                key: const ValueKey('track-playlist-name'),
                 controller: name,
+                // Nothing to pick: the name is the only way on.
+                autofocus: !playlists.any((p) => !p.fromServer),
                 decoration: InputDecoration(labelText: l.libraryPlaylistName),
                 onSubmitted: (v) => Navigator.pop(context, v.trim()),
               ),
@@ -300,13 +327,16 @@ List<Widget> _playButtons(
       icon: Icons.play_arrow_rounded,
       primary: true,
       autofocus: autofocus,
-      onPressed: () => playMusic(context, tracks, source: source),
+      onPressed: tracks.isEmpty
+          ? null
+          : () => playMusic(context, tracks, source: source),
     ),
     KButton(
       label: l.commonShuffle,
       icon: Icons.shuffle,
-      onPressed: () =>
-          playMusic(context, tracks, shuffle: true, source: source),
+      onPressed: tracks.isEmpty
+          ? null
+          : () => playMusic(context, tracks, shuffle: true, source: source),
     ),
   ];
 }
@@ -572,6 +602,8 @@ class TrackListScreen extends StatelessWidget {
     this.artItem,
     this.coverUrl,
     this.actions = const [],
+    this.onRemove,
+    this.empty,
   });
 
   final String overline;
@@ -585,6 +617,12 @@ class TrackListScreen extends StatelessWidget {
 
   /// More header buttons after Play and Shuffle (a playlist's export…).
   final List<Widget> actions;
+
+  /// Takes a track out of the list (the user's own playlist).
+  final ValueChanged<MusicTrack>? onRemove;
+
+  /// Said in place of the tracks when there are none.
+  final String? empty;
 
   @override
   Widget build(BuildContext context) {
@@ -620,6 +658,13 @@ class TrackListScreen extends StatelessWidget {
             ),
           ),
         ),
+        if (empty case final text? when tracks.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: EmptyState(icon: Icons.queue_music, title: text),
+            ),
+          ),
         SliverPadding(
           padding: musicPagePadding(d),
           sliver: SliverList.builder(
@@ -631,6 +676,7 @@ class TrackListScreen extends StatelessWidget {
               source: title,
               showArt: true,
               badge: !d.isPhone,
+              onRemove: onRemove,
             ),
           ),
         ),
@@ -639,8 +685,10 @@ class TrackListScreen extends StatelessWidget {
   }
 }
 
-/// A playlist page: its tracks are loaded from the library.
-class MusicPlaylistScreen extends StatelessWidget {
+/// A playlist page: its tracks are loaded from the library, again after
+/// every change. The user's own playlist is renamed and deleted here
+/// (BUG-295); a server's one is changed on the server (MUS-012).
+class MusicPlaylistScreen extends StatefulWidget {
   const MusicPlaylistScreen({
     super.key,
     required this.index,
@@ -651,43 +699,153 @@ class MusicPlaylistScreen extends StatelessWidget {
   final MusicPlaylist playlist;
 
   @override
+  State<MusicPlaylistScreen> createState() => _MusicPlaylistScreenState();
+}
+
+class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
+  late final _music = libraryMusic(Services.read(context).library);
+  late final _byId = {for (final t in widget.index.tracks) t.id: t};
+  late MusicPlaylist _playlist = widget.playlist;
+  List<MusicTrack> _tracks = const [];
+  StreamSubscription<List<MusicPlaylist>>? _changes;
+  int _load = 0;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_reload());
+    _changes = _music.musicPlaylists().listen((all) {
+      final now = all.where((p) => p.id == _playlist.id).firstOrNull;
+      // Deleted: the page is closing with its last look.
+      if (now == null || !mounted) return;
+      setState(() => _playlist = now);
+      unawaited(_reload());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_changes?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final load = ++_load;
+    final items = await _music.musicPlaylistItems(_playlist.id);
+    if (!mounted || load != _load) return;
+    setState(() {
+      _loaded = true;
+      _tracks = [for (final i in items) _byId[i.id] ?? MusicTrack.fromItem(i)];
+    });
+  }
+
+  Future<void> _rename() async {
+    final l = context.l10n;
+    final name = await askPlaylistName(
+      context,
+      title: l.musicPlaylistRenameTitle,
+      initial: _playlist.name,
+      action: l.commonSave,
+    );
+    if (name == null || name == _playlist.name) return;
+    await _music.renameMusicPlaylist(_playlist.id, name);
+  }
+
+  /// At once, with «Отменить» (QA-015): the list comes back with its tracks.
+  Future<void> _delete() async {
+    final l = context.l10n;
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final music = _music;
+    final name = _playlist.name;
+    final ids = [
+      for (final i in await music.musicPlaylistItems(_playlist.id)) i.id,
+    ];
+    await music.deleteMusicPlaylist(_playlist.id);
+    unawaited(nav.maybePop());
+    final undone = await showUndoSnack(
+      messenger,
+      message: l.musicPlaylistDeleted(name),
+      undoLabel: l.commonUndo,
+    );
+    if (undone) await createPlaylistWith(music, name, ids);
+  }
+
+  Future<void> _removeTrack(MusicTrack track) async {
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final music = _music;
+    final id = _playlist.id;
+    final after = [
+      for (final t in _tracks.skipWhile((t) => t.id != track.id).skip(1)) t.id,
+    ];
+    if (!await music.removeFromMusicPlaylist(id, track.id)) return;
+    final undone = await showUndoSnack(
+      messenger,
+      message: l.musicPlaylistTrackRemoved(track.title),
+      undoLabel: l.commonUndo,
+    );
+    if (!undone) return;
+    // The library adds to the end: what stood after the track follows it.
+    await music.addToMusicPlaylist(id, track.id);
+    for (final next in after) {
+      if (await music.removeFromMusicPlaylist(id, next)) {
+        await music.addToMusicPlaylist(id, next);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final music = libraryMusic(Services.read(context).library);
-    final byId = {for (final t in index.tracks) t.id: t};
-    return FutureBuilder<List<LibraryItem>>(
-      future: music.musicPlaylistItems(playlist.id),
-      builder: (context, snap) {
-        final tracks = [
-          for (final i in snap.data ?? const <LibraryItem>[])
-            byId[i.id] ?? MusicTrack.fromItem(i),
-        ];
-        return TrackListScreen(
-          overline: switch (playlist.server) {
-            final server? => context.l10n.musicServerPlaylistLabel(server),
-            null => context.l10n.musicPlaylistLabel,
-          },
-          title: playlist.name,
-          tracks: tracks,
-          artItem: tracks.firstOrNull?.item,
-          artSeed: tracks.isEmpty ? playlist.name : tracks.first.folder,
-          actions: [
-            ?offlineListButton(
-              context,
-              key: const ValueKey('music-playlist-download'),
-              label: context.l10n.offlineDownloadPlaylist,
-              items: [for (final t in tracks) t.item],
-            ),
-            KButton(
-              key: const ValueKey('music-playlist-export'),
-              label: context.l10n.musicM3uExport,
-              icon: Icons.file_upload_outlined,
-              onPressed: tracks.isEmpty
-                  ? null
-                  : () => exportM3u(context, playlist.name, tracks),
-            ),
-          ],
-        );
+    final l = context.l10n;
+    final tracks = _tracks;
+    final own = !_playlist.fromServer;
+    return TrackListScreen(
+      overline: switch (_playlist.server) {
+        final server? => l.musicServerPlaylistLabel(server),
+        null => l.musicPlaylistLabel,
       },
+      title: _playlist.name,
+      tracks: tracks,
+      artItem: tracks.firstOrNull?.item,
+      artSeed: tracks.isEmpty ? _playlist.name : tracks.first.folder,
+      onRemove: own ? _removeTrack : null,
+      empty: !_loaded
+          ? null
+          : own
+          ? l.musicPlaylistEmptyHint
+          : l.musicPlaylistEmpty,
+      actions: [
+        ?offlineListButton(
+          context,
+          key: const ValueKey('music-playlist-download'),
+          label: l.offlineDownloadPlaylist,
+          items: [for (final t in tracks) t.item],
+        ),
+        KButton(
+          key: const ValueKey('music-playlist-export'),
+          label: l.musicM3uExport,
+          icon: Icons.file_upload_outlined,
+          onPressed: tracks.isEmpty
+              ? null
+              : () => exportM3u(context, _playlist.name, tracks),
+        ),
+        if (own) ...[
+          KButton(
+            key: const ValueKey('music-playlist-rename'),
+            label: l.filesRename,
+            icon: Icons.edit_outlined,
+            onPressed: _rename,
+          ),
+          KButton(
+            key: const ValueKey('music-playlist-delete'),
+            label: l.musicSmartDelete,
+            icon: Icons.delete_outline,
+            onPressed: _delete,
+          ),
+        ],
+      ],
     );
   }
 }

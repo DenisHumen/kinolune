@@ -272,7 +272,8 @@ class _SmartEditorState extends State<_SmartEditor> {
                     onChanged: (s) => setState(() => _sort = s ?? _sort),
                   ),
                   SizedBox(
-                    width: 140,
+                    // «Не больше (треков)» fits on one line.
+                    width: 200,
                     child: TextField(
                       key: const ValueKey('smart-limit'),
                       controller: _limit,
@@ -328,6 +329,7 @@ class SmartPlaylistScreen extends StatelessWidget {
           tracks: tracks,
           artItem: tracks.firstOrNull?.item,
           artSeed: p.name,
+          empty: l.musicSmartNoMatches,
           actions: [
             KButton(
               key: const ValueKey('smart-edit'),

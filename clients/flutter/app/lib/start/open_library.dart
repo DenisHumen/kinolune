@@ -14,7 +14,7 @@ import '../flavor.dart';
 import '../integration/library.dart';
 import '../platform/form_factor.dart';
 import '../screens/library_open_error.dart';
-import 'start_picture.dart';
+import 'start_screen.dart';
 import 'start_trace.dart';
 
 /// Opens the library; while the core database is there but cannot be
@@ -26,12 +26,11 @@ Future<OpenedLibrary> openLibraryOrAsk(
 ) async {
   for (var attempt = 1; ; attempt++) {
     try {
-      return await showIfSlow(
-        StartTrace.instance.step(
-          'library.open',
-          () => openAppLibrary(dir, rustCore: AppConfig.rustCore),
-        ),
-        show: () => runApp(startPicture()),
+      // A slow opening (a migration, a repair) shows the mark of
+      // StartScreen.arm in main (DSN-058).
+      return await StartTrace.instance.step(
+        'library.open',
+        () => openAppLibrary(dir, rustCore: AppConfig.rustCore),
       );
     } on LibraryOpenFailure catch (e) {
       // Goes to the diagnostics log (CORE-008) with the cause.
@@ -39,6 +38,7 @@ Future<OpenedLibrary> openLibraryOrAsk(
       final retry = Completer<void>();
       final rollback =
           AppConfig.rustCore && await canRestorePreMigrationCopy(dir);
+      StartScreen.dismiss();
       runApp(
         LibraryOpenErrorApp(
           // A new screen each time: «Повторить» is pressable again.

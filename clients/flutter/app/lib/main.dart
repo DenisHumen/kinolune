@@ -35,6 +35,7 @@ import 'start/join_services.dart';
 import 'start/late_lens.dart';
 import 'start/open_library.dart';
 import 'start/start_device.dart';
+import 'start/start_screen.dart';
 import 'start/start_trace.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
@@ -65,6 +66,7 @@ startUp(List<String> args, {bool system = true}) async {
     ..startUs
     ..mark('main');
   trace.sync('binding', KinoluneBinding.ensureInitialized);
+  StartScreen.arm(); // DSN-058: the mark, only if the start takes long.
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
   unawaited(MacAccessibility.startOnMac());
   // BUG-210: names and errors of text fields for VoiceOver.
@@ -128,16 +130,21 @@ Future<void> _show(AppServices services, StartDevice device) {
   armStartupProbe();
   unawaited(lensAfterFirstScreen());
   StartTrace.instance.mark('run_app');
+  // After a slow start the mark stays until Home has its content.
+  final ready = Completer<void>();
   return drawFirstScreen(
     () => runApp(
-      KinoluneApp(
-        services: services,
-        formFactor: device.formFactor,
-        performance: device.performance,
-        libmpvMissing: libmpvMissing(),
+      StartScreen.over(
+        KinoluneApp(
+          services: services,
+          formFactor: device.formFactor,
+          performance: device.performance,
+          libmpvMissing: libmpvMissing(),
+        ),
+        ready: ready.future,
       ),
     ),
-  );
+  ).whenComplete(ready.complete);
 }
 
 void _initPlayer() {

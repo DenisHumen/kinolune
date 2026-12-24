@@ -8,7 +8,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/start/first_frame.dart';
-import 'package:kinolune/start/start_picture.dart';
 import 'package:kinolune/start/start_trace.dart';
 
 void main() {
@@ -172,30 +171,6 @@ void main() {
       expect(done, isTrue);
       expect(b.sendFramesToEngine, isTrue);
       await t.pump();
-    });
-  });
-
-  group('the start picture', () {
-    testWidgets('a quick start never shows it', (t) async {
-      var shown = 0;
-      final opened = Completer<int>();
-      final done = showIfSlow(opened.future, show: () => shown++);
-      await t.pump(startPictureAfter - const Duration(milliseconds: 1));
-      opened.complete(1);
-      expect(await done, 1);
-      await t.pump(const Duration(seconds: 1));
-      expect(shown, 0);
-    });
-
-    testWidgets('a slow one shows it once', (t) async {
-      var shown = 0;
-      final opened = Completer<int>();
-      final done = showIfSlow(opened.future, show: () => shown++);
-      await t.pump(const Duration(seconds: 3));
-      expect(shown, 1);
-      opened.complete(1);
-      await done;
-      expect(shown, 1);
     });
   });
 }
