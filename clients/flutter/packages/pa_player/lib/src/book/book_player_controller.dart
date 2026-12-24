@@ -144,11 +144,11 @@ class BookPlayerController extends ChangeNotifier {
   /// While the engine moves to another part: the book position it goes to.
   int? _pendingMs;
 
-  /// Where the last seek went. Audio lands on a frame up to
-  /// [_seekSlackMs] before it (BUG-340): the start of a chapter then still
+  /// Where the last seek went. Audio lands a little before it, by the file:
+  /// 155 ms in an m4b (BUG-340). The start of a chapter then still
   /// was the chapter before, and «next chapter» went nowhere.
   int? _soughtMs;
-  static const _seekSlackMs = 150;
+  static const _seekSlackMs = 1000;
 
   SleepTimer? _sleep;
   Timer? _sleepTimer;

@@ -38,7 +38,7 @@ const _m4b = AudiobookRequest(
 );
 
 /// A real engine: a paused seek is reported later, and lands on the audio
-/// frame just before the target.
+/// frame before the target.
 class _LateEngine extends FakePlayerEngine {
   _LateEngine() : super(loadedDuration: const Duration(minutes: 40));
 
@@ -48,7 +48,7 @@ class _LateEngine extends FakePlayerEngine {
   Future<void> seek(Duration position) async => target = position;
 
   void land() => emit(
-    (s) => s.copyWith(position: target! - const Duration(milliseconds: 17)),
+    (s) => s.copyWith(position: target! - const Duration(milliseconds: 155)),
   );
 }
 
