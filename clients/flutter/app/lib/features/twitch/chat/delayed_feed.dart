@@ -73,6 +73,9 @@ class DelayedChatFeed implements ChatFeed {
   String get channel => inner.channel;
 
   @override
+  String? get channelId => inner.channelId;
+
+  @override
   bool get canSend => inner.canSend;
 
   @override

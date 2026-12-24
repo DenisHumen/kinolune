@@ -42,6 +42,8 @@ class Artwork extends StatelessWidget {
               ? placeholder
               : Image(
                   image: provider,
+                  // Its title stands next to it.
+                  excludeFromSemantics: true,
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                   errorBuilder: (_, _, _) => placeholder,

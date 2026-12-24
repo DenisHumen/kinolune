@@ -286,6 +286,8 @@ void main() {
         'account',
         // META-042: the one-time notice about trace.moe frame search.
         'frameSearch',
+        // UI-079: files opened from the Finder.
+        'openFiles',
         // UI-039: uploading from a computer's browser into «Личное».
         'webUpload',
         // PKG-013: the banner of the demo library.

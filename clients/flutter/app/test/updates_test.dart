@@ -240,7 +240,11 @@ void main() {
         if (!Platform.isLinux) return;
         expect(
           (await UpdateTarget.detect(
-            environment: {'APPIMAGE': '/a/K.AppImage'},
+            environment: {
+              'APPIMAGE': '/a/K.AppImage',
+              'APPDIR': '/tmp/.mount_K',
+            },
+            executable: '/tmp/.mount_K/usr/lib/kinolune/kinolune',
           )).kind,
           UpdateKind.appImage,
         );

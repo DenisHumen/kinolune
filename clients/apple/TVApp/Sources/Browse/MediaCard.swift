@@ -55,25 +55,19 @@ struct CardFocus {
     static func from(_ dwell: FocusDwell) -> CardFocus {
         CardFocus(changed: { dwell.changed($0, focused: $1) }, dimmed: { dwell.isDimmed($0) })
     }
-
-    /// The same, and `action` when a card takes the focus.
-    @MainActor
-    func onFocus(_ action: @escaping @MainActor () -> Void) -> CardFocus {
-        CardFocus(changed: { item, focused in
-            changed(item, focused)
-            if focused { action() }
-        }, dimmed: dimmed)
-    }
 }
 
-extension ScrollViewProxy {
-    /// Shows the top of the page, after the focus engine has scrolled to
-    /// the card that took the focus.
-    @MainActor
-    func toTop(_ id: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            withAnimation(.easeOut(duration: 0.25)) { scrollTo(id, anchor: .top) }
-        }
+/// Keeps the top of a page and the tab bar on screen while the focus is on
+/// the first line, so Up goes to the tabs (BUG-120, BUG-240). The focus
+/// engine asks for the place it scrolls to; a scroll of our own beside its
+/// own is lost while it still moves (BUG-298).
+struct TopOfPageBehavior: ScrollTargetBehavior {
+    /// To show a card of the first line the engine goes 72 points down in the
+    /// grids and up to 212 on Home; to anything below it, 385 and more.
+    static let reach: CGFloat = 300
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        if context.axes.contains(.vertical), target.rect.minY < Self.reach { target.rect.origin.y = 0 }
     }
 }
 

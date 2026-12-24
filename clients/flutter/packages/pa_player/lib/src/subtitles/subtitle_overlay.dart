@@ -13,10 +13,15 @@ class SubtitleOverlay extends StatelessWidget {
     super.key,
     required this.lines,
     required this.appearance,
+    this.clearBottom = 0,
   });
 
   final List<String> lines;
   final SubtitleAppearance appearance;
+
+  /// Height at the bottom that something else covers (the player's bar): the
+  /// text stands above it, even when the viewer's own position is lower.
+  final double clearBottom;
 
   /// Font family and features for [font]. Android resolves these names to
   /// its system fonts (the captioning typefaces), Linux through fontconfig
@@ -139,7 +144,7 @@ class SubtitleOverlay extends StatelessWidget {
               box.maxWidth * 0.05,
               0,
               box.maxWidth * 0.05,
-              below + frame * a.bottomMargin,
+              math.max(below + frame * a.bottomMargin, clearBottom),
             ),
             child: Align(
               alignment: Alignment.bottomCenter,

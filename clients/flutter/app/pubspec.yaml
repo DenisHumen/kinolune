@@ -125,8 +125,9 @@ flutter:
   # gen-l10n (UI-020): lib/l10n/*.arb -> lib/l10n/app_localizations*.dart,
   # see l10n.yaml. The generated Dart files are not committed.
   generate: true
-  # Copies of design/brand/src/mark.svg, wordmark.svg and design/placeholders/export
-  # (DSN-006); refresh them when the brand changes.
+  # assets/brand: copies of design/brand/export and design/brand/src/wordmark.svg
+  # (DSN-058, `npm run brand:apply` in design/); assets/placeholders: of
+  # design/placeholders/export (DSN-006).
   assets:
     - assets/anime-db/
     - assets/brand/

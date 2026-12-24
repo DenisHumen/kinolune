@@ -164,7 +164,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
   FormFactor get _formFactor => _services.tvMode.formFactor(widget.formFactor);
 
   late final GamepadInput? _gamepad = _services.tvMode.supported
-      ? GamepadInput(actions: ShellPadActions(() => _services.tvMode))
+      ? GamepadInput(
+          actions: ShellPadActions(
+            () => _services.tvMode,
+            navigator: _navigatorKey,
+            locked: () => _services.profileControl.locked,
+          ),
+        )
       : null;
 
   @override
@@ -767,7 +773,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
       return AndroidSystemBars(
         enabled: !tv,
         child: _services.tvMode.supported
-            ? TvModeScale(enabled: _services.tvMode.on, child: page)
+            ? TvModeScale(
+                enabled: _services.tvMode.on,
+                interfaceSize: _services.tvMode.interfaceSize,
+                child: page,
+              )
             : page,
       );
     },

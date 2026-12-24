@@ -485,15 +485,9 @@ final class TVAppUITests: XCTestCase {
         settle()
         let top = title.frame.minY
         for downs in [1, 2] {
-            for _ in 0 ..< downs {
-                remote.press(.down)
-                Thread.sleep(forTimeInterval: 0.6)
-            }
-            for _ in 1 ..< downs {
-                remote.press(.up)
-                Thread.sleep(forTimeInterval: 0.6)
-            }
-            Thread.sleep(forTimeInterval: 1)
+            for _ in 0 ..< downs { moveToAnotherCard(.down, in: app) }
+            for _ in 1 ..< downs { moveToAnotherCard(.up, in: app) }
+            Thread.sleep(forTimeInterval: 1.5)
             XCTAssertFalse(app.tabBars.buttons["Movies"].hasFocus)
             XCTAssertEqual(title.frame.minY, top, accuracy: 2, "after \(downs) rows")
             remote.press(.up)
@@ -596,6 +590,24 @@ final class TVAppUITests: XCTestCase {
     private func waitForFocus(_ element: XCUIElement, timeout: TimeInterval = 5) {
         expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: element)
         waitForExpectations(timeout: timeout)
+    }
+
+    /// Presses until another card has the focus: on a slow machine a press
+    /// during the move of the focus is lost (BUG-298).
+    private func moveToAnotherCard(_ direction: XCUIRemote.Button, in app: XCUIApplication) {
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'card-' AND hasFocus == true"))
+        // A snapshot throws where `identifier` of a card just left would fail the test.
+        func focused() -> String? { try? card.firstMatch.snapshot().identifier }
+        let before = focused()
+        for _ in 0 ..< 3 {
+            XCUIRemote.shared.press(direction)
+            let end = Date(timeIntervalSinceNow: 3)
+            repeat {
+                if let now = focused(), now != before { return }
+                Thread.sleep(forTimeInterval: 0.1)
+            } while Date() < end
+        }
+        XCTFail("the focus stays on \(before ?? "no card")")
     }
 
     /// Focus and dim animations are over.
