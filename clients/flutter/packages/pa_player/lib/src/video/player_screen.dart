@@ -2815,8 +2815,9 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: PaTokens.textSecondary);
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: PaTokens.textSecondary);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3372,8 +3373,9 @@ class _ChapterLine extends StatelessWidget {
               ),
             if (ends)
               Text(
-                PlayerBarStrings.of(context)
-                    .endsAt(endsAtLabel(state.now.value, s)),
+                PlayerBarStrings.of(
+                  context,
+                ).endsAt(endsAtLabel(state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),
