@@ -49,8 +49,9 @@ static uint32_t crc32_mpeg2(const uint8_t *data, size_t size) {
     return crc;
 }
 
-/// Whether an RPU NAL unit arrived whole. libdovi compares the checksum too,
-/// but only after it has read all fields; what is damaged never gets there.
+/// Whether an RPU NAL unit arrived whole. Our patched libdovi compares the
+/// checksum before it reads the fields too (BUG-268); a libmpv built without
+/// that patch does not, and what is damaged never gets there.
 static bool rpu_is_whole(const uint8_t *nal, int size) {
     if (size < 25 || size > RPU_LIMIT || (nal[0] >> 1 & 0x3F) != NAL_RPU || nal[2] != 0x19) return false;
     uint8_t *raw = malloc((size_t)size);
