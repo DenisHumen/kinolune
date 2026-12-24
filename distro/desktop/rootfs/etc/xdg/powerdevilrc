@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042 (docs/design/os-v3/DECISION.md, section 6): an idle machine turns
+# the picture off after 30 minutes and does not go to sleep by itself.
+[AC][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayIdleTimeoutSec=1800
+
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0

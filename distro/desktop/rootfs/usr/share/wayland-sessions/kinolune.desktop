@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-042: the only session offered; it opens TV mode or the desktop itself.
+[Desktop Entry]
+Type=Application
+Name=Kinolune
+Exec=/usr/libexec/kinolune/kinolune-session
+DesktopNames=Kinolune

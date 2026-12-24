@@ -160,6 +160,9 @@ func (m *Model) refresh(now bool) tea.Cmd {
 		if u, ok := s.val.(*client.Update); ok && u.Update.Operation != nil {
 			every = 2 * time.Second
 		}
+		if n, ok := s.val.(*client.Network); ok && n.Change.Pending() {
+			every = 2 * time.Second
+		}
 		if !force && !s.at.IsZero() && (m.o.Still || at.Sub(s.at) < every) {
 			return
 		}
@@ -177,7 +180,12 @@ func (m *Model) refresh(now bool) tea.Cmd {
 			loud := s.loud
 			s.loud = nil
 			if err == nil {
+				first := s.val == nil
 				s.val, s.good = val, s.at
+				if n, ok := val.(*client.Network); ok && first && n.Change.Pending() && m.login == nil && m.quit == nil {
+					// Somebody has logged in to confirm the address: a minute is short.
+					return m.goTo(secNetwork, m.changePage())
+				}
 				return nil
 			}
 			if code := client.Code(err); code == "unauthorized" || code == "csrf" || err == client.ErrDown {

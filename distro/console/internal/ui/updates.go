@@ -137,13 +137,13 @@ func (m *Model) updateActions(s *client.Update) []row {
 	ready := u.State == "available" || u.State == "downloaded" || u.State == "staged"
 	if ready {
 		rows = append(rows, button("apply", more(m.t("upd.apply_now")), "tui.k.run", func() tea.Cmd {
-			return m.guarded(path+"apply", map[string]any{"when": "now"},
-				func() string { return m.t("node.apply_q", "v", v) },
-				func() []string {
+			return m.guarded(question{path: path + "apply", body: map[string]any{"when": "now"},
+				title: func() string { return m.t("node.apply_q", "v", v) },
+				texts: func() []string {
 					return []string{m.t("upd.apply_now_text"), m.t("tui.apply_safe", "v", u.CurrentVersion)}
 				},
-				func() string { return m.t("upd.apply_now_ok") },
-				func() tea.Cmd { m.say(m.t("upd.applying"), false); return nil })
+				ok:    func() string { return m.t("upd.apply_now_ok") },
+				after: func() tea.Cmd { m.say(m.t("upd.applying"), false); return nil }})
 		}))
 	}
 	if u.PendingApply {
@@ -158,11 +158,11 @@ func (m *Model) updateActions(s *client.Update) []row {
 	if s.Rollback != nil && !s.RollbackQueued {
 		old := s.Rollback.Name()
 		rows = append(rows, button("rollback", more(m.t("tui.rollback_to", "v", old)), "tui.k.run", func() tea.Cmd {
-			return m.guarded(path+"rollback", map[string]any{"reboot": true},
-				func() string { return m.t("node.rollback_q", "v", old) },
-				func() []string { return []string{m.t("tui.rollback_text")} },
-				func() string { return m.t("upd.rollback_ok") },
-				func() tea.Cmd { m.say(m.t("upd.rolling_back"), false); return nil })
+			return m.guarded(question{path: path + "rollback", body: map[string]any{"reboot": true},
+				title: func() string { return m.t("node.rollback_q", "v", old) },
+				texts: func() []string { return []string{m.t("tui.rollback_text")} },
+				ok:    func() string { return m.t("upd.rollback_ok") },
+				after: func() tea.Cmd { m.say(m.t("upd.rolling_back"), false); return nil }})
 		}))
 	}
 	return append(rows, send("check", m.t("upd.check"), "POST", "check", nil, "upd.checking"))

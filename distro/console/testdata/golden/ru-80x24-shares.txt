@@ -9,7 +9,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Пользователи          │
   Журнал                │ Медиатека
   Питание               │   Windows       \\kinolune\Media
-                        │   Mac, телефон  smb://kinolune.local/Media
+  Командная строка      │   Mac, телефон  smb://kinolune.local/Media
                         │   [ ] Открывать без пароля, только чтение
                         │
                         │ Личные папки

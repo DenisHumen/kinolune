@@ -60,6 +60,7 @@ void main() {
     await settle(t, 6);
     final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
     expect(player.request.startPositionMs, progress.positionMs);
+    expect(player.request.artist, isNull);
     await _end(t);
   });
 

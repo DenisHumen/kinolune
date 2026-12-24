@@ -5,6 +5,7 @@
 
 import { post, put } from '../api.js';
 import { levels } from '../store.js';
+import { addressPanel, changeAddress, pending } from './address.js';
 import {
   alert, button, confirmDialog, copyButton, empty, errText, errorBox, h, kv, lamp, linkButton, objectPage, panel,
   status, switchEl, t, table, uid,
@@ -201,6 +202,9 @@ function fill(ctx, slot, st, key, build) {
   if (want.length !== slot.childNodes.length || want.some((n, i) => slot.childNodes[i] !== n)) slot.replaceChildren(...want);
 }
 
+/** The host name for https://<name>.local, "" while it is not known. */
+const hostOf = (ctx) => { const s = ctx.store.data('system'); return (s && s.hostname) || ''; };
+
 const nonLoop = (list) => (list || []).filter((x) => x.type !== 'loopback');
 
 // --- #/network ------------------------------------------------------------------------------
@@ -219,6 +223,7 @@ export async function group(main, ctx) {
   const saved = savedTable(ctx);
   const savedSlot = h('div.stack.tight');
   content.append(
+    addressPanel(ctx, () => hostOf(ctx)),
     panel({ title: t('net.ports'), testid: 'net-ports-panel' }, portsSlot),
     panel({ title: t('net.saved'), testid: 'net-saved-panel' }, savedSlot),
   );
@@ -278,8 +283,20 @@ export async function iface(main, ctx) {
   });
 
   if (tab === 'summary') {
-    const pnl = panel({ title: t('net.details'), testid: 'iface-summary' }, slot);
-    content.append(pnl);
+    const active = (s) => ((s.data('connections') || {}).connections || []).find((c) => c.device === name && c.address_editable);
+    const change = button({
+      label: t('net.addr.change'), small: true, testid: 'address-change',
+      onClick: () => changeAddress(ctx, active(ctx.store), findDev(ctx.store.data('network'))),
+    });
+    const pnl = panel({ title: t('net.details'), testid: 'iface-summary', tools: change }, slot);
+    const partOf = h('p.caption', { hidden: true, 'data-testid': 'iface-controller' });
+    content.append(addressPanel(ctx, () => hostOf(ctx)), pnl, partOf);
+    ctx.watch(['connections', 'network'], (s) => {
+      const part = ((s.data('connections') || {}).connections || []).find((c) => c.device === name && c.controller);
+      partOf.hidden = !part;
+      partOf.textContent = part ? t('net.addr.port_of', { name: part.controller }) : '';
+      change.hidden = !active(s) || pending((s.data('network') || {}).address_change);
+    });
     let shown = null;
     ctx.watch(['network'], (s) => {
       const st = s.get('network');
