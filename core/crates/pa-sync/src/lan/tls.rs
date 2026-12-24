@@ -48,7 +48,7 @@ impl TlsSide {
     }
 }
 
-fn provider() -> Arc<CryptoProvider> {
+pub(crate) fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring_provider())
 }
 

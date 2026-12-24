@@ -75,6 +75,7 @@ import '../widgets/logo.dart';
 import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
+import '../widgets/unsaved_changes.dart';
 import 'breakpoints.dart';
 import 'chrome_veil.dart';
 import 'inline_title.dart';
@@ -223,6 +224,7 @@ class AppShellState extends State<AppShell> {
       _services?.profileControl.relockSettings();
     }
     if (s == _section) _reselect(s);
+    if (s != _section) _closeDownloads();
     // UI-065: another section is a page change (the TV menu selects on
     // focus, so this one replaces the focus tick).
     if (s != _section) UiSounds.play(UiSound.page);
@@ -238,6 +240,10 @@ class AppShellState extends State<AppShell> {
   void _reselect(Section s) {
     final nav = _navKeys[s]!.currentState;
     if (nav == null) return;
+    if (UnsavedChangesScope.holds(nav)) {
+      nav.maybePop().ignore();
+      return;
+    }
     if (nav.canPop()) {
       // A popped route hands the focus to the page below; a menu item
       // activated by Enter / Space / OK keeps it (the next press scrolls
@@ -326,9 +332,30 @@ class AppShellState extends State<AppShell> {
   }
 
   /// Opens the Downloads screen (UI-018) over the current section.
-  void openDownloads() => _navKeys[_section]!.currentState?.push(
-    MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
-  );
+  /// It is a place of its own in the menu, not a page of that section: the
+  /// next section closes it (BUG-305), a second press does not stack it.
+  void openDownloads() {
+    final nav = _navKeys[_section]!.currentState;
+    if (nav == null) return;
+    final open = _downloads;
+    if (open != null && open.isCurrent && open.navigator == nav) return;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => const DownloadsScreen(),
+    );
+    _downloads = route;
+    nav.push(route);
+  }
+
+  Route<void>? _downloads;
+
+  /// Removed without a transition: the section it covers is leaving the
+  /// screen. A film opened from Downloads stays, like any other page.
+  void _closeDownloads() {
+    final route = _downloads;
+    if (route == null || !route.isCurrent) return;
+    _downloads = null;
+    route.navigator?.removeRoute(route);
+  }
 
   /// The phone Library tab: the last of Movies / TV Shows that was open.
   void selectLibrary() => select(
@@ -717,7 +744,8 @@ class AppShellState extends State<AppShell> {
     }
     final nav = _navKeys[_section]!.currentState;
     if (nav != null && nav.canPop()) {
-      nav.pop();
+      // BUG-336: a page with unsaved changes asks first.
+      UnsavedChangesScope.holds(nav) ? nav.maybePop().ignore() : nav.pop();
       return;
     }
     if (d.isTv && !(_menuFocus[_section]!.hasFocus)) {

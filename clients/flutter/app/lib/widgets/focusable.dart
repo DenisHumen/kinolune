@@ -95,6 +95,7 @@ class KFocusable extends StatefulWidget {
     this.onContextMenu,
     this.selected,
     this.toggled,
+    this.disabled = false,
     this.focusable = true,
     this.haptic = HapticEvent.tap,
     this.lift = false,
@@ -146,6 +147,10 @@ class KFocusable extends StatefulWidget {
   /// A switch is not a «button» too: Flutter's bridge for Windows and macOS
   /// would drop its state (BUG-190).
   final bool? toggled;
+
+  /// A button that does nothing now: a screen reader still calls it a button
+  /// and says it is dimmed (BUG-338).
+  final bool disabled;
 
   /// False for a row that only holds other focusable controls: the row
   /// itself is then no Tab stop (UI-021: Shift+Tab got stuck on a row
@@ -368,7 +373,10 @@ class _KFocusableState extends State<KFocusable>
     return MinTapTarget(
       enabled: d.isPhone && widget.onActivate != null,
       child: Semantics(
-        button: widget.onActivate != null && widget.toggled == null,
+        button:
+            (widget.onActivate != null || widget.disabled) &&
+            widget.toggled == null,
+        enabled: widget.disabled ? false : null,
         toggled: widget.toggled,
         selected: widget.selected,
         label: widget.semanticLabel,
@@ -857,6 +865,7 @@ class _KButtonState extends State<KButton> {
       radius: 999,
       light: false,
       semanticLabel: widget.label,
+      disabled: widget.onPressed == null && widget.onLongPress == null,
       builder: (context, active) {
         final focused = active;
         final disabled = widget.onPressed == null && widget.onLongPress == null;

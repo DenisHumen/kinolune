@@ -685,6 +685,14 @@ pub fn search(
         .map(|k| format!("'{}'", k.as_str()))
         .collect::<Vec<_>>()
         .join(",");
+    // The files of an audiobook are no songs (BUG-341): the book itself is
+    // found by the Audiobooks group. Left out here and not afterwards, or a
+    // book of a hundred files would take every place of the tracks.
+    let kept = format!(
+        "d.kind IN ({kind_list}) AND (d.kind <> 'track' OR NOT EXISTS (\
+             SELECT 1 FROM music_tracks bt JOIN file_content_kinds bk ON bk.file_id = bt.file_id \
+             WHERE bt.id = d.ref_id AND bk.kind = 'audiobook'))"
+    );
 
     let mut candidates = Vec::new();
     // Full-text match.
@@ -697,7 +705,7 @@ pub fn search(
                      f.rank AS rank, \
                      row_number() OVER (PARTITION BY d.kind ORDER BY f.rank) AS n \
               FROM search_fts f JOIN search_docs d ON d.id = f.rowid \
-              WHERE search_fts MATCH ?1 AND d.kind IN ({kind_list})) \
+              WHERE search_fts MATCH ?1 AND {kept}) \
              WHERE n <= ?2"
         );
         collect(
@@ -710,7 +718,7 @@ pub fn search(
         let sql = format!(
             "SELECT d.entity, d.ref_id, d.kind, d.text, d.plain_key, d.loose_key, d.weight, f.rank \
              FROM (SELECT rowid, rank FROM search_fts WHERE search_fts MATCH ?1 ORDER BY rank LIMIT ?2) f \
-             JOIN search_docs d ON d.id = f.rowid WHERE d.kind IN ({kind_list})"
+             JOIN search_docs d ON d.id = f.rowid WHERE {kept}"
         );
         // Without a kind filter the inner LIMIT is exact; with one, fetch more.
         let fts_limit = if opts.kinds.is_empty() {
@@ -749,7 +757,7 @@ pub fn search(
         let sql = format!(
             "SELECT d.entity, d.ref_id, d.kind, d.text, d.plain_key, d.loose_key, d.weight, 0.0 \
              FROM search_docs d \
-             WHERE d.{col} >= ?1 AND d.{col} < ?1 || char(1114111) AND d.kind IN ({kind_list}) \
+             WHERE d.{col} >= ?1 AND d.{col} < ?1 || char(1114111) AND {kept} \
              LIMIT ?2"
         );
         collect(
@@ -771,7 +779,7 @@ pub fn search(
             let sql = format!(
                 "SELECT d.entity, d.ref_id, d.kind, d.text, d.plain_key, d.loose_key, d.weight, 0.0 \
                  FROM search_docs d \
-                 WHERE instr(d.{col}, ?1) > 0 AND d.kind IN ({kind_list}) \
+                 WHERE instr(d.{col}, ?1) > 0 AND {kept} \
                  LIMIT ?2"
             );
             collect(
