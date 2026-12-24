@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MPL-2.0
+[Plymouth Theme]
+Name=Kinolune
+Description=The glass moon of Kinolune and one line
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kinolune
+ScriptFile=/usr/share/plymouth/themes/kinolune/kinolune.script

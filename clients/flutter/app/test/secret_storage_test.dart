@@ -5,6 +5,7 @@
 // are, and a secret error in the Sources flow is a readable sentence instead
 // of an endless spinner.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -98,6 +99,15 @@ void main() {
         );
       }
     });
+  });
+
+  // BUG-259: an iPhone said its secrets were in the Android Keystore.
+  test('the platform store is named after the platform', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(secretBackendName('platform'), 'Keychain');
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(secretBackendName('platform'), 'Android Keystore');
   });
 
   group('fallback notice', () {

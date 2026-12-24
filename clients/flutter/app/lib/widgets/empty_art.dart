@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Empty-state illustrations (DSN-016, logo v2 glass crescent) in the app
+// Empty-state illustrations (DSN-016, logo v3 glass moon) in the app
 // (DSN-021). assets/empty-states/{dark,light}/*.svg are copies of
 // design/brand/export/empty-states (`npm run brand:apply` in design/).
 
