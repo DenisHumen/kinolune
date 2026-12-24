@@ -15,7 +15,9 @@ import 'package:pa_design/pa_design.dart'
         PaPalette,
         PaPerformanceProfile;
 
+import 'account/account_controller.dart';
 import 'branding.dart';
+import 'config.dart';
 import 'fakes/fake_library.dart';
 import 'fakes/fake_personal_media.dart';
 import 'fakes/fake_review_inbox.dart';
@@ -32,6 +34,7 @@ import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_menu.dart';
+import 'platform/continue_widget.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
 import 'profiles/just_watch_screen.dart';
@@ -114,6 +117,22 @@ class _KinoluneAppState extends State<KinoluneApp> {
   final _popupWatch = PopupRouteWatch();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
+  /// UI-040: the Continue row on the home screen of an iPhone or iPad.
+  late ContinueWidget _continueWidget = _newContinueWidget(_services);
+
+  static ContinueWidget _newContinueWidget(AppServices services) {
+    final account = AppConfig.demo || AppConfig.accountBackendUrl.isEmpty
+        ? null
+        : sharedAccountController(services.secureStore);
+    return ContinueWidget(
+      services,
+      account: account,
+      signedIn: account == null
+          ? null
+          : () => account.phase == AccountPhase.signedIn,
+    );
+  }
+
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
   DateTime? _hiddenAt;
@@ -149,6 +168,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     registerAppLicenses();
     _lifecycle;
     _noticeFeeds.start();
+    _continueWidget.start().ignore();
     // PKG-021: release smoke test, only with KINOLUNE_SMOKE_PLAY set.
     armSmokePlay(_navigatorKey, () => _services);
     // QA-015: a tap on "X is live" opens the channel.
@@ -303,6 +323,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   void dispose() {
     NotificationTaps.instance.unlisten(_onNotificationTap);
     _noticeFeeds.dispose();
+    _continueWidget.dispose();
     _gamepad?.stop();
     _lifecycle.dispose();
     super.dispose();
@@ -319,6 +340,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
     await demo.init();
     _noticeFeeds.dispose();
     _noticeFeeds = NoticeFeeds(demo)..start();
+    _continueWidget.dispose();
+    _continueWidget = _newContinueWidget(demo)..start().ignore();
     setState(() => _services = demo);
   }
 
