@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
@@ -211,15 +210,14 @@ func (h *Helper) formatBackupDisk(ctx context.Context, req Request) (string, err
 	for _, c := range [][]string{
 		{"wipefs", "-a", disks[0].Path},
 		{"mkfs.btrfs", "-f", "-K", "-L", storage.CopiesLabel, disks[0].Path},
-		{"udevadm", "settle"},
 	} {
 		if _, err := h.Run.Run(ctx, "", c[0], c[1:]...); err != nil {
 			return "", err
 		}
 	}
-	uuid, err := h.Run.Run(ctx, "", "blkid", "-s", "UUID", "-o", "value", disks[0].Path)
-	if uuid = strings.TrimSpace(uuid); err != nil || uuid == "" {
-		return "", fail(CodeFailed, "the new filesystem has no UUID")
+	uuid, err := storage.NewFilesystem(ctx, h.Run, h.Storage, disks[0].Path)
+	if err != nil {
+		return "", fail(CodeFailed, "%v", err)
 	}
 	return uuid, nil
 }

@@ -137,7 +137,9 @@ class Machine:
         return {n["code"]: n for n in self.api.call("GET", "/api/v1/notices", want=200)["notices"]}
 
     def no_denials(self):
-        out = self.sh("ausearch -m avc -ts boot 2>/dev/null | grep -E 'alphabackup|snapshots|restic|smbd|alpha-admin' | tail -5", False)
+        # The image has no auditd: the denials are in the journal.
+        need(int(self.sh("journalctl -b --no-pager -o cat _TRANSPORT=audit | wc -l")) > 0, "no audit messages in the journal: nothing is proved")
+        out = self.sh("journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'alphabackup|snapshots|restic|smbd|alpha-' | tail -5", False)
         need(self.sh("getenforce") == "Enforcing", "SELinux is not enforcing")
         need(not out, f"SELinux denials: {out}")
         ok("SELinux is enforcing, nothing was denied")

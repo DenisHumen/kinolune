@@ -6,8 +6,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeRun records commands and answers the few that print something.
@@ -46,6 +48,36 @@ func paths(t *testing.T) Paths {
 		}
 	}
 	return p
+}
+
+// udevRun is a udev that missed mkfs and looks at the disk only when asked.
+type udevRun struct {
+	fakeRun
+	dir string
+}
+
+func (u *udevRun) Run(ctx context.Context, in, name string, args ...string) (string, error) {
+	if name == "udevadm" && args[0] == "trigger" && u.dir != "" {
+		time.AfterFunc(100*time.Millisecond, func() { _ = os.WriteFile(filepath.Join(u.dir, "1111-2222"), nil, 0o600) })
+	}
+	return u.fakeRun.Run(ctx, in, name, args...)
+}
+
+func TestNewFilesystemWaitsForUdev(t *testing.T) {
+	p := Paths{ByUUID: t.TempDir()}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if uuid, err := NewFilesystem(ctx, &udevRun{}, p, "/dev/vdb"); err == nil {
+		t.Fatalf("%q, but udev does not know it", uuid)
+	}
+	u := &udevRun{dir: p.ByUUID}
+	uuid, err := NewFilesystem(context.Background(), u, p, "/dev/vdb", "/dev/vdc")
+	if err != nil || uuid != "1111-2222" {
+		t.Fatalf("%q %v", uuid, err)
+	}
+	if !slices.Contains(u.calls, "udevadm trigger --action=change /dev/vdb /dev/vdc") {
+		t.Errorf("%q", u.calls)
+	}
 }
 
 func TestCreateRAID5(t *testing.T) {

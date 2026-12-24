@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Runner runs a system command without a shell (privhelper.Runner).
@@ -34,6 +35,9 @@ type Paths struct {
 	MDConf string
 	// Work: a place for temporary mounts (/run/alpha-storage).
 	Work string
+	// ByUUID: udev's links to filesystems (/dev/disk/by-uuid); "" when there
+	// is no udev to wait for (tests).
+	ByUUID string
 }
 
 // DefaultPaths are the paths on Kinolune OS.
@@ -43,6 +47,7 @@ var DefaultPaths = Paths{
 	Media:  "/var/srv/media",
 	MDConf: "/etc/mdadm.conf",
 	Work:   "/run/alpha-storage",
+	ByUUID: "/dev/disk/by-uuid",
 }
 
 // NotifyProgram is mdadm's PROGRAM: it turns a failed disk into a notice.
@@ -193,6 +198,38 @@ type Creator struct {
 	Exists func(string) bool
 }
 
+// NewFilesystem returns the UUID of the filesystem just made on devices once
+// udev knows it: lsblk, the mount units and the backups find it through udev.
+// udev does not watch a disk while it handles its last change, so it may miss
+// mkfs right after wipefs, for good ("udevadm settle" does not help). It is
+// asked to look again. No "udevadm trigger --settle" or "udevadm wait": they
+// wait for messages that do not reach the private network of the helper.
+func NewFilesystem(ctx context.Context, run Runner, p Paths, devices ...string) (string, error) {
+	out, err := run.Run(ctx, "", "blkid", "-s", "UUID", "-o", "value", devices[0])
+	uuid := strings.TrimSpace(out)
+	if err != nil || uuid == "" {
+		return "", errors.New("the new filesystem has no UUID")
+	}
+	if _, err := run.Run(ctx, "", "udevadm", append([]string{"trigger", "--action=change"}, devices...)...); err != nil {
+		return "", fmt.Errorf("udevadm trigger: %w", err)
+	}
+	if p.ByUUID == "" {
+		return uuid, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	for {
+		if _, err := os.Stat(filepath.Join(p.ByUUID, uuid)); err == nil {
+			return uuid, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("the system does not see the new filesystem on %s", devices[0])
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
 // Create wipes disks and builds the pool name with goal on them: an mdadm
 // array when the layout needs one, btrfs with the plan's profiles, the
 // subvolumes, and mount units that bring it up on every boot. The media
@@ -257,15 +294,9 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if _, err := run("mkfs.btrfs", append(mkfs, devices...)...); err != nil {
 		return Plan{}, err
 	}
-	// udev may not have the new filesystem yet.
-	_, _ = run("udevadm", "settle")
-	uuid, err := run("blkid", "-s", "UUID", "-o", "value", devices[0])
+	uuid, err := NewFilesystem(ctx, c.Run, c.Paths, devices...)
 	if err != nil {
 		return Plan{}, err
-	}
-	uuid = strings.TrimSpace(uuid)
-	if uuid == "" {
-		return Plan{}, errors.New("the new filesystem has no UUID")
 	}
 
 	tmp := filepath.Join(c.Paths.Work, name)
