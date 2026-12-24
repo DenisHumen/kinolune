@@ -38,6 +38,7 @@ import 'platform/app_menu.dart';
 import 'platform/continue_widget.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
+import 'platform/system_bars.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
@@ -642,22 +643,19 @@ class _KinoluneAppState extends State<KinoluneApp> {
                           ? _services.updates
                           : null;
                       // BUG-016: nothing over the video while a player is open; the
-                      // banners come back when it closes, unless dismissed. (The
-                      // navigator moves by its global key, as when a banner is
-                      // dismissed; collapsing a banner above a playing video in
-                      // place breaks the player's semantics geometry.)
-                      final player = PlayerScreen.anyOpen.value;
-                      if (player ||
-                          (!_showLibmpvWarning &&
-                              !secretNotice &&
-                              !_inDemo &&
-                              updates == null)) {
-                        return _notices(child!);
-                      }
+                      // banners come back when it closes, unless dismissed.
+                      // BUG-275: the navigator stays where it is in the tree
+                      // whatever banners there are. Moved by its global key, it
+                      // made the pages under the player ask for the focus again,
+                      // and the first film got no keys.
+                      final banners = !PlayerScreen.anyOpen.value;
+                      final libmpvWarning = banners && _showLibmpvWarning;
+                      final demoBanner = banners && _inDemo;
+                      final secretBanner = banners && secretNotice;
                       return _notices(
                         Column(
                           children: [
-                            if (_showLibmpvWarning)
+                            if (libmpvWarning)
                               _TopBanner(
                                 icon: Icons.warning_amber_rounded,
                                 text: l.appLibmpvMissing(kAppName),
@@ -667,7 +665,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                               ),
                             // PKG-013: what is on screen is not the
                             // user's, and the way back.
-                            if (_inDemo)
+                            if (demoBanner)
                               _TopBanner(
                                 key: const ValueKey('demo-banner'),
                                 icon: Icons.auto_awesome_outlined,
@@ -676,10 +674,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 action: l.demoLeave,
                                 actionKey: const ValueKey('demo-leave'),
                                 actionFocus: _leaveDemoFocus,
-                                safeTop: !_showLibmpvWarning,
+                                safeTop: !libmpvWarning,
                                 onAction: _leaveDemo,
                               ),
-                            if (secretNotice)
+                            if (secretBanner)
                               _TopBanner(
                                 key: const ValueKey('secret-fallback-notice'),
                                 icon: Icons.lock_open_outlined,
@@ -688,38 +686,36 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                   _services.secretStorage,
                                 ),
                                 action: l.secretsNoticeOk,
-                                safeTop: !_showLibmpvWarning && !_inDemo,
+                                safeTop: !libmpvWarning && !demoBanner,
                                 onAction: () =>
                                     unawaited(_services.dismissSecretNotice()),
                               ),
                             Expanded(
+                              key: const ValueKey('app-pages'),
                               // The banner has taken the status bar's
                               // space: the page does not pad for it again.
                               child: MediaQuery.removePadding(
                                 context: context,
                                 removeTop:
-                                    _showLibmpvWarning ||
-                                    _inDemo ||
-                                    secretNotice,
-                                child: updates == null
-                                    ? child!
-                                    // DSN-034: on TV the banner takes a slot
-                                    // under the pages, so they end above it:
-                                    // rows scroll into view and focus never
-                                    // goes under the glass. The sections
-                                    // capsule at the top stays reachable.
-                                    : tv
+                                    libmpvWarning || demoBanner || secretBanner,
+                                // DSN-034: on TV the banner takes a slot
+                                // under the pages, so they end above it:
+                                // rows scroll into view and focus never
+                                // goes under the glass. The sections
+                                // capsule at the top stays reachable.
+                                child: tv
                                     ? Column(
                                         children: [
                                           Expanded(child: child!),
                                           // The slot is page, not a strip.
-                                          ColoredBox(
-                                            color: KColors.bgBase,
-                                            child: _updateBanner(
-                                              updates,
-                                              tv: true,
+                                          if (banners && updates != null)
+                                            ColoredBox(
+                                              color: KColors.bgBase,
+                                              child: _updateBanner(
+                                                updates,
+                                                tv: true,
+                                              ),
                                             ),
-                                          ),
                                         ],
                                       )
                                     // PKG-022: the strip announces a new
@@ -732,25 +728,26 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                     : Stack(
                                         children: [
                                           Positioned.fill(child: child!),
-                                          ValueListenableBuilder<double>(
-                                            valueListenable:
-                                                AppShell.chromeLeft,
-                                            builder: (_, left, banner) =>
-                                                Positioned(
-                                                  top: 0,
-                                                  left: left,
-                                                  right: 0,
-                                                  child: banner!,
-                                                ),
-                                            child: _updateBanner(
-                                              updates,
-                                              tv: false,
-                                              safeTop:
-                                                  !_showLibmpvWarning &&
-                                                  !_inDemo &&
-                                                  !secretNotice,
+                                          if (banners && updates != null)
+                                            ValueListenableBuilder<double>(
+                                              valueListenable:
+                                                  AppShell.chromeLeft,
+                                              builder: (_, left, banner) =>
+                                                  Positioned(
+                                                    top: 0,
+                                                    left: left,
+                                                    right: 0,
+                                                    child: banner!,
+                                                  ),
+                                              child: _updateBanner(
+                                                updates,
+                                                tv: false,
+                                                safeTop:
+                                                    !libmpvWarning &&
+                                                    !demoBanner &&
+                                                    !secretBanner,
+                                              ),
                                             ),
-                                          ),
                                         ],
                                       ),
                               ),
@@ -766,9 +763,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
           ),
         ),
       );
-      return _services.tvMode.supported
-          ? TvModeScale(enabled: _services.tvMode.on, child: page)
-          : page;
+      // BUG-276: under the bars on every Android, not only from 15 on.
+      return AndroidSystemBars(
+        enabled: !tv,
+        child: _services.tvMode.supported
+            ? TvModeScale(enabled: _services.tvMode.on, child: page)
+            : page,
+      );
     },
     home: ListenableBuilder(
       listenable: _services,
