@@ -55,7 +55,12 @@ class KFocusable extends StatefulWidget {
     this.frame = true,
     this.below,
     this.centred = false,
+    this.clip = true,
   });
+
+  /// Cut the element to its rounded shape; off where a tag stands over the
+  /// edge of a picture that is round by itself.
+  final bool clip;
 
   /// The element stands over the middle of [below] (a round picture and its
   /// name), not over its start.
@@ -500,6 +505,7 @@ class _KFocusableState extends State<KFocusable>
                       foregroundDecoration: edge,
                       child: ClipRRect(
                         borderRadius: radius,
+                        clipBehavior: widget.clip ? Clip.antiAlias : Clip.none,
                         // Always in the tree (opacity 1 most of the time), so
                         // the dim never re-creates focus nodes inside; at 1 it
                         // paints straight through (no layer), so phones and
@@ -848,6 +854,18 @@ void clearOfBar(FocusNode node) {
   WidgetsBinding.instance.scheduleFrame();
 }
 
+/// Marks what its page scrolls to by itself on a TV: [wholeOnTv] stays away,
+/// or the two would pull the page to different places (DSN-053).
+class PlacedByPage extends InheritedWidget {
+  const PlacedByPage({super.key, required super.child});
+
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PlacedByPage>() != null;
+
+  @override
+  bool updateShouldNotify(PlacedByPage old) => false;
+}
+
 /// DSN-053: on a TV the focused element is the lamp of the screen, so all of
 /// it is in the picture: its ring and, in a row of cards, the caption under
 /// it, inside the area no TV cuts off. Going [up] the heading of a row comes
@@ -857,6 +875,7 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final ctx = node.context;
     if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    if (PlacedByPage.holds(ctx)) return;
     final d = KDensity.of(ctx);
     final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
     if (!d.isTv || page == null || !page.position.hasContentDimensions) return;

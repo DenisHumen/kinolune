@@ -105,6 +105,6 @@
 ## 11. Как проверить экран
 
 - Снимки: `KINOLUNE_SCREENSHOTS_DIR=… flutter test --enable-impeller test/glass_screenshots_test.dart`. Без `--enable-impeller` тест молча рисует запасное стекло без преломления.
-- Контраст на стекле: `flutter test --enable-impeller test/glass_contrast_test.dart`; без Impeller тест пропускается.
+- Контраст на стекле: из `design/flutter/pa_design` — `flutter test --enable-impeller test/glass_contrast_test.dart`. Без Impeller линза не рисуется, и тест пропускается. CI гоняет его отдельным шагом (`design.yml`) на программном Vulkan; там `KINOLUNE_IMPELLER=1` превращает пропуск в ошибку. На Linux нужен пакет `mesa-vulkan-drivers`.
 - Смотреть на цветном фильме (Cosmos Laundromat) **и** на сером (Sintel), на телефоне, планшете, компьютере и ТВ.
 - Контраст 4,5:1 — у слов поверх картинки тоже; фокус виден на белом постере; «Уменьшить движение», «Уменьшить прозрачность», крупный шрифт.

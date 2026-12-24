@@ -653,18 +653,21 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         );
       }
       final item = hit as LibraryItem;
-      return LayoutBuilder(
-        builder: (tile, c) => PosterCard(
-          key: ValueKey(item.id),
-          item: item,
-          width: c.maxWidth,
-          onTap: () => openItem(context, item),
-          onContextMenu: (p) => _openMenu(item, p),
-          watched: _badges[item.id]?.state == WatchState.watched,
-          reviewMark: false,
-          preview: false,
-          titleLines: _titleLines(d),
-          onHighlight: (h) => _highlight(item, h, tile),
+      // [_showRow] scrolls to it.
+      return PlacedByPage(
+        child: LayoutBuilder(
+          builder: (tile, c) => PosterCard(
+            key: ValueKey(item.id),
+            item: item,
+            width: c.maxWidth,
+            onTap: () => openItem(context, item),
+            onContextMenu: (p) => _openMenu(item, p),
+            watched: _badges[item.id]?.state == WatchState.watched,
+            reviewMark: false,
+            preview: false,
+            titleLines: _titleLines(d),
+            onHighlight: (h) => _highlight(item, h, tile),
+          ),
         ),
       );
     }, childCount: found.length),
@@ -953,25 +956,28 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         });
       }
       final badge = _badges[item.id];
-      return LayoutBuilder(
-        builder: (tile, c) => PosterCard(
-          key: ValueKey(item.id),
-          item: item,
-          width: c.maxWidth,
-          onTap: () => openItem(context, item),
-          onHighlight: (h) => _highlight(item, h, tile),
-          onContextMenu: (p) => _openMenu(item, p),
-          // UI-068: muted when watched; the grid knows it already.
-          watched: badge?.state == WatchState.watched,
-          reviewMark: false,
-          // The banner says what the title is.
-          preview: false,
-          titleLines: _titleLines(d),
-          overlay: _PosterBadges(
+      // [_showRow] scrolls to it.
+      return PlacedByPage(
+        child: LayoutBuilder(
+          builder: (tile, c) => PosterCard(
+            key: ValueKey(item.id),
             item: item,
-            library: _services.library,
-            badge: badge,
-            isNew: _isNew(item, badge),
+            width: c.maxWidth,
+            onTap: () => openItem(context, item),
+            onHighlight: (h) => _highlight(item, h, tile),
+            onContextMenu: (p) => _openMenu(item, p),
+            // UI-068: muted when watched; the grid knows it already.
+            watched: badge?.state == WatchState.watched,
+            reviewMark: false,
+            // The banner says what the title is.
+            preview: false,
+            titleLines: _titleLines(d),
+            overlay: _PosterBadges(
+              item: item,
+              library: _services.library,
+              badge: badge,
+              isNew: _isNew(item, badge),
+            ),
           ),
         ),
       );

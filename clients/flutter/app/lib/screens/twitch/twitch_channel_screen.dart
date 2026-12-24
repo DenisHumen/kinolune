@@ -139,7 +139,8 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
     final bannerH = data.noBanner
         // Room for «Back» only.
         ? d.safeTop(context) + (d.isTv ? 24 : 64)
-        : (width * (d.isPhone ? .42 : .22)).clamp(120.0, 320.0);
+        // Whole points: the shade leaves half a line of the picture bare.
+        : (width * (d.isPhone ? .42 : .22)).clamp(120.0, 320.0).floorToDouble();
     final avatar = d.isPhone ? 76.0 : (d.isTv ? 84.0 : 104.0);
     final last = c.lastLiveAt;
     final status = live != null

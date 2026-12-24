@@ -516,7 +516,9 @@ void main() {
       // before the shot, whatever ran before this test in the file.
       await loadImages(t);
       await expectLater(
-        find.byKey(const ValueKey('detail-actions')),
+        // The whole page: the row alone is a layer of its own, and the frame
+        // of the focus would be cut at its edge.
+        find.byKey(screenshotKey),
         matchesGoldenFile(
           'goldens/detail_actions_row_${d.name}$flavorSuffix.png',
         ),

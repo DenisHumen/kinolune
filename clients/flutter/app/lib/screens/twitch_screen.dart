@@ -742,6 +742,8 @@ class _FavoritesRow extends StatelessWidget {
         semanticLabel: label,
         // The ring goes round the picture; the name stands under it.
         centred: true,
+        // «LIVE» hangs over the lower edge of the circle.
+        clip: false,
         builder: (context, focused) => SizedBox(width: size, child: avatar),
         below: Padding(
           padding: const EdgeInsets.only(top: 6),

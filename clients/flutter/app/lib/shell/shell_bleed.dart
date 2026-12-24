@@ -13,6 +13,7 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/hero_scrim.dart' show HeroGlare;
 import 'section_active.dart';
 
 /// The room on the start side under the shell's floating panel, and the
@@ -108,7 +109,8 @@ class ShellBleedArt extends StatefulWidget {
 class _ShellBleedArtState extends State<ShellBleedArt> {
   final _link = LayerLink();
   final _size = ValueNotifier<Size>(Size.zero);
-  late final _child = ValueNotifier<Widget>(_under);
+  final _child = ValueNotifier<Widget>(const SizedBox.shrink());
+  bool _first = true;
 
   /// The shell's layer, when there is a panel to run under.
   ShellBleedHost? _host;
@@ -118,7 +120,24 @@ class _ShellBleedArtState extends State<ShellBleedArt> {
   _BleedEntry? _entry;
   ShellBleedHost? _entryHost;
 
-  Widget get _under => widget.under ?? widget.child;
+  /// The art as the shell draws it. There it stands outside of this page, so
+  /// it takes along how bright the picture is: the shade over it would be
+  /// at its strongest there, a dark strip with a hard edge (DSN-053).
+  void _tell() {
+    final under = HeroGlare(
+      glare: HeroGlare.of(context),
+      child: widget.under ?? widget.child,
+    );
+    if (_first) {
+      // Nothing of the shell listens yet.
+      _first = false;
+      _child.value = under;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _child.value = under;
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -129,6 +148,7 @@ class _ShellBleedArtState extends State<ShellBleedArt> {
         SectionActive.of(context) &&
         TickerMode.valuesOf(context).enabled;
     if (!shown || _entryHost != _host) _detach();
+    _tell();
     if (shown) _attach();
   }
 
@@ -147,10 +167,7 @@ class _ShellBleedArtState extends State<ShellBleedArt> {
   @override
   void didUpdateWidget(ShellBleedArt old) {
     super.didUpdateWidget(old);
-    final under = _under;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _child.value = under;
-    });
+    _tell();
   }
 
   void _detach() {
