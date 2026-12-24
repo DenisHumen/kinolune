@@ -13,6 +13,7 @@ add_executable(${BINARY_NAME}
   "mini_window.cc"
   "my_application.cc"
   "twitch_webview.cc"
+  "window_presence.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 

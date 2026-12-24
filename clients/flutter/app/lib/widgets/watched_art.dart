@@ -23,6 +23,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
 import 'artwork_image.dart';
@@ -568,10 +569,13 @@ class PosterWatchMarks extends StatelessWidget {
                 left: 8,
                 right: 8,
                 bottom: 8,
-                child: KProgressBar(
-                  key: ValueKey('badge-progress-$itemId'),
-                  value: f,
-                  height: 3,
+                child: LiveProgress(
+                  itemId: itemId,
+                  builder: (context, live) => KProgressBar(
+                    key: ValueKey('badge-progress-$itemId'),
+                    value: live?.fraction ?? f,
+                    height: 3,
+                  ),
                 ),
               ),
           ],

@@ -107,6 +107,12 @@ class _CoreSession implements ServerSession {
   @override
   String get user => _core.user();
 
+  @override
+  Future<String> serverId() => _guard(() => _core.serverId());
+
+  @override
+  Future<String> syncInvite() => _guard(() => _core.deviceInvite());
+
   static ServerFolder _folder(CoreServerFolder f) =>
       ServerFolder(name: f.name, path: f.path);
 

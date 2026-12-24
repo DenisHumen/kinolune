@@ -16,6 +16,7 @@ import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/expand_reveal.dart';
 import '../../widgets/focusable.dart';
+import '../../widgets/popup_route_watch.dart';
 import '../../widgets/settings_tiles.dart';
 import 'release_notes.dart';
 import 'releases.dart';
@@ -629,93 +630,95 @@ class _UpdateBannerState extends State<UpdateBanner> {
     // DSN-047: a small card in the corner, in the material of the player
     // bar. It floats over the page (app.dart stacks it on top) and is as
     // big as what it says, not as wide as the window.
-    return Material(
-      key: key,
-      type: MaterialType.transparency,
-      child: SafeArea(
-        top: widget.safeTop,
-        bottom: widget.atBottom,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            d.isPhone ? 12 : 16,
-            row ? 4 : (d.isPhone ? 8 : 16),
-            d.isPhone ? 12 : 16,
-            row ? 16 : 4,
-          ),
-          child: Align(
-            alignment: row ? Alignment.center : Alignment.topRight,
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: row ? kUpdateBannerMaxWidth : kUpdateCardWidth,
-              ),
-              child: Stack(
-                key: const ValueKey('update-banner-glass'),
-                children: [
-                  const Positioned.fill(child: PlayerBarSurface(radius: 22)),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 20,
-                              color: KColors.accent,
+    return FloatingCard(
+      child: Material(
+        key: key,
+        type: MaterialType.transparency,
+        child: SafeArea(
+          top: widget.safeTop,
+          bottom: widget.atBottom,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              d.isPhone ? 12 : 16,
+              row ? 4 : (d.isPhone ? 8 : 16),
+              d.isPhone ? 12 : 16,
+              row ? 16 : 4,
+            ),
+            child: Align(
+              alignment: row ? Alignment.center : Alignment.topRight,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: row ? kUpdateBannerMaxWidth : kUpdateCardWidth,
+                ),
+                child: Stack(
+                  key: const ValueKey('update-banner-glass'),
+                  children: [
+                    const Positioned.fill(child: PlayerBarSurface(radius: 22)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 20,
+                                color: KColors.accent,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
+                                  child: Text(
+                                    key: const ValueKey('update-banner-text'),
+                                    text,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ),
+                              ),
+                              if (row) ...[const SizedBox(width: 12), buttons],
+                              ?close,
+                            ],
+                          ),
+                          if (progress)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(32, 6, 8, 4),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: progressValue,
+                                  color: KColors.textPrimary,
+                                ),
+                              ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
+                          if (!row && actions.isNotEmpty)
+                            Padding(
+                              // Text buttons have 12 of their own.
+                              padding: const EdgeInsets.only(left: 20),
+                              child: buttons,
+                            ),
+                          if (notes != null)
+                            ExpandReveal(
+                              expanded: _notes,
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
+                                padding: const EdgeInsets.fromLTRB(32, 8, 8, 4),
+                                child: ReleaseNotesView(
+                                  key: notesKey,
+                                  notes: notes,
+                                  version: version,
+                                  maxHeight: d.isPhone ? 220 : 280,
                                 ),
-                                child: Text(
-                                  key: const ValueKey('update-banner-text'),
-                                  text,
-                                  style: theme.textTheme.titleSmall,
-                                ),
                               ),
                             ),
-                            if (row) ...[const SizedBox(width: 12), buttons],
-                            ?close,
-                          ],
-                        ),
-                        if (progress)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(32, 6, 8, 4),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                value: progressValue,
-                                color: KColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        if (!row && actions.isNotEmpty)
-                          Padding(
-                            // Text buttons have 12 of their own.
-                            padding: const EdgeInsets.only(left: 20),
-                            child: buttons,
-                          ),
-                        if (notes != null)
-                          ExpandReveal(
-                            expanded: _notes,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(32, 8, 8, 4),
-                              child: ReleaseNotesView(
-                                key: notesKey,
-                                notes: notes,
-                                version: version,
-                                maxHeight: d.isPhone ? 220 : 280,
-                              ),
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -151,3 +151,51 @@ fn original_language_of_movies_shows_and_episodes() {
     );
     assert!(cat.original_language(ItemRef::Movie(9999)).is_err());
 }
+
+/// BUG-335: what is no episode of the show is on its page, samples are not.
+#[test]
+fn show_details_have_the_files_that_are_no_episode() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    for (i, rel) in [
+        "Shows/Kamiro Sel/Kamiro.Sel.S01E01.1080p.mkv",
+        "Shows/Kamiro Sel/Kamiro.Sel.S01E02.1080p.mkv",
+        "Shows/Kamiro Sel/Pilot.mkv",
+        "Shows/Kamiro Sel/sample.mkv",
+        "Shows/Kamiro Sel/Trailers/Season Trailer.mkv",
+        "Shows/Other Show/Other.Show.S01E01.1080p.mkv",
+        "Shows/Other Show/Other.Show.S01E02.1080p.mkv",
+    ]
+    .iter()
+    .enumerate()
+    {
+        media(&root, rel, u8::try_from(i).unwrap() + 1);
+    }
+    let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+
+    let extras = |title: &str| -> Vec<(String, String)> {
+        let show = cat
+            .shows()
+            .unwrap()
+            .into_iter()
+            .find(|s| s.title == title)
+            .unwrap();
+        cat.details(show.id)
+            .unwrap()
+            .extras
+            .into_iter()
+            .map(|e| (e.extra_type, e.title))
+            .collect()
+    };
+    assert_eq!(
+        extras("Kamiro Sel"),
+        [
+            ("trailer".to_owned(), "Season Trailer".to_owned()),
+            ("other".to_owned(), "Pilot".to_owned()),
+        ]
+    );
+    assert!(extras("Other Show").is_empty());
+}

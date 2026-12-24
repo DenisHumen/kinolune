@@ -27,6 +27,7 @@ import 'server_family_screen.dart';
 import 'server_owner_session.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
+import 'server_sync_section.dart';
 import 'server_twitch_section.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
@@ -492,6 +493,12 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
               onRescan: () => _act((s) => s.rescan(lib.id)),
               onRemove: lib.editable ? () => _remove(lib) : null,
             ),
+        // SYNC-023: the family syncs through this server.
+        ServerSyncSection(
+          session: session,
+          revision: _revision,
+          fingerprint: widget.source.tlsPin,
+        ),
         // UI-064: the server's AniDB account (SRV-024).
         ServerAnidbSection(session: session, revision: _revision),
         // SRV-016: the server records Twitch broadcasts by itself.
