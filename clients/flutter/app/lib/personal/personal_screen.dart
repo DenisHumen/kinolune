@@ -1665,15 +1665,22 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
       _error = null;
     });
     try {
-      final listing = await browser.list(source, dir);
-      if (!mounted || _source != source || _dir != dir) return;
-      final folders = [
-        for (final e in listing.entries)
-          if (e.isFolder && !isHiddenName(e.name)) e,
-      ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
-      setState(() => _entries = folders);
+      await for (final listing in browser.listings(source, dir)) {
+        if (!mounted || _source != source || _dir != dir) return;
+        final folders = [
+          for (final e in listing.entries)
+            if (e.isFolder && !isHiddenName(e.name)) e,
+        ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
+        setState(() {
+          _entries = folders;
+          // Out of reach is not «no folders inside».
+          _error = folders.isEmpty ? listing.liveError : null;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && _source == source && _dir == dir) {
+        setState(() => _error = e);
+      }
     }
   }
 
