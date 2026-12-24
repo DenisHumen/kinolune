@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pa_secrets::SecretStore;
 use pa_sources::device_key::{CloudAuth, allowed_backend};
+pub use pa_sources::pa_cloud::kinolune::{Changed, ChangedFile};
 use pa_sources::pa_cloud::kinolune::{KinoluneSyncFs, SyncCache};
 use pa_sync::folder::CloudPeer;
 
@@ -27,6 +28,9 @@ pub struct CloudAccess {
     /// the other devices wrote. Lets a round skip what did not change
     /// (BUG-246); `None` (no stream, or a fallback round) looks at all.
     pub heard: Option<i64>,
+    /// The files the others wrote up to that number, when the server named
+    /// them (SYNC-025): the round reads these and lists nothing.
+    pub changed: Option<Changed>,
 }
 
 impl std::fmt::Debug for CloudAccess {
@@ -107,7 +111,8 @@ impl CloudRounds {
             token: access.service_token,
         };
         let fs = KinoluneSyncFs::with_cache(access.base_url, Arc::new(auth), cache.clone())
-            .heard(access.heard);
+            .heard(access.heard)
+            .changed(access.changed);
         // A change from here on is for the next round: announced again.
         self.pending.store(false, Ordering::Release);
         // SYNC-022: devices that never share a network hear of each other

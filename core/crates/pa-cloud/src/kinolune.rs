@@ -59,8 +59,8 @@ pub trait SyncAuth: Send + Sync + fmt::Debug {
 /// What is kept between rounds (SYNC-022): the connection, and the pieces
 /// of journals already read. A round of a device with nothing new is one
 /// request (the listing), a round that writes two; one that knows what it
-/// was started for ([`KinoluneSyncFs::heard`]) saves the listing too. Cheap
-/// to clone; one per account.
+/// was started for ([`KinoluneSyncFs::heard`], [`KinoluneSyncFs::changed`])
+/// saves the listing too. Cheap to clone; one per account.
 #[derive(Debug, Clone, Default)]
 pub struct SyncCache {
     http: Http,
@@ -74,6 +74,9 @@ struct Known {
     /// The number of the others' writes `dirs` is up to date with; `None`:
     /// not known, or a round is under way or failed.
     heard: Option<i64>,
+    /// The number up to which nothing can be missing in `dirs`: less than
+    /// `heard` after a guess ([`KinoluneSyncFs::peek`]).
+    sure: Option<i64>,
     dirs: HashMap<String, Files>,
     /// The journal of another device that changed last.
     hot: Option<String>,
@@ -91,6 +94,23 @@ impl SyncCache {
         let left = self.known().wait?.checked_duration_since(Instant::now())?;
         (!left.is_zero()).then_some(left)
     }
+}
+
+/// What the event stream told about the writes of the other devices
+/// (SYNC-025): the files written after the number `since`, each as it is now.
+/// Deleted files are not in it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Changed {
+    pub since: i64,
+    pub files: Vec<ChangedFile>,
+}
+
+/// One file of [`Changed`]: its server path, size and time of the last write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedFile {
+    pub path: String,
+    pub size: u64,
+    pub updated_ms: i64,
 }
 
 /// Pieces of one file in one state of it.
@@ -117,6 +137,16 @@ impl CachedFile {
 
     fn put(&mut self, offset: u64, bytes: Vec<u8>) {
         if bytes.len() > KEEP_PIECE {
+            return;
+        }
+        // What goes on from a piece joins it: a short journal is looked at
+        // as a whole.
+        let before = self.pieces.iter_mut().find(|(at, had)| {
+            at.checked_add(had.len() as u64) == Some(offset)
+                && had.len() + bytes.len() <= KEEP_PIECE
+        });
+        if let Some((_, had)) = before {
+            had.extend_from_slice(&bytes);
             return;
         }
         if self.pieces.len() >= KEEP_PIECES {
@@ -165,6 +195,12 @@ pub struct KinoluneSyncFs {
     /// The number this round was started with, and the one the cache is of.
     heard: Option<i64>,
     then: Option<i64>,
+    /// What the cache is certain of, see [`Known::sure`].
+    sure: Option<i64>,
+    /// This round took a guess ([`Self::peek`]) for the listing.
+    guessed: AtomicBool,
+    /// What was written up to `heard`, if the server said.
+    changed: Option<Changed>,
 }
 
 /// Files of a folder: name → size and the server's time of the last change
@@ -296,7 +332,10 @@ impl KinoluneSyncFs {
     /// left in `cache`.
     pub fn with_cache(base: impl Into<String>, auth: Arc<dyn SyncAuth>, cache: SyncCache) -> Self {
         // Certain again only after `done`.
-        let then = cache.known().heard.take();
+        let (then, sure) = {
+            let mut known = cache.known();
+            (known.heard.take(), known.sure)
+        };
         Self {
             api: Arc::new(Api {
                 base: base.into().trim_end_matches('/').to_owned(),
@@ -308,6 +347,9 @@ impl KinoluneSyncFs {
             dirs: Mutex::new(JOURNAL_DIRS.map(str::to_owned).into()),
             heard: None,
             then,
+            sure,
+            guessed: AtomicBool::new(false),
+            changed: None,
         }
     }
 
@@ -325,6 +367,16 @@ impl KinoluneSyncFs {
         self
     }
 
+    /// The files the others wrote up to the number of [`Self::heard`]. Told
+    /// from the number of the last round on (or from before it), nothing is
+    /// listed: only the new ends of these files are read. With a gap, or
+    /// after a round that only guessed, it counts for nothing.
+    #[must_use]
+    pub fn changed(mut self, changed: Option<Changed>) -> Self {
+        self.changed = changed;
+        self
+    }
+
     /// The round is over: the next one goes on from what it saw, unless a
     /// request failed.
     pub fn done(&self) {
@@ -335,13 +387,120 @@ impl KinoluneSyncFs {
         let mut known = self.api.cache.known();
         known.dirs.clone_from(&listed);
         known.heard = self.heard;
+        // The same number: nothing was looked at anew, a guess stays one.
+        let same = self.heard.is_some() && self.heard == self.then;
+        known.sure = if same || self.guessed.load(Ordering::Relaxed) {
+            self.sure
+        } else {
+            self.heard
+        };
+    }
+
+    /// The size of the journal at `path` now, if it still has the end known
+    /// from when it was `had` long: what came after it is kept. `None`: that
+    /// end is not known, the journal was written anew, or too much came.
+    fn new_end(&self, path: &str, had: u64) -> pa_vfs::Result<Option<u64>> {
+        let Some(from) = had.checked_sub(OVERLAP as u64) else {
+            return Ok(None);
+        };
+        let end = {
+            let kept = self.api.files();
+            let file = kept.get(path).filter(|f| f.size == had);
+            file.and_then(|f| f.get(from, OVERLAP)).map(<[u8]>::to_vec)
+        };
+        let Some(end) = end else {
+            return Ok(None);
+        };
+        let r = self.api.call(
+            "GET",
+            &format!(
+                "/v1/sync/file?path={}&start={from}&len={KEEP_PIECE}",
+                encode(path)
+            ),
+            Vec::new(),
+        )?;
+        let Some(added) = r.body.strip_prefix(end.as_slice()) else {
+            return Ok(None);
+        };
+        let size = had + added.len() as u64;
+        // Whole lines, all of them.
+        if r.file_size != Some(size) || added.last().is_some_and(|b| *b != b'\n') {
+            return Ok(None);
+        }
+        if !added.is_empty() {
+            let mut kept = self.api.files();
+            let file = kept.entry(path.to_owned()).or_default();
+            file.size = size;
+            file.put(had, added.to_vec());
+        }
+        Ok(Some(size))
+    }
+
+    /// The files of `dir` after the writes the server named, without a
+    /// listing. `None`: they do not follow on what is known, or one is gone.
+    fn named(&self, dir: &str, changed: &Changed) -> pa_vfs::Result<Option<Files>> {
+        // Named from before the last round is fine: they are as they are now.
+        // A guess may have missed a write: they must reach back before it.
+        let follows = |sure: i64| changed.since <= sure;
+        if !self.sure.is_some_and(follows) || self.then.is_none() || self.heard <= self.then {
+            return Ok(None);
+        }
+        let Some(mut files) = self.api.cache.known().dirs.get(dir).cloned() else {
+            return Ok(None);
+        };
+        let mut newest: Option<&ChangedFile> = None;
+        for f in &changed.files {
+            let (folder, name) = split(&f.path);
+            if folder != dir {
+                continue;
+            }
+            if name.ends_with(".jsonl") && newest.is_none_or(|n| n.updated_ms <= f.updated_ms) {
+                newest = Some(f);
+            }
+            let named = (f.size, Some(f.updated_ms));
+            let known = files.get(name).copied();
+            if known == Some(named) {
+                continue;
+            }
+            let mut now = named;
+            // The last round may have read more than was there when this was
+            // told: a smaller size is not always a new journal.
+            if let Some((had, at)) = known
+                && (f.size >= had || at.is_none_or(|at| at > f.updated_ms))
+                && f.size.saturating_sub(had) <= (KEEP_PIECE - OVERLAP) as u64
+            {
+                match self.new_end(&f.path, had) {
+                    Ok(Some(size)) if size != f.size => {
+                        now = (size, at.filter(|_| size == had));
+                    }
+                    Ok(Some(_)) => {}
+                    Ok(None) => {
+                        self.api.files().remove(&f.path);
+                    }
+                    Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+                    Err(e) => return Err(e),
+                }
+                if let Some(file) = self.api.files().get_mut(&f.path) {
+                    file.updated_ms = now.1;
+                    file.peeked = now.1.is_none();
+                }
+            }
+            files.insert(name.to_owned(), now);
+        }
+        if let Some(f) = newest {
+            self.api.cache.known().hot = Some(f.path.clone());
+        }
+        Ok(Some(files))
     }
 
     /// The files of `dir` when the one write since the last round went to
     /// the end of the journal that changed last; its new bytes are kept.
-    /// `None`: it was something else, or the journal was written anew. A wrong guess (two devices wrote) is
-    /// only late: the number of the other write finds nothing new there, and
-    /// then the folder is listed.
+    /// `None`: it was something else, or the journal was written anew.
+    ///
+    /// The guess is wrong when two devices wrote. So the round does not count
+    /// as certain of its number ([`Known::sure`]): names that begin there
+    /// do not count, the folder is listed. Without names the number of the
+    /// other write finds nothing new in this journal, then it is listed too.
     fn peek(&self, dir: &str) -> pa_vfs::Result<Option<Files>> {
         if self.heard.is_none() || self.heard != self.then.and_then(|n| n.checked_add(1)) {
             return Ok(None);
@@ -359,46 +518,18 @@ impl KinoluneSyncFs {
         let Some(entry) = files.get_mut(split(&path).1) else {
             return Ok(None);
         };
-        let had = entry.0;
-        let Some(from) = had.checked_sub(OVERLAP as u64) else {
-            return Ok(None);
-        };
-        let end = {
-            let kept = self.api.files();
-            let file = kept.get(&path).filter(|f| f.size == had);
-            file.and_then(|f| f.get(from, OVERLAP)).map(<[u8]>::to_vec)
-        };
-        let Some(end) = end else {
-            return Ok(None);
-        };
-        let r = self.api.call(
-            "GET",
-            &format!(
-                "/v1/sync/file?path={}&start={from}&len={KEEP_PIECE}",
-                encode(&path)
-            ),
-            Vec::new(),
-        );
-        let r = match r {
-            Ok(r) => r,
+        let size = match self.new_end(&path, entry.0) {
+            Ok(Some(size)) if size > entry.0 => size,
+            Ok(_) => return Ok(None),
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
-        let Some(added) = r.body.strip_prefix(end.as_slice()) else {
-            return Ok(None);
-        };
-        let new = added.len() as u64;
-        // Whole lines, all of them, and more than before.
-        if r.file_size != Some(had + new) || added.last() != Some(&b'\n') {
-            return Ok(None);
+        *entry = (size, None);
+        if let Some(file) = self.api.files().get_mut(&path) {
+            file.updated_ms = None;
+            file.peeked = true;
         }
-        *entry = (had + new, None);
-        let mut kept = self.api.files();
-        let file = kept.entry(path).or_default();
-        file.size = had + new;
-        file.updated_ms = None;
-        file.peeked = true;
-        file.put(had, added.to_vec());
+        self.guessed.store(true, Ordering::Relaxed);
         Ok(Some(files))
     }
 
@@ -412,7 +543,11 @@ impl KinoluneSyncFs {
         if let Some(files) = listed.get(dir) {
             return Ok(files.clone());
         }
-        if let Some(files) = self.peek(dir)? {
+        let known = match &self.changed {
+            Some(changed) => self.named(dir, changed)?,
+            None => self.peek(dir)?,
+        };
+        if let Some(files) = known {
             listed.insert(dir.to_owned(), files.clone());
             return Ok(files);
         }

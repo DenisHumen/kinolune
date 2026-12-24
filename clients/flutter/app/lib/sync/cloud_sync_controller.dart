@@ -7,8 +7,9 @@
 //
 // - right after a change made here; changes in a row share a round;
 // - when the backend says that another device wrote. While the app is in
-//   front it keeps one request open on which the backend sends a number and
-//   nothing about what changed;
+//   front it keeps one request open on which the backend sends a number and,
+//   when it is certain, which files changed (SYNC-025): the round reads
+//   those and lists nothing;
 // - when turned on, when the app comes to the front, and every few minutes,
 //   whatever the two above do: the fallback.
 //
@@ -104,9 +105,9 @@ class CloudSyncController extends ChangeNotifier {
   /// Whether the account may use the cloud now; asked before any request.
   final bool Function() allowed;
 
-  /// Numbers that grow when another device wrote; null: only the rounds
-  /// every [every].
-  final Stream<int> Function()? remoteWrites;
+  /// Numbers that grow when another device wrote, with the files; null: only
+  /// the rounds every [every].
+  final Stream<SyncSignal> Function()? remoteWrites;
 
   /// The backend refused the account (a ban, Kinolune+ ended): ask it what
   /// happened.
@@ -162,7 +163,12 @@ class CloudSyncController extends ChangeNotifier {
   /// How much slower than [gap] the rounds go since the server was busy.
   int _slower = 1;
   static const _slowerMax = 8;
-  static const _slowerFor = Duration(minutes: 10);
+
+  /// How long. A server that names the files also says to the second how
+  /// long to wait: after that it has room again. An older one may not.
+  Duration get _slowerFor =>
+      _names ? const Duration(minutes: 2) : const Duration(minutes: 10);
+  bool _names = false;
 
   /// The wait when a busy server does not say how long (as in the core).
   static const _busyFor = Duration(seconds: 15);
@@ -181,13 +187,18 @@ class CloudSyncController extends ChangeNotifier {
   Duration _left = Duration.zero;
   static const _leaving = Duration(seconds: 5);
 
-  StreamSubscription<int>? _remote;
+  StreamSubscription<SyncSignal>? _remote;
   Timer? _reconnect;
   int _lost = 0;
   int? _seen;
 
   /// The last number of the stream that is open now.
   int? _heard;
+
+  /// The files named since the last round began, up to the number
+  /// [_changedTo]; null after a number that came without them.
+  SyncChanged? _changedFiles;
+  int? _changedTo;
 
   /// Whether the event stream is open.
   @visibleForTesting
@@ -253,6 +264,8 @@ class CloudSyncController extends ChangeNotifier {
     _again = false;
     final heard = _full ? null : _heard;
     _full = false;
+    final changed = heard == _changedTo ? _changedFiles : null;
+    _changedFiles = null;
     _notify();
     var failed = false;
     Duration? wait;
@@ -262,6 +275,7 @@ class CloudSyncController extends ChangeNotifier {
         accountId: accountId()!,
         serviceToken: await syncToken(),
         heard: heard,
+        changed: heard == null ? null : changed,
       );
       _blocked = null;
       failed = _state.error != null && _state.error != FolderSyncError.unpaired;
@@ -404,7 +418,9 @@ class CloudSyncController extends ChangeNotifier {
     }
     var passing = true;
     _remote = open().listen(
-      (n) {
+      (signal) {
+        final n = signal.writes;
+        _named(signal);
         // The stream is open again after rounds failed: the server is back,
         // what waits here goes now and not when its pause is over.
         final back = _heard == null && _failures > 0 && _passing;
@@ -444,6 +460,20 @@ class CloudSyncController extends ChangeNotifier {
       },
       cancelOnError: false,
     );
+  }
+
+  /// Keeps what the numbers so far named. Files count together only without
+  /// a gap: one number unexplained, and the round has to look itself.
+  void _named(SyncSignal signal) {
+    final next = signal.changed;
+    // A stream opened again starts with the number known already.
+    if (next == null && signal.writes == _changedTo) return;
+    final had = _changedFiles;
+    _changedFiles = had != null && next != null && next.since == _changedTo
+        ? had.followedBy(next)
+        : next;
+    _changedTo = signal.writes;
+    _names |= next != null;
   }
 
   /// The app came to the front.
