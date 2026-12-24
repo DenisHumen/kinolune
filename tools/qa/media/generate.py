@@ -231,7 +231,9 @@ def hevc_to(ctx: Ctx, raw: Path, rels: list[str], tags: list[str], dovi=False, m
 
 def hdrmeta(*args) -> None:
     if not HDRMETA_BIN.exists():
-        run([*NICE, "cargo", "build", "--release", "--quiet", "-j", "4"], cwd=HDRMETA_DIR)
+        # The folder is named: CARGO_TARGET_DIR of the caller would put the program elsewhere.
+        run([*NICE, "cargo", "build", "--release", "--quiet", "-j", "4", "--target-dir", str(HDRMETA_DIR / "target")],
+            cwd=HDRMETA_DIR)
     run([str(HDRMETA_BIN), *map(str, args)])
 
 
@@ -282,6 +284,79 @@ def _(ctx):
     hdrmeta("dovi", "8.1", raw, inj)
     hevc_to(ctx, inj, ["synthetic/hdr/dv-p8.1-hevc-1080p.mkv", "synthetic/hdr/dv-p8.1-hevc-1080p.mp4"], PQ_TAGS,
             dovi=True)
+
+
+def add_dvcc(path: Path, profile: int, level: int, compat: int) -> None:
+    """Adds a Dolby Vision record to the HEVC track of an MP4, in place.
+
+    Not left to FFmpeg's dovi_rpu filter: it writes the RPUs anew, and they
+    have to stay profile 7. The `moov` must be the last box (no faststart): nothing the
+    file points at moves then.
+    """
+    data = bytearray(path.read_bytes())
+    # version 1.0 | profile (7 bits), level (6), rpu, el, bl | compatibility
+    bits = profile << 9 | level << 3 | 0b111
+    record = bytes([1, 0, bits >> 8, bits & 0xFF, compat << 4]) + bytes(19)
+    dvcc = (8 + len(record)).to_bytes(4, "big") + b"dvcC" + record
+
+    def find(start: int, end: int, *names: bytes) -> tuple[int, int]:
+        while start + 8 <= end:
+            size = int.from_bytes(data[start:start + 4], "big")
+            head = 8
+            if size == 1:  # a 64-bit size, as on a large mdat
+                size, head = int.from_bytes(data[start + 8:start + 16], "big"), 16
+            if size < head:
+                break
+            if bytes(data[start + 4:start + 8]) in names:
+                return start, start + size
+            start += size
+        raise RuntimeError(f"no {names} box in {path.name}")
+
+    boxes = []
+    start, end = 0, len(data)
+    # stsd has 8 bytes before its entries.
+    for names, skip in [((b"moov",), 8), ((b"trak",), 8), ((b"mdia",), 8), ((b"minf",), 8), ((b"stbl",), 8),
+                        ((b"stsd",), 16), ((b"hvc1", b"hev1"), 0)]:
+        at, end = find(start, end, *names)
+        boxes.append(at)
+        start = at + skip
+        if names == (b"moov",) and end != len(data):
+            raise RuntimeError(f"moov is not the last box of {path.name}")
+    data[end:end] = dvcc
+    for at in boxes:
+        size = int.from_bytes(data[at:at + 4], "big") + len(dvcc)
+        data[at:at + 4] = size.to_bytes(4, "big")
+    path.write_bytes(data)
+
+
+@recipe("hdr-dv-p7")
+def _(ctx):
+    raw = x265_raw(ctx, X265_HDR10, "dv7-base")
+
+    def mp4(stream: Path) -> Path:
+        out = ctx.tmp / (stream.stem + ".mp4")
+        ff("-fflags", "+genpts", "-r", HDR_RATE, "-i", stream, "-c", "copy", out)
+        return out
+
+    def mkv(stream: Path, rel: str) -> None:
+        mid = mp4(stream)
+        add_dvcc(mid, profile=7, level=3, compat=6)
+        ff("-i", mid, "-c", "copy", *PQ_TAGS, *BITEXACT, "-strict", "unofficial", ctx.out(rel))
+
+    # One track with both layers and the RPU, as on MKV rips.
+    for kind in ["mel", "fel"]:
+        inj = ctx.tmp / f"dv7-{kind}.hevc"
+        hdrmeta("dovi", f"7-{kind}", raw, inj)
+        mkv(inj, f"synthetic/hdr/dv-p7-{kind}-hevc-1080p.mkv")
+    # Says profile 7 and has no RPU: must play as HDR10.
+    mkv(raw, "synthetic/hdr/dv-p7-no-rpu-hevc-1080p.mkv")
+    # Two tracks with the PIDs of a Blu-ray disc (0x1011, 0x1015), no record.
+    layer = ctx.tmp / "dv7-el.hevc"
+    hdrmeta("dovi-el", "7-fel", raw, layer)
+    base = ctx.tmp / "dv7-bl.hevc"
+    base.write_bytes(raw.read_bytes())
+    ff("-i", mp4(base), "-i", mp4(layer), "-map", "0:v", "-map", "1:v", "-c", "copy", *BITEXACT,
+       "-streamid", "0:4113", "-streamid", "1:4117", ctx.out("synthetic/hdr/dv-p7-fel-dual-hevc-1080p.m2ts"))
 
 
 @recipe("hdr-dv-p84")

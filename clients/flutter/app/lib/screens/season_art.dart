@@ -93,19 +93,22 @@ DetailArt seasonArt({
 Future<void> precacheDetailArt(BuildContext context, DetailArt art) {
   final screen = MediaQuery.sizeOf(context).width;
   final jobs = <Future<void>>[];
-  void load(String? url, double width) {
+  void load(String? url, double width, {bool wholeScreen = false}) {
     final u = _usable(url);
     if (u == null || u.startsWith(kDemoArtScheme)) return;
+    final px = decodeWidth(context, width);
     jobs.add(
       precacheImage(
-        artworkProvider(u, width: decodeWidth(context, width)),
+        wholeScreen
+            ? screenArtworkProvider(context, u, width: px).first
+            : artworkProvider(u, width: px),
         context,
         onError: (_, _) {},
       ),
     );
   }
 
-  load(art.backdropUrl, screen);
+  load(art.backdropUrl, screen, wholeScreen: true);
   load(art.posterUrl, 200);
   return Future.wait(jobs).then((_) {}, onError: (_) {});
 }

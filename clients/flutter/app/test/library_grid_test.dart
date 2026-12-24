@@ -186,6 +186,24 @@ void main() {
       expect(_order(t, _titles).length, greaterThan(1));
     });
 
+    testWidgets(
+      'desktop: the letter that starts the search stays when the next one '
+      'is typed (BUG-332)',
+      (t) async {
+        await _pump(t, await _services(_items));
+        await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+        await settle(t, 6);
+        final field = t.widget<TextField>(
+          find.byKey(const ValueKey('library-tab-search')),
+        );
+        expect(
+          field.controller!.selection,
+          const TextSelection.collapsed(offset: 1),
+        );
+      },
+      variant: TargetPlatformVariant.desktop(),
+    );
+
     testWidgets('TV: the field takes the remote, letters do not start a '
         'search', (t) async {
       await _pump(t, await _services(_items), ff: FormFactor.tv);
