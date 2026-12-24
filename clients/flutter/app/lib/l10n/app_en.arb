@@ -7999,6 +7999,55 @@
   "@settingsHapticsTitle": {
     "description": "UI-062: Settings section about vibration feedback on phones."
   },
+  "settingsHashDatasetBad": "This file is not a release hash dataset; nothing changed",
+  "settingsHashDatasetFailed": "Could not do it; try again",
+  "settingsHashDatasetForget": "Forget the dataset",
+  "settingsHashDatasetForgotten": "Dataset forgotten; what it recognised stays",
+  "settingsHashDatasetLoad": "Load from a file",
+  "settingsHashDatasetLoaded": "{count, plural, =0{Dataset loaded; none of your files are in it} one{Dataset loaded, {count} file recognised} other{Dataset loaded, {count} files recognised}}",
+  "@settingsHashDatasetLoaded": {
+    "description": "Files of the library the loaded dataset decided.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetNone": "Not loaded. With the dataset, known files are recognised by their hash, without the network and whatever they are named.",
+  "settingsHashDatasetPairs": "{count, plural, one{{count} file in the dataset} other{{count} files in the dataset}}",
+  "@settingsHashDatasetPairs": {
+    "description": "Pairs in the loaded dataset.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashDatasetTitle": "Release hash dataset",
+  "settingsHashVotesInside": "{count, plural, one{The file holds a vote for {count} file whose recognition you confirmed. It has no names, folders or titles.} other{The file holds votes for {count} files whose recognition you confirmed. It has no names, folders or titles.}}",
+  "@settingsHashVotesInside": {
+    "description": "Consent text before the votes are saved.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesMake": "Create a file with my votes",
+  "settingsHashVotesNone": "Nothing to vote for yet: confirm or fix a recognition first",
+  "settingsHashVotesNotSent": "The app sends nothing. It saves the file, and you decide whether to share it.",
+  "settingsHashVotesOpen": "{count, plural, one{{count} file is written in the open, as its hash and ID: enough other people have already voted for it.} other{{count} files are written in the open, as their hash and ID: enough other people have already voted for them.}}",
+  "@settingsHashVotesOpen": {
+    "description": "Consent text: pairs that are not hidden.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHashVotesRisk": "Someone who has the same file can check whether you voted for it. If you publish the votes under your name, they will know you have that file.",
+  "settingsHashVotesSave": "Save the file",
+  "settingsHashVotesSaved": "File saved",
   "settingsHideSpoilers": "Hide spoilers",
   "settingsHideSpoilersSubtitle": "Blurs the descriptions and stills of episodes you have not started.",
   "settingsHomeLiveEveryMinute": "Every minute",

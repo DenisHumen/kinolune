@@ -23,6 +23,7 @@ import 'api/episodes.dart';
 import 'api/events.dart';
 import 'api/files.dart';
 import 'api/folder_rules.dart';
+import 'api/hash_dataset.dart';
 import 'api/images.dart';
 import 'api/jellyfin.dart';
 import 'api/knowledge.dart';
@@ -1371,6 +1372,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFolderSync dco_decode_core_folder_sync(dynamic raw);
+
+  @protected
+  CoreHashExport dco_decode_core_hash_export(dynamic raw);
+
+  @protected
+  CoreHashImport dco_decode_core_hash_import(dynamic raw);
 
   @protected
   CoreHdrFacet dco_decode_core_hdr_facet(dynamic raw);
@@ -4329,6 +4336,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFolderSync sse_decode_core_folder_sync(SseDeserializer deserializer);
+
+  @protected
+  CoreHashExport sse_decode_core_hash_export(SseDeserializer deserializer);
+
+  @protected
+  CoreHashImport sse_decode_core_hash_import(SseDeserializer deserializer);
 
   @protected
   CoreHdrFacet sse_decode_core_hdr_facet(SseDeserializer deserializer);
@@ -8191,6 +8204,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_folder_sync(
     CoreFolderSync self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_hash_export(
+    CoreHashExport self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_hash_import(
+    CoreHashImport self,
     SseSerializer serializer,
   );
 
