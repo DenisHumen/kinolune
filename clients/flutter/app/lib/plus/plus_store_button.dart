@@ -55,6 +55,7 @@ class PlusStoreButton extends StatelessWidget {
       key: const ValueKey('kinolune-plus-open'),
       primary: !KDensity.of(context).isTv,
       lens: lens,
+      autofocus: lens && KDensity.of(context).isTv,
       icon: lens ? Icons.add_rounded : null,
       onPressed: () => openPlusPaywall(context, billing),
       label: context.l10n.plusPaywallSubscribe,

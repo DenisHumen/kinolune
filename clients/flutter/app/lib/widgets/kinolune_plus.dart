@@ -144,7 +144,7 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     final account = SettingsTile(
       icon: Icons.account_circle_outlined,
       title: context.l10n.accountTitle,
-      trailing: const KinolunePlusBadge(),
+      trailing: invite ? null : const KinolunePlusBadge(),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) {
@@ -300,6 +300,7 @@ class _GetPlusButtonState extends State<_GetPlusButton> {
     key: const ValueKey('kinolune-plus-get'),
     primary: !KDensity.of(context).isTv,
     lens: widget.lens,
+    autofocus: widget.lens && KDensity.of(context).isTv,
     icon: widget.lens ? Icons.add_rounded : null,
     busy: _busy,
     onPressed: _busy ? null : _open,
