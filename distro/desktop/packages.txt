@@ -66,11 +66,12 @@ gobject-introspection
 speech-dispatcher
 espeak-ng
 
-# Intel Wi-Fi and Bluetooth: the bootc base has the firmware of the others only
+# Intel Wi-Fi and Bluetooth: the bootc base has the firmware of the others only.
+# Installed first, in the version of the base (see distro/Containerfile). Not
+# here: iwlegacy-firmware, adapters of about 2008, not kept in that version.
 iwlwifi-mvm-firmware
 iwlwifi-mld-firmware
 iwlwifi-dvm-firmware
-iwlegacy-firmware
 iwlbluetooth-firmware
 
 # Network, discovery, firewall

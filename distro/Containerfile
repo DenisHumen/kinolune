@@ -132,6 +132,20 @@ FROM ${BASE_IMAGE} AS desktop
 
 COPY desktop/packages.txt /usr/share/alpha/packages.txt
 
+# Firmware packages require each other in one version. A newer one would bring all
+# firmware of the base again, 300 MiB more to download, so take that of the base.
+# hadolint ignore=DL3041
+RUN set -eux; \
+    fw="$(rpm -q --qf '%{version}-%{release}' linux-firmware-whence)"; \
+    pkgs="$(sed -n 's/^\(iwl.*-firmware\)$/\1/p' /usr/share/alpha/packages.txt)"; \
+    test -n "${pkgs}"; \
+    pinned=""; for p in ${pkgs}; do pinned="${pinned} ${p}-${fw}"; done; \
+    dnf -y install --setopt=install_weak_deps=False ${pinned} || { \
+        echo "WARNING: no firmware ${fw} in the repositories, the image gets bigger"; \
+        dnf -y install --setopt=install_weak_deps=False ${pkgs}; }; \
+    dnf clean all; \
+    rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
+
 # hadolint ignore=DL3041
 RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     set -eux; \
@@ -140,7 +154,7 @@ RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     dnf -y install --setopt=install_weak_deps=False \
         --exclude='kde-settings*' --exclude=plasma-lookandfeel-fedora --exclude='fedora-logos*' \
         /run/settings/noarch/*.rpm \
-        $(grep -Ev '^\s*(#|$)' /usr/share/alpha/packages.txt); \
+        $(grep -Ev '^\s*(#|$|iwl)' /usr/share/alpha/packages.txt); \
     # As on Server: keep the path substitutions of the bootc base (DIST-008).
     if ! cmp -s /tmp/subs_dist.base "${subs}"; then cp -a /tmp/subs_dist.base "${subs}"; fi; \
     rm -f /tmp/subs_dist.base; \
