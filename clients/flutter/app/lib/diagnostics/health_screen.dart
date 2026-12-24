@@ -31,6 +31,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_page.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/whole_words.dart';
 import 'status_screen.dart' show openStatusScreen;
 
 /// Green, yellow, red; [off] is grey: not set up or not on this device.
@@ -626,7 +627,7 @@ class _Result extends StatelessWidget {
         const SizedBox(height: 20),
         Semantics(
           liveRegion: true,
-          child: Text(
+          child: WholeWords(
             title,
             style: d.isTv ? theme.headlineLarge : theme.displayMedium,
           ),

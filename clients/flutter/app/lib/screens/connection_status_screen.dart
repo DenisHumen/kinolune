@@ -139,7 +139,28 @@ class _Line extends StatelessWidget {
       child: Text(text, style: Theme.of(context).textTheme.bodySmall),
     );
     if (!tv) return child;
-    return KFocusable(light: false, builder: (context, _) => child);
+    // The row under the remote is white, as every row in Settings.
+    return KFocusable(
+      light: false,
+      frame: false,
+      focusScale: 1,
+      builder: (context, focused) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: focused ? KColors.focusFill : null,
+          borderRadius: BorderRadius.circular(
+            KDensity.of(context).controlRadius,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: focused ? KColors.focusLabel : null),
+          ),
+        ),
+      ),
+    );
   }
 }
 

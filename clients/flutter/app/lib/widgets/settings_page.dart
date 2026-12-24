@@ -13,6 +13,7 @@ import 'package:pa_design/pa_design.dart'
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'whole_words.dart';
 
 /// Widest column of rows that is still read as one line.
 const kSettingsMeasure = 760.0;
@@ -133,7 +134,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Semantics(
                     header: true,
-                    child: Text(widget.title, style: theme.headlineLarge),
+                    child: WholeWords(widget.title, style: theme.headlineLarge),
                   ),
                   if (about != null)
                     Padding(
@@ -332,8 +333,9 @@ class SettingsTvPanes extends StatelessWidget {
           child: SingleChildScrollView(
             key: scrollKey,
             controller: controller,
+            // Room for the ring of a button at the edge.
             padding: EdgeInsets.fromLTRB(
-              0,
+              12,
               d.safeTop(context),
               d.pageInsets.right,
               d.bottomOf(context) + 60,
@@ -396,7 +398,7 @@ class SettingsTvSign extends StatelessWidget {
             ),
             const SizedBox(height: 20),
           ],
-          Text(title, style: theme.displayMedium),
+          WholeWords(title, style: theme.displayMedium),
           const SizedBox(height: 10),
           for (final line in lines)
             Padding(

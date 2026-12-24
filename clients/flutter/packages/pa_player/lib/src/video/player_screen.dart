@@ -2754,7 +2754,7 @@ class _PlaybackErrorLayer extends StatelessWidget {
                   key: const ValueKey('player-error-retry'),
                   primary: true,
                   icon: Icons.refresh_rounded,
-                  autofocus: true,
+                  takesFocus: true,
                   label: l.retry,
                   onPressed: state.retry,
                 ),

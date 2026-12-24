@@ -59,8 +59,13 @@ class PromptButton extends StatefulWidget {
     this.primary = false,
     this.progress,
     this.autofocus = false,
+    this.takesFocus = false,
     this.focusNode,
   });
+
+  /// Takes the focus from what had it when it appears: the controls under
+  /// an error are gone, OK must not go to them.
+  final bool takesFocus;
 
   final String label;
   final VoidCallback? onPressed;
@@ -81,6 +86,25 @@ class PromptButton extends StatefulWidget {
 class _PromptButtonState extends State<PromptButton> {
   bool _focused = false;
   bool _hovered = false;
+  FocusNode? _own;
+
+  FocusNode? get _node =>
+      widget.focusNode ?? (widget.takesFocus ? _own ??= FocusNode() : null);
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.takesFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _node?.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +120,7 @@ class _PromptButtonState extends State<PromptButton> {
         excludeSemantics: true,
         onTap: widget.onPressed,
         child: FocusableActionDetector(
-          focusNode: widget.focusNode,
+          focusNode: _node,
           autofocus: widget.autofocus,
           enabled: widget.onPressed != null,
           mouseCursor: SystemMouseCursors.click,
@@ -442,7 +466,9 @@ class NextPrompt extends StatelessWidget {
       ],
     );
     const inner = PaTokens.panelRadius - 10;
-    final still = picture == null
+    // Large words need the room of the picture on a phone.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final still = picture == null || large && !wide
         ? null
         : ClipRRect(
             borderRadius: BorderRadius.circular(inner),
@@ -453,27 +479,29 @@ class NextPrompt extends StatelessWidget {
         level: PaGlassLevel.regular,
         borderRadius: BorderRadius.circular(PaTokens.panelRadius),
         padding: const EdgeInsets.all(10),
-        child: still == null
-            ? Padding(padding: const EdgeInsets.all(8), child: words)
-            : wide
-            ? Row(
-                children: [
-                  SizedBox(width: 176, child: still),
-                  const SizedBox(width: 16),
-                  Expanded(child: words),
-                ],
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  still,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-                    child: words,
-                  ),
-                ],
-              ),
+        child: SingleChildScrollView(
+          child: still == null
+              ? Padding(padding: const EdgeInsets.all(8), child: words)
+              : wide
+              ? Row(
+                  children: [
+                    SizedBox(width: 176, child: still),
+                    const SizedBox(width: 16),
+                    Expanded(child: words),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    still,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+                      child: words,
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

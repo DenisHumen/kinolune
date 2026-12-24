@@ -396,7 +396,13 @@ class _ReadyStyles extends StatelessWidget {
                     selected: i == 0
                         ? s.useSystemStyle
                         : !s.useSystemStyle && look == s,
-                    width: d.isTv ? 92 : 108,
+                    // Wider for large words; they are not cut.
+                    width:
+                        (d.isTv ? 92 : 108) *
+                        (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(
+                          1,
+                          1.7,
+                        ),
                     onTap: () => onPicked(look),
                   ),
                 ),

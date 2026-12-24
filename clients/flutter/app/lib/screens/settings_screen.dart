@@ -98,6 +98,7 @@ import '../twitch/twitch_service.dart' show TwitchService;
 import '../services/settings_group.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/named_field.dart';
+import '../widgets/whole_words.dart';
 
 export '../services/settings_group.dart' show SettingsGroup;
 
@@ -876,7 +877,7 @@ class _GroupTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ExcludeSemantics(
-                        child: Text(
+                        child: WholeWords(
                           group.title(l),
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: ink,
@@ -1017,7 +1018,7 @@ class _GroupBody extends StatelessWidget {
                 if (header) ...[
                   Semantics(
                     header: true,
-                    child: Text(
+                    child: WholeWords(
                       group.title(l),
                       key: const ValueKey('settings-group-title'),
                       style: theme.textTheme.headlineLarge,

@@ -560,7 +560,7 @@ class _LogScreenState extends State<LogScreen> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
-            d.pageInsets.top,
+            d.pageInsets.top + (d.isTv ? 12 : 0),
             d.pageInsets.right,
             16,
           ),

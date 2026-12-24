@@ -56,6 +56,7 @@ const _targets = <(String, FormFactor, Size, double)>[
   ('phone', FormFactor.phone, Size(390, 844), 2),
   ('desktop', FormFactor.desktop, Size(1440, 900), 1),
   ('tablet', FormFactor.phone, Size(834, 1112), 1.5),
+  ('tablet-wide', FormFactor.phone, Size(1194, 834), 1.5),
   ('tv', FormFactor.tv, Size(960, 540), 2),
 ];
 
@@ -252,7 +253,7 @@ void main() {
 
   for (final (name, ff, size, dpr) in _targets) {
     final tv = ff == FormFactor.tv;
-    final panes = name == 'desktop' || name == 'tablet';
+    final panes = name == 'desktop' || name == 'tablet-wide';
 
     Future<AppServices> open(
       WidgetTester t, {
