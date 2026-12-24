@@ -204,6 +204,9 @@ Future<void> showLibraryItemMenu(
             ? null
             : a == LibraryItemAction.deleteMedia
             ? l.libraryDeleteReadOnlyNote
+            // BUG-334: nothing to wait for, the file is here already.
+            : a == LibraryItemAction.download && offline != null
+            ? l.libraryMenuOnDevice
             : l.libraryMenuSoon,
         destructive:
             a == LibraryItemAction.deleteDownload ||

@@ -9,9 +9,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_offline.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/library/library_queries.dart';
+import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -78,6 +80,7 @@ Future<AppServices> _services(
   bool filters = true,
   LibraryQueries Function(LibraryQueries q)? wrap,
   Preferences? preferences,
+  OfflineController? offline,
 }) async {
   final lib = FakeLibrary.items(items, progress: progress, versions: versions);
   final LibraryQueries q = MemoryLibraryQueries(
@@ -93,6 +96,7 @@ Future<AppServices> _services(
     playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
     queries: wrap?.call(q) ?? q,
     clock: () => _now,
+    offline: offline,
   );
   await s.init();
   return s;
@@ -492,6 +496,19 @@ void main() {
       );
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t, 4);
+    });
+
+    testWidgets('a file on this device is not to be downloaded «soon» '
+        '(BUG-334)', (t) async {
+      final s = await _services(
+        _items,
+        offline: OfflineController(FakeOfflineBackend(titles: const {})),
+      );
+      await _pump(t, s);
+      await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
+      await settle(t, 4);
+      expect(find.text('on this device'), findsOneWidget);
+      expect(find.text('soon'), findsNothing);
     });
 
     testWidgets('long press on a phone, Play opens the player', (t) async {
