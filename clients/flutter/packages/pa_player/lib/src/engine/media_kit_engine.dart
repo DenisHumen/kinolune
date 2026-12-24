@@ -653,7 +653,7 @@ class MediaKitEngine
       title: t.title,
       language: _languageOf(t.language, f),
       codec: t.codec,
-      external: t.uri || t.data,
+      external: t.uri || t.data || (f?.external ?? false),
       forced: (f?.forced ?? false) || flags.forced,
       hearingImpaired: (f?.hearingImpaired ?? false) || flags.hearingImpaired,
       isDefault: f?.isDefault ?? t.isDefault ?? false,
@@ -1813,6 +1813,7 @@ class _TrackFlags {
     this.hearingImpaired = false,
     this.visualImpaired = false,
     this.commentary = false,
+    this.external = false,
     this.channels,
     this.sourceId,
   });
@@ -1824,6 +1825,9 @@ class _TrackFlags {
 
   /// mpv 0.38+: the container's commentary flag.
   final bool commentary;
+
+  /// A file beside the video that mpv found itself.
+  final bool external;
   final int? channels;
 
   /// The container's id of the stream (`src-id`: the PID in MPEG-TS).
@@ -1842,6 +1846,7 @@ class _TrackFlags {
             hearingImpaired: t['hearing-impaired'] == true,
             visualImpaired: t['visual-impaired'] == true,
             commentary: t['commentary'] == true,
+            external: t['external'] == true,
             channels: switch (t['demux-channel-count']) {
               final int n when n > 0 => n,
               _ => null,
@@ -1862,6 +1867,7 @@ class _TrackFlags {
       other.hearingImpaired == hearingImpaired &&
       other.visualImpaired == visualImpaired &&
       other.commentary == commentary &&
+      other.external == external &&
       other.channels == channels &&
       other.sourceId == sourceId;
 
@@ -1872,6 +1878,7 @@ class _TrackFlags {
     hearingImpaired,
     visualImpaired,
     commentary,
+    external,
     channels,
     sourceId,
   );
