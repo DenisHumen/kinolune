@@ -355,13 +355,21 @@ class _HealthScreenState extends State<HealthScreen> {
   Timer? _settle;
   static const _lines = 4;
 
-  final _fixNode = FocusNode(debugLabel: 'health-fix');
+  /// A node for the button of each area: handed on from one button to the
+  /// next, a node in focus would leave the new one unlit.
+  final _fixNodes = <String, FocusNode>{};
+  FocusNode _fixNode(String area) => _fixNodes.putIfAbsent(
+    area,
+    () => FocusNode(debugLabel: 'health-fix-$area'),
+  );
   final _checkNode = FocusNode(debugLabel: 'health-check');
 
   @override
   void dispose() {
     _settle?.cancel();
-    _fixNode.dispose();
+    for (final n in _fixNodes.values) {
+      n.dispose();
+    }
     _checkNode.dispose();
     super.dispose();
   }
@@ -463,7 +471,10 @@ class _HealthScreenState extends State<HealthScreen> {
     if (before != null && before != _checkNode) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
-      (_fixNode.context != null ? _fixNode : _checkNode).requestFocus();
+      final fix = _fixNodes.values
+          .where((n) => n.context?.mounted ?? false)
+          .firstOrNull;
+      (fix ?? _checkNode).requestFocus();
     });
   }
 
@@ -493,7 +504,7 @@ class _HealthScreenState extends State<HealthScreen> {
           first: first,
           checking: _checking,
           onCheck: _check,
-          fixNode: _fixNode,
+          fixNode: first == null ? null : _fixNode(first.id),
           checkNode: _checkNode,
           onFix: first == null ? null : () => _fix(first),
         );
@@ -586,7 +597,7 @@ class _Result extends StatelessWidget {
     required this.checkNode,
   });
 
-  final FocusNode fixNode;
+  final FocusNode? fixNode;
   final FocusNode checkNode;
   final HealthLevel level;
   final HealthItem? first;

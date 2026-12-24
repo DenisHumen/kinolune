@@ -36,6 +36,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -463,6 +464,18 @@ void main() {
     s.locale.value = const Locale('ru');
     await _open(t, s, formFactor: FormFactor.tv);
     expect(_focusedIn('health-storage-fix'), isTrue);
+    // And it is seen: the button is white, not only in focus.
+    final body = t.widget<AnimatedContainer>(
+      find
+          .descendant(
+            of: _key('health-storage-fix'),
+            matching: find.byWidgetPredicate(
+              (w) => w is AnimatedContainer && w.constraints != null,
+            ),
+          )
+          .first,
+    );
+    expect((body.decoration! as BoxDecoration).color, KColors.focusFill);
     await _close(t);
   });
 
