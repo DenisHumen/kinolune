@@ -4,6 +4,7 @@
 // phone push pattern. Pages live in pages/*.js (route table: pages/index.js);
 // shared pieces in ui.js and store.js. Contract: .shots/CONTRACT.md.
 
+import { pending as addressPending } from './pages/address.js';
 import { ApiError, detectFeatures, get, info, login, logout, onLoggedOut, session } from './api.js';
 import { LANGS, currentLang, has, initI18n, langSaved, setLang, t, tn } from './i18n.js';
 import { buildLens } from './glass.js';
@@ -157,6 +158,14 @@ function buildShell() {
 
   sh.cleanups.push(store.subscribe(['system', 'notices', 'services', 'disks', 'storage', 'network', 'sharing', 'connections', 'backups', 'snapshots'], () => { renderTree(); renderHeader(); }));
   sh.cleanups.push(store.subscribe(['update', 'storage'], syncSyntheticTasks));
+  // Whoever logs in while a new address waits for its confirmation came for it.
+  let first = !prev;
+  sh.cleanups.push(store.subscribe(['network'], (s) => {
+    const net = s.data('network');
+    if (!net || !first) return;
+    first = false;
+    if (addressPending(net.address_change) && !location.hash.startsWith('#/network')) go('#/network');
+  }));
   sh.cleanups.push(tasks.subscribe(() => renderDock()));
   renderDock();
   const onPhone = () => { dockModal(); route(); };

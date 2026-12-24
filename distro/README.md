@@ -20,6 +20,8 @@
 | `branding/` | генератор логотипа для `fastfetch` из знака Kinolune и синхронизация ассетов бренда в `rootfs/` |
 | `scripts/run-vm.sh` | запуск диска в QEMU/KVM (2 vCPU, 3 GiB, SSH на `127.0.0.1:22522`, `VM_UEFI=1` для OVMF) |
 | `admin/` | `alpha-admin` (Go): бэкенд админки — вход пользователями ОС, REST поверх D-Bus, прокси к `alpha-updated`, самоподписанный TLS (DIST-013), см. [admin/README.md](admin/README.md) |
+| `console/` | `kinolune-console` (Go): управление сервером с его экрана, по SSH и последовательному порту через тот же API (DIST-039), см. [console/README.md](console/README.md) |
+| `i18n/` | тексты веб-управления и терминала, по файлу на язык |
 | `installer/` | `alpha-installer` (Go): пока только обнаружение дисков (DIST-004), см. [installer/README.md](installer/README.md) |
 | `updated/` | `alpha-updated` (Go): агент обновлений — check, download-only, apply, rollback через bootc, API на unix-сокете, окно обслуживания (DIST-009), см. [updated/README.md](updated/README.md) |
 | `installer/` | `alpha-installer` (Go): обнаружение дисков (DIST-004), установка по файлу ответов (DIST-005), полноэкранный установщик `alpha-installer tui` на Bubble Tea (DIST-006), см. [installer/README.md](installer/README.md) |
@@ -67,7 +69,7 @@
 | `/etc/issue`, `/etc/issue.net` | `\S` (agetty подставляет `PRETTY_NAME`), версия Kinolune OS |
 | `/usr/lib/motd.d/10-kinolune-os` | «Kinolune OS … — based on Fedora Linux 45» после входа по SSH |
 | загрузчик | заголовки BLS ostree берутся из `PRETTY_NAME` («Kinolune OS … (ostree:0)»); в статическом `grub.cfg` bootupd бренда Fedora нет |
-| иконки | `kinolune-logo-icon` в `hicolor` (копии логотипа v2 в палитре «Оникс» из `design/brand/export`, `branding/sync-assets.sh`) |
+| иконки | `kinolune-logo-icon` в `hicolor` (копии логотипа v3 из `design/brand/export`, `branding/sync-assets.sh`) |
 | `fastfetch` | `/etc/xdg/fastfetch/config.jsonc` для всех пользователей: логотип-знак Kinolune (`/usr/share/kinolune-os/fastfetch-logo.txt`, цвета бренда) и «OS: Kinolune OS …» |
 
 Что остаётся «fedora» сознательно — это технические идентификаторы, по которым инструменты узнают семейство и релиз:
@@ -76,9 +78,9 @@
 - `/etc/fedora-release` и `/etc/redhat-release` → `fedora-release`: файлы, по имени которых семейство определяют python `distro`, факты ansible и сторонние установщики;
 - имена пакетов, репозитории `/etc/yum.repos.d`, ключи, каталог `EFI/fedora` (там подписанный shim).
 
-Чего нет в базе и поэтому не нужно менять: `fedora-logos` (тест падает, если пакет появится, — тогда `dnf swap fedora-logos generic-logos`), plymouth (headless NAS, заставки нет; своя тема — вместе с графической сессией, DIST-028), `/etc/default/grub` и `grub2-mkconfig` (bootc использует статический конфиг bootupd + BLS), `lsb_release`.
+Чего нет в базе и поэтому не нужно менять: `fedora-logos` (тест падает, если пакет появится, — тогда `dnf swap fedora-logos generic-logos`), plymouth (headless NAS, заставки нет; готовая тема лежит в `branding/plymouth/kinolune`, подключает её DIST-037), `/etc/default/grub` и `grub2-mkconfig` (bootc использует статический конфиг bootupd + BLS), `lsb_release`.
 
-Логотип для терминала: `python3 distro/branding/gen-fastfetch-logo.py` рисует знак (луна и «плей») полублоками по геометрии `design/brand/src/mark.svg`; после правки бренда — `distro/branding/sync-assets.sh` (CI проверяет `--check`). Снимок — [docs/screenshots/progress/dist-003](../docs/screenshots/progress/dist-003/).
+Логотип для терминала: `python3 distro/branding/gen-fastfetch-logo.py` рисует знак (луна и «плей») полублоками по геометрии `design/brand/v3/mark-small.svg`; после правки бренда — `distro/branding/sync-assets.sh` (CI проверяет `--check`). Снимок — [docs/screenshots/progress/dist-003](../docs/screenshots/progress/dist-003/).
 
 ## Сборка
 

@@ -612,7 +612,16 @@ fn a_killed_metadata_run_is_finished_by_the_next_one() {
     let written: i64 = db(&dir)
         .query_row("SELECT count(*) FROM work_metadata", [], |r| r.get(0))
         .unwrap();
-    assert!(written >= 2, "the killed run kept what it wrote");
+    // One row less when the two were «Dark» and «Тьма»: they are one show.
+    let works: i64 = db(&dir)
+        .query_row("SELECT count(*) FROM works", [], |r| r.get(0))
+        .unwrap();
+    let merged = before.works_waiting as i64 - works;
+    assert!(merged <= 1, "{merged}");
+    assert!(
+        written + merged >= 2,
+        "the killed run kept what it wrote: {written}, merged {merged}"
+    );
 
     // The next run (the app started again) takes exactly what is left.
     let fake = Arc::new(FakeProviders::default());
@@ -678,4 +687,60 @@ fn without_a_key_only_anime_count_as_waiting() {
     let p = cat.pending_work("ru-RU", false).unwrap();
     assert_eq!(p.works_waiting, 1, "{p:?}");
     assert!(p.unfinished_scans.is_empty(), "{p:?}");
+}
+
+/// BUG-302: a file renamed to another film is recognised by its new name;
+/// a tidied name of the same film keeps the work and asks nobody.
+#[test]
+fn a_renamed_file_follows_its_new_name() {
+    let (dir, cat) = setup();
+    let fake = Arc::new(FakeProviders::default());
+    let p = providers(&fake, true);
+    run(&cat, &p);
+    let root = dir.path().join("media/Movies");
+    let rename = |from: &str, to: &str| {
+        let to = root.join(to);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::rename(root.join(from), to).unwrap();
+        cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    };
+    let films = || {
+        let mut v: Vec<_> = cat
+            .movies()
+            .unwrap()
+            .into_iter()
+            .filter(|m| !m.title.starts_with("Zzyzx"))
+            .map(|m| (m.title, m.year, m.tmdb_id))
+            .collect();
+        v.sort();
+        v
+    };
+    let dune = || vec![("Дюна".to_owned(), Some(2021), Some(438_631))];
+    assert_eq!(films(), dune());
+
+    // The same film by its name in another language, one year off.
+    let asked = fake.calls.lock().unwrap().len();
+    rename(
+        "Dune (2021)/Dune.2021.2160p.WEB-DL.mkv",
+        "Дюна/Дюна (2022).mkv",
+    );
+    assert_eq!(films(), dune());
+    run(&cat, &p);
+    assert_eq!(films(), dune());
+    let repeated = fake.calls.lock().unwrap()[asked..]
+        .iter()
+        .filter(|c| c.starts_with("/movie/") || c.contains("Дюна"))
+        .count();
+    assert_eq!(repeated, 0, "a tidied name asks nothing");
+
+    // Another film of the same name.
+    rename("Дюна/Дюна (2022).mkv", "Dune (1984)/Dune (1984).mkv");
+    assert_eq!(films(), [("Dune".to_owned(), Some(1984), None)]);
+
+    // Another film.
+    rename(
+        "Dune (1984)/Dune (1984).mkv",
+        "Sherlock Jr. (1924)/Sherlock Jr. (1924).mkv",
+    );
+    assert_eq!(films(), [("Sherlock Jr.".to_owned(), Some(1924), None)]);
 }

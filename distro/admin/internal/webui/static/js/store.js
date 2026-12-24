@@ -17,7 +17,7 @@ const SOURCES = {
   services: { path: '/api/v1/services', every: 10000 },
   disks: { path: '/api/v1/disks', every: 10000 },
   storage: { path: '/api/v1/storage', every: 10000 },
-  network: { path: '/api/v1/network', every: 10000 },
+  network: { path: '/api/v1/network', every: (d) => (d && d.address_change && ['applying', 'waiting'].includes(d.address_change.state) ? 2000 : 10000) },
   connections: { path: '/api/v1/network/connections', every: 10000 },
   sharing: { path: '/api/v1/sharing', every: 10000, feature: 'sharing' },
   backups: { path: '/api/v1/backups', every: (d) => (d && ((d.targets || []).some((b) => b.status.running) || (d.restores || []).some((r) => r.state === 'running' || r.state === 'queued')) ? 3000 : 15000), feature: 'backups' },

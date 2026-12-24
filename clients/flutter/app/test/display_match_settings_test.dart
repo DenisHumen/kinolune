@@ -99,8 +99,8 @@ void main() {
     expect((await _services(prefs)).displayMatch.value.resolution, isTrue);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
-    // Windows shows its own switch in their place (PLAY-DSK-008).
-  }, skip: Platform.isWindows);
+    // Windows and macOS show their own switch in their place (PLAY-DSK-008).
+  }, skip: Platform.isWindows || Platform.isMacOS);
 
   testWidgets('not on a desktop', (t) async {
     final s = await _services(MemoryPreferences());

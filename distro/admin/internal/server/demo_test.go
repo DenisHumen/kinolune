@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -39,8 +40,45 @@ func TestDemoServer(t *testing.T) {
 	if addr == "" {
 		t.Skip("ALPHA_ADMIN_DEMO is not set")
 	}
+	e := demoEnv(t)
+	// Shorter than a minute for container-e2e.sh.
+	if ttl, err := time.ParseDuration(os.Getenv("ALPHA_ADMIN_DEMO_ADDRESS_TTL")); err == nil {
+		e.srv.Network.(*system.NetworkManager).AddressTTL = ttl
+	}
+	// The same demo for kinolune-console (DIST-039), on a unix socket.
+	if sock := os.Getenv("ALPHA_ADMIN_DEMO_CONSOLE"); sock != "" {
+		cln, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cln.Close()
+		// Log-ins and log-outs: container-e2e.sh counts them.
+		e.srv.Log = slog.New(slog.NewTextHandler(os.Stdout, nil))
+		go func() { _ = (&http.Server{Handler: e.srv, ConnContext: ConsoleConn}).Serve(cln) }()
+		t.Logf("demo console socket %s", sock)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("demo admin on http://%s", ln.Addr())
+	// The server only trusts https origins; the demo is plain HTTP behind a
+	// tunnel, so it drops them (the CSRF token is still checked).
+	t.Fatal(http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del("Origin")
+		r.Header.Del("Referer")
+		e.srv.ServeHTTP(w, r)
+	})))
+}
+
+// demoEnv is the fake system of the demo and of the console fixtures.
+func demoEnv(t *testing.T) *env {
 	e := newEnv(t)
 	withAccounts(e)
+	// The demo has one router; any other gateway shows the warnings.
+	e.srv.Network.(*system.NetworkManager).Reach = func(_ context.Context, what, _, address string) (bool, error) {
+		return what == "names" || address == "192.168.1.1", nil
+	}
 	store := &notify.Store{Dir: t.TempDir()}
 	_, _, _ = store.Add(notify.Notice{Key: "smart:sdb", Code: notify.CodeSMART, Level: notify.Warning,
 		Params: map[string]string{"disk": "sdb", "message": "Reallocated sectors: 24 (was 0)"}})
@@ -59,18 +97,7 @@ func TestDemoServer(t *testing.T) {
 	e.srv.Metrics = demoMetrics()
 	demoPool(t, e)
 	demoJournal(t, e)
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("demo admin on http://%s", ln.Addr())
-	// The server only trusts https origins; the demo is plain HTTP behind a
-	// tunnel, so it drops them (the CSRF token is still checked).
-	t.Fatal(http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Del("Origin")
-		r.Header.Del("Referer")
-		e.srv.ServeHTTP(w, r)
-	})))
+	return e
 }
 
 // demoUpdated is a small update agent with state for the demo: an update
@@ -101,7 +128,7 @@ func demoUpdated(t *testing.T) string {
 				"ru": "Быстрее сканирование медиатеки. Исправлен звук по HDMI.", "en": "Faster library scans. HDMI audio fixed.",
 				"uk": "Швидше сканування медіатеки. Виправлено звук через HDMI."}, "size": 734003200}}
 		if opKind != "" && time.Since(opStart) < opFor {
-			u["operation"] = map[string]any{"kind": opKind, "progress": float64(time.Since(opStart)) / float64(opFor)}
+			u["operation"] = map[string]any{"kind": opKind, "started_at": opStart, "auto": false, "progress": float64(time.Since(opStart)) / float64(opFor)}
 		}
 		if state != "up-to-date" {
 			u["available"] = dep(next)

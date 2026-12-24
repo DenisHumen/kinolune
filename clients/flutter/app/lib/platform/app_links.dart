@@ -16,7 +16,8 @@
 // * `kinolune://setup?server=<id>` — set up a new server found on the LAN
 //   (SRV-023): opened only if the server is on this device's LAN.
 // A media file path (or `file://` URI) among the arguments plays that file
-// ("Open with Kinolune" in the file manager).
+// ("Open with Kinolune" in the file manager); several play one after another
+// (UI-079, open_files.dart).
 //
 // Where links come from:
 // * Android — intents of the activity (TvBridge, channel `app.kinolune/tv`,
@@ -25,7 +26,8 @@
 //   `main`, a second start hands it to the running window and quits (the
 //   runner, channel `app.kinolune/links`);
 // * macOS — `application(_:open:)` of the AppDelegate (Info.plist
-//   `CFBundleURLTypes`), the same channel;
+//   `CFBundleURLTypes`; files of the Finder and the Dock icon via
+//   `CFBundleDocumentTypes`, UI-079), the same channel;
 // * iOS and iPadOS — the scene delegate (`CFBundleURLTypes`, files from
 //   «Files» via `CFBundleDocumentTypes`, UI-038), the same channel.
 
@@ -37,10 +39,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
-import '../integration/player.dart';
 import '../remote/remote_ui.dart' show openRemote;
 import '../screens/library_item_menu.dart' show playLibraryItem;
-import '../screens/playback.dart' show playLooseFile;
 import '../screens/routes.dart';
 import '../screens/search_screen.dart';
 import '../screens/server_setup_screen.dart' show openNewServer;
@@ -53,6 +53,7 @@ import '../sources/server_notice.dart'
     show serverAddressOfSetupLink, serverIdOfSetupLink;
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
+import 'open_files.dart';
 
 const kLinkScheme = 'kinolune'; // l10n-ignore
 const _linksChannel = MethodChannel('app.kinolune/links');
@@ -68,8 +69,8 @@ final _twitchLogin = RegExp(r'^[a-zA-Z0-9_]{1,25}$');
 
 /// Audio files play in the music player, everything else in the video one.
 const _audioExtensions = {
-  'aac', 'aiff', 'alac', 'ape', 'flac', 'm4a', 'm4b', 'mka', 'mp3', //
-  'oga', 'ogg', 'opus', 'wav', 'wma',
+  'aac', 'aif', 'aiff', 'alac', 'ape', 'dff', 'dsf', 'flac', 'm4a', //
+  'm4b', 'mka', 'mp3', 'oga', 'ogg', 'opus', 'wav', 'wma', 'wv',
 };
 
 /// A link or argument the app was opened with.
@@ -142,10 +143,21 @@ sealed class AppLink {
     return file.name.contains('.') ? file : null;
   }
 
-  /// Every link among [args], in order.
-  static List<AppLink> fromArguments(Iterable<String> args) => [
-    for (final a in args) ?fromArgument(a),
-  ];
+  /// Every link among [args], in order. Files given together are one link:
+  /// they play one after another (UI-079).
+  static List<AppLink> fromArguments(Iterable<String> args) {
+    final links = [for (final a in args) ?fromArgument(a)];
+    final files = links.whereType<FileLink>().toList();
+    if (files.length < 2) return links;
+    final together = FileLink(
+      files.first.path,
+      others: [for (final f in files.skip(1)) f.path],
+    );
+    return [
+      for (final l in links)
+        if (l is! FileLink) l else if (identical(l, files.first)) together,
+    ];
+  }
 
   /// The link resuming library item [id].
   static String play(String id) =>
@@ -237,10 +249,13 @@ class NewServerLink extends AppLink {
   final String? address;
 }
 
-/// A media file to play as it is (outside the library).
+/// A media file to play, with [others] opened together with it.
 class FileLink extends AppLink {
-  const FileLink(this.path);
+  const FileLink(this.path, {this.others = const []});
   final String path;
+  final List<String> others;
+
+  List<String> get paths => [path, ...others];
 
   String get name => path.split(RegExp(r'[\\/]')).last;
 
@@ -268,6 +283,12 @@ class AppLinkQueue {
   List<AppLink> get pending => List.unmodifiable(_pending);
 
   void add(AppLink link) {
+    // BUG-267: a cloud sign-in needs no page of a shell and comes back just
+    // when App Lock has closed: it neither waits nor holds other links.
+    if (link is OAuthLink) {
+      CloudRedirects.deliver(link.link);
+      return;
+    }
     _pending.add(link);
     unawaited(_drain());
   }
@@ -320,12 +341,14 @@ class AppLinkQueue {
 }
 
 /// Takes [link] for [shell] (the [AppLinkQueue]'s taker): false when the
-/// shell went away before its frame, else true at once — the page or the
-/// player opens on its own, so the next link does not wait for it to close.
+/// shell went away before its frame or lies under the App Lock pad
+/// (BUG-267), else true at once — the page or the player opens on its own,
+/// so the next link does not wait for it to close.
 Future<bool> takeAppLink(AppShellState shell, AppLink link) async {
   // A link of the cold start comes before the shell's first frame is done.
   await WidgetsBinding.instance.endOfFrame;
   if (!shell.mounted) return false;
+  if (Services.read(shell.context).profileControl.locked) return false;
   unawaited(
     _openInShell(shell, link).catchError((Object e) {
       debugPrint('Link failed: $e');
@@ -343,7 +366,11 @@ Future<void> openAppLink(AppShellState shell, AppLink link) async {
   await _openInShell(shell, link);
 }
 
+/// The number of links opened so far: one that waits gives way to a newer.
+int _turn = 0;
+
 Future<void> _openInShell(AppShellState shell, AppLink link) async {
+  final turn = ++_turn;
   final services = Services.read(shell.context);
   NavigatorState? homeNav() {
     if (!shell.mounted) return null;
@@ -362,8 +389,15 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       if (ctx == null || !ctx.mounted) return;
       await openNewServer(ctx, id, address: address);
     case RemoteLink(:final deviceId):
+      // BUG-262: the phone slept or has just started the app, and the device
+      // says only every few seconds what it plays.
+      bool inFront() => ModalRoute.of(shell.context)?.isCurrent ?? true;
+      final wasInFront = inFront();
+      final player = await services.remote.playing(deviceId);
       // Nothing plays there any more: the app is just open.
-      if (services.remote[deviceId] == null) return;
+      if (player == null || turn != _turn || !shell.mounted) return;
+      // The user opened a film or a dialog meanwhile: nothing covers it.
+      if (wasInFront && !inFront()) return;
       await openRemote(shell.context, services.remote, deviceId);
     case FamilyJoinLink():
       homeNav();
@@ -418,14 +452,7 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       if (nav == null) return;
       await playTwitch(nav.context, TwitchPlayTarget.live(login));
     case FileLink():
-      final nav = homeNav();
-      final ctx = nav?.context;
-      if (ctx == null || !ctx.mounted) return;
-      await playLooseFile(
-        ctx,
-        PlayRequest(uri: link.path, title: link.name),
-        audio: link.audio,
-      );
+      await openFiles(shell, link, home: () => homeNav()?.context);
     case PlayLink(:final id) || ItemLink(:final id):
       final item = await services.library.item(id);
       if (item == null) {
@@ -463,13 +490,19 @@ class LaunchLinks {
   static void reset({List<String> initial = const []}) {
     LaunchLinks.initial = initial;
     _initialTaken = false;
+    _current = null;
   }
 
   final Future<void> Function(AppLink link) onLink;
   final MethodChannel channel;
   bool _disposed = false;
 
+  /// Whose handler the channel has now. On a profile switch the new shell
+  /// starts before the old one is disposed (BUG-271).
+  static LaunchLinks? _current;
+
   Future<void> start() async {
+    _current = this;
     channel.setMethodCallHandler(_onCall);
     if (!_initialTaken) {
       _initialTaken = true;
@@ -504,6 +537,8 @@ class LaunchLinks {
 
   void dispose() {
     _disposed = true;
+    if (!identical(_current, this)) return;
+    _current = null;
     channel.setMethodCallHandler(null);
   }
 }

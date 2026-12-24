@@ -153,6 +153,28 @@ void main() {
     expect(find.byKey(const ValueKey('subtitle-text')), findsNothing);
   });
 
+  testWidgets('BUG-288: a line stands above the bar, not behind it', (t) async {
+    final h = await _open(t, _Harness());
+    final state = h.state(t);
+    h.engine.showSubtitle(['Привет', 'мир']);
+    Rect line() => t.getRect(find.byKey(const ValueKey('subtitle-window')));
+    final bar = find.byKey(const ValueKey('osd-bar'));
+
+    state.osd.hide();
+    await t.pumpAndSettle();
+    final low = line();
+
+    // On pause the bar stays: the line must be readable all that time.
+    await h.engine.pause();
+    state.osd.show();
+    await t.pumpAndSettle();
+    expect(line().bottom, lessThan(t.getRect(bar).top));
+
+    state.osd.hide();
+    await t.pumpAndSettle();
+    expect(line(), low, reason: 'back to the place the viewer chose');
+  });
+
   testWidgets('delay buttons say which way and are remembered', (t) async {
     final h = await _open(t, _Harness());
     h.state(t).osd.openPanel(OsdPanel.subtitles);

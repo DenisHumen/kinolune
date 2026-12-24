@@ -23,6 +23,8 @@ Both devices must be on the same network.
 2. On the second device: Settings → Devices → type the code into "6-digit code" and press "Connect". On a phone or tablet you can press "Scan QR code" and point the camera at it.
 3. Both devices show that they are paired.
 
+The first profile becomes the same on both devices. If it is set up on the device that showed the code (a name, a picture, a PIN or kid limits), it appears on the second one too and replaces a first profile without a PIN there, with its limits. If it is not set up there yet, the profile of the second device stays. If the one on the second device has a PIN, that profile becomes the common one. When both are set up, check the name and the kid limits of the first profile after pairing.
+
 The last step of the setup assistant ("Pair a device") does the same.
 
 "Paired devices" shows which ones are online. "Unpair" removes another device; "Leave" turns sync off on this device (your progress on it stays).
@@ -63,7 +65,7 @@ Without a paired phone, OK on a field opens the TV's on-screen keyboard.
 - F6 — to the buttons of an on-screen notice.
 - Kinolune runs as a single copy: starting it again brings the open window to the front.
 - "Open With → Kinolune" on a video or audio file plays it, also from a network folder (`\\NAS\Movies`).
-- On macOS there is a menu bar: File → Sources… ⌘O, File → Search ⌘F, sections ⌘1…⌘7 in the View menu, Playback → Play/Pause ⌘P and more.
+- On macOS there is a menu bar: File → Open… ⌘O for a file on disk, File → Sources… ⇧⌘O, File → Search ⌘F, sections ⌘1…⌘7 in the View menu, Playback → Play/Pause ⌘P and more.
 
 ### kinolune:// links
 

@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Users / boris
+  Storage         ■     │
+  Shared folders        │ Role            User
+  Services        ■     │ Shared folders  Yes
+  Network               │
+  Updates         ▲     │ > Change password…
+  Users                 │   Make admin…
+  Log                   │   Delete user boris…
+  Power                 │
+  Command line          │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter open · Esc back · ? help

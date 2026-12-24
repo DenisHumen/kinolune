@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -119,7 +118,7 @@ func TestI18nComplete(t *testing.T) {
 		"disk.health.": {"ok", "warning", "failing", "unknown"},
 		"fw.":          {"media", "smb", "discovery"},
 		"power.":       {"reboot", "reboot_text", "reboot_going", "poweroff", "poweroff_text", "poweroff_going"},
-		"err.":         {"bad_request", "unauthorized", "invalid_credentials", "not_admin", "locked", "csrf", "forbidden", "not_found", "conflict", "confirmation_invalid", "method_not_allowed", "unavailable", "update_agent_unavailable", "system", "timeout", "wrong_admin_password", "network"},
+		"err.":         {"bad_request", "unauthorized", "invalid_credentials", "not_admin", "locked", "csrf", "forbidden", "not_found", "conflict", "confirmation_invalid", "method_not_allowed", "unavailable", "update_agent_unavailable", "system", "timeout", "wrong_admin_password", "network", "address_invalid", "prefix_invalid", "gateway_invalid", "dns_invalid", "dns_required", "address_taken", "address_pending", "address_not_ready", "address_not_pending", "network_not_active"},
 	}
 	for p, vs := range dyn {
 		for _, v := range vs {
@@ -136,28 +135,7 @@ func TestI18nComplete(t *testing.T) {
 	if len(missing) > 0 {
 		t.Errorf("ru.json misses %d keys: %v", len(missing), missing)
 	}
-	ph := regexp.MustCompile(`\{\w+\}`)
-	for _, lang := range []string{"en", "uk"} {
-		d := loadDict(t, lang)
-		for k, v := range ru {
-			tv, ok := d[k]
-			if !ok {
-				t.Errorf("%s.json misses %s", lang, k)
-				continue
-			}
-			a, b := ph.FindAllString(v, -1), ph.FindAllString(tv, -1)
-			sort.Strings(a)
-			sort.Strings(b)
-			if !slices.Equal(a, b) {
-				t.Errorf("%s.json %s: placeholders %v, ru has %v", lang, k, b, a)
-			}
-		}
-		for k := range d {
-			if _, ok := ru[k]; !ok {
-				t.Errorf("%s.json has %s, ru.json does not", lang, k)
-			}
-		}
-	}
+	// Same keys and placeholders in every language: distro/i18n tests.
 }
 
 func TestServe(t *testing.T) {

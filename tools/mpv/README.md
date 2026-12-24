@@ -52,7 +52,7 @@ FFmpeg и его зависимости (dav1d, libass, fribidi, harfbuzz, freet
 | `linux-x86_64` | EGL + render API | PulseAudio, ALSA | VA-API (libva, libdrm) |
 | `android-*` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | EGL (Android Surface) | AudioTrack, AAudio, OpenSL ES | MediaCodec |
 | `windows-x86_64` | WGL + render API; Direct3D 11 (`gpu-next`, `--wid`) для HDR | WASAPI | D3D11VA, DXVA2 |
-| `macos-arm64`, `macos-x86_64` | render API; Vulkan (MoltenVK) в `CAMetalLayer` | CoreAudio | VideoToolbox (`videotoolbox-pl`) |
+| `macos-arm64`, `macos-x86_64` | render API; Vulkan (MoltenVK) в `CAMetalLayer` | CoreAudio | VideoToolbox (`videotoolbox-gl`, `videotoolbox-pl`) |
 | `ios-arm64`, `ios-sim-arm64`, `tvos-arm64`, `tvos-sim-arm64` | Vulkan (MoltenVK) в `CAMetalLayer`, `gpu-context=moltenvk` | AudioUnit | VideoToolbox (`videotoolbox-pl`) |
 
 Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv-xcframeworks.md)) — для AlphaPlayerKit
@@ -66,6 +66,9 @@ Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv
 Патч `patches/libplacebo/0002-…` (BUG-225): на видеокарте виртуальной машины macOS («Apple Paravirtual device»,
 раннеры GitHub) libplacebo не кладёт текстуры в память, доступную процессору, — драйвер там падает на первом же
 программно декодированном кадре.
+
+Патч `patches/mpv/0006-…` (PLAY-DSK-011, macOS): `videotoolbox-gl` без Cocoa. Кадр декодера попадает в OpenGL-текстуру
+приложения без копии через память; коду нужен только текущий контекст CGL, а в апстриме он собирается лишь с окном Cocoa.
 
 libplacebo собирается статически и вшивается в libmpv. На Linux и Android — только OpenGL, без
 Vulkan, D3D11 и shaderc/glslang. На Windows — ещё Direct3D 11 (PLAY-DSK-003,
@@ -93,6 +96,9 @@ cargo-c в `build/rust` (свой `~/.cargo` не нужен, Docker-образ�
 `make_samples.sh`; материалов Dolby нет), `check_dovi.py` требует, чтобы `video-params/max-pq-y`/`avg-pq-y`
 дали L1 обеих сцен. Важно: на FFmpeg 9 L1 приходит и из `AVDOVIMetadata` самого FFmpeg, так что этот
 тест проходит и без libdovi; libdovi — второй, независимый разбор RPU (ADR о libdovi).
+Патч `patches/libdovi/0001-…` (BUG-268): C-библиотека собрана с `panic=abort`, и испорченный RPU завершал всю
+программу. Теперь это ошибка разбора, а контрольная сумма сверяется до него. `check_libdovi.c` проверяет это на
+200 000 испорченных RPU с верной суммой.
 
 ```sh
 python3 tools/mpv/tests/dovi/check_dovi.py --lib tools/mpv/out/linux-x86_64/lib/libmpv.so.2

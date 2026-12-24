@@ -9,6 +9,7 @@ import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 import '../engine/audio_processing.dart';
 import '../engine/player_engine.dart';
 import '../l10n/pa_player_strings.dart';
+import '../l10n/track_names.dart';
 import '../play_request.dart';
 import '../subtitles/subtitle_search.dart';
 import '../subtitles/subtitle_style.dart';
@@ -474,6 +475,7 @@ class OsdSidePanel extends StatelessWidget {
       if (t.commentary) l.commentaryTrack,
       if (t.audioDescription) l.audioDescriptionTrack,
       if (t.external) l.externalFile,
+      ?trackCodecName(t.codec),
     ];
     return tags.isEmpty ? null : tags.join(' · ');
   }
@@ -636,6 +638,7 @@ class OsdSidePanel extends StatelessWidget {
       if (t.forced) l.forcedTrack,
       if (t.hearingImpaired) l.sdhTrack,
       if (t.external) l.externalFile,
+      ?trackCodecName(t.codec),
     ];
     return tags.isEmpty ? null : tags.join(' · ');
   }

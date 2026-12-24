@@ -343,8 +343,8 @@ class CoreOfflineBackend implements OfflineBackend {
 
   final core.CoreOffline _core;
 
-  /// Opens offline copies of [library] with copies in [folder]; null if
-  /// the core cannot.
+  /// Opens offline copies of [library]; they go to [folder] until the user
+  /// chooses another one. Null if the core cannot.
   static Future<CoreOfflineBackend?> open({
     required core.CoreLibrary library,
     required String folder,

@@ -19,6 +19,7 @@
 //! pa-eval episodes --report CUR.json [--baseline BASE.json] [--categories A1,A2,A3,A4,A16]
 //!             [--schemes anidb,tmdb] [--target-pct 97] [--md OUT.md]
 //! pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
+//! pa-eval prelabel DUMP.jsonl > PRELABELS.jsonl
 //! pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
 //!             [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
 //!             [--cases OUT.jsonl] [--misses OUT.jsonl]
@@ -66,7 +67,7 @@ const USAGE: &str = "usage:
               [--parses PARSES.jsonl] [--predictions PRED.jsonl] [--name NAME]
               [--misses OUT.jsonl] CORPUS.jsonl...
   pa-eval compare --baseline BASE.json --current CUR.json
-              [--max-silent-regression-pp 0.2] [--md OUT.md]
+              [--max-silent-regression-pp 0.2] [--brief] [--md OUT.md]
   pa-eval candidates [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--k 1,3,5,10]
               [--no-validate] [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
   pa-eval errors --baseline BASE.json --current CUR.json [--categories A2,A3,A8]
@@ -74,6 +75,7 @@ const USAGE: &str = "usage:
   pa-eval episodes --report CUR.json [--baseline BASE.json] [--categories A1,A2,A3,A4,A16]
               [--schemes anidb,tmdb] [--target-pct 97] [--md OUT.md]
   pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
+  pa-eval prelabel DUMP.jsonl > PRELABELS.jsonl
   pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
               [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
               [--cases OUT.jsonl] [--misses OUT.jsonl]
@@ -89,6 +91,7 @@ fn main() -> ExitCode {
         Some("errors") => cmd_errors(&args[1..]),
         Some("episodes") => cmd_episodes(&args[1..]),
         Some("parse") => cmd_parse(&args[1..]),
+        Some("prelabel") => cmd_prelabel(&args[1..]),
         Some("external") => cmd_external(&args[1..]),
         Some("positions") => cmd_positions(&args[1..]),
         Some("-h" | "--help") => {
@@ -192,16 +195,17 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
         })
         .unwrap_or_default();
     let mut scorer = None;
-    let mappings = match opt(&opts, "--anime-lists") {
+    let load_mappings = || match opt(&opts, "--anime-lists") {
         Some(path) => {
             let entries = pa_anime_mappings::anime_lists::parse(&read(path)?)
                 .map_err(|e| format!("{path}: {e}"))?;
             let mut index = pa_anime_mappings::MappingIndex::new();
             index.add_anime_lists(entries);
-            Some(index)
+            Ok::<_, String>(Some(index))
         }
-        None => None,
+        None => Ok(None),
     };
+    let mappings = load_mappings()?;
     let mut recognizer: Box<dyn Recognizer> = match opt(&opts, "--recognizer").unwrap_or("naive") {
         "naive" => Box::new(Naive),
         "parser" => Box::new(Parser),
@@ -331,7 +335,14 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
     let started = Instant::now();
     let report = match scorer.as_mut() {
         Some(s) => pa_eval::run(&corpus, s, provider, threshold),
-        None => pa_eval::run(&corpus, recognizer.as_mut(), provider, threshold),
+        // Any other recognizer: AniDB numbers where they are certain.
+        None => match load_mappings()? {
+            Some(m) => {
+                let mut with_numbers = pa_eval::one_entry::OneEntry::new(recognizer.as_mut(), m);
+                pa_eval::run(&corpus, &mut with_numbers, provider, threshold)
+            }
+            None => pa_eval::run(&corpus, recognizer.as_mut(), provider, threshold),
+        },
     };
     let report = if kinds.is_empty() {
         report
@@ -397,7 +408,7 @@ fn cmd_compare(args: &[String]) -> Result<ExitCode, String> {
             "--max-silent-regression-pp",
             "--md",
         ],
-        &[],
+        &["--brief"],
     )?;
     if !rest.is_empty() {
         return Err(USAGE.to_owned());
@@ -416,7 +427,7 @@ fn cmd_compare(args: &[String]) -> Result<ExitCode, String> {
             .ok_or("--max-silent-regression-pp must be a non-negative number")?,
         None => 0.2,
     };
-    let cmp = pa_eval::compare(&baseline, &current, max_pp);
+    let cmp = pa_eval::compare(&baseline, &current, max_pp, opt(&opts, "--brief").is_some());
     match opt(&opts, "--md") {
         Some(path) => write(path, &cmp.markdown)?,
         None => print!("{}", cmp.markdown),
@@ -505,6 +516,16 @@ fn cmd_parse(args: &[String]) -> Result<ExitCode, String> {
         Some(path) => write(path, &report.to_markdown())?,
         None => print!("{}", report.to_markdown()),
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The parser's reading of every name of a library dump, for the labelling
+/// tool (META-019). The dump has no labels yet, so it is not a corpus.
+fn cmd_prelabel(args: &[String]) -> Result<ExitCode, String> {
+    let [path] = args else {
+        return Err(USAGE.to_owned());
+    };
+    print!("{}", pa_eval::parsing::prelabel(&read(path)?)?);
     Ok(ExitCode::SUCCESS)
 }
 

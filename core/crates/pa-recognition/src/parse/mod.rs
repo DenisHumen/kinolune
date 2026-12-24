@@ -68,7 +68,7 @@ use lexicon::RootKind;
 /// anime numbering (META-037). Bump when any of them changes what a file
 /// is: every automatic decision made by an older version is reviewed on the
 /// next scan (`pa-catalog` `replan_outdated`).
-pub const PARSER_VERSION: &str = "0.4.2";
+pub const PARSER_VERSION: &str = "0.4.4";
 
 /// Longest input we look at, in bytes. Longer paths are truncated from the
 /// left (folders), keeping the name: protects against pathological input.

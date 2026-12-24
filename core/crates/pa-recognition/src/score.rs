@@ -594,10 +594,12 @@ impl Scorer {
             }
             _ => Vec::new(),
         };
-        // A split part or an extra is not the work's runtime.
+        // A split part or an extra is not the work's runtime; a file with two
+        // episodes runs twice as long as one.
         let duration = file
             .duration_ms
-            .filter(|_| best.part.is_none() && best.extra.is_none());
+            .filter(|_| best.part.is_none() && best.extra.is_none())
+            .map(|d| d / numbers.values.len().max(1) as u64);
         let evidence = pair::Evidence::of_file(duration, file.audio_langs, written.clone());
         let records: Vec<(usize, &TitleRecord)> = candidates
             .iter()
@@ -859,6 +861,17 @@ impl Scorer {
                 // A single title claiming the season is weak evidence
                 // (synonym lists carry stray `Season 4`s).
                 let strength = if max == 1 { -0.06 } else { 0.0 };
+                // `2nd Season - 47`: past the end of season 2, but counted
+                // from the start of the series the number is in season 2
+                // (META-025, the way TMDB numbers such series).
+                let mut claimed = |r: usize| self.info(index, r).claims(s, None, &bases) > 0;
+                let running = place(0).filter(|&(r, _)| start > 0 && claimed(r));
+                let overrun = running.is_some();
+                if let Some((r, eps)) = running
+                    && place(start).is_none_or(|(r, _)| !claimed(r))
+                {
+                    push(r, base + 0.01 + strength, eps, Reading::Absolute);
+                }
                 for (p, &n) in claims.iter().enumerate() {
                     if n > 0
                         && let Some((r, eps)) = place(p)
@@ -867,6 +880,13 @@ impl Scorer {
                             0.0
                         } else {
                             0.10 * (n as f32 / max as f32 - 1.0) - 0.03
+                        };
+                        // Out of the written season while the count from the
+                        // start of the series stays in it.
+                        let prior = if overrun && !claimed(r) {
+                            prior - 0.10
+                        } else {
+                            prior
                         };
                         push(r, base + 0.01 + strength + prior, eps, Reading::Season);
                     }
@@ -1991,6 +2011,69 @@ mod tests {
             ]
         );
         assert!(out.iter().all(|m| m.signals.joint));
+    }
+
+    #[test]
+    fn a_season_title_may_carry_the_count_of_the_series() {
+        // Season 2 is two entries (13 + 12); `2nd Season - 47` can only be
+        // counted from the start of the series: 47 - 25 - 13 = 9 (META-025).
+        let ix = TitleIndex::from_records([
+            anime(11370, "Re Zero", 2016, 25, &[]),
+            anime(14792, "Re Zero 2nd Season", 2020, 13, &[]),
+            anime(15593, "Re Zero 2nd Season Part 2", 2021, 12, &[]),
+            anime(17196, "Re Zero 3rd Season", 2024, 16, &[]),
+        ]);
+        for (n, want) in [(5, ("14792", 5)), (27, ("14792", 2)), (47, ("15593", 9))] {
+            let path = format!("Anime/Re Zero 2nd Season/[sam] Re Zero 2nd Season - {n:02}.mkv");
+            let m = one(&ix, &path);
+            assert!(m.record.is_some(), "{path}: {m:?}");
+            assert_eq!(
+                (aid(&ix, &m).as_str(), m.episodes[0].episode),
+                want,
+                "{path}: {m:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_with_two_episodes_is_measured_per_episode() {
+        let show = |id: u32, year: u16, runtime: u32| TitleRecord {
+            ids: [("tmdb".to_owned(), format!("tv:{id}"))].into(),
+            kind: WorkKind::Series,
+            year: Some(year),
+            runtime_min: Some(runtime),
+            titles: vec!["Battlestar Galactica".to_owned()],
+            ..Default::default()
+        };
+        let ix = TitleIndex::from_records([show(501, 1978, 45), show(1972, 2004, 90)]);
+        for (path, minutes, want) in [
+            (
+                "TV/Battlestar Galactica/Battlestar Galactica S01E01E02.mkv",
+                90,
+                "tv:501",
+            ),
+            (
+                "TV/Battlestar Galactica/Battlestar Galactica S01E01.mkv",
+                90,
+                "tv:1972",
+            ),
+        ] {
+            let m = score_group(
+                &ix,
+                &[GroupFile {
+                    path,
+                    duration_ms: Some(minutes * 60_000),
+                    ..Default::default()
+                }],
+            )
+            .remove(0);
+            let top = m.record.map(|r| index_id(&ix, r));
+            assert_eq!(top.as_deref(), Some(want), "{path}: {m:?}");
+        }
+    }
+
+    fn index_id(index: &TitleIndex, record: usize) -> String {
+        index.record(record).ids["tmdb"].clone()
     }
 
     #[test]

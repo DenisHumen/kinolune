@@ -293,6 +293,7 @@ void main() {
 
     await t.sendKeyDownEvent(LogicalKeyboardKey.select);
     await t.pump(kLongSelect + const Duration(milliseconds: 100));
+    await t.sendKeyRepeatEvent(LogicalKeyboardKey.select);
     await t.sendKeyUpEvent(LogicalKeyboardKey.select);
     await settle(t, 6);
     expect(find.byKey(const ValueKey('mark-menu-watched')), findsOneWidget);

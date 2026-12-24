@@ -74,7 +74,6 @@ struct RootView: View {
         // TV-013: the music of the open library, read again with it.
         .task(id: browse.phase) {
             guard browse.phase == .ready, music.library == nil else { return }
-            musicPlayer.onPlayRecorded = { [music] in Task { await music.reload() } }
             musicPlayer.use(browse.music)
             await music.load(browse.music)
         }
@@ -82,16 +81,30 @@ struct RootView: View {
         // show, once it is open.
         .task(id: browse.phase) { await library.start(library: browse.library, phase: browse.phase) }
         .task {
-            await browse.load()
+            // BUG-261: a page opened by a link is not left under a player.
+            router.onReset = { [musicPlayer, twitch] in
+                musicPlayer.showsNowPlaying = false
+                twitch.playing = nil
+            }
+            // Here, not with the first music: a profile picked before the
+            // first lists are read loads the music itself.
+            musicPlayer.onPlayRecorded = { [music] in Task { await music.reload() } }
             profiles.onProfileChanged = { [browse, router, music, musicPlayer, twitch, notices] in
+                // The gate is still up: the tabs come back with the lists of
+                // this profile (BUG-261).
+                browse.clear()
+                music.clear()
                 router.resetAll()
                 notices.reset()
                 twitch.profileChanged()
                 musicPlayer.use(browse.music)
                 await browse.load()
-                await music.load(browse.music)
+                Task { await music.load(browse.music) }
             }
-            await profiles.start(service: browse.profileService)
+            // App Lock and the picker come before the first lists, also when
+            // the library opens only at a later try (BUG-261).
+            profiles.follow(browse)
+            await browse.load()
         }
         .onChange(of: router.selection) { old, _ in
             if old == .settings { lockSettings { profiles.lockSettings() } }

@@ -386,6 +386,21 @@ void main() {
       await _close(t);
     });
 
+    testWidgets('BUG-263: silent while a Mac\'s window is closed', (t) async {
+      setSurface(t, _desktop);
+      final streams = _Streams();
+      await _open(t, await _services(), streams, initial: ['alpha', 'bravo']);
+      final closed = SystemPip.instance.windowClosed;
+      addTearDown(() => closed.value = false);
+      expect(streams.heard, ['alpha']);
+      closed.value = true;
+      expect(streams.heard, isEmpty);
+      // The app stays active: no lifecycle state tells of either.
+      closed.value = false;
+      expect(streams.heard, ['alpha']);
+      await _close(t);
+    });
+
     testWidgets('four at 720p; one big: 1080p for it, 480p for the rest', (
       t,
     ) async {

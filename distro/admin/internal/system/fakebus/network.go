@@ -20,6 +20,7 @@ const (
 	ip4Eth   = dbus.ObjectPath("/org/freedesktop/NetworkManager/IP4Config/2")
 	connWire = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/1")
 	connWifi = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/2")
+	connLo   = dbus.ObjectPath("/org/freedesktop/NetworkManager/Settings/3")
 
 	// WiredUUID and WifiUUID are the fixture connection UUIDs.
 	WiredUUID = "5b1c3c1e-8f3e-4c39-9c8d-1f2a3b4c5d6e"
@@ -36,6 +37,7 @@ type nmConn struct {
 var nmConns = []nmConn{
 	{connWire, WiredUUID, "Проводное подключение 1", "802-3-ethernet", devEth},
 	{connWifi, WifiUUID, "HomeWiFi", "802-11-wireless", devWifi},
+	{connLo, "4c0b0b5e-1d0c-4c3a-9a53-6f1f0a7f5b10", "lo", "loopback", devLo},
 }
 
 // maxActive bounds activations per test (their objects are exported up front).
@@ -56,6 +58,7 @@ func (f *Fake) networkManager() error {
 			"NetworkingEnabled": true, "WirelessEnabled": true, "WirelessHardwareEnabled": true,
 			"Devices":           []dbus.ObjectPath{devLo, devEth, devWifi},
 			"ActiveConnections": []dbus.ObjectPath{activePath(1)},
+			"Checkpoints":       []dbus.ObjectPath{},
 		}},
 		{devLo, nmIface + ".Device", map[string]any{
 			"Interface": "lo", "DeviceType": uint32(32), "State": uint32(100), "HwAddress": "00:00:00:00:00:00",
@@ -88,28 +91,29 @@ func (f *Fake) networkManager() error {
 	if err := f.activate(1, nmConns[0]); err != nil {
 		return err
 	}
-	settingsOf := func(c nmConn) map[string]map[string]dbus.Variant {
-		s := map[string]map[string]dbus.Variant{
-			"connection": {"id": dbus.MakeVariant(c.id), "uuid": dbus.MakeVariant(c.uuid), "type": dbus.MakeVariant(c.typ)},
-			"ipv4":       {"method": dbus.MakeVariant("auto")},
-		}
-		if c.typ == "802-11-wireless" {
-			s["connection"]["autoconnect"] = dbus.MakeVariant(false)
-			s["802-11-wireless"] = map[string]dbus.Variant{"ssid": dbus.MakeVariant([]byte("HomeWiFi"))}
-		}
-		return s
-	}
 	for _, c := range nmConns {
-		c := c
+		if err := f.profileObject(c); err != nil {
+			return err
+		}
+	}
+	for _, d := range []dbus.ObjectPath{devEth, devWifi} {
 		if err := f.conn.ExportMethodTable(map[string]any{
-			"GetSettings": func() (map[string]map[string]dbus.Variant, *dbus.Error) { return settingsOf(c), nil },
-		}, c.path, nmIface+".Settings.Connection"); err != nil {
+			"Reapply": func(_ map[string]map[string]dbus.Variant, _ uint64, _ uint32) *dbus.Error {
+				if err := f.record("Reapply", d); err != nil {
+					return err
+				}
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				f.applyLocked(d)
+				return nil
+			},
+		}, d, nmIface+".Device"); err != nil {
 			return err
 		}
 	}
 	if err := f.conn.ExportMethodTable(map[string]any{
 		"ListConnections": func() ([]dbus.ObjectPath, *dbus.Error) {
-			return []dbus.ObjectPath{connWire, connWifi}, nil
+			return []dbus.ObjectPath{connWire, connWifi, connLo}, nil
 		},
 		"GetConnectionByUuid": func(uuid string) (dbus.ObjectPath, *dbus.Error) {
 			for _, c := range nmConns {
@@ -124,6 +128,9 @@ func (f *Fake) networkManager() error {
 	}
 	next := 2
 	return f.conn.ExportMethodTable(map[string]any{
+		"CheckpointCreate":   f.checkpointCreate,
+		"CheckpointDestroy":  f.checkpointDestroy,
+		"CheckpointRollback": f.checkpointRollback,
 		"ActivateConnection": func(conn, device, specific dbus.ObjectPath) (dbus.ObjectPath, *dbus.Error) {
 			f.mu.Lock()
 			full := next > maxActive
@@ -143,6 +150,9 @@ func (f *Fake) networkManager() error {
 					if err := f.activate(n, c); err != nil {
 						return "", dbus.MakeFailedError(err)
 					}
+					f.mu.Lock()
+					f.applyLocked(c.device)
+					f.mu.Unlock()
 					return activePath(n), nil
 				}
 			}
