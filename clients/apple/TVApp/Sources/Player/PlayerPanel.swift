@@ -162,6 +162,12 @@ struct PlayerPanel: View {
                 model.setRate(r)
             }
         }
+        if let note = model.pictureNote {
+            Text(note)
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundStyle(palette.textMuted)
+                .accessibilityIdentifier("player-picture-note")
+        }
     }
 
     private func option(

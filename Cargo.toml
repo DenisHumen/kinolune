@@ -147,6 +147,9 @@ x25519-dalek = { version = "3.0", default-features = false, features = ["precomp
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 zbus-secret-service-keyring-store = { version = "1.0.1", default-features = false, features = ["rt-async-io-crypto-rust"] }
 zeroize = "1.9"
+# Decodes the original of a backdrop once, for a copy as wide as the screen
+# (pa-imagecache, BUG-260).
+zune-jpeg = "0.5"
 
 # Argon2id (PIN and password hashes) is memory-hard on purpose; unoptimized
 # it makes debug builds and tests of pa-library and pa-server crawl.

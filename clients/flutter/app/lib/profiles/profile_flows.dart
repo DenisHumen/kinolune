@@ -22,6 +22,10 @@ void sayProfileError(BuildContext context, Object error) {
   _say(context, switch (error) {
     ProfileChangeException(error: ProfileChangeError.needsParentPin) =>
       l.profilesNeedsParentPin,
+    ProfileChangeException(error: ProfileChangeError.lastParentPin) =>
+      l.profilesLastParentPin,
+    ProfileChangeException(error: ProfileChangeError.lockNeedsPin) =>
+      l.profilesLockNeedsPin,
     ProfileChangeException(error: ProfileChangeError.deleteActive) =>
       l.profilesDeleteActive,
     ProfileChangeException(error: ProfileChangeError.parentPinAgain) =>
