@@ -600,16 +600,18 @@ class _KinoluneAppState extends State<KinoluneApp> {
                           ? _services.updates
                           : null;
                       // BUG-016: nothing over the video while a player is open; the
-                      // banners come back when it closes, unless dismissed. (The
-                      // navigator moves by its global key, as when a banner is
-                      // dismissed; collapsing a banner above a playing video in
-                      // place breaks the player's semantics geometry.)
-                      final player = PlayerScreen.anyOpen.value;
-                      if (player) return _notices(child!);
+                      // banners come back when it closes, unless dismissed.
+                      // BUG-275: the navigator stays where it is in the tree
+                      // whatever banners there are. Moved by its global key, it
+                      // made the pages under the player ask for the focus again,
+                      // and the first film got no keys.
+                      final banners = !PlayerScreen.anyOpen.value;
+                      final libmpvWarning = banners && _showLibmpvWarning;
+                      final secretBanner = banners && secretNotice;
                       // UI-076: known only once the secret store is open,
                       // after the first screen: like the updates it takes
                       // no room from the page, which would jump.
-                      final secrets = secretNotice
+                      final secrets = secretBanner
                           ? _TopBanner(
                               key: const ValueKey('secret-fallback-notice'),
                               icon: Icons.lock_open_outlined,
@@ -618,7 +620,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 _services.secretStorage,
                               ),
                               action: l.secretsNoticeOk,
-                              safeTop: !tv && !_showLibmpvWarning,
+                              safeTop: !tv && !libmpvWarning,
                               onAction: () =>
                                   unawaited(_services.dismissSecretNotice()),
                             )
@@ -626,7 +628,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       return _notices(
                         Column(
                           children: [
-                            if (_showLibmpvWarning)
+                            if (libmpvWarning)
                               _TopBanner(
                                 icon: Icons.warning_amber_rounded,
                                 text: l.appLibmpvMissing(kAppName),
@@ -635,6 +637,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                     setState(() => _showLibmpvWarning = false),
                               ),
                             Expanded(
+                              key: const ValueKey('app-pages'),
                               // DSN-034: on TV the banner takes a slot
                               // under the pages, so they end above it:
                               // rows scroll into view and focus never
@@ -645,19 +648,21 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                       children: [
                                         Expanded(child: child!),
                                         // The slot is page, not a strip.
-                                        ColoredBox(
-                                          color: KColors.bgBase,
-                                          child: Column(
-                                            children: [
-                                              ?secrets,
-                                              if (updates != null)
-                                                _updateBanner(
-                                                  updates,
-                                                  tv: true,
-                                                ),
-                                            ],
+                                        if (secrets != null ||
+                                            (banners && updates != null))
+                                          ColoredBox(
+                                            color: KColors.bgBase,
+                                            child: Column(
+                                              children: [
+                                                ?secrets,
+                                                if (banners && updates != null)
+                                                  _updateBanner(
+                                                    updates,
+                                                    tv: true,
+                                                  ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
                                       ],
                                     )
                                   // PKG-022: the strip announces a new
@@ -670,30 +675,33 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                   : Stack(
                                       children: [
                                         Positioned.fill(child: child!),
-                                        ValueListenableBuilder<double>(
-                                          valueListenable: AppShell.chromeLeft,
-                                          builder: (_, left, banners) =>
-                                              Positioned(
-                                                top: 0,
-                                                left: left,
-                                                right: 0,
-                                                child: banners!,
-                                              ),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              ?secrets,
-                                              if (updates != null)
-                                                _updateBanner(
-                                                  updates,
-                                                  tv: false,
-                                                  safeTop:
-                                                      !_showLibmpvWarning &&
-                                                      !secretNotice,
+                                        if (secrets != null ||
+                                            (banners && updates != null))
+                                          ValueListenableBuilder<double>(
+                                            valueListenable:
+                                                AppShell.chromeLeft,
+                                            builder: (_, left, strip) =>
+                                                Positioned(
+                                                  top: 0,
+                                                  left: left,
+                                                  right: 0,
+                                                  child: strip!,
                                                 ),
-                                            ],
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                ?secrets,
+                                                if (banners && updates != null)
+                                                  _updateBanner(
+                                                    updates,
+                                                    tv: false,
+                                                    safeTop:
+                                                        !libmpvWarning &&
+                                                        !secretBanner,
+                                                  ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
                                       ],
                                     ),
                             ),
