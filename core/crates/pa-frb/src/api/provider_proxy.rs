@@ -20,9 +20,9 @@ use pa_catalog::pa_metadata::clock::{Clock, SystemClock};
 use pa_catalog::pa_metadata::http::{HttpResponse, TransportError};
 use pa_catalog::pa_metadata::key_source::ApiKeySource;
 use pa_catalog::pa_metadata::proxy::{ProxyRoute, ProxySender, ProxyTrouble};
-use pa_runtime::{Entitlements, Feature};
 use pa_sources::pa_cloud::kinolune::{ProxyHttp, proxy_query};
 
+use super::remote_access::AppEntitlements;
 use super::secrets::block_on_timeout;
 
 /// How long the app may take for a service token (a request of its own).
@@ -51,7 +51,7 @@ impl std::fmt::Debug for CoreProxyAccess {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreProviderProxyStatus {
     /// Turned on by the user.
-    pub on: bool,
+    pub enabled: bool,
     /// Requests without an own key go through it (turned on, and the
     /// subscription allows it).
     pub active: bool,
@@ -62,17 +62,10 @@ pub struct CoreProviderProxyStatus {
     pub until_ms: Option<i64>,
 }
 
-struct AppEntitlements;
-
-impl Entitlements for AppEntitlements {
-    fn allows(&self, feature: Feature) -> bool {
-        super::entitlements::service().allows(feature)
-    }
-}
-
 /// Asks the app for access; `renew`: the last token was refused.
 type AccessFn = dyn Fn(bool) -> DartFnFuture<Option<CoreProxyAccess>> + Send + Sync;
 
+#[frb(ignore)]
 #[derive(Default)]
 struct AppSender {
     app: Mutex<Option<Arc<AccessFn>>>,
@@ -150,6 +143,7 @@ impl ProxySender for AppSender {
     }
 }
 
+#[frb(ignore)]
 struct Service {
     sender: Arc<AppSender>,
     route: Arc<ProxyRoute>,
@@ -190,10 +184,10 @@ pub fn provider_proxy_connect(
 /// The user's switch, or another account: earlier trouble and the kept
 /// token are forgotten.
 #[frb(sync)]
-pub fn provider_proxy_set(on: bool) {
+pub fn provider_proxy_set(enabled: bool) {
     let s = service();
     s.route.set_on(false);
-    s.route.set_on(on);
+    s.route.set_on(enabled);
     s.sender.turn.fetch_add(1, Ordering::SeqCst);
 }
 
@@ -204,7 +198,7 @@ pub fn provider_proxy_status() -> CoreProviderProxyStatus {
     let active = s.source.proxy_allowed();
     let trouble = s.route.status().filter(|_| active);
     CoreProviderProxyStatus {
-        on: s.route.is_on(),
+        enabled: s.route.is_on(),
         active,
         trouble: trouble.map(|t| {
             match t {
@@ -231,13 +225,13 @@ mod tests {
     fn nothing_is_asked_of_the_app_until_a_request_goes_out() {
         let status = provider_proxy_status();
         assert_eq!(
-            (status.on, status.active, status.trouble),
+            (status.enabled, status.active, status.trouble),
             (false, false, None)
         );
         // Turned on without a subscription it is still not used.
         provider_proxy_set(true);
         let status = provider_proxy_status();
-        assert_eq!((status.on, status.active), (true, false));
+        assert_eq!((status.enabled, status.active), (true, false));
         // Without an account there is nobody to ask as.
         assert_eq!(
             service().sender.send("{}"),
@@ -258,7 +252,7 @@ mod tests {
         provider_proxy_connect(|_| Box::pin(async { None }));
         assert!(service().sender.send("{}").is_err());
         provider_proxy_set(false);
-        assert!(!provider_proxy_status().on);
+        assert!(!provider_proxy_status().enabled);
         let access = CoreProxyAccess {
             base_url: String::new(),
             account_id: "a".into(),

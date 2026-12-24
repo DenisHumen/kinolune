@@ -8118,6 +8118,32 @@
     }
   },
   "settingsPrivacyTitle": "Privacy",
+  "settingsProviderProxyDown": "Kinolune+ is not answering now: your own key or the usual way is used meanwhile.",
+  "@settingsProviderProxyDown": {
+    "description": "Under the switch when the service does not answer."
+  },
+  "settingsProviderProxyOff": "Posters, descriptions and subtitles without your own keys. Titles pass through our server; we do not record who looked for what.",
+  "@settingsProviderProxyOff": {
+    "description": "Under the switch while it is off: what it does and what is sent."
+  },
+  "settingsProviderProxyOn": "On. A key of your own, if you have entered one, always comes first.",
+  "@settingsProviderProxyOn": {
+    "description": "Under the switch while it works."
+  },
+  "settingsProviderProxyQuota": "Today’s Kinolune+ limit is used up until {time}: your own key or the usual way is used until then.",
+  "@settingsProviderProxyQuota": {
+    "description": "Under the switch when the daily limit of the service is used up.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "3:00 AM"
+      }
+    }
+  },
+  "settingsProviderProxyTitle": "Metadata through Kinolune+",
+  "@settingsProviderProxyTitle": {
+    "description": "Settings switch: posters, descriptions and subtitles through the paid service."
+  },
   "settingsRecognitionDone": "Everything is recognised",
   "settingsRecognitionRetry": "{count, plural, one{{count} title could not be loaded, will try again} other{{count} titles could not be loaded, will try again}}",
   "@settingsRecognitionRetry": {

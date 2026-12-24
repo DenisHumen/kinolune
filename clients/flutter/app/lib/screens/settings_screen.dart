@@ -42,6 +42,7 @@ import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
 import '../platform/form_factor.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../plus/provider_proxy_tile.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_flows.dart';
 import '../profiles/profile_picker.dart';
@@ -1954,6 +1955,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
             onChanged: services.setMetadataLanguage,
           ),
         ),
+        // SUB-014: posters and subtitles without keys, for Kinolune+.
+        const ProviderProxyTile(),
         // META-030: the anime database and its daily update.
         const AnimeDbSettings(),
         // META-041: titles translated on the device for the search.

@@ -30,8 +30,8 @@ use super::sources::{CoreSources, SourcesError};
 
 type SourcesResult<T> = Result<T, SourcesError>;
 
-/// The app's subscription answer for our relay.
-struct AppEntitlements;
+/// The app's subscription answer for our relay and the provider proxy.
+pub(crate) struct AppEntitlements;
 
 impl Entitlements for AppEntitlements {
     fn allows(&self, feature: Feature) -> bool {

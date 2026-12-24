@@ -49,6 +49,7 @@ import 'platform/performance_profile.dart';
 import 'platform/reduce_motion.dart';
 import 'plus/plus_availability.dart';
 import 'plus/plus_store.dart';
+import 'plus/provider_proxy.dart';
 import 'screens/library_open_error.dart';
 import 'screens/twitch/twitch_embed_screen.dart';
 import 'screens/twitch/twitch_multiview_screen.dart';
@@ -641,6 +642,14 @@ Future<void> main(List<String> args) async {
     if (remoteAccess case final CoreRemoteAccessLink link) {
       watchPlusRelay(link, account);
     }
+    // SUB-014: metadata and subtitles without keys of one's own.
+    unawaited(
+      (providerProxy = ProviderProxyController.forAccount(
+        const CoreProviderProxyLink(),
+        services.preferences,
+        account,
+      )).start(),
+    );
     // SUB-013: this device's push address goes to the backend; pushes
     // received while closed are opened and shown here (never re-pushed).
     if (PlatformPushTokens.supported) {

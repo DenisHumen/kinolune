@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-014 (ADR-0136, Kinolune+): posters, descriptions and subtitles
+// through our service, for a subscriber without keys of their own. Off
+// until the user turns it on in Settings. The core sends the requests,
+// signs them and decides the way (the user's own key always wins); this
+// controller gives it the account's `proxy` service token and the switch.
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:pa_core/pa_core.dart' as core;
+
+import '../account/account_backend.dart';
+import '../account/account_controller.dart';
+import '../services/preferences.dart';
+import '../widgets/kinolune_plus.dart';
+
+/// Why our service does not help now.
+enum ProviderProxyTrouble {
+  /// The share of the day is used up.
+  quota,
+
+  /// It does not answer.
+  down,
+}
+
+/// How our service does now.
+@immutable
+class ProviderProxyStatus {
+  const ProviderProxyStatus({this.trouble, this.until});
+
+  final ProviderProxyTrouble? trouble;
+
+  /// When the share is renewed ([ProviderProxyTrouble.quota]).
+  final DateTime? until;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProviderProxyStatus &&
+      other.trouble == trouble &&
+      other.until == until;
+
+  @override
+  int get hashCode => Object.hash(trouble, until);
+}
+
+/// Who asks and with which token; null: nobody can now.
+typedef ProviderProxyAccess = ({Uri baseUrl, String accountId, String token});
+
+/// The core's side of it.
+abstract interface class ProviderProxyLink {
+  /// [access] is asked for a token before a request; its argument is true
+  /// when the service refused the last one.
+  Future<void> connect(Future<ProviderProxyAccess?> Function(bool) access);
+  void set({required bool enabled});
+  ProviderProxyStatus status();
+}
+
+class CoreProviderProxyLink implements ProviderProxyLink {
+  const CoreProviderProxyLink();
+
+  @override
+  Future<void> connect(Future<ProviderProxyAccess?> Function(bool) access) =>
+      core.providerProxyConnect(
+        access: (renew) async {
+          final a = await access(renew);
+          if (a == null) return null;
+          return core.CoreProxyAccess(
+            baseUrl: a.baseUrl.toString().replaceFirst(RegExp(r'/+$'), ''),
+            accountId: a.accountId,
+            serviceToken: a.token,
+          );
+        },
+      );
+
+  @override
+  void set({required bool enabled}) => core.providerProxySet(enabled: enabled);
+
+  @override
+  ProviderProxyStatus status() {
+    final s = core.providerProxyStatus();
+    final until = s.untilMs?.toInt();
+    return ProviderProxyStatus(
+      trouble: switch (s.trouble) {
+        'quota' => ProviderProxyTrouble.quota,
+        'down' => ProviderProxyTrouble.down,
+        _ => null,
+      },
+      until: until == null ? null : DateTime.fromMillisecondsSinceEpoch(until),
+    );
+  }
+}
+
+class ProviderProxyController extends ChangeNotifier {
+  ProviderProxyController({
+    required this.link,
+    required this.preferences,
+    required this.accountId,
+    required this.token,
+    required this.dropToken,
+    required this.baseUrl,
+    required this.allowed,
+    this.account,
+  });
+
+  /// With the app's account.
+  factory ProviderProxyController.forAccount(
+    ProviderProxyLink link,
+    Preferences preferences,
+    AccountController account,
+  ) => ProviderProxyController(
+    link: link,
+    preferences: preferences,
+    accountId: () => account.account?.id,
+    token: () async => (await account.serviceToken('proxy')).token,
+    dropToken: () => account.dropServiceToken('proxy'),
+    baseUrl: () => account.backendUrl,
+    allowed: () => kinolunePlusAllows('provider_quota'),
+    account: account,
+  );
+
+  final ProviderProxyLink link;
+  final Preferences preferences;
+
+  /// The signed-in account, null when signed out.
+  final String? Function() accountId;
+
+  /// A fresh `proxy` service token; throws [AccountException].
+  final Future<String> Function() token;
+
+  /// The service refused the token.
+  final VoidCallback dropToken;
+
+  /// The backend, null when this build has none.
+  final Uri? Function() baseUrl;
+
+  /// Kinolune+ gives it to this account now (what to show only: the
+  /// service itself checks every request).
+  final bool Function() allowed;
+
+  /// Tells that the account changed.
+  final Listenable? account;
+
+  bool _enabled = false;
+
+  /// The user's switch.
+  bool get enabled => _enabled;
+
+  /// Settings show the switch: signed in, and Kinolune+ gives it.
+  bool get offered => accountId() != null && baseUrl() != null && allowed();
+
+  ProviderProxyStatus get status => link.status();
+
+  (String?, bool)? _applied;
+
+  Future<void> start() async {
+    _enabled = await preferences.read(Preferences.providerProxy) == 'true';
+    await link.connect(_access);
+    account?.addListener(_apply);
+    _apply();
+  }
+
+  Future<void> setEnabled(bool value) async {
+    _enabled = value;
+    _applied = null;
+    _apply();
+    await preferences.write(Preferences.providerProxy, value ? 'true' : null);
+  }
+
+  void _apply() {
+    final now = (accountId(), _enabled && offered);
+    if (now != _applied) {
+      _applied = now;
+      link.set(enabled: now.$2);
+    }
+    notifyListeners();
+  }
+
+  Future<ProviderProxyAccess?> _access(bool renew) async {
+    final id = accountId();
+    final url = baseUrl();
+    if (!_enabled || !offered || id == null || url == null) return null;
+    if (renew) dropToken();
+    try {
+      final t = await token();
+      // Another account meanwhile: the token is not of `id`.
+      return accountId() == id ? (baseUrl: url, accountId: id, token: t) : null;
+    } on AccountException {
+      return null;
+    }
+  }
+
+  @override
+  void dispose() {
+    account?.removeListener(_apply);
+    super.dispose();
+  }
+}
+
+/// The app's one controller; null without an account backend.
+ProviderProxyController? providerProxy;
