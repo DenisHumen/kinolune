@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # UI-076: the cold start alone, several runs, with an empty library or with
-# made-up films (Windows: tool/start_bench.ps1; scenarios of a running app:
+# made-up films and music (Windows: tool/start_bench.ps1; scenarios of a running app:
 # tool/perf_bench.sh). From clients/flutter/app:
 #
-#   tool/start_bench.sh linux [--films N] [--runs N] [--bin PATH]
+#   tool/start_bench.sh linux [--films N] [--tracks N] [--runs N] [--bin PATH]
 #   ANDROID_SERIAL=emulator-5600 tool/start_bench.sh android [--runs N] [--no-build]
 #
 # Prints for every run the first frame and Home in ms from the process
@@ -22,10 +22,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 target="${1:?usage: start_bench.sh linux|android [options]}"
 shift
-films=0 runs=7 bin="" build=true
+films=0 tracks=0 runs=7 bin="" build=true
 while [ $# -gt 0 ]; do
   case "$1" in
     --films) films="$2"; shift ;;
+    --tracks) tracks="$2"; shift ;;
     --runs) runs="$2"; shift ;;
     --bin) bin="$2"; shift ;;
     --no-build) build=false ;;
@@ -57,15 +58,17 @@ case "$target" in
       for _ in $(seq 1 50); do [ -e "/tmp/.X11-unix/X$n" ] && break; sleep 0.2; done
       export DISPLAY=":$n"
     fi
-    data="$out/films-$films/data"
+    profile="$out/films-$films"
+    [ "$tracks" -eq 0 ] || profile="$profile-tracks-$tracks"
+    data="$profile/data"
     appdir="$data/app.kinolune"
     mkdir -p "$appdir"
-    if [ "$films" -gt 0 ] && [ ! -f "$appdir/.scanned" ]; then
-      echo "== scanning $films made-up films"
+    if [ "$((films + tracks))" -gt 0 ] && [ ! -f "$appdir/.scanned" ]; then
+      echo "== scanning $films made-up films, $tracks tracks"
       flutter drive --profile -d linux --driver test_driver/perf_driver.dart \
         --target integration_test/perf_test.dart \
         --dart-define=KINOLUNE_PERF_CORE=true --dart-define=KINOLUNE_PERF_ONLY=seed_only \
-        --dart-define=KINOLUNE_PERF_FILMS="$films" \
+        --dart-define=KINOLUNE_PERF_FILMS="$films" --dart-define=KINOLUNE_PERF_TRACKS="$tracks" \
         --dart-define=KINOLUNE_PERF_CORE_DIR="$appdir" >"$out/seed.log" 2>&1 || {
         tail -40 "$out/seed.log"; exit 1; }
     fi
@@ -78,8 +81,8 @@ case "$target" in
     fi
     for i in $(seq 1 "$runs"); do
       load="$(cut -d' ' -f1 /proc/loadavg)"
-      XDG_DATA_HOME="$data" XDG_CACHE_HOME="$out/films-$films/cache" \
-        XDG_CONFIG_HOME="$out/films-$films/config" KINOLUNE_STARTUP_PROBE=exit \
+      XDG_DATA_HOME="$data" XDG_CACHE_HOME="$profile/cache" \
+        XDG_CONFIG_HOME="$profile/config" KINOLUNE_STARTUP_PROBE=exit \
         timeout 60 "$bin" 2>"$out/stderr-$i.txt" \
         | sed -n 's/^.*KINOLUNE_START //p' >"$out/run-$i.txt" || true
       report "$i" "$load"

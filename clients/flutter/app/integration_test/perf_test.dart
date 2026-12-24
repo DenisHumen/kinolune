@@ -14,6 +14,7 @@
 //   KINOLUNE_PERF_ONLY=grid_scroll_demo,osd_toggle  only these scenarios
 //   KINOLUNE_PERF_CORE=true    also the real-core grid (scans 10 000 files)
 //   KINOLUNE_PERF_FILMS=5000   how many titles instead of 10 000
+//   KINOLUNE_PERF_TRACKS=20000 and that many music tracks (UI-076)
 //   KINOLUNE_PERF_CORE_DIR=/abs/dir  where the core library lives; reused
 //                              when already scanned (default: a temp dir)
 //   KINOLUNE_PERF_SLOWDOWN_MS=4  burn this much CPU in every frame (the
@@ -24,6 +25,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
@@ -69,6 +71,53 @@ const gridItems = int.fromEnvironment(
   'KINOLUNE_PERF_FILMS',
   defaultValue: 10000,
 );
+
+/// Music in the core library, twelve tracks an album.
+const _tracks = int.fromEnvironment('KINOLUNE_PERF_TRACKS');
+
+/// A FLAC file with its tags and no sound: enough for the scan.
+Uint8List _flac(Map<String, String> tags) {
+  List<int> le(int n) => [for (var i = 0; i < 4; i++) n >> (8 * i) & 0xff];
+  final comments = BytesBuilder()
+    ..add(le(0))
+    ..add(le(tags.length));
+  for (final MapEntry(:key, :value) in tags.entries) {
+    final line = utf8.encode('$key=$value');
+    comments
+      ..add(le(line.length))
+      ..add(line);
+  }
+  final n = comments.length;
+  // 44.1 kHz, stereo, 16 bits, 200 s.
+  const samples = 44100 * 200;
+  return (BytesBuilder()
+        ..add(ascii.encode('fLaC'))
+        ..add([0, 0, 0, 34, 16, 0, 16, 0, 0, 0, 0, 0, 0, 0])
+        ..add([0x0a, 0xc4, 0x42, 0xf0])
+        ..add([for (var i = 3; i >= 0; i--) samples >> (8 * i) & 0xff])
+        ..add(List.filled(16, 0))
+        ..add([0x84, n >> 16 & 0xff, n >> 8 & 0xff, n & 0xff])
+        ..add(comments.takeBytes()))
+      .takeBytes();
+}
+
+void _writeTracks(Directory music) {
+  for (var i = 0; i < _tracks; i++) {
+    final album = i ~/ 12, artist = album ~/ 4;
+    final f = File(
+      '${music.path}/Artist $artist/Album $album/${i % 12 + 1}.flac',
+    );
+    if (i % 12 == 0) f.parent.createSync(recursive: true);
+    f.writeAsBytesSync(
+      _flac({
+        'TITLE': 'Track $i',
+        'ARTIST': 'Artist $artist',
+        'ALBUM': 'Album $album',
+        'TRACKNUMBER': '${i % 12 + 1}',
+      }),
+    );
+  }
+}
 
 bool _enabled(String name) =>
     _only.isEmpty || _only.split(',').map((s) => s.trim()).contains(name);
@@ -176,6 +225,7 @@ Future<RustLibrary> _coreLibrary() async {
       final f = File('${media.path}/$title (${1950 + i % 75}).mkv');
       if (!f.existsSync()) f.writeAsBytesSync(List.filled(64, i & 0xff));
     }
+    if (_tracks > 0) _writeTracks(Directory('${media.parent.path}/Music'));
     final lib = await RustLibrary.open(db);
     await lib.addSource(
       MediaSource(
