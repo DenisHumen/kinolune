@@ -8,6 +8,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart' show GamepadAxis, GamepadButton;
+import 'package:kinolune/features/music/music_queue_store.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -16,6 +18,8 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/tv_mode/gamepad_input.dart';
 import 'package:kinolune/tv_mode/pad_actions.dart';
 import 'package:kinolune/tv_mode/tv_mode.dart';
+import 'package:kinolune/widgets/focusable.dart';
+import 'package:pa_player/pa_player.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -143,6 +147,79 @@ void main() {
     expect(nav.canPop(), isFalse, reason: 'B went back');
     input.stop();
     await pad.close();
+  });
+
+  testWidgets('BUG-287: Down from the menu goes to the page, not to the music '
+      'over it', (t) async {
+    final s = await open(t);
+    s.tvMode.set(true);
+    final tracks = await libraryMusic(s.library).musicTracks().first;
+    await s.music.play([musicRequest(tracks.first)]);
+    await settle(t);
+    final mini = find.byType(NowPlayingBar);
+    expect(mini, findsWidgets);
+    bool inside(Finder f) {
+      final ctx = FocusManager.instance.primaryFocus!.context! as Element;
+      return find
+          .descendant(
+            of: f,
+            matching: find.byElementPredicate((e) => identical(e, ctx)),
+          )
+          .evaluate()
+          .isNotEmpty;
+    }
+
+    // The tabs of the sections; a focused one opens its section.
+    List<FocusNode> tabs() => [
+      for (final w in t.widgetList<KFocusable>(
+        find.descendant(
+          of: find.byKey(const ValueKey('nav-top-glass')),
+          matching: find.byType(KFocusable),
+        ),
+      ))
+        ?w.focusNode,
+    ];
+    final missed = <String>[];
+    expect(tabs().length, greaterThan(3));
+    for (var i = 0; i < tabs().length; i++) {
+      final tab = tabs()[i]..requestFocus();
+      await settle(t, 6);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 4);
+      expect(tab.hasFocus, isFalse, reason: _shell(t).section.name);
+      if (inside(mini)) missed.add(_shell(t).section.name);
+    }
+    expect(missed, isEmpty);
+
+    // The music is still within reach: down to the end of the page.
+    _shell(t).select(Section.home);
+    await settle(t, 6);
+    FocusNode? last;
+    for (var i = 0; i < 40 && !inside(mini); i++) {
+      last = FocusManager.instance.primaryFocus;
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 2);
+    }
+    expect(inside(mini), isTrue, reason: 'the end of the page');
+    // Up returns to the card it was left from.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 2);
+    expect(FocusManager.instance.primaryFocus, same(last));
+
+    // And from the end of the menu, without going through the page.
+    tabs().first.requestFocus();
+    await settle(t, 2);
+    for (var i = 0; i < 15 && !inside(mini); i++) {
+      last = FocusManager.instance.primaryFocus;
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(t, 2);
+    }
+    expect(inside(mini), isTrue, reason: 'the end of the menu');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await settle(t, 2);
+    expect(FocusManager.instance.primaryFocus, same(last));
+    s.music.pause();
+    await settle(t, 2);
   });
 
   group('keys', () {

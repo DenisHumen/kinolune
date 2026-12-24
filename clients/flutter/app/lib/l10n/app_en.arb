@@ -4015,6 +4015,9 @@
   "@menuCloseWindow": {
     "description": "macOS menu bar, File: closes the window (⌘W)."
   },
+  "menuCopy": "Copy",
+  "menuCut": "Cut",
+  "menuEdit": "Edit",
   "menuFile": "File",
   "@menuFile": {
     "description": "macOS menu bar: the File menu."
@@ -4037,6 +4040,7 @@
   "@menuNext": {
     "description": "macOS menu bar, Playback: next track or episode (⌥⌘→)."
   },
+  "menuPaste": "Paste",
   "menuPlayPause": "Play/Pause",
   "@menuPlayPause": {
     "description": "macOS menu bar, Playback: plays or pauses what is playing (⌘P)."
@@ -4049,6 +4053,7 @@
   "@menuPrevious": {
     "description": "macOS menu bar, Playback: previous track or chapter (⌥⌘←)."
   },
+  "menuRedo": "Redo",
   "menuReportIssue": "Report a Problem…",
   "@menuReportIssue": {
     "description": "macOS menu bar, Help: opens a new GitHub issue in the browser."
@@ -4057,6 +4062,7 @@
   "@menuSearch": {
     "description": "macOS menu bar, File: opens Search (⌘F)."
   },
+  "menuSelectAll": "Select All",
   "menuSettings": "Settings…",
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
@@ -4069,6 +4075,7 @@
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
@@ -11012,6 +11019,10 @@
   "twitchDownloadedLater": "Downloads and recordings arrive in a later version.",
   "twitchDownloads": "Downloads",
   "twitchDownloadsEmpty": "Nothing downloaded yet. Open a past broadcast and choose Download.",
+  "twitchEmbedCodecTitle": "Twitch cannot play in the built-in player",
+  "@twitchEmbedCodecTitle": {
+    "description": "Title in place of the embedded Twitch player (live or VOD) when the Linux system has no H.264 decoder"
+  },
   "twitchEmbedFailed": "The Twitch player did not load. Check the connection or open the video on Twitch.",
   "@twitchEmbedFailed": {
     "description": "The embedded Twitch player failed to load."
