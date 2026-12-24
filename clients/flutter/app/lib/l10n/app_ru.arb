@@ -1363,6 +1363,7 @@
   "personalMovedBack": "Возвращено в медиатеку",
   "personalMovedTo": "Перенесено в «{name}»",
   "personalName": "Название",
+  "personalNameRequired": "Введите название библиотеки",
   "personalNewCategory": "Новая категория",
   "personalNoMatches": "Под фильтр ничего не подходит",
   "personalNoOpenLibrary": "Сначала откройте или создайте личную библиотеку.",

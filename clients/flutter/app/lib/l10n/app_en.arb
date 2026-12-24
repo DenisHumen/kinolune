@@ -5462,6 +5462,7 @@
     }
   },
   "personalName": "Name",
+  "personalNameRequired": "Enter a name for the library",
   "personalNewCategory": "New category",
   "personalNoMatches": "No videos match the filter",
   "personalNoOpenLibrary": "Open or create a personal library first.",
