@@ -2434,7 +2434,7 @@ class _TwitchAccountCard extends StatelessWidget {
                       : name ?? account.login,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                  style: theme.textTheme.titleMedium,
                 ),
                 Text(
                   account == null
@@ -2442,7 +2442,7 @@ class _TwitchAccountCard extends StatelessWidget {
                       : l.twitchSignedInAs(account.login),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
+                  style: theme.textTheme.labelSmall,
                 ),
               ],
             ),
