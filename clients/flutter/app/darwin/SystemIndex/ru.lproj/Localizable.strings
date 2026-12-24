@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* UI-077 */
+"Film" = "Фильм";
+"Show" = "Сериал";
+"Film or Show" = "Фильм или сериал";
+"Continue Watching" = "Продолжить просмотр";
+"Play a Title" = "Включить фильм или сериал";
+"Open a Title" = "Открыть фильм или сериал";
+"Search the Library" = "Поиск в медиатеке";
+"Title" = "Название";
+"Text" = "Текст";
+"What do you want to watch?" = "Что включить?";
+"What do you want to open?" = "Что открыть?";
+"What do you want to find?" = "Что найти?";
+"Play ${target}" = "Включить ${target}";
+"Open ${target}" = "Открыть ${target}";
+"Find ${query}" = "Найти ${query}";
