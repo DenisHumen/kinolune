@@ -215,10 +215,7 @@ void main() {
     await t.tap(_key('plus-paywall-buy'));
     await t.pump();
     expect(t.widget<KButton>(_key('plus-paywall-buy')).onPressed, isNull);
-    expect(
-      t.widget<FilterPill>(_key('plus-paywall-restore')).onTap,
-      isNull,
-    );
+    expect(t.widget<FilterPill>(_key('plus-paywall-restore')).onTap, isNull);
     store.buyGate!.complete();
     await t.pumpAndSettle();
     expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPurchased);
