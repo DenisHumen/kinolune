@@ -209,6 +209,9 @@ class LinuxTwitchSurface implements TwitchEmbedSurface {
   Rect? _rect;
   var _visible = false;
 
+  /// Its video has started once: see [EmbedWaiting].
+  var _started = false;
+
   Future<void> _create(String html, Uri baseUrl) async {
     try {
       final ok = await _channel.invokeMethod<bool>('create', {
@@ -287,6 +290,25 @@ class LinuxTwitchSurface implements TwitchEmbedSurface {
 /// open.
 final twitchEmbedCovered = ValueNotifier<int>(0);
 
+/// The web view below is not to be seen yet: a trailer whose video has not
+/// started (BUG-270). Other systems draw the view into Flutter and make it
+/// transparent; WebKitGTK's own view above Flutter shrinks to a dot, as a
+/// hidden one would not start the video. Only until the first start: a
+/// video that ran at full size does not go on in a dot.
+class EmbedWaiting extends InheritedWidget {
+  const EmbedWaiting({super.key, required this.waiting, required super.child});
+
+  final bool waiting;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<EmbedWaiting>()?.waiting ??
+      false;
+
+  @override
+  bool updateShouldNotify(EmbedWaiting oldWidget) =>
+      waiting != oldWidget.waiting;
+}
+
 /// A black box whose place on screen the native view takes; the view
 /// shows only while this route is the top one and no dialog is open.
 class _NativeViewport extends StatefulWidget {
@@ -300,6 +322,7 @@ class _NativeViewport extends StatefulWidget {
 
 class _NativeViewportState extends State<_NativeViewport> {
   var _routeShown = true;
+  var _waiting = false;
   Rect _rect = Rect.zero;
 
   bool get _shown => _routeShown && twitchEmbedCovered.value == 0;
@@ -310,7 +333,16 @@ class _NativeViewportState extends State<_NativeViewport> {
     twitchEmbedCovered.addListener(_covered);
   }
 
-  void _covered() => widget.surface._place(_rect, _shown);
+  void _covered() => _place();
+
+  void _place() {
+    final surface = widget.surface;
+    if (!_waiting) surface._started = true;
+    surface._place(
+      surface._started ? _rect : _rect.topLeft & const Size.square(1),
+      _shown,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -318,7 +350,8 @@ class _NativeViewportState extends State<_NativeViewport> {
     _routeShown =
         (ModalRoute.of(context)?.isCurrent ?? true) &&
         TickerMode.valuesOf(context).enabled;
-    widget.surface._place(_rect, _shown);
+    _waiting = EmbedWaiting.of(context);
+    _place();
   }
 
   @override
@@ -332,7 +365,7 @@ class _NativeViewportState extends State<_NativeViewport> {
   Widget build(BuildContext context) => _RectReporter(
     onRect: (rect) {
       _rect = rect;
-      widget.surface._place(rect, _shown);
+      _place();
     },
     child: ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
   );

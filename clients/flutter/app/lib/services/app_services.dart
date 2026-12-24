@@ -82,6 +82,7 @@ import '../platform/folder_access.dart';
 import '../platform/local_path.dart' show displayLocalPath;
 import '../platform/notice_agent.dart';
 import '../platform/system_transparency.dart';
+import '../widgets/artwork_image.dart' show mayDownloadFullSize;
 import 'settings_group.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
@@ -89,7 +90,8 @@ import 'local_profile.dart';
 import 'preferences.dart';
 import 'secret_storage.dart';
 import 'secure_store.dart';
-import '../account/account_controller.dart' show sharedAccountController;
+import '../account/account_controller.dart'
+    show currentAccountController, sharedAccountController;
 import '../config.dart';
 import '../notices/push_relay.dart';
 
@@ -298,9 +300,9 @@ class AppServices extends ChangeNotifier {
   /// be written (UI-035); null: the app documents folder.
   final Future<String> Function()? deviceFolder;
 
-  /// Folders iOS found at another path on this start, old to new
-  /// ([FolderAccess.restore]).
-  final Map<String, String> movedFolders;
+  /// Folders iOS found at another path on this start or when the app came
+  /// back ([reopenFolders]), old to new ([FolderAccess.restore]).
+  Map<String, String> movedFolders;
 
   /// BUG-096: the app's folder in «Files» (iOS: `Documents`, with
   /// `UIFileSharingEnabled`) is the device folder, and «Личное» gets its
@@ -1325,6 +1327,7 @@ class AppServices extends ChangeNotifier {
     Duration minAge = const Duration(minutes: 2),
     bool networkBack = false,
   }) async {
+    await reopenFolders();
     final lib = library;
     if (lib is! LibraryAutoRecognition) return;
     try {
@@ -1334,6 +1337,77 @@ class AppServices extends ChangeNotifier {
       );
     } catch (e) {
       debugPrint('Library check not started: $e');
+    }
+  }
+
+  Future<void>? _reopening;
+
+  /// BUG-266: a drive connected while the app runs. iOS lets in only an app
+  /// that opens the folder again, and the library watcher does not follow a
+  /// folder that was not there when it started. Calls at the same time share
+  /// one run.
+  Future<void> reopenFolders() =>
+      _reopening ??= _reopenFolders().whenComplete(() => _reopening = null);
+
+  Future<void> _reopenFolders() async {
+    // The folders of the Twitch archive may be on a drive too (BUG-262).
+    if (twitchArchive == null &&
+        !_managed.any((m) => m.type == SourceType.local)) {
+      return;
+    }
+    // Before the folders open: the monitor may see them first.
+    final down = {
+      for (final m in _managed)
+        if (m.type == SourceType.local &&
+            const {
+              Availability.unavailable,
+              Availability.noAccess,
+            }.contains(availability.ofSource(m.id)?.status))
+          m.id,
+    };
+    try {
+      final moved = await FolderAccess.instance.restore(
+        wait: const Duration(seconds: 5),
+      );
+      // A move that nobody could follow yet comes again on every call: only
+      // a source at a new address needs a new watcher.
+      var followed = false;
+      if (moved.isNotEmpty) {
+        final before = {for (final m in _managed) m.id: m.address};
+        movedFolders = moved;
+        await _followMovedFolders();
+        followed = _managed.any((m) => before[m.id] != m.address);
+        if (followed) await refreshSources();
+      }
+      final back = <String>[];
+      await Future.wait([
+        for (final m in List.of(_managed))
+          if (down.contains(m.id))
+            _readable(displayLocalPath(m.address)).then((ok) {
+              if (ok) back.add(m.id);
+            }),
+      ]);
+      if (!followed && back.isEmpty) return;
+      await startWatching(scanOnStart: false);
+      for (final id in back) {
+        availability.retry('source:$id');
+      }
+    } catch (e) {
+      debugPrint('Folders are not opened again: $e');
+    }
+  }
+
+  /// A folder of a dead network mount may never answer: it must not hold the
+  /// checks and scans that wait for [reopenFolders].
+  static Future<bool> _readable(String folder) async {
+    try {
+      await Directory(folder)
+          .list()
+          .isEmpty
+          .timeout(const Duration(seconds: 5));
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -1429,6 +1503,8 @@ class AppServices extends ChangeNotifier {
           (offline?.network ?? OfflineNetwork.unmetered) ==
           OfflineNetwork.unmetered;
     }
+    // BUG-260: nor the full size of a backdrop, megabytes each.
+    mayDownloadFullSize = () => offline?.network != OfflineNetwork.metered;
     // META-042: on unless the user turned it off; an old explicit 'true'
     // already saw what the switch does.
     final frames = await preferences.read(Preferences.animeFrameSearch);
@@ -1436,7 +1512,10 @@ class AppServices extends ChangeNotifier {
         frames == 'true' ||
         await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
     _applyAnimeFrameSearch(frames != 'false');
-    await _applyAiFallback(await _loadAiFallback());
+    await _secretLoads.run(
+      _aiHelper,
+      () async => _applyAiFallback(await _loadAiFallback()),
+    );
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
     defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
       (o) => o.name == order,
@@ -1504,7 +1583,7 @@ class AppServices extends ChangeNotifier {
     // MUS-003: the queue of the profile, paused where it stopped.
     unawaited(musicQueue.load());
     unawaited(
-      scrobbling.load().catchError((Object e) {
+      _secretLoads.run('scrobbling', scrobbling.load).catchError((Object e) {
         debugPrint('Scrobbling not loaded: $e');
       }),
     );
@@ -1520,25 +1599,34 @@ class AppServices extends ChangeNotifier {
     await _followMovedFolders();
     await _initOffline();
     await migrateLegacySmbPasswords();
-    final key = await secureStore.read(SecureStore.tmdbKey);
-    if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    await _secretLoads.run('TMDB', () async {
+      final key = await secureStore.read(SecureStore.tmdbKey);
+      if (key != null && key.isNotEmpty) await library.setTmdbApiKey(key);
+    });
     // META-012: the optional TheTVDB and Fanart.tv keys.
     final lib = library;
     if (lib is RustLibrary) {
-      final extra = await extraProviderKeys();
-      if (extra.tvdb != null || extra.fanart != null) {
-        await lib.setExtraProviderKeys(
-          tvdb: extra.tvdb,
-          tvdbPin: extra.tvdbPin,
-          fanart: extra.fanart,
-        );
-      }
+      await _secretLoads.run('TheTVDB and Fanart.tv', () async {
+        final extra = await extraProviderKeys();
+        if (extra.tvdb != null || extra.fanart != null) {
+          await lib.setExtraProviderKeys(
+            tvdb: extra.tvdb,
+            tvdbPin: extra.tvdbPin,
+            fanart: extra.fanart,
+          );
+        }
+      });
       // META-011: the AniDB account (desktops only).
       if (anidbAvailable) {
-        final anidb = await anidbAccount();
-        if (anidb.user != null && anidb.password != null) {
-          await lib.setAnidbAccount(user: anidb.user, password: anidb.password);
-        }
+        await _secretLoads.run('AniDB', () async {
+          final anidb = await anidbAccount();
+          if (anidb.user != null && anidb.password != null) {
+            await lib.setAnidbAccount(
+              user: anidb.user,
+              password: anidb.password,
+            );
+          }
+        });
       }
     }
     _loaded = true;
@@ -1554,6 +1642,22 @@ class AppServices extends ChangeNotifier {
     }
     // LIB-028: cards of uploads of this and the other devices.
     unawaited(liveUploads.start());
+  }
+
+  /// BUG-259: secrets a locked keychain refused, read at every coming of
+  /// the app to the front until it gives them.
+  final _secretLoads = SecretLoads();
+  static const _aiHelper = 'the AI helper';
+
+  /// The app came to the front: whatever could not read its secrets (the
+  /// app was started on a locked iPhone) reads them now.
+  Future<void> readMissedSecrets() async {
+    await Future.wait([
+      _secretLoads.again().then((any) {
+        if (any) notifyListeners();
+      }),
+      currentAccountController?.cameToFront() ?? Future.value(),
+    ]);
   }
 
   /// Listens to the sync service and starts it if devices are paired.
@@ -1994,6 +2098,7 @@ class AppServices extends ChangeNotifier {
 
   /// Checks a source; the new status is in [managedSources].
   Future<SourceStatusInfo> checkSource(String id) async {
+    if (managedSource(id)?.type == SourceType.local) await reopenFolders();
     try {
       return await sourceManager.check(id);
     } finally {
@@ -2057,6 +2162,9 @@ class AppServices extends ChangeNotifier {
     final errors = <String>[];
     var found = 0;
     try {
+      if (targets.any((s) => managedSource(s.id)?.type == SourceType.local)) {
+        await reopenFolders();
+      }
       for (final s in targets) {
         String? sourceError;
         // The source that did not let in or answer (BUG-230): told before the
@@ -2600,15 +2708,27 @@ class AppServices extends ChangeNotifier {
       return (off || t == null || t.isEmpty) ? null : t;
     }
 
+    var key = clean(settings.apiKey);
+    // BUG-259: the form could not show the kept key, so no key there does not
+    // mean "remove it". It is kept only for the address it was made for.
+    if (!off &&
+        key == null &&
+        _secretLoads.isMissed(_aiHelper) &&
+        clean(settings.endpoint) ==
+            await preferences.read(Preferences.aiEndpoint)) {
+      key = await secureStore.read(SecureStore.aiKey);
+    }
     final stored = off
         ? AiFallbackSettings.off
         : AiFallbackSettings(
             mode: settings.mode,
             endpoint: clean(settings.endpoint) ?? '',
             model: clean(settings.model) ?? '',
-            apiKey: clean(settings.apiKey),
+            apiKey: key,
             shareNames: settings.shareNames,
           );
+    // First: a key the keychain does not take leaves the old choice whole.
+    await secureStore.write(SecureStore.aiKey, stored.apiKey);
     await preferences.write(Preferences.aiMode, off ? null : stored.mode.name);
     await preferences.write(Preferences.aiEndpoint, clean(stored.endpoint));
     await preferences.write(Preferences.aiModel, clean(stored.model));
@@ -2616,7 +2736,7 @@ class AppServices extends ChangeNotifier {
       Preferences.aiShareNames,
       stored.shareNames ? 'true' : null,
     );
-    await secureStore.write(SecureStore.aiKey, stored.apiKey);
+    _secretLoads.settle(_aiHelper);
     await _applyAiFallback(stored);
   }
 
@@ -2848,7 +2968,7 @@ class AppServices extends ChangeNotifier {
     // MUS-003: the music queue and smart playlists are per profile.
     try {
       await musicQueue.switchProfile();
-      await scrobbling.switchProfile();
+      await _secretLoads.run('scrobbling', scrobbling.switchProfile);
       await smartPlaylists.load();
     } catch (e) {
       debugPrint('Music queue not switched for the profile: $e');

@@ -22,6 +22,12 @@ const _template =
 class _NoCache implements ArtworkCache {
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
+
+  @override
+  String? cachedScreen(String url, {required int width}) => null;
+
+  @override
+  Future<String?> resolveScreen(String url, {required int width}) async => null;
 }
 
 int _streams(FakeTwitchBackend b) =>

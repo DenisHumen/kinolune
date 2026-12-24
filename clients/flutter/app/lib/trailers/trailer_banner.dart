@@ -12,6 +12,7 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../achievements/foreign_player.dart';
 import '../l10n/l10n.dart';
+import '../screens/twitch/twitch_embed_desktop.dart' show EmbedWaiting;
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
@@ -186,6 +187,7 @@ class TrailerFrame extends StatelessWidget {
                       url: item.backdropUrl ?? item.posterUrl,
                       seed: item.id,
                       style: ArtStyle.backdrop,
+                      wholeScreen: true,
                     ),
                     ColoredBox(color: KColors.sunken.withValues(alpha: .35)),
                     const Center(
@@ -212,7 +214,10 @@ class TrailerFrame extends StatelessWidget {
                     duration: PaMotion.of(context).slow,
                     child: ForeignPlayerScope(
                       active: shown,
-                      child: s.build(context),
+                      child: EmbedWaiting(
+                        waiting: !shown,
+                        child: s.build(context),
+                      ),
                     ),
                   ),
                 ),

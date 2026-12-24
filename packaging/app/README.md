@@ -18,7 +18,7 @@
 | `../homebrew/kinolune.rb.in` | Шаблон cask, заполняет `tools/release/homebrew_cask.py`; не публикуется |
 | `THIRD-PARTY-NOTICES.md`, `fetch-licences.sh` | Уведомления и тексты лицензий (скачиваются из SPDX license-list-data по закреплённому тегу с проверкой SHA-256); кладутся в tar.gz, AppImage и в `kinolune-<v>-licenses.tar.gz` |
 
-Версия Flutter закреплена в `env.FLUTTER_VERSION` обоих workflow (сейчас 3.50.0) — менять вместе.
+Версия Flutter закреплена в `env.FLUTTER_VERSION` обоих workflow (сейчас 3.50.4) — менять вместе.
 
 ## Артефакты релиза
 

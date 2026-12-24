@@ -604,6 +604,39 @@ func TestSchedulerBackoffOnErrors(t *testing.T) {
 	}
 }
 
+// Kinolune OS Desktop (DIST-042): the night does not restart the machine
+// unless the person asked for it.
+func TestDefaultAutoDownloadWaitsForThePerson(t *testing.T) {
+	e := newEnv(t, ref)
+	e.cfgHook = func(c *Config) { c.DefaultAuto = settings.AutoDownload }
+	e.restart()
+	ctx := context.Background()
+	e.fb.Publish(ref, v2)
+	for _, h := range []int{22, 3, 4} {
+		e.clk.Set(day(h, 30))
+		e.a.Tick(ctx, e.clk.Now().AddDate(0, 0, 1))
+	}
+	if got := e.state(); got != PhaseDownloaded {
+		t.Fatalf("state = %s", got)
+	}
+	if n := e.reboots.Load(); n != 0 {
+		t.Fatalf("%d restarts by itself", n)
+	}
+	if _, err := e.a.Apply("maintenance"); err != nil {
+		t.Fatal(err)
+	}
+	e.veto.set(vetoAnswer{busy: true})
+	e.a.Tick(ctx, e.clk.Now())
+	if n := e.reboots.Load(); n != 0 {
+		t.Fatal("restarted while the machine was in use")
+	}
+	e.veto.set(vetoAnswer{})
+	e.a.Tick(ctx, e.clk.Now())
+	if n := e.reboots.Load(); n != 1 {
+		t.Fatalf("asked for the night, restarts = %d", n)
+	}
+}
+
 func TestStateSurvivesCorruptFiles(t *testing.T) {
 	e := newEnv(t, ref)
 	os.WriteFile(filepath.Join(e.dir, "state.json"), []byte("{"), 0o600)
