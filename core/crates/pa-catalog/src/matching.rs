@@ -178,6 +178,13 @@ fn local_item(
     {
         return Ok(None);
     }
+    // A home video is itself in its library, whatever the machine once took
+    // it for (BUG-309).
+    if let MediaKey::File { fingerprint } = key
+        && let Some(item) = crate::personal::item_in_scope(conn, fingerprint)?
+    {
+        return Ok(item);
+    }
     if let Some(ep) = lib_progress::episode_for_local_key(conn, key)? {
         return Ok(Some(ItemRef::Episode(ep)));
     }
