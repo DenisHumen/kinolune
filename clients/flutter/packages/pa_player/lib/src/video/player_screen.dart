@@ -454,6 +454,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Most refreshes per item (with the default period, ten minutes).
   static const _maxSegmentRefreshes = 40;
 
+  /// Questions in the first [PlayerScreen.skipSegmentsRefresh].
+  static const _earlySegmentPolls = 5;
+
   /// The segment an automatic skip counts down in and the position the
   /// count started at; segments already skipped automatically are not
   /// skipped again (the user went back into them).
@@ -1574,22 +1577,32 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Polls [PlayRequest.refreshSkipSegments] of the current request every
   /// [PlayerScreen.skipSegmentsRefresh] (BUG-084): the season of an
   /// episode is analysed while it plays, and the first episodes of a
-  /// season would never get their opening otherwise. Stops once the
-  /// segments it got stay the same twice, after
+  /// season would never get their opening otherwise. The first round is
+  /// asked in [_earlySegmentPolls] steps (BUG-339): what the chapters of a
+  /// new episode say is stored within seconds, and an opening often starts
+  /// at once. Stops once the
+  /// segments it got stay the same for three rounds, after
   /// [_maxSegmentRefreshes], or when another item plays.
   void _watchSkipSegments() {
     _segmentsTimer?.cancel();
     _segmentsTimer = null;
     final refresh = request.refreshSkipSegments;
     if (refresh == null || widget.skipMode == SkipMode.off) return;
+    var ticks = 0;
     var polls = 0;
     var same = 0;
     var busy = false;
     late final Timer timer;
-    timer = Timer.periodic(widget.skipSegmentsRefresh, (_) async {
-      if (busy) return;
+    timer = Timer.periodic(widget.skipSegmentsRefresh ~/ _earlySegmentPolls, (
+      _,
+    ) async {
+      ticks++;
+      // Only these count for stopping: the chapters are there long before
+      // the rest of the season is heard.
+      final round = ticks % _earlySegmentPolls == 0;
+      if (busy || (ticks > _earlySegmentPolls && !round)) return;
       busy = true;
-      polls++;
+      if (round) polls++;
       List<SkipSegment> found;
       try {
         found = await refresh();
@@ -1601,7 +1614,7 @@ class PlayerScreenState extends State<PlayerScreen>
       }
       if (!mounted || _closing || _segmentsTimer != timer) return;
       if (listEquals(found, request.skipSegments)) {
-        if (found.isNotEmpty && ++same >= 2) timer.cancel();
+        if (round && found.isNotEmpty && ++same >= 3) timer.cancel();
       } else if (found.isNotEmpty) {
         same = 0;
         setState(() => request = request.withSkipSegments(found));
