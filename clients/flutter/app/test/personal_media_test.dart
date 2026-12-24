@@ -80,6 +80,38 @@ void main() {
     expect(_key('personal-filters'), findsNothing);
   });
 
+  testWidgets('a screen reader hears a video as one button (BUG-312)', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '2468');
+    await settle(t, 4);
+    final tiles = [
+      for (final k in ['personal-video', 'personal-continue'])
+        for (var id = 1; id < 40; id++)
+          if (_key('$k-$id').evaluate().isNotEmpty)
+            t.getSemantics(_key('$k-$id')),
+    ];
+    expect(tiles, isNotEmpty);
+    for (final n in tiles) {
+      expect(
+        n,
+        isSemantics(isButton: true, isImage: false, hasTapAction: true),
+      );
+      expect(n.label, isNot(contains('★★')));
+    }
+    expect(tiles.map((n) => n.label), contains(contains('5 ★')));
+    expect(tiles.map((n) => n.label), contains(contains('% watched')));
+    handle.dispose();
+  });
+
   testWidgets('a locked library opens only with its PIN', (t) async {
     setSurface(t, const Size(1280, 800));
     final personal = FakePersonalMedia.demo();
@@ -120,38 +152,6 @@ void main() {
     await settle(t, 4);
     expect(_key('personal-library-page-1'), findsNothing);
     expect(find.text('Locked'), findsOneWidget);
-  });
-
-  testWidgets('a screen reader hears a video as one button (BUG-312)', (
-    t,
-  ) async {
-    final handle = t.ensureSemantics();
-    setSurface(t, const Size(1280, 800));
-    final personal = FakePersonalMedia.demo();
-    final s = await demoServices(personal: personal);
-    await t.pumpWidget(testApp(s, section: Section.personal));
-    await settle(t);
-    await t.tap(_key('personal-library-1'));
-    await settle(t, 4);
-    await _typePin(t, '2468');
-    await settle(t, 4);
-    final tiles = [
-      for (final k in ['personal-video', 'personal-continue'])
-        for (var id = 1; id < 40; id++)
-          if (_key('$k-$id').evaluate().isNotEmpty)
-            t.getSemantics(_key('$k-$id')),
-    ];
-    expect(tiles, isNotEmpty);
-    for (final n in tiles) {
-      expect(
-        n,
-        isSemantics(isButton: true, isImage: false, hasTapAction: true),
-      );
-      expect(n.label, isNot(contains('★★')));
-    }
-    expect(tiles.map((n) => n.label), contains(contains('5 ★')));
-    expect(tiles.map((n) => n.label), contains(contains('% watched')));
-    handle.dispose();
   });
 
   testWidgets('going to the background locks and covers', (t) async {
