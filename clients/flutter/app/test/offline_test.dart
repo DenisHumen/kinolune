@@ -27,6 +27,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/thing_row.dart';
 import 'package:kinolune/widgets/k_switch.dart';
+import 'package:kinolune/widgets/k_waiting.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -350,13 +351,10 @@ void main() {
 
     backend.advance(.25);
     await settle(t, 4);
-    final ring = t.widget<CircularProgressIndicator>(
-      find.descendant(
-        of: onTrack,
-        matching: find.byType(CircularProgressIndicator),
-      ),
+    final ring = t.widget<KWaiting>(
+      find.descendant(of: onTrack, matching: find.byType(KWaiting)),
     );
-    expect(ring.value, closeTo(.25, .01));
+    expect(ring.progress, closeTo(.25, .01));
     backend.advance(1);
     await settle(t, 4);
     expect(icon(onTrack, Icons.download_done_rounded), findsOneWidget);
