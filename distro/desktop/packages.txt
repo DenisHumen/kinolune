@@ -104,6 +104,8 @@ google-noto-sans-devanagari-vf-fonts
 glibc-langpack-en
 glibc-langpack-ru
 glibc-langpack-uk
+# Cyrillic on a screen without a desktop: the recovery mode (BUG-381)
+terminus-fonts-console
 
 # System summary with the Kinolune OS logo (DIST-003)
 fastfetch

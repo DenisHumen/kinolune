@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Steps of rescue-login.sh, see there. Runs as root in the container.
+
+The keyboard and the screen are a pseudo-terminal; rescue.service and
+emergency.service are the real units, only their terminal is another one.
+"""
+
+import os
+import pty
+import select
+import subprocess
+import sys
+import time
+
+PW = "Rescue-pass-1"
+STOCK = "/run/systemd/system/{}.service.d/90-stock.conf"
+
+
+def sh(cmd, stdin=None, check=True):
+    r = subprocess.run(["bash", "-c", cmd], input=stdin, capture_output=True, text=True)
+    if check and r.returncode:
+        sys.exit(f"FAIL: {cmd}: {r.stdout}{r.stderr}")
+    return r.stdout.strip()
+
+
+class Screen:
+    """One start of the unit MODE, seen by the person at the computer."""
+
+    def __init__(self, mode, lang="en_US"):
+        self.mode, self.seen = mode, ""
+        with open("/etc/locale.conf", "w") as f:
+            f.write(f"LANG={lang}.UTF-8\n")
+        self.fd, self.slave = pty.openpty()
+        d = f"/run/systemd/system/{mode}.service.d"
+        os.makedirs(d, exist_ok=True)
+        with open(d + "/80-test.conf", "w") as f:
+            # The container has no fonts of a screen: a serial line then.
+            f.write(f"[Service]\nTTYPath={os.ttyname(self.slave)}\nEnvironment=TERM=vt220\n")
+        sh("systemctl daemon-reload")
+        sh(f"systemctl reset-failed {mode}.service", check=False)
+        sh(f"systemctl start --no-block {mode}.service")
+
+    def wait(self, text, timeout=30):
+        end = time.monotonic() + timeout
+        while text not in self.seen:
+            if time.monotonic() > end:
+                sys.exit(f"FAIL: no '{text}' in the {self.mode} mode; the screen:\n{self.seen}\n"
+                         + sh(f"systemctl status {self.mode}.service --no-pager; journalctl -b --no-pager -n 20", check=False))
+            if select.select([self.fd], [], [], 0.3)[0]:
+                self.seen += os.read(self.fd, 65536).decode("utf-8", "replace")
+        before, self.seen = self.seen.split(text, 1)
+        return before
+
+    def type(self, text):
+        time.sleep(0.2)
+        os.write(self.fd, text.encode())
+
+    def sign_in(self, name, password):
+        self.wait("Administrator: ")
+        self.type(name + "\n")
+        self.wait("Password: ")
+        self.type(password + "\n")
+
+    def shell(self):
+        """The command line that opened: who is it, and leave it."""
+        self.type("\n")  # «Press Enter for maintenance»
+        self.type("echo I-AM-$(id -u)-$((40 + 2))\n")
+        self.wait("I-AM-0-42")
+        self.type("exit\n")
+        self.close()
+
+    def close(self):
+        end = time.monotonic() + 30
+        while sh(f"systemctl is-active {self.mode}.service", check=False) not in ("inactive", "failed"):
+            if time.monotonic() > end:
+                sys.exit(f"FAIL: {self.mode}.service does not end")
+            if select.select([self.fd], [], [], 0.3)[0]:
+                os.read(self.fd, 65536)
+
+    def stop(self):
+        sh(f"systemctl kill -s KILL {self.mode}.service; systemctl stop {self.mode}.service", check=False)
+        os.close(self.slave)
+        os.close(self.fd)
+
+
+def ok(text):
+    print("ok:", text, flush=True)
+
+
+sh("useradd -m -G wheel anna; useradd -m boris; useradd -m -G wheel empty; useradd -m -G wheel locked; passwd -d empty; "
+   "useradd -r -G wheel robot")
+sh("chpasswd", stdin=f"anna:{PW}\nboris:{PW}\nlocked:{PW}\nrobot:{PW}\n")
+sh("usermod -L locked")
+# A rule that lets anna use sudo without a password must not open this door.
+sh("echo 'anna ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/anna; chmod 0440 /etc/sudoers.d/anna")
+assert sh("getent shadow root | cut -d: -f2")[:1] in "*!", "root is not locked, nothing is proved"
+
+# What it was before: the shell of systemd only says that root is locked.
+for mode in ("rescue", "emergency"):
+    os.makedirs(os.path.dirname(STOCK.format(mode)), exist_ok=True)
+    with open(STOCK.format(mode), "w") as f:
+        f.write(f"[Service]\nExecStart=\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell {mode}\n")
+s = Screen("rescue")
+s.wait("root account is locked")
+s.stop()
+for mode in ("rescue", "emergency"):
+    os.unlink(STOCK.format(mode))
+ok("without our login nobody gets in: root is locked")
+
+for mode in ("rescue", "emergency"):
+    s = Screen(mode)
+    s.wait("recovery mode")
+    s.sign_in("anna", PW)
+    s.wait("bootc rollback")
+    s.shell()
+    s.stop()
+    ok(f"{mode}: an administrator gets the root shell with their password; exit goes on with the start")
+
+s = Screen("rescue")
+for name, password, why in (
+        ("anna", "wrong", "a wrong password"), ("anna", "", "no password, whatever sudo allows"),
+        ("boris", PW, "a person who is not an administrator"), ("empty", "", "an administrator without a password"),
+        ("locked", PW, "a locked administrator"), ("robot", PW, "a system account"),
+        ("root", "", "root itself"), ("nosuchname", PW, "an unknown name"),
+        ("-c id", PW, "an option instead of a name"), (".*", PW, "a pattern instead of a name"),
+        ("$(id)", PW, "a command instead of a name")):
+    s.sign_in(name, password)
+    before = s.wait("Wrong name or password")
+    if "maintenance" in before or "I-AM" in before:
+        sys.exit(f"FAIL: {why} opened the shell")
+    ok(f"refused: {why}")
+s.sign_in("anna", PW)
+s.wait("bootc rollback")
+s.shell()
+s.stop()
+ok("the right password still works after the refusals")
+
+s = Screen("rescue")
+s.wait("Administrator: ")
+s.type("\x04")
+s.close()
+s.stop()
+ok("Ctrl+D goes on with the usual start")
+
+# A backslash, spaces at the ends and letters outside ASCII are part of the password.
+for hard in (r" a\b\\ $HOME `id` '\"  ", "Пароль-їжак-1"):
+    sh("chpasswd", stdin=f"anna:{hard}\n")
+    s = Screen("rescue")
+    s.sign_in("anna", hard)
+    s.wait("bootc rollback")
+    s.shell()
+    s.stop()
+sh("chpasswd", stdin=f"anna:{PW}\n")
+ok("passwords with signs, spaces and Cyrillic")
+
+for lang, title, name, password, after in (
+        ("ru_RU", "режим восстановления", "Администратор: ", "Пароль: ", "Командная строка root"),
+        ("uk_UA", "режим відновлення", "Адміністратор: ", "Пароль: ", "Командний рядок root"),
+        ("de_DE", "recovery mode", "Administrator: ", "Password: ", "Command line of root")):
+    s = Screen("rescue", lang)
+    s.wait(title)
+    s.wait(name)
+    s.type("anna\n")
+    s.wait(password)
+    s.type(PW + "\n")
+    s.wait(after)
+    s.shell()
+    s.stop()
+ok("Russian, Ukrainian, and English for the rest")
+
+journal = sh("journalctl -b --no-pager")
+if PW in journal:
+    sys.exit("FAIL: the password is in the journal")
+if "anna opened the rescue shell" not in journal or "refused in the rescue mode" not in journal:
+    sys.exit("FAIL: the journal does not say who came in")
+ok("the journal names the administrator and the refusals, never the password")
+
+sh("chpasswd", stdin="root:Root-pass-1\n")
+s = Screen("rescue")
+s.wait("root password")
+s.type("Root-pass-1\n")
+s.shell()
+s.stop()
+sh("passwd -l root")
+ok("whoever gave root a password is asked for that one")
+
+sh("usermod -L anna")
+s = Screen("rescue")
+s.wait("No administrator with a password")
+s.wait("locked")
+s.stop()
+ok("no administrator: the ways that are left are named")

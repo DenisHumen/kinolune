@@ -1,0 +1,107 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# The way into the rescue and emergency modes (BUG-381, ADR
+# docs/adr/NNNN-os-recovery-login.md): root is locked on Kinolune OS, so an
+# administrator (group wheel) gives their name and password and gets the root
+# shell that sudo would give them. There is no default password, and nobody
+# gets a shell only because the system did not start.
+#
+#   alpha-rescue-login rescue|emergency    ExecStart of the two units
+#
+# Whoever set a password for root is asked for that one, as on any system.
+set -uo pipefail
+mode="${1:?rescue or emergency}"
+stock=/usr/lib/systemd/systemd-sulogin-shell
+
+hash_of() { getent shadow "$1" | cut -d: -f2; }
+if [[ "$(hash_of root)" == \$* ]]; then
+    exec "${stock}" "${mode}"
+fi
+
+declare -A T
+t() { printf '%s' "${T[${lang}.$1]}"; }
+T[en.intro]="Kinolune OS did not start the usual way: this is the recovery mode.
+Sign in as an administrator of this computer to get the command line.
+Ctrl+D goes on with the usual start."
+T[uk.intro]="Kinolune OS запустилася не як зазвичай: це режим відновлення.
+Увійдіть як адміністратор цього комп'ютера, щоб отримати командний рядок.
+Ctrl+D продовжить звичайний запуск."
+T[ru.intro]="Kinolune OS запустилась не как обычно: это режим восстановления.
+Войдите как администратор этого компьютера, чтобы получить командную строку.
+Ctrl+D продолжит обычный запуск."
+T[en.name]="Administrator: "; T[uk.name]="Адміністратор: "; T[ru.name]="Администратор: "
+T[en.password]="Password: "; T[uk.password]="Пароль: "; T[ru.password]="Пароль: "
+T[en.wrong]="Wrong name or password, or this person is not an administrator."
+T[uk.wrong]="Неправильне ім'я чи пароль, або ця людина не адміністратор."
+T[ru.wrong]="Неверное имя или пароль, или этот человек не администратор."
+T[en.nobody]="No administrator with a password was found here, so nobody can sign in.
+Choose the previous version in the boot menu, or start from the installer USB stick
+and choose the command line there."
+T[uk.nobody]="Тут не знайдено адміністратора з паролем, тож увійти нікому.
+Виберіть попередню версію в меню завантаження або запустіть комп'ютер із флешки
+інсталятора й виберіть там командний рядок."
+T[ru.nobody]="Здесь не найден администратор с паролем, поэтому войти некому.
+Выберите прежнюю версию в меню загрузки или запустите компьютер с флешки
+установщика и выберите там командную строку."
+T[en.welcome]="Command line of root. What went wrong: journalctl -xb -p warning
+Back to the previous version: bootc rollback, then systemctl reboot
+Go on with the usual start: exit"
+T[uk.welcome]="Командний рядок root. Що сталося: journalctl -xb -p warning
+Повернути попередню версію: bootc rollback, потім systemctl reboot
+Продовжити звичайний запуск: exit"
+T[ru.welcome]="Командная строка root. Что случилось: journalctl -xb -p warning
+Вернуть прежнюю версию: bootc rollback, затем systemctl reboot
+Продолжить обычный запуск: exit"
+
+lang="$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d "\"'" | cut -c1-2)"
+[[ -n "${T[${lang:-en}.intro]:-}" && -n "${lang}" ]] || lang=en
+# The default font of the screen has no Cyrillic; without ours speak English.
+if [[ "${TERM:-linux}" == linux ]] && ! setfont ter-v16n 2>/dev/null; then lang=en; fi
+
+# Administrators who have a password: an empty one does not open anything here.
+admins() {
+    local name uid
+    while IFS=: read -r name _ uid _; do
+        ((uid >= 1000 && uid < 60000)) || continue
+        [[ " $(id -nG "${name}" 2>/dev/null) " == *" wheel "* ]] || continue
+        [[ "$(hash_of "${name}")" == \$* ]] && printf '%s\n' "${name}"
+    done < <(getent passwd)
+}
+
+# The password goes through the PAM rules of su, asked by somebody who is not
+# root. Not sudo: its NOPASSWD rules would let anyone in who knows the name.
+right_password() { # NAME, the password on stdin
+    runuser -u nobody -- su -s /usr/bin/bash -c true -- "$1" >/dev/null 2>&1
+}
+
+list="$(admins)"
+if [[ -z "${list}" ]]; then
+    printf '\n%s\n\n' "$(t nobody)"
+    exec "${stock}" "${mode}"
+fi
+
+go_on() { # what the stock shell does on Ctrl+D
+    echo
+    exec systemctl default
+}
+printf '\n%s\n' "$(t intro)"
+while :; do
+    printf '\n'
+    IFS= read -r -p "$(t name)" name || go_on
+    [[ -n "${name}" ]] || continue
+    IFS= read -r -s -p "$(t password)" password || go_on
+    printf '\n'
+    if grep -qxF -e "${name}" <<< "${list}"; then
+        if right_password "${name}" <<< "${password}"; then break; fi
+    else
+        sleep 2 # as long as a wrong password takes
+    fi
+    logger -t kinolune-rescue -p auth.warning "refused in the ${mode} mode" 2>/dev/null
+    t wrong
+    printf '\n'
+done
+unset password
+logger -t kinolune-rescue -p auth.notice "${name} opened the ${mode} shell" 2>/dev/null
+printf '\n%s\n\n' "$(t welcome)"
+export SYSTEMD_SULOGIN_FORCE=1
+exec "${stock}" "${mode}"
