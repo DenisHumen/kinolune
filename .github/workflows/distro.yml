@@ -94,6 +94,9 @@ jobs:
       - name: Branding test (Kinolune OS, no Fedora brand, fastfetch logo)
         run: sudo env "PATH=$PATH" ENGINE=podman distro/tests/branding.sh "$LOCAL_TAG"
 
+      - name: Recovery mode (an administrator signs in, nobody else does)
+        run: sudo env "PATH=$PATH" ENGINE=podman distro/tests/rescue-login.sh "$LOCAL_TAG"
+
       - name: Start screen test (theme, initramfs, kernel arguments)
         run: sudo env "PATH=$PATH" ENGINE=podman distro/tests/boot-splash.sh "$LOCAL_TAG"
 

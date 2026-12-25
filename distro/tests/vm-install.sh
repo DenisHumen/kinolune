@@ -284,6 +284,8 @@ check "/ is btrfs" test "$(vm findmnt -no FSTYPE /sysroot)" = btrfs
 check "/var is the @var subvolume" grep -q "subvol=/@var" <<< "$(vm findmnt -no OPTIONS /var)"
 check "data partition mounted" test "$(vm findmnt -no FSTYPE /var/srv/data/media)" = btrfs
 check "/boot is ext4" test "$(vm findmnt -no FSTYPE /boot)" = ext4
+# BUG-310: with an automount over it, /boot can go away before the update is written.
+check "no automount over /boot" test "$(vm 'systemctl is-enabled boot.automount; systemctl is-active boot.automount' | tr '\n' ' ')" = "masked inactive "
 check "ESP is vfat" test "$(vm findmnt -no FSTYPE /boot/efi 2>/dev/null || vm "blkid -s TYPE -o value /dev/nvme0n1p1")" = vfat
 check "partition labels" test "$(vm "lsblk -no PARTLABEL /dev/nvme0n1 | grep -v '^$' | tr '\n' ' '")" = "EFI-SYSTEM boot root kinolune-data "
 check "admin is in wheel" grep -qw wheel <<< "$(vm id -nG admin)"
@@ -649,5 +651,11 @@ if (( HDDS >= 7 )); then
     check "btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
     check "the file on the mirror is intact" test "$(vm "sha256sum /var/srv/media/mirror/big.bin | cut -d' ' -f1")" = "$(vm cat /root/big.sha)"
 fi
+
+# --- the recovery mode (BUG-381), last: it makes users and passwords of its own -----------
+log "Last step: an administrator signs in to the rescue and emergency modes"
+vm python3 -B - < "${DISTRO_DIR}/tests/rescue_login.py" | tee "${W}/rescue-login.log" >&2 || die "FAILED: recovery mode"
+check "SELinux denied nothing in the recovery mode" test -z \
+    "$(vm "journalctl -b --no-pager _TRANSPORT=audit | grep -E 'avc: +denied' | grep -E 'rescue|sulogin|comm=\"(su|runuser)\"'" || true)"
 
 log "ALL CHECKS PASSED"

@@ -46,7 +46,8 @@ class Qmp:
 
 
 def sample(qmp: Qmp, folder: str) -> tuple[int, int, bytes]:
-    """Size and every 8th pixel (green channel) of every 8th row."""
+    """Size and every 7th pixel (green channel) of every 7th row. Not every 8th: the letters
+    of the console are 8 by 16, and their first column and row are empty (BUG-381)."""
     path = os.path.join(folder, "frame.ppm")
     qmp("screendump", filename=path)
     with open(path, "rb") as f:
@@ -54,8 +55,8 @@ def sample(qmp: Qmp, folder: str) -> tuple[int, int, bytes]:
     head = data.split(b"\n", 3)
     width, height = map(int, head[1].split())
     pixels = head[3]
-    rows = (pixels[y * width * 3 : (y + 1) * width * 3] for y in range(0, height, 8))
-    return width, height, b"".join(row[1::24] for row in rows)
+    rows = (pixels[y * width * 3 : (y + 1) * width * 3] for y in range(0, height, 7))
+    return width, height, b"".join(row[1::21] for row in rows)
 
 
 def lit(grid: bytes) -> float:

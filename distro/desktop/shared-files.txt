@@ -15,12 +15,15 @@ usr/lib/systemd/system/alpha-updated-session.socket
 usr/lib/systemd/system/alpha-updated.service
 usr/lib/systemd/system/alpha-updated.socket
 usr/lib/systemd/system/alpha-var-restore.service
+usr/lib/systemd/system/emergency.service.d/50-kinolune.conf
+usr/lib/systemd/system/rescue.service.d/50-kinolune.conf
 usr/lib/systemd/system/kinolune-boot-progress.service
 usr/lib/systemd/system/kinolune-update-screen.service
 usr/lib/sysusers.d/alpha.conf
 usr/lib/sysusers.d/kinolune.conf
 usr/libexec/alpha/alpha-branding
 usr/libexec/alpha/alpha-health-lib.sh
+usr/libexec/alpha/alpha-rescue-login
 usr/libexec/alpha/alpha-signature-policy
 usr/libexec/alpha/alpha-ssh-firstboot
 usr/libexec/alpha/kinolune-update-screen

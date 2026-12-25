@@ -152,6 +152,21 @@ SSH is off by default. It turns on by itself if the installation (its answer fil
 
 For fine tuning there is Cockpit: admin page → Advanced mode. It is off by default.
 
+### Recovery mode
+
+If the system did not get to its usual screen, it opens the recovery command line by itself. Sign in with the administrator name and password you set while installing. There is no other password, and nobody gets in without it.
+
+To open this mode yourself:
+
+1. Turn the computer on and, while the boot menu is visible (about a second), press the down arrow and then the up arrow: the countdown stops.
+2. On the top line press `e`.
+3. Find the line that starts with `linux`, press End, type a space and add `systemd.unit=rescue.target`.
+4. Press Ctrl+X. This lasts for one start.
+
+What you can do there: `journalctl -xb -p warning` shows what broke; `bootc rollback` and then `systemctl reboot` bring the previous version back; `exit` goes on with the usual start.
+
+If you don't remember the password, or the system does not see its disk, start the computer from the installer stick, open the text menu and choose the command line. Keep in mind that anyone with a stick and access to the computer can do the same.
+
 ## If something does not work
 
 | What happened | What to do |

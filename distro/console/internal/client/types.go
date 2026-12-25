@@ -343,6 +343,10 @@ type Update struct {
 		LastError *struct {
 			Op      string `json:"op"`
 			Message string `json:"message"`
+			// Code and Version: what the agent says to the person, the
+			// screens translate it ("upd.err." + Code).
+			Code    string `json:"code"`
+			Version string `json:"version"`
 		} `json:"last_error"`
 		Rollout *struct {
 			Notes map[string]string `json:"notes"`

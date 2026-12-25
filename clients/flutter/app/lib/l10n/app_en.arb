@@ -5879,6 +5879,15 @@
   "@osUpdateRebootNow": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
   },
+  "osUpdateReplaced": "The version you chose was replaced by {version}. Nothing was installed: choose the update again.",
+  "@osUpdateReplaced": {
+    "description": "Updates of Kinolune OS on its own screen (BUG-380): another version came out instead of the chosen one.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "osUpdateRestarting": "Restarting…",
   "@osUpdateRestarting": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
@@ -5899,6 +5908,15 @@
   "osUpdateTitle": "Kinolune OS update",
   "@osUpdateTitle": {
     "description": "Kinolune OS updates on the device's own screen (DIST-036)."
+  },
+  "osUpdateWithdrawn": "Version {version} is no longer published. Nothing was installed.",
+  "@osUpdateWithdrawn": {
+    "description": "Updates of Kinolune OS on its own screen (BUG-380): the chosen version was taken back.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
   },
   "personalAddFolder": "Add a folder",
   "personalAllVideos": "All videos",
