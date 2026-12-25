@@ -3,6 +3,7 @@
 // The parts DSN-054 gave to devices, the remote, notices and windows: what
 // they do, not how they look (that is glass_devices_screenshots_test.dart).
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/remote/remote_protocol.dart';
@@ -68,15 +69,15 @@ void main() {
       final touch = await t.startGesture(
         t.getCenter(find.byType(RemoteWheel)) + const Offset(-60, 60),
       );
-      // The first way only tells a slide from a touch.
-      await touch.moveBy(const Offset(40, 0));
+      // The side it landed on.
+      expect(sent, [RemoteButton.left]);
       sent.clear();
       const step = RemoteWheel.swipeStep;
       for (var i = 0; i < 6; i++) {
         await touch.moveBy(const Offset(step / 2, 0));
       }
       expect(sent, List.filled(sent.length, RemoteButton.right));
-      expect(sent.length, inInclusiveRange(3, 4));
+      expect(sent.length, 3);
       sent.clear();
       for (var i = 0; i < 4; i++) {
         await touch.moveBy(const Offset(0, -step / 2));
@@ -85,6 +86,91 @@ void main() {
       expect(sent.length, inInclusiveRange(1, 2));
       await touch.up();
       await settle(t, 6);
+    });
+  });
+
+  group('a thumb that rests on the wheel', () {
+    Future<(List<RemoteButton>, List<String>, Offset)> wheel(
+      WidgetTester t,
+    ) async {
+      final sent = <RemoteButton>[];
+      final felt = <String>[];
+      final context = await _home(t);
+      showKDialog<void>(
+        context: context,
+        builder: (_) => Center(
+          child: Material(
+            type: MaterialType.transparency,
+            // As on the page of the remote: something that scrolls under it.
+            child: SingleChildScrollView(
+              child: RemoteWheel(size: 280, onPress: sent.add),
+            ),
+          ),
+        ),
+      ).ignore();
+      await settle(t, 6);
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            felt.add('${call.arguments}');
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      return (sent, felt, t.getCenter(find.byType(RemoteWheel)));
+    }
+
+    testWidgets('on OK and slides sends the slide only, one click a step', (
+      t,
+    ) async {
+      final (sent, felt, middle) = await wheel(t);
+      final touch = await t.startGesture(middle);
+      await t.pump(const Duration(milliseconds: 200));
+      expect(sent, isEmpty);
+      await touch.moveBy(const Offset(RemoteWheel.swipeStep + 2, 0));
+      expect(sent, [RemoteButton.right]);
+      await touch.moveBy(const Offset(RemoteWheel.swipeStep, 0));
+      await touch.up();
+      await settle(t, 6);
+      expect(sent, [RemoteButton.right, RemoteButton.right]);
+      expect(felt, List.filled(2, 'HapticFeedbackType.selectionClick'));
+    });
+
+    testWidgets('and leaves without sliding is OK, once', (t) async {
+      final (sent, _, middle) = await wheel(t);
+      final touch = await t.startGesture(middle);
+      await t.pump(const Duration(milliseconds: 900));
+      await touch.moveBy(const Offset(4, 3));
+      expect(sent, isEmpty);
+      await touch.up();
+      await settle(t, 6);
+      expect(sent, [RemoteButton.ok]);
+    });
+
+    testWidgets('on an arrow: at once, again while held, never after a slide', (
+      t,
+    ) async {
+      final (sent, _, middle) = await wheel(t);
+      final touch = await t.startGesture(middle + const Offset(0, 110));
+      // No wait for the page that scrolls.
+      expect(sent, [RemoteButton.down]);
+      await t.pump(const Duration(milliseconds: 460));
+      await t.pump(const Duration(milliseconds: 330));
+      expect(sent, List.filled(4, RemoteButton.down));
+      sent.clear();
+      await touch.moveBy(const Offset(-20, 0));
+      await t.pump(const Duration(milliseconds: 900));
+      expect(sent, isEmpty);
+      await touch.up();
+      await settle(t, 6);
+      expect(sent, isEmpty);
     });
   });
 

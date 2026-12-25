@@ -180,10 +180,15 @@ class _RenderActions extends RenderBox
   );
 
   @override
-  double computeMaxIntrinsicWidth(double height) => getChildrenAsList().fold(
-    0,
-    (m, b) => math.max(m, b.getMaxIntrinsicWidth(height)),
-  );
+  double computeMaxIntrinsicWidth(double height) {
+    // Equal parts of one row.
+    final all = getChildrenAsList();
+    final part = all.fold<double>(
+      0,
+      (m, b) => math.max(m, b.getMaxIntrinsicWidth(height)),
+    );
+    return part * all.length + _gap * math.max(0, all.length - 1);
+  }
 
   @override
   double computeMinIntrinsicHeight(double width) =>

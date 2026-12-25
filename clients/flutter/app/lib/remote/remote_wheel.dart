@@ -4,11 +4,18 @@
 // Its four sides are the arrows, the lens in the middle is OK. The side that
 // was pressed lights up, and the ring round the lens answers with its own
 // light. A thumb can also slide over it: every [swipeStep] of the way is one
-// arrow, as on a real trackpad, so that nobody has to look down.
+// arrow, as on a real trackpad, with one click in the hand for each, so that
+// nobody has to look down.
+//
+// One recognizer decides what a touch is ([TouchAtOnce]): it takes the touch
+// the moment it lands, so nothing waits for a gesture arena. An arrow goes
+// at once and again while it is held; OK goes when the finger leaves, and
+// only if it did not slide: a thumb may rest on it.
 
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -26,6 +33,9 @@ class RemoteWheel extends StatefulWidget {
   /// How far the thumb goes for one arrow.
   static const swipeStep = 38.0;
 
+  /// A thumb that moved this far slides; until then it rests.
+  static const slop = 14.0;
+
   @override
   State<RemoteWheel> createState() => _RemoteWheelState();
 }
@@ -38,13 +48,77 @@ class _RemoteWheelState extends State<RemoteWheel>
     duration: const Duration(milliseconds: 520),
   );
   Offset _side = Offset.zero;
-  Offset _way = Offset.zero;
   bool _ok = false;
+
+  /// The side held down goes on until the finger leaves or slides.
+  final _held = HoldRepeat();
+
+  /// Where the touch landed; null: none.
+  Offset? _from;
+
+  /// The way since the last arrow of a slide.
+  Offset _way = Offset.zero;
+  bool _slides = false;
 
   @override
   void dispose() {
+    _held.stop();
     _light.dispose();
     super.dispose();
+  }
+
+  void _down(Offset at) {
+    final off = at - Offset(widget.size / 2, widget.size / 2);
+    _from = off.distance <= widget.size / 2 ? at : null;
+    _way = Offset.zero;
+    _slides = false;
+    if (_from == null) return;
+    if (off.distance <= widget.size * _lens * .54) {
+      setState(() => _ok = true);
+      return;
+    }
+    final side = off.dx.abs() > off.dy.abs()
+        ? (off.dx > 0 ? RemoteButton.right : RemoteButton.left)
+        : (off.dy > 0 ? RemoteButton.down : RemoteButton.up);
+    unawaited(HapticFeedback.lightImpact());
+    _press(side);
+    _held.start(() => _press(side));
+  }
+
+  void _move(Offset at, Offset by) {
+    final from = _from;
+    if (from == null) return;
+    if (!_slides) {
+      if ((at - from).distance < RemoteWheel.slop) return;
+      _slides = true;
+      _held.stop();
+      _way = at - from;
+      if (_ok) setState(() => _ok = false);
+    } else {
+      _way += by;
+    }
+    const step = RemoteWheel.swipeStep;
+    while (_way.dx.abs() >= step || _way.dy.abs() >= step) {
+      // One click for every step: the thumb counts them.
+      unawaited(HapticFeedback.selectionClick());
+      if (_way.dx.abs() >= _way.dy.abs()) {
+        _press(_way.dx > 0 ? RemoteButton.right : RemoteButton.left);
+        _way = Offset(_way.dx - step * _way.dx.sign, 0);
+      } else {
+        _press(_way.dy > 0 ? RemoteButton.down : RemoteButton.up);
+        _way = Offset(0, _way.dy - step * _way.dy.sign);
+      }
+    }
+  }
+
+  void _up({required bool cancelled}) {
+    _held.stop();
+    final ok = _ok && !cancelled;
+    _from = null;
+    if (_ok) setState(() => _ok = false);
+    if (!ok) return;
+    unawaited(HapticFeedback.lightImpact());
+    widget.onPress(RemoteButton.ok);
   }
 
   void _press(RemoteButton button) {
@@ -63,25 +137,14 @@ class _RemoteWheelState extends State<RemoteWheel>
       ..reverse();
   }
 
-  void _slide(DragUpdateDetails d) {
-    _way += d.delta;
-    const step = RemoteWheel.swipeStep;
-    while (_way.dx.abs() >= step || _way.dy.abs() >= step) {
-      if (_way.dx.abs() >= _way.dy.abs()) {
-        _press(_way.dx > 0 ? RemoteButton.right : RemoteButton.left);
-        _way = Offset(_way.dx - step * _way.dx.sign, 0);
-      } else {
-        _press(_way.dy > 0 ? RemoteButton.down : RemoteButton.up);
-        _way = Offset(0, _way.dy - step * _way.dy.sign);
-      }
-    }
-  }
+  /// The lens in the middle, a part of the wheel.
+  static const _lens = .37;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final size = widget.size;
-    final lens = size * .37;
+    final lens = size * _lens;
     Widget arrow(
       Alignment at,
       IconData icon,
@@ -90,20 +153,23 @@ class _RemoteWheelState extends State<RemoteWheel>
       RemoteButton button,
     ) => Align(
       alignment: at,
-      child: RemoteKey(
+      child: _Mark(
         key: key,
-        icon: icon,
         label: label,
         size: size * .31,
-        light: false,
         onPress: () => _press(button),
+        child: Icon(
+          icon,
+          size: math.min(34, size * .155),
+          color: KColors.textPrimary,
+        ),
       ),
     );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      excludeFromSemantics: true,
-      onPanStart: (_) => _way = Offset.zero,
-      onPanUpdate: _slide,
+    return TouchAtOnce(
+      onDown: _down,
+      onMove: _move,
+      onUp: () => _up(cancelled: false),
+      onCancel: () => _up(cancelled: true),
       child: SizedBox.square(
         dimension: size,
         child: PaGlass(
@@ -171,14 +237,21 @@ class _RemoteWheelState extends State<RemoteWheel>
                           active: _ok,
                           inset: lens * .055,
                           scale: lens / 62,
-                          child: RemoteKey(
+                          child: _Mark(
                             key: const ValueKey('remote-ok'),
                             label: l.remoteOk,
                             size: lens,
-                            light: false,
-                            repeats: false,
-                            onDown: (v) => setState(() => _ok = v),
                             onPress: () => widget.onPress(RemoteButton.ok),
+                            child: Text(
+                              l.remoteOk,
+                              textScaler: TextScaler.noScaling,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontSize: math.max(16, lens * .22),
+                                    color: KColors.onArt,
+                                    letterSpacing: .4,
+                                  ),
+                            ),
                           ),
                         ),
                       ),
@@ -192,6 +265,35 @@ class _RemoteWheelState extends State<RemoteWheel>
       ),
     );
   }
+}
+
+/// A place of the wheel: what is drawn there, and a button of its own for a
+/// screen reader. The touches are the wheel's.
+class _Mark extends StatelessWidget {
+  const _Mark({
+    super.key,
+    required this.label,
+    required this.size,
+    required this.onPress,
+    required this.child,
+  });
+
+  final String label;
+  final double size;
+  final VoidCallback onPress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    onTap: onPress,
+    excludeSemantics: true,
+    child: SizedBox.square(
+      dimension: size,
+      child: Center(child: child),
+    ),
+  );
 }
 
 /// The side of the wheel under the thumb: light from the rim, fading before
@@ -236,62 +338,138 @@ class _SideLight extends CustomPainter {
       old.strength != strength || old.side != side || old.colour != colour;
 }
 
+/// Something held down that goes on: once more after a moment, then quickly.
+class HoldRepeat {
+  Timer? _timer;
+
+  void start(VoidCallback again) {
+    stop();
+    _timer = Timer(const Duration(milliseconds: 450), () {
+      again();
+      _timer = Timer.periodic(
+        const Duration(milliseconds: 160),
+        (_) => again(),
+      );
+    });
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
+/// A touch from the moment it lands: it is taken at once, a page that
+/// scrolls under it does not get it. One finger at a time.
+class TouchAtOnce extends StatelessWidget {
+  const TouchAtOnce({
+    super.key,
+    required this.onDown,
+    this.onMove,
+    required this.onUp,
+    required this.onCancel,
+    required this.child,
+  });
+
+  final ValueChanged<Offset> onDown;
+  final void Function(Offset at, Offset by)? onMove;
+  final VoidCallback onUp;
+  final VoidCallback onCancel;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    gestures: {
+      _AtOnce: GestureRecognizerFactoryWithHandlers<_AtOnce>(
+        _AtOnce.new,
+        (r) => r.touch = this,
+      ),
+    },
+    child: child,
+  );
+}
+
+class _AtOnce extends OneSequenceGestureRecognizer {
+  late TouchAtOnce touch;
+  int? _pointer;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (_pointer != null) return;
+    super.addAllowedPointer(event);
+    _pointer = event.pointer;
+    resolve(GestureDisposition.accepted);
+    invokeCallback('onDown', () => touch.onDown(event.localPosition));
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event.pointer != _pointer) return;
+    if (event is PointerMoveEvent) {
+      invokeCallback(
+        'onMove',
+        () => touch.onMove?.call(event.localPosition, event.localDelta),
+      );
+    } else if (event is PointerUpEvent) {
+      _pointer = null;
+      invokeCallback('onUp', touch.onUp);
+    } else if (event is PointerCancelEvent) {
+      _pointer = null;
+      invokeCallback('onCancel', touch.onCancel);
+    }
+    stopTrackingIfPointerNoLongerDown(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {}
+
+  @override
+  String get debugDescription => 'touch at once';
+}
+
 /// A key of the remote: works on touch down, as a real one, and goes on
 /// while it is held.
 class RemoteKey extends StatefulWidget {
   const RemoteKey({
     super.key,
-    this.icon,
+    required this.icon,
     required this.label,
     required this.onPress,
     this.size = 56,
-    this.light = true,
     this.repeats = true,
-    this.onDown,
   });
 
-  final IconData? icon;
+  final IconData icon;
   final String label;
   final VoidCallback onPress;
   final double size;
-
-  /// Lights up under the finger by itself.
-  final bool light;
   final bool repeats;
-  final ValueChanged<bool>? onDown;
 
   @override
   State<RemoteKey> createState() => _RemoteKeyState();
 }
 
 class _RemoteKeyState extends State<RemoteKey> {
-  Timer? _hold;
+  final _held = HoldRepeat();
   bool _down = false;
 
-  void _press() {
+  void _press(Offset _) {
     unawaited(HapticFeedback.lightImpact());
     widget.onPress();
     setState(() => _down = true);
-    widget.onDown?.call(true);
-    if (!widget.repeats) return;
-    _hold = Timer(const Duration(milliseconds: 450), () {
-      _hold = Timer.periodic(
-        const Duration(milliseconds: 160),
-        (_) => widget.onPress(),
-      );
-    });
+    if (widget.repeats) _held.start(() => widget.onPress());
   }
 
   void _release() {
-    _hold?.cancel();
-    if (!mounted || !_down) return;
-    setState(() => _down = false);
-    widget.onDown?.call(false);
+    _held.stop();
+    if (mounted && _down) setState(() => _down = false);
   }
 
   @override
   void dispose() {
-    _hold?.cancel();
+    _held.stop();
     super.dispose();
   }
 
@@ -301,11 +479,10 @@ class _RemoteKeyState extends State<RemoteKey> {
     label: widget.label,
     onTap: widget.onPress,
     excludeSemantics: true,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _press(),
-      onTapUp: (_) => _release(),
-      onTapCancel: _release,
+    child: TouchAtOnce(
+      onDown: _press,
+      onUp: _release,
+      onCancel: _release,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         width: widget.size,
@@ -313,23 +490,13 @@ class _RemoteKeyState extends State<RemoteKey> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: KColors.overlay(widget.light && _down ? .2 : 0),
+          color: KColors.overlay(_down ? .2 : 0),
         ),
-        child: widget.icon == null
-            ? Text(
-                widget.label,
-                textScaler: TextScaler.noScaling,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontSize: math.max(16, widget.size * .22),
-                  color: KColors.onArt,
-                  letterSpacing: .4,
-                ),
-              )
-            : Icon(
-                widget.icon,
-                size: math.min(34, widget.size * .5),
-                color: KColors.textPrimary,
-              ),
+        child: Icon(
+          widget.icon,
+          size: math.min(34, widget.size * .5),
+          color: KColors.textPrimary,
+        ),
       ),
     ),
   );

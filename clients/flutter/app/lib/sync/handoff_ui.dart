@@ -174,6 +174,8 @@ class HandoffToast extends StatelessWidget {
       title: title,
       titleLines: 2,
       detail: subtitle,
+      detailLines: 2,
+      hug: true,
       actions: [
         if (action case final words?)
           NoticeButton(
@@ -183,6 +185,8 @@ class HandoffToast extends StatelessWidget {
             main: true,
             onPressed: onAction,
           ),
+      ],
+      ends: [
         if (onClose != null)
           NoticeButton.close(
             key: const ValueKey('handoff-close'),

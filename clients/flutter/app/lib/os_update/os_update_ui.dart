@@ -80,15 +80,20 @@ class _OsUpdateNoticeHostState extends State<OsUpdateNoticeHost> {
   Widget build(BuildContext context) {
     final v = _shown;
     final reduce = PaMotion.of(context).reduceMotion;
+    final d = KDensity.of(context);
+    final compact = d.isCompact(context);
     return Stack(
       children: [
         Positioned.fill(child: widget.child),
         Positioned(
-          left: 12,
-          right: KDensity.of(context).isCompact(context) ? 12 : 20,
-          top: MediaQuery.paddingOf(context).top + 64,
+          // Where every notice stands (notice_host.dart).
+          left: 8,
+          right: compact ? 8 : (d.isTv ? 40 : 20),
+          top:
+              MediaQuery.paddingOf(context).top +
+              (compact ? 8 : (d.isTv ? 92 : 78)),
           child: Align(
-            alignment: Alignment.topRight,
+            alignment: compact ? Alignment.topCenter : Alignment.topRight,
             heightFactor: 1,
             child: AnimatedSwitcher(
               duration: reduce ? Duration.zero : KMotion.page,
@@ -126,8 +131,9 @@ class _Notice extends StatelessWidget {
       label: text,
       excludeSemantics: true,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
+        constraints: const BoxConstraints(maxWidth: 520),
         child: NoticeCapsule(
+          hug: true,
           leading: const NoticeSign(Icons.system_update_alt_rounded),
           title: text,
           titleLines: 2,
