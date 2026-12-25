@@ -554,12 +554,21 @@ class LiveNotificationController extends ChangeNotifier {
   bool _enabled = true;
   bool _ready = false;
   bool _permitted = false;
+  LivePower get power => _power;
   LivePower _power = LivePower.plugged;
   LiveEventSource? _source;
   StreamSubscription<LiveEvent>? _sub;
   List<LiveWatch> _channels = const [];
   LiveStatusInfo? _status;
   final List<LiveAlertInfo> _shown = [];
+  bool _disposed = false;
+
+  /// The system is asking the user whether notifications may be shown: one
+  /// watcher waits for the answer, and looks at everything again then.
+  bool _asking = false;
+
+  /// Counts the sign-ins: a watcher made for an earlier one is not started.
+  int _signIn = 0;
   void _listener() => unawaited(_sync());
 
   /// Notifications on (Settings); on by default.
@@ -627,6 +636,7 @@ class LiveNotificationController extends ChangeNotifier {
 
   /// The sign-in changed: a new watcher for the new token.
   Future<void> restart() async {
+    _signIn++;
     _stop();
     await _sync();
   }
@@ -675,7 +685,7 @@ class LiveNotificationController extends ChangeNotifier {
   }
 
   Future<void> _sync() async {
-    if (!_ready) return;
+    if (!_ready || _disposed) return;
     final channels = _wanted();
     final want = channels.any((c) => c.notify) || _recording.isNotEmpty;
     if (!want) {
@@ -693,12 +703,31 @@ class LiveNotificationController extends ChangeNotifier {
       }
       return;
     }
+    // UI-076: the answer may take minutes, with the app in use meanwhile.
+    if (_asking) return;
     final next = sourceFor();
     if (next == null) return;
-    _permitted = await _out.prepare(InAppNoticeKind.live);
+    final signIn = _signIn;
+    final account = twitch.account?.userId;
+    _asking = true;
+    try {
+      _permitted = await _out.prepare(InAppNoticeKind.live);
+    } finally {
+      _asking = false;
+    }
+    final now = _wanted();
+    if (_disposed ||
+        !(now.any((c) => c.notify) || _recording.isNotEmpty) ||
+        twitch.account?.userId != account ||
+        signIn != _signIn) {
+      next.stop();
+
+      // Another account, or nothing to watch: from the beginning.
+      return _sync();
+    }
     _source = next;
-    _channels = channels;
-    _sub = next.start(channels, _power).listen(_onEvent);
+    _channels = now;
+    _sub = next.start(now, _power).listen(_onEvent);
     notifyListeners();
   }
 
@@ -760,6 +789,7 @@ class LiveNotificationController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     twitch.removeListener(_listener);
     _stop();
     super.dispose();

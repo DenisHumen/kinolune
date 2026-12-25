@@ -38,6 +38,7 @@ import '../twitch/twitch_service.dart';
 import '../widgets/artwork.dart' show kDemoArtScheme;
 import '../widgets/artwork_image.dart' show artworkProvider;
 import '../widgets/format.dart';
+import '../widgets/local_pictures.dart';
 import 'availability_notices.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart' show maxNoticeMedia, noticeMediaPage;
@@ -67,6 +68,7 @@ Future<LibraryItem> waitForArt(
       (i.backdropUrl ?? i.posterUrl)?.isNotEmpty ?? false;
   final deadline = DateTime.now().add(wait);
   var current = item;
+  await findPosters([if (item.backdropUrl == null) item], atMost: wait);
   while (!hasArt(current) && DateTime.now().isBefore(deadline)) {
     await Future<void>.delayed(step);
     if (stop?.call() ?? false) break;
@@ -99,10 +101,11 @@ class NoticeFeeds {
   int? _profileId;
   AvailabilityNotices? _availability;
 
-  /// Follows the events once [services] has loaded.
+  /// Follows the events once [services] has all of its services (UI-076):
+  /// that is before sync starts, so none of its events is missed.
   void start() {
     if (_started || _disposed) return;
-    if (!services.loaded) {
+    if (!services.loaded || !services.joined) {
       services.addListener(_waitLoaded);
       return;
     }
@@ -154,7 +157,7 @@ class NoticeFeeds {
   }
 
   void _waitLoaded() {
-    if (!services.loaded) return;
+    if (!services.loaded || !services.joined) return;
     services.removeListener(_waitLoaded);
     start();
   }

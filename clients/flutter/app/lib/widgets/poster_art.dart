@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../services/app_services.dart';
 import 'artwork.dart';
+import 'local_pictures.dart';
 import 'video_frame_image.dart';
 
 class PosterArt extends StatelessWidget {
@@ -21,7 +22,7 @@ class PosterArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final poster = url ?? item.posterUrl;
+    final poster = url ?? posterOf(context, item);
     final art = Artwork(
       url: poster,
       seed: item.id,

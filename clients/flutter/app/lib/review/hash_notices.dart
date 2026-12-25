@@ -15,6 +15,7 @@ import 'package:pa_core/pa_core.dart' show CoreMatchNotice;
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
@@ -27,7 +28,8 @@ class HashNoticesBanner extends StatefulWidget {
   State<HashNoticesBanner> createState() => _HashNoticesBannerState();
 }
 
-class _HashNoticesBannerState extends State<HashNoticesBanner> {
+class _HashNoticesBannerState extends State<HashNoticesBanner>
+    with FirstFramePart {
   RustLibrary? _library;
   List<CoreMatchNotice> _notices = const [];
   StreamSubscription<void>? _sub;
@@ -43,6 +45,7 @@ class _HashNoticesBannerState extends State<HashNoticesBanner> {
       _sub = rust?.dataChanges.listen((_) => _load());
       _load();
     }
+    if (rust == null) partRead();
   }
 
   @override
@@ -58,6 +61,7 @@ class _HashNoticesBannerState extends State<HashNoticesBanner> {
     } catch (_) {
       notices = const [];
     }
+    partRead();
     if (mounted) setState(() => _notices = notices);
   }
 

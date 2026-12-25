@@ -36,6 +36,8 @@ import '../widgets/focusable.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
+import '../widgets/local_pictures.dart';
+import 'video_opening.dart';
 import '../widgets/k_panel.dart';
 import 'season_art.dart';
 
@@ -497,8 +499,10 @@ class _DetailHeroState extends State<DetailHero> {
           height: heroHeight,
           // DSN-053: the picture is the lamp of the page.
           child: ArtRoomSource(
-            backdropUrl: (widget.art ?? DetailArt.of(widget.item)).backdropUrl,
-            posterUrl: (widget.art ?? DetailArt.of(widget.item)).posterUrl,
+            backdropUrl:
+                (widget.art ?? DetailArt.of(context, widget.item)).backdropUrl,
+            posterUrl:
+                (widget.art ?? DetailArt.of(context, widget.item)).posterUrl,
             seed: widget.item.id,
             // Drawn again by the shell in the strip under the panel.
             child: trailer == null
@@ -656,7 +660,7 @@ class DetailBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     // DSN-040: edge to edge at any window shape; a narrower picture is
     // continued in its own colours (a poster when there is no backdrop).
-    final a = this.art ?? DetailArt.of(item);
+    final a = this.art ?? DetailArt.of(context, item);
     final art = ArtCrossFade(
       artKey: a.backdropUrl ?? a.posterUrl,
       child: HeroArt(
@@ -708,6 +712,7 @@ class DetailPoster extends StatelessWidget {
     final d = KDensity.of(context);
     final w = d.isTv ? 170.0 : 200.0;
     final radius = BorderRadius.circular(d.cardRadius);
+    final url = this.url ?? posterOf(context, item);
     return Container(
       key: const ValueKey('detail-poster'),
       width: w,
@@ -727,7 +732,7 @@ class DetailPoster extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: ExcludeSemantics(
             child: ArtCrossFade(
-              artKey: url ?? item.posterUrl,
+              artKey: url,
               child: PosterArt(
                 item: item,
                 url: url,
@@ -1171,6 +1176,7 @@ Future<void> playExtra(
   MediaExtra extra,
 ) async {
   final services = Services.read(context);
+  VideoOpening.drop(forVideo: true);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
@@ -1180,7 +1186,8 @@ Future<void> playExtra(
         request: PlayRequest(
           uri: extra.playbackUri,
           title: '${item.title}  ${extra.title}',
-          artworkUri: item.backdropUrl ?? item.posterUrl,
+          artworkUri: item.backdropUrl,
+          artworkLater: () => item.posterUrl,
           durationMs: extra.durationMs,
         ),
         engineFactory: services.playerEngineFactory,

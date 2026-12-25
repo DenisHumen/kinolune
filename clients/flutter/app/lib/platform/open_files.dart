@@ -21,6 +21,7 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../screens/playback.dart';
+import '../screens/video_opening.dart';
 import '../services/app_services.dart';
 import '../shell/app_shell.dart';
 import '../sources/source_browser.dart';
@@ -67,6 +68,9 @@ Future<void> openFiles(
     media.add(film);
   }
 
+  // UI-076: before anything is waited for: a film that waits for the
+  // services gives way to what is opened now.
+  VideoOpening.drop(forVideo: true);
   final known = await _LibraryFiles.read(services);
   final files = await Future.wait(media.map(known.find));
   if (!start.wanted || !shell.mounted) return;
@@ -159,7 +163,11 @@ class _LibraryFiles {
   static Future<_LibraryFiles> read(AppServices services) async {
     List<ManagedSource>? sources;
     try {
-      sources = await services.sourceManager.list();
+      // Right after the start they are still being connected (UI-076): the
+      // file does not wait for a keychain that is silent.
+      sources = await services.sourceManager.list().timeout(
+        const Duration(seconds: 5),
+      );
     } on Object catch (e) {
       debugPrint('Sources not read: $e');
     }

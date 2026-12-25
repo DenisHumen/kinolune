@@ -45,6 +45,7 @@ import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
+import '../video_opening.dart';
 import 'twitch_embed_screen.dart'
     show TwitchEmbedSurfaceFactory, WebViewTwitchSurface, TwitchEmbedSurface;
 import '../../widgets/k_overlays.dart';
@@ -164,6 +165,7 @@ Future<void> openTwitchMultiview(
     logins = await showMultiviewPicker(context, live: streams, max: max);
     if (logins.isEmpty || !context.mounted) return;
   }
+  VideoOpening.drop(forVideo: true);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

@@ -92,14 +92,14 @@ void main() {
     // LIB-019: the core's stream proxy, with a per-process token.
     const proxied = 'http://127.0.0.1:40123/token/3/Movies/poster.jpg';
     final cache = _FakeCache(file);
-    expect(artworkProvider(proxied, cache: cache), isA<NetworkImage>());
+    expect(artworkProvider(proxied, cache: cache), isA<LoopbackArtworkImage>());
     expect(
       (artworkProvider(
         proxied,
         width: 256,
         cache: cache,
       ) as ResizeImage).imageProvider,
-      isA<NetworkImage>(),
+      isA<LoopbackArtworkImage>(),
     );
     expect(isLoopbackUrl(proxied), isTrue);
     expect(isLoopbackUrl('http://localhost:1/x'), isTrue);

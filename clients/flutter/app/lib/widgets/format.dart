@@ -123,7 +123,7 @@ List<Album> groupAlbums(AppLocalizations l, List<LibraryItem> tracks) {
             t.artist ?? l.musicUnknownArtist,
             t.year,
             albumSeedFor(t),
-            t.posterUrl,
+            t,
           ),
         )
         .tracks
@@ -136,9 +136,11 @@ List<Album> groupAlbums(AppLocalizations l, List<LibraryItem> tracks) {
 }
 
 class Album {
-  Album(this.title, this.artist, this.year, this.artSeed, [this.artUrl]);
+  Album(this.title, this.artist, this.year, this.artSeed, [this.artItem]);
   final String title;
-  final String? artUrl;
+
+  /// The track whose picture is the cover.
+  final LibraryItem? artItem;
   final String artist;
   final int? year;
   final String artSeed;

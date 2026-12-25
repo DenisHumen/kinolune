@@ -31,6 +31,7 @@ import 'package:pa_player/pa_player.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../screens/twitch/twitch_widgets.dart' show LiveViewerCount;
+import '../screens/video_opening.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import 'twitch_service.dart';
@@ -186,6 +187,8 @@ class TwitchMiniPlayerController extends ChangeNotifier {
       _end(session);
       return;
     }
+    // The stream comes back over the whole window.
+    VideoOpening.drop(forVideo: true);
     final route = MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => _TwitchPlayerSlot(controller: this, session: session),

@@ -663,11 +663,18 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final personal = _personal!;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final uris = await personal.playUris(_library.id, v);
-    if (!mounted) return;
+    final playing = OutsideVideo(context);
+    final uris = await personal.playUris(_library.id, v).onError((
+      Object e,
+      st,
+    ) {
+      playing.ended(played: false);
+      return Error.throwWithStackTrace(e, st);
+    });
+    if (!mounted) return playing.ended(played: false);
     if (uris.isEmpty) {
       messenger?.showSnackBar(SnackBar(content: Text(l.personalCannotPlay)));
-      return;
+      return playing.ended(played: false);
     }
     final id = _library.id;
     await playOutsideLibrary(
@@ -701,6 +708,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         fullscreenDialog: true,
         builder: builder,
       ),
+      video: playing,
     );
     // The row and the tiles show where it was left.
     unawaited(_load());

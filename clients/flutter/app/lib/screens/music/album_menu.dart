@@ -16,6 +16,7 @@ import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/local_pictures.dart';
 import '../../widgets/long_press_menu.dart';
 import '../media_delete_ui.dart';
 import 'music_pages.dart' show openAlbum, openArtist;
@@ -96,10 +97,12 @@ Future<void> showAlbumMenu(
     onPreviewTap: () => openAlbum(context, index, album),
     preview: LongPressMenuPreview(
       aspectRatio: 1,
-      art: Artwork(
-        url: album.artUrl,
-        seed: album.artSeed,
-        style: ArtStyle.album,
+      art: Builder(
+        builder: (context) => Artwork(
+          url: coverOf(context, album.artItem, album.artUrl),
+          seed: album.artSeed,
+          style: ArtStyle.album,
+        ),
       ),
       title: title,
       subtitle: [

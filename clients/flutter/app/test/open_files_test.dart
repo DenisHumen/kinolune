@@ -106,6 +106,15 @@ Future<void> _close(WidgetTester t) async {
 }
 
 void main() {
+  // On Windows the player asks which formats go to the receiver untouched,
+  // and in a test nobody answers.
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AudioPassthrough.channelName),
+          (_) async => '',
+        );
+  });
   tearDown(() {
     AppLinkQueue.instance.reset();
     LaunchLinks.reset();
@@ -274,6 +283,47 @@ void main() {
     expect(players, findsOneWidget);
     expect(_player(t).request.title, 'First Film');
     expect(app.films.where((e) => !e.disposed), hasLength(1));
+    await _close(t);
+  });
+
+  testWidgets('the same film opened twice at once opens', (t) async {
+    final app = await _start(t);
+    AppLinkQueue.instance
+      ..add(const FileLink('/media/Films/First.mkv'))
+      ..add(const FileLink('/media/Films/First.mkv'));
+    await settle(t, 20);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(_player(t).request.title, 'First Film');
+    expect(app.films.where((e) => !e.disposed), hasLength(1));
+    await _close(t);
+  });
+
+  testWidgets('music a film paused is offered after the file in its place', (
+    t,
+  ) async {
+    final app = await _start(t);
+    final music = app.services.music;
+    final offer = find.byKey(
+      const ValueKey('music-resume-offer'),
+      skipOffstage: false,
+    );
+    await music.play([const PlayRequest(uri: '/song.flac', title: 'Song')]);
+    await _open(t, ['/media/Films/First.mkv']);
+    expect(music.playing, isFalse);
+    await t.pump(const Duration(seconds: 1));
+    await _open(t, ['/elsewhere/holiday.mkv']);
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    expect(_player(t).request.title, 'holiday.mkv');
+    expect(offer, findsNothing);
+    _player(t).exit();
+    await settle(t, 20);
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(offer, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('music-resume')));
+    await settle(t, 4);
+    expect(music.playing, isTrue);
+    music.pause();
     await _close(t);
   });
 

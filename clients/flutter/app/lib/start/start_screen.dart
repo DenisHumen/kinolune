@@ -6,7 +6,8 @@
 //
 //  * it appears only when the first screen needs longer than [patience];
 //  * it goes the moment the app is ready: the app is built below it, takes
-//    input at once, and the mark melts away over it;
+//    input at once, and the mark melts away over it. Ready is Home with its
+//    content (UI-076): the mark never uncovers a page that is still loading;
 //  * a quick start never sees it and pays nothing: not even its pictures
 //    are loaded.
 //
@@ -66,11 +67,12 @@ abstract final class StartScreen {
   }
 
   /// What `main` runs at the end: [app] itself after a quick start, [app]
-  /// with the mark melting away over it when the start screen was shown.
-  static Widget over(Widget app) {
+  /// with the mark melting away over it when the start screen was shown. The
+  /// mark stays whole until [ready] (null: the first frame of [app]).
+  static Widget over(Widget app, {Future<void>? ready}) {
     final wasShown = _shown;
     dismiss();
-    return wasShown ? _Melt(child: app) : app;
+    return wasShown ? _Melt(ready: ready, child: app) : app;
   }
 
   static const _mark = AssetImage('assets/brand/start.png');
@@ -187,12 +189,14 @@ class _StartMarkState extends State<StartMark>
   }
 }
 
-/// [child] with the mark leaving over it. The child is ready and takes input
-/// from its first frame; only the picture above it fades.
+/// [child] with the mark leaving over it once [ready]. From then on the child
+/// takes input; only the picture above it fades. Before that nobody can press
+/// what they do not see.
 class _Melt extends StatefulWidget {
-  const _Melt({required this.child});
+  const _Melt({required this.child, this.ready});
 
   final Widget child;
+  final Future<void>? ready;
 
   @override
   State<_Melt> createState() => _MeltState();
@@ -203,6 +207,7 @@ class _MeltState extends State<_Melt> with SingleTickerProviderStateMixin {
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) setState(() => _gone = true);
     });
+  late bool _leaving = widget.ready == null;
   bool _gone = false;
 
   @override
@@ -210,8 +215,18 @@ class _MeltState extends State<_Melt> with SingleTickerProviderStateMixin {
     super.initState();
     // The first frame of the app is the heavy one; the melt starts after it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _out.forward();
+      if (widget.ready case final ready?) {
+        unawaited(ready.whenComplete(_leave));
+      } else {
+        _leave();
+      }
     });
+  }
+
+  void _leave() {
+    if (!mounted) return;
+    if (!_leaving) setState(() => _leaving = true);
+    _out.forward();
   }
 
   @override
@@ -229,6 +244,7 @@ class _MeltState extends State<_Melt> with SingleTickerProviderStateMixin {
       widget.child,
       if (!_gone)
         IgnorePointer(
+          ignoring: _leaving,
           child: FadeTransition(
             opacity: ReverseAnimation(
               CurvedAnimation(parent: _out, curve: Curves.easeOut),

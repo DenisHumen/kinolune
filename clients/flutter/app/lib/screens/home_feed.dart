@@ -11,13 +11,15 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show Listenable, ValueListenable, visibleForTesting;
 
 import '../fakes/fake_home_catalog.dart';
 import '../fakes/fake_library.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
+import '../sources/server_family.dart' show ServerFamily;
 import '../widgets/format.dart';
 
 /// What a card of the Continue row is; shown as a type badge.
@@ -373,9 +375,21 @@ class HomeFeed {
       (p.durationMs > 0 && p.positionMs / p.durationMs > continueWatchingMax);
 
   /// Poster rows: recently added, pinned smart shelves, genres.
-  Stream<List<HomeShelf>> shelves() => latestOnChange(_changes(), _shelves);
+  Stream<List<HomeShelf>> shelves() => latestOnChange(
+    _changes(),
+    () async => [...await _recentShelves(), ...await _moreShelves()],
+  );
 
-  Future<List<HomeShelf>> _shelves() async {
+  /// The first of [shelves] alone: Home shows them near the top, and the
+  /// others take a dozen queries (UI-076).
+  Stream<List<HomeShelf>> recentShelves() =>
+      latestOnChange(_changes(), _recentShelves);
+
+  /// The rest of [shelves].
+  Stream<List<HomeShelf>> moreShelves() =>
+      latestOnChange(_changes(), _moreShelves);
+
+  Future<List<HomeShelf>> _recentShelves() async {
     const none = <LibraryItem>[];
     final out = <HomeShelf>[];
     for (final (kind, shelf) in const [
@@ -388,6 +402,12 @@ class HomeFeed {
       );
       if (items.isNotEmpty) out.add(HomeShelf(kind: shelf, items: items));
     }
+    return out;
+  }
+
+  Future<List<HomeShelf>> _moreShelves() async {
+    const none = <LibraryItem>[];
+    final out = <HomeShelf>[];
     final pinned = await _safe(
       () => catalog.pinnedShelves(
         rowLimit,
@@ -450,21 +470,83 @@ Stream<T> latestOnChange<T>(Stream<void> ticks, Future<T> Function() run) {
   return c.stream;
 }
 
-/// The latest list of each stream, concatenated; a stream that has not
+/// The titles of [kind] Home shows: its row and the hero's first pick.
+///
+/// UI-076: one page of the core's list, in the order of the section, not
+/// all of it: five thousand films held the main thread for a tenth of a
+/// second before the first frame. With servers of the user ([family]) the
+/// whole list is needed: their titles are compared with it.
+Stream<List<LibraryItem>> homeTitles(
+  Library lib,
+  ItemKind kind,
+  ServerFamily? family,
+) {
+  Stream<List<LibraryItem>> all() =>
+      kind == ItemKind.show ? lib.shows() : lib.movies();
+  if (lib is! RustLibrary) return all();
+  return homePageOrAll(
+    page: () => lib
+        .watchQuery(LibraryQuery(kind), limit: HomeFeed.rowLimit)
+        .map((p) => p.items),
+    all: all,
+    needsAll: () =>
+        family != null && (family.active || family.titles(kind).isNotEmpty),
+    changes: family,
+  );
+}
+
+/// [page], or [all] from the moment [needsAll] says so ([changes] tells
+/// when to ask).
+@visibleForTesting
+Stream<T> homePageOrAll<T>({
+  required Stream<T> Function() page,
+  required Stream<T> Function() all,
+  required bool Function() needsAll,
+  required Listenable? changes,
+}) => Stream.multi((c) {
+  bool? whole;
+  StreamSubscription<T>? sub;
+  void follow() {
+    final now = needsAll();
+    if (now == whole) return;
+    whole = now;
+    unawaited(sub?.cancel());
+    sub = (now ? all : page)().listen(c.add, onError: c.addError);
+  }
+
+  follow();
+  changes?.addListener(follow);
+  c.onCancel = () {
+    changes?.removeListener(follow);
+    return sub?.cancel();
+  };
+});
+
+/// The latest list of each stream, concatenated, from the first list of the
+/// first stream on (UI-076: Home waits for the library, not only for Twitch);
+/// another stream that has not
 /// emitted yet counts as empty.
 Stream<List<T>> combineLatestLists<T>(List<Stream<List<T>>> streams) {
   if (streams.length == 1) return streams.single.map((l) => [...l]);
   late StreamController<List<T>> c;
   final latest = List<List<T>>.filled(streams.length, const []);
+  var firstRead = false;
   final subs = <StreamSubscription<List<T>>>[];
   c = StreamController<List<T>>(
     onListen: () {
       for (var i = 0; i < streams.length; i++) {
         subs.add(
-          streams[i].listen((v) {
-            latest[i] = v;
-            c.add([for (final l in latest) ...l]);
-          }, onError: c.addError),
+          streams[i].listen(
+            (v) {
+              latest[i] = v;
+              if (i == 0) firstRead = true;
+              if (firstRead) c.add([for (final l in latest) ...l]);
+            },
+            onError: (Object e, StackTrace s) {
+              if (i == 0) firstRead = true;
+              c.addError(e, s);
+            },
+          ),
         );
       }
     },
