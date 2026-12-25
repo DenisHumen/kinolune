@@ -462,24 +462,25 @@ def first_start():
 
 
 def real():
-    """What a stranger's machine does by itself on its first night, on the public channel."""
+    """What a stranger's machine does by itself on its first nights, on the public channel.
+    Forward or nowhere: a channel that is behind the ISO must not take the system back."""
     v0 = version()
     agent("/v1/update/check")
-    st = idle()
-    av = (st.get("update") or {}).get("available") or {}
-    record("fact: what the default channel offers", None, f"installed {v0}; offered {av}")
-    b = boot_id()
-    r = api("PUT", "/v1/settings", {"window": "00:00-23:59"})
-    record("fact: only the maintenance window was moved to now", None, r)
-    try:
-        v, h = wait_reboot(b, 2700)
-    except RuntimeError as e:
-        record("fact: the machine did not update itself in 45 min", None, f"{e} {json.dumps(api('GET', '/v1/status'))[:900]}")
-        return
-    ts = ssh("bootc status --format=json | python3 -c 'import json,sys;s=json.load(sys.stdin)[\"status\"];print([(k,s[k][\"image\"][\"version\"],s[k][\"image\"][\"timestamp\"]) for k in (\"booted\",\"rollback\") if s.get(k)])'")
-    dates = re.findall(r"20\d\d-\d\d-\d\dT[\d:]+", ts)
-    record("the automatic update goes forward, not back", len(dates) == 2 and dates[0] >= dates[1], f"{v0} -> {v}, healthy {h}; {ts}")
-    record("fact: after it", None, ssh("systemctl --failed --no-legend --plain; curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8487/health", check=False))
+    st = idle().get("update") or {}
+    record("fact: what the default channel offers", None, f"installed {v0}; available {st.get('available')}; older {st.get('older')}")
+    seen = by_itself(1200)
+    st = idle().get("update") or {}
+    if len(seen) == 1:
+        # An offer that was not taken in 20 minutes is a failure as well.
+        record("the automatic update goes forward, not back", st.get("state") == "up-to-date",
+               f"stayed on {v0}, state {st.get('state')}, the channel is older: {bool(st.get('older'))}, {json.dumps(st)[:500]}")
+    else:
+        ts = ssh("bootc status --format=json | python3 -c 'import json,sys;s=json.load(sys.stdin)[\"status\"];print([(k,s[k][\"image\"][\"version\"],s[k][\"image\"][\"timestamp\"]) for k in (\"booted\",\"rollback\") if s.get(k)])'")
+        dates = re.findall(r"20\d\d-\d\d-\d\dT[\d:]+", ts)
+        record("the automatic update goes forward, not back", len(dates) == 2 and dates[0] >= dates[1], f"seen {seen}; {ts}")
+    v, h = up()
+    media = ssh("curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:8487/health", check=False)
+    record("the media server works after the first nights", h and media == "200", f"{v}, healthy {h}, /health {media}")
     record("files kept after it", shas() == KEEP, "")
 
 

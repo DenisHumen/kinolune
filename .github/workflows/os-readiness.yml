@@ -16,10 +16,10 @@ on:
         description: "Put the update agent and distro/rootfs of this branch over :nightly"
         type: boolean
         default: false
-  # BUG-387, for the time of the branch: proof on the runners.
+  # For the time of the branch: proof on the runners, with the ISO built from it.
   push:
-    branches: ["fix/BUG-387-*"]
-    paths: [".github/workflows/os-readiness.yml", "distro/tests/vm-iso-update.py"]
+    branches: ["fix/BUG-389-*"]
+    paths: [".github/workflows/os-readiness.yml"]
 
 permissions:
   contents: read
