@@ -3491,7 +3491,7 @@ class RustLibrary
 
   @override
   Future<int> interestedAgainAll({String? parentToken}) =>
-      _core.interestedAgainAll(parentToken: parentToken);
+      _managed((t) => _core.interestedAgainAll(parentToken: parentToken ?? t));
 
   @override
   Future<RecommendationsState> recommendationsState() async {
@@ -3505,8 +3505,12 @@ class RustLibrary
   }
 
   @override
-  Future<void> clearRecommendations({String? parentToken}) =>
-      _core.clearRecommendations(atMs: _msOf(null), parentToken: parentToken);
+  Future<void> clearRecommendations({String? parentToken}) => _managed(
+    (t) => _core.clearRecommendations(
+      atMs: _msOf(null),
+      parentToken: parentToken ?? t,
+    ),
+  );
 
   @override
   Future<ShowAiring?> showAiring(String showId) async {

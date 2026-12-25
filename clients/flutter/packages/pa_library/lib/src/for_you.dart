@@ -176,15 +176,15 @@ abstract interface class LibraryForYou {
   /// «Отменить»: as if the mark had never been.
   Future<bool> interestedAgain(String itemId);
 
-  /// «Вернуть все»: how many titles came back. A supervised profile needs
-  /// [parentToken].
+  /// «Вернуть все»: how many titles came back. A supervised profile needs a
+  /// parent session (a right parent PIN) or its [parentToken]; without one
+  /// [ProfileAccessDenied].
   Future<int> interestedAgainAll({String? parentToken});
 
   /// What is remembered, switched on or not.
   Future<RecommendationsState> recommendationsState();
 
-  /// «Очистить историю подборок». A supervised profile needs
-  /// [parentToken].
+  /// «Очистить историю подборок». Guarded like [interestedAgainAll].
   Future<void> clearRecommendations({String? parentToken});
 }
 

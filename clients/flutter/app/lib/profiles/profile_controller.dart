@@ -637,6 +637,7 @@ class ProfileController extends ChangeNotifier {
     if (self != null) {
       await _prefs.write(Preferences.profileHideTwitch(self.syncId), null);
       await _prefs.write(Preferences.profileJustWatch(self.syncId), null);
+      await _prefs.write(Preferences.profileRecommendations(self.syncId), null);
       _justWatch.remove(self.syncId);
     }
     await _reload();

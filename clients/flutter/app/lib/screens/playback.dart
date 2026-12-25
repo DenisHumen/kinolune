@@ -11,6 +11,7 @@ import '../integration/android_player.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
+import '../library/watch_recorder.dart';
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart';
@@ -237,7 +238,9 @@ Future<void> _playVideo(
   // SYNC-011: start/pause/stop of what plays reach Trakt.
   final trakt = TraktScrobbler(services.trakt);
   // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
+  final engineRef = _EngineRef()
+    ..item = item
+    ..journal = services.forYou.recorder();
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
   // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
   // fallback (AVI, WMV…) goes there without starting Media3.
@@ -255,6 +258,8 @@ Future<void> _playVideo(
     );
     final saver = _saver(services, item, reporter, engineRef, trakt);
     opening.end();
+    // It answers once, at its end.
+    engineRef.journal?.begin(item.id, start);
     final last = await playInMedia3(
       request,
       itemId: item.id,
@@ -266,6 +271,7 @@ Future<void> _playVideo(
       handoff.end(player: engineRef.player);
       reporter.close();
       trakt.close();
+      unawaited(engineRef.journal?.close());
       return;
     }
     if (!context.mounted || !opening.wanted) return;
@@ -358,6 +364,7 @@ Future<void> _playVideo(
   );
   reporter.close();
   trakt.close();
+  unawaited(engineRef.journal?.close());
   await display.restore();
 }
 
@@ -626,8 +633,9 @@ Future<String?> serverStreamUrl(
 void Function(int, int) castProgressSaver(
   AppServices services,
   LibraryItem item,
-  JellyfinReporter reporter,
-) {
+  JellyfinReporter reporter, {
+  WatchRecorder? journal,
+}) {
   final save = _saver(services, item, reporter);
   final handoff = services.handoff;
   return (pos, dur) {
@@ -635,6 +643,7 @@ void Function(int, int) castProgressSaver(
       handoff.begin(item.id, pos, durationMs: dur);
     }
     save(pos, dur);
+    journal?.report(item.id, pos, dur);
   };
 }
 
@@ -648,6 +657,9 @@ class _EngineRef {
 
   /// Its handoff session ([HandoffController.begin]).
   Object? player;
+
+  /// DSN-018: what is watched here, for «Для вас сейчас».
+  WatchRecorder? journal;
 
   PlayerEngineFactory wrap(PlayerEngineFactory base) =>
       ({bool video = true}) => engine = base(video: video);
@@ -834,6 +846,7 @@ void Function(int, int) _saver(
     services.handoff.report(item.id, pos, dur, player: playing?.player);
     reporter.report(item.id, pos);
     trakt?.report(item.id, pos, dur);
+    playing?.journal?.report(item.id, pos, dur);
   };
 }
 
@@ -999,6 +1012,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         // The other devices do not hear about this file.
         onStart: () {
           reporter.close();
+          unawaited(playing.journal?.close());
           handoff.leave(player: playing.player);
         },
         loadNext: loadNext,
@@ -1063,7 +1077,9 @@ Future<void> playLooseFile(
   final trakt = known ? TraktScrobbler(services.trakt) : null;
   final handoff = services.handoff;
   final player = Object();
-  final playing = _EngineRef()..player = player;
+  final playing = _EngineRef()
+    ..player = player
+    ..journal = known ? services.forYou.recorder() : null;
   await playOutsideLibrary(
     context,
     request,
@@ -1076,6 +1092,7 @@ Future<void> playLooseFile(
   if (known) {
     reporter.close();
     trakt?.close();
+    unawaited(playing.journal?.close());
     handoff.end(player: player);
   }
 }

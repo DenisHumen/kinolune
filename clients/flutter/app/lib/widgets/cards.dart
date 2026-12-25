@@ -3,10 +3,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaCardHover, PaTokens;
+import 'package:pa_design/pa_design.dart' show PaCardHover, PaMotion, PaTokens;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../l10n/l10n.dart';
@@ -48,9 +49,13 @@ class PosterCard extends StatelessWidget {
     this.title,
     this.titleLines = 1,
     this.onHighlight,
+    this.spokenNote,
   });
 
   final LibraryItem item;
+
+  /// Said by a screen reader after the title (DSN-018: why it is offered).
+  final String? spokenNote;
 
   /// Lines of the title at most (BUG-203: two in the grid of a computer);
   /// the place for them is [cardCaptionHeight]'s.
@@ -163,9 +168,11 @@ class PosterCard extends StatelessWidget {
               onHighlightChange: onHighlight,
               // UI-068: «просмотрено» not only by colour; an [overlay]
               // with watch marks says it itself.
-              semanticLabel: watched && overlay == null
-                  ? '${item.title}, ${context.l10n.watchedDone}'
-                  : item.title,
+              semanticLabel: [
+                item.title,
+                if (watched && overlay == null) context.l10n.watchedDone,
+                ?spokenNote,
+              ].join(', '),
               builder: (context, active) {
                 final art = WatchedDim(
                   watched: watched,
@@ -637,7 +644,13 @@ class MediaRow extends StatelessWidget {
     required this.height,
     this.onSeeAll,
     this.seeAllTileWidth,
+    this.note,
   });
+
+  /// A line under the heading that may change while the row is looked at
+  /// (DSN-018: why these titles). Beside a pointer or a remote its place is
+  /// kept while it is empty: nothing jumps.
+  final ValueListenable<String?>? note;
 
   final String title;
   final int itemCount;
@@ -689,6 +702,7 @@ class MediaRow extends StatelessWidget {
             ],
           ),
         ),
+        if (note case final note?) _RowNote(note),
         SizedBox(
           height: height,
           child: FocusTraversalGroup(
@@ -709,6 +723,46 @@ class MediaRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// [MediaRow.note], tucked under the heading.
+class _RowNote extends StatelessWidget {
+  const _RowNote(this.note);
+
+  final ValueListenable<String?> note;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final style = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: KColors.textSecondary);
+    return ValueListenableBuilder<String?>(
+      valueListenable: note,
+      builder: (context, text, _) => text == null && d.isPhone
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: EdgeInsets.only(
+                left: d.pageInsets.left,
+                right: d.pageInsets.right,
+                bottom: d.isTv ? 6 : 10,
+              ),
+              child: AnimatedSwitcher(
+                duration: PaMotion.of(context).fast,
+                layoutBuilder: (current, before) => Stack(
+                  alignment: AlignmentDirectional.topStart,
+                  children: [...before, ?current],
+                ),
+                child: Text(
+                  text ?? ' ',
+                  key: ValueKey(text),
+                  maxLines: d.isPhone ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ),
     );
   }
 }

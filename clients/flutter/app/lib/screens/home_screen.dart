@@ -45,6 +45,7 @@ import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import 'file_browser_screen.dart';
 import 'home_continue_vod.dart';
 import 'home_feed.dart';
+import 'home_for_you.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
 import 'music/music_widgets.dart' show albumRowHeight;
@@ -118,6 +119,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final _recent = ValueNotifier<List<HomeShelf>?>(null);
   final _shelves = ValueNotifier<List<HomeShelf>?>(null);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
+
+  /// The library changed: rows of this screen were read again.
+  late final _rowsRead = Listenable.merge([_continue, _next, _recent]);
 
   /// The hero's main button, or «Добавить источник» of an empty Home: the
   /// first stop of the remote in the page (DSN-028 №1; TV starts in the
@@ -375,6 +379,12 @@ class _HomeScreenState extends State<HomeScreen> {
             entries: next ?? const [],
             onFocus: (e, f) => _feature(_HeroPick.upNext(e), f),
           ),
+        ),
+        // DSN-018: «Для вас сейчас», counted on this device.
+        HomeForYouRow(
+          key: const ValueKey('home-for-you'),
+          changes: _rowsRead,
+          onFocus: _featureItem,
         ),
         // One «Недавно добавленные» row of movies and shows.
         ValueListenableBuilder<List<HomeShelf>?>(

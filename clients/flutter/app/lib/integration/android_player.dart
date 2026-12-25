@@ -79,6 +79,19 @@ Future<void> restoreMedia3Progress(
     final kept = since == null ? null : await library.progress(last.tag);
     if (kept != null && !kept.updatedAt.isBefore(since!)) return;
     if (!(stillWanted?.call() ?? true)) return;
+    // DSN-018: the journal hears the end of what it saw begin.
+    if (library case final LibraryForYou journal) {
+      try {
+        await journal.watchRecover(
+          last.tag,
+          Duration(milliseconds: p.positionMs),
+          Duration(milliseconds: p.durationMs),
+          at: clock(),
+        );
+      } catch (e) {
+        debugPrint('Watch journal: ${e.runtimeType}');
+      }
+    }
     await library.saveProgress(
       Progress(
         itemId: last.tag,

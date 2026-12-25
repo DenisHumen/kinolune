@@ -1328,6 +1328,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsRecommendationsSubtitle,
         l.settingsRecommendationsSwitch,
         l.settingsRecommendationsSwitchSubtitle,
+        if (services.forYou.available) ...[
+          l.settingsRecommendationsHidden,
+          l.settingsRecommendationsClear,
+        ],
       ],
     ),
     _Entry(
