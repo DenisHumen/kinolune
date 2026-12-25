@@ -105,6 +105,9 @@ const STATUS_ACCOUNT_RESTRICTION: u32 = 0xC000_006E;
 const STATUS_INVALID_LOGON_HOURS: u32 = 0xC000_006F;
 const STATUS_PASSWORD_EXPIRED: u32 = 0xC000_0071;
 const STATUS_ACCOUNT_DISABLED: u32 = 0xC000_0072;
+/// Not from a server: libsmb2 (`SMB2_STATUS_SHUTDOWN`) ends the requests still
+/// waiting on a connection with it when the connection is gone (BUG-361).
+const STATUS_SHUTDOWN: u32 = 0xFFFF_FFFF;
 const STATUS_IO_TIMEOUT: u32 = 0xC000_00B5;
 const STATUS_FILE_IS_A_DIRECTORY: u32 = 0xC000_00BA;
 const STATUS_NOT_SUPPORTED: u32 = 0xC000_00BB;
@@ -223,7 +226,8 @@ fn classify(op: Op, errno: i32, nt: u32, message: &str) -> ErrorKind {
         | STATUS_CONNECTION_DISCONNECTED
         | STATUS_CONNECTION_RESET
         | STATUS_CONNECTION_REFUSED
-        | STATUS_USER_SESSION_DELETED => return ErrorKind::Unavailable,
+        | STATUS_USER_SESSION_DELETED
+        | STATUS_SHUTDOWN => return ErrorKind::Unavailable,
         STATUS_NOT_SUPPORTED | STATUS_NOT_SAME_DEVICE => return ErrorKind::Unsupported,
         STATUS_OBJECT_NAME_COLLISION => return ErrorKind::AlreadyExists,
         STATUS_DISK_FULL | STATUS_QUOTA_EXCEEDED => return ErrorKind::StorageFull,
@@ -400,6 +404,14 @@ mod tests {
                 assert_eq!(e.kind(), ErrorKind::Other, "{op:?}: {text}");
             }
         }
+        // BUG-361: the request was already waiting when the connection went.
+        let e = Error::new(
+            Op::Open,
+            5,
+            0xFFFF_FFFF,
+            "Open failed with (0xffffffff) STATUS_SHUTDOWN.".into(),
+        );
+        assert_eq!(e.kind(), ErrorKind::Unavailable);
         // An answer of the server says more than the text.
         let e = Error::new(
             Op::Open,

@@ -24,6 +24,7 @@ import '../widgets/focusable.dart';
 import '../widgets/popup_route_watch.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart';
+import 'notice_room.dart';
 
 /// Wraps the app (inside `MaterialApp.builder`) and shows [notices] over
 /// [child].
@@ -92,6 +93,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _notices.addListener(_onChange);
     widget.held?.addListener(_onChange);
     widget.popups?.addListener(_onChange);
+    NoticeRoom.bottom.addListener(_onRoom);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onChange());
   }
 
@@ -117,7 +119,12 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _notices.removeListener(_onChange);
     widget.held?.removeListener(_onChange);
     widget.popups?.removeListener(_onChange);
+    NoticeRoom.bottom.removeListener(_onRoom);
     super.dispose();
+  }
+
+  void _onRoom() {
+    if (mounted) setState(() {});
   }
 
   void _onChange() {
@@ -266,6 +273,9 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     final tv = ff == FormFactor.tv;
     final media = n != null && n.media.isNotEmpty;
     final serial = _serial;
+    // BUG-355: over «Файлы» the card stands at the bottom.
+    final bottom = tv ? null : NoticeRoom.bottom.value;
+    final low = bottom != null;
     final switcher = AnimatedSwitcher(
       duration: reduce ? Duration.zero : KMotion.focus * 2,
       reverseDuration: reduce ? Duration.zero : KMotion.focus,
@@ -278,7 +288,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
       transitionBuilder: (child, animation) {
         final leaving = child.key != ValueKey(serial);
         final slide = Tween<Offset>(
-          begin: compact ? const Offset(0, -.6) : const Offset(.25, 0),
+          begin: compact ? Offset(0, low ? .6 : -.6) : const Offset(.25, 0),
           end: Offset.zero,
         ).animate(animation);
         Widget out = FadeTransition(
@@ -297,27 +307,31 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
           : KeyedSubtree(
               key: ValueKey(serial),
               child: FloatingCard(
-                child: _NoticeCard(
-                  key: _cardKey,
-                  notice: n,
-                  more: _notices.queued.length,
-                  compact: compact,
-                  tv: tv,
-                  onActivate: _activate,
-                  onDismiss: _dismiss,
-                  onFocusChange: _onCardFocus,
-                  onHover: _onHover,
-                  onLeave: _restoreFocus,
+                child: NoticeCardHeight(
+                  child: _NoticeCard(
+                    key: _cardKey,
+                    notice: n,
+                    more: _notices.queued.length,
+                    compact: compact,
+                    tv: tv,
+                    onActivate: _activate,
+                    onDismiss: _dismiss,
+                    onFocusChange: _onCardFocus,
+                    onHover: _onHover,
+                    onLeave: _restoreFocus,
+                  ),
                 ),
               ),
             ),
     );
     final Widget placed = compact
         ? Positioned(
-            top: 0,
+            top: low ? null : 0,
+            bottom: low ? bottom - 8 : null,
             left: 0,
             right: 0,
             child: SafeArea(
+              top: !low,
               bottom: false,
               minimum: const EdgeInsets.all(8),
               child: Center(
@@ -329,10 +343,12 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
             ),
           )
         : Positioned(
-            top: tv ? 32 : 16,
+            top: low ? null : (tv ? 32 : 16),
+            bottom: bottom,
             right: tv ? 48 : 16,
             child: SafeArea(
               left: false,
+              top: !low,
               bottom: false,
               child: SizedBox(
                 // DSN-032: a banner of new titles is a little wider.
@@ -644,13 +660,15 @@ class _NoticeCardState extends State<_NoticeCard> {
       child: Material(type: MaterialType.transparency, child: card),
     );
     if (widget.compact) {
-      // Swipe up to close, like a system notification.
+      // Swipe up to close, like a system notification; down where the card
+      // stands at the bottom.
       out = GestureDetector(
         onVerticalDragUpdate: (d) => _drag += d.delta.dy,
         onVerticalDragEnd: (d) {
-          final up = _drag < -24 || (d.primaryVelocity ?? 0) < -300;
+          final out = NoticeRoom.bottom.value == null ? -1 : 1;
+          final away = _drag * out > 24 || (d.primaryVelocity ?? 0) * out > 300;
           _drag = 0;
-          if (up) widget.onDismiss();
+          if (away) widget.onDismiss();
         },
         child: out,
       );

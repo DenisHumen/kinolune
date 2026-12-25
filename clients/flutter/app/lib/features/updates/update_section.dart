@@ -86,6 +86,9 @@ class NoSelfUpdateSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final system = os ?? Platform.operatingSystem;
+    // BUG-347: a full build on an iPhone or iPad was put there by hand, and
+    // nothing updates it: the words about Flatpak are not for it.
+    if (!storeBuild && system == 'ios') return const SizedBox.shrink();
     final storeName = storeBuild ? storeNameFor(system) : null;
     final store = storeBuild ? kStorePages[system] : null;
     return SettingsSection(

@@ -4241,6 +4241,7 @@ dependencies = [
  "base64 0.23.1",
  "flutter_rust_bridge",
  "log",
+ "pa-audio",
  "pa-catalog",
  "pa-discovery",
  "pa-ffi",

@@ -878,7 +878,22 @@ abstract class DeviceSync {
   /// sealed with the family key on the way; a late command is dropped.
   /// False while sync does not run.
   Future<bool> sendRemote(RemoteFrameKind kind, String body, {String? to});
+
+  /// The names other libraries of the family know [itemId] by (EXT-005);
+  /// null for what has none: a show, a track, an unrecognised title.
+  Future<ItemKeys?> itemKeys(String itemId);
+
+  /// The film or episode with this [key] or one of [aliases] here; null when
+  /// there is none, its file is missing or the active profile hides it.
+  Future<String?> itemByKeys(String key, List<String> aliases);
+
+  /// Changes when the library file is made anew: ids of its items do not
+  /// outlive it.
+  Future<String> libraryId();
 }
+
+/// The stable name of a title and its other names (EXT-005).
+typedef ItemKeys = ({String key, List<String> aliases});
 
 /// No sync (the v0 library fallback has no Rust core).
 class NoDeviceSync implements DeviceSync {
@@ -1017,6 +1032,12 @@ class NoDeviceSync implements DeviceSync {
   Future<void> reconnect() async {}
   @override
   Future<String> syncProfile() async => '';
+  @override
+  Future<ItemKeys?> itemKeys(String itemId) async => null;
+  @override
+  Future<String?> itemByKeys(String key, List<String> aliases) async => null;
+  @override
+  Future<String> libraryId() async => '';
   @override
   Future<bool> sendRemote(
     RemoteFrameKind kind,
@@ -1610,6 +1631,19 @@ class CoreDeviceSync implements DeviceSync {
 
   @override
   Future<String> syncProfile() => _call(_core.syncProfile);
+
+  @override
+  Future<ItemKeys?> itemKeys(String itemId) => _call(() async {
+    final keys = await _core.itemKeys(itemId: itemId);
+    return keys == null ? null : (key: keys.key, aliases: keys.aliases);
+  });
+
+  @override
+  Future<String?> itemByKeys(String key, List<String> aliases) =>
+      _call(() => _core.itemByKeys(key: key, aliases: aliases));
+
+  @override
+  Future<String> libraryId() => _call(_core.libraryId);
 
   @override
   Future<bool> sendRemote(RemoteFrameKind kind, String body, {String? to}) =>

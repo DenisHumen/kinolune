@@ -337,6 +337,39 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- MUS-014: the phone's window and the car's screen are two scenes. Only on iPhone: an iPad has no CarPlay, and there more scenes would mean more windows, each with an engine of its own. -->
+	<key>UIApplicationSceneManifest~iphone</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>CPTemplateApplicationSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>CPTemplateApplicationScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>carplay</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate</string>
+				</dict>
+			</array>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<!-- PKG-013: own standard cryptography; the owner answers App Store Connect
 	     (docs/legal/export-compliance.md). -->
 	<key>ITSAppUsesNonExemptEncryption</key>

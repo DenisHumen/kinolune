@@ -9,6 +9,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_local_notifications/flutter_local_notifications.dart'
+    show InterruptionLevel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
@@ -20,6 +22,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/sync/remote_input.dart';
 import 'package:kinolune/twitch/live_notifications.dart';
+import 'package:kinolune/twitch/live_notifications_platform.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -85,6 +88,17 @@ class _RichPlatform extends _Platform implements RichLiveNotifier {
 
   @override
   Future<void> showNotice(LiveNotice notice) async => notices.add(notice);
+}
+
+class _TitlePlatform extends _Platform implements TitleNotifier {
+  bool allowed = true;
+  final titles = <TitleNotice>[];
+
+  @override
+  Future<bool> mayShow() async => allowed;
+
+  @override
+  Future<void> showTitle(TitleNotice notice) async => titles.add(notice);
 }
 
 class _InputPlatform implements RemoteInputNotifier {
@@ -231,6 +245,70 @@ void main() {
             .prepare(InAppNoticeKind.remoteInput),
         isFalse,
       );
+    });
+  });
+
+  group('notices about titles (EXT-003)', () {
+    const notice = TitleNotice(
+      id: 7,
+      title: 'Harbor Lights',
+      payload: 'kinolune://item/m1?s=a',
+      buttons: TitleButtons.tvAndLater,
+    );
+    const system = SystemNotice(
+      kind: InAppNoticeKind.download,
+      title: 'Harbor Lights',
+      item: notice,
+    );
+
+    test('only a platform that knows them, and only when allowed', () async {
+      final ios = _TitlePlatform();
+      final n = LocalNotifier(banners: InAppNotices(), system: () => ios);
+      await n.show(system);
+      expect(ios.titles, [notice]);
+      ios.allowed = false;
+      await n.show(system);
+      expect(ios.titles, hasLength(1));
+      final other = _Platform();
+      await LocalNotifier(
+        banners: InAppNotices(),
+        system: () => other,
+      ).show(system);
+      expect(other.shown, isEmpty);
+    });
+
+    test('buttons: in order, none opens the app', () {
+      final all = {for (final c in noticeCategories(en)) c.identifier: c};
+      expect(
+        {
+          for (final c in all.values)
+            c.identifier: [for (final a in c.actions) a.identifier],
+        },
+        {
+          kTitleTvCategory: [kNoticeActionTv, kNoticeActionLater],
+          kTitleCategory: [kNoticeActionLater],
+          kLiveCategory: [kLiveActionMute],
+        },
+      );
+      for (final c in all.values) {
+        for (final a in c.actions) {
+          expect(a.options, isEmpty, reason: a.identifier);
+        }
+      }
+    });
+
+    test('details: the category carries the buttons', () {
+      String? category(TitleButtons b) => titleNotificationDetails(
+        TitleNotice(id: 1, title: 'x', payload: 'y', buttons: b),
+      ).iOS!.categoryIdentifier;
+      expect(category(TitleButtons.none), isNull);
+      expect(category(TitleButtons.later), kTitleCategory);
+      expect(category(TitleButtons.tvAndLater), kTitleTvCategory);
+      final quiet = titleNotificationDetails(
+        const TitleNotice(id: 1, title: 'x', payload: 'y', quiet: true),
+      ).iOS!;
+      expect(quiet.presentSound, isFalse);
+      expect(quiet.interruptionLevel, InterruptionLevel.passive);
     });
   });
 
