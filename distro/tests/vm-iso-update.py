@@ -357,6 +357,7 @@ def disk_sha(p):
 
 
 def install():
+    record("fact: iso sha256", None, disk_sha(A.iso))
     before = disk_sha(DATA)
     V.start(A.iso)
     V.expect(r"Install Kinolune OS", 180, "GRUB menu")
