@@ -144,6 +144,88 @@ void main() {
     });
   });
 
+  group('BUG-353: the track keys and the Up Next card', () {
+    const next = LogicalKeyboardKey.mediaTrackNext;
+    const chapters = [
+      PlaybackChapter(start: Duration.zero),
+      PlaybackChapter(start: Duration(minutes: 30)),
+      PlaybackChapter(start: Duration(minutes: 110)),
+    ];
+
+    testWidgets('«next» on the card starts the next episode, once', (t) async {
+      final h = _Harness()..next = true;
+      h.engine.openChapters = chapters;
+      await h.open(t);
+      h.engine.finish();
+      await t.pump();
+      expect(_key('up-next'), findsOneWidget);
+      await t.sendKeyDownEvent(next);
+      await t.sendKeyRepeatEvent(next);
+      await t.sendKeyUpEvent(next);
+      await t.pump();
+      expect(h.engine.uris, ['/m/e2.mkv']);
+      expect(_key('up-next'), findsNothing);
+      await _close(t);
+    });
+
+    testWidgets('the media panel echoes the key: the next episode plays', (
+      t,
+    ) async {
+      final h = _Harness()..next = true;
+      for (final (key, echo) in [
+        (LogicalKeyboardKey.mediaPlayPause, MediaSessionCommand.pause),
+        (next, MediaSessionCommand.next),
+      ]) {
+        await h.open(t);
+        h.engine.finish();
+        await t.pump();
+        await t.sendKeyEvent(key);
+        await t.pump();
+        SystemMediaSession.instance.send(echo);
+        await t.pump();
+        expect(h.engine.uris, ['/m/e2.mkv'], reason: '$echo');
+        expect(h.engine.state.value.playing, isTrue, reason: '$echo');
+        await _close(t);
+      }
+    });
+
+    testWidgets('«next» without the card goes through the chapters', (t) async {
+      final h = _Harness()..next = true;
+      h.engine.openChapters = chapters;
+      await h.open(t);
+      await t.sendKeyEvent(next);
+      await t.sendKeyEvent(next);
+      expect(h.engine.state.value.position, const Duration(minutes: 110));
+      expect(h.engine.uris, ['/m/e1.mkv']);
+      await _close(t);
+    });
+
+    testWidgets('«next» at the end of a film with nothing after it', (t) async {
+      final h = _Harness();
+      await h.open(t);
+      h.engine.finish();
+      await t.pump();
+      await t.sendKeyEvent(next);
+      await t.pump();
+      expect(h.engine.uris, ['/m/e1.mkv']);
+      expect(h.engine.state.value.completed, isTrue);
+      expect(t.takeException(), isNull);
+      await _close(t);
+    });
+
+    testWidgets('«previous» on the card goes back in this episode', (t) async {
+      final h = _Harness()..next = true;
+      await h.open(t);
+      h.engine.finish();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.mediaTrackPrevious);
+      await t.pump();
+      expect(h.engine.calls.last, 'seek:0');
+      expect(h.engine.uris, ['/m/e1.mkv']);
+      await _close(t);
+    });
+  });
+
   group('BUG-263: a Mac', () {
     testWidgets('a closed window stops the film, a hidden one does not', (
       t,

@@ -661,7 +661,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// A command from the notification, lock screen, headset or audio focus.
   void _onSessionCommand(MediaSessionCommand command, Duration? position) {
-    if (!mounted || _closing) return;
+    if (!mounted || _closing || _echoesCardKey(command)) return;
     final s = engine.state.value;
     if (command != MediaSessionCommand.duck &&
         command != MediaSessionCommand.unduck) {
@@ -695,6 +695,26 @@ class PlayerScreenState extends State<PlayerScreen>
         _duckedFrom = null;
         if (v != null) engine.setVolume(v * sleepTimer.volume);
     }
+  }
+
+  /// When a key was pressed on the Up Next card.
+  DateTime? _cardKeyAt;
+
+  /// Windows gives a media key to the window and to its media panel. The
+  /// card has taken the key: the panel's «pause» would stop the next episode,
+  /// its «next» would skip it (BUG-353).
+  bool _echoesCardKey(MediaSessionCommand command) {
+    final at = _cardKeyAt;
+    return at != null &&
+        DateTime.now().difference(at) < const Duration(milliseconds: 500) &&
+        switch (command) {
+          MediaSessionCommand.play ||
+          MediaSessionCommand.pause ||
+          MediaSessionCommand.stop ||
+          MediaSessionCommand.next ||
+          MediaSessionCommand.previous => true,
+          _ => false,
+        };
   }
 
   /// The user closed the window with the video: it stops, as in other apps.
@@ -2108,8 +2128,20 @@ class PlayerScreenState extends State<PlayerScreen>
           k == LogicalKeyboardKey.numpadEnter ||
           k == LogicalKeyboardKey.gameButtonA ||
           k == LogicalKeyboardKey.mediaPlay ||
-          k == LogicalKeyboardKey.mediaPlayPause) {
-        if (!repeat) upNext.playNow();
+          k == LogicalKeyboardKey.mediaPlayPause ||
+          // BUG-353: as in the media panel of the system.
+          k == LogicalKeyboardKey.mediaTrackNext) {
+        if (!repeat) {
+          _cardKeyAt = DateTime.now();
+          upNext.playNow();
+        }
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.mediaTrackPrevious) {
+        if (!repeat) {
+          _cardKeyAt = DateTime.now();
+          previous();
+        }
         return KeyEventResult.handled;
       }
     }
