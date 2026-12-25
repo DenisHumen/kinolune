@@ -13,6 +13,7 @@ through alpha-updated:
   cut      power cut in the middle of the download and at several moments of applying
   net      the network goes away during the download
   full     the system disk is nearly full
+  older    the tag of the channel goes back to an older build, at night and before a download
   loop     is a version that failed installed again by itself?
   broken   an update whose media server does not start goes back by itself
   manual   rollback by hand
@@ -32,6 +33,9 @@ ap.add_argument("--iso", required=True)
 ap.add_argument("--image", default="ghcr.io/denishumen/alpha-os:nightly")
 ap.add_argument("--out", default="distro/.work/iso-update")
 ap.add_argument("--only", default="", help="comma separated scenario names")
+ap.add_argument("--overlay", default="",
+                help="this repository: its alpha-updated and distro/rootfs go over --image, to try a fix without a full build")
+ap.add_argument("--old-image", default="ghcr.io/denishumen/alpha-os:45.20261127.1539", help="a build older than --image")
 ap.add_argument("--secure-boot", type=int, default=1)
 A = ap.parse_args()
 OUT = os.path.abspath(A.out)
@@ -50,7 +54,7 @@ def log(msg):
 
 
 def record(name, ok, detail=""):
-    RESULTS.append({"check": name, "ok": ok, "detail": str(detail)[:1500], "at": int(time.time() - T0)})
+    RESULTS.append({"check": name, "ok": ok, "detail": str(detail)[:6000], "at": int(time.time() - T0)})
     log(f"{'OK  ' if ok else 'FAIL' if ok is False else 'INFO'} {name} {str(detail)[:400]}")
     with open(f"{OUT}/results.json", "w") as f:
         json.dump(RESULTS, f, indent=1, ensure_ascii=False)
@@ -294,6 +298,22 @@ def shas():
 N = 0
 
 
+def overlay():
+    """--image with the files of the working tree: the update agent, the units and scripts."""
+    d = f"{OUT}/overlay"
+    sh(f"mkdir -p {d}")
+    distro = os.path.join(os.path.abspath(A.overlay), "distro")
+    sh(f"cd {distro}/updated && CGO_ENABLED=0 GOOS=linux go build -trimpath -o {d}/alpha-updated ./cmd/alpha-updated")
+    sh(f"cp -r {distro}/rootfs {d}/")
+    with open(f"{d}/Containerfile", "w") as f:
+        f.write(f"FROM {A.image}\nCOPY rootfs/ /\nCOPY alpha-updated /usr/libexec/alpha/alpha-updated\n"
+                "RUN chmod 0755 /usr/libexec/alpha/* && systemctl mask boot.automount && "
+                "{ ! [ -e /usr/share/alpha/selinux/kinolune-passwd.cil ] || semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil; }\n")
+    sh(["docker", "build", "-q", "-t", "kl-iso-update-overlay", d])
+    A.image = "kl-iso-update-overlay"
+    record("fact: the image under test has the files of the working tree", None, A.overlay)
+
+
 def publish(kind="small"):
     """The next version under the tag the machine follows. kind: small, big (300 MB), broken."""
     global N
@@ -347,6 +367,8 @@ def prepare():
     sh(f"docker rm -f {REG}", check=False)
     sh(f"docker run -d --name {REG} -p 127.0.0.1:{REG_PORT}:5000 docker.io/library/registry:2")
     sh(["docker", "pull", "-q", A.image])
+    if A.overlay:
+        overlay()
 
 
 def disk_sha(p):
@@ -484,6 +506,7 @@ def normal():
     c = publish()
     agent("/v1/update/check")
     st = idle()
+    record("fact: bootc while one waits and a newer one is out", None, bootc_status())
     record("fact: BUG-380, older one waits, newer one published", None, f"waiting {a}, newest {c}: {json.dumps(st.get('update'))[:700]}")
     v, h = apply_and_wait()
     record("BUG-380: the newest is installed", v == c, f"booted {v}, newest {c}, healthy {h}")
@@ -601,23 +624,57 @@ def broken():
     update_to(publish(), "a good update after the broken one")
 
 
+def bootc_status():
+    return ssh("bootc status --format=json", check=False)
+
+
+def by_itself(seconds):
+    """Automatic updates with an open window; which versions ran in that time."""
+    api("PUT", "/v1/settings", {"auto": "install", "window": "00:00-23:59"})
+    agent("/v1/update/check")
+    seen, end = [version()], time.time() + seconds
+    while time.time() < end:
+        try:
+            v = version()
+            if v and v != seen[-1]:
+                seen.append(v)
+        except (RuntimeError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(4)
+    api("PUT", "/v1/settings", {"auto": "off"})
+    return seen
+
+
+def older():
+    """The tag moves to a build older than the running one (BUG-387)."""
+    old = version()
+    sh(["docker", "pull", "-q", A.old_image])
+    sh(["docker", "tag", A.old_image, f"{REPO}:stable"])
+    sh(["docker", "push", "-q", f"{REPO}:stable"])
+    seen = by_itself(480)
+    st = idle()
+    record("an older build in the channel is not installed by itself", seen == [old], f"seen {seen}")
+    record("the status says that the channel is older", bool((st.get("update") or {}).get("older")), json.dumps(st.get("update"))[:700])
+    r = agent("/v1/update/apply", {"when": "now"})
+    st = idle()
+    b = boot_id()
+    ssh("systemctl reboot", check=False)
+    v, h = wait_reboot(b)
+    record("neither «update now» nor a restart goes back", v == old and h and shas() == KEEP,
+           f"{json.dumps(r)[:150]} {json.dumps((st.get('update') or {}).get('last_error'))}; booted {v}")
+    update_to(publish(), "a newer version after the older one")
+
+
 def loop():
     """A broken version came back by itself. With automatic updates on, is it tried again?"""
     old, bad = version(), publish("broken")
-    api("PUT", "/v1/settings", {"auto": "install", "window": "00:00-23:59"})
-    agent("/v1/update/check")
-    boots, last, seen, end = 0, "", [], time.time() + 3000
-    while time.time() < end and boots < 2:
-        try:
-            v = version()
-        except (RuntimeError, subprocess.TimeoutExpired):
-            v = ""
-        if v and v != last:
-            seen.append((int(time.time() - T0), v))
-            boots += v == bad
-            last = v
-        time.sleep(4)
-    record("a version that failed is not installed again by itself", old in [v for _, v in seen] and boots < 2, f"seen {seen}")
+    seen = by_itself(2100)
+    record("a version that failed is not installed again by itself", seen.count(bad) == 1 and seen[-1] == old, f"seen {seen}")
+    record("fact: bootc after the failed version", None, bootc_status())
+    good = publish()
+    seen = by_itself(480)
+    record("the version after the failed one is installed by itself", seen[-1] == good, f"seen {seen}, wanted {good}")
+    record("fact: bootc after the version that followed", None, bootc_status())
 
 
 def manual():
@@ -648,7 +705,7 @@ def data_disk():
     record("the files on the second disk are intact at the end", r.returncode == 0, r.stdout + r.stderr)
 
 
-STEPS = [("real", real), ("local", to_local), ("normal", normal), ("cut", cut), ("net", net), ("full", full),
+STEPS = [("real", real), ("local", to_local), ("normal", normal), ("older", older), ("cut", cut), ("net", net), ("full", full),
          ("broken", broken), ("loop", loop), ("manual", manual), ("repeat", repeat)]
 
 
