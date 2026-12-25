@@ -276,6 +276,8 @@ void main() {
       await c.play(_tracks(3));
       await t.pumpWidget(MaterialApp(home: NowPlayingScreen(controller: c)));
       await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.byKey(const ValueKey('np-show-queue')));
+      await t.pumpAndSettle();
       expect(
         t.getSemantics(find.byKey(const ValueKey('queue-1'))),
         isSemantics(
