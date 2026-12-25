@@ -46,7 +46,7 @@ done
 [ -x /usr/libexec/alpha/kinolune-update-screen ] || bad "no kinolune-update-screen"
 if [ -e /etc/systemd/system/display-manager.service ]; then
     [ "$(systemctl is-enabled kinolune-splash-end.service)" = enabled ] || bad "the moon does not stay until the session"
-    systemctl cat plymouth-quit.service | tail -1 | grep -qx 'ExecStart=/usr/bin/true' || bad "plymouth-quit ends the moon too early"
+    grep -qx 'ExecStart=/usr/bin/true' /usr/lib/systemd/system/plymouth-quit.service.d/10-kinolune.conf || bad "plymouth-quit ends the moon too early"
 fi
 rpm -q --qf 'ok: %{NAME} %{VERSION}, %{LICENSE}\n' plymouth plymouth-plugin-script plymouth-plugin-label || bad "packages"
 [ "${fail}" = 0 ] && echo "ok: start screen, initramfs ${size} MB, ${keys} pictures"

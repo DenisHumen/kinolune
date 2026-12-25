@@ -40,6 +40,10 @@ SSH=(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel
 vm() { "${SSH[@]}" "$@"; }
 scr() { python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" "$@"; }
 
+# A wrong picture is remembered, the other films are still made.
+failures=0
+bad() { printf '\033[1;31mFAIL:\033[0m %s\n' "$*" >&2; failures=$((failures + 1)); }
+
 stop_vm() {
     local pid
     pid="$("${QEMU_EXEC_ARR[@]}" cat "${WORK_DIR}/qemu.pid" 2>/dev/null || true)"
@@ -76,7 +80,7 @@ power_on() { # power_on SCREEN FILM SECONDS
 # quiet FILM [RUNS]: the moon is seen RUNS times (1) in one piece each: with text between two of
 # its pictures it would be more. The logo of the firmware is no moon: it stands still.
 quiet() {
-    python3 - "${FILMS}/$1/film.json" "${2:-1}" <<'EOF' || die "$1: see ${FILMS}/$1"
+    python3 - "${FILMS}/$1/film.json" "${2:-1}" <<'EOF' || bad "$1: see ${FILMS}/$1"
 import json, sys
 seen, runs = json.load(open(sys.argv[1])), []
 for s in seen:
@@ -114,22 +118,22 @@ push "${IMAGE}"
 power_on 1920x1080 1-first-start 75
 settled
 vm "journalctl -b -o short-monotonic --no-pager" > "${FILMS}/1-first-start.journal"
-[[ "$(vm systemctl is-active plymouth-quit.service || true)" == active ]] || die "the start screen did not quit"
+vm "test ! -e /run/plymouth/pid" || bad "the start screen did not quit"
 reboot_film 2-restart 75
 vm "journalctl -b -o short-monotonic --no-pager" > "${FILMS}/2-restart.journal"
 quiet 2-restart
-vm "cat /var/lib/plymouth/boot-duration" > "${FILMS}/boot-duration.txt" || die "Plymouth did not remember the times of the start"
+vm "cat /var/lib/plymouth/boot-duration" > "${FILMS}/boot-duration.txt" || bad "Plymouth did not remember the times of the start"
 quiet 1-first-start
-log "OK only the moon between the firmware and the system"
+log "DONE start and restart"
 
 vm systemctl reboot || true
-scr bar 120 || die "no bar after a restart"
+scr bar 120 || bad "no bar after a restart"
 scr key esc
 scr film "${FILMS}/3-escape" 3 >&2
 scr key esc
-grep -q '"other"' "${FILMS}/3-escape/film.json" || die "Esc does not show the log"
+grep -q '"other"' "${FILMS}/3-escape/film.json" || bad "Esc does not show the log"
 settled
-log "OK Esc shows the log"
+log "DONE Esc"
 
 # --- 2. times ----------------------------------------------------------------------------------
 goal=multi-user.target
@@ -153,7 +157,7 @@ without="$(times)"
 vm "rpm-ostree kargs --delete=plymouth.enable=0 --delete=rd.plymouth=0" >/dev/null
 log "TIME kernel -> ${goal}: ${with} s with the start screen, ${without} s without"
 echo "kernel to ${goal}: with ${with} s, without ${without} s" > "${FILMS}/times.txt"
-python3 -c "import sys; sys.exit(${with} - ${without} > ${START_LIMIT})" || die "the start is slower by more than ${START_LIMIT} s"
+python3 -c "import sys; sys.exit(${with} - ${without} > ${START_LIMIT})" || bad "the start is slower by more than ${START_LIMIT} s"
 
 # --- 3. an update --------------------------------------------------------------------------------
 printf 'FROM %s\nRUN sed -i "s/^ALPHA_OS_VERSION=.*/ALPHA_OS_VERSION=0.0.5-test.2/" /usr/share/alpha/version\n' "${IMAGE}" \
@@ -166,8 +170,8 @@ vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = t
 reboot_film 4-update 110
 quiet 4-update 2
 vm "grep -q 0.0.5-test.2 /usr/share/alpha/version" || die "the update is not there"
-vm "cat /var/lib/kinolune-os/update-seconds" > "${FILMS}/update-seconds.txt" || die "the time of the update was not remembered"
-log "OK update, $(cat "${FILMS}/update-seconds.txt") s, with a screen of its own"
+vm "cat /var/lib/kinolune-os/update-seconds" > "${FILMS}/update-seconds.txt" || bad "the time of the update was not remembered"
+log "DONE update, $(cat "${FILMS}/update-seconds.txt") s, with a screen of its own"
 
 # --- 4. shutdown --------------------------------------------------------------------------------
 vm systemctl poweroff || true
@@ -179,4 +183,5 @@ for size in 3840x2160 1024x768; do
     quiet "6-${size}"
     settled
 done
+((failures == 0)) || die "${failures} checks failed; pictures in ${FILMS}"
 log "OK start screen of ${EDITION}; pictures in ${FILMS}"
