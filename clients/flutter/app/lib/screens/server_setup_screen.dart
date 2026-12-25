@@ -83,7 +83,6 @@ Future<bool> openNewServer(
     if (!context.mounted) return false;
   }
   if (services.serverSetup == null) return false;
-  if (services.serverSetup == null) return false;
   if (address != null && _addedAt(services, address)) {
     _sayAdded(context);
     return true;
