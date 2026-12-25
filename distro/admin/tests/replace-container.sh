@@ -30,6 +30,7 @@ rm -r "${out}"
 set -euo pipefail
 timeout 60 systemctl is-system-running --wait >/dev/null || true
 for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
+mount --make-rshared / # as systemd does on a machine; in a container mounts would not reach the sandbox
 cd /var/lab && mkdir -p pools/mirror media units
 loops=()
 trap 'umount /var/lab/pools/mirror /var/lab/pools 2>/dev/null || true; for l in "${loops[@]}"; do losetup -d "$l" 2>/dev/null || true; done' EXIT
