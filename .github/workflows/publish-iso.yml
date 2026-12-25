@@ -39,6 +39,9 @@ concurrency:
   group: publish-iso
   cancel-in-progress: false
 
+env:
+  PUBLIC_BASE: https://download.kinolune.com # the bucket behind it: docs/dev/os-iso-publishing.md
+
 jobs:
   publish:
     name: sign, upload, download again
