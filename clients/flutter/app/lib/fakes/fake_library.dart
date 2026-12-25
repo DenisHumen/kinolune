@@ -50,7 +50,12 @@ class FakeLibrary
         LibraryMediaDelete,
         LibraryAiring,
         LibraryFranchises {
-  FakeLibrary({this.scanStepDelay = const Duration(milliseconds: 60)});
+  FakeLibrary({
+    this.scanStepDelay = const Duration(milliseconds: 60),
+    bool openFilms = false,
+  }) {
+    _openFilms = openFilms;
+  }
 
   /// A library of exactly [items] (tests: large grids), with [progress] and
   /// the [versions] of items that have several (LIB-010; the first one

@@ -125,7 +125,7 @@ void main() {
           testApp(services, formFactor: ff, section: Section.twitch),
         );
         await settle(t);
-        final from = t.element(find.byKey(const ValueKey('twitch-history')));
+        final from = t.element(find.byKey(const ValueKey('twitch-tab-home')));
         unawaited(switch (page) {
           'settings' => openTwitchHistorySettings(from),
           'talk' => openTwitchTalk(from, (

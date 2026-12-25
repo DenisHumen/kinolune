@@ -246,9 +246,13 @@ void main() {
       ),
       findsOneWidget,
     );
-    // Details and the link moved under the quick row, still there.
+    // Details stay under the quick row, the link is a level below.
     expect(_key('item-menu-details'), findsOneWidget);
+    expect(_key('item-menu-copyLink'), findsNothing);
+    await openMenuMore(t);
     expect(_key('item-menu-copyLink'), findsOneWidget);
+    await t.tap(_key('long-press-menu-back').first);
+    await settle(t, 4);
     expect(_key('item-menu-goToShow'), findsNothing);
     await t.tapAt(const Offset(4, 4));
     await settle(t, 6);

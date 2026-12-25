@@ -1,0 +1,35 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: from the moon to the first picture of the session without the text console between.
+#
+# Two programs cannot draw, and when Plymouth ends the kernel takes its picture off the screen. So:
+#  1. logind writes down the graphical session of seat0 before its compositor starts;
+#  2. Plymouth lets the graphics card go but stays, and so does its last picture;
+#  3. the flag file tells kinolune-session to start the compositor;
+#  4. a little later, under the picture of the compositor, Plymouth ends.
+# Without a session in time the text console comes back, as without a start screen.
+set -u
+sessions="${KL_SESSIONS:-/run/systemd/sessions}"
+plymouth="${KL_PLYMOUTH:-/usr/bin/plymouth}"
+free="${KL_SPLASH_FREE:-/run/kinolune/splash-free}"
+
+graphical() {
+    local s
+    for s in "${sessions}"/*; do
+        [[ -f "${s}" ]] && grep -qx SEAT=seat0 "${s}" && grep -qx TYPE=wayland "${s}" && return
+    done
+    return 1
+}
+
+for ((i = 0; i < ${KL_SPLASH_WAIT:-300}; i++)); do
+    if graphical; then
+        "${plymouth}" pause-progress # the start took so long, not the seconds under the picture
+        "${plymouth}" deactivate
+        mkdir -p "${free%/*}"
+        : > "${free}"
+        sleep "${KL_SPLASH_UNDER:-5}"
+        exec "${plymouth}" quit --retain-splash
+    fi
+    sleep 0.1
+done
+exec "${plymouth}" quit

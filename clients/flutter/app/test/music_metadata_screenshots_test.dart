@@ -9,7 +9,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/widgets/focusable.dart' show KButton;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -38,7 +37,7 @@ void main() {
       expect(find.textContaining('Lantern Street Records'), findsOneWidget);
       expect(find.textContaining('Первый выпуск: 2019'), findsOneWidget);
       await capture(t, '0${name == 'desktop' ? 1 : 3}-album-$name');
-      await _tap(t, find.widgetWithText(KButton, 'Velvet Static'));
+      await _tap(t, find.byKey(const ValueKey('music-album-artist')));
       expect(find.textContaining('Группа'), findsOneWidget);
       expect(find.textContaining('С 2012 года'), findsOneWidget);
       await capture(t, '0${name == 'desktop' ? 2 : 4}-artist-$name');

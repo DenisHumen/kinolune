@@ -23,7 +23,7 @@ Future<void> _openEmbyForm(WidgetTester tester, FakeJellyfinLink link) async {
   await settle(tester);
   await tester.tap(find.text(en.addSourceTitle).first);
   await settle(tester, 4);
-  await tester.tap(find.text(en.sourcesTypeEmby));
+  await pickSourceKind(tester, SourceType.emby);
   await settle(tester, 4);
 }
 

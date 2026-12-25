@@ -36,7 +36,12 @@ import 'channel/channel_links.dart' show channelLinkToPhone;
 import '../video_opening.dart';
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
+import '../../theme/kinolune_theme.dart';
+import '../../widgets/focusable.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/k_waiting.dart';
+import '../../widgets/k_window.dart';
+import 'stream_parts.dart' show StreamWaiting;
 
 /// How long a stream opened right after start waits for the player
 /// registrations (BUG-061); then the route is decided with what is there.
@@ -315,57 +320,22 @@ class _SignInDialogState extends State<_SignInDialog> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final login = _login;
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('twitch-sign-in'),
-      title: Text(l.twitchSignIn),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_failed)
-              Text(l.twitchSignInFailed)
-            else if (login == null)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              )
-            else ...[
-              if (widget.clips) ...[
-                Text(
-                  l.twitchSignInClipsNote,
-                  key: const ValueKey('twitch-sign-in-clips-note'),
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 8),
-              ],
-              Text(
-                l.twitchSignInSteps('twitch.tv/activate'), // l10n-ignore
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 12),
-              SelectableText(
-                login.userCode,
-                key: const ValueKey('twitch-user-code'),
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  letterSpacing: 4,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              QrCodeView(data: login.verificationUri, size: 160),
-              const SizedBox(height: 12),
-              Text(l.twitchSignInWaiting, style: theme.textTheme.bodySmall),
-            ],
-          ],
-        ),
-      ),
+      title: l.twitchSignIn,
+      message: _failed
+          ? l.twitchSignInFailed
+          : login == null
+          ? null
+          : l.twitchSignInSteps('twitch.tv/activate'), // l10n-ignore
       actions: [
         // TWI-021: the activation page, code included, on the family's
         // phones: no typing on the TV.
         if (login != null && !_failed)
           if (channelLinkToPhone case final send?)
-            TextButton(
+            KButton(
               key: const ValueKey('twitch-sign-in-phone'),
+              icon: Icons.phone_iphone_rounded,
               onPressed: () async {
                 final sent = await send(
                   login.verificationUri,
@@ -380,14 +350,61 @@ class _SignInDialogState extends State<_SignInDialog> {
                   ),
                 );
               },
-              child: Text(l.twitchSignInWithPhone),
+              label: l.twitchSignInWithPhone,
             ),
-        TextButton(
+        KButton(
           autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.twitchClose),
+          label: l.twitchClose,
         ),
       ],
+      child: _failed
+          ? null
+          : login == null
+          ? const StreamWaiting()
+          : Column(
+              children: [
+                if (widget.clips) ...[
+                  Text(
+                    l.twitchSignInClipsNote,
+                    key: const ValueKey('twitch-sign-in-clips-note'),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                // To be read off a TV and typed on a phone.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SelectableText(
+                    login.userCode,
+                    key: const ValueKey('twitch-user-code'),
+                    style: theme.textTheme.displaySmall?.copyWith(
+                      letterSpacing: 5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                QrCodeView(data: login.verificationUri, size: 160),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const KWaiting(size: 20),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        l.twitchSignInWaiting,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
     );
   }
 }

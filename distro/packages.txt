@@ -61,3 +61,11 @@ rsms-inter-vf-fonts
 # Terminal interface (DIST-039): Terminus, OFL-1.1, for the server's own screen.
 kbd
 terminus-fonts-console
+
+# Start screen (DIST-043): the moon and the bar; the label plugin draws the words of an
+# update and the question for a disk password. GPL-2.0-or-later, separate programs.
+plymouth
+plymouth-plugin-script
+plymouth-plugin-label
+# Plymouth wants the pictures of a system: neutral ones, not the Fedora logo.
+generic-logos

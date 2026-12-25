@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: from the firmware to the first screen of the system only the moon and its bar.
+# The log is one key away: Esc. Everything is in the journal as before.
+kargs = ["quiet", "splash", "loglevel=3", "vt.global_cursor_default=0"]

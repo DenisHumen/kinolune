@@ -278,6 +278,7 @@ void main() {
         find.byKey(const ValueKey('twitch-category-stream-madeup_0_0')),
         findsNothing,
       );
+      await _tap(t, find.byKey(const ValueKey('twitch-language')));
       await _tap(t, find.byKey(const ValueKey('twitch-language-all')));
       expect(helix.streamQueries.last, '501:*:-');
       expect(
@@ -288,7 +289,7 @@ void main() {
       expect(find.textContaining('Українська'), findsWidgets);
       expect(services.twitch.browseLanguage('en'), isNull);
       // Another language from the menu, with nothing on air in it.
-      await _tap(t, find.byKey(const ValueKey('twitch-language-other')));
+      await _tap(t, find.byKey(const ValueKey('twitch-language')));
       await _tap(t, find.byKey(const ValueKey('twitch-language-pick-ko')));
       expect(helix.streamQueries.last, '501:ko:-');
       expect(
@@ -341,6 +342,7 @@ void main() {
     testWidgets('stream menu: open the channel, add to favourites', (t) async {
       final (services, _) = await _open(t);
       await _tap(t, find.byKey(const ValueKey('twitch-top-category-501')));
+      await _tap(t, find.byKey(const ValueKey('twitch-language')));
       await _tap(t, find.byKey(const ValueKey('twitch-language-all')));
       final card = find.byKey(
         const ValueKey('twitch-category-stream-madeup_0_1'),

@@ -21,11 +21,17 @@ class FilterPill extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.semanticLabel,
+    this.autofocus = false,
   });
+
+  /// The remote starts here (a row of choices in a sheet).
+  final bool autofocus;
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Null: not now.
+  final VoidCallback? onTap;
   final IconData? icon;
 
   /// Read by screen readers instead of [label].
@@ -36,6 +42,7 @@ class FilterPill extends StatelessWidget {
     final d = KDensity.of(context);
     return KFocusable(
       onActivate: onTap,
+      autofocus: autofocus,
       radius: 999,
       light: false,
       focusScale: d.focusScaleButton,
@@ -59,16 +66,21 @@ class FilterPill extends StatelessWidget {
                 Icon(icon, size: d.type.caption + 4, color: fg),
                 const SizedBox(width: 6),
               ],
-              ExcludeSemantics(
-                child: Text(
-                  label,
-                  // One weight in every state: the chip keeps its width
-                  // when it is picked, so its neighbours (and the TV focus)
-                  // do not jump.
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: d.type.caption + 1,
-                    color: fg,
-                    fontWeight: FontWeight.w500,
+              // Large text on a narrow phone goes on to a second line.
+              Flexible(
+                child: ExcludeSemantics(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    // One weight in every state: the chip keeps its width
+                    // when it is picked, so its neighbours (and the TV focus)
+                    // do not jump.
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontSize: d.type.caption + 1,
+                      color: fg,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ),

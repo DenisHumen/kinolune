@@ -18,14 +18,28 @@ import '../../services/preferences.dart';
 
 /// What the music player gets for [t]; [PlayRequest.itemId] lets the queue
 /// find the track again after a restart.
-PlayRequest musicRequest(MusicTrack t) => PlayRequest(
+PlayRequest musicRequest(MusicTrack t) {
+  _coverSeeds[t.id] = t.folder;
+  return _musicRequest(t);
+}
+
+/// Seeds of the covers drawn for albums without a picture, by track.
+final _coverSeeds = <String, String>{};
+
+/// The seed the album of [r] has in the library; of a queue restored before
+/// the library is read, the folder of the file, which is the same.
+String coverSeedOf(PlayRequest r) =>
+    _coverSeeds[r.itemId] ?? folderOfPath(r.uri);
+
+PlayRequest _musicRequest(MusicTrack t) => PlayRequest(
   uri: t.item.playbackUri,
   itemId: t.id,
   title: t.title,
   artist: t.artist,
   album: t.item.album,
   albumId: t.albumId,
-  artworkLater: () => t.item.posterUrl,
+  // The Cover Art Archive one (META-021) where the file has none.
+  artworkLater: () => t.item.posterUrl ?? t.coverUrl,
   durationMs: t.item.durationMs,
   // MUS-005: the Now Playing format line («FLAC · 24/96»).
   audioFormat: t.codec == null

@@ -14,6 +14,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/thing_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_plex.dart';
@@ -34,7 +35,7 @@ Future<AppServices> _openPlexForm(
   await settle(tester);
   await tester.tap(find.text(en.addSourceTitle).first);
   await settle(tester, 4);
-  await tester.tap(find.text(en.sourcesTypePlex));
+  await pickSourceKind(tester, SourceType.plex);
   await settle(tester, 4);
   return services;
 }
@@ -57,13 +58,10 @@ void main() {
     await settle(tester);
     await tester.tap(find.text(en.addSourceTitle).first);
     await settle(tester, 4);
-    final tile = tester.widget<ListTile>(
-      find.ancestor(
-        of: find.text(en.sourcesTypePlex),
-        matching: find.byType(ListTile),
-      ),
-    );
-    expect(tile.enabled, isFalse);
+    await tester.tap(find.byKey(const ValueKey('source-place-server')));
+    await settle(tester, 6);
+    expect(find.text(en.sourcesTypeSubsonic), findsOneWidget);
+    expect(find.text(en.sourcesTypePlex), findsNothing);
   });
 
   testWidgets('code, protected Home user with a PIN, then the server', (
@@ -73,7 +71,7 @@ void main() {
     await _openPlexForm(tester, link);
     // The code is there at once, with where to enter it.
     expect(find.byKey(const ValueKey('plex-code')), findsOneWidget);
-    expect(find.text('K7Q2'), findsOneWidget);
+    expect(find.bySemanticsLabel('K 7 Q 2'), findsOneWidget);
     expect(find.text(en.sourcesPlexLinkHow('plex.tv/link')), findsOneWidget);
     expect(find.text(en.sourcesPlexWaiting), findsOneWidget);
     expect(link.calls, ['start']);
@@ -135,10 +133,10 @@ void main() {
     await _openPlexForm(tester, link);
     await _poll(tester);
     expect(find.byKey(const ValueKey('plex-expired')), findsOneWidget);
-    expect(find.text('K7Q2'), findsNothing);
+    expect(find.bySemanticsLabel('K 7 Q 2'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('plex-new-code')));
     await settle(tester, 4);
-    expect(find.text('M3XP'), findsOneWidget);
+    expect(find.bySemanticsLabel('M 3 X P'), findsOneWidget);
     // Cancel ends the sign-in at the core.
     await tester.tap(find.byKey(const ValueKey('plex-cancel')));
     await settle(tester, 4);
@@ -165,7 +163,7 @@ void main() {
     await settle(tester, 4);
     expect(link.calls, ['start http://192.168.1.41:32400']);
     await _poll(tester);
-    final living = tester.widget<ListTile>(
+    final living = tester.widget<ThingRow>(
       find.byKey(const ValueKey('plex-server-living')),
     );
     expect(living.selected, isTrue);

@@ -161,6 +161,8 @@ void main() {
     final prefs = MemoryPreferences();
     final services = await _services(prefs: prefs);
     await _start(tester, services);
+    await tester.tap(find.byKey(const ValueKey('onboarding-language')));
+    await settle(tester, 6);
     await tester.tap(find.byKey(const ValueKey('onboarding-language-ru')));
     await settle(tester, 4);
     expect(services.locale.value, const Locale('ru'));
@@ -349,7 +351,7 @@ void main() {
     await settle(tester, 4);
     // The kind chooser of «Добавить источник» (UI-005).
     expect(find.text(en.addSourceTitle), findsOneWidget);
-    expect(find.text(en.sourcesAddManual), findsOneWidget);
+    expect(find.text(en.sourcesPlaceWhere), findsOneWidget);
   });
 
   testWidgets('nothing found: a plain line, the other two ways stay', (
@@ -427,23 +429,12 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.select);
     await settle(tester, 10);
     expect(services.managedSources.single.type, SourceType.dlna);
-    // The button stays («Добавлено») and keeps the focus: no lost focus.
     expect(
       _rowSays('dlna-192.168.1.40', en.onboardingFindAdded),
       findsOneWidget,
     );
-    expect(focused(add), isTrue);
-    // Down to the bottom row («Назад» · «Далее»), right to «Далее».
-    final back = find.byKey(const ValueKey('onboarding-back'));
-    for (var i = 0; i < 6 && !focused(next) && !focused(back); i++) {
-      await pressKey(tester, LogicalKeyboardKey.arrowDown);
-      await settle(tester, 2);
-    }
-    if (focused(back)) {
-      await pressKey(tester, LogicalKeyboardKey.arrowRight);
-      await settle(tester, 2);
-    }
-    expect(focused(next), isTrue, reason: 'the remote never reached «Далее»');
+    // «Добавлено» does nothing more: the remote goes on to «Далее» (DSN-054).
+    expect(focused(next), isTrue, reason: 'the remote stayed on «Добавлено»');
     await pressKey(tester, LogicalKeyboardKey.select);
     await settle(tester, 6);
     expect(find.text(en.onboardingDoneTitle), findsOneWidget);

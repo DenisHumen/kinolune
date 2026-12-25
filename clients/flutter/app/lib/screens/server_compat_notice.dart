@@ -15,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/work_page.dart';
 
 /// The line to show for [c]; null when there is nothing to say.
 String? serverCompatText(AppLocalizations l, ServerCompat c) {
@@ -91,25 +92,12 @@ class _ServerCompatNoticeState extends State<ServerCompatNotice> {
     final c = _compat;
     final text = c == null ? null : serverCompatText(context.l10n, c);
     if (text == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.system_update_outlined, color: KColors.statusWarning),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              key: const ValueKey('server-compat-advice'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: KColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return WorkNotice(
+      icon: Icons.system_update_outlined,
+      tone: KColors.statusWarning,
+      margin: const EdgeInsets.only(bottom: 12),
+      text: text,
+      textKey: const ValueKey('server-compat-advice'),
     );
   }
 }

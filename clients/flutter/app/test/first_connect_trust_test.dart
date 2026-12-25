@@ -19,6 +19,7 @@ import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -144,6 +145,7 @@ bool _enabled(WidgetTester tester, String key) =>
     switch (tester.widget(find.byKey(ValueKey(key)))) {
       final ButtonStyleButton b => b.onPressed != null,
       final KButton b => b.onPressed != null,
+      final FormAction b => b.works,
       final w => throw StateError('no button under $key: $w'),
     };
 
@@ -155,8 +157,7 @@ Future<void> _openForm(WidgetTester tester, _Link link) async {
   final l = lookupAppLocalizations(const Locale('en'));
   await tester.tap(find.text(l.addSourceTitle).first);
   await settle(tester, 4);
-  await tester.ensureVisible(find.text(l.sourcesTypeKinolune));
-  await tester.tap(find.text(l.sourcesTypeKinolune));
+  await pickSourceKind(tester, SourceType.kinolune);
   await settle(tester, 4);
   expect(find.byType(KinoluneSourceForm), findsOneWidget);
   await _enter(tester, 'kinolune-address', 'nas.local');

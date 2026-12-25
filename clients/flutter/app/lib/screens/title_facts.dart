@@ -12,6 +12,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/format.dart';
+import '../widgets/genre_names.dart';
 
 /// Details of a title and the least age of its viewer, if it is known.
 typedef TitleFacts = ({ItemDetails? details, int? minAge});
@@ -98,7 +99,7 @@ String titleFactsLine(
   return [
     if (lead != null) lead else if (item.year case final y?) '$y',
     if (details != null && details.genres.isNotEmpty)
-      details.genres.take(2).join(', '),
+      details.genres.take(2).map((g) => genreName(l, g)).join(', '),
     formatRuntime(l, details?.runtimeMs ?? item.durationMs),
     if (facts.minAge case final age? when age > 0) '$age+',
     if (rating != null) '★ ${rating.value.toStringAsFixed(1)}',
