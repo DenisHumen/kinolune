@@ -123,6 +123,13 @@ class TwitchMiniPlayerController extends ChangeNotifier {
   /// The stream in the player or in the window; null: none.
   TwitchMiniSession? get session => _session;
 
+  /// The one whose stream is in the mini window now.
+  static TwitchMiniPlayerController? _withWindow;
+
+  /// Closes the mini window, if there is one: a film starts from outside
+  /// the app (BUG-272).
+  static void closeWindow() => _withWindow?.close();
+
   /// The stream plays in the mini window.
   bool get minimized => _session != null && _minimized;
 
@@ -199,6 +206,7 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     final s = _session;
     if (s == null || _minimized) return;
     _minimized = true;
+    _withWindow = this;
     final route = _route;
     // The window takes the player in this frame, the route lets it go.
     _notify();
@@ -219,6 +227,7 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     final s = _session;
     if (s == null || !_minimized) return;
     _minimized = false;
+    _windowGone();
     // The route takes the player in the frame the window lets it go.
     _notify();
     _push(s);
@@ -248,10 +257,15 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     final wasMini = _minimized;
     _session = null;
     _minimized = false;
+    _windowGone();
     _route = null;
     if (!session._done.isCompleted) session._done.complete();
     _notify();
     if (wasMini) _systemBars(immersive: false);
+  }
+
+  void _windowGone() {
+    if (identical(_withWindow, this)) _withWindow = null;
   }
 
   /// Play or pause the stream in the window.
@@ -286,6 +300,7 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     final s = _session;
     if (s != null && !s._done.isCompleted) s._done.complete();
     _session = null;
+    _windowGone();
     _disposed = true;
     super.dispose();
   }
