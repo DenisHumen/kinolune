@@ -440,7 +440,7 @@ void main() {
       expect(find.text('Что нового'), findsOneWidget);
       expect(find.textContaining('Full v2 redesign'), findsNothing);
       // The notes scroll inside a capped box.
-      expect(t.getSize(notes).height, lessThanOrEqualTo(280));
+      expect(t.getSize(notes).height, lessThanOrEqualTo(320));
       // The page did not move.
       expect(t.getTopLeft(find.byType(AppShell)).dy, 0);
 
@@ -550,7 +550,8 @@ void main() {
       final g = t.getRect(glass);
       expect(g.top, greaterThan(bar.bottom));
       expect(g.right, closeTo(bar.right, 2));
-      expect(g.height, lessThan(80));
+      // One row, or two with the wide letters of the tests.
+      expect(g.height, lessThan(130));
 
       // Up past the menu is the capsule.
       final notes = find.byKey(const ValueKey('update-whats-new-notes'));

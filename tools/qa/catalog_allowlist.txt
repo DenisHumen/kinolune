@@ -146,6 +146,7 @@ server-library-*  # dynamic prefix; row of a server library; its buttons are cit
 server-manage  # page of Settings → Server (SRV-021)
 server-manage-empty  # no folders on the server text (SRV-021)
 server-manage-error  # error text of Settings → Server (SRV-021)
+server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
 server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
 server-scan-*  # dynamic prefix; scan row of a chosen folder (SRV-021, SRC-174)
 server-scan-files-*  # dynamic prefix; «Найдено N файлов» text (SRV-021, SRC-174)
@@ -228,3 +229,5 @@ twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-04
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
 work-way-out  # DSN-054: «Back» on a TV page with nothing to press
+family-joined  # heading «Одна медиатека на всех» (DSN-054, SRC-464)
+family-pick-hint  # heading over the servers to choose (DSN-054, SRC-464)
