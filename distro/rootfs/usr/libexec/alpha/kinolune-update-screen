@@ -32,9 +32,16 @@ say() {
     said="$1"
 }
 
+# The computer goes down the moment ostree is ready, so the time is written while it runs.
+mapfile -t before < <(tail -n 2 "${PAST}" 2>/dev/null)
+remember() {
+    printf '%s\n' "${before[@]}" "$1" | grep . > "${PAST}.new" && mv -f "${PAST}.new" "${PAST}"
+}
+
 total="$(($(expected) * 100))"
 start="$(clock)"
 shown=$((total / 100 + 1)) # the number only goes down
+mkdir -p "${PAST%/*}"
 while working; do
     gone=$(($(clock) - start))
     percent=$((gone * 100 / total))
@@ -50,13 +57,8 @@ while working; do
     else
         say "${title}"$'\n'"${soon}"
     fi
+    remember $((gone / 100 + 1)) 2>/dev/null
     sleep "${KL_STEP:-0.5}"
 done
 "${PLYMOUTH}" system-update --progress=100
-
-took=$((($(clock) - start + 50) / 100))
-((took > 0)) || took=1
-mkdir -p "${PAST%/*}" 2>/dev/null && {
-    { tail -n 2 "${PAST}" 2>/dev/null; echo "${took}"; } > "${PAST}.new" && mv -f "${PAST}.new" "${PAST}"
-} 2>/dev/null
 exit 0
