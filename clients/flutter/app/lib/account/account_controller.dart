@@ -405,18 +405,11 @@ class AccountController extends ChangeNotifier {
       final request = await backend.startBrowserSignIn(provider);
       if (attempt != _attempt) return false;
       _wait(request);
-      await _keepPending(
-        request,
-        DateTime.now().add(request.expiresIn).millisecondsSinceEpoch,
-      );
-      if (attempt != _attempt) return false;
+      final deadline = DateTime.now().add(request.expiresIn);
+      // Not waited for: a slow keychain must not hold the browser.
+      unawaited(_keepPending(request, deadline.millisecondsSinceEpoch));
       await openUrl(request.url);
-      return await _finishInBrowser(
-        backend,
-        request,
-        attempt,
-        DateTime.now().add(request.expiresIn),
-      );
+      return await _finishInBrowser(backend, request, attempt, deadline);
     } on AccountException catch (e) {
       if (attempt == _attempt) _failSignIn(e.code);
       return false;
