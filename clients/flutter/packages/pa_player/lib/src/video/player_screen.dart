@@ -2396,8 +2396,11 @@ class PlayerScreenState extends State<PlayerScreen>
                       fit: StackFit.expand,
                       children: [
                         Semantics(
-                          label: PaPlayerStrings.of(context).toggleControls,
-                          onTap: osd.toggle,
+                          // A mini window has no bar to show (BUG-356).
+                          label: inPip && pip.window
+                              ? null
+                              : PaPlayerStrings.of(context).toggleControls,
+                          onTap: inPip && pip.window ? null : osd.toggle,
                           child: GestureDetector(
                             key: const ValueKey('osd-video'),
                             excludeFromSemantics: true,

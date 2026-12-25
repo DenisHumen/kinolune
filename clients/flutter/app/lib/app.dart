@@ -400,6 +400,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
       secureStore: own.secureStore,
       preferences: own.preferences,
       playerEngineFactory: own.playerEngineFactory,
+      // BUG-347: About speaks of this build, not of the demo.
+      buildInfo: own.buildInfo,
+      updates: own.updates,
       personal: clips == null ? FakePersonalMedia.demo() : null,
       reviewInbox: clips == null ? FakeReviewInbox.demo() : null,
     );
