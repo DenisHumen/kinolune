@@ -218,14 +218,15 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
                 ),
               ],
               SizedBox(height: d.gap / 2),
-              Text(
-                l.twitchChatUxViewerSession,
-                style: TextStyle(
-                  color: KColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: d.type.caption,
+              if (lines.isNotEmpty)
+                Text(
+                  l.twitchChatUxViewerSession,
+                  style: TextStyle(
+                    color: KColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: d.type.caption,
+                  ),
                 ),
-              ),
               Flexible(
                 child: ListView(
                   key: const ValueKey('twitch-viewer-lines'),

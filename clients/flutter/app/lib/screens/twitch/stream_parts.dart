@@ -1100,7 +1100,7 @@ class _UnderBackState extends State<UnderBack> {
             left: 0,
             right: 0,
             top: 0,
-            height: MediaQuery.paddingOf(context).top + 92,
+            height: MediaQuery.paddingOf(context).top + 80,
             child: IgnorePointer(
               child: ValueListenableBuilder<bool>(
                 valueListenable: _over,

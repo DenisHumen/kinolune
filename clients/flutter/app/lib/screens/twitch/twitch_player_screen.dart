@@ -2531,8 +2531,13 @@ class _Opening extends StatelessWidget {
     return Stack(
       key: const ValueKey('twitch-player-loading'),
       children: [
+        // From above, as the picture will be: not a wash over all of it.
         if (lamp case final url?)
-          Positioned.fill(
+          Positioned(
+            left: 0,
+            right: 0,
+            top: -MediaQuery.sizeOf(context).height * .3,
+            height: MediaQuery.sizeOf(context).height * .5,
             child: ArtRoomSource(
               backdropUrl: url,
               posterUrl: null,
@@ -2570,11 +2575,14 @@ class _WayBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: EdgeInsets.all(KDensity.of(context).isPhone ? 12 : 24),
-      child: GlassBackButton(
-        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        onPressed: () => Navigator.of(context).maybePop(),
+    child: Align(
+      alignment: AlignmentDirectional.topStart,
+      child: Padding(
+        padding: EdgeInsets.all(KDensity.of(context).isPhone ? 12 : 24),
+        child: GlassBackButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
       ),
     ),
   );

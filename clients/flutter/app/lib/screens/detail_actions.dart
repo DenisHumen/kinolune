@@ -539,7 +539,13 @@ class DetailActionRow extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ...secondary,
-              if (round.isNotEmpty) GlassGroup(children: round),
+              // A long word or a running time among them (a recording) makes
+              // them smaller rather than leave the screen.
+              if (round.isNotEmpty)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: GlassGroup(children: round),
+                ),
             ],
           ),
         ],

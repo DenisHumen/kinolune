@@ -235,7 +235,23 @@ Future<FakeTwitchArchive> _pictured(FakeTwitchArchive demo) async {
     start: g.start,
   );
   return FakeTwitchArchive(
-    recordings: await demo.recordings(),
+    // The running time of a recording is counted by the real clock.
+    recordings: [
+      for (final r in await demo.recordings())
+        TwitchRecordingItem(
+          jobId: r.jobId,
+          userId: r.userId,
+          login: r.login,
+          streamId: r.streamId,
+          state: r.state,
+          gaps: r.gaps,
+          waitingFor: r.waitingFor,
+          media: r.media,
+          bytesDone: r.bytesDone,
+          file: r.file,
+          createdAt: DateTime.now().subtract(r.media),
+        ),
+    ],
     saved: [
       for (final f in await demo.saved())
         TwitchSavedFile(
@@ -749,6 +765,12 @@ void main() {
         c.add([
           const ConnectionChanged(ChatConnection.connected),
           LinesReplaced(_talk()),
+          // Said while the chat is open: the card of a viewer counts these.
+          for (final text in const [
+            'that was close, one more try',
+            'that was close again, look at the map',
+          ])
+            LineAdded(_line('CozyFan', '#E58FD4', text)),
         ]);
       }
       await settle(t, 8);
@@ -986,6 +1008,7 @@ void main() {
         ),
       );
       await settle(t, 10);
+      await _load(t);
     });
 
     page('multiview', (t, _) async {
