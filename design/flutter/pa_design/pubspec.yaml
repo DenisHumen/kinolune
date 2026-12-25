@@ -28,6 +28,8 @@ flutter:
     - shaders/spectral_edge.frag
     # Light of the art on the page (DSN-053), see lib/src/room_light.dart.
     - shaders/room_light.frag
+    # The glass crescent (DSN-054), see lib/src/crescent.dart.
+    - shaders/crescent.frag
   fonts:
     - family: Inter
       fonts:

@@ -673,7 +673,11 @@ class AppShellState extends State<AppShell> with FirstFramePart {
         onGenerateRoute: (_) => MaterialPageRoute<void>(
           builder: (_) => switch (s) {
             // Their pictures run on under the bar.
-            Section.home || Section.movies || Section.shows => _rootFor(s),
+            Section.home ||
+            Section.movies ||
+            Section.shows ||
+            Section.twitch ||
+            Section.search => _rootFor(s),
             _ => BelowBar(child: _rootFor(s)),
           },
         ),
@@ -1067,6 +1071,15 @@ class _MiniPlayer extends StatelessWidget {
   final double maxWidth;
   final MiniPlayerStyle style;
 
+  /// DSN-030: the mini player on the app's glass; on a TV its edge is quiet
+  /// until the remote comes to it.
+  Widget _glass(Widget child, BorderRadius radius) => PaGlass(
+    level: PaGlassLevel.regular,
+    edge: style == MiniPlayerStyle.tv ? .6 : 1,
+    borderRadius: radius,
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
@@ -1098,7 +1111,8 @@ class _MiniPlayer extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
-                radius ?? (style == MiniPlayerStyle.capsule && !book ? 32 : 14),
+                // A capsule in every size (DSN-054).
+                radius ?? 36,
               ),
               boxShadow: const [
                 BoxShadow(
@@ -1129,17 +1143,13 @@ class _MiniPlayer extends StatelessWidget {
             if (music)
               docked(
                 book
-                    ? const BookMiniBar()
+                    ? BookMiniBar(style: style, surface: _glass)
                     : NowPlayingBar(
                         controller: services.music,
                         style: style,
-                        onOpen: () => openNowPlaying(context),
-                        // DSN-030: the mini player on the app's glass.
-                        surface: (child, radius) => PaGlass(
-                          level: PaGlassLevel.regular,
-                          borderRadius: radius,
-                          child: child,
-                        ),
+                        onOpen: (cover, body) =>
+                            openNowPlaying(context, cover: cover, body: body),
+                        surface: _glass,
                       ),
               ),
           ],
@@ -2035,7 +2045,9 @@ class _BarLayout extends StatelessWidget {
               // A page opened from another has «Back» in this place.
               child: _StepAside(
                 away: shell._nestedCanPop,
-                child: const Center(child: KinoluneLogo(size: 22)),
+                child: const Center(
+                  child: KinoluneLogo(size: 22, onPicture: true),
+                ),
               ),
             ),
           Positioned(
@@ -2216,22 +2228,7 @@ class _BarShade extends StatelessWidget {
           duration: PaMotion.of(context).normal,
           child: child,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              // Eased by hand: a straight ramp shows where it ends.
-              // Behind the logo and the sections solid: words of the
-              // page never mix with theirs.
-              colors: [
-                for (final a in const [1.0, 1.0, .9, .64, .34, .1, 0.0])
-                  KColors.bgBase.withValues(alpha: a),
-              ],
-              stops: const [0, .54, .64, .74, .84, .94, 1],
-            ),
-          ),
-        ),
+        child: const PageTopShade(),
       ),
     ),
   );
@@ -2537,7 +2534,7 @@ class _TvLayout extends StatelessWidget {
                       child: GlassNavBar(
                         back: shell.barsBack,
                         lead: 130,
-                        logo: const KinoluneLogo(size: 22),
+                        logo: const KinoluneLogo(size: 22, onPicture: true),
                         tabs: [for (final s in tabs) item(s)],
                         tools: [for (final s in tools) item(s)],
                         selectedTab: at < 0 ? null : at,

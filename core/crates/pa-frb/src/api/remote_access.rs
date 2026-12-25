@@ -21,24 +21,15 @@
 use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
 
 use pa_remote::access::{Opened, OurRelay, Relay, RemoteAccess, Tunnel};
-use pa_runtime::{Entitlements, Feature};
 use pa_sources::pa_cloud::kinolune::{RelayRefusal, RelaySession};
 use pa_sources::remote as r;
 use pa_vfs::{Prepared, Variant, VfsPath};
 
+use super::entitlements::AppEntitlements;
 use super::library::CoreLibrary;
 use super::sources::{CoreSources, SourcesError};
 
 type SourcesResult<T> = Result<T, SourcesError>;
-
-/// The app's subscription answer for our relay.
-struct AppEntitlements;
-
-impl Entitlements for AppEntitlements {
-    fn allows(&self, feature: Feature) -> bool {
-        super::entitlements::service().allows(feature)
-    }
-}
 
 /// The iroh tunnel, started on the first use (its runtime has threads).
 struct LazyIroh(OnceLock<Result<pa_iroh::IrohTunnel, String>>);

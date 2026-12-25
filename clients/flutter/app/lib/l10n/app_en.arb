@@ -68,20 +68,19 @@
   "aboutInfoFlavor": "Build flavor",
   "aboutInfoVersion": "Version",
   "aboutLicenses": "Open-source licences",
-  "aboutLicensesSubtitle": "The licences of {appName}, the Flutter and Dart packages, fonts and native libraries.",
-  "@aboutLicensesSubtitle": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
-  },
   "aboutLicensesTitle": "Licences",
   "aboutLinkCopied": "Link copied",
   "aboutMusicBrainzHeading": "Music metadata",
   "aboutMusicBrainzNotice": "Album, artist and genre data come from MusicBrainz: core data is in the public domain (CC0), genres are under CC BY-NC-SA 3.0. Album covers come from the Cover Art Archive; their rights stay with their owners.",
   "aboutNativeBody": "Shipped as separate shared libraries that you may replace with your own builds. The corresponding source is attached to every release on GitHub.",
-  "aboutNativeRecipe": "Build recipe",
+  "aboutNativeRecipeOf": "Build recipe of {name}",
+  "@aboutNativeRecipeOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "aboutNativeSource": "Source",
   "aboutNativeTitle": "Libraries under the LGPL",
   "aboutOpenLibraryHeading": "Audiobook descriptions",
@@ -214,6 +213,10 @@
   "@accountDeleteHint": {
     "description": "Hint under the delete button."
   },
+  "accountDeleteSessionEnded": "Nothing was deleted: the session on this device had ended. Sign in again and delete the account",
+  "@accountDeleteSessionEnded": {
+    "description": "Snackbar: the account was not deleted because the server no longer knows the session of this device."
+  },
   "accountDeleteTitle": "Delete the account?",
   "@accountDeleteTitle": {
     "description": "Title of the confirmation dialog."
@@ -238,9 +241,17 @@
   "@accountErrorNetwork": {
     "description": "Error: the account service is not reachable."
   },
+  "accountErrorProviderOff": "This way to sign in is off right now. Try again later.",
+  "@accountErrorProviderOff": {
+    "description": "Error: Apple or Google sign-in is turned off on the backend"
+  },
   "accountErrorServer": "The account service answered with an error. Try later.",
   "@accountErrorServer": {
     "description": "Error: unexpected answer of the account service."
+  },
+  "accountErrorTooMany": "Too many sign-in attempts. Wait a minute and try again.",
+  "@accountErrorTooMany": {
+    "description": "Error: the backend limits how often a sign-in may start"
   },
   "accountErrorUnauthorized": "The session has ended. Sign in again.",
   "@accountErrorUnauthorized": {
@@ -254,7 +265,7 @@
   "@accountExportFailed": {
     "description": "Snackbar when the export file could not be saved."
   },
-  "accountExportHint": "Everything the account service keeps about you, as a JSON file.",
+  "accountExportHint": "The data of your account as a JSON file: email, sign-ins, devices, Kinolune+.",
   "@accountExportHint": {
     "description": "Hint under the export button."
   },
@@ -290,6 +301,10 @@
   "@accountFeaturePush": {
     "description": "Feature name in the list of included features."
   },
+  "accountFeatureRemoteControl": "remote control outside home",
+  "@accountFeatureRemoteControl": {
+    "description": "Feature name in the list of included features."
+  },
   "accountFeatureRemoteRelay": "access outside home",
   "@accountFeatureRemoteRelay": {
     "description": "Feature name in the list of included features."
@@ -302,6 +317,10 @@
         "type": "String"
       }
     }
+  },
+  "accountFreeGives": "The account is free, one for all your devices. Kinolune+ gift codes are added to it. We keep your email and the list of devices, and nothing about your library or viewing.",
+  "@accountFreeGives": {
+    "description": "Under the sign-in buttons: what a free account gives and what the service keeps"
   },
   "accountFreeWithout": "Everything free works without an account: the library, playback, your own server and sync at home.",
   "@accountFreeWithout": {
@@ -318,7 +337,7 @@
   },
   "accountGiftExpired": "This code has expired",
   "accountGiftField": "Code",
-  "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1–3 months",
+  "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1⁠–⁠3 months",
   "accountGiftInvalid": "A code is 16 letters and digits, like ABCD-EFGH-JKLM-NPQR",
   "accountGiftRedeem": "Redeem a gift code",
   "accountGiftTooMany": "Too many tries — try again in an hour",
@@ -379,6 +398,14 @@
       }
     }
   },
+  "accountPrivacy": "Privacy policy",
+  "@accountPrivacy": {
+    "description": "Link under the sign-in buttons"
+  },
+  "accountReconnecting": "No connection to the account service. Still trying, your sign-in is not lost.",
+  "@accountReconnecting": {
+    "description": "While waiting for the browser sign-in, the backend cannot be reached"
+  },
   "accountRefresh": "Check the status again",
   "@accountRefresh": {
     "description": "Button: ask the account service again."
@@ -399,9 +426,22 @@
   "@accountSignInGoogle": {
     "description": "Button: sign in with a Google account."
   },
-  "accountSignInHint": "No password: sign in with Apple or Google in the browser. A Kinolune+ subscription needs an account.",
+  "accountSignInHint": "No password: the sign-in opens in your browser.",
   "@accountSignInHint": {
     "description": "Explains how the sign-in works."
+  },
+  "accountSignInSoon": "Soon",
+  "@accountSignInSoon": {
+    "description": "Small label on a sign-in button that does not work yet"
+  },
+  "accountSignInSoonSpoken": "{way}. Soon, not available yet",
+  "@accountSignInSoonSpoken": {
+    "description": "What a screen reader says for a sign-in button that does not work yet; way is its title",
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
   },
   "accountSignInTitle": "Sign in",
   "@accountSignInTitle": {
@@ -436,7 +476,7 @@
   "@accountSubscribe": {
     "description": "Button that starts the purchase of the subscription."
   },
-  "accountTitle": "Kinolune+ account",
+  "accountTitle": "Kinolune account",
   "@accountTitle": {
     "description": "Title of the cloud account screen (SUB-010)."
   },
@@ -965,26 +1005,18 @@
       }
     }
   },
-  "availabilityFolderOutbox": "Waiting for the sync folder: {count}",
+  "availabilityFolderOutbox": "Waiting for the sync folder",
   "@availabilityFolderOutbox": {
-    "description": "UI-053: folder sync outbox size.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+    "description": "UI-053: folder sync outbox size. The number stands at the end of the row."
   },
   "availabilityHistoryEmpty": "No changes yet",
   "@availabilityHistoryEmpty": {
     "description": "UI-053: empty history."
   },
-  "availabilityHistoryLine": "{name}: {from} → {to}",
+  "availabilityHistoryLine": "{from} → {to}",
   "@availabilityHistoryLine": {
     "description": "UI-053: a status change in the history.",
     "placeholders": {
-      "name": {
-        "type": "String"
-      },
       "from": {
         "type": "String"
       },
@@ -1108,14 +1140,9 @@
   "@availabilityOriginSynced": {
     "description": "UI-053: the source arrived by sync."
   },
-  "availabilityOutbox": "Waiting on this device for the other devices: {count}",
+  "availabilityOutbox": "Waiting for the other devices",
   "@availabilityOutbox": {
-    "description": "UI-053: LAN outbox size.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+    "description": "UI-053: LAN outbox size. The number stands at the end of the row."
   },
   "availabilityPassive": "seen in use",
   "@availabilityPassive": {
@@ -1181,10 +1208,6 @@
   "availabilitySectionTargets": "Sources and servers",
   "@availabilitySectionTargets": {
     "description": "UI-053: section of the connection status screen."
-  },
-  "availabilitySettingsSubtitle": "Servers and the state of sources and sync",
-  "@availabilitySettingsSubtitle": {
-    "description": "UI-053: advanced settings section subtitle."
   },
   "availabilitySettingsTile": "Connection status",
   "@availabilitySettingsTile": {
@@ -1295,6 +1318,10 @@
   "@browserKindVideo": {
     "description": "What a folder holds, as the core decided (LIB-025)"
   },
+  "browserManage": "Manage files",
+  "@browserManage": {
+    "description": "A button of the file browser of a source one may write to: upload, folders, move, trash."
+  },
   "browserNotRecognized": "Not in the library",
   "@browserNotRecognized": {
     "description": "File browser row subtitle: the file was not recognized as a movie, episode or track; it opens straight in the player."
@@ -1326,6 +1353,10 @@
   "@browserShowFileNames": {
     "description": "Toggle of the file browser: show file names instead of the recognized titles."
   },
+  "browserSortBy": "Sort by",
+  "@browserSortBy": {
+    "description": "The menu of the file browser: the heading over name, date, length."
+  },
   "browserSortDate": "Date",
   "@browserSortDate": {
     "description": "Sort field of the file browser: newest files first."
@@ -1343,6 +1374,10 @@
   "browserUp": "Up one folder",
   "@browserUp": {
     "description": "Tooltip of the back button of the file browser inside a folder."
+  },
+  "browserView": "View",
+  "@browserView": {
+    "description": "The menu of the file browser: how the list is shown."
   },
   "carplayChooseProfile": "Choose a profile on iPhone",
   "@carplayChooseProfile": {
@@ -1536,6 +1571,10 @@
   },
   "commonClear": "Clear",
   "commonDismiss": "Dismiss",
+  "commonDone": "Done",
+  "@commonDone": {
+    "description": "Closes a window whose answers are kept at once."
+  },
   "commonFixMatch": "Fix match",
   "@commonFixMatch": {
     "description": "Action: correct the automatically recognised title of a movie or show."
@@ -1547,6 +1586,10 @@
   "commonLess": "Less",
   "@commonLess": {
     "description": "Button under an expanded overview: cut it back."
+  },
+  "commonLoading": "Loading",
+  "@commonLoading": {
+    "description": "Screen readers: the rows of a working page are being read."
   },
   "commonMore": "More",
   "@commonMore": {
@@ -1678,21 +1721,9 @@
       }
     }
   },
-  "detailResumeSource": "Stopped at {time} · {ago}",
-  "@detailResumeSource": {
-    "description": "Under the Resume button: where playback stopped and when, e.g. Stopped at 1:23:45 · 5 minutes ago.",
-    "placeholders": {
-      "time": {
-        "type": "String"
-      },
-      "ago": {
-        "type": "String"
-      }
-    }
-  },
   "detailResumeSourceDevice": "Stopped at {time} on {device} · {ago}",
   "@detailResumeSourceDevice": {
-    "description": "Like detailResumeSource, with the device that played it last (sync).",
+    "description": "The line under Resume when the saved place comes from another device (sync).",
     "placeholders": {
       "time": {
         "type": "String"
@@ -1792,6 +1823,10 @@
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
   "devicesAddTitle": "Add a device",
+  "devicesAway": "Away from home",
+  "@devicesAway": {
+    "description": "State of a device in the list: not on the home network, but the remote reaches it over the internet."
+  },
   "devicesClockDiverged": "Clock is off",
   "@devicesClockDiverged": {
     "description": "SYNC-018: next to a device whose clock is more than 10 minutes off the family's time."
@@ -2070,6 +2105,10 @@
       }
     }
   },
+  "downloadsOpenPage": "Go to its page",
+  "@downloadsOpenPage": {
+    "description": "Menu of a downloaded title: go to its page."
+  },
   "downloadsPauseAll": "Pause all",
   "@downloadsPauseAll": {
     "description": "Downloads screen: pauses every running or waiting download."
@@ -2078,9 +2117,17 @@
   "@downloadsQueueTitle": {
     "description": "Downloads screen (UI-018): header of the unfinished downloads."
   },
+  "downloadsReadyTitle": "Ready to watch",
+  "@downloadsReadyTitle": {
+    "description": "The heading over the copies that are on the device."
+  },
   "downloadsResumeAll": "Resume all",
   "@downloadsResumeAll": {
     "description": "Downloads screen: resumes every paused download."
+  },
+  "downloadsSettings": "Download settings",
+  "@downloadsSettings": {
+    "description": "A round button on Downloads: the folder, Wi-Fi only, when watched copies go."
   },
   "downloadsSpaceDownloads": "Downloads · {size}",
   "@downloadsSpaceDownloads": {
@@ -2712,6 +2759,10 @@
   "@filesEmptyFolderHint": {
     "description": "Empty state hint."
   },
+  "filesEmptyFolderTvHint": "Send files here from a phone or a computer.",
+  "@filesEmptyFolderTvHint": {
+    "description": "An empty folder of the user's files on a TV, which cannot pick files."
+  },
   "filesEmptyTrash": "Empty",
   "@filesEmptyTrash": {
     "description": "Empty the trash."
@@ -2781,6 +2832,10 @@
   "@filesKeepBoth": {
     "description": "Conflict: keep both (default)."
   },
+  "filesKeepBothHint": "The new one gets a number in its name",
+  "@filesKeepBothHint": {
+    "description": "Under «Keep both»."
+  },
   "filesMoveHere": "Move here",
   "@filesMoveHere": {
     "description": "Folder picker button."
@@ -2815,6 +2870,10 @@
   "@filesNewName": {
     "description": "Field label."
   },
+  "filesNoFolders": "No folders inside",
+  "@filesNoFolders": {
+    "description": "The window «Move to…»: the folder holds no folders."
+  },
   "filesNowhere": "There is nowhere to upload: add a source that can be written.",
   "@filesNowhere": {
     "description": "No personal storage."
@@ -2830,6 +2889,10 @@
   "filesReplace": "Replace",
   "@filesReplace": {
     "description": "Conflict: replace (the old one goes to the trash)."
+  },
+  "filesReplaceHint": "The old one goes to the trash",
+  "@filesReplaceHint": {
+    "description": "Under «Replace»."
   },
   "filesRestore": "Restore",
   "@filesRestore": {
@@ -2851,6 +2914,10 @@
   "filesSkip": "Skip",
   "@filesSkip": {
     "description": "Conflict: skip."
+  },
+  "filesSkipHint": "Everything stays as it is",
+  "@filesSkipHint": {
+    "description": "Under «Skip»."
   },
   "filesStorageAuto": "Automatically",
   "@filesStorageAuto": {
@@ -2950,6 +3017,15 @@
   "filesUploadsDone": "Uploads finished",
   "@filesUploadsDone": {
     "description": "Upload panel header."
+  },
+  "filesUploadsFailed": "{count, plural, one{{count} file not uploaded} other{{count} files not uploaded}}",
+  "@filesUploadsFailed": {
+    "description": "The capsule of the uploads: how many did not go through.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "filesUploadsLeft": "{count, plural, one{Uploading {count} file} other{Uploading {count} files}}",
   "@filesUploadsLeft": {
@@ -3060,6 +3136,39 @@
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
+  "genreAction": "Action",
+  "@genreAction": {
+    "description": "Names of the common genres (genre*): shown for a genre of the metadata in the language of the app."
+  },
+  "genreActionAdventure": "Action & Adventure",
+  "genreAdventure": "Adventure",
+  "genreAnimation": "Animation",
+  "genreBiography": "Biography",
+  "genreComedy": "Comedy",
+  "genreCrime": "Crime",
+  "genreDocumentary": "Documentary",
+  "genreDrama": "Drama",
+  "genreFamily": "Family",
+  "genreFantasy": "Fantasy",
+  "genreHistory": "History",
+  "genreHorror": "Horror",
+  "genreKids": "Kids",
+  "genreMusic": "Music",
+  "genreMystery": "Mystery",
+  "genreNews": "News",
+  "genreReality": "Reality",
+  "genreRomance": "Romance",
+  "genreScienceFiction": "Science Fiction",
+  "genreScienceFictionFantasy": "Sci-Fi & Fantasy",
+  "genreShort": "Short",
+  "genreSoap": "Soap",
+  "genreSport": "Sport",
+  "genreTalk": "Talk",
+  "genreThriller": "Thriller",
+  "genreTvMovie": "TV Movie",
+  "genreWar": "War",
+  "genreWarPolitics": "War & Politics",
+  "genreWestern": "Western",
   "handoffNotHere": "This title is not in the library here",
   "@handoffNotHere": {
     "description": "Notice (UI-082): another Apple device handed over a film or show that this library does not have."
@@ -3307,12 +3416,21 @@
   },
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
-  "homeEmptyMessage": "Add a folder with movies and shows",
-  "homeEmptyTitle": "Your library is empty",
+  "homeEmptyMessage": "Show the folder or the server they are on",
+  "homeEmptyTitle": "This is where your movies will be",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
   "@homeFavorites": {
     "description": "Home row with the user's favorite movies, shows and episodes."
+  },
+  "homeFoundNearby": "Found nearby: {count}",
+  "@homeFoundNearby": {
+    "description": "Empty Home: the button that opens what was found on the network",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeKindShow": "TV Show",
   "@homeKindShow": {
@@ -3731,10 +3849,6 @@
   "@libraryMenuShare": {
     "description": "Long-press menu: quick button that opens the system share menu with the kinolune:// link."
   },
-  "libraryMenuSoon": "soon",
-  "@libraryMenuSoon": {
-    "description": "Mark of a context menu entry that is not available yet."
-  },
   "libraryMenuTrailer": "Trailer",
   "@libraryMenuTrailer": {
     "description": "Long-press menu: quick button that plays the trailer full screen."
@@ -3932,6 +4046,10 @@
   },
   "libraryViewGrid": "Grid",
   "libraryViewList": "List",
+  "libraryWaiting": "Reading the library…",
+  "@libraryWaiting": {
+    "description": "Read out while a page of titles is being read."
+  },
   "liveUploadAdding": "Adding to the library…",
   "@liveUploadAdding": {
     "description": "LIB-028: the copy is done; the item appears in a moment."
@@ -4002,7 +4120,7 @@
   "@liveUploadFailed": {
     "description": "LIB-028: the copy failed for good (no space …)."
   },
-  "liveUploadFrom": "Copying from {device} · {percent} %",
+  "liveUploadFrom": "Copying from {device} · {percent} %",
   "@liveUploadFrom": {
     "description": "LIB-028: status of a grey card of a file being copied into the library from another (or this) device.",
     "placeholders": {
@@ -4243,7 +4361,7 @@
       }
     }
   },
-  "musicAlbumLabel": "ALBUM",
+  "musicAlbumLabel": "Album",
   "@musicAlbumLabel": {
     "description": "Overline above the album title (all caps)."
   },
@@ -4260,7 +4378,7 @@
   "@musicArtistGroup": {
     "description": "Artist page: the artist is a group, orchestra or choir (MusicBrainz)."
   },
-  "musicArtistLabel": "ARTIST",
+  "musicArtistLabel": "Artist",
   "@musicArtistLabel": {
     "description": "Overline above the artist name (all caps)."
   },
@@ -4297,7 +4415,7 @@
   "@musicChipLossless": {
     "description": "Filter chip: FLAC, ALAC, WAV, APE, WavPack."
   },
-  "musicComposerLabel": "COMPOSER",
+  "musicComposerLabel": "Composer",
   "@musicComposerLabel": {
     "description": "Overline above the composer name (all caps)."
   },
@@ -4319,6 +4437,10 @@
   "@musicEpLabel": {
     "description": "Overline above the title of an EP (MusicBrainz release type, all caps)."
   },
+  "musicFilters": "Filters",
+  "@musicFilters": {
+    "description": "Button of the music library that opens the filters: Downloaded, Hi-Res, Lossless"
+  },
   "musicFirstReleased": "First released {year}",
   "@musicFirstReleased": {
     "description": "Album page: year of the first release of the album (MusicBrainz), when the files are of a later edition.",
@@ -4328,12 +4450,12 @@
       }
     }
   },
-  "musicFolderLabel": "FOLDER",
+  "musicFolderLabel": "Folder",
   "@musicFolderLabel": {
     "description": "Overline above the folder path (all caps)."
   },
   "musicFrequentlyPlayed": "Frequently played",
-  "musicGenreLabel": "GENRE",
+  "musicGenreLabel": "Genre",
   "@musicGenreLabel": {
     "description": "Overline above the genre name (all caps)."
   },
@@ -4403,6 +4525,14 @@
     "description": "MUS-015: music handoff, equalizer, scrobbling."
   },
   "musicHomeEmpty": "Play something: recently and frequently played music shows up here.",
+  "musicLastAdded": "Just added",
+  "@musicLastAdded": {
+    "description": "Over the large album of the music Home while nothing was played"
+  },
+  "musicLastPlayed": "Last played",
+  "@musicLastPlayed": {
+    "description": "Over the large album of the music Home"
+  },
   "musicM3uExport": "Export M3U",
   "musicM3uExported": "{count, plural, one{Exported {count} track} other{Exported {count} tracks}}",
   "@musicM3uExported": {
@@ -4449,7 +4579,7 @@
       }
     }
   },
-  "musicMixLabel": "MIX",
+  "musicMixLabel": "Mix",
   "@musicMixLabel": {
     "description": "Overline above the mix name (all caps)."
   },
@@ -4494,7 +4624,7 @@
   "@musicPlaylistEmptyHint": {
     "description": "The user's own empty playlist; the quoted text is musicAddToPlaylist."
   },
-  "musicPlaylistLabel": "PLAYLIST",
+  "musicPlaylistLabel": "Playlist",
   "@musicPlaylistLabel": {
     "description": "Overline above the playlist name (all caps)."
   },
@@ -4569,7 +4699,7 @@
   "musicSectionGenres": "Genres",
   "musicSectionPlaylists": "Playlists",
   "musicSectionTracks": "Tracks",
-  "musicServerPlaylistLabel": "PLAYLIST FROM {server}",
+  "musicServerPlaylistLabel": "Playlist from {server}",
   "@musicServerPlaylistLabel": {
     "description": "Overline of a playlist mirrored from a music server (MUS-012).",
     "placeholders": {
@@ -4591,7 +4721,7 @@
     }
   },
   "musicShuffleAll": "Shuffle all",
-  "musicSingleLabel": "SINGLE",
+  "musicSingleLabel": "Single",
   "@musicSingleLabel": {
     "description": "Overline above the title of a single (MusicBrainz release type, all caps)."
   },
@@ -5411,9 +5541,9 @@
       }
     }
   },
-  "offlineQualityNote": "The server first converts the film to a smaller MP4, then the phone downloads it.",
+  "offlineQualityNote": "The server first converts the film to a smaller MP4, then this device downloads it.",
   "@offlineQualityNote": {
-    "description": "Note under the options of the download sheet."
+    "description": "Note in the download quality choice: the server prepares the smaller file first, then this device (phone, computer or TV) downloads it."
   },
   "offlineQualityOptimized": "Optimized · {mbps} Mbit/s",
   "@offlineQualityOptimized": {
@@ -5536,18 +5666,29 @@
       }
     }
   },
-  "onboardingDoneLaterTitle": "Later is fine too",
+  "onboardingDoneFound": "{count, plural, =0{No video files found yet} one{Found {count} file} other{Found {count} files}}",
+  "@onboardingDoneFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingDoneLaterTitle": "Your movies can wait",
   "onboardingDoneTitle": "All set",
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
+  "onboardingFindAddressHint": "A NAS, a server or a shared folder",
   "onboardingFindAgain": "Find on the network",
-  "onboardingFindFound": "Found:",
+  "onboardingFindFolderHint": "Movies already on it",
+  "onboardingFindFound": "Found nearby",
   "onboardingFindNone": "Nothing found on the network yet",
+  "onboardingFindOther": "Another way",
   "onboardingFindSearching": "Looking on your network…",
   "onboardingFindTitle": "Where are your movies?",
   "onboardingFinish": "Done",
-  "onboardingHeadline": "Movies, shows and music\non every screen",
+  "onboardingHeadline": "Movies, shows and music\non every screen",
   "onboardingLanguageTitle": "Language",
   "onboardingModeApp": "Just this app",
   "onboardingModeAppBody": "Folders on this device and network shares (SMB, WebDAV). No server needed.",
@@ -5871,7 +6012,7 @@
   "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
-  "plusPaywallPerMonth": "{price} / month",
+  "plusPaywallPerMonth": "{price} / month",
   "@plusPaywallPerMonth": {
     "placeholders": {
       "price": {
@@ -5879,7 +6020,7 @@
       }
     }
   },
-  "plusPaywallPerYear": "{price} / year",
+  "plusPaywallPerYear": "{price} / year",
   "@plusPaywallPerYear": {
     "placeholders": {
       "price": {
@@ -5900,6 +6041,14 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "plusPaywallTrialFree": "{trial} free",
+  "@plusPaywallTrialFree": {
+    "placeholders": {
+      "trial": {
+        "type": "String"
       }
     }
   },
@@ -6002,7 +6151,7 @@
   "profilesFolderAdd": "Add folder",
   "profilesFolderChoose": "Choose this folder",
   "profilesFolderListFailed": "The folder could not be read",
-  "profilesFolderRemove": "Remove folder",
+  "profilesFolderRemove": "Remove",
   "profilesFolderUp": "Up",
   "profilesFolderWholeSource": "{source} (all)",
   "@profilesFolderWholeSource": {
@@ -6012,7 +6161,7 @@
       }
     }
   },
-  "profilesFoldersEmpty": "No folders yet: nothing is visible",
+  "profilesFoldersEmpty": "Nothing is visible yet: choose the folders for this profile",
   "profilesFoldersFromKid": "In a restricted profile only its own folders are listed. Switch to a parent profile to choose others.",
   "profilesGateSearch": "Search is locked",
   "profilesGateSettings": "Settings are locked in this profile",
@@ -6032,7 +6181,6 @@
   },
   "profilesJustWatchNoPin": "A profile in this mode has no PIN of its own: it is left with the PIN of an adult profile",
   "profilesJustWatchSectionSubtitle": "Large cards: Continue, One more episode and favourites. No settings or menus",
-  "profilesJustWatchSubtitle": "For children and elderly people; leaving needs an adult's PIN",
   "profilesKid": "Kid",
   "@profilesKid": {
     "description": "Badge of a kid profile."
@@ -6047,6 +6195,8 @@
   "profilesLockNeedsPin": "Turn off App Lock and Search Lock first: they open with this PIN.",
   "profilesManage": "Manage profiles",
   "profilesManageSubtitle": "Add profiles, kid profiles, PINs and limits",
+  "profilesMoreLimits": "More limits",
+  "profilesMoreLimitsNone": "Unrated videos, pictures, streams, folders",
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",
@@ -6480,6 +6630,10 @@
   },
   "reviewInboxSubtitleEmpty": "Nothing to check: every title is recognised or decided",
   "reviewInboxTitle": "To review",
+  "reviewIsItThis": "Is it this?",
+  "@reviewIsItThis": {
+    "description": "The one question of the page «Fix match»."
+  },
   "reviewKindAnime": "Anime",
   "reviewKindDone": "Type changed for the whole folder: {kind}",
   "@reviewKindDone": {
@@ -6511,6 +6665,10 @@
   "reviewKnowledgeSection": "Save to the files",
   "@reviewKnowledgeSection": {
     "description": "Fix recognition: heading of the section that writes NFO files and ids in folder names (LIB-014)."
+  },
+  "reviewKnowledgeShort": "NFO and the ID in the folder name",
+  "@reviewKnowledgeShort": {
+    "description": "What is inside «Save to the files»."
   },
   "reviewNfoDone": "NFO written next to the files",
   "@reviewNfoDone": {
@@ -6546,8 +6704,20 @@
     "description": "Fix recognition: title of the dialog before replacing an existing NFO."
   },
   "reviewNoCandidates": "No candidates were found. Search by title below.",
+  "reviewNotFound": "Not here?",
+  "@reviewNotFound": {
+    "description": "A closed row of the page «Fix match»: the title is not among the candidates."
+  },
+  "reviewNotFoundHint": "Search by title or paste a link",
+  "@reviewNotFoundHint": {
+    "description": "What is inside «Not here?»."
+  },
   "reviewNotMedia": "This is not a movie or series",
   "reviewNotMediaHint": "The files move to My videos and are never looked up again.",
+  "reviewNothingTitle": "What is this?",
+  "@reviewNothingTitle": {
+    "description": "The page «Fix match» of a file nothing was found for."
+  },
   "reviewNumberingAbsolute": "Running count (absolute number)",
   "reviewNumberingAbsoluteHint": "For anime numbered 1, 2 … 500 without seasons",
   "reviewNumberingApply": "Apply",
@@ -6655,6 +6825,48 @@
   },
   "reviewPasteTitle": "Paste an ID or link",
   "reviewPasteUnknown": "We can't read this. Paste a page link (themoviedb.org, thetvdb.com, anidb.net, myanimelist.net, shikimori.one) or an ID like «tvdb 81189».",
+  "reviewRunChosen": "Now it is “{title}”",
+  "@reviewRunChosen": {
+    "description": "Going through the list: what was answered, beside «Undo». Nothing is saved yet.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "reviewRunKept": "“{title}” stays",
+  "@reviewRunKept": {
+    "description": "Going through the list: the shown title was confirmed, beside «Undo». Nothing is saved yet.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "reviewRunLater": "Later",
+  "@reviewRunLater": {
+    "description": "Going through the list: to the next one without an answer."
+  },
+  "reviewRunNotMedia": "Goes to “My videos”",
+  "@reviewRunNotMedia": {
+    "description": "Going through the list: «Not a movie or show» was answered, beside «Undo». Nothing is saved yet."
+  },
+  "reviewRunOf": "{n} of {total}",
+  "@reviewRunOf": {
+    "description": "Where the user is in the list of recognitions checked one by one.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewRunStart": "One by one",
+  "@reviewRunStart": {
+    "description": "The list to check: goes through it one by one."
+  },
   "reviewSearchButton": "Search",
   "reviewSearchFailed": "Search failed: {error}",
   "@reviewSearchFailed": {
@@ -6682,6 +6894,22 @@
   },
   "reviewStripManual": "Not recognized: pick what this is",
   "reviewStripMore": "Something else…",
+  "reviewSureAlmost": "Almost certainly",
+  "@reviewSureAlmost": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
+  "reviewSureHardly": "Hardly",
+  "@reviewSureHardly": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
+  "reviewSureLikely": "It looks like it",
+  "@reviewSureLikely": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
+  "reviewSureMaybe": "Maybe",
+  "@reviewSureMaybe": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
   "reviewSwitchKind": "Type becomes: {kind}",
   "@reviewSwitchKind": {
     "placeholders": {
@@ -6842,6 +7070,10 @@
       }
     }
   },
+  "reviewYes": "Yes, this is it",
+  "@reviewYes": {
+    "description": "The main action of the page «Fix match»."
+  },
   "scrobbleConnect": "Connect",
   "@scrobbleConnect": {
     "description": "MUS-015: music handoff, equalizer, scrobbling."
@@ -6965,11 +7197,16 @@
   "@searchEpisodes": {
     "description": "Search result group of TV episodes."
   },
-  "searchFailed": "Search failed. Try again.",
+  "searchFailed": "Search failed",
   "searchFromPhone": "Type on phone",
   "@searchFromPhone": {
     "description": "TV: button next to the search field; the paired phone opens a keyboard for it (UI-027, UI-045)."
   },
+  "searchGenreEmpty": "Nothing in this genre now",
+  "searchGenreEmptyHint": "Its titles were moved, or their source is switched off.",
+  "searchGenreFailed": "Could not read the library",
+  "searchGenresAll": "All genres",
+  "searchGenresTitle": "Browse by genre",
   "searchGroupAudiobooks": "Audiobooks",
   "@searchGroupAudiobooks": {
     "description": "Search result group of audiobooks (UI-045)."
@@ -6983,6 +7220,10 @@
     "description": "Search result group of videos from open personal libraries (UI-045)."
   },
   "searchHint": "Movies, shows, artists, albums, tracks…",
+  "searchHintShort": "Movies, shows, music…",
+  "@searchHintShort": {
+    "description": "The same on a narrow phone: must fit about 24 letters"
+  },
   "searchHistoryClear": "Clear history",
   "searchHistoryRemove": "Remove “{query}” from history",
   "@searchHistoryRemove": {
@@ -6993,6 +7234,7 @@
     }
   },
   "searchHistoryTitle": "Recent searches",
+  "searchMaybe": "Did you mean",
   "searchNoResults": "No results for “{query}”",
   "@searchNoResults": {
     "placeholders": {
@@ -7001,6 +7243,7 @@
       }
     }
   },
+  "searchNoResultsHint": "Check the spelling or try fewer words.",
   "searchPersonalIn": "In “{library}”",
   "@searchPersonalIn": {
     "description": "Search: the personal library a found video is in (UI-045).",
@@ -7019,6 +7262,10 @@
   "searchVoicePrompt": "Say what to find",
   "@searchVoicePrompt": {
     "description": "Prompt on the system listening screen of voice search (UI-045)."
+  },
+  "searchWaiting": "Searching…",
+  "@searchWaiting": {
+    "description": "Read out while the results of a search are on their way."
   },
   "secretsNotSaved": "Not saved: the system keychain is unavailable. Try again.",
   "@secretsNotSaved": {
@@ -7886,7 +8133,6 @@
   "settingsAiModeOwnKey": "Your own API key",
   "settingsAiModelHint": "As the server knows it, for example qwen2.5:7b",
   "settingsAiModelLabel": "Model name",
-  "settingsAiSaved": "AI settings saved",
   "settingsAiShareNames": "Send file names to the model",
   "settingsAiShareNamesSubtitle": "The file name and at most two folders above it, never the full path. Without this the helper sends nothing.",
   "settingsAiTitle": "AI recognition helper",
@@ -7913,14 +8159,6 @@
   "settingsAnidbPassword": "AniDB password",
   "@settingsAnidbPassword": {
     "description": "Settings: AniDB password field."
-  },
-  "settingsAnidbRemoved": "AniDB account removed",
-  "@settingsAnidbRemoved": {
-    "description": "Settings: snack bar after clearing the AniDB account."
-  },
-  "settingsAnidbSaved": "AniDB account saved",
-  "@settingsAnidbSaved": {
-    "description": "Settings: snack bar after saving the AniDB account."
   },
   "settingsAnidbTitle": "AniDB account",
   "@settingsAnidbTitle": {
@@ -7971,7 +8209,6 @@
   },
   "settingsAnimeDbFailed": "Could not update; the current database stays in use",
   "settingsAnimeDbFailedNoDb": "Could not download the anime database; try again later",
-  "settingsAnimeDbHint": "Anime is recognised on the device by anime-offline-database, which ships with the app. Once a day the app asks GitHub directly for a new release of it and of the Anime-Lists episode mappings; the request carries no identifiers. A download that fails its checks never replaces the working database. Off: recognition uses what the device already has.",
   "settingsAnimeDbNeverChecked": "Not checked yet",
   "settingsAnimeDbNone": "No database on this device yet: it arrives with the first update.",
   "settingsAnimeDbTitle": "Anime database",
@@ -7981,10 +8218,6 @@
   "settingsAnimeDbUpdatesSubtitle": "Once a day, straight from GitHub, without identifiers.",
   "settingsAnimeFrameSearch": "Recognise anime by its frames",
   "settingsAnimeFrameSearchSubtitle": "Up to 10 frames of an unrecognised episode go to trace.moe",
-  "settingsAppearanceSubtitle": "How panels and the background look",
-  "@settingsAppearanceSubtitle": {
-    "description": "Subtitle of the appearance section."
-  },
   "settingsAppearanceTitle": "Appearance",
   "@settingsAppearanceTitle": {
     "description": "Settings → Interface: title of the appearance section (DSN-030)."
@@ -8165,10 +8398,6 @@
   "@settingsExperimentalTitle": {
     "description": "Experimental features (SUB-023)"
   },
-  "settingsExtraKeysSaved": "Keys saved",
-  "@settingsExtraKeysSaved": {
-    "description": "Settings: snack bar after saving the TheTVDB and Fanart.tv keys."
-  },
   "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. The keys below are optional.",
   "@settingsExtraProvidersHint": {
     "description": "Settings, metadata: what the extra sources do without setup."
@@ -8185,6 +8414,7 @@
   "@settingsFanartKeyLabel": {
     "description": "Settings: text field label for the user's personal Fanart.tv API key."
   },
+  "settingsFieldKept": "Saved",
   "settingsFrameRateAuto": "Auto",
   "@settingsFrameRateAuto": {
     "description": "Frame rate choice: follow the video (PLAY-AND-005)."
@@ -8359,6 +8589,10 @@
   "@settingsInstallCountSubtitle": {
     "description": "SUB-030: switch subtitle"
   },
+  "settingsInterfaceLanguage": "Interface language",
+  "settingsKeysAbout": "Everything works without them. What you type is kept when you leave the field.",
+  "settingsKeysSubtitle": "TMDB, TheTVDB, Fanart.tv, AniDB, OpenSubtitles, AI",
+  "settingsKeysTitle": "Keys and accounts",
   "settingsLanguageBasicSubtitle": "Interface, audio and subtitles. By default the interface follows the system.",
   "settingsLanguageEnglish": "English",
   "@settingsLanguageEnglish": {
@@ -8409,7 +8643,6 @@
   "settingsMusicLyricsOnline": "Look up lyrics online",
   "settingsMusicLyricsOnlineSubtitle": "Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent.",
   "settingsMusicReplayGain": "Volume levelling (ReplayGain)",
-  "settingsMusicSubtitle": "How albums and tracks play",
   "settingsMusicTitle": "Music",
   "settingsNavSidebar": "Sidebar",
   "@settingsNavSidebar": {
@@ -8424,7 +8657,6 @@
   "settingsNetworkTitle": "Network",
   "settingsNoSources": "No sources yet.",
   "settingsOnboarding": "Setup assistant",
-  "settingsOnboardingSubtitle": "Language, sources on the network and device pairing",
   "settingsPalette": "Palette (comparison)",
   "@settingsPalette": {
     "description": "DSN-036: hidden row in Settings → Appearance (advanced settings on) that switches the colour palette of the whole app to compare palettes."
@@ -8454,7 +8686,6 @@
   "@settingsPaletteOnyx": {
     "description": "Name of the Onyx palette (near-black with a white-silver accent), the owner's choice of 2026-12-18."
   },
-  "settingsPlaybackSubtitle": "Subtitles, the next episode and watching across your devices",
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
   "@settingsPrivacyBody": {
@@ -8621,7 +8852,6 @@
       }
     }
   },
-  "settingsScanNever": "Not scanned in this session",
   "settingsScanNow": "Scan now",
   "settingsScanSource": "Scan this source",
   "settingsScanStepAnime": "Refining anime (AniList, Shikimori)… {processed} of {total}",
@@ -8762,7 +8992,6 @@
   },
   "settingsShowTwitch": "Show Twitch",
   "settingsShowTwitchSubtitle": "Adds the Twitch section to the tab bar and the sidebar.",
-  "settingsShowsSubtitle": "Episodes of TV shows and anime",
   "settingsShowsTitle": "Shows",
   "settingsSkipInterval": "Skip interval",
   "settingsSkipIntervalSubtitle": "How far the skip buttons, arrow keys and a double tap on the video jump.",
@@ -8789,6 +9018,14 @@
     "placeholders": {
       "username": {
         "type": "String"
+      }
+    }
+  },
+  "settingsSourcesCount": "{count, plural, one{{count} source} other{{count} sources}}",
+  "@settingsSourcesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -8843,8 +9080,6 @@
   },
   "settingsTmdbHint": "Get a free key at themoviedb.org: Settings > API.",
   "settingsTmdbKeyLabel": "TMDB API key (v3) or read access token",
-  "settingsTmdbKeyRemoved": "TMDB key removed",
-  "settingsTmdbKeySaved": "TMDB key saved",
   "settingsTmdbSubtitle": "Posters, backdrops and descriptions come from The Movie Database. Without a key {appName} still works with titles recognised from file names.",
   "@settingsTmdbSubtitle": {
     "placeholders": {
@@ -8877,10 +9112,6 @@
   "settingsTrailersNever": "Never",
   "@settingsTrailersNever": {
     "description": "Autoplay option."
-  },
-  "settingsTrailersSubtitle": "Video banner on movie and show pages and above the lists",
-  "@settingsTrailersSubtitle": {
-    "description": "Subtitle of the trailers settings section."
   },
   "settingsTrailersTitle": "Trailers",
   "@settingsTrailersTitle": {
@@ -8974,7 +9205,6 @@
   "@settingsTwitchLiveSignIn": {
     "description": "Subtitle of the live notifications switch when not signed in."
   },
-  "settingsTwitchSubtitle": "Sign-in, followed channels and chat arrive in a later version.",
   "settingsTwitchTitle": "Twitch streams",
   "settingsUiSoundsSubtitle": "Soft, quiet sounds when you move around and press OK with the remote.",
   "settingsUiSoundsSwitch": "Interface sounds",
@@ -9272,7 +9502,10 @@
   "@sourcesAddDiscovered": {
     "description": "Add flow: shares found on the LAN."
   },
-  "sourcesAddDiscoveredEmpty": "Looking for shares… nothing found yet.",
+  "sourcesAddDiscoveredEmpty": "Nothing on your network answered. Choose where your files are.",
+  "@sourcesAddDiscoveredEmpty": {
+    "description": "Adding a source: nobody on the network answered the search within a few seconds; the places are listed below."
+  },
   "sourcesAddManual": "Add manually",
   "sourcesAgoDays": "{count, plural, one{{count} day ago} other{{count} days ago}}",
   "@sourcesAgoDays": {
@@ -9302,6 +9535,10 @@
   "sourcesAutoScanOn": "Rescanned automatically",
   "sourcesBrowseOnly": "Not added to the library",
   "sourcesCheck": "Check connection",
+  "sourcesCheckFailed": "The source did not answer",
+  "@sourcesCheckFailed": {
+    "description": "Title of the window that tells why a source did not answer."
+  },
   "sourcesCheckOk": "“{name}” is reachable.",
   "@sourcesCheckOk": {
     "placeholders": {
@@ -9434,6 +9671,14 @@
   "@sourcesCloudWaiting": {
     "description": "While the user signs in in the browser."
   },
+  "sourcesCodeCopied": "Code copied",
+  "@sourcesCodeCopied": {
+    "description": "A press on the code of a sign-in copied it."
+  },
+  "sourcesDetails": "Details",
+  "@sourcesDetails": {
+    "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
+  },
   "sourcesDlnaNote": "DLNA servers usually show up by themselves under “On this network”. By hand, enter the address of the device description (often rootDesc.xml or description.xml). No sign-in: DLNA is open to the whole home network.",
   "sourcesDlnaUrlHint": "http://192.168.1.10:8200/rootDesc.xml",
   "@sourcesDlnaUrlHint": {
@@ -9473,6 +9718,34 @@
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
   "sourcesErrorUnsupported": "This kind of source is not supported on this device (a system component may be missing).",
+  "sourcesFactDevices": "Your other devices",
+  "@sourcesFactDevices": {
+    "description": "A fact of a source: whether it follows to the paired devices."
+  },
+  "sourcesFactKind": "Kind",
+  "@sourcesFactKind": {
+    "description": "A fact of a source: its kind."
+  },
+  "sourcesFactLibrary": "Library",
+  "@sourcesFactLibrary": {
+    "description": "A fact of a source: whether its files go to the library."
+  },
+  "sourcesFactScan": "Last scan",
+  "@sourcesFactScan": {
+    "description": "A fact of a source: when it was last looked through."
+  },
+  "sourcesFactSpeed": "Speed",
+  "@sourcesFactSpeed": {
+    "description": "A fact of a source: the last speed test."
+  },
+  "sourcesFactUser": "Signed in as",
+  "@sourcesFactUser": {
+    "description": "A fact of a source: who signs in."
+  },
+  "sourcesFactWhere": "Address",
+  "@sourcesFactWhere": {
+    "description": "A fact of a source: its address."
+  },
   "sourcesFirstConnectCodeProves": "The code also checks that this is your server: Kinolune sends the code and the password only after the server proves it knows the code.",
   "@sourcesFirstConnectCodeProves": {
     "description": "BUG-046: appended to the setup code hint over HTTPS."
@@ -9596,6 +9869,32 @@
   "@sourcesFormUrlHint": {
     "description": "Example WebDAV URL in the empty field."
   },
+  "sourcesFoundAdd": "Add",
+  "@sourcesFoundAdd": {
+    "description": "On a found server: adds it in one tap."
+  },
+  "sourcesFoundSearching": "Looking around your network…",
+  "@sourcesFoundSearching": {
+    "description": "While the network is being searched."
+  },
+  "sourcesHoldsFilms": "{count, plural, one{{count} film} other{{count} films}}",
+  "@sourcesHoldsFilms": {
+    "description": "How many films a source holds, in its row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesHoldsShows": "{count, plural, one{{count} show} other{{count} shows}}",
+  "@sourcesHoldsShows": {
+    "description": "How many shows a source holds, in its row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sourcesJellyfinAddressHint": "http://192.168.1.10:8096",
   "@sourcesJellyfinAddressHint": {
     "description": "Example Jellyfin server address in the empty field."
@@ -9616,6 +9915,54 @@
   "sourcesJellyfinQuickConnectWaiting": "Waiting for approval…",
   "sourcesJellyfinSignIn": "Sign in",
   "sourcesJellyfinTokenNote": "Kinolune keeps only the server's access key, not your password.",
+  "sourcesKindCloudHint": "You sign in in the browser",
+  "@sourcesKindCloudHint": {
+    "description": "Under a cloud whose sign-in happens in the browser."
+  },
+  "sourcesKindDlnaHint": "Without a login, home network only",
+  "@sourcesKindDlnaHint": {
+    "description": "Under the DLNA kind."
+  },
+  "sourcesKindFtpHint": "Older routers and NAS",
+  "@sourcesKindFtpHint": {
+    "description": "Under the FTP kind."
+  },
+  "sourcesKindKinoluneHint": "Your own server for all devices",
+  "@sourcesKindKinoluneHint": {
+    "description": "Under the own server kind."
+  },
+  "sourcesKindMegaHint": "With an account or a link",
+  "@sourcesKindMegaHint": {
+    "description": "Under the MEGA kind."
+  },
+  "sourcesKindNextcloudHint": "Your own cloud, ownCloud too",
+  "@sourcesKindNextcloudHint": {
+    "description": "Under the Nextcloud kind."
+  },
+  "sourcesKindNfsHint": "Linux and NAS, without a password",
+  "@sourcesKindNfsHint": {
+    "description": "Under the NFS kind."
+  },
+  "sourcesKindPlaylistHint": "A link or a file, TV channels too",
+  "@sourcesKindPlaylistHint": {
+    "description": "Under the M3U playlist kind."
+  },
+  "sourcesKindSftpHint": "A server you reach over SSH",
+  "@sourcesKindSftpHint": {
+    "description": "Under the SFTP kind."
+  },
+  "sourcesKindSmbHint": "Windows, Mac or a NAS. Works for most homes",
+  "@sourcesKindSmbHint": {
+    "description": "Under the SMB kind."
+  },
+  "sourcesKindSubsonicHint": "Music only",
+  "@sourcesKindSubsonicHint": {
+    "description": "Under the Subsonic kind."
+  },
+  "sourcesKindWebdavHint": "An address that starts with https://",
+  "@sourcesKindWebdavHint": {
+    "description": "Under the WebDAV kind."
+  },
   "sourcesKinoluneAddressHint": "nas.local or 192.168.1.10",
   "@sourcesKinoluneAddressHint": {
     "description": "Hint of the address field of the own Kinolune server; the port 8487 is added when missing."
@@ -9668,11 +10015,87 @@
   },
   "sourcesManage": "Manage sources",
   "sourcesManageSubtitle": "Status, rescans, connection and speed checks",
+  "sourcesMoreCloud": "Your own app key",
+  "@sourcesMoreCloud": {
+    "description": "What is inside «Advanced» of a cloud: an own app key."
+  },
+  "sourcesMoreOptions": "Name and options",
+  "@sourcesMoreOptions": {
+    "description": "A closed row of the add form: the name and what happens to the files."
+  },
+  "sourcesMorePin": "Self-signed certificate",
+  "@sourcesMorePin": {
+    "description": "What is inside «Advanced» of a WebDAV or FTP source."
+  },
+  "sourcesMoreServer": "Name and other addresses",
+  "@sourcesMoreServer": {
+    "description": "A closed row of the media server form."
+  },
+  "sourcesMoreServerHint": "For example, one that works away from home",
+  "@sourcesMoreServerHint": {
+    "description": "What the other addresses of a media server are for."
+  },
+  "sourcesMoreSftp": "Private key, server key",
+  "@sourcesMoreSftp": {
+    "description": "What is inside «Advanced» of an SFTP source."
+  },
+  "sourcesMoreSmb": "Domain, SMB version, encryption",
+  "@sourcesMoreSmb": {
+    "description": "What is inside «Advanced» of an SMB source."
+  },
   "sourcesNeverScanned": "Not scanned yet",
   "sourcesNotIndexable": "Files from this kind of source cannot be added to the library yet.",
+  "sourcesOptionAuto": "updates by itself",
+  "@sourcesOptionAuto": {
+    "description": "Closed options of a source, a part of a list: new files are found by themselves."
+  },
+  "sourcesOptionBrowseOnly": "not in the library",
+  "@sourcesOptionBrowseOnly": {
+    "description": "Closed options of a source, a part of a list: its files stay out of the library."
+  },
+  "sourcesOptionHere": "only on this device",
+  "@sourcesOptionHere": {
+    "description": "Closed options of a source, a part of a list: only on this device."
+  },
+  "sourcesOptionInLibrary": "goes to the library",
+  "@sourcesOptionInLibrary": {
+    "description": "Closed options of a source, a part of a list: its files go to the library."
+  },
+  "sourcesOptionSync": "on your devices, with the password",
+  "@sourcesOptionSync": {
+    "description": "Closed options of a source, a part of a list: it appears on the paired devices, password included."
+  },
+  "sourcesOptionSyncNoPassword": "on your devices, without the password",
+  "@sourcesOptionSyncNoPassword": {
+    "description": "Closed options of a source, a part of a list: it appears on the paired devices, without the password."
+  },
   "sourcesParentPin": "Sources are changed by a grown-up",
   "@sourcesParentPin": {
     "description": "Subtitle of the parent PIN dialog before a source is changed in a kid profile"
+  },
+  "sourcesPlaceCloud": "Cloud",
+  "@sourcesPlaceCloud": {
+    "description": "Add a source: the place «cloud»."
+  },
+  "sourcesPlaceDeviceHint": "The disk of this device or one plugged into it",
+  "@sourcesPlaceDeviceHint": {
+    "description": "What the place «a folder on this device» covers."
+  },
+  "sourcesPlaceNetwork": "Computer or NAS",
+  "@sourcesPlaceNetwork": {
+    "description": "Add a source: the place «a computer or a NAS»."
+  },
+  "sourcesPlaceNetworkHint": "Shared folders in your network",
+  "@sourcesPlaceNetworkHint": {
+    "description": "What the place «computer or NAS» covers."
+  },
+  "sourcesPlaceServer": "Media server",
+  "@sourcesPlaceServer": {
+    "description": "Add a source: the place «media server»."
+  },
+  "sourcesPlaceWhere": "Where are your files?",
+  "@sourcesPlaceWhere": {
+    "description": "Heading over the places of the add window, under what was found on the network."
   },
   "sourcesPlaylistAddress": "Playlist link or file path",
   "@sourcesPlaylistAddress": {
@@ -9826,6 +10249,10 @@
   },
   "sourcesSmbSetupNext": "Next",
   "sourcesSmbSetupNoShares": "This user cannot see any shared folders on the server.",
+  "sourcesSmbSetupNobody": "No computer on your network answered. Type its address below.",
+  "@sourcesSmbSetupNobody": {
+    "description": "First step of adding a network folder: no computer on the network answered the search within a few seconds."
+  },
   "sourcesSmbSetupNotFound": "Could not find “{path}” on the server. Pick the folder in the list.",
   "@sourcesSmbSetupNotFound": {
     "placeholders": {
@@ -9834,7 +10261,10 @@
       }
     }
   },
-  "sourcesSmbSetupNotListed": "Not in the list? Type its address below: an IP such as 192.168.1.10, or the computer's name. The NAS or router settings show the IP.",
+  "sourcesSmbSetupNotListed": "An IP such as 192.168.1.10 or the name of the computer will do. The IP is shown in the settings of the NAS or the router.",
+  "@sourcesSmbSetupNotListed": {
+    "description": "Help of the first SMB step, under the address field: what to type and where to find it."
+  },
   "sourcesSmbSetupPassword": "Password",
   "sourcesSmbSetupPathField": "Folder path (if you know it)",
   "sourcesSmbSetupPathHelper": "Optional: you can pick the folder in the next steps.",
@@ -9842,7 +10272,6 @@
   "@sourcesSmbSetupPathHint": {
     "description": "Example folder path on the server."
   },
-  "sourcesSmbSetupPickShareFirst": "Open one of the folders first",
   "sourcesSmbSetupRetry": "Try again",
   "sourcesSmbSetupSearching": "Looking for computers and NAS boxes on your network…",
   "sourcesSmbSetupServerEmpty": "Type the address of the computer or pick it in the list above.",
@@ -9882,6 +10311,10 @@
   "sourcesSmbSetupUseFolder": "Use this folder",
   "sourcesSmbSetupUser": "User name",
   "sourcesSmbSetupUserHint": "The one you use to sign in on that computer.",
+  "sourcesSmbSetupWhereIp": "Where to find the address",
+  "@sourcesSmbSetupWhereIp": {
+    "description": "Closed row under the address: where the address is found and why nothing may be found."
+  },
   "sourcesSmbSetupWindowsFirewall": "On Windows the firewall can block the search: allow Kinolune on private networks (Windows Security › Firewall › Allow an app through firewall).",
   "@sourcesSmbSetupWindowsFirewall": {
     "description": "Shown on Windows under an empty list of servers found on the network."
@@ -9955,6 +10388,18 @@
   "sourcesSpeedRunning": "Measuring speed…",
   "sourcesSpeedSlow": "This may be too slow for 4K video; 1080p should play.",
   "sourcesSpeedTest": "Speed test",
+  "sourcesStateSince": "{state} since {time}",
+  "@sourcesStateSince": {
+    "description": "State of a source and since when: \"Unavailable since 14:05\".",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "sourcesStatusChecking": "Checking…",
   "@sourcesStatusChecking": {
     "description": "Source status chip."
@@ -10076,10 +10521,6 @@
   "@statusExportButton": {
     "description": "Status screen: one-click button that writes the diagnostic report."
   },
-  "statusExportTitle": "Report for developers",
-  "@statusExportTitle": {
-    "description": "Status screen: heading of the report card."
-  },
   "statusLogAll": "All lines",
   "@statusLogAll": {
     "description": "Status screen: log filter button when errors only are shown."
@@ -10101,6 +10542,7 @@
       }
     }
   },
+  "statusLogOpen": "Log",
   "statusLogRefresh": "Refresh",
   "@statusLogRefresh": {
     "description": "Status screen: reload the log."
@@ -10124,10 +10566,6 @@
   "statusSpeedNoSources": "No sources yet",
   "@statusSpeedNoSources": {
     "description": "Status screen: speed section without sources."
-  },
-  "statusSpeedRun": "Test",
-  "@statusSpeedRun": {
-    "description": "Status screen: action label of a source row."
   },
   "statusSpeedSubtitle": "Reads a file from the source for up to 10 seconds. 4K needs about 10 MB/s.",
   "@statusSpeedSubtitle": {
@@ -10177,6 +10615,7 @@
   "@statusVersionUnknown": {
     "description": "Status screen: value of a version row whose engine is not loaded."
   },
+  "statusVersionsCopy": "Copy versions",
   "statusVersionsTitle": "Versions",
   "@statusVersionsTitle": {
     "description": "Status screen: heading of the versions section."
@@ -10191,6 +10630,7 @@
   "subtitlesColorMagenta": "Magenta",
   "subtitlesColorWhite": "White",
   "subtitlesColorYellow": "Yellow",
+  "subtitlesCustomise": "Customise",
   "subtitlesFont": "Font",
   "subtitlesFontCasual": "Casual",
   "subtitlesFontCondensed": "Condensed",
@@ -10209,9 +10649,15 @@
       }
     }
   },
+  "subtitlesLookCinema": "Yellow",
+  "subtitlesLookClassic": "Classic",
+  "subtitlesLookLarge": "Large",
+  "subtitlesLookPlate": "On a plate",
+  "subtitlesLookSystem": "System",
   "subtitlesOnlineAccountHint": "Without signing in, OpenSubtitles allows a few downloads a day per network address; a free account gets more. The password stays in the device's secure storage and is sent only to OpenSubtitles.",
   "subtitlesOnlineApiKey": "Your own API key (optional)",
   "subtitlesOnlineApiKeyRequired": "OpenSubtitles API key",
+  "subtitlesOnlineCheck": "Check",
   "subtitlesOnlineErrorKey": "OpenSubtitles refused the API key",
   "subtitlesOnlineErrorLogin": "Wrong login or password",
   "subtitlesOnlineErrorNetwork": "Cannot reach OpenSubtitles",
@@ -10234,7 +10680,6 @@
       }
     }
   },
-  "subtitlesOnlineSaveCheck": "Save and check",
   "subtitlesOnlineSaved": "OpenSubtitles settings saved",
   "subtitlesOnlineSignedIn": "Signed in",
   "subtitlesOnlineSubdlKey": "SubDL API key (optional)",
@@ -10259,8 +10704,6 @@
     }
   },
   "subtitlesPosition": "Position",
-  "subtitlesPositionDown": "Move subtitles down",
-  "subtitlesPositionUp": "Move subtitles up",
   "subtitlesPositionValue": "{percent} % above the bottom edge",
   "@subtitlesPositionValue": {
     "placeholders": {
@@ -10378,10 +10821,6 @@
   },
   "traktRateLimited": "Trakt asks to wait a little. Try again in a minute.",
   "@traktRateLimited": {
-    "description": "Trakt (SYNC-011)."
-  },
-  "traktSettingsSubtitle": "What you watch and rate, shared with your Trakt account",
-  "@traktSettingsSubtitle": {
     "description": "Trakt (SYNC-011)."
   },
   "traktSignIn": "Sign in to Trakt",
@@ -10901,6 +11340,10 @@
   },
   "twitchChannelWatch": "Watch",
   "twitchChannelWeekClips": "Top clips this week",
+  "twitchChannelsNone": "No channels here with this filter",
+  "@twitchChannelsNone": {
+    "description": "The chosen filter leaves no channels in the list."
+  },
   "twitchChapterAt": "{game} from {time}",
   "@twitchChapterAt": {
     "description": "A chapter on the player's chapter strip (TWI-027): the category and its start; tapping seeks there.",
@@ -11011,6 +11454,10 @@
   "@twitchChatExtraBots": {
     "description": "List of logins the user marks as bots."
   },
+  "twitchChatExtraBotsHint": "Their messages are hidden together with the known bots.",
+  "@twitchChatExtraBotsHint": {
+    "description": "Chat settings, under «Your bots»: what the list does."
+  },
   "twitchChatHideBots": "Hide bots",
   "@twitchChatHideBots": {
     "description": "Switch in the chat settings."
@@ -11044,6 +11491,10 @@
   "twitchChatKeywords": "Highlight words",
   "@twitchChatKeywords": {
     "description": "List of words that highlight a chat message."
+  },
+  "twitchChatKeywordsHint": "Messages with these words stand out and are kept under “Mentions”.",
+  "@twitchChatKeywordsHint": {
+    "description": "Chat settings, under «Highlight words»: what the list does."
   },
   "twitchChatListEmpty": "Empty",
   "@twitchChatListEmpty": {
@@ -11170,6 +11621,15 @@
       "item": {
         "type": "String",
         "example": "some_user"
+      }
+    }
+  },
+  "twitchChatRemoved": "“{item}” removed",
+  "@twitchChatRemoved": {
+    "description": "Chat settings, snack bar after a word or a name was taken off a list, with «Undo».",
+    "placeholders": {
+      "item": {
+        "type": "String"
       }
     }
   },
@@ -11435,6 +11895,10 @@
   "@twitchChatWords": {
     "description": "Section of the chat settings."
   },
+  "twitchChatWordsHint": "The word is masked, or the whole message is hidden.",
+  "@twitchChatWordsHint": {
+    "description": "Chat settings, under «Word filter»: what the list does."
+  },
   "twitchClip": "Clip",
   "@twitchClip": {
     "description": "Button on the live player that makes a Twitch clip (TWI-040)."
@@ -11614,6 +12078,10 @@
   "twitchFavoritesEmptyTitle": "No favorite channels yet",
   "twitchFilterAll": "All",
   "twitchFilterLive": "Live",
+  "twitchFilterName": "Show",
+  "@twitchFilterName": {
+    "description": "Name of the choice «All / Live / Offline» over the list of channels, for screen readers and as the title of its menu."
+  },
   "twitchFilterOffline": "Offline",
   "twitchFollow": "Follow",
   "twitchFollowOpened": "{name} is in your Kinolune favorites. Press «Follow» on Twitch and come back — the button will update.",
@@ -12028,6 +12496,10 @@
   "@twitchLanguageAll": {
     "description": "TWI-034: the broadcast language filter off."
   },
+  "twitchLanguageName": "Broadcast language",
+  "@twitchLanguageName": {
+    "description": "Name of the choice of the broadcast language on a category page, for screen readers and as the title of its menu."
+  },
   "twitchLanguageOther": "Other language",
   "@twitchLanguageOther": {
     "description": "TWI-034: menu of more broadcast languages."
@@ -12251,6 +12723,14 @@
   "@twitchMultiviewHint": {
     "description": "Multiview: hint in the top bar (TWI-022)."
   },
+  "twitchMultiviewHintTouch": "Tap a stream to hear it",
+  "@twitchMultiviewHintTouch": {
+    "description": "Multiview on a tablet: hint in the top bar (DSN-054)."
+  },
+  "twitchMultiviewHintTv": "Press OK on a stream to hear it",
+  "@twitchMultiviewHintTv": {
+    "description": "Multiview on a TV: hint in the top bar (DSN-054)."
+  },
   "twitchMultiviewLayoutFocus": "One big",
   "@twitchMultiviewLayoutFocus": {
     "description": "Multiview layout: one big tile and small ones (TWI-022)."
@@ -12320,6 +12800,14 @@
   "twitchNoClips": "No clips",
   "twitchNoSchedule": "No schedule",
   "twitchNoVods": "No videos",
+  "twitchNobodyLive": "Nobody is live right now",
+  "@twitchNobodyLive": {
+    "description": "Streams home, title: nobody the user follows is on air."
+  },
+  "twitchNobodyLiveHint": "When one of your channels goes live, it lights up here.",
+  "@twitchNobodyLiveHint": {
+    "description": "Streams home, under «Nobody is live right now»."
+  },
   "twitchNotResolved": "Waiting for Twitch",
   "@twitchNotResolved": {
     "description": "Status of a channel added by name that Twitch has not confirmed yet (no sign-in)."
@@ -12438,6 +12926,10 @@
         "example": "some_streamer"
       }
     }
+  },
+  "twitchPlayerOptions": "Quality and options",
+  "@twitchPlayerOptions": {
+    "description": "The button of the stream player that opens quality, latency, clip and recording in one menu."
   },
   "twitchPlayerQuality": "Quality",
   "@twitchPlayerQuality": {
@@ -12900,6 +13392,14 @@
       }
     }
   },
+  "twitchRuleKeepEvery": "every broadcast",
+  "@twitchRuleKeepEvery": {
+    "description": "Part of the auto-record sentence: every broadcast is kept."
+  },
+  "twitchRuleKeepForever": "any time",
+  "@twitchRuleKeepForever": {
+    "description": "Part of the auto-record sentence: recordings are never deleted by their age."
+  },
   "twitchRuleKeepLast": "Last broadcasts",
   "twitchRuleKeepLastValue": "{count, plural, one{The last {count}} other{The last {count}}}",
   "@twitchRuleKeepLastValue": {
@@ -12911,11 +13411,33 @@
   },
   "twitchRuleOffHint": "Off",
   "twitchRuleOnHint": "New broadcasts are recorded while the app runs",
+  "twitchRuleOtherNumber": "Another number…",
+  "@twitchRuleOtherNumber": {
+    "description": "The last entry of the menu with numbers of broadcasts or days: asks for another number."
+  },
   "twitchRuleQuality": "Quality",
   "twitchRuleQualityAudio": "Audio only",
   "twitchRuleQualityBest": "Best",
   "twitchRuleRetention": "Keep",
   "twitchRuleRetentionSubtitle": "Older recordings go to the trash for 7 days",
+  "twitchRuleSentence": "Record in quality {quality} {chat} and keep {last} for {days}",
+  "@twitchRuleSentence": {
+    "description": "The auto-record rule of a channel as one sentence. Each placeholder is a button that changes it: the quality («Best»), the chat («with chat»), how many broadcasts are kept («The last 10»), how long («14 days»).",
+    "placeholders": {
+      "quality": {
+        "type": "String"
+      },
+      "chat": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
   "twitchRuleTitle": "Record {name}",
   "@twitchRuleTitle": {
     "placeholders": {
@@ -12923,6 +13445,14 @@
         "type": "String"
       }
     }
+  },
+  "twitchRuleWithChat": "with chat",
+  "@twitchRuleWithChat": {
+    "description": "Part of the auto-record sentence: the chat is saved next to the video."
+  },
+  "twitchRuleWithoutChat": "without chat",
+  "@twitchRuleWithoutChat": {
+    "description": "Part of the auto-record sentence: the chat is not saved."
   },
   "twitchSearchCategories": "Categories",
   "twitchSearchChannels": "Channels",
@@ -13049,6 +13579,10 @@
         "type": "String"
       }
     }
+  },
+  "twitchWaiting": "Loading streams",
+  "@twitchWaiting": {
+    "description": "Screen readers: streams, categories or videos are being loaded."
   },
   "twitchWatchLive": "Watch live",
   "twitchWatchOnTwitch": "Watch on Twitch",
@@ -13556,6 +14090,10 @@
   "webUploadSteps": "Open this address on a computer",
   "@webUploadSteps": {
     "description": "Instructions on the web upload screen."
+  },
+  "webUploadStopped": "The page closed: too many wrong addresses were tried. Start again for a new one.",
+  "@webUploadStopped": {
+    "description": "Upload from a computer: the page stopped after too many wrong addresses were tried."
   },
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {

@@ -23,8 +23,6 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/sources/source_manager.dart';
-import 'package:kinolune/sources/source_text.dart';
 import 'package:kinolune/start/app_start.dart';
 import 'package:kinolune/start/join_services.dart';
 import 'package:kinolune/start/late_device_sync.dart';
@@ -460,7 +458,13 @@ void main() {
     unawaited(showAddSourceDialog(t.element(_hero)));
     await settle(t, 4);
     expect(find.text(l.sourcesUnavailableReduced), findsNothing);
-    final row = find.text(sourceTypeLabel(l, SourceType.jellyfin));
+    // The place first, then what stands there (DSN-054).
+    final place = find.byKey(const ValueKey('source-place-server'));
+    await t.ensureVisible(place);
+    await t.pump();
+    await t.tap(place);
+    await settle(t, 4);
+    final row = find.byKey(const ValueKey('source-kind-jellyfin'));
     await t.ensureVisible(row);
     await t.pump();
     await t.tap(row);

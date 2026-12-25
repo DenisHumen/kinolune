@@ -7,7 +7,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinolune/review/frame_search_notice.dart';
+import 'package:kinolune/notices/in_app_notices.dart';
+import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
@@ -164,11 +165,19 @@ void main() {
     });
 
     testWidgets('a notice over $over', (t) async {
-      await page(
-        t,
-        picture,
-        FrameSearchNoticeCard(onOk: () {}, onTurnOff: () {}),
+      final context = await page(t, picture, const SizedBox());
+      // The one that floats over everything; the cards of Home are matte
+      // panels of the page and have no lens to wait for (DSN-053).
+      Services.read(context).notices.post(
+        InAppNotice(
+          id: 'film',
+          kind: InAppNoticeKind.library,
+          title: (_) => 'A new film',
+          body: (_) => 'Added just now',
+          onAction: (_) {},
+        ),
       );
+      await settle(t, 6);
       expect(_checkTexts(t, picture), greaterThanOrEqualTo(2));
       await end(t);
     });

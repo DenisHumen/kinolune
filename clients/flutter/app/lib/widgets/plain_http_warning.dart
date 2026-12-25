@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'form_window.dart';
+import 'thing_row.dart';
 
 /// The warning and its required tick; [acknowledged] is the tick.
 class PlainHttpWarning extends StatelessWidget {
@@ -30,14 +32,14 @@ class PlainHttpWarning extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final error = KColors.statusWarning;
+    final theme = Theme.of(context).textTheme;
+    final d = KDensity.of(context);
     return Container(
       key: const ValueKey('plain-http-warning'),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
       decoration: BoxDecoration(
-        border: Border.all(color: error),
-        borderRadius: BorderRadius.circular(12),
+        color: KColors.statusWarning.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(d.controlRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -45,36 +47,31 @@ class PlainHttpWarning extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.lock_open, color: error),
+              Icon(Icons.lock_open_rounded, color: KColors.statusWarning),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l.sourcesKinolunePlainHttp,
-                      style: theme.textTheme.titleSmall?.copyWith(color: error),
-                    ),
+                    Text(l.sourcesKinolunePlainHttp, style: theme.titleMedium),
                     const SizedBox(height: 4),
                     Text(
                       setup
                           ? l.sourcesFirstConnectPlainHttpSetupBody
                           : l.sourcesFirstConnectPlainHttpBody,
-                      style: theme.textTheme.bodySmall,
+                      style: rowDetailStyle(context),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          CheckboxListTile(
+          const SizedBox(height: 4),
+          FormSwitch(
             key: const ValueKey('plain-http-ack'),
             value: acknowledged,
-            enabled: enabled,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(l.sourcesFirstConnectPlainHttpAck),
-            onChanged: (v) => onChanged(v ?? false),
+            title: l.sourcesFirstConnectPlainHttpAck,
+            onChanged: enabled ? onChanged : null,
           ),
         ],
       ),

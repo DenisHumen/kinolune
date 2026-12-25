@@ -66,6 +66,16 @@ print(body); sys.exit(0 if '\"status\":\"ok\"' in body and '$1' in body else 1)"
 }
 wait_health '"setup_required":true' || { compose logs >&2; echo "FAIL: /health did not answer" >&2; exit 1; }
 echo "OK: docker compose up -d brought the server up, waiting to be set up"
+# The health check of the image, and nothing writable but the data (SRV-027).
+for _ in $(seq 1 40); do
+    state=$(docker inspect -f '{{.State.Health.Status}}' "$prefix-server")
+    [[ $state == healthy ]] && break
+    sleep 1
+done
+[[ $state == healthy ]] || { docker inspect -f '{{json .State.Health}}' "$prefix-server" >&2; echo "FAIL: docker ps says $state" >&2; exit 1; }
+[[ $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.Config.User}}' "$prefix-server") == 'true [ALL] 10001:10001' ]] \
+    || { echo "FAIL: the container has more rights than it needs" >&2; exit 1; }
+echo "OK: healthy, a read-only container without root and capabilities"
 # Where the compose docs send people for the setup code.
 compose exec -T kinolune-server cat /var/lib/kinolune-server/setup-code.txt | grep -E '^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$' >/dev/null \
     || { compose logs >&2; echo "FAIL: no setup code in the data volume" >&2; exit 1; }

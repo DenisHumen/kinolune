@@ -317,7 +317,7 @@ void main() {
       // Quality has the focus.
       await _key(t, LogicalKeyboardKey.select);
       expect(
-        find.byKey(const ValueKey('twitch-quality-dialog')),
+        find.byKey(const ValueKey('twitch-quality-720p60')),
         findsOneWidget,
       );
       await t.tap(find.byKey(const ValueKey('twitch-quality-720p60')));

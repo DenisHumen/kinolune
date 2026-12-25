@@ -19,6 +19,8 @@ final class FakeAccountServer: URLProtocol {
         var token: String?
         var proof: String?
         var body: [String: String]
+        var query: String?
+        var raw = ""
     }
 
     private static let lock = NSLock()
@@ -48,7 +50,8 @@ final class FakeAccountServer: URLProtocol {
                 method: method, path: url.path(),
                 token: request.value(forHTTPHeaderField: "Authorization"),
                 proof: request.value(forHTTPHeaderField: "Kinolune-Proof"),
-                body: (try? JSONDecoder().decode([String: String].self, from: body)) ?? [:]
+                body: (try? JSONDecoder().decode([String: String].self, from: body)) ?? [:],
+                query: url.query(), raw: String(decoding: body, as: UTF8.self)
             ))
             let call = "\(method) \(url.path())"
             guard let list = Self.answers[call], let first = list.first else { return nil }
@@ -346,5 +349,85 @@ final class AccountTests: XCTestCase {
         try await until("a round at once") { service.rounds >= 1 }
         XCTAssertNil(cloud.blocked)
         await cloud.setEnabled(false)
+    }
+
+    // MARK: The remote away from home (SUB-039)
+
+    func testTheRemoteAwayFromHomeNeedsNoCloudSync() async throws {
+        plus()
+        FakeAccountServer.answer("GET /v1/sync/events", .init(body: """
+        : hello
+
+        data: 7
+
+        event: here
+        data: ["phone"]
+
+        event: later
+        data: {}
+
+        event: here
+        data: broken
+
+        event: remote
+        data: {"action":"command"}
+
+
+        """))
+        FakeAccountServer.answer("POST /v1/sync/remote", .init(body: #"{"delivered":["phone"]}"#))
+        let account = try await signedIn()
+        let cloud = CloudSync(account: account, pace: pace)
+        let service = FixtureSetup(hasPhone: false, paired: true)
+        await cloud.open(service)
+        XCTAssertTrue(cloud.isListening)
+        try await until("the stream ended") { service.away.count >= 4 }
+        XCTAssertEqual(
+            Array(service.away.prefix(4)),
+            ["allowed true", "here phone", #"frame {"action":"command"}"#, "here "]
+        )
+        let news = try XCTUnwrap(FakeAccountServer.seen.first { $0.path == "/v1/sync/events" })
+        XCTAssertEqual(news.query, "peer=tv")
+        XCTAssertTrue(try XCTUnwrap(news.proof).hasPrefix("a1 GET /v1/sync/events?peer=tv 0 "), "signed with the query")
+        XCTAssertEqual(service.rounds, 0, "cloud sync is off")
+
+        service.sendAway(#"{"n":1}"#)
+        service.sendAway(#"{"n":2}"#)
+        try await until("posted") { FakeAccountServer.count("POST /v1/sync/remote") == 2 }
+        let posts = FakeAccountServer.seen.filter { $0.path == "/v1/sync/remote" }
+        XCTAssertEqual(posts.map(\.raw), [#"{"n":1}"#, #"{"n":2}"#], "as the core made them, in order")
+        XCTAssertEqual(posts.first?.token, "Bearer t1")
+
+        cloud.hide()
+        XCTAssertFalse(cloud.isListening)
+        try await until("nobody is away") { service.away.last == "here " }
+
+        // Kinolune+ ended.
+        FakeAccountServer.answer("GET /v1/entitlement", .init(body: #"{"plan":"free"}"#))
+        await account.refresh()
+        cloud.resume()
+        XCTAssertFalse(cloud.isListening)
+        try await until("the core knows") { service.away.contains("allowed false") }
+    }
+
+    func testTheRemoteAsksNothingWithoutKinolunePlusOrAFamily() async throws {
+        plus(#"{"plan":"free"}"#)
+        let account = try await signedIn()
+        let cloud = CloudSync(account: account, pace: pace)
+        await cloud.open(FixtureSetup(hasPhone: false, paired: true))
+        XCTAssertFalse(cloud.isListening)
+
+        // Bought, but the only device.
+        FakeAccountServer.answer("GET /v1/entitlement", .init(body: #"{"plan":"plus"}"#))
+        await account.refresh()
+        XCTAssertTrue(cloud.isListening)
+        cloud.hide()
+        let alone = CloudSync(account: account, pace: pace)
+        await alone.open(FixtureSetup(hasPhone: false))
+        XCTAssertFalse(alone.isListening)
+
+        // A build without the backend address.
+        let none = CloudSync(account: AccountModel(keys: keys), pace: pace)
+        await none.open(FixtureSetup(hasPhone: false, paired: true))
+        XCTAssertFalse(none.isListening)
     }
 }

@@ -7,9 +7,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/library.dart' show LibraryRepairMode;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/library_open_error.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' show LibraryError;
 import 'package:pa_library/pa_library.dart' show LibraryOpenFailure;
+
+/// The ring of the main action turns on a TV: frames, not «until it stands».
+Future<void> _still(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _details(WidgetTester t) async {
+  final f = find.byKey(const ValueKey('error-details'));
+  await t.ensureVisible(f);
+  await _still(t);
+  await t.tap(f);
+  await _still(t);
+}
 
 void main() {
   for (final ff in FormFactor.values) {
@@ -22,21 +38,25 @@ void main() {
           onRetry: () => retries++,
         ),
       );
-      await t.pumpAndSettle();
+      await _still(t);
       expect(find.text("Couldn't open the library"), findsOneWidget);
       // Without a repair the button is not there.
       expect(find.byKey(const ValueKey('library-open-repair')), findsNothing);
       // The technical cause is folded under the details.
-      await t.tap(find.byKey(const ValueKey('error-details')));
-      await t.pumpAndSettle();
+      await _details(t);
       expect(find.textContaining('database is locked'), findsOneWidget);
 
+      await t.ensureVisible(find.byKey(const ValueKey('library-open-retry')));
+      await _still(t);
       await t.tap(find.byKey(const ValueKey('library-open-retry')));
       await t.pump();
       expect(retries, 1);
       // Busy until the app replaces the screen: no second press.
-      expect(find.byKey(const ValueKey('library-open-retry')), findsNothing);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      final again = t.widget<KButton>(
+        find.byKey(const ValueKey('library-open-retry')),
+      );
+      expect(again.busy, isTrue);
+      expect(again.onPressed, isNull);
     });
 
     // LIB-030: another Kinolune process has the library open: close it
@@ -57,7 +77,7 @@ void main() {
           onRepair: (_) async => fail('no repair under another app'),
         ),
       );
-      await t.pumpAndSettle();
+      await _still(t);
       expect(
         find.textContaining('already open in another Kinolune window'),
         findsOneWidget,
@@ -81,13 +101,13 @@ void main() {
           onRepair: (mode) async => modes.add(mode),
         ),
       );
-      await t.pumpAndSettle();
+      await _still(t);
       final repair = find.byKey(const ValueKey('library-open-repair'));
       expect(find.text('Repair'), findsOneWidget);
 
       // Cancel: nothing happens.
       await t.tap(repair);
-      await t.pumpAndSettle();
+      await _still(t);
       expect(find.text('Repair the library?'), findsOneWidget);
       expect(find.textContaining('nothing is deleted'), findsOneWidget);
       // No copy from before an update: no rollback offered.
@@ -96,17 +116,21 @@ void main() {
         findsNothing,
       );
       await t.tap(find.byKey(const ValueKey('library-repair-cancel')));
-      await t.pumpAndSettle();
+      await _still(t);
       expect(modes, isEmpty);
       expect(retries, 0);
 
       await t.tap(repair);
-      await t.pumpAndSettle();
+      await _still(t);
       await t.tap(find.byKey(const ValueKey('library-repair-ok')));
       await t.pump();
       expect(modes, [LibraryRepairMode.rebuild]);
       expect(retries, 1, reason: 'opens the repaired library');
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      final again = t.widget<KButton>(
+        find.byKey(const ValueKey('library-open-retry')),
+      );
+      expect(again.busy, isTrue);
+      expect(again.onPressed, isNull);
     });
 
     testWidgets('${ff.name}: the copy from before the update', (t) async {
@@ -120,9 +144,9 @@ void main() {
           canRestorePreMigrationCopy: true,
         ),
       );
-      await t.pumpAndSettle();
+      await _still(t);
       await t.tap(find.byKey(const ValueKey('library-open-repair')));
-      await t.pumpAndSettle();
+      await _still(t);
       expect(find.textContaining('changes since the update'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('library-repair-rollback')));
       await t.pump();
@@ -139,11 +163,11 @@ void main() {
           onRepair: (_) async => throw StateError('no readable schema'),
         ),
       );
-      await t.pumpAndSettle();
+      await _still(t);
       await t.tap(find.byKey(const ValueKey('library-open-repair')));
-      await t.pumpAndSettle();
+      await _still(t);
       await t.tap(find.byKey(const ValueKey('library-repair-ok')));
-      await t.pumpAndSettle();
+      await _still(t);
       expect(retries, 0);
       expect(
         find.byKey(const ValueKey('library-repair-failed')),
@@ -152,8 +176,7 @@ void main() {
       // Both actions are there again; the reason is under the details.
       expect(find.byKey(const ValueKey('library-open-retry')), findsOneWidget);
       expect(find.byKey(const ValueKey('library-open-repair')), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('error-details')));
-      await t.pumpAndSettle();
+      await _details(t);
       expect(find.textContaining('no readable schema'), findsOneWidget);
     });
   }
@@ -173,9 +196,9 @@ void main() {
           onRepair: (_) async {},
         ),
       );
-      await t.pumpAndSettle();
+      await _still(t);
       await t.tap(find.byKey(const ValueKey('library-open-repair')));
-      await t.pumpAndSettle();
+      await _still(t);
       expect(find.text(title), findsOneWidget);
       expect(find.text(button), findsWidgets);
     });

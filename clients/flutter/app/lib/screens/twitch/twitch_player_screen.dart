@@ -56,8 +56,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaFold;
+import 'package:pa_design/pa_design.dart'
+    show PaCrescent, PaFold, PaGlass, PaMoonRing;
 import 'package:pa_library/pa_library.dart' show RustLibrary;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -86,19 +88,31 @@ import '../../twitch/twitch_skip_chatting.dart';
 import '../../twitch/twitch_watch_host.dart'
     show twitchPlayLinkKind, twitchReplyLinkKind;
 import '../../twitch/twitch_watch_remote.dart';
-import '../../widgets/dialog_option.dart';
 import '../../widgets/error_boundary.dart';
+import '../../theme/room.dart' show KRoomBackdrop;
+import '../../widgets/art_room.dart';
+import '../../widgets/focusable.dart';
+import '../../widgets/glass_pill.dart' show FilterPill;
+import '../../widgets/hero_scrim.dart' show textOnHero;
 import '../../widgets/k_slider.dart';
+import '../../widgets/k_waiting.dart';
+import '../../widgets/thing_row.dart' show RowButton;
+import '../../features/twitch/chat/chat_view.dart'
+    show ChatOnPage, ChatOverPicture;
+import '../detail_actions.dart';
+import '../detail_sections.dart' show GlassBackButton;
 import 'channel/channel_links.dart'
     show ChannelLinksData, channelLinkToPhone, loadChannelPanels;
+import 'twitch_browse.dart' show openTwitchChannel;
 import '../video_opening.dart';
 import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
+import 'twitch_play.dart' show playTwitchVideo;
 import 'twitch_record_live.dart';
 import 'twitch_tv_panel.dart';
 import 'twitch_widgets.dart';
-import '../../widgets/k_overlays.dart';
+import 'stream_parts.dart';
 
 /// Creates the player engine: [live] is the latency mode of a live stream,
 /// null for a VOD.
@@ -122,7 +136,7 @@ const kTwitchChatMinWidth = 260.0;
 const kTwitchChatMaxWidth = 640.0;
 
 /// Width of [TwitchChatResizeHandle].
-const kTwitchChatHandleWidth = 6.0;
+const kTwitchChatHandleWidth = 8.0;
 
 /// The remembered width of the chat beside the video; null: none yet.
 Future<double?> readTwitchChatWidth(AppServices services) async {
@@ -521,7 +535,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       );
       if (!mounted) return;
       final data = ChannelLinksData.of(channel.description, panels);
-      if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
+      if (twitchHasLinks(data)) setState(() => _links = data);
     } catch (e) {
       debugPrint('Twitch channel links of $login: $e');
     }
@@ -1073,10 +1087,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         },
       );
     } else if (q == null) {
-      body = const Center(
-        key: ValueKey('twitch-player-loading'),
-        child: CircularProgressIndicator(),
-      );
+      body = _Opening(login: widget.target.login, lamp: _lampUrl);
     } else {
       body = _layout(context, _player(context, q));
       // TWI-051: a swipe down minimizes on a phone.
@@ -1086,11 +1097,27 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         body = _SwipeDownToMinimize(state: this, child: body);
       }
     }
+    // The page of the player is lit like any other (DSN-054): the stream
+    // throws its light on the chat beside it. The video keeps its black.
     return Scaffold(
       key: const ValueKey('twitch-player'),
       backgroundColor: KColors.sunken,
-      body: body,
+      body: KRoomBackdrop(base: KColors.bgBase, child: body),
     );
+  }
+
+  /// The frame Twitch keeps of the stream or the recording: its light. The
+  /// moving picture is not measured, so the light stands still beside words
+  /// that are read for hours.
+  String? get _lampUrl {
+    final login = widget.target.login ?? '';
+    final twitch = _services.twitch;
+    if (isLive) {
+      if (login.isEmpty) return null;
+      final channel = twitch.channelOf(login);
+      return twitch.liveOf(channel)?.preview(640, 360) ?? channel.bannerUrl;
+    }
+    return login.isEmpty ? null : twitch.channelOf(login).bannerUrl;
   }
 
   Widget _player(BuildContext context, TwitchQuality q) {
@@ -1176,7 +1203,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                   ),
           ),
         ),
-        if (q.audioOnly) const _AudioOnlyNote(),
+        if (q.audioOnly) _AudioOnlyNote(login: login),
         if (playingLive) _AdBadgeLayer(state: this),
         if (playingLive && _latency != null)
           TwitchCatchUpOffer(
@@ -1229,32 +1256,16 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     );
   }
 
+  /// The buttons over the picture (DSN-054): what is used while watching —
+  /// the mini window, «К игре», the heart, the chat — and one for everything
+  /// that is set once: quality, delay, a clip, recording.
   List<Widget> _osdActions(BuildContext context) {
     final l = context.l10n;
-    final q = _quality;
-    final wide = twitchWideLayout(
-      MediaQuery.sizeOf(context),
-      FormFactorScope.of(context),
-    );
-    // UI-061: icons only when large text would squeeze the channel name.
-    final compact =
-        MediaQuery.sizeOf(context).width <
-        600 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
     final game = firstGame;
     final engine = _engine;
     final minimize = widget.onMinimize;
+    final login = widget.target.login ?? '';
     return [
-      // TWI-051: the stream goes on in a window over the app.
-      if (minimize != null &&
-          _canMinimize(context) &&
-          !TwitchMiniMode.of(context))
-        IconButton(
-          key: const ValueKey('twitch-minimize'),
-          color: KColors.onArt,
-          tooltip: l.twitchMiniMinimize,
-          icon: const Icon(Icons.picture_in_picture_alt_rounded),
-          onPressed: minimize,
-        ),
       // TWI-027: while the talk at the start plays.
       if (game != null && engine != null)
         ValueListenableBuilder<EngineState>(
@@ -1268,116 +1279,183 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 game.gameName ?? l.twitchPlayerVod,
                 formatLength(game.start),
               ),
-              child: TextButton.icon(
+              child: KButton(
                 key: const ValueKey('twitch-skip-chatting'),
-                style: TextButton.styleFrom(foregroundColor: KColors.onArt),
                 onPressed: skipChatting,
-                icon: const Icon(Icons.sports_esports_rounded),
-                label: Text(l.twitchSkipChatting),
+                icon: Icons.sports_esports_rounded,
+                label: l.twitchSkipChatting,
               ),
             );
           },
         ),
-      if (q != null && compact)
-        IconButton(
-          key: const ValueKey('twitch-quality'),
-          color: KColors.onArt,
-          tooltip: '${l.twitchPlayerQuality}: ${qualityLabel(l, q)}',
-          onPressed: () => _chooseQuality(context),
-          icon: Icon(
-            q.audioOnly ? Icons.headphones_rounded : Icons.high_quality_rounded,
-          ),
-        )
-      else if (q != null)
-        TextButton.icon(
-          key: const ValueKey('twitch-quality'),
-          style: TextButton.styleFrom(foregroundColor: KColors.onArt),
-          onPressed: () => _chooseQuality(context),
-          icon: Icon(
-            q.audioOnly ? Icons.headphones_rounded : Icons.high_quality_rounded,
-          ),
-          label: Text(qualityLabel(l, q)),
-        ),
-      if (playingLive)
-        IconButton(
-          key: const ValueKey('twitch-latency-mode'),
-          color: KColors.onArt,
-          tooltip: l.twitchPlayerLatencyMode,
-          icon: Icon(
-            _mode == LiveLatencyMode.lowLatency
-                ? Icons.bolt_rounded
-                : Icons.shield_outlined,
-          ),
-          onPressed: () => _chooseMode(context),
-        ),
-      // TWI-017: download this VOD (full builds, config allows).
-      if (AppFlavor.twitchArchive &&
-          !isLive &&
-          _services.twitchDownloads != null)
-        IconButton(
-          key: const ValueKey('twitch-download'),
-          color: KColors.onArt,
-          tooltip: l.twitchDownload,
-          icon: const Icon(Icons.download_rounded),
-          onPressed: () => unawaited(_download(context)),
-        ),
-      // TWI-040: a clip of the last seconds (store and full builds).
-      if (isLive && (widget.target.login ?? '').isNotEmpty)
-        TwitchClipButton(login: widget.target.login!, compact: compact),
-      // TWI-035: record this broadcast (full builds, archive open).
-      if (AppFlavor.twitchArchive &&
-          isLive &&
-          (widget.target.login ?? '').isNotEmpty &&
-          _services.visibleArchive != null)
-        TwitchRecordLiveButton(
-          login: widget.target.login!,
-          userId: _services.twitch.channelOf(widget.target.login!).userId,
-          compact: compact,
-        ),
-      // TWI-033: follow the channel on Twitch.
-      if ((widget.target.login ?? '').isNotEmpty &&
-          _services.twitch.account != null)
-        TwitchFollowButton(
-          channel: _services.twitch.channelOf(widget.target.login!),
-          compact: true,
-        ),
-      if ((isLive && _chat != null) || _replay != null) ...[
-        if (wide && (_chatOn ?? true))
-          IconButton(
-            key: const ValueKey('twitch-theater'),
-            color: KColors.onArt,
-            tooltip: l.twitchPlayerTheater,
-            isSelected: _theater,
-            icon: const Icon(Icons.crop_7_5_rounded),
-            onPressed: toggleTheater,
-          ),
-        ValueListenableBuilder<int>(
-          valueListenable: _missedMentions,
-          builder: (context, missed, _) => IconButton(
-            key: const ValueKey('twitch-chat-toggle'),
-            color: KColors.onArt,
-            tooltip: (_chatOn ?? true)
-                ? l.twitchPlayerHideChat
-                : missed > 0
-                ? l.twitchPlayerShowChatMentions(missed)
-                : l.twitchPlayerShowChat,
-            icon: Badge(
-              key: const ValueKey('twitch-chat-toggle-mentions'),
-              isLabelVisible: !(_chatOn ?? true) && missed > 0,
-              backgroundColor: KColors.live,
-              textColor: KColors.onArt,
-              label: Text(missed > 99 ? '99+' : '$missed'),
-              child: Icon(
-                (_chatOn ?? true)
-                    ? Icons.speaker_notes_off_outlined
-                    : Icons.chat_outlined,
+      OnGlass(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            // TWI-051: the stream goes on in a window over the app.
+            if (minimize != null &&
+                _canMinimize(context) &&
+                !TwitchMiniMode.of(context))
+              DetailRoundButton(
+                key: const ValueKey('twitch-minimize'),
+                label: l.twitchMiniMinimize,
+                icon: Icons.picture_in_picture_alt_rounded,
+                onPressed: minimize,
+              ),
+            // TWI-035: what is being recorded says so and can be stopped.
+            if (AppFlavor.twitchArchive &&
+                isLive &&
+                login.isNotEmpty &&
+                _services.visibleArchive != null)
+              TwitchRecordLiveButton(
+                key: _recordKey,
+                login: login,
+                userId: _services.twitch.channelOf(login).userId,
+                onlyRecording: true,
+              ),
+            // TWI-033: follow the channel on Twitch.
+            if (login.isNotEmpty && _services.twitch.account != null)
+              TwitchFollowButton(channel: _services.twitch.channelOf(login)),
+            if ((isLive && _chat != null) || _replay != null)
+              ValueListenableBuilder<int>(
+                valueListenable: _missedMentions,
+                builder: (context, missed, _) {
+                  final on = _chatOn ?? true;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      DetailRoundButton(
+                        key: const ValueKey('twitch-chat-toggle'),
+                        label: on
+                            ? l.twitchPlayerHideChat
+                            : missed > 0
+                            ? l.twitchPlayerShowChatMentions(missed)
+                            : l.twitchPlayerShowChat,
+                        icon: Icons.chat_bubble_outline_rounded,
+                        selectedIcon: Icons.chat_bubble_rounded,
+                        selected: on,
+                        onPressed: toggleChat,
+                      ),
+                      if (!on && missed > 0)
+                        PositionedDirectional(
+                          end: 0,
+                          top: 0,
+                          child: _Missed(missed),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            Builder(
+              builder: (context) => DetailRoundButton(
+                key: const ValueKey('twitch-options'),
+                label: l.twitchPlayerOptions,
+                icon: Icons.tune_rounded,
+                onPressed: () => unawaited(
+                  // The page's own context: the controls may hide while
+                  // the menu is open.
+                  _openOptions(this.context, anchor: boxOf(context)),
+                ),
               ),
             ),
-            onPressed: toggleChat,
-          ),
+          ],
         ),
-      ],
+      ),
     ];
+  }
+
+  /// The button that records: it also starts from the options.
+  final _recordKey = GlobalKey<TwitchRecordLiveButtonState>(
+    debugLabel: 'twitch-record',
+  );
+
+  DetailMenuSection _qualitySection(AppLocalizations l) =>
+      DetailMenuSection(title: l.twitchPlayerQuality, [
+        for (final q in _stream?.qualities ?? const <TwitchQuality>[])
+          DetailMenuEntry(
+            key: ValueKey('twitch-quality-${q.id}'),
+            icon: Icons.check_rounded,
+            selected: q == _quality,
+            label: qualityLabel(l, q),
+            onPick: () => setQuality(q),
+          ),
+      ]);
+
+  DetailMenuSection _delaySection(AppLocalizations l) =>
+      DetailMenuSection(title: l.twitchPlayerLatencyMode, [
+        for (final m in LiveLatencyMode.values)
+          DetailMenuEntry(
+            key: ValueKey('twitch-mode-${m.name}'),
+            icon: Icons.check_rounded,
+            selected: m == _mode,
+            label: m == LiveLatencyMode.lowLatency
+                ? l.twitchPlayerLowLatency
+                : l.twitchPlayerStable,
+            onPick: () => setMode(m),
+          ),
+        // TWI-048: «Догонять автоматически», on or off by itself.
+        if (_latency case final latency?)
+          DetailMenuEntry(
+            key: const ValueKey('twitch-auto-catch-up'),
+            icon: Icons.check_rounded,
+            selected: latency.autoCatchUp.value,
+            label: l.twitchLatencyAutoCatchUp,
+            onPick: () => setAutoCatchUp(!latency.autoCatchUp.value),
+          ),
+      ]);
+
+  Future<void> _openOptions(BuildContext context, {Rect? anchor}) {
+    final l = context.l10n;
+    final login = widget.target.login ?? '';
+    final twitch = _services.twitch;
+    final wide = twitchWideLayout(
+      MediaQuery.sizeOf(context),
+      FormFactorScope.of(context),
+    );
+    final hasChat = (isLive && _chat != null) || _replay != null;
+    return showDetailMenu(
+      context,
+      label: l.twitchPlayerOptions,
+      anchor: anchor,
+      sections: [
+        DetailMenuSection([
+          // TWI-040: a clip of the last seconds (store and full builds).
+          if (isLive && login.isNotEmpty)
+            ?twitchClipEntry(context, twitch, login),
+          // TWI-035: record this broadcast (full builds, archive open).
+          if (_recordKey.currentState case final record?
+              when !record.isRecording)
+            DetailMenuEntry(
+              key: const ValueKey('twitch-record-live'),
+              icon: Icons.fiber_manual_record_rounded,
+              label: l.twitchRecordLive,
+              onPick: record.start,
+            ),
+          // TWI-017: download this VOD (full builds, config allows).
+          if (AppFlavor.twitchArchive &&
+              !isLive &&
+              _services.twitchDownloads != null)
+            DetailMenuEntry(
+              key: const ValueKey('twitch-download'),
+              icon: Icons.download_rounded,
+              label: l.twitchDownload,
+              onPick: () => _download(context),
+            ),
+          if (hasChat && wide && (_chatOn ?? true))
+            DetailMenuEntry(
+              key: const ValueKey('twitch-theater'),
+              icon: _theater
+                  ? Icons.check_rounded
+                  : Icons.view_sidebar_outlined,
+              label: l.twitchPlayerTheater,
+              onPick: toggleTheater,
+            ),
+        ]),
+        _qualitySection(l),
+        if (playingLive) _delaySection(l),
+      ],
+    );
   }
 
   /// Queues the VOD, or one of its chapters, for download (TWI-017).
@@ -1393,24 +1471,26 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     // null: the whole VOD.
     TwitchChapter? part;
     if (chapters.length > 1) {
-      final choice = await showKDialog<(TwitchChapter?,)>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: Text(l.twitchDownload),
-          children: [
-            DialogOption(
-              key: const ValueKey('twitch-download-whole'),
-              onPressed: () => Navigator.pop(context, (null,)),
-              child: Text(l.twitchDownloadWhole),
+      final choice = await pickInWindow<(TwitchChapter?,)>(
+        context,
+        title: l.twitchDownload,
+        choices: [
+          (
+            value: (null,),
+            key: const ValueKey('twitch-download-whole'),
+            icon: Icons.movie_outlined,
+            title: l.twitchDownloadWhole,
+            detail: null,
+          ),
+          for (final (i, c) in chapters.indexed)
+            (
+              value: (c,),
+              key: ValueKey('twitch-download-chapter-$i'),
+              icon: Icons.sports_esports_outlined,
+              title: c.gameName ?? c.gameId,
+              detail: formatLength(c.start),
             ),
-            for (final (i, c) in chapters.indexed)
-              DialogOption(
-                key: ValueKey('twitch-download-chapter-$i'),
-                onPressed: () => Navigator.pop(context, (c,)),
-                child: Text(c.gameName ?? c.gameId),
-              ),
-          ],
-        ),
+        ],
       );
       if (choice == null) return;
       part = choice.$1;
@@ -1436,38 +1516,11 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     }
   }
 
-  Future<void> _chooseQuality(BuildContext context) async {
-    final stream = _stream;
-    if (stream == null) return;
-    final l = context.l10n;
-    final picked = await showKDialog<TwitchQuality>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        key: const ValueKey('twitch-quality-dialog'),
-        title: Text(l.twitchPlayerQuality),
-        children: [
-          for (final q in stream.qualities)
-            DialogOption(
-              key: ValueKey('twitch-quality-${q.id}'),
-              onPressed: () => Navigator.pop(context, q),
-              child: Row(
-                children: [
-                  Icon(
-                    q == _quality
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(qualityLabel(l, q))),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-    if (picked != null) await setQuality(picked);
-  }
+  Future<void> _chooseQuality(BuildContext context) => showDetailMenu(
+    context,
+    label: context.l10n.twitchPlayerQuality,
+    sections: [_qualitySection(context.l10n)],
+  );
 
   /// The information panel of a TV (TWI-021): what plays, the chapters,
   /// quality, latency, the chat and the phone.
@@ -1524,54 +1577,11 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     );
   }
 
-  Future<void> _chooseMode(BuildContext context) async {
-    final l = context.l10n;
-    final picked = await showKDialog<LiveLatencyMode>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        key: const ValueKey('twitch-mode-dialog'),
-        title: Text(l.twitchPlayerLatencyMode),
-        children: [
-          for (final m in LiveLatencyMode.values)
-            DialogOption(
-              key: ValueKey('twitch-mode-${m.name}'),
-              onPressed: () => Navigator.pop(context, m),
-              child: Row(
-                children: [
-                  Icon(
-                    m == _mode
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    m == LiveLatencyMode.lowLatency
-                        ? l.twitchPlayerLowLatency
-                        : l.twitchPlayerStable,
-                  ),
-                ],
-              ),
-            ),
-          // TWI-048: «Догонять автоматически».
-          if (_latency case final latency?) ...[
-            const Divider(),
-            ValueListenableBuilder<bool>(
-              valueListenable: latency.autoCatchUp,
-              builder: (context, on, _) => SwitchListTile.adaptive(
-                key: const ValueKey('twitch-auto-catch-up'),
-                value: on,
-                title: Text(l.twitchLatencyAutoCatchUp),
-                subtitle: Text(l.twitchLatencyAutoCatchUpHint),
-                onChanged: (v) => unawaited(setAutoCatchUp(v)),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-    if (picked != null) await setMode(picked);
-  }
+  Future<void> _chooseMode(BuildContext context) => showDetailMenu(
+    context,
+    label: context.l10n.twitchPlayerLatencyMode,
+    sections: [_delaySection(context.l10n)],
+  );
 
   /// The player and the chat move between layouts without being rebuilt:
   /// a new player would mean a new engine, a new chat panel a second
@@ -1582,9 +1592,17 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
   Widget _layout(BuildContext context, Widget player) {
     final video = KeyedSubtree(
       key: _videoKey,
-      child: KeyedSubtree(
-        key: const ValueKey('twitch-player-video'),
-        child: player,
+      child: ArtRoomSource(
+        backdropUrl: _lampUrl,
+        posterUrl: null,
+        seed: 'live-${widget.target.login}',
+        child: ColoredBox(
+          color: KColors.sunken,
+          child: KeyedSubtree(
+            key: const ValueKey('twitch-player-video'),
+            child: player,
+          ),
+        ),
       ),
     );
     // A constant false in store builds: the replay panel is not compiled
@@ -1595,9 +1613,10 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       return Stack(fit: StackFit.expand, children: [video]);
     }
     final f = FormFactorScope.of(context);
+    final links = _links;
     final chat = KeyedSubtree(
       key: _chatKey,
-      child: KeyedSubtree(
+      child: ChatOnPage(
         key: ObjectKey(feed),
         child: replay != null && !isLive
             ? TwitchReplayChatPanel(
@@ -1610,6 +1629,14 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 onReopen: widget.chat == null ? _reopenChat : null,
                 missedMentions: _missedMentions,
                 onAddressed: (line) => _addressed.value = line,
+                // TWI-037: the links of the channel; a TV opens no links.
+                links: f == FormFactor.tv
+                    ? null
+                    : twitchChatLinks(
+                        links,
+                        'https://www.twitch.tv/${widget.target.login ?? ''}', // l10n-ignore
+                      ),
+                linkCount: links?.links.length ?? 0,
               ),
       ),
     );
@@ -1679,9 +1706,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                   ),
                   if (fold != null && fold.horizontal)
                     SizedBox(height: fold.bounds.height),
-                  Expanded(
-                    child: ColoredBox(color: KColorsChat.bg, child: chat),
-                  ),
+                  Expanded(child: chat),
                 ],
               );
             case TwitchChatLayout.side:
@@ -1709,20 +1734,17 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     ),
                   SizedBox(
                     width: width,
-                    child: ColoredBox(
-                      color: KColorsChat.bg,
-                      child: SafeArea(
-                        left: false,
-                        // TWI-037: «Чат | Ссылки канала» on a computer.
-                        child: tv
-                            ? chat
-                            : TwitchChatWithLinks(
-                                chat: chat,
-                                links: _links,
-                                channelUrl:
-                                    'https://www.twitch.tv/${widget.target.login ?? ''}', // l10n-ignore
-                              ),
-                      ),
+                    child: SafeArea(
+                      left: false,
+                      // A TV may cut the edges of the picture.
+                      minimum: tv
+                          ? const EdgeInsets.only(
+                              top: 12,
+                              right: 14,
+                              bottom: 16,
+                            )
+                          : EdgeInsets.zero,
+                      child: chat,
                     ),
                   ),
                 ],
@@ -1742,7 +1764,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     top: 0,
                     right: 0,
                     bottom: 0,
-                    width: width,
+                    width: width + ChatShade.feather,
                     child: ValueListenableBuilder<bool>(
                       valueListenable: _osdVisible,
                       builder: (context, osd, child) => IgnorePointer(
@@ -1753,10 +1775,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                           child: child,
                         ),
                       ),
-                      child: ColoredBox(
-                        color: KColorsChat.overlay,
-                        child: SafeArea(left: false, child: chat),
-                      ),
+                      child: ChatShade(child: chat),
                     ),
                   ),
                 ],
@@ -1773,8 +1792,61 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
 PaFold? twitchFold(BuildContext context, Size room) =>
     room == MediaQuery.sizeOf(context) ? PaFold.of(context) : null;
 
-/// The strip between the video and the chat: dragging it changes the chat
-/// width (TWI-016).
+/// The chat over the picture: a shade without an edge. It is at its full
+/// strength before the first letter: the soft part ([feather]) lies on the
+/// picture beside the chat and is not a part of its width.
+class ChatShade extends StatelessWidget {
+  const ChatShade({super.key, required this.child});
+
+  /// How wide the shade comes in, before the chat.
+  static const feather = 72.0;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final shade = ChatOverPicture.shade;
+    return Row(
+      children: [
+        SizedBox(
+          width: feather,
+          height: double.infinity,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.centerStart,
+                  end: AlignmentDirectional.centerEnd,
+                  colors: [
+                    // Eased at both ends: no line where it begins.
+                    for (final share in const [
+                      .0,
+                      .06,
+                      .26,
+                      .54,
+                      .82,
+                      .96,
+                      1.0,
+                    ])
+                      shade.withValues(alpha: shade.a * share),
+                  ],
+                  stops: const [0, .14, .32, .5, .7, .88, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: ColoredBox(
+            color: shade,
+            child: SafeArea(left: false, child: ChatOverPicture(child: child)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// The edge between the video and the chat beside it (TWI-016): drag to
 /// resize. The native player and the embed (TWI-041) share it.
 class TwitchChatResizeHandle extends StatelessWidget {
@@ -1802,21 +1874,23 @@ class TwitchChatResizeHandle extends StatelessWidget {
         child: SizedBox(
           width: kTwitchChatHandleWidth,
           height: double.infinity,
-          child: ColoredBox(color: KColorsChat.bg),
+          // A short grip in the middle says that the edge moves.
+          child: Center(
+            child: SizedBox(
+              width: 3,
+              height: 34,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: KColors.overlay(.22),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     ),
   );
-}
-
-/// Chat backgrounds of the player (DSN-030: the palette's sunken
-/// background, as the video player's panels).
-abstract final class KColorsChat {
-  static Color get bg =>
-      Color.alphaBlend(KColors.bgBase.withValues(alpha: .55), KColors.sunken);
-
-  /// Over the video: the picture shows through.
-  static Color get overlay => bg.withValues(alpha: .7);
 }
 
 /// `1080p60 (source)`, `720p60`, `Audio only`.
@@ -1847,7 +1921,8 @@ String _position(Duration d) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
 }
 
-/// «В ЭФИРЕ»: red at the live edge, grey behind it, where a tap goes live.
+/// «В ЭФИРЕ»: the red dot at the live edge; behind it the dot is grey, and a
+/// tap goes live.
 class _LiveBadge extends StatelessWidget {
   const _LiveBadge({required this.atEdge, this.onGoLive});
 
@@ -1856,31 +1931,81 @@ class _LiveBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: atEdge ? KColors.live : KColors.onArt.withValues(alpha: .24),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        context.l10n.twitchPlayerLive,
-        style: const TextStyle(
-          color: KColors.onArt,
-          fontSize: 13,
-          // DSN-049: the weight and tracking of LiveBadge.
-          fontWeight: FontWeight.w600,
-          letterSpacing: .2,
+    final tv = FormFactorScope.of(context) == FormFactor.tv;
+    final badge = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: tv ? 10 : 8,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: atEdge
+                  ? KColors.live
+                  : KColors.onArt.withValues(alpha: .45),
+              shape: BoxShape.circle,
+            ),
+          ),
         ),
-      ),
+        const SizedBox(width: 7),
+        Text(
+          context.l10n.twitchPlayerLive,
+          style: TextStyle(
+            color: KColors.onArt.withValues(alpha: atEdge ? 1 : .8),
+            fontSize: tv ? 19 : 14,
+            // DSN-049: the weight and tracking of LiveBadge.
+            fontWeight: FontWeight.w600,
+            letterSpacing: .2,
+            shadows: _overPicture,
+          ),
+        ),
+      ],
     );
     if (atEdge || onGoLive == null) return badge;
-    return InkWell(
-      key: const ValueKey('twitch-live-badge'),
-      borderRadius: BorderRadius.circular(999),
-      onTap: onGoLive,
-      child: badge,
+    return MinTapTarget(
+      child: KFocusable(
+        key: const ValueKey('twitch-live-badge'),
+        onActivate: onGoLive,
+        radius: 999,
+        light: false,
+        semanticLabel: context.l10n.twitchPlayerGoLive,
+        builder: (context, _) => badge,
+      ),
     );
   }
+}
+
+/// Words that stand on the picture itself.
+const _overPicture = [Shadow(blurRadius: 10), Shadow(blurRadius: 3)];
+
+/// Mentions that came while the chat was hidden.
+class _Missed extends StatelessWidget {
+  const _Missed(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      key: const ValueKey('twitch-chat-toggle-mentions'),
+      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: KColors.focusFill,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          color: KColors.focusLabel,
+          fontSize: 11,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
 }
 
 /// The delay behind the broadcast (TWI-048): a dot coloured by how far
@@ -1894,7 +2019,8 @@ class TwitchLatencyIndicator extends StatelessWidget {
 
   /// The dot's colour for [level].
   static Color levelColor(TwitchLatencyLevel level) => switch (level) {
-    TwitchLatencyLevel.live => KColors.statusOk,
+    // On time: nothing to be told by a colour.
+    TwitchLatencyLevel.live => KColors.onArt.withValues(alpha: .6),
     TwitchLatencyLevel.behind => KColors.statusWarning,
     TwitchLatencyLevel.far => KColors.statusProblem,
   };
@@ -1932,19 +2058,22 @@ class TwitchLatencyIndicator extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
-          // The gap gives way with the text: at 200 % text on a phone only the
-          // dot has room.
+          // A number is never cut: with large text on a phone, where it has no
+          // room, the dot says it alone.
           Flexible(
-            child: Padding(
-              padding: EdgeInsets.only(left: tv ? 10 : 8),
-              child: Text(
-                label,
-                key: const ValueKey('twitch-latency'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: KColors.onArt.withValues(alpha: .7),
-                  fontSize: size,
+            child: _WholeOrNothing(
+              child: Padding(
+                padding: EdgeInsets.only(left: tv ? 10 : 8),
+                child: Text(
+                  label,
+                  key: const ValueKey('twitch-latency'),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: KColors.onArt.withValues(alpha: .86),
+                    fontSize: size,
+                    shadows: _overPicture,
+                  ),
                 ),
               ),
             ),
@@ -1952,6 +2081,31 @@ class TwitchLatencyIndicator extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// [child] where it fits in one piece, else nothing.
+class _WholeOrNothing extends SingleChildRenderObjectWidget {
+  const _WholeOrNothing({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWholeOrNothing();
+}
+
+class _RenderWholeOrNothing extends RenderProxyBox {
+  bool _fits = true;
+
+  @override
+  void performLayout() {
+    final c = child!..layout(const BoxConstraints(), parentUsesSize: true);
+    _fits = c.size.width <= constraints.maxWidth + .5;
+    size = constraints.constrain(_fits ? c.size : Size.zero);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_fits) super.paint(context, offset);
   }
 }
 
@@ -1983,19 +2137,14 @@ class TwitchCatchUpOffer extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 72, 16, 16),
-              child: Material(
+              child: PaGlass(
                 key: const ValueKey('twitch-catch-up-offer'),
-                color: KColors.sunken.withValues(alpha: .85),
-                borderRadius: BorderRadius.circular(
-                  KDensity.of(context).panelRadius,
-                ),
+                borderRadius: BorderRadius.circular(999),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                  padding: const EdgeInsets.fromLTRB(22, 8, 8, 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.history_rounded, color: KColors.onArt),
-                      const SizedBox(width: 12),
                       Flexible(
                         child: Text(
                           l.twitchLatencyBehindOffer(_position(behind)),
@@ -2008,19 +2157,20 @@ class TwitchCatchUpOffer extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      FilledButton.icon(
+                      KButton(
                         key: const ValueKey('twitch-catch-up'),
                         autofocus: tv,
+                        primary: true,
                         onPressed: onCatchUp,
-                        icon: const Icon(Icons.skip_next_rounded),
-                        label: Text(l.twitchLatencyCatchUpAction),
+                        icon: Icons.skip_next_rounded,
+                        label: l.twitchLatencyCatchUpAction,
                       ),
-                      IconButton(
+                      const SizedBox(width: 4),
+                      RowButton(
                         key: const ValueKey('twitch-catch-up-dismiss'),
-                        color: KColors.onArt,
-                        tooltip: l.twitchLatencyDismiss,
+                        label: l.twitchLatencyDismiss,
                         onPressed: onDismiss,
-                        icon: const Icon(Icons.close_rounded),
+                        icon: Icons.close_rounded,
                       ),
                     ],
                   ),
@@ -2100,18 +2250,17 @@ class TwitchLiveBar extends StatelessWidget {
         );
         final actions = <Widget>[
           if (onFromStart != null)
-            IconButton(
-              key: const ValueKey('twitch-from-start'),
-              color: KColors.onArt,
-              tooltip: l.twitchPlayerFromStartTooltip,
-              onPressed: fromStartBusy || !s.seekAllowed ? null : onFromStart,
-              icon: fromStartBusy
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.history_rounded),
-            ),
+            fromStartBusy
+                ? const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: KWaiting(size: 24),
+                  )
+                : RowButton(
+                    key: const ValueKey('twitch-from-start'),
+                    label: l.twitchPlayerFromStartTooltip,
+                    onPressed: s.seekAllowed ? onFromStart : null,
+                    icon: Icons.history_rounded,
+                  ),
           if (view.showGoLive) TwitchGoLiveButton(onPressed: onGoLive),
         ];
         // DSN-047: the bar of a film — what is left, the line, what is
@@ -2168,16 +2317,13 @@ class TwitchGoLiveButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    key: const ValueKey('twitch-go-live'),
-    style: FilledButton.styleFrom(
-      backgroundColor: KColors.onArt.withValues(alpha: .14),
-      foregroundColor: KColors.onArt,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      minimumSize: const Size(0, 36),
+  Widget build(BuildContext context) => MinTapTarget(
+    child: FilterPill(
+      key: const ValueKey('twitch-go-live'),
+      label: context.l10n.twitchPlayerGoLive,
+      selected: false,
+      onTap: onPressed,
     ),
-    onPressed: onPressed,
-    child: Text(context.l10n.twitchPlayerGoLive),
   );
 }
 
@@ -2346,25 +2492,15 @@ class _AdBadgeLayer extends StatelessWidget {
           return SafeArea(
             child: Align(
               alignment: Alignment.topLeft,
-              child: Container(
+              child: Padding(
                 key: const ValueKey('twitch-ad-badge'),
-                margin: const EdgeInsets.fromLTRB(16, 72, 16, 16),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: KColors.statusWarning.withValues(alpha: .9),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  left == null
-                      ? l.twitchPlayerAdBadge
-                      : l.twitchPlayerAd(_clock(left)),
-                  style: TextStyle(
-                    color: KColors.sunken,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                padding: const EdgeInsets.fromLTRB(16, 72, 16, 16),
+                child: ArtMark(
+                  urgent: true,
+                  child: Text(
+                    left == null
+                        ? l.twitchPlayerAdBadge
+                        : l.twitchPlayerAd(_clock(left)),
                   ),
                 ),
               ),
@@ -2376,23 +2512,30 @@ class _AdBadgeLayer extends StatelessWidget {
   }
 }
 
+/// Only the sound plays: the picture of who speaks stands for the video.
 class _AudioOnlyNote extends StatelessWidget {
-  const _AudioOnlyNote();
+  const _AudioOnlyNote({required this.login});
+
+  final String? login;
 
   @override
   Widget build(BuildContext context) {
+    final twitch = Services.of(context).twitch;
     return IgnorePointer(
       child: Center(
         child: Column(
           key: const ValueKey('twitch-audio-only'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.headphones_rounded,
-              color: KColors.onArt.withValues(alpha: .54),
-              size: 64,
-            ),
-            const SizedBox(height: 12),
+            if (login case final who? when who.isNotEmpty)
+              TwitchAvatar(channel: twitch.channelOf(who), size: 112)
+            else
+              Icon(
+                Icons.headphones_rounded,
+                color: KColors.onArt.withValues(alpha: .6),
+                size: 64,
+              ),
+            const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Text(
@@ -2409,7 +2552,88 @@ class _AudioOnlyNote extends StatelessWidget {
   }
 }
 
-class _Failed extends StatelessWidget {
+/// The stream is being opened: who it is, in the ring that runs.
+class _Opening extends StatelessWidget {
+  const _Opening({required this.login, required this.lamp});
+
+  final String? login;
+
+  /// The frame Twitch keeps of the stream: the page is lit by it before the
+  /// first picture comes.
+  final String? lamp;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final who = login ?? '';
+    final channel = who.isEmpty
+        ? null
+        : Services.of(context).twitch.channelOf(who);
+    const side = 124.0;
+    return Stack(
+      key: const ValueKey('twitch-player-loading'),
+      children: [
+        // From above, as the picture will be: not a wash over all of it.
+        if (lamp case final url?)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: -MediaQuery.sizeOf(context).height * .3,
+            height: MediaQuery.sizeOf(context).height * .5,
+            child: ArtRoomSource(
+              backdropUrl: url,
+              posterUrl: null,
+              seed: 'live-$who',
+              child: const SizedBox.expand(),
+            ),
+          ),
+        Center(
+          child: Semantics(
+            label: l.twitchWaiting,
+            child: SizedBox.square(
+              dimension: side,
+              child: PaMoonRing(
+                busy: true,
+                inset: 4,
+                scale: side / 44,
+                child: channel == null
+                    ? null
+                    : Center(
+                        child: TwitchAvatar(channel: channel, size: side - 26),
+                      ),
+              ),
+            ),
+          ),
+        ),
+        const _WayBack(),
+      ],
+    );
+  }
+}
+
+/// «Back» over a page of the player without its own bar.
+class _WayBack extends StatelessWidget {
+  const _WayBack();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Align(
+      alignment: AlignmentDirectional.topStart,
+      child: Padding(
+        padding: EdgeInsets.all(KDensity.of(context).isPhone ? 12 : 24),
+        child: GlassBackButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The stream did not come: the page of who it was, in the light of the
+/// channel's own picture, with a way on (DSN-054). Off air the way is the
+/// channel and its last broadcast; after a failure it is one more try.
+class _Failed extends StatefulWidget {
   const _Failed({
     required this.error,
     required this.target,
@@ -2421,77 +2645,207 @@ class _Failed extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
+  State<_Failed> createState() => _FailedState();
+}
+
+class _FailedState extends State<_Failed> {
+  bool _asked = false;
+
+  /// The last broadcast of a channel that is off air.
+  TwitchVideo? _last;
+
+  bool get _offline {
+    final e = widget.error;
+    return e is TwitchNativeError && e.offline && widget.target.isLive;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _asked = true;
+    final login = widget.target.login ?? '';
+    if (login.isNotEmpty && _offline) unawaited(_findLast(login));
+  }
+
+  Future<void> _findLast(String login) async {
+    final twitch = Services.read(context).twitch;
+    try {
+      final page = await twitch.channelPage(twitch.channelOf(login));
+      if (mounted) setState(() => _last = page.vods.firstOrNull);
+    } catch (e) {
+      debugPrint('Twitch last broadcast: $e');
+    }
+  }
+
+  /// Closes the player and goes on from the page under it.
+  void _leave(void Function(BuildContext context) to) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    to(nav.context);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final twitch = Services.read(context).twitch;
-    final e = error;
-    final offline = e is TwitchNativeError && e.offline && target.isLive;
+    final d = KDensity.of(context);
+    final target = widget.target;
+    final twitch = Services.of(context).twitch;
+    final e = widget.error;
+    final offline = _offline;
     final embed =
+        !offline &&
         twitch.embedPlayer != null &&
         (e is! TwitchNativeError || e.fallsBackToEmbed);
     final login = target.login ?? '';
-    return SafeArea(
-      child: Stack(
-        children: [
-          Align(
-            alignment: Alignment.topLeft,
-            child: IconButton(
-              color: KColors.onArt,
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-          Center(
-            key: const ValueKey('twitch-player-failed'),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    offline
-                        ? l.twitchPlayerOffline(
-                            twitch.channelOf(login).displayName,
-                          )
-                        : l.twitchPlayerFailed,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: KColors.onArt, fontSize: 17),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
+    final channel = login.isEmpty ? null : twitch.channelOf(login);
+    final said = offline
+        ? l.twitchPlayerOffline(channel?.displayName ?? '')
+        : l.twitchPlayerFailed;
+    final retry = KButton(
+      key: const ValueKey('twitch-player-retry'),
+      autofocus: channel == null || !offline,
+      primary: channel == null || !offline,
+      lens: channel != null && !offline,
+      expand: channel != null && !offline && d.isCompact(context),
+      tall: true,
+      icon: Icons.refresh_rounded,
+      onPressed: widget.onRetry,
+      label: l.twitchPlayerRetry,
+    );
+    final useEmbed = KButton(
+      key: const ValueKey('twitch-player-use-embed'),
+      tall: true,
+      onPressed: () {
+        final open = twitch.embedPlayer!;
+        _leave((context) => unawaited(open(context, target)));
+      },
+      label: l.twitchPlayerUseEmbed,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        // The mini window, or nobody to show: the words and one button.
+        if (channel == null || box.maxHeight < 300 || box.maxWidth < 300) {
+          return Stack(
+            children: [
+              Center(
+                key: const ValueKey('twitch-player-failed'),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 18,
                     children: [
-                      FilledButton(
-                        autofocus: true,
-                        onPressed: onRetry,
-                        child: Text(l.twitchPlayerRetry),
+                      if (box.maxHeight >= 480) const PaCrescent(size: 110),
+                      Text(
+                        said,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      if (embed && !offline)
-                        OutlinedButton(
-                          key: const ValueKey('twitch-player-use-embed'),
-                          onPressed: () {
-                            final nav = Navigator.of(context);
-                            final open = twitch.embedPlayer!;
-                            nav.pop();
-                            unawaited(open(nav.context, target));
-                          },
-                          child: Text(l.twitchPlayerUseEmbed),
-                        ),
-                      OutlinedButton(
-                        onPressed: () => showOpenOnTwitch(context, target.url),
-                        child: Text(l.twitchOpenOnTwitch),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        alignment: WrapAlignment.center,
+                        children: [retry, if (embed) useEmbed],
                       ),
                     ],
                   ),
-                ],
+                ),
+              ),
+              if (box.maxHeight >= 300) const _WayBack(),
+            ],
+          );
+        }
+        final compact = d.isCompact(context);
+        void toChannel() =>
+            _leave((context) => openTwitchChannel(context, channel));
+        final banner = channel.bannerUrl;
+        final poster = banner == null ? channel.avatarUrl : null;
+        final last = _last;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            SingleChildScrollView(
+              key: const ValueKey('twitch-player-failed'),
+              child: StreamHero(
+                picture: banner,
+                poster: poster,
+                bare: banner == null && poster == null,
+                seed: 'banner-$login',
+                height: box.maxHeight,
+                top: 88,
+                bottom: d.isTv ? 44 : (compact ? 36 : 56),
+                centred: compact,
+                // Nothing plays here: the picture is only its light.
+                veil: offline ? .5 : .34,
+                words: ChannelWords(
+                  channel: channel,
+                  line: Text(
+                    said,
+                    textAlign: compact ? TextAlign.center : TextAlign.start,
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(color: textOnHero),
+                  ),
+                ),
+                actions: DetailActionRow(
+                  primary: offline
+                      ? KButton(
+                          key: const ValueKey('twitch-player-channel'),
+                          autofocus: true,
+                          primary: true,
+                          lens: true,
+                          expand: compact,
+                          icon: Icons.person_outline_rounded,
+                          label: l.twitchStreamOpenChannel,
+                          onPressed: toChannel,
+                        )
+                      : retry,
+                  secondary: [
+                    if (last != null)
+                      KButton(
+                        key: const ValueKey('twitch-player-last'),
+                        tall: true,
+                        icon: last.subOnly
+                            ? Icons.lock_outline_rounded
+                            : Icons.play_arrow_rounded,
+                        label: l.twitchChannelLastStream,
+                        onPressed: () => _leave(
+                          (context) =>
+                              unawaited(playTwitchVideo(context, last)),
+                        ),
+                      ),
+                    if (offline && !compact) retry,
+                    if (embed) useEmbed,
+                  ],
+                  round: [
+                    if (offline && compact)
+                      DetailRoundButton(
+                        key: const ValueKey('twitch-player-retry'),
+                        icon: Icons.refresh_rounded,
+                        label: l.twitchPlayerRetry,
+                        onPressed: widget.onRetry,
+                      ),
+                    if (!offline)
+                      DetailRoundButton(
+                        key: const ValueKey('twitch-player-channel'),
+                        icon: Icons.person_outline_rounded,
+                        label: l.twitchStreamOpenChannel,
+                        onPressed: toChannel,
+                      ),
+                    DetailRoundButton(
+                      key: const ValueKey('twitch-open-on-twitch'),
+                      icon: Icons.open_in_new_rounded,
+                      label: l.twitchOpenOnTwitch,
+                      onPressed: () => showOpenOnTwitch(context, target.url),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+            const _WayBack(),
+          ],
+        );
+      },
     );
   }
 }

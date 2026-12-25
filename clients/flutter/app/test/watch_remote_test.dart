@@ -532,6 +532,9 @@ void main() {
         await pumpEventQueue();
         final none = (await ask('devices') as Map)['page'] as Map;
         expect(none, {'devices': <Object?>[]});
+        // SUB-039: away from home, but reached through the account.
+        phone.remoteHere([tv.id]);
+        expect((await devices()).$1, ['ktv']);
       });
 
       test('this iPhone: only in front, last in the list', () async {

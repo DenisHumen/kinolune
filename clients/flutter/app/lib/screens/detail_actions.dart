@@ -18,9 +18,12 @@
 
 import 'dart:async';
 
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaGlass, PaGlassLevel, PaMoonRing;
+    show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
+
+import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../cast/cast_controller.dart';
 import '../cast/cast_platform.dart' show CastDevice;
@@ -65,10 +68,17 @@ class DetailMenuEntry {
     this.note,
     this.enabled = true,
     this.destructive = false,
+    this.selected,
   });
 
   final Key key;
-  final IconData icon;
+
+  /// None: only the words (an order that is not the chosen one).
+  final IconData? icon;
+
+  /// One of several to choose from: the chosen one has the tick and the first
+  /// focus. Null: an action.
+  final bool? selected;
   final String label;
 
   /// A short grey mark after the label (the current episode order).
@@ -168,6 +178,7 @@ Future<void> showDetailMenu(
               note: e.note,
               enabled: e.enabled,
               destructive: e.destructive,
+              selected: e.selected,
             ),
         ],
     ],
@@ -192,7 +203,20 @@ class DetailRoundButton extends StatelessWidget {
     this.progress,
     this.busy = false,
     this.onPressed,
+    this.picture,
+    this.focusNode,
+    this.autofocus = false,
+    this.size,
   });
+
+  /// Smaller than usual (beside tabs); the finger still has its 48 points.
+  final double? size;
+
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// Stands instead of [icon] (the picture of an account).
+  final Widget? picture;
 
   /// A share done, drawn as a ring.
   final double? progress;
@@ -213,13 +237,17 @@ class DetailRoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final size = d.isTv ? 42.0 : 44.0;
+    final size = this.size ?? (d.isTv ? 42.0 : 44.0);
     final on = selected ?? false;
-    return Tooltip(
+    // One that is chosen but has no filled sign lies under the lens.
+    final lens = on && selectedIcon == null && picture == null;
+    final button = Tooltip(
       message: label,
       excludeFromSemantics: true,
       child: KFocusable(
         onActivate: onPressed,
+        focusNode: focusNode,
+        autofocus: autofocus,
         focusScale: d.focusScaleButton,
         radius: 999,
         light: false,
@@ -228,7 +256,9 @@ class DetailRoundButton extends StatelessWidget {
         builder: (context, focused) {
           final bg = focused
               ? KColors.focusFill
-              : _GlassGroup.of(context)
+              : lens
+              ? KColors.onArt.withValues(alpha: .2)
+              : GlassGroup.of(context)
               ? Colors.transparent
               : KColors.onArt.withValues(alpha: .12);
           final fg = focused ? KColors.focusLabel : KColors.onArt;
@@ -258,13 +288,19 @@ class DetailRoundButton extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Icon(
-                    on ? (selectedIcon ?? icon) : icon,
-                    color: fg,
-                    size: (progress != null || busy)
-                        ? d.type.callout + 2
-                        : d.type.callout + 8,
-                  ),
+                  if (picture case final p?)
+                    p
+                  else
+                    _Turn(
+                      on: on,
+                      child: Icon(
+                        on ? (selectedIcon ?? icon) : icon,
+                        color: fg,
+                        size: (progress != null || busy)
+                            ? d.type.callout + 2
+                            : d.type.callout + 8,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -272,7 +308,50 @@ class DetailRoundButton extends StatelessWidget {
         },
       ),
     );
+    return this.size == null
+        ? button
+        : MinTapTarget(enabled: d.isPhone, child: button);
   }
+}
+
+/// A sign that is turned on or off answers on a spring: it swells past its
+/// size and settles (DSN-054). Still with «Reduce motion».
+class _Turn extends StatefulWidget {
+  const _Turn({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  State<_Turn> createState() => _TurnState();
+}
+
+class _TurnState extends State<_Turn> with SingleTickerProviderStateMixin {
+  late final _scale = AnimationController.unbounded(vsync: this, value: 1);
+
+  @override
+  void didUpdateWidget(_Turn old) {
+    super.didUpdateWidget(old);
+    if (old.on == widget.on || PaMotion.of(context).reduceMotion) return;
+    _scale.animateWith(
+      SpringSimulation(
+        SpringDescription.withDampingRatio(mass: 1, stiffness: 520, ratio: .42),
+        widget.on ? .62 : .84,
+        1,
+        0,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _scale.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ScaleTransition(scale: _scale, child: widget.child);
 }
 
 /// The «•••» button: opens [sections] as the glass menu under itself.
@@ -438,17 +517,21 @@ class DetailActionRow extends StatelessWidget {
     required this.primary,
     this.secondary = const [],
     this.round = const [],
+    this.oneRow = false,
   });
 
   final Widget? primary;
   final List<Widget> secondary;
   final List<Widget> round;
 
+  /// One row on a phone too: the words stand beside a cover (DSN-054).
+  final bool oneRow;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final gap = d.isPhone ? 10.0 : 16.0;
-    if (d.isCompact(context)) {
+    if (d.isCompact(context) && !oneRow) {
       return Column(
         key: const ValueKey('detail-actions'),
         mainAxisSize: MainAxisSize.min,
@@ -462,7 +545,13 @@ class DetailActionRow extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ...secondary,
-              if (round.isNotEmpty) _GlassGroup(children: round),
+              // A long word or a running time among them (a recording) makes
+              // them smaller rather than leave the screen.
+              if (round.isNotEmpty)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: GlassGroup(children: round),
+                ),
             ],
           ),
         ],
@@ -476,7 +565,7 @@ class DetailActionRow extends StatelessWidget {
       children: [
         ?primary,
         ...secondary,
-        if (round.isNotEmpty) _GlassGroup(children: round),
+        if (round.isNotEmpty) GlassGroup(children: round),
       ],
     );
   }
@@ -485,17 +574,20 @@ class DetailActionRow extends StatelessWidget {
 /// The round buttons of a page on one piece of glass (DSN-053): one lens
 /// over the picture instead of three or four. It is a background, not a
 /// wrapper: a focused button grows past its edge.
-class _GlassGroup extends StatelessWidget {
-  const _GlassGroup({required this.children});
+class GlassGroup extends StatelessWidget {
+  const GlassGroup({super.key, required this.children, this.inset = 4});
+
+  /// Between the edge of the glass and the buttons.
+  final double inset;
 
   final List<Widget> children;
 
   /// Whether a button lies on the glass of a group.
   static bool of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_OnGlass>() != null;
+      context.getInheritedWidgetOfExactType<OnGlass>() != null;
 
   @override
-  Widget build(BuildContext context) => _OnGlass(
+  Widget build(BuildContext context) => OnGlass(
     child: Stack(
       clipBehavior: Clip.none,
       children: [
@@ -508,7 +600,7 @@ class _GlassGroup extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(4),
+          padding: EdgeInsets.all(inset),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 4,
@@ -520,9 +612,11 @@ class _GlassGroup extends StatelessWidget {
   );
 }
 
-class _OnGlass extends InheritedWidget {
-  const _OnGlass({required super.child});
+/// Marks round buttons that lie on glass already: they have no disc of
+/// their own at rest.
+class OnGlass extends InheritedWidget {
+  const OnGlass({super.key, required super.child});
 
   @override
-  bool updateShouldNotify(_OnGlass old) => false;
+  bool updateShouldNotify(OnGlass old) => false;
 }

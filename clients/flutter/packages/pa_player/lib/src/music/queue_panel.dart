@@ -5,10 +5,12 @@ import 'package:pa_haptics/pa_haptics.dart';
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
 import '../ui/focus_button.dart';
+import '../ui/scroll_fade.dart';
 import '../ui/tokens.dart';
 import 'artwork.dart';
 import 'music_player_controller.dart';
 import 'music_queue.dart';
+import 'playing_stage.dart';
 
 /// Saves the tracks of the queue as a playlist (the app knows the
 /// library; MUS-003 "Save as playlist").
@@ -52,13 +54,13 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      _Tab(
+                      StageTab(
                         key: const ValueKey('np-tab-queue'),
                         label: l.queueTab,
                         selected: !_history,
                         onPressed: () => setState(() => _history = false),
                       ),
-                      _Tab(
+                      StageTab(
                         key: const ValueKey('np-tab-history'),
                         label: l.historyTab,
                         selected: _history,
@@ -89,15 +91,21 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
             ],
           ),
           const SizedBox(height: 4),
-          Expanded(child: _history ? _historyList(l) : _queueList(l)),
+          Expanded(child: _faded(_history ? _historyList(l) : _queueList(l))),
         ],
       ),
     );
   }
 
   Widget _message(String text) => Padding(
-    padding: const EdgeInsets.all(14),
-    child: Text(text, style: TextStyle(color: PaTokens.textSecondary)),
+    padding: const EdgeInsets.all(16),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: PaTokens.text.withValues(alpha: .76),
+        fontSize: 15,
+      ),
+    ),
   );
 
   Widget _historyList(PaPlayerStrings l) {
@@ -112,7 +120,8 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
           key: ValueKey('history-$i'),
           title: t.title,
           subtitle: t.artist,
-          leading: Artwork(request: t, size: 40, radius: 4),
+          quiet: PaTokens.text.withValues(alpha: .76),
+          leading: Artwork(request: t, size: 44, radius: 8),
           trailing: const SizedBox.shrink(),
           onPressed: () => c.playNow(t),
         );
@@ -160,11 +169,24 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
     ),
   );
 
+  /// Rows fade out at an edge instead of being cut.
+  Widget _faded(Widget list) => ScrollFade(child: list);
+
   /// Up-next entries [from]..[to] as a list reorderable within itself.
   Widget _section(PaPlayerStrings l, List<QueueEntry> up, int from, int to) {
     final base = c.queue.position + 1;
     return SliverReorderableList(
       itemCount: to - from,
+      // The row in hand is lifted off the others.
+      proxyDecorator: (child, _, animation) => FadeTransition(
+        opacity: animation.drive(Tween(begin: 1, end: .92)),
+        child: Material(
+          color: PaTokens.surface,
+          elevation: 8,
+          borderRadius: BorderRadius.circular(12),
+          child: child,
+        ),
+      ),
       onReorder: (a, b) {
         // [b] counts the dragged row itself when it moves down.
         if (b > a) b--;
@@ -182,7 +204,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
             c.removeUpNext(index);
           },
           background: Container(
-            color: const Color(0x55FF4D4D),
+            color: PaTokens.text.withValues(alpha: .14),
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 20),
             child: const Icon(Icons.delete_outline_rounded),
@@ -191,7 +213,8 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
             key: ValueKey('queue-${base + index}'),
             title: t.title,
             subtitle: t.artist,
-            leading: Artwork(request: t, size: 40, radius: 4),
+            quiet: PaTokens.text.withValues(alpha: .76),
+            leading: Artwork(request: t, size: 44, radius: 8),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -209,9 +232,10 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
                     message: l.dragToReorder,
                     child: Padding(
                       padding: EdgeInsets.all(6),
-                      child: Icon(
-                        Icons.drag_handle_rounded,
-                        color: PaTokens.textSecondary,
+                      // In the colour of the row: dark under the remote.
+                      child: Opacity(
+                        opacity: .76,
+                        child: Icon(Icons.drag_handle_rounded),
                       ),
                     ),
                   ),
@@ -224,32 +248,4 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
       },
     );
   }
-}
-
-class _Tab extends StatelessWidget {
-  const _Tab({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => TextButton(
-    onPressed: onPressed,
-    style: TextButton.styleFrom(
-      foregroundColor: selected ? PaTokens.text : PaTokens.textSecondary,
-    ),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-      ),
-    ),
-  );
 }

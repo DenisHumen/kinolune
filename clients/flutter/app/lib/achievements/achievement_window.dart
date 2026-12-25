@@ -17,7 +17,6 @@ import '../integration/library.dart';
 import '../integration/player.dart' show PlayerBarSurface, PlayerScreen;
 import '../notices/notice_host.dart' show lookupL10n;
 import '../platform/form_factor.dart';
-import '../theme/achievement_colors.dart';
 import '../theme/kinolune_theme.dart';
 import 'achievement_icon.dart';
 import 'achievements_controller.dart';
@@ -163,7 +162,6 @@ class _AchievementWindowHostState extends State<AchievementWindowHost>
                           achievement: a,
                           width: compact ? null : (tv ? 520 : 400),
                           tv: tv,
-                          glow: _motion.value,
                         ),
                       ),
                     );
@@ -182,13 +180,11 @@ class _Panel extends StatelessWidget {
     required this.achievement,
     required this.width,
     required this.tv,
-    required this.glow,
   });
 
   final Achievement achievement;
   final double? width;
   final bool tv;
-  final double glow;
 
   @override
   Widget build(BuildContext context) {
@@ -213,8 +209,8 @@ class _Panel extends StatelessWidget {
                   children: [
                     AchievementIcon(
                       achievement: a,
-                      size: tv ? 88 : 64,
-                      glow: glow,
+                      size: tv ? 80 : 60,
+                      fresh: true,
                     ),
                     SizedBox(width: tv ? 20 : 14),
                     Expanded(
@@ -228,7 +224,11 @@ class _Panel extends StatelessWidget {
                                       '${achievementLevelName(l, a.level)}'
                                 : l.achievementUnlocked,
                             style: (tv ? text.bodyMedium : text.bodySmall)
-                                ?.copyWith(color: achievementColor(a.level)),
+                                ?.copyWith(
+                                  color: KColors.textPrimary.withValues(
+                                    alpha: .82,
+                                  ),
+                                ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

@@ -17,6 +17,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../branding.dart';
+import '../profiles/profile_controller.dart';
 import '../services/preferences.dart';
 import 'offline_downloads.dart';
 
@@ -53,14 +55,15 @@ class BackgroundDownloadsSnapshot {
   final OfflineDownload? current;
   final bool wifiOnly;
 
-  Map<String, Object?> toMap() => {
+  /// [name]: what the notification calls the download instead of its title.
+  Map<String, Object?> toMap({String? name}) => {
     'active': active,
     'runnable': runnable,
     'blockedByNetwork': blockedByNetwork,
     'paused': paused,
     'held': held,
     'jobId': current?.jobId,
-    'title': current?.title,
+    'title': current == null ? null : name ?? current!.title,
     'bytesDone': current?.bytesDone ?? 0,
     'bytesTotal': current?.bytesTotal,
     'wifiOnly': wifiOnly,
@@ -123,6 +126,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
   BackgroundDownloads(
     this.offline, {
     required this.preferences,
+    this.profiles,
     MethodChannel? channel,
     this.progressInterval = const Duration(seconds: 1),
   }) : _channel = channel ?? const MethodChannel(channelName);
@@ -131,6 +135,12 @@ class BackgroundDownloads with WidgetsBindingObserver {
 
   final OfflineController offline;
   final Preferences preferences;
+
+  /// BUG-267: under App Lock or a profile's PIN the notification does not
+  /// name the film, as the media session ([ProfileController.mayLeaveApp]):
+  /// it is read without the PIN. Not null but a name also because iOS keeps
+  /// the title it had when none comes.
+  final ProfileController? profiles;
   final Duration progressInterval;
   final MethodChannel _channel;
 
@@ -143,6 +153,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
   bool _visible = false;
   final Set<int> _held = {};
   BackgroundDownloadsSnapshot? _sent;
+  String? _sentName;
   DateTime _sentAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _progressTimer;
   Future<void> _holding = Future.value();
@@ -161,6 +172,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
     binding.addObserver(this);
     _visible = _isVisible(binding.lifecycleState);
     offline.addListener(_changed);
+    profiles?.addListener(_send);
     try {
       final r = await _channel.invokeMapMethod<String, Object?>('ready');
       _powerSave = r?['powerSave'] == true;
@@ -178,6 +190,7 @@ class BackgroundDownloads with WidgetsBindingObserver {
     if (!_started) return;
     _started = false;
     offline.removeListener(_changed);
+    profiles?.removeListener(_send);
     WidgetsBinding.instance.removeObserver(this);
     _channel.setMethodCallHandler(null);
     _progressTimer?.cancel();
@@ -215,7 +228,8 @@ class BackgroundDownloads with WidgetsBindingObserver {
   void _send({bool force = false}) {
     final s = _snapshot();
     final last = _sent;
-    if (!force && last != null && last.sameShape(s)) {
+    final name = profiles?.mayLeaveApp ?? true ? null : kAppName;
+    if (!force && last != null && last.sameShape(s) && name == _sentName) {
       if (last.current?.bytesDone == s.current?.bytesDone) return;
       final wait = progressInterval - DateTime.now().difference(_sentAt);
       if (wait > Duration.zero) {
@@ -229,9 +243,12 @@ class BackgroundDownloads with WidgetsBindingObserver {
     _progressTimer?.cancel();
     _progressTimer = null;
     _sent = s;
+    _sentName = name;
     _sentAt = DateTime.now();
     unawaited(
-      _channel.invokeMethod<void>('update', s.toMap()).catchError((Object e) {
+      _channel.invokeMethod<void>('update', s.toMap(name: name)).catchError((
+        Object e,
+      ) {
         debugPrint('Downloads not reported: $e');
       }),
     );

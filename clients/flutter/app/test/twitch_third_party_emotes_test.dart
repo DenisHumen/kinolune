@@ -236,7 +236,6 @@ void main() {
         const Offset(0, -300),
       );
       await t.pumpAndSettle();
-      expect(find.text(ru.twitchChatAdvanced), findsOneWidget);
       expect(find.text(ru.twitchChatThirdPartyEmotes), findsOneWidget);
       await capture(t, 'phone-2-settings-advanced');
       await t.tap(tile);

@@ -9,11 +9,15 @@ import '../../features/music/smart_playlists.dart';
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
+import '../../widgets/artwork.dart' show kDemoArtScheme;
 import '../../widgets/focusable.dart';
+import '../../widgets/liquid_tabs.dart';
 import '../../widgets/undo_snack.dart';
+import '../detail_actions.dart';
+import 'music_dialog.dart';
 import 'music_pages.dart';
+import 'music_widgets.dart' show PlaylistArt, playlistCovers;
 import 'playlist_io.dart';
-import '../../widgets/k_overlays.dart';
 
 String smartFieldLabel(AppLocalizations l, SmartField f) => switch (f) {
   SmartField.genre => l.musicSmartFieldGenre,
@@ -51,9 +55,9 @@ Future<SmartPlaylist?> editSmartPlaylist(
   SmartPlaylist? initial,
 }) async {
   final store = Services.read(context).smartPlaylists;
-  final result = await showKDialog<SmartPlaylist>(
-    context: context,
-    builder: (_) => _SmartEditor(
+  final result = await showMusicDialog<SmartPlaylist>(
+    context,
+    (_) => _SmartEditor(
       initial:
           initial ??
           SmartPlaylist(
@@ -128,75 +132,75 @@ class _SmartEditorState extends State<_SmartEditor> {
     );
   }
 
+  void _setField(_RuleDraft r, SmartField f) => setState(() {
+    r.field = f;
+    if (!smartOpsFor(f).contains(r.op)) r.op = smartOpsFor(f).first;
+    if (f == SmartField.format) {
+      r.value.text = smartFormatLossless;
+    } else if (r.value.text == smartFormatLossless ||
+        smartFormatValues.contains(r.value.text)) {
+      r.value.clear();
+    }
+  });
+
   Widget _ruleRow(AppLocalizations l, int i) {
     final r = _rules[i];
-    final ops = smartOpsFor(r.field);
     return Padding(
       key: ValueKey('smart-rule-$i'),
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DropdownButton<SmartField>(
-            key: ValueKey('smart-rule-$i-field'),
-            value: r.field,
-            items: [
-              for (final f in SmartField.values)
-                DropdownMenuItem(value: f, child: Text(smartFieldLabel(l, f))),
-            ],
-            onChanged: (f) => setState(() {
-              if (f == null) return;
-              r.field = f;
-              if (!smartOpsFor(f).contains(r.op)) r.op = smartOpsFor(f).first;
-              if (f == SmartField.format) {
-                r.value.text = smartFormatLossless;
-              } else if (r.value.text == smartFormatLossless ||
-                  smartFormatValues.contains(r.value.text)) {
-                r.value.clear();
-              }
-            }),
-          ),
-          DropdownButton<SmartOp>(
-            key: ValueKey('smart-rule-$i-op'),
-            value: r.op,
-            items: [
-              for (final o in ops)
-                DropdownMenuItem(value: o, child: Text(smartOpLabel(l, o))),
-            ],
-            onChanged: (o) => setState(() => r.op = o ?? r.op),
-          ),
-          if (r.field == SmartField.format)
-            DropdownButton<String>(
-              key: ValueKey('smart-rule-$i-format'),
-              value: smartFormatValues.contains(r.value.text)
-                  ? r.value.text
-                  : smartFormatLossless,
-              items: [
-                for (final v in smartFormatValues)
-                  DropdownMenuItem(
-                    value: v,
-                    child: Text(smartFormatLabel(l, v)),
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                MusicPick<SmartField>(
+                  key: ValueKey('smart-rule-$i-field'),
+                  name: l.musicSmartEdit,
+                  value: r.field,
+                  values: SmartField.values,
+                  label: (f) => smartFieldLabel(l, f),
+                  onChanged: (f) => _setField(r, f),
+                ),
+                MusicPick<SmartOp>(
+                  key: ValueKey('smart-rule-$i-op'),
+                  name: smartFieldLabel(l, r.field),
+                  value: r.op,
+                  values: smartOpsFor(r.field),
+                  label: (o) => smartOpLabel(l, o),
+                  onChanged: (o) => setState(() => r.op = o),
+                ),
+                if (r.field == SmartField.format)
+                  MusicPick<String>(
+                    key: ValueKey('smart-rule-$i-format'),
+                    name: l.musicSmartFieldFormat,
+                    value: smartFormatValues.contains(r.value.text)
+                        ? r.value.text
+                        : smartFormatLossless,
+                    values: smartFormatValues,
+                    label: (v) => smartFormatLabel(l, v),
+                    onChanged: (v) => setState(() => r.value.text = v),
+                  )
+                else
+                  SizedBox(
+                    width: 170,
+                    child: MusicField(
+                      fieldKey: ValueKey('smart-rule-$i-value'),
+                      name: l.musicSmartValue,
+                      controller: r.value,
+                      number: r.field != SmartField.genre,
+                    ),
                   ),
               ],
-              onChanged: (v) => setState(() => r.value.text = v ?? ''),
-            )
-          else
-            SizedBox(
-              width: 160,
-              child: TextField(
-                key: ValueKey('smart-rule-$i-value'),
-                controller: r.value,
-                keyboardType: r.field == SmartField.genre
-                    ? TextInputType.text
-                    : TextInputType.number,
-                decoration: InputDecoration(labelText: l.musicSmartValue),
-              ),
             ),
-          IconButton(
-            tooltip: l.musicSmartRemoveRule,
-            icon: const Icon(Icons.remove_circle_outline),
+          ),
+          const SizedBox(width: 6),
+          DetailRoundButton(
+            icon: Icons.remove_rounded,
+            label: l.musicSmartRemoveRule,
             onPressed: () => setState(() => _rules.removeAt(i).value.dispose()),
           ),
         ],
@@ -207,103 +211,113 @@ class _SmartEditorState extends State<_SmartEditor> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      title: Text(
-        widget.initial.name.isEmpty ? l.musicSmartNew : l.musicSmartEdit,
-      ),
-      content: SizedBox(
-        width: 560,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                key: const ValueKey('smart-name'),
-                controller: _name,
-                autofocus: true,
-                decoration: InputDecoration(labelText: l.libraryPlaylistName),
-              ),
-              const SizedBox(height: 12),
-              SegmentedButton<bool>(
-                segments: [
-                  ButtonSegment(value: true, label: Text(l.musicSmartMatchAll)),
-                  ButtonSegment(
-                    value: false,
-                    label: Text(l.musicSmartMatchAny),
-                  ),
-                ],
-                selected: {_matchAll},
-                onSelectionChanged: (s) => setState(() => _matchAll = s.first),
-              ),
-              const SizedBox(height: 12),
-              for (var i = 0; i < _rules.length; i++) _ruleRow(l, i),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  key: const ValueKey('smart-add-rule'),
-                  icon: const Icon(Icons.add),
-                  label: Text(l.musicSmartAddRule),
-                  onPressed: () => setState(
-                    () => _rules.add(
-                      _RuleDraft(
-                        const SmartRule(SmartField.genre, SmartOp.contains, ''),
-                      ),
-                    ),
+    return MusicDialog(
+      title: widget.initial.name.isEmpty ? l.musicSmartNew : l.musicSmartEdit,
+      width: 600,
+      action: l.musicSmartSave,
+      actionKey: const ValueKey('smart-save'),
+      onAction: _save,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MusicField(
+            fieldKey: const ValueKey('smart-name'),
+            name: l.libraryPlaylistName,
+            controller: _name,
+            autofocus: true,
+          ),
+          const SizedBox(height: 16),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LiquidTabs(
+              wrap: true,
+              children: [
+                LiquidTab(
+                  key: const ValueKey('smart-match-all'),
+                  label: l.musicSmartMatchAll,
+                  selected: _matchAll,
+                  onTap: () => setState(() => _matchAll = true),
+                ),
+                LiquidTab(
+                  key: const ValueKey('smart-match-any'),
+                  label: l.musicSmartMatchAny,
+                  selected: !_matchAll,
+                  onTap: () => setState(() => _matchAll = false),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < _rules.length; i++) _ruleRow(l, i),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KButton(
+              key: const ValueKey('smart-add-rule'),
+              icon: Icons.add_rounded,
+              label: l.musicSmartAddRule,
+              onPressed: () => setState(
+                () => _rules.add(
+                  _RuleDraft(
+                    const SmartRule(SmartField.genre, SmartOp.contains, ''),
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(l.musicSmartSortBy),
-                  DropdownButton<SmartSort>(
-                    key: const ValueKey('smart-sort'),
-                    value: _sort,
-                    items: [
-                      for (final s in SmartSort.values)
-                        DropdownMenuItem(
-                          value: s,
-                          child: Text(smartSortLabel(l, s)),
-                        ),
-                    ],
-                    onChanged: (s) => setState(() => _sort = s ?? _sort),
-                  ),
-                  SizedBox(
-                    // «Не больше (треков)» fits on one line.
-                    width: 200,
-                    child: TextField(
-                      key: const ValueKey('smart-limit'),
-                      controller: _limit,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: l.musicSmartLimit),
-                    ),
-                  ),
-                ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l.musicSmartSortBy,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              MusicPick<SmartSort>(
+                key: const ValueKey('smart-sort'),
+                name: l.musicSmartSortBy,
+                value: _sort,
+                values: SmartSort.values,
+                label: (s) => smartSortLabel(l, s),
+                onChanged: (s) => setState(() => _sort = s),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 12),
+          // The name stays beside the number: «50» alone says nothing.
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ExcludeSemantics(
+                child: Text(
+                  l.musicSmartLimit,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              SizedBox(
+                width: 96,
+                child: MusicField(
+                  fieldKey: const ValueKey('smart-limit'),
+                  name: l.musicSmartLimit,
+                  hint: '∞',
+                  controller: _limit,
+                  number: true,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('smart-save'),
-          onPressed: _save,
-          child: Text(l.musicSmartSave),
-        ),
-      ],
     );
   }
 }
 
 /// A smart playlist page: its rules over the library tracks of [index].
-class SmartPlaylistScreen extends StatelessWidget {
+class SmartPlaylistScreen extends StatefulWidget {
   const SmartPlaylistScreen({
     super.key,
     required this.index,
@@ -314,55 +328,75 @@ class SmartPlaylistScreen extends StatelessWidget {
   final String playlistId;
 
   @override
+  State<SmartPlaylistScreen> createState() => _SmartPlaylistScreenState();
+}
+
+class _SmartPlaylistScreenState extends State<SmartPlaylistScreen> {
+  /// Deleted: the page still shows it while it folds back into its cover.
+  SmartPlaylist? _last;
+
+  MusicIndex get index => widget.index;
+
+  @override
   Widget build(BuildContext context) {
     final store = Services.read(context).smartPlaylists;
     final l = context.l10n;
     return ValueListenableBuilder<List<SmartPlaylist>>(
       valueListenable: store.playlists,
       builder: (context, lists, _) {
-        final p = lists.where((x) => x.id == playlistId).firstOrNull;
+        final p =
+            lists.where((x) => x.id == widget.playlistId).firstOrNull ?? _last;
         if (p == null) return const SizedBox.shrink();
+        _last = p;
         final tracks = p.evaluate(index.tracks);
+        final covers = playlistCovers([
+          for (final t in tracks) t.item,
+        ], context);
         return TrackListScreen(
           overline: l.musicSmartLabel,
           title: p.name,
           tracks: tracks,
-          artItem: tracks.firstOrNull?.item,
-          artSeed: p.name,
+          art: PlaylistArt(name: p.name, covers: covers),
+          coverUrl: covers.firstOrNull?.url ?? kDemoArtScheme,
+          artSeed: covers.firstOrNull?.seed ?? p.name,
           empty: l.musicSmartNoMatches,
-          actions: [
-            KButton(
-              key: const ValueKey('smart-edit'),
-              label: l.musicSmartEdit,
-              icon: Icons.tune,
-              onPressed: () => editSmartPlaylist(context, initial: p),
-            ),
-            KButton(
-              key: const ValueKey('smart-export'),
-              label: l.musicM3uExport,
-              icon: Icons.file_upload_outlined,
-              onPressed: tracks.isEmpty
-                  ? null
-                  : () => exportM3u(context, p.name, tracks),
-            ),
-            KButton(
-              key: const ValueKey('smart-delete'),
-              label: l.musicSmartDelete,
-              icon: Icons.delete_outline,
-              // QA-015: at once, with «Отменить» (the files' pattern).
-              onPressed: () async {
-                final nav = Navigator.of(context);
-                final messenger = ScaffoldMessenger.maybeOf(context);
-                await store.delete(p.id);
-                nav.maybePop();
-                final undone = await showUndoSnack(
-                  messenger,
-                  message: l.musicSmartDeleted(p.name),
-                  undoLabel: l.commonUndo,
-                );
-                if (undone) await store.save(p);
-              },
-            ),
+          more: [
+            DetailMenuSection([
+              DetailMenuEntry(
+                key: const ValueKey('smart-edit'),
+                label: l.musicSmartEdit,
+                icon: Icons.tune_rounded,
+                onPick: () => editSmartPlaylist(context, initial: p),
+              ),
+              DetailMenuEntry(
+                key: const ValueKey('smart-export'),
+                label: l.musicM3uExport,
+                icon: Icons.file_upload_outlined,
+                enabled: tracks.isNotEmpty,
+                onPick: () => exportM3u(context, p.name, tracks),
+              ),
+            ]),
+            DetailMenuSection([
+              DetailMenuEntry(
+                key: const ValueKey('smart-delete'),
+                label: l.musicSmartDelete,
+                icon: Icons.delete_outline_rounded,
+                destructive: true,
+                // QA-015: at once, with «Отменить» (the files' pattern).
+                onPick: () async {
+                  final nav = Navigator.of(context);
+                  final messenger = ScaffoldMessenger.maybeOf(context);
+                  await store.delete(p.id);
+                  nav.maybePop();
+                  final undone = await showUndoSnack(
+                    messenger,
+                    message: l.musicSmartDeleted(p.name),
+                    undoLabel: l.commonUndo,
+                  );
+                  if (undone) await store.save(p);
+                },
+              ),
+            ]),
           ],
         );
       },

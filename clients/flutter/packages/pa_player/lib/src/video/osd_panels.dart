@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaGlass, PaGlassLevel, PaMotion, PaSpectralEdge;
 
 import '../engine/audio_processing.dart';
 import '../engine/player_engine.dart';
@@ -13,7 +14,9 @@ import '../l10n/track_names.dart';
 import '../play_request.dart';
 import '../subtitles/subtitle_search.dart';
 import '../subtitles/subtitle_style.dart';
+import '../trickplay.dart';
 import '../ui/focus_button.dart';
+import '../ui/focus_look.dart';
 import '../ui/min_tap_target.dart';
 import '../ui/tokens.dart';
 import 'osd_controller.dart';
@@ -49,7 +52,7 @@ String formatRate(double r) {
 
 /// The OSD panel: the Audio · Subtitles · Video tabs (UI-014), a subtitle
 /// file or search, speed, zoom, chapters, info. Beside the picture, as a
-/// bottom sheet or across the top ([placement]).
+/// bottom sheet or low in the corner of a TV ([placement]).
 class OsdSidePanel extends StatelessWidget {
   const OsdSidePanel({
     super.key,
@@ -96,7 +99,7 @@ class OsdSidePanel extends StatelessWidget {
   final OsdPanel panel;
 
   /// Where the panel opens: beside the picture, as a bottom sheet (phone)
-  /// or across the top (TV).
+  /// or low above the bar (TV).
   final OsdPanelPlacement placement;
 
   /// Picks a video stream (video tab); null: the engine cannot switch them,
@@ -237,7 +240,7 @@ class OsdSidePanel extends StatelessWidget {
                   ),
                   child: Text(
                     title,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: PaTokens.text,
@@ -253,118 +256,124 @@ class OsdSidePanel extends StatelessWidget {
     final body = KeyedSubtree(
       key: ValueKey('panel-${panel.name}'),
       child: panel == OsdPanel.subtitleSearch
-          ? _subtitleSearch()
+          ? _MoreBelow(child: _subtitleSearch())
           : ValueListenableBuilder<EngineState>(
               valueListenable: engine.state,
-              builder: (context, s, _) => ListView(
-                padding: EdgeInsets.zero,
-                children: switch (panel) {
-                  OsdPanel.settings => _settings(context, s, l),
-                  OsdPanel.audio => _audio(s, l),
-                  OsdPanel.subtitles => _subtitles(s, l, tl),
-                  OsdPanel.video => _video(s, l, tl),
-                  OsdPanel.speed => _speed(s, l),
-                  OsdPanel.zoom => _zoom(l),
-                  OsdPanel.chapters => _chapters(s, l),
-                  OsdPanel.info => [
-                    if (statsVisible != null && onStats != null)
-                      ValueListenableBuilder<bool>(
-                        valueListenable: statsVisible!,
-                        builder: (context, on, _) => FocusListRow(
-                          key: const ValueKey('info-stats'),
-                          title: l.showStatistics,
-                          leading: const Icon(Icons.query_stats_rounded),
-                          selected: on,
-                          autofocus: true,
-                          onPressed: () => onStats!(!on),
+              builder: (context, s, _) => _MoreBelow(
+                child: ListView(
+                  // As tall as its rows, up to the room there is.
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: switch (panel) {
+                    OsdPanel.settings => _settings(context, s, l),
+                    OsdPanel.audio => _audio(s, l),
+                    OsdPanel.subtitles => _subtitles(s, l, tl),
+                    OsdPanel.video => _video(s, l, tl),
+                    OsdPanel.speed => _speed(s, l),
+                    OsdPanel.zoom => _zoom(l),
+                    OsdPanel.chapters => _chapters(s, l),
+                    OsdPanel.info => [
+                      if (statsVisible != null && onStats != null)
+                        ValueListenableBuilder<bool>(
+                          valueListenable: statsVisible!,
+                          builder: (context, on, _) => FocusListRow(
+                            key: const ValueKey('info-stats'),
+                            title: l.showStatistics,
+                            leading: const Icon(Icons.query_stats_rounded),
+                            toggled: on,
+                            autofocus: true,
+                            onPressed: () => onStats!(!on),
+                          ),
                         ),
+                      if (onExportStats != null)
+                        FocusListRow(
+                          key: const ValueKey('info-stats-export'),
+                          title: l.exportStats,
+                          leading: const Icon(Icons.save_alt_rounded),
+                          onPressed: onExportStats!,
+                        ),
+                      ..._info(s, l),
+                    ],
+                    OsdPanel.subtitleFile => [
+                      SubtitleFileBrowser(
+                        startDir: localFolderOf(request.uri),
+                        onPicked: (path) {
+                          final add = onSubtitleFile;
+                          add != null
+                              ? add(path)
+                              : engine.addExternalSubtitle(path);
+                          onClose();
+                        },
                       ),
-                    if (onExportStats != null)
-                      FocusListRow(
-                        key: const ValueKey('info-stats-export'),
-                        title: l.exportStats,
-                        leading: const Icon(Icons.save_alt_rounded),
-                        onPressed: onExportStats!,
-                      ),
-                    ..._info(s, l),
-                  ],
-                  OsdPanel.subtitleFile => [
-                    SubtitleFileBrowser(
-                      startDir: localFolderOf(request.uri),
-                      onPicked: (path) {
-                        final add = onSubtitleFile;
-                        add != null
-                            ? add(path)
-                            : engine.addExternalSubtitle(path);
-                        onClose();
-                      },
-                    ),
-                  ],
-                  OsdPanel.sleepTimer => [
-                    if (sleepTimer != null)
-                      SleepTimerMenu(
-                        controller: sleepTimer!,
-                        endOfItem: sleepEndOfItem,
-                        stillWatching: sleepStillWatching,
-                        onPicked: onClose,
-                      ),
-                  ],
-                  OsdPanel.subtitleSearch || OsdPanel.none => const [],
-                },
-              ),
-            ),
-    );
-    final content = FocusScope(
-      autofocus: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (placement == OsdPanelPlacement.bottom)
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: PaTokens.track,
-                  borderRadius: BorderRadius.circular(2),
+                    ],
+                    OsdPanel.sleepTimer => [
+                      if (sleepTimer != null)
+                        SleepTimerMenu(
+                          controller: sleepTimer!,
+                          endOfItem: sleepEndOfItem,
+                          stillWatching: sleepStillWatching,
+                          onPicked: onClose,
+                        ),
+                    ],
+                    OsdPanel.subtitleSearch || OsdPanel.none => const [],
+                  },
                 ),
               ),
             ),
-          header,
-          const SizedBox(height: 8),
-          Expanded(
-            child: placement == OsdPanelPlacement.top
-                // A TV is wide: rows as long as the screen are hard to read.
-                ? Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 760),
-                      child: body,
-                    ),
-                  )
-                : body,
-          ),
-        ],
+    );
+    final still = MediaQuery.of(context).disableAnimations;
+    final content = FocusScope(
+      autofocus: true,
+      child: AnimatedSize(
+        // Another page of the panel: it grows or draws in with its edge
+        // where the button is.
+        duration: still ? Duration.zero : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (placement == OsdPanelPlacement.bottom)
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: PaTokens.track,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            header,
+            const SizedBox(height: 8),
+            Flexible(child: body),
+          ],
+        ),
       ),
     );
     // DSN-030: the panels are liquid glass (PaGlass): regular beside the
     // picture; thick — a blur strong enough to hide the OSD controls and
     // the title under it — for the phone sheet and the TV panel. Without
     // blur (weak device, «Reduce transparency») PaGlass is opaque.
+    // DSN-054: a panel is as tall as what it holds and comes out of the
+    // button that opened it: the gear on the bar.
     return switch (placement) {
       OsdPanelPlacement.side => Container(
         key: const ValueKey('osd-panel'),
         // Fits a phone in portrait (360 px wide) next to the margins.
         width: size.width < 428 ? size.width - 48 : 380,
-        // DSN-047: above the player bar where there is room; the short list
-        // of settings is as tall as its rows.
-        margin: EdgeInsets.fromLTRB(24, 24, 24, size.height < 600 ? 24 : 160),
-        height: panel == OsdPanel.settings && size.height >= 600 ? 400 : null,
-        child: PaGlass(
-          level: PaGlassLevel.regular,
-          borderRadius: BorderRadius.circular(PaTokens.panelRadius),
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-          child: content,
+        // DSN-047: above the player bar where there is room.
+        margin: EdgeInsets.fromLTRB(24, 24, 24, size.height < 600 ? 24 : 152),
+        child: _OutOf(
+          button: const Alignment(.5, 1),
+          child: PaGlass(
+            level: PaGlassLevel.regular,
+            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+            child: content,
+          ),
         ),
       ),
       // A phone: a sheet from the bottom edge, in reach of the thumb;
@@ -373,31 +382,43 @@ class OsdSidePanel extends StatelessWidget {
         onVerticalDragEnd: (d) {
           if ((d.primaryVelocity ?? 0) > 300) onClose();
         },
-        child: SizedBox(
+        child: Container(
           key: const ValueKey('osd-panel'),
           width: size.width > 640 ? 640 : size.width,
-          height: size.height * (size.height < 500 ? 0.85 : 0.6),
-          child: PaGlass(
-            level: PaGlassLevel.thick,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(PaTokens.panelRadius),
+          constraints: BoxConstraints(
+            maxHeight: size.height * (size.height < 500 ? 0.85 : 0.6),
+          ),
+          child: _OutOf(
+            child: PaGlass(
+              level: PaGlassLevel.thick,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(PaTokens.panelRadius),
+              ),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: SafeArea(top: false, child: content),
             ),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: SafeArea(top: false, child: content),
           ),
         ),
       ),
-      // A TV: across the top, tabs first; the picture stays visible below.
-      OsdPanelPlacement.top => Container(
+      // A TV: low above the bar, over the buttons that open it; the middle
+      // of the picture, where the faces are, stays free.
+      OsdPanelPlacement.corner => Container(
         key: const ValueKey('osd-panel'),
-        width: size.width - 96,
-        height: size.height * 0.55,
-        margin: const EdgeInsets.fromLTRB(48, 24, 48, 0),
-        child: PaGlass(
-          level: PaGlassLevel.thick,
-          borderRadius: BorderRadius.circular(PaTokens.panelRadius),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: content,
+        width: (size.width * .46).clamp(320.0, 560.0),
+        margin: EdgeInsets.fromLTRB(
+          size.width * .05,
+          20,
+          0,
+          size.height * .04 + 152,
+        ),
+        child: _OutOf(
+          button: const Alignment(-.5, 1),
+          child: PaGlass(
+            level: PaGlassLevel.thick,
+            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+            child: content,
+          ),
         ),
       ),
     };
@@ -422,7 +443,7 @@ class OsdSidePanel extends StatelessWidget {
     }) => FocusListRow(
       key: key,
       title: title,
-      subtitle: value,
+      value: value,
       leading: Icon(icon),
       trailing: const Icon(Icons.chevron_right_rounded),
       autofocus: autofocus,
@@ -566,7 +587,7 @@ class OsdSidePanel extends StatelessWidget {
         key: const ValueKey('audio-downmix'),
         title: l.stereoDownmix,
         leading: const Icon(Icons.headphones_rounded),
-        selected: stereo,
+        toggled: stereo,
         onPressed: () => change(
           a.copyWith(downmix: stereo ? DownmixMode.auto : DownmixMode.stereo),
         ),
@@ -575,14 +596,14 @@ class OsdSidePanel extends StatelessWidget {
         key: const ValueKey('audio-lfe'),
         title: l.lfeToStereo,
         leading: const Icon(Icons.speaker_rounded),
-        selected: a.lfeToStereo,
+        toggled: a.lfeToStereo,
         onPressed: () => change(a.copyWith(lfeToStereo: !a.lfeToStereo)),
       ),
       FocusListRow(
         key: const ValueKey('audio-normalize'),
         title: l.normalizeDownmix,
         leading: const Icon(Icons.compress_rounded),
-        selected: a.normalizeDownmix,
+        toggled: a.normalizeDownmix,
         onPressed: () =>
             change(a.copyWith(normalizeDownmix: !a.normalizeDownmix)),
       ),
@@ -948,6 +969,13 @@ class OsdSidePanel extends StatelessWidget {
           key: ValueKey('chapter-$i'),
           title: chapterTitle(chapters, i, l),
           subtitle: formatDuration(chapters[i].start),
+          leading: request.trickplay == null
+              ? null
+              : _ChapterFrame(
+                  key: ValueKey('chapter-frame-$i'),
+                  source: request.trickplay!,
+                  at: chapters[i].start,
+                ),
           selected: i == current,
           autofocus: i == current || (current < 0 && i == 0),
           onPressed: () {
@@ -1013,6 +1041,173 @@ String? localFolderOf(String uri) {
 String chapterTitle(List<PlaybackChapter> chapters, int i, PaPlayerStrings l) {
   final t = chapters[i].title;
   return t == null || t.isEmpty ? l.chapterNumber(i + 1) : t;
+}
+
+/// The picture of a chapter: the preview of its first moments (the same
+/// frames as over the timeline). A quiet dark tile until it is there.
+class _ChapterFrame extends StatefulWidget {
+  const _ChapterFrame({super.key, required this.source, required this.at});
+
+  final TrickplaySource source;
+  final Duration at;
+
+  @override
+  State<_ChapterFrame> createState() => _ChapterFrameState();
+}
+
+class _ChapterFrameState extends State<_ChapterFrame> {
+  late TrickplayLoader _loader;
+
+  @override
+  void initState() {
+    super.initState();
+    _ask();
+  }
+
+  @override
+  void didUpdateWidget(_ChapterFrame old) {
+    super.didUpdateWidget(old);
+    if (identical(old.source, widget.source) && old.at == widget.at) return;
+    _loader.dispose();
+    _ask();
+  }
+
+  // A chapter opens on black more often than not: a little into it.
+  void _ask() =>
+      _loader = TrickplayLoader(widget.source)
+        ..request(widget.at + const Duration(seconds: 4));
+
+  @override
+  void dispose() {
+    _loader.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: SizedBox(
+        width: 72,
+        height: 40,
+        child: ColoredBox(
+          color: PaTokens.text.withValues(alpha: .08),
+          child: ListenableBuilder(
+            listenable: _loader,
+            builder: (context, _) => switch ((_loader.image, _loader.frame)) {
+              (final image?, final frame?) => TrickplayImage(
+                image: image,
+                frame: frame,
+              ),
+              _ => const SizedBox.expand(),
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A panel comes out of the [button] that opened it: small beside it, then
+/// its full size. Without one (a phone) it rises from the edge. The glass is
+/// never faded: a lens in a layer that is still clear sees nothing. Reduce
+/// Motion: it is there at once.
+class _OutOf extends StatelessWidget {
+  const _OutOf({this.button, required this.child});
+
+  final Alignment? button;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    final button = this.button;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => button == null
+          ? Transform.translate(
+              offset: Offset(
+                0,
+                (1 - t) * MediaQuery.sizeOf(context).height * .6,
+              ),
+              child: child,
+            )
+          : Transform.scale(
+              scale: .3 + .7 * t,
+              alignment: button,
+              child: child,
+            ),
+      child: child,
+    );
+  }
+}
+
+/// A list that goes on past the edge of its panel fades there, so nobody has
+/// to guess that there is more: at the foot while rows follow, at the head
+/// once some are above.
+class _MoreBelow extends StatefulWidget {
+  const _MoreBelow({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_MoreBelow> createState() => _MoreBelowState();
+}
+
+class _MoreBelowState extends State<_MoreBelow> {
+  static const _fade = 44.0;
+
+  double _above = 0;
+  double _below = 0;
+
+  bool _see(ScrollMetrics m) {
+    if (m.axis != Axis.vertical) return false;
+    // It fades in with the way to go, so the edge never jumps.
+    final above = m.extentBefore.clamp(0.0, _fade);
+    final below = m.extentAfter.clamp(0.0, _fade);
+    if ((above - _above).abs() < .5 && (below - _below).abs() < .5) {
+      return false;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _above = above;
+        _below = below;
+      });
+    });
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => _see(n.metrics),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (n) => _see(n.metrics),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) {
+              final h = r.height <= 0 ? 1.0 : r.height;
+              final up = (_fade / h).clamp(0.0, .5);
+              const full = Color(0xFFFFFFFF);
+              return LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  full.withValues(alpha: 1 - _above / _fade),
+                  full,
+                  full,
+                  full.withValues(alpha: 1 - _below / _fade),
+                ],
+                stops: [0, up, 1 - up, 1],
+              ).createShader(r);
+            },
+            child: widget.child,
+          ),
+        ),
+      );
 }
 
 class _Empty extends StatelessWidget {
@@ -1276,38 +1471,160 @@ class _TrackTabsState extends State<_TrackTabs> {
         key: const ValueKey('track-tabs'),
         onKeyEvent: _onKey,
         onFocusChange: (v) => setState(() => _focused = v),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final tab in _TrackTabs.order)
-                _Tab(
-                  key: ValueKey('tab-${tab.name}'),
-                  label: labels[tab]!,
-                  selected: tab == widget.current,
-                  focused: _focused && tab == widget.current,
-                  onSelect: () {
-                    if (tab != widget.current) widget.onSelect(tab);
-                  },
-                ),
-            ],
-          ),
+        child: LayoutBuilder(
+          builder: (context, box) => _row(context, labels, box.maxWidth),
         ),
       ),
     );
   }
+
+  static const _pad = 14.0, _gap = 4.0;
+  static const _style = TextStyle(fontSize: 17, fontWeight: FontWeight.w600);
+
+  /// All three tabs are always whole: large text gives way in this row only
+  /// as far as the panel is wide, never below its ordinary size. The lens
+  /// slides to the open tab.
+  Widget _row(BuildContext context, Map<OsdPanel, String> labels, double room) {
+    final base = DefaultTextStyle.of(context).style.merge(_style);
+    final asked = MediaQuery.textScalerOf(context).scale(17) / 17;
+    // As wide as the bold words, chosen or not: nothing moves with the lens.
+    List<double> measure(double scale) => [
+      for (final tab in _TrackTabs.order)
+        () {
+          final p = TextPainter(
+            text: TextSpan(text: labels[tab], style: base),
+            textDirection: Directionality.of(context),
+            textScaler: TextScaler.linear(scale),
+            maxLines: 1,
+          )..layout();
+          final w = p.width.ceilToDouble() + 1;
+          p.dispose();
+          return w;
+        }(),
+    ];
+    final free =
+        room -
+        _TrackTabs.order.length * 2 * _pad -
+        (_TrackTabs.order.length - 1) * _gap;
+    var scale = asked;
+    var words = measure(scale);
+    final wide = words.fold(0.0, (a, b) => a + b);
+    if (wide > free && asked > 1) {
+      scale = (asked * (free - 4) / wide).clamp(1.0, asked);
+      words = measure(scale);
+    }
+    final at = _TrackTabs.order.indexOf(widget.current);
+    final starts = <double>[];
+    var x = 0.0;
+    for (final w in words) {
+      starts.add(x);
+      x += w + 2 * _pad + _gap;
+    }
+    final height = (17 * 1.3 * scale + 16).ceilToDouble();
+    final focused = _focused && PlayerFocusLook.of(context);
+    final row = SizedBox(
+      width: x - _gap,
+      height: height,
+      child: Stack(
+        children: [
+          if (at >= 0)
+            AnimatedPositionedDirectional(
+              duration: PaMotion.of(
+                context,
+              ).duration(const Duration(milliseconds: 280)),
+              curve: Curves.easeOutCubic,
+              start: starts[at],
+              width: words[at] + 2 * _pad,
+              top: 0,
+              bottom: 0,
+              child: _TabLens(radius: height / 2, lit: focused),
+            ),
+          Row(
+            children: [
+              for (final (i, tab) in _TrackTabs.order.indexed) ...[
+                if (i > 0) const SizedBox(width: _gap),
+                _Tab(
+                  key: ValueKey('tab-${tab.name}'),
+                  label: labels[tab]!,
+                  width: words[i] + 2 * _pad,
+                  height: height,
+                  scale: scale,
+                  selected: i == at,
+                  focused: focused && i == at,
+                  onSelect: () {
+                    if (i != at) widget.onSelect(tab);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      heightFactor: 1,
+      // Only a panel too narrow for the words at their ordinary size.
+      child: x - _gap <= room
+          ? row
+          : FittedBox(fit: BoxFit.scaleDown, child: row),
+    );
+  }
+}
+
+/// The lens under the open tab: a lighter spot of the panel with the
+/// spectral edge round it. It has no backdrop of its own: glass is not laid
+/// on glass. [lit]: the focus of the remote is on it.
+class _TabLens extends StatelessWidget {
+  const _TabLens({required this.radius, required this.lit});
+
+  final double radius;
+  final bool lit;
+
+  @override
+  Widget build(BuildContext context) => PaSpectralEdge(
+    radius: radius,
+    light: PaEdgeLight.quiet,
+    visible: !lit,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: lit
+              ? [PaTokens.focusRing, PaTokens.focusRing, PaTokens.focusRing]
+              : [
+                  for (final a in const [.18, .09, .13])
+                    PaTokens.text.withValues(alpha: a),
+                ],
+          stops: const [0, .62, 1],
+        ),
+      ),
+      child: const SizedBox.expand(),
+    ),
+  );
 }
 
 class _Tab extends StatefulWidget {
   const _Tab({
     super.key,
     required this.label,
+    required this.width,
+    required this.height,
+    required this.scale,
     required this.selected,
     required this.focused,
     required this.onSelect,
   });
 
   final String label;
+  final double width;
+  final double height;
+
+  /// Size of the text, which may be less than the system asks for.
+  final double scale;
   final bool selected;
 
   /// The tab row has the focus and this is its open tab.
@@ -1323,12 +1640,11 @@ class _TabState extends State<_Tab> {
 
   @override
   Widget build(BuildContext context) {
-    final focused = widget.focused;
-    final fg = focused
-        ? PaTokens.bg
-        : widget.selected
+    final fg = widget.focused
+        ? PaTokens.focusLabel
+        : widget.selected || _hovered
         ? PaTokens.text
-        : PaTokens.textSecondary;
+        : PaTokens.text.withValues(alpha: .78);
     return MinTapTarget(
       child: Semantics(
         button: true,
@@ -1343,31 +1659,17 @@ class _TabState extends State<_Tab> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onSelect,
-            child: AnimatedScale(
-              scale: focused ? PaMotion.of(context).scale(1.06) : 1.0,
-              duration: const Duration(milliseconds: 150),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                margin: const EdgeInsets.only(right: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: focused
-                      ? PaTokens.focusRing
-                      : widget.selected
-                      ? const Color(0x33FFFFFF)
-                      : _hovered
-                      ? const Color(0x1FFFFFFF)
-                      : const Color(0x00000000),
-                  borderRadius: BorderRadius.circular(20),
-                ),
+            child: SizedBox(
+              width: widget.width,
+              height: widget.height,
+              child: Center(
                 child: Text(
                   widget.label,
-                  style: TextStyle(
+                  maxLines: 1,
+                  softWrap: false,
+                  textScaler: TextScaler.linear(widget.scale),
+                  style: _TrackTabsState._style.copyWith(
                     color: fg,
-                    fontSize: 17,
                     fontWeight: widget.selected
                         ? FontWeight.w600
                         : FontWeight.w500,

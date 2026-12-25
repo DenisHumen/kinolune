@@ -21,9 +21,13 @@ import '../sources/discovery.dart';
 import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
-import '../widgets/k_overlays.dart';
-import '../widgets/shift_guard.dart';
 import '../theme/kinolune_theme.dart';
+import '../errors/error_view.dart' show ErrorDetails;
+import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/shift_guard.dart';
+import '../widgets/thing_row.dart';
 
 /// A plain sentence with the next step for an error of the SMB setup.
 String sourcesSmbErrorText(
@@ -55,95 +59,59 @@ String smbFoundText(AppLocalizations l, SmbPlace p) => p.folder.isEmpty
     ? l.sourcesSmbSetupFoundShare(p.share)
     : l.sourcesSmbSetupFoundOne(p.share, p.folder);
 
+/// What went wrong, in one sentence, and what the server really said
+/// under «Details» (UI-029).
 class _ErrorBox extends StatelessWidget {
   const _ErrorBox(this.text, {this.detail = ''});
 
   final String text;
 
-  /// The core's technical message (secrets masked), under "Details": what
-  /// libsmb2 really said when the plain sentence is not enough (UI-029).
+  /// The core's technical message (secrets masked).
   final String detail;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      key: const ValueKey('smb-error'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: KColors.statusProblem.withValues(alpha: .10),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline_rounded, color: KColors.statusProblem),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => FormTrouble(
+    child: Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const ValueKey('smb-error'),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+        decoration: BoxDecoration(
+          color: KColors.statusProblem.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(
+            KDensity.of(context).controlRadius,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(text, style: theme.textTheme.bodyMedium),
-                if (detail.isNotEmpty)
-                  // Own Material: the box is decorated.
-                  Theme(
-                    data: theme.copyWith(dividerColor: Colors.transparent),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: ExpansionTile(
-                        key: const ValueKey('smb-error-details'),
-                        tilePadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(
-                          context.l10n.sourcesErrorDetails,
-                          style: theme.textTheme.labelSmall,
-                        ),
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: SelectableText(
-                              detail,
-                              style: theme.textTheme.labelSmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 20,
+                  color: KColors.statusProblem,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    text,
+                    style: Theme.of(context).textTheme.bodyLarge,
                   ),
+                ),
               ],
             ),
-          ),
-        ],
+            if (detail.isNotEmpty)
+              KeyedSubtree(
+                key: const ValueKey('smb-error-details'),
+                child: ErrorDetails(details: detail),
+              ),
+          ],
+        ),
       ),
-    );
-  }
-}
-
-class _InfoBox extends StatelessWidget {
-  const _InfoBox(this.text, {super.key, this.icon = Icons.check_circle});
-
-  final String text;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer.withValues(alpha: .35),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: theme.colorScheme.primary),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }
 
 /// Domain, SMB version, encryption and signing: collapsed under
@@ -168,62 +136,41 @@ class SmbAdvancedFields extends StatelessWidget {
         signingRequired: signing ?? settings.signingRequired,
       );
 
-  Widget _chips(
-    Map<String, String> options,
-    String value,
-    ValueChanged<String> on,
-  ) => Padding(
-    padding: const EdgeInsets.only(top: 6, bottom: 8),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      children: [
-        for (final MapEntry(:key, value: label) in options.entries)
-          ChoiceChip(
-            label: Text(label),
-            selected: key == value,
-            onSelected: (_) => on(key),
-          ),
-      ],
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          key: const ValueKey('source-domain'),
+        KField(
+          fieldKey: const ValueKey('source-domain'),
+          label: l.sourcesFormDomain,
           controller: domain,
-          decoration: InputDecoration(labelText: l.sourcesFormDomain),
         ),
-        const SizedBox(height: 12),
-        Text(l.sourcesFormSmbVersion),
-        _chips(
-          {
+        FormChoices<String>(
+          label: l.sourcesFormSmbVersion,
+          options: {
             'any': l.sourcesFormSmbVersionAny, // l10n-ignore
             'smb2': l.sourcesFormSmbVersionSmb2, // l10n-ignore
             'smb3': l.sourcesFormSmbVersionSmb3, // l10n-ignore
           },
-          settings.version,
-          (v) => onChanged(_with(version: v)),
+          value: settings.version,
+          onChanged: (v) => onChanged(_with(version: v)),
         ),
-        Text(l.sourcesFormEncryption),
-        _chips(
-          {
+        FormChoices<String>(
+          label: l.sourcesFormEncryption,
+          options: {
             'auto': l.sourcesFormEncryptionAuto, // l10n-ignore
             'required': l.sourcesFormEncryptionRequired, // l10n-ignore
             'off': l.sourcesFormEncryptionOff, // l10n-ignore
           },
-          settings.encryption,
-          (v) => onChanged(_with(encryption: v)),
+          value: settings.encryption,
+          onChanged: (v) => onChanged(_with(encryption: v)),
+          gap: 8,
         ),
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
+        FormSwitch(
+          title: l.sourcesFormSigning,
           value: settings.signingRequired,
-          title: Text(l.sourcesFormSigning),
           onChanged: (v) => onChanged(_with(signing: v)),
         ),
       ],
@@ -263,6 +210,10 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   bool _serverMissing = false;
   SourceException? _error;
 
+  /// Step 1 has waited for answers long enough to say that nobody did.
+  bool _quiet = false;
+  Timer? _patience;
+
   /// Server as parsed in step 1.
   String _host = '';
 
@@ -295,8 +246,25 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       _host = _server.text;
       _pick(d, _host);
       _step = _Step.login;
+    } else {
+      _wait();
     }
   }
+
+  /// The search goes on for as long as the step is open; its ring does not.
+  void _wait() {
+    _quiet = false;
+    _patience?.cancel();
+    _patience = Timer(kSearchPatience, () {
+      if (mounted) setState(() => _quiet = true);
+    });
+  }
+
+  void _toServer() => setState(() {
+    _error = null;
+    _step = _Step.server;
+    _wait();
+  });
 
   void _pick(DiscoveredSource d, String host) {
     final name = d.stableName;
@@ -306,6 +274,8 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
 
   @override
   void dispose() {
+    _patience?.cancel();
+    _firstFound.dispose();
     for (final c in [_server, _path, _user, _password, _domain]) {
       c.dispose();
     }
@@ -334,6 +304,7 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       return;
     }
     final full = typed.path.isNotEmpty ? typed : path;
+    _patience?.cancel();
     setState(() {
       // Leaving step 1 cancels its listener; the discovery stream cannot be
       // listened to twice, so "Back" must get a fresh one (UI-029: reusing
@@ -420,7 +391,6 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final (index, heading) = switch (_step) {
       _Step.server => (1, l.sourcesSmbSetupServerHeading),
       _Step.login => (2, l.sourcesSmbSetupLoginHeading(_hostLabel)),
@@ -431,272 +401,257 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
       _Step.login =>
         widget.discovered != null && widget.onBack != null
             ? widget.onBack
-            : () => setState(() {
-                _error = null;
-                _step = _Step.server;
-              }),
+            : _toServer,
       _Step.folder => () => setState(() => _step = _Step.login),
     };
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(back == null ? 24 : 8, 20, 24, 4),
-          child: Row(
-            children: [
-              if (back != null)
-                IconButton(
-                  tooltip: l.commonBack,
-                  onPressed: _busy ? null : back,
-                  icon: const BackButtonIcon(),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l.sourcesSmbSetupStep(index, 3),
-                      key: const ValueKey('smb-step'),
-                      style: theme.textTheme.labelMedium,
-                    ),
-                    Text(heading, style: theme.textTheme.headlineSmall),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Flexible(
-          child: switch (_step) {
-            _Step.server => _serverStep(l, theme),
-            _Step.login => _loginStep(l, theme),
-            _Step.folder => SmbFolderBrowser(
-              serverLabel: _hostLabel,
-              key: const ValueKey('smb-browser'),
-              login: _login,
-              shares: _shares,
-              sharesHidden: _sharesHidden,
-              hintShare: _typedShare,
-              hintFolder: _typedFolder,
-              onPick: _create,
+    final step = l.sourcesSmbSetupStep(index, 3);
+    const stepKey = ValueKey('smb-step');
+    if (_step == _Step.folder) {
+      return SmbFolderBrowser(
+        key: const ValueKey('smb-browser'),
+        title: heading,
+        step: step,
+        stepKey: stepKey,
+        onBack: back,
+        login: _login,
+        serverLabel: _hostLabel,
+        shares: _shares,
+        sharesHidden: _sharesHidden,
+        hintShare: _typedShare,
+        hintFolder: _typedFolder,
+        onPick: _create,
+      );
+    }
+    final server = _step == _Step.server;
+    return FormWindow(
+      title: heading,
+      step: step,
+      stepKey: stepKey,
+      onBack: back,
+      locked: _busy,
+      place: _step,
+      main: server
+          ? FormAction(
+              key: const ValueKey('smb-next'),
+              icon: Icons.arrow_forward_rounded,
+              label: l.sourcesSmbSetupNext,
+              onPressed: _goToLogin,
+            )
+          : FormAction(
+              key: const ValueKey('smb-connect'),
+              icon: Icons.login_rounded,
+              busy: _busy,
+              label: _busy
+                  ? l.sourcesSmbSetupConnecting
+                  : l.sourcesSmbSetupConnect,
+              onPressed: _connect,
             ),
-          },
-        ),
-        if (_step != _Step.folder)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                TextButton(
-                  onPressed: _busy ? null : () => Navigator.pop(context),
-                  child: Text(l.commonCancel),
-                ),
-                if (_step == _Step.server)
-                  FilledButton(
-                    key: const ValueKey('smb-next'),
-                    onPressed: () => _goToLogin(),
-                    child: Text(l.sourcesSmbSetupNext),
-                  )
-                else
-                  FilledButton.icon(
-                    key: const ValueKey('smb-connect'),
-                    onPressed: _busy ? null : _connect,
-                    icon: _busy
-                        ? const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.login),
-                    label: Text(
-                      _busy
-                          ? l.sourcesSmbSetupConnecting
-                          : l.sourcesSmbSetupConnect,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
+      children: server ? _serverStep(l) : _loginStep(l),
     );
   }
 
-  Widget _serverStep(AppLocalizations l, ThemeData theme) {
+  List<Widget> _serverStep(AppLocalizations l) {
     final services = Services.read(context);
     final discovery = services.discovery;
+    final tv = KDensity.of(context).isTv;
     final found = discovery.supported ? (_found ??= discovery.watch()) : null;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return [
+      if (found != null)
+        StreamBuilder<List<DiscoveredSource>>(
+          stream: found,
+          builder: (context, snap) => _foundServers(l, snap),
+        ),
+      KField(
+        fieldKey: const ValueKey('smb-server'),
+        label: l.sourcesSmbSetupServerField,
+        controller: _server,
+        // The remote stands on something while nobody has answered yet.
+        autofocus: tv,
+        keyboardType: TextInputType.url,
+        textInputAction: TextInputAction.next,
+        hint: l.sourcesSmbSetupServerHint,
+        // On a TV the row with the advice may be under the edge: it is said
+        // at the field itself.
+        help: _alone && tv
+            ? l.sourcesSmbSetupNotListed
+            : l.sourcesSmbSetupServerHelper,
+        error: _serverMissing ? l.sourcesSmbSetupServerEmpty : null,
+        onSubmitted: (_) => _goToLogin(),
+      ),
+      KField(
+        fieldKey: const ValueKey('smb-path'),
+        label: l.sourcesSmbSetupPathField,
+        controller: _path,
+        hint: l.sourcesSmbSetupPathHint,
+        help: l.sourcesSmbSetupPathHelper,
+        onSubmitted: (_) => _goToLogin(),
+      ),
+      FormMore(
+        rowKey: const ValueKey('smb-discovery-help'),
+        title: l.sourcesSmbSetupWhereIp,
+        // Nobody answered: the advice is needed now.
+        open: _alone && !tv,
         children: [
-          if (found != null)
-            StreamBuilder<List<DiscoveredSource>>(
-              stream: found,
-              builder: (context, snap) {
-                final servers = <String, DiscoveredSource>{};
-                for (final d in snap.data ?? const <DiscoveredSource>[]) {
-                  if (d.type != SourceType.smb) continue;
-                  servers.putIfAbsent(
-                    splitSmb(d.url ?? '')?.host ?? d.host,
-                    () => d,
-                  );
-                }
-                return ShiftGuard(
-                  revision: servers.length,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        l.sourcesSmbSetupFound,
-                        style: theme.textTheme.labelLarge,
-                      ),
-                      if (servers.isEmpty)
-                        Padding(
-                          key: const ValueKey('smb-discovery-empty'),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            [
-                              // Sockets refused (no network, firewall): say
-                              // so instead of "searching" for ever (UI-029).
-                              if (snap.hasError)
-                                l.sourcesSmbSetupDiscoveryFailed
-                              else
-                                l.sourcesSmbSetupSearching,
-                              l.sourcesSmbSetupNotListed,
-                              // Windows asks to allow the app through the
-                              // firewall on the first search; a "no" or a
-                              // dismissed prompt hides every answer.
-                              if (defaultTargetPlatform ==
-                                  TargetPlatform.windows)
-                                l.sourcesSmbSetupWindowsFirewall,
-                            ].join('\n'),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                      for (final (i, MapEntry(key: host, value: d))
-                          in servers.entries.indexed)
-                        ListTile(
-                          key: ValueKey('smb-server-$host'),
-                          autofocus: i == 0,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.dns_outlined),
-                          title: Text(d.name),
-                          subtitle: Text(host),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            _server.text = host;
-                            _pick(d, host);
-                            _goToLogin(host);
-                          },
-                        ),
-                      const SizedBox(height: 12),
-                    ],
-                  ),
-                );
-              },
-            ),
-          TextField(
-            key: const ValueKey('smb-server'),
-            controller: _server,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: l.sourcesSmbSetupServerField,
-              hintText: l.sourcesSmbSetupServerHint,
-              helperText: l.sourcesSmbSetupServerHelper,
-              helperMaxLines: 3,
-              errorText: _serverMissing ? l.sourcesSmbSetupServerEmpty : null,
-              errorMaxLines: 3,
-            ),
-            onSubmitted: (_) => _goToLogin(),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('smb-path'),
-            controller: _path,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: l.sourcesSmbSetupPathField,
-              hintText: l.sourcesSmbSetupPathHint,
-              helperText: l.sourcesSmbSetupPathHelper,
-              helperMaxLines: 3,
-            ),
-            onSubmitted: (_) => _goToLogin(),
-          ),
+          FormNote(l.sourcesSmbSetupNotListed, gap: 8),
+          // Windows asks to allow the app through the firewall on the first
+          // search; a "no" or a dismissed prompt hides every answer.
+          if (found != null && defaultTargetPlatform == TargetPlatform.windows)
+            FormNote(l.sourcesSmbSetupWindowsFirewall, gap: 8),
         ],
+      ),
+    ];
+  }
+
+  /// Nobody answered, or the search does not work here.
+  bool get _alone => _quiet && !_met;
+
+  /// The first server that answered: on a TV the remote goes to it, unless an
+  /// address is being typed.
+  final _firstFound = FocusNode(debugLabel: 'smb-server-first');
+  bool _met = false;
+
+  void _meet() {
+    if (_met) return;
+    _met = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      if (_firstFound.context == null || _server.text.isNotEmpty) return;
+      _firstFound.requestFocus();
+    });
+  }
+
+  Widget _foundServers(
+    AppLocalizations l,
+    AsyncSnapshot<List<DiscoveredSource>> snap,
+  ) {
+    final servers = <String, DiscoveredSource>{};
+    for (final d in snap.data ?? const <DiscoveredSource>[]) {
+      if (d.type != SourceType.smb) continue;
+      servers.putIfAbsent(splitSmb(d.url ?? '')?.host ?? d.host, () => d);
+    }
+    if (servers.isEmpty) {
+      _met = false;
+    } else {
+      _meet();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: ShiftGuard(
+        revision: servers.length,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (servers.isEmpty)
+              Row(
+                key: const ValueKey('smb-discovery-empty'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Sockets refused (no network, firewall) or nobody there:
+                  // say so instead of "searching" for ever (UI-029).
+                  if (snap.hasError || _quiet)
+                    Icon(
+                      snap.hasError
+                          ? Icons.wifi_off_rounded
+                          : Icons.search_off_rounded,
+                      size: 20,
+                      color: KColors.textSecondary,
+                    )
+                  else
+                    const KWaiting(size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        snap.hasError
+                            ? l.sourcesSmbSetupDiscoveryFailed
+                            : _quiet
+                            ? l.sourcesSmbSetupNobody
+                            : l.sourcesSmbSetupSearching,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                l.sourcesSmbSetupFound,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            for (final (i, MapEntry(key: host, value: d))
+                in servers.entries.indexed)
+              FormOutset(
+                child: ThingRow(
+                  key: ValueKey('smb-server-$host'),
+                  focusNode: i == 0 ? _firstFound : null,
+                  picture: const ThingPicture(
+                    sign: SourceTypeIcon(SourceType.smb),
+                  ),
+                  title: d.name,
+                  detail: host,
+                  trailing: const RowChevron(),
+                  onTap: () {
+                    _server.text = host;
+                    _pick(d, host);
+                    _goToLogin(host);
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _loginStep(AppLocalizations l, ThemeData theme) {
+  List<Widget> _loginStep(AppLocalizations l) {
     final error = _error;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return [
+      FormSwitch(
+        key: const ValueKey('smb-guest'),
+        value: _guest,
+        title: l.sourcesSmbSetupGuest,
+        detail: l.sourcesSmbSetupGuestHint,
+        onChanged: _busy ? null : (v) => setState(() => _guest = v),
+      ),
+      const SizedBox(height: 12),
+      if (!_guest) ...[
+        KField(
+          fieldKey: const ValueKey('smb-user'),
+          label: l.sourcesSmbSetupUser,
+          controller: _user,
+          autofocus: true,
+          enabled: !_busy,
+          textInputAction: TextInputAction.next,
+          help: l.sourcesSmbSetupUserHint,
+        ),
+        KField(
+          fieldKey: const ValueKey('smb-password'),
+          label: l.sourcesSmbSetupPassword,
+          controller: _password,
+          secret: true,
+          enabled: !_busy,
+          onSubmitted: (_) => _connect(),
+        ),
+      ],
+      if (error != null)
+        _ErrorBox(
+          sourcesSmbErrorText(l, error.code, guest: _guest),
+          detail: error.detail,
+        ),
+      FormMore(
+        rowKey: const ValueKey('smb-advanced'),
+        title: l.sourcesFormAdvanced,
+        detail: l.sourcesMoreSmb,
         children: [
-          SwitchListTile.adaptive(
-            key: const ValueKey('smb-guest'),
-            contentPadding: EdgeInsets.zero,
-            value: _guest,
-            title: Text(l.sourcesSmbSetupGuest),
-            subtitle: Text(l.sourcesSmbSetupGuestHint),
-            onChanged: _busy ? null : (v) => setState(() => _guest = v),
-          ),
-          if (!_guest) ...[
-            TextField(
-              key: const ValueKey('smb-user'),
-              controller: _user,
-              autofocus: true,
-              autocorrect: false,
-              enabled: !_busy,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                labelText: l.sourcesSmbSetupUser,
-                helperText: l.sourcesSmbSetupUserHint,
-                helperMaxLines: 2,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('smb-password'),
-              controller: _password,
-              obscureText: true,
-              enabled: !_busy,
-              decoration: InputDecoration(labelText: l.sourcesSmbSetupPassword),
-              onSubmitted: (_) => _connect(),
-            ),
-          ],
-          if (error != null) ...[
-            const SizedBox(height: 12),
-            _ErrorBox(
-              sourcesSmbErrorText(l, error.code, guest: _guest),
-              detail: error.detail,
-            ),
-          ],
-          Theme(
-            data: theme.copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              key: const ValueKey('smb-advanced'),
-              tilePadding: EdgeInsets.zero,
-              title: Text(l.sourcesFormAdvanced),
-              children: [
-                SmbAdvancedFields(
-                  domain: _domain,
-                  settings: _smb,
-                  onChanged: (s) => setState(() => _smb = s),
-                ),
-              ],
-            ),
+          SmbAdvancedFields(
+            domain: _domain,
+            settings: _smb,
+            onChanged: (s) => setState(() => _smb = s),
           ),
         ],
       ),
-    );
+    ];
   }
 }
 
@@ -706,8 +661,12 @@ class _SmbSetupFlowState extends State<SmbSetupFlow> {
 class SmbFolderBrowser extends StatefulWidget {
   const SmbFolderBrowser({
     super.key,
+    required this.title,
     required this.login,
     required this.onPick,
+    this.step,
+    this.stepKey,
+    this.onBack,
     this.shares,
     this.sharesHidden = false,
     this.hintShare = '',
@@ -716,10 +675,14 @@ class SmbFolderBrowser extends StatefulWidget {
     this.serverLabel,
   });
 
-  final SmbLogin login;
-
   /// The server's name over the folders; its address by default.
   final String? serverLabel;
+
+  final String title;
+  final String? step;
+  final Key? stepKey;
+  final VoidCallback? onBack;
+  final SmbLogin login;
 
   /// The share list if already loaded (the add flow loads it to check the
   /// logon).
@@ -863,7 +826,11 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
     );
   }
 
+  /// The latest [_open]: one that was left behind changes nothing.
+  int _turn = 0;
+
   Future<void> _open(SmbPlace? place, {bool typed = false}) async {
+    final turn = ++_turn;
     setState(() {
       _loading = true;
       _error = null;
@@ -877,7 +844,7 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
               place.share,
               place.folder,
             );
-      if (!mounted) return;
+      if (!mounted || turn != _turn) return;
       final folders =
           [
             // Kinolune's own folders (trash, sync journal) are not for media.
@@ -894,7 +861,7 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
         _loading = false;
       });
     } on SourceException catch (e) {
-      if (!mounted) return;
+      if (!mounted || turn != _turn) return;
       setState(() {
         if (typed) {
           // Stay at the name field and say what is wrong with the name.
@@ -945,41 +912,62 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
   /// The share name, typed (UI-031): the server does not show its shares.
   Widget _shareNameField(AppLocalizations l) {
     final error = _shareNameError;
-    // Field and button one under the other: the hint and the error need
-    // the whole width on a phone.
     return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            key: const ValueKey('smb-share-name'),
+          KField(
+            fieldKey: const ValueKey('smb-share-name'),
+            label: l.sourcesSmbSetupShareNameField,
             controller: _shareName,
             autofocus: _candidates.isEmpty,
-            autocorrect: false,
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => _openTyped(),
-            decoration: InputDecoration(
-              labelText: l.sourcesSmbSetupShareNameField,
-              helperText: l.sourcesSmbSetupShareNameHint,
-              helperMaxLines: 3,
-              errorMaxLines: 4,
-              errorText: error == null
-                  ? null
-                  : error.code == SourceErrorCode.shareNotFound
-                  ? l.sourcesSmbSetupShareNameMissing(_triedShare)
-                  : sourcesSmbErrorText(
-                      l,
-                      error.code,
-                      guest: widget.login.guest,
-                    ),
+            help: l.sourcesSmbSetupShareNameHint,
+            error: error == null
+                ? null
+                : error.code == SourceErrorCode.shareNotFound
+                ? l.sourcesSmbSetupShareNameMissing(_triedShare)
+                : sourcesSmbErrorText(l, error.code, guest: widget.login.guest),
+            gap: 10,
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: KButton(
+              key: const ValueKey('smb-share-open'),
+              onPressed: _loading ? null : _openTyped,
+              label: l.sourcesSmbSetupShareNameOpen,
             ),
           ),
           const SizedBox(height: 8),
-          FilledButton.tonal(
-            key: const ValueKey('smb-share-open'),
-            onPressed: _loading ? null : _openTyped,
-            child: Text(l.sourcesSmbSetupShareNameOpen),
+        ],
+      ),
+    );
+  }
+
+  /// Where this is: the server and the folders, and one up.
+  Widget _placeLine(AppLocalizations l) {
+    final at = _at;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 12, 6),
+      child: Row(
+        children: [
+          RowButton(
+            key: const ValueKey('smb-up'),
+            label: l.sourcesSmbSetupUp,
+            onPressed: at == null || _loading ? null : _up,
+            icon: Icons.arrow_upward_rounded,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              smbPlaceLabel(widget.serverLabel ?? widget.login.server, at),
+              key: const ValueKey('smb-location'),
+              style: Theme.of(context).textTheme.titleSmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
@@ -989,229 +977,153 @@ class _SmbFolderBrowserState extends State<SmbFolderBrowser> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final at = _at;
     final error = _error;
     final note = _note;
     final folders = _entries.where((e) => e.isFolder).toList();
     final files = _entries.length - folders.length;
-    final rows = <Widget>[
-      if (at == null)
-        for (final (i, s) in _shares.indexed)
-          ListTile(
-            key: ValueKey('smb-share-${s.name}'),
-            autofocus: i == 0 && _candidates.isEmpty,
-            leading: const Icon(Icons.folder_shared_outlined),
-            title: Text(s.name),
-            subtitle: s.comment.isEmpty ? null : Text(s.comment),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              _note = null;
-              unawaited(_open(SmbPlace(s.name)));
-            },
-          )
-      else
-        for (final (i, f) in folders.indexed)
-          ListTile(
-            key: ValueKey('smb-folder-${f.name}'),
-            autofocus: i == 0,
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(f.name),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              _note = null;
-              unawaited(_open(SmbPlace(at.share, f.relPath)));
-            },
-          ),
-    ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    Widget quiet(String text, {Key? key}) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      child: Text(text, key: key, style: rowDetailStyle(context)),
+    );
+    return FormWindow(
+      title: widget.title,
+      step: widget.step,
+      stepKey: widget.stepKey,
+      onBack: widget.onBack,
+      onUp: at == null ? null : _up,
+      locked: _saving,
+      place: at,
+      padded: false,
+      // A folder first: among the shared folders there is nothing to take.
+      main: at == null
+          ? null
+          : FormAction(
+              key: const ValueKey('smb-use-folder'),
+              icon: Icons.check_rounded,
+              busy: _saving,
+              onPressed: _loading ? null : _pick,
+              label: widget.actionLabel ?? l.sourcesSmbSetupUseFolder,
+            ),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 24, 4),
-          child: Row(
-            children: [
-              IconButton(
-                key: const ValueKey('smb-up'),
-                tooltip: l.sourcesSmbSetupUp,
-                onPressed: at == null || _loading ? null : _up,
-                icon: const Icon(Icons.arrow_upward),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  smbPlaceLabel(widget.serverLabel ?? widget.login.server, at),
-                  key: const ValueKey('smb-location'),
-                  style: theme.textTheme.titleSmall,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+        _placeLine(l),
+        if (note != null)
+          Padding(
+            key: const ValueKey('smb-note'),
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+            child: FormNote(
+              note,
+              icon: _noteIsWarning
+                  ? Icons.info_outline_rounded
+                  : Icons.check_circle_outline_rounded,
+              gap: 8,
+            ),
           ),
-        ),
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            children: [
-              if (note != null) ...[
-                _InfoBox(
-                  note,
-                  key: const ValueKey('smb-note'),
-                  icon: _noteIsWarning
-                      ? Icons.info_outline
-                      : Icons.check_circle,
-                ),
-                const SizedBox(height: 8),
-              ],
-              for (final c in _candidates)
-                ListTile(
-                  key: ValueKey('smb-candidate-$c'),
-                  autofocus: c == _candidates.first,
-                  leading: const Icon(Icons.place_outlined),
-                  title: Text(smbFoundText(l, c)),
-                  onTap: () {
-                    setState(() {
-                      _candidates = const [];
-                      _note = smbFoundText(l, c);
-                      _noteIsWarning = false;
-                    });
-                    unawaited(_open(c));
-                  },
-                ),
-              if (at == null && _hidden) _shareNameField(l),
-              if (error != null) ...[
+        for (final c in _candidates)
+          ThingRow(
+            key: ValueKey('smb-candidate-$c'),
+            autofocus: c == _candidates.first,
+            picture: const ThingPicture(icon: Icons.place_outlined),
+            title: smbFoundText(l, c),
+            trailing: const RowChevron(),
+            onTap: () {
+              setState(() {
+                _candidates = const [];
+                _note = smbFoundText(l, c);
+                _noteIsWarning = false;
+              });
+              unawaited(_open(c));
+            },
+          ),
+        if (at == null && _hidden) _shareNameField(l),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 _ErrorBox(
                   sourcesSmbErrorText(l, error.code, guest: widget.login.guest),
                 ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () {
-                      if (at != null) return unawaited(_open(at));
-                      setState(() {
-                        _error = null;
-                        _loading = true;
-                      });
-                      unawaited(_start());
-                    },
-                    icon: const Icon(Icons.refresh),
-                    label: Text(l.sourcesSmbSetupRetry),
-                  ),
+                KButton(
+                  onPressed: () {
+                    if (at != null) return unawaited(_open(at));
+                    setState(() {
+                      _error = null;
+                      _loading = true;
+                    });
+                    unawaited(_start());
+                  },
+                  icon: Icons.refresh_rounded,
+                  label: l.sourcesSmbSetupRetry,
                 ),
-              ] else if (_loading)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else ...[
-                if (at == null && _shares.isEmpty && !_hidden)
-                  Text(
-                    l.sourcesSmbSetupNoShares,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                if (at == null && _shares.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      l.sourcesSmbSetupSharesHint,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ...rows,
-                if (at != null && folders.isEmpty && files == 0)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      l.sourcesSmbSetupEmptyFolder,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                if (at != null && files > 0)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Text(
-                      l.sourcesSmbSetupFiles(files),
-                      key: const ValueKey('smb-files'),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
               ],
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
-          child: FilledButton.icon(
-            key: const ValueKey('smb-use-folder'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
             ),
-            onPressed: at == null || _loading || _saving ? null : _pick,
-            icon: _saving
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.check),
-            label: Text(
-              at == null
-                  ? l.sourcesSmbSetupPickShareFirst
-                  : (widget.actionLabel ?? l.sourcesSmbSetupUseFolder),
+          )
+        else if (_loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(child: KWaiting(size: 40)),
+          )
+        else ...[
+          if (at == null && _shares.isEmpty && !_hidden)
+            quiet(l.sourcesSmbSetupNoShares),
+          if (at == null && _shares.isNotEmpty)
+            quiet(l.sourcesSmbSetupSharesHint),
+          if (at == null)
+            for (final (i, s) in _shares.indexed)
+              ThingRow(
+                key: ValueKey('smb-share-${s.name}'),
+                autofocus: i == 0 && _candidates.isEmpty,
+                picture: const ThingPicture(icon: Icons.folder_shared_outlined),
+                title: s.name,
+                detail: s.comment,
+                trailing: const RowChevron(),
+                onTap: () {
+                  _note = null;
+                  unawaited(_open(SmbPlace(s.name)));
+                },
+              )
+          else
+            for (final (i, f) in folders.indexed)
+              ThingRow(
+                key: ValueKey('smb-folder-${f.name}'),
+                autofocus: i == 0,
+                picture: const ThingPicture(icon: Icons.folder_outlined),
+                title: f.name,
+                trailing: const RowChevron(),
+                onTap: () {
+                  _note = null;
+                  unawaited(_open(SmbPlace(at.share, f.relPath)));
+                },
+              ),
+          if (at != null && folders.isEmpty && files == 0)
+            quiet(l.sourcesSmbSetupEmptyFolder),
+          if (at != null && files > 0)
+            quiet(
+              l.sourcesSmbSetupFiles(files),
+              key: const ValueKey('smb-files'),
             ),
-          ),
-        ),
+        ],
       ],
     );
   }
 }
 
-/// Opens the folder browser in a dialog ("Choose folder" in the edit form
-/// and on a broken source). Returns the chosen place, or null.
+/// Opens the folder browser in a window of its own ("Choose folder" in the
+/// edit form and on a broken source). Returns the chosen place, or null.
 Future<SmbPlace?> showSmbFolderPicker(
   BuildContext context, {
   required SmbLogin login,
   String hintShare = '',
   String hintFolder = '',
-}) => showKDialog<SmbPlace>(
+}) => showKForm<SmbPlace>(
   context: context,
-  builder: (c) => Dialog(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 16, 24, 4),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: c.l10n.commonCancel,
-                  onPressed: () => Navigator.pop(c),
-                  icon: const Icon(Icons.close),
-                ),
-                Expanded(
-                  child: Text(
-                    c.l10n.sourcesSmbSetupFolderHeading,
-                    style: Theme.of(c).textTheme.headlineSmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Flexible(
-            child: SmbFolderBrowser(
-              login: login,
-              hintShare: hintShare,
-              hintFolder: hintFolder,
-              onPick: (p) async => Navigator.pop(c, p),
-            ),
-          ),
-        ],
-      ),
-    ),
+  builder: (c) => SmbFolderBrowser(
+    title: c.l10n.sourcesSmbSetupFolderHeading,
+    login: login,
+    hintShare: hintShare,
+    hintFolder: hintFolder,
+    onPick: (p) async => Navigator.pop(c, p),
   ),
 );

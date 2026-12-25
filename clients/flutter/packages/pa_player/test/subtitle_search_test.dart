@@ -150,7 +150,7 @@ void main() {
       find.text('Lunar.Harbor.2019.BluRay · 5 000 загрузок · OpenSubtitles'),
       findsOneWidget,
     );
-    expect(find.text('Английский · для слабослышащих'), findsOneWidget);
+    expect(find.text('English · для слабослышащих'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('subsearch-offer-7002')));
     await t.pumpAndSettle();

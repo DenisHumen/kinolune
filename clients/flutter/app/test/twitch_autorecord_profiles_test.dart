@@ -268,7 +268,7 @@ void main() {
     await s.profileControl.setHideTwitch(kid(s), false);
     await t.pumpWidget(testApp(s, section: Section.twitch));
     await settle(t);
-    final card = find.byKey(const ValueKey('twitch-archive-card'));
+    final card = find.byKey(const ValueKey('twitch-archive-open'));
     if (AppFlavor.twitchArchive) {
       await t.scrollUntilVisible(
         card,
@@ -283,7 +283,7 @@ void main() {
     await settle(t, 8);
     t.state<AppShellState>(find.byType(AppShell)).select(Section.twitch);
     await settle(t, 6);
-    expect(find.byKey(const ValueKey('twitch-archive-card')), findsNothing);
+    expect(find.byKey(const ValueKey('twitch-archive-open')), findsNothing);
     expect(find.byKey(const ValueKey('twitch-archive')), findsNothing);
     // Not even the "Downloaded and recorded" row.
     expect(

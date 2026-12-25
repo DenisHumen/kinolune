@@ -317,7 +317,8 @@ class AccountSession {
 /// out), `server`; for device keys and paid requests (SUB-033) also
 /// `proof_rejected` (the request proof did not pass; the session is fine),
 /// `device_revoked`, `device_unknown`, `device_key_taken`, `device_limit`,
-/// `rate_limited`, `plus_required`, `read_only`, `service_not_ready`.
+/// `rate_limited`, `plus_required`, `read_only`, `service_not_ready`;
+/// `provider_disabled` (this way to sign in is off on the backend).
 class AccountException implements Exception {
   const AccountException(this.code, [this.message, this.retryAfter]);
 
@@ -398,6 +399,13 @@ class PaidResponse {
   final Uint8List body;
 }
 
+/// A backend that says which ways to sign in it takes (SUB-040). Apart from
+/// [AccountBackend]: older backends and simple fakes do not know it.
+abstract interface class SignInProvidersSource {
+  /// Null when the backend is too old to say.
+  Future<Set<AccountProvider>?> signInProviders();
+}
+
 /// Our account backend (SUB-024, private repository). The calls the app
 /// makes are described in ADR-0222.
 abstract class AccountBackend {
@@ -467,8 +475,12 @@ abstract class AccountBackend {
   /// backend names them (SYNC-025). The stream ends when
   /// the backend closes it (the token ran out, a deploy); it fails with
   /// [AccountException] when it is refused or the connection is lost.
-  Stream<SyncSignal> syncEvents(
+  ///
+  /// With [peer], the id of this device in its family, also who else
+  /// listens and the frames of the remote for it (SUB-039).
+  Stream<CloudEvent> syncEvents(
     String serviceToken, {
+    String? peer,
     required RequestProver prove,
   });
 
@@ -503,7 +515,7 @@ abstract class AccountBackend {
 }
 
 /// [AccountBackend] over HTTPS with `dart:io`.
-class HttpAccountBackend implements AccountBackend {
+class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
   HttpAccountBackend(this.baseUrl, {HttpClient? client})
     : _client = client ?? HttpClient() {
     _client.connectionTimeout = const Duration(seconds: 15);
@@ -614,6 +626,8 @@ class HttpAccountBackend implements AccountBackend {
     'gift_code_used',
     'gift_code_expired',
     'push_not_configured',
+    // SUB-040: this way to sign in is off on the backend.
+    'provider_disabled',
   };
 
   static Never _fail(int status, [Uint8List? body]) {
@@ -644,7 +658,6 @@ class HttpAccountBackend implements AccountBackend {
         throw const AccountException('expired');
       case 429:
         throw const AccountException('rate_limited');
-      // `provider_disabled`: this sign-in is not configured on the backend.
       case 503:
         throw const AccountException('not_configured');
       default:
@@ -715,6 +728,21 @@ class HttpAccountBackend implements AccountBackend {
 
   /// What a confirmation code from the backend may look like.
   static final userCodePattern = RegExp(r'^[A-Z0-9]{2,8}(-[A-Z0-9]{2,8})?$');
+
+  @override
+  Future<Set<AccountProvider>?> signInProviders() async {
+    final (status, bytes) = await _send('GET', 'v1/auth/providers');
+    // A backend from before the question.
+    if (status == 404 || status == 405) return null;
+    if (status != 200) _fail(status, bytes);
+    return switch (_json(bytes)['providers']) {
+      final List<Object?> names => {
+        // A way this app does not know yet is not shown.
+        for (final n in names.whereType<String>()) ?AccountProvider.fromWire(n),
+      },
+      _ => throw const AccountException('server', 'no providers'),
+    };
+  }
 
   @override
   Future<BrowserSignIn> startBrowserSignIn(AccountProvider provider) async {
@@ -897,13 +925,14 @@ class HttpAccountBackend implements AccountBackend {
   static const _silence = Duration(seconds: 50);
 
   @override
-  Stream<SyncSignal> syncEvents(
+  Stream<CloudEvent> syncEvents(
     String serviceToken, {
+    String? peer,
     required RequestProver prove,
   }) {
     // Not `async*`: a cancel must close the connection at once, not when
     // the next number comes.
-    late final StreamController<SyncSignal> out;
+    late final StreamController<CloudEvent> out;
     StreamSubscription<String>? lines;
     var cancelled = false;
     Future<void> fail(Object e) async {
@@ -918,7 +947,8 @@ class HttpAccountBackend implements AccountBackend {
 
     Future<void> open() async {
       try {
-        final url = _url('v1/sync/events');
+        final url = _url('v1/sync/events')
+            .replace(queryParameters: peer == null ? null : {'peer': peer});
         final proof = await prove(
           method: 'GET',
           path: signedPath(url),
@@ -968,7 +998,7 @@ class HttpAccountBackend implements AccountBackend {
       }
     }
 
-    out = StreamController<SyncSignal>(
+    out = StreamController<CloudEvent>(
       onListen: () => unawaited(open()),
       onCancel: () {
         cancelled = true;
