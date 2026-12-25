@@ -41,8 +41,33 @@ class ProgressReporter {
   bool _waiting = false;
   bool _closed = false;
 
+  /// BUG-346: where a seek goes while the engine still tells the position it
+  /// started from ([_seekFrom]); a report in between must not bring that one
+  /// back. Held for [_seekHold] at most, for a seek that never lands.
+  Duration? _seekTo;
+  Duration _seekFrom = Duration.zero;
+  Timer? _seekHeld;
+  static const _seekHold = Duration(seconds: 5);
+
+  void _dropSeek() {
+    _seekHeld?.cancel();
+    _seekHeld = null;
+    _seekTo = null;
+  }
+
+  /// The engine's position, or the target of a seek still under way. A seek
+  /// may land beside its target (on a keyframe): closer to it is there.
+  Duration _position(Duration now) {
+    final to = _seekTo;
+    if (to == null) return now;
+    if ((now - to).abs() >= (now - _seekFrom).abs()) return to;
+    _dropSeek();
+    return now;
+  }
+
   void _onState() {
     final playing = engine.state.value.playing;
+    _position(engine.state.value.position);
     if (_wasPlaying && !playing) report();
     _wasPlaying = playing;
   }
@@ -63,7 +88,10 @@ class ProgressReporter {
     final s = engine.state.value;
     final dur = s.duration.inMilliseconds;
     if (dur <= 0) return;
-    final pos = (position ?? s.position).inMilliseconds.clamp(0, dur);
+    final pos = (position ?? _position(s.position)).inMilliseconds.clamp(
+      0,
+      dur,
+    );
     _waiting = false;
     if (pos == _lastPos && dur == _lastDur) return;
     _lastPos = pos;
@@ -79,6 +107,13 @@ class ProgressReporter {
 
   /// Call after a seek with the target position.
   void onSeek(Duration target) {
+    _dropSeek();
+    final from = engine.state.value.position;
+    if (from != target) {
+      _seekTo = target;
+      _seekFrom = from;
+      _seekHeld = Timer(_seekHold, _dropSeek);
+    }
     if (_gap == null) {
       _send(position: target);
     } else {
@@ -95,5 +130,6 @@ class ProgressReporter {
     _gap = null;
     engine.state.removeListener(_onState);
     report();
+    _dropSeek();
   }
 }
