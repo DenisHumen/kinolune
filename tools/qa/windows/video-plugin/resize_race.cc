@@ -7,7 +7,7 @@
 //   resize_race <film> <openings> <frames per second> [ms before closing]
 //               [sizes per opening] [sw]
 // Exit code 0: every opening went through & no frame was blank after the first
-// picture; 1: there were blank frames. A race ends the process instead
+// picture; 1: there were blank frames (the film must not be black). A race ends the process instead
 // (0xC0000409, abort) with "ABORT" on stderr. "sw": without the video card.
 #include "video_output.h"
 
@@ -16,8 +16,10 @@
 #include <cstdio>
 #include <list>
 #include <map>
+#include <dxgi1_4.h>
 #include <psapi.h>
 #pragma comment(lib, "psapi.lib")
+#pragma comment(lib, "dxgi.lib")
 
 struct Registry {
   std::mutex m;
@@ -68,8 +70,85 @@ bool FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
 }
 }
 
+// Opens the shared texture with a device of its own, as Flutter does, & looks
+// at the middle of the picture.
+class Viewer {
+ public:
+  Viewer() {
+    D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
+                      D3D11_SDK_VERSION, &device_, nullptr, &context_);
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width = d.Height = kSide;
+    d.MipLevels = d.ArraySize = d.SampleDesc.Count = 1;
+    d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    d.Usage = D3D11_USAGE_STAGING;
+    d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    device_->CreateTexture2D(&d, nullptr, &copy_);
+  }
+
+  bool HasPicture(int64_t id, const FlutterDesktopGpuSurfaceDescriptor* d) {
+    if (!d || !d->handle) return false;
+    if (d->width < kSide || d->height < kSide) return true;
+    if (id != id_) {
+      texture_ = nullptr;
+      if (FAILED(device_->OpenSharedResource(d->handle,
+                                             IID_PPV_ARGS(&texture_)))) {
+        return false;
+      }
+      id_ = id;
+    }
+    const UINT x = static_cast<UINT>(d->width - kSide) / 2;
+    const UINT y = static_cast<UINT>(d->height - kSide) / 2;
+    D3D11_BOX box{x, y, 0, x + kSide, y + kSide, 1};
+    context_->CopySubresourceRegion(copy_.Get(), 0, 0, 0, 0, texture_.Get(), 0,
+                                    &box);
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (FAILED(context_->Map(copy_.Get(), 0, D3D11_MAP_READ, 0, &m))) {
+      return false;
+    }
+    int light = 0;
+    for (int row = 0; row < kSide; row++) {
+      auto* p = static_cast<const uint8_t*>(m.pData) + row * m.RowPitch;
+      for (int i = 0; i < kSide * 4; i++) light += i % 4 != 3 && p[i] > 12;
+    }
+    context_->Unmap(copy_.Get(), 0);
+    return light > 0;
+  }
+
+ private:
+  static constexpr int kSide = 64;
+  Microsoft::WRL::ComPtr<ID3D11Device> device_;
+  Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
+  Microsoft::WRL::ComPtr<ID3D11Texture2D> copy_, texture_;
+  int64_t id_ = 0;
+};
+
+static void Memory(const char* what, int n) {
+  PROCESS_MEMORY_COUNTERS_EX m{sizeof(m)};
+  GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&m,
+                       sizeof(m));
+  DWORD h = 0;
+  GetProcessHandleCount(GetCurrentProcess(), &h);
+  Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+  Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+  Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter3;
+  DXGI_QUERY_VIDEO_MEMORY_INFO v{};
+  if (SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) &&
+      SUCCEEDED(factory->EnumAdapters1(0, &adapter)) &&
+      SUCCEEDED(adapter.As(&adapter3))) {
+    adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &v);
+  }
+  fprintf(stderr,
+          "%4d %s, %ld frames, %ld blank, private %llu MB, video memory %llu "
+          "MB, handles %lu\n",
+          n, what, g.frames.load(), g.blank.load(),
+          (unsigned long long)(m.PrivateUsage >> 20),
+          (unsigned long long)(v.CurrentUsage >> 20), h);
+}
+
 static void Raster(int fps) {
   int64_t shown = 0;
+  Viewer viewer;
   auto t = std::chrono::steady_clock::now();
   while (!g.stop) {
     for (;;) {
@@ -98,7 +177,7 @@ static void Raster(int fps) {
           i.gpu_surface_config.callback) {
         auto* d = i.gpu_surface_config.callback(1211, 681,
                                                 i.gpu_surface_config.user_data);
-        picture = d && d->handle;
+        picture = viewer.HasPicture(id, d);
       } else if (i.pixel_buffer_config.callback) {
         auto* d = i.pixel_buffer_config.callback(
             1211, 681, i.pixel_buffer_config.user_data);
@@ -169,6 +248,7 @@ int main(int argc, char** argv) {
       // Sizes 16 ms apart, as while the edge of the window is dragged.
       for (int i = 0; i < sizes; i++) {
         if (i) Sleep(16);
+        if (i && i % 150 == 0) Memory("sizes", i);
         out.SetSize(1211 - i % 25 * 14, 681 - i % 25 * 8);
       }
       Sleep(wait);
@@ -179,18 +259,7 @@ int main(int argc, char** argv) {
     // The render context goes on the pool; libmpv ends after it.
     pool.Post([] {}).wait();
     mpv_terminate_destroy(mpv);
-    if (n % 20 == 0) {
-      PROCESS_MEMORY_COUNTERS_EX m{sizeof(m)};
-      GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&m,
-                           sizeof(m));
-      DWORD h = 0;
-      GetProcessHandleCount(GetCurrentProcess(), &h);
-      fprintf(stderr,
-              "%d openings, %ld frames asked, %ld blank, private "
-              "%llu MB, handles %lu\n",
-              n, g.frames.load(), g.blank.load(),
-              (unsigned long long)(m.PrivateUsage >> 20), h);
-    }
+    if (n % 20 == 0) Memory("openings", n);
   }
   g.stop = true;
   raster.join();
