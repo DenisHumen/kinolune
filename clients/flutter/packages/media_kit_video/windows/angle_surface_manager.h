@@ -56,6 +56,11 @@ class ANGLESurfaceManager {
 
   void Read();
 
+  // Kinolune (BUG-351): |Read| & wait until the video card has done it. |Read|
+  // alone only queues the copy, and Flutter looks at the texture from a device
+  // of its own: a new texture could be shown still empty.
+  void ReadAndWait();
+
   // Kinolune (BUG-351): gives back the memory of deleted textures. Whoever
   // draws makes textures for every size; the graphics driver keeps their memory
   // long after they are deleted. For after the first |Draw| of a new size.

@@ -196,6 +196,9 @@ void VideoOutput::Render() {
     };
     mpv_render_context_render(render_context_, params);
   }
+  if (announce_ && surface_manager_ != nullptr) {
+    surface_manager_->ReadAndWait();
+  }
   // Notify Flutter that a new frame is available.
   registrar_->texture_registrar()->MarkTextureFrameAvailable(current_->id);
   if (announce_) {

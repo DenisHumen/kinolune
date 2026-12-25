@@ -89,6 +89,27 @@ void ANGLESurfaceManager::Read() {
   }
 }
 
+void ANGLESurfaceManager::ReadAndWait() {
+  Read();
+  ScopedMutex lock(mutex_);
+  if (d3d_11_device_ == nullptr || d3d_11_device_context_ == nullptr) {
+    return;
+  }
+  D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
+  Microsoft::WRL::ComPtr<ID3D11Query> query = nullptr;
+  if (FAILED(d3d_11_device_->CreateQuery(&desc, &query))) {
+    return;
+  }
+  d3d_11_device_context_->End(query.Get());
+  // A busy card needs a few milliseconds. The limit is for one that hangs.
+  const auto limit = ::GetTickCount64() + 200;
+  while (d3d_11_device_context_->GetData(query.Get(), nullptr, 0, 0) ==
+             S_FALSE &&
+         ::GetTickCount64() < limit) {
+    ::Sleep(0);
+  }
+}
+
 void ANGLESurfaceManager::Trim() {
   // The device ANGLE draws with; |d3d_11_device_| only holds the textures.
   auto query_display = reinterpret_cast<PFNEGLQUERYDISPLAYATTRIBEXTPROC>(
