@@ -27,6 +27,7 @@ import 'package:kinolune/trailers/trailer_controller.dart';
 import 'package:kinolune/trailers/trailer_platform.dart';
 import 'package:kinolune/trailers/trailer_preparer.dart';
 import 'package:kinolune/trailers/trailer_settings.dart';
+import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -385,6 +386,47 @@ void main() {
     await settle(t, 20);
     expect(_platform.surfaces, isEmpty, reason: 'reduce motion');
     await _close(t);
+  });
+
+  // BUG-385: the icon that stands in for a missing picture wandered over the
+  // title.
+  testWidgets('only a picture drifts behind the title', (t) async {
+    double scale() => t
+        .widget<Transform>(find.byKey(const ValueKey('trailer-live-backdrop')))
+        .transform
+        .storage[0];
+    for (final (title, poster) in [
+      ('Plain Film', null),
+      ('Drawn Film', '${kDemoArtScheme}drawn'),
+    ]) {
+      final s = AppServices(
+        library: FakeLibrary.items([
+          LibraryItem(
+            id: 'm-art',
+            kind: ItemKind.movie,
+            title: title,
+            year: 2001,
+            posterUrl: poster,
+            filePath: '/media/Movies/film.mkv',
+            addedAt: _now,
+          ),
+        ]),
+        secureStore: MemorySecureStore(),
+        playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+        clock: () => _now,
+      );
+      await s.init();
+      await _open(
+        t,
+        s,
+        title,
+        ff: FormFactor.phone,
+        size: const Size(390, 844),
+      );
+      await t.pump(const Duration(seconds: 12));
+      expect(scale() > 1.001, poster != null, reason: title);
+      await _close(t);
+    }
   });
 
   testWidgets('«никогда»: no autoplay, the button still plays it', (t) async {
