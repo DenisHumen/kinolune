@@ -1262,7 +1262,8 @@ class _ScanStepState extends State<_ScanStep> {
     // The end has words of its own: what is there now, or that it is not.
     final failed = _finished && bad == _scans.length;
     return StagePage(
-      place: _finished ? 'ready' : 'scan',
+      // One place: only its words change, the action keeps its focus.
+      place: 'scan',
       name: l.serverSetupTitle,
       art: widget.art(_finished, failed),
       step: widget.step,
