@@ -2454,7 +2454,7 @@
   "signInPageOffer": "Войти в аккаунт",
   "signInPageOpenHere": "Открыть браузер здесь",
   "signInPageOpened": "Страница уже открыта в браузере. Введите код, а затем войдите.",
-  "signInPageOptional": "По желанию: всё локальное работает и без него",
+  "signInPageOptional": "По желанию, можно и позже",
   "signInPageOptionalShort": "Вход по желанию",
   "signInPagePrivacy": "Конфиденциальность",
   "signInPageQrHint": "Или войдите с телефона: наведите камеру на код",

@@ -18,7 +18,6 @@ import 'package:kinolune/account/sign_in_ways_until.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
-import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:kinolune/widgets/tv_idle.dart';
 import 'package:material_ui/material_ui.dart';

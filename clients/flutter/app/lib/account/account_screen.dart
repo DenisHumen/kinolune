@@ -28,6 +28,7 @@ import '../widgets/k_panel.dart';
 import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/moon.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/whole_words.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
 import 'sign_in_page.dart';
@@ -270,7 +271,7 @@ class _AccountScreenState extends State<AccountScreen> {
       context,
       title: l.accountDeleteTitle,
       message: l.accountDeleteBody,
-      confirmLabel: l.accountDelete,
+      confirmLabel: l.filesDelete,
       confirmKey: const ValueKey('account-delete-confirm'),
       cancelKey: const ValueKey('account-delete-cancel'),
     );
@@ -293,12 +294,9 @@ class _AccountScreenState extends State<AccountScreen> {
     return ListenableBuilder(
       listenable: _c,
       builder: (context, _) => Scaffold(
-        // Before there is a person the moon and one sentence are the title.
-        appBar: kLargeTitleBar(
-          context,
-          _c.phase == AccountPhase.signedIn ? l.accountTitle : '',
-          centerTitle: true,
-        ),
+        // The page says its name itself: the moon and one sentence, then the
+        // person.
+        appBar: kLargeTitleBar(context, '', centerTitle: true),
         body: switch (_c.phase) {
           AccountPhase.unavailable => MoonPage(
             key: const ValueKey('account-unavailable'),
@@ -592,7 +590,7 @@ class _Person extends StatelessWidget {
           const SizedBox(height: 16),
           Semantics(
             header: true,
-            child: Text(
+            child: WholeWords(
               title,
               textAlign: TextAlign.center,
               style: theme.headlineSmall,

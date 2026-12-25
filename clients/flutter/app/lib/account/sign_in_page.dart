@@ -161,10 +161,13 @@ class _Title extends StatelessWidget {
           child: Text(title, textAlign: align, style: theme.headlineLarge),
         ),
         const SizedBox(height: 10),
-        Text(
-          text,
-          textAlign: align,
-          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Text(
+            text,
+            textAlign: align,
+            style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+          ),
         ),
       ],
     );
