@@ -29,7 +29,10 @@ import 'package:kinolune/features/twitch/chat/chat_settings_page.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/screens/twitch/channel/channel_data.dart';
+import 'package:kinolune/screens/twitch/channel/clip_native_player.dart';
 import 'package:kinolune/screens/twitch/twitch_archive_screens.dart';
+import 'package:kinolune/screens/twitch/twitch_browse.dart'
+    show TwitchCategoryCard;
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_clip.dart';
 import 'package:kinolune/screens/twitch/twitch_multiview_screen.dart';
@@ -39,7 +42,9 @@ import 'package:kinolune/screens/twitch_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/twitch/twitch_archive.dart';
 import 'package:kinolune/twitch/twitch_backend.dart';
+import 'package:kinolune/twitch/twitch_clip_native.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_multiview.dart';
 import 'package:kinolune/twitch/twitch_native.dart';
@@ -199,20 +204,100 @@ FakeTwitchBackend _backend({
   );
 }
 
-/// The frame that "plays".
+/// Lists that never come: the page while it is being read.
+class _Waiting extends FakeTwitchBackend {
+  _Waiting() : super(now: demoNow, follows: const ['7001']);
+
+  Future<T> _never<T>() => Completer<T>().future;
+
+  @override
+  Future<List<TwitchStream>> liveStreams(List<String> userIds) => _never();
+
+  @override
+  Future<TwitchPage<TwitchCategory>> topCategories({
+    String? cursor,
+    int limit = 40,
+  }) => _never();
+}
+
+/// The files of the demo archive with frames and covers of their own.
+Future<FakeTwitchArchive> _pictured(FakeTwitchArchive demo) async {
+  var i = 0;
+  TwitchSavedGame game(TwitchSavedGame g) => TwitchSavedGame(
+    id: g.id,
+    name: g.name,
+    boxArtUrl: _art(switch (g.name) {
+      'Neon Drift' => 'coffee-run',
+      'Starfall Tactics' => 'cosmos-laundromat',
+      _ => 'caminandes',
+    }, 'poster'),
+    duration: g.duration,
+    start: g.start,
+  );
+  return FakeTwitchArchive(
+    recordings: await demo.recordings(),
+    saved: [
+      for (final f in await demo.saved())
+        TwitchSavedFile(
+          assetId: f.assetId,
+          kind: f.kind,
+          userId: f.userId,
+          login: f.login,
+          displayName: f.displayName,
+          videoId: f.videoId,
+          streamId: f.streamId,
+          title: f.title,
+          recordedAt: f.recordedAt,
+          duration: f.duration,
+          sizeBytes: f.sizeBytes,
+          path: f.path,
+          origin: f.origin,
+          hasChat: f.hasChat,
+          chapters: f.chapters,
+          hasAdsMarked: f.hasAdsMarked,
+          games: [for (final g in f.games) game(g)],
+          chapterList: f.chapterList,
+          thumbnailPath: _art(_films[i++ % _films.length]),
+        ),
+    ],
+  );
+}
+
+class _ClipSession implements TwitchClipSession {
+  @override
+  String get url => 'http://127.0.0.1:9/token/clip.mp4';
+
+  @override
+  void close() {}
+}
+
+class _Clips implements TwitchClipSource {
+  @override
+  Future<TwitchNativeStream> resolveClip(String slug) =>
+      _Source().resolve(const TwitchPlayTarget.live('pixelheron'));
+
+  @override
+  TwitchClipSession openClip(String url) => _ClipSession();
+}
+
+/// The frame that "plays"; [white]: the brightest one there is.
 class _FrameEngine extends FakePlayerEngine {
-  _FrameEngine(this.film) : super(loadedDuration: const Duration(minutes: 245));
+  _FrameEngine(this.film, {this.white = false})
+    : super(loadedDuration: const Duration(minutes: 245));
 
   final String film;
+  final bool white;
 
   @override
   Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) =>
-      SizedBox.expand(
-        child: Image.asset(
-          'assets/demo-films/$film-backdrop.jpg',
-          fit: BoxFit.cover,
-        ),
-      );
+      white
+      ? const SizedBox.expand(child: ColoredBox(color: Color(0xFFFFFFFF)))
+      : SizedBox.expand(
+          child: Image.asset(
+            'assets/demo-films/$film-backdrop.jpg',
+            fit: BoxFit.cover,
+          ),
+        );
 }
 
 class _Telemetry implements LiveTelemetry {
@@ -257,13 +342,22 @@ class _Session implements TwitchLiveSession {
 }
 
 class _Source implements TwitchNativeSource {
-  _Source({this.fails = false});
+  _Source({
+    this.fails = false,
+    this.reason = 'unavailable',
+    this.waits = false,
+  });
 
   final bool fails;
+  final String reason;
+
+  /// Never answers: the stream is being opened.
+  final bool waits;
 
   @override
   Future<TwitchNativeStream> resolve(TwitchPlayTarget target) async {
-    if (fails) throw const TwitchNativeError('unavailable');
+    if (waits) return Completer<TwitchNativeStream>().future;
+    if (fails) throw TwitchNativeError(reason);
     return TwitchNativeStream(const [
       TwitchQuality(
         id: 'chunked',
@@ -369,13 +463,16 @@ Future<AppServices> _services({
   bool series = false,
   _Source? source,
   List<ManualChatFeed>? chats,
+  bool white = false,
 }) async {
   final s = await demoServices(
     twitch: backend ?? _backend(),
     twitchNative: true,
-    twitchArchive: series
-        ? FakeTwitchArchive.series(demoNow)
-        : FakeTwitchArchive.demo(demoNow),
+    twitchArchive: await _pictured(
+      series
+          ? FakeTwitchArchive.series(demoNow)
+          : FakeTwitchArchive.demo(demoNow),
+    ),
   );
   await s.setShowTwitch(true);
   await s.setLocale(locale);
@@ -386,7 +483,8 @@ Future<AppServices> _services({
     context,
     target,
     source: src,
-    engineFactory: (_) => _FrameEngine(_frames[target.login] ?? 'spring'),
+    engineFactory: (_) =>
+        _FrameEngine(_frames[target.login] ?? 'spring', white: white),
     chat: (context, login) async {
       final f = _feed(login);
       chats?.add(f);
@@ -697,14 +795,179 @@ void main() {
         chats,
       );
     }, services: withChat);
-    page('player-offline', (t, _) async {
+    Future<void> broken(WidgetTester t, TwitchPlayTarget target) async {
       unawaited(
         Services.read(_nav(t).context)
             .twitch
-            .nativePlayer!(_nav(t).context, live),
+            .nativePlayer!(_nav(t).context, target),
       );
       await settle(t, 14);
-    }, services: () => _services(source: _Source(fails: true)));
+      await _load(t);
+    }
+
+    page(
+      'player-offline',
+      (t, _) => broken(t, live),
+      services: () => _services(source: _Source(fails: true)),
+    );
+    page(
+      'player-failed',
+      (t, _) => broken(t, live),
+      services: () => _services(source: _Source(fails: true, reason: 'broken')),
+    );
+    page(
+      'player-opening',
+      (t, _) => broken(t, live),
+      services: () => _services(source: _Source(waits: true)),
+    );
+
+    // The brightest frame there is under the chat that lies on it.
+    Future<AppServices> white() {
+      chats.clear();
+      return _services(chats: chats, white: true);
+    }
+
+    if (name == 'phone') {
+      page(
+        'player-wide-white',
+        (t, _) => play(t, live, chats, osd: false),
+        services: white,
+        window: const Size(844, 390),
+      );
+    }
+    if (name == 'desktop') {
+      for (final w in [false, true]) {
+        page('player-theater${w ? '-white' : ''}', (t, _) async {
+          await play(t, live, chats);
+          t
+              .state<TwitchPlayerScreenState>(find.byType(TwitchPlayerScreen))
+              .toggleTheater();
+          await settle(t, 8);
+          t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.hide();
+          await settle(t, 14);
+        }, services: w ? white : withChat);
+      }
+    }
+    if (tv) {
+      page('player-chat', (t, _) async {
+        await play(t, live, chats, osd: false);
+        t
+            .state<TwitchPlayerScreenState>(find.byType(TwitchPlayerScreen))
+            .toggleChat();
+        await settle(t, 14);
+        await _load(t);
+      }, services: withChat);
+      page('player-tv-panel', (t, _) async {
+        await play(t, live, chats, osd: false);
+        final s = t.state<TwitchPlayerScreenState>(
+          find.byType(TwitchPlayerScreen),
+        );
+        unawaited(s.openTvPanel(s.context));
+        await settle(t, 14);
+      }, services: withChat);
+    }
+    page('player-menu', (t, _) async {
+      await play(t, live, chats);
+      await t.tap(_key('twitch-options'));
+      await settle(t, 14);
+    }, services: withChat);
+    if (!tv) {
+      Finder line(String text) => find.descendant(
+        of: _key('twitch-player-chat'),
+        matching: find.textContaining(text, findRichText: true),
+      );
+      page('chat-card', (t, _) async {
+        await play(t, live, chats, osd: false);
+        await t.tap(line('that was close').last);
+        await settle(t, 14);
+      }, services: withChat);
+      page('chat-reply', (t, _) async {
+        await play(t, live, chats, osd: false);
+        await t.tap(line('that was close').last);
+        await settle(t, 14);
+        await t.tap(_key('twitch-viewer-reply'));
+        await settle(t, 14);
+      }, services: withChat);
+      page('chat-thread', (t, _) async {
+        await play(t, live, chats, osd: false);
+        await t.tap(_key('twitch-chat-reply-quote').last);
+        await settle(t, 14);
+      }, services: withChat);
+    }
+    page('clip-player', (t, _) async {
+      final s = Services.read(_nav(t).context);
+      final clip = (await s.twitch.backend.clips('7001')).first;
+      if (!t.element(find.byType(AppShell)).mounted) return;
+      unawaited(
+        Navigator.of(_nav(t).context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => TwitchClipNativeScreen(
+              clip: clip,
+              source: _Clips(),
+              engineFactory: ({bool video = false}) => _FrameEngine('sintel'),
+              onEmbed: () {},
+            ),
+          ),
+        ),
+      );
+      await settle(t, 14);
+      await _load(t);
+      t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
+      await settle(t, 8);
+    });
+    page('home-loading', (t, _) async {
+      await settle(t, 10);
+    }, services: () => _services(backend: _Waiting()));
+    page('browse-loading', (t, _) async {
+      await t.tap(_key('twitch-tab-browse'));
+      await settle(t, 14);
+    }, services: () => _services(backend: _Waiting()));
+    if (name == 'desktop') {
+      page('home-rail', (t, _) async {
+        await t.tap(_key('twitch-rail-expand'));
+        await settle(t, 14);
+        await _load(t);
+      });
+    }
+    if (name != 'phone') {
+      page('multiview-picker', (t, _) async {
+        final live = (await Services.read(_nav(t).context).twitch.home()).live;
+        final picked = showMultiviewPicker(_nav(t).context, live: live, max: 4);
+        unawaited(picked);
+        await settle(t, 10);
+        await t.tap(_key('twitch-multiview-pick-novamarsh'));
+        await settle(t, 6);
+      });
+    }
+
+    // On the way from what was touched to its page.
+    Future<void> way(WidgetTester t, String shot, Finder from) async {
+      await bringIntoView(t, from);
+      await _load(t);
+      await t.tap(from.first);
+      for (var i = 0; i < 4; i++) {
+        await t.pump(Duration(milliseconds: i == 0 ? 16 : 70));
+        await t.runAsync(() => Future<void>.delayed(Duration.zero));
+        await _frame(t, '$shot-$i-$name');
+      }
+      await settle(t, 14);
+      await _load(t);
+    }
+
+    if (!tv) {
+      page('way-channel', (t, _) async {
+        await tab(t, TwitchTab.channels);
+        await way(t, 'way-channel', find.text('NovaMarsh').last);
+      });
+      page('way-category', (t, _) async {
+        await tab(t, TwitchTab.browse);
+        await way(
+          t,
+          'way-category',
+          find.byType(TwitchCategoryCard).at(name == 'phone' ? 1 : 2),
+        );
+      });
+    }
 
     page('clip', (t, _) async {
       unawaited(
@@ -716,6 +979,8 @@ void main() {
             editUrl: 'https://clips.twitch.tv/MadeUpClip/edit',
             title: 'PixelHeron live',
             broadcasterName: 'PixelHeron',
+            thumbnailUrl:
+                'asset:assets/demo-films/cosmos-laundromat-backdrop.jpg',
             duration: Duration(seconds: 30),
           ),
         ),
@@ -901,6 +1166,45 @@ void main() {
       },
       text: tv ? 1.3 : 1.6,
     );
+    if (name == 'phone') {
+      // Large text on the narrowest phones, in the longest words.
+      for (final (lang, w) in [
+        ('ru', 390.0),
+        ('ru', 360.0),
+        ('uk', 390.0),
+        ('uk', 360.0),
+      ]) {
+        final at = '$lang-${w.toInt()}';
+        page(
+          'large-home-$at',
+          (_, _) async {},
+          services: () => _services(locale: Locale(lang)),
+          window: Size(w, 800),
+          text: 2,
+        );
+        page(
+          'large-channel-$at',
+          (t, _) async => _push(
+            t,
+            TwitchChannelScreen(
+              channel: channel(t, 'pixelheron'),
+              initialTab: TwitchChannelTab.clips,
+            ),
+          ),
+          services: () => _services(locale: Locale(lang)),
+          window: Size(w, 800),
+          text: 2,
+        );
+        page(
+          'large-offline-$at',
+          (t, _) => broken(t, live),
+          services: () =>
+              _services(locale: Locale(lang), source: _Source(fails: true)),
+          window: Size(w, 800),
+          text: 2,
+        );
+      }
+    }
     if (name == 'desktop') {
       page(
         'narrow-home-ru',

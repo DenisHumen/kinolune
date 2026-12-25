@@ -145,7 +145,6 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
     final jobs = (_jobs ?? const <TwitchRecordingItem>[])
         .where(
