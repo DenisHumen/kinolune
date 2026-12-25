@@ -63,6 +63,7 @@ Apple относит запуски приложения к *Product Interaction
 | Identifiers → Device ID | ключ устройства, токен пушей | Да | Нет | App Functionality |
 | Purchases → Purchase History | подписка, через RevenueCat | Да | Нет | App Functionality |
 | Usage Data → Product Interaction | достижения | Да | Нет | App Functionality |
+| Usage Data → Other Usage Data | сколько байт за месяц прошло через ретранслятор Kinolune+ | Да | Нет | App Functionality |
 | User Content → Customer Support | отзыв, который отправил сам пользователь | Да | Нет | App Functionality |
 
 - RevenueCat — «third-party partner» в смысле Apple: его данные декларируем мы.

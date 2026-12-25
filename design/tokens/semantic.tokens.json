@@ -31,6 +31,12 @@
     "on-live": { "$value": "{color.white}", "$description": "Text on the LIVE badge." },
     "on-scrim": { "$value": "{color.white}", "$description": "Text over artwork with scrim/*." }
   },
+  "spectral": {
+    "$type": "color",
+    "outer": { "$value": "{color.spectrum.blue}", "$description": "Light spread by an edge of glass, outer side (DSN-053). Only for hair-thin edges and the ring of the main action, never a fill or text." },
+    "core": { "$value": "{color.white}", "$description": "The middle of the spectral line." },
+    "inner": { "$value": "{color.spectrum.amber}", "$description": "The inner side of the spectral line." }
+  },
   "icon": {
     "$type": "color",
     "primary": { "$value": "{text.primary}" },

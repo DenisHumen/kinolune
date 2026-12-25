@@ -537,7 +537,11 @@ void main() {
     ]) {
       testWidgets('home with live now on $name', (t) async {
         await _app(t, size: size, formFactor: ff);
-        await t.ensureVisible(find.byKey(_shelf));
+        // Clear of the bar over the top of the page (DSN-053).
+        await Scrollable.ensureVisible(
+          t.element(find.byKey(_shelf)),
+          alignment: .2,
+        );
         await settle(t);
         await expectLater(
           find.byKey(screenshotKey),

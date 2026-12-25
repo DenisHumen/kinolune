@@ -89,6 +89,12 @@ public enum PaTokens {
     public static let textOnLive: Color = Color(paRGB: 0xFFFFFF)
     /// `text.on-scrim`
     public static let textOnScrim: Color = Color(paRGB: 0xFFFFFF)
+    /// `spectral.outer`
+    public static let spectralOuter: Color = Color(paRGB: 0x5B8CFF)
+    /// `spectral.core`
+    public static let spectralCore: Color = Color(paRGB: 0xFFFFFF)
+    /// `spectral.inner`
+    public static let spectralInner: Color = Color(paRGB: 0xFFA24A)
     /// `accent.default`
     public static let accentDefault: Color = Color(paRGB: 0x00777D)
     /// `accent.pressed`

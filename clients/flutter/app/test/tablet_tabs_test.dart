@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// DSN-046: the tablet has its tabs on a glass capsule at the top.
+// DSN-046, DSN-053: the tablet has its sections on the glass bar at the top,
+// as a computer does, with the profile in place of the settings sign.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -24,10 +25,14 @@ void main() {
     await settle(t, 12);
     final bar = find.byKey(const ValueKey('nav-top-glass'));
     expect(bar, findsOneWidget);
-    expect(t.getCenter(bar).dx, closeTo(417, 2));
+    // The sections stand in the middle, or as near as the tools allow.
+    expect(
+      t.getCenter(find.byKey(const ValueKey('nav-movies'))).dx,
+      inInclusiveRange(250, 500),
+    );
     await capture(t, 'tablet-home');
 
-    await t.tap(find.descendant(of: bar, matching: find.text('Movies')));
+    await t.tap(find.byKey(const ValueKey('nav-movies')));
     await settle(t, 12);
     final shell = t.state<AppShellState>(find.byType(AppShell));
     expect(shell.section, Section.movies);
@@ -47,13 +52,16 @@ void main() {
     await t.tap(find.byType(PosterCard).first);
     await settle(t, 20);
     expect(find.byType(MovieDetailScreen), findsOneWidget);
+    // «Back» stands in the row of the bar, clear of the sections.
+    final back = t.getRect(find.byType(BackButtonIcon));
+    expect(back.center.dy, closeTo(t.getCenter(bar).dy, 6));
     expect(
-      t.getRect(find.byType(BackButtonIcon)).top,
-      greaterThan(t.getRect(bar).bottom),
+      back.right,
+      lessThan(t.getRect(find.byKey(const ValueKey('nav-home'))).left),
     );
     await capture(t, 'tablet-movie');
 
-    await t.tap(find.byKey(const ValueKey('nav-profile')));
+    await t.tap(find.byKey(const ValueKey('nav-settings')));
     await settle(t, 12);
     expect(shell.section, Section.settings);
     await capture(t, 'tablet-settings');

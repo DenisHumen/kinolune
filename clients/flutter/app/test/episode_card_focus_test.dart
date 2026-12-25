@@ -87,7 +87,7 @@ void main() {
       await settle(t, 10);
       await t.tap(find.text(_titles[lang]!.$1).first);
       await settle(t, 10);
-      await t.ensureVisible(find.byKey(episodeRowKey, skipOffstage: false));
+      await showClear(t, find.byKey(episodeRowKey, skipOffstage: false));
       await settle(t, 6);
       Future<void> golden(String state) => expectLater(
         find.byKey(screenshotKey),

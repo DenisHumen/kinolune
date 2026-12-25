@@ -55,7 +55,7 @@ List<String> _logins(List<TwitchFavoriteEntry> e) => [
 ];
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);
@@ -455,11 +455,9 @@ void main() {
         // An affiliate archive two days before deletion is marked.
         expect(find.textContaining('Deleted in'), findsWidgets);
         expect(find.byKey(const ValueKey('twitch-sign-in-hint')), findsNothing);
-        await t.ensureVisible(find.byKey(const ValueKey('twitch-row-soon')));
+        await showClear(t, find.byKey(const ValueKey('twitch-row-soon')));
         await settle(t, 2);
-        await t.ensureVisible(
-          find.byKey(const ValueKey('twitch-category-503')),
-        );
+        await showClear(t, find.byKey(const ValueKey('twitch-category-503')));
         await settle(t, 2);
         await _tap(t, find.byKey(const ValueKey('twitch-category-503')));
         // VODs found by their chapters, not by the current category.

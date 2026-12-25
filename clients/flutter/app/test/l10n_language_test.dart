@@ -15,6 +15,10 @@ import 'package:material_ui/material_ui.dart';
 import 'support/l10n_layout_screens.dart';
 import 'support/test_app.dart';
 
+/// A sign of the bar at the top (DSN-053) by its name.
+Finder _bar(String name) =>
+    find.byWidgetPredicate((w) => w is Tooltip && w.message == name);
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -25,7 +29,7 @@ void main() {
     expect(find.text('Продолжить просмотр'), findsOneWidget);
     await scrollHomeTo(tester, find.text('Недавно добавленные'));
     expect(find.text('Недавно добавленные'), findsOneWidget);
-    expect(find.text('Настройки'), findsOneWidget);
+    expect(_bar('Настройки'), findsOneWidget);
   });
 
   testWidgets('Ukrainian strings are shown (UI-052)', (tester) async {
@@ -35,7 +39,7 @@ void main() {
     expect(find.text('Продовжити перегляд'), findsOneWidget);
     await scrollHomeTo(tester, find.text('Нещодавно додані'));
     expect(find.text('Нещодавно додані'), findsOneWidget);
-    expect(find.text('Налаштування'), findsOneWidget);
+    expect(_bar('Налаштування'), findsOneWidget);
   });
 
   testWidgets('language follows the system, then the manual choice', (
@@ -60,7 +64,7 @@ void main() {
     expect(lib.metadataLanguage, 'ru-RU');
     // DSN-029: in the «interface» group of Settings.
     await openSettingsGroup(tester, 'interface');
-    await tester.ensureVisible(find.text('English'));
+    await showClear(tester, find.text('English'));
     await settle(tester, 4);
     await tester.tap(find.text('English'));
     await settle(tester, 4);
@@ -69,7 +73,7 @@ void main() {
     expect(lib.metadataLanguage, 'en-US');
     // Back to the system language (UI-016: sections follow Language, so it
     // is not at the end of the scroll any more).
-    await tester.ensureVisible(find.text('System default'));
+    await showClear(tester, find.text('System default'));
     await settle(tester, 4);
     await tester.tap(find.text('System default'));
     await settle(tester, 4);

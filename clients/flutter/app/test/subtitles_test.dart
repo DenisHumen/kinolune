@@ -141,7 +141,7 @@ void main() {
     await settle(t);
     // DSN-029: in the «playback» group of Settings.
     await openSettingsGroup(t, 'playback');
-    await t.ensureVisible(find.text('Subtitle style').last);
+    await showClear(t, find.text('Subtitle style').last);
     await settle(t, 4);
     await t.tap(find.text('Subtitle style').last);
     await settle(t);
@@ -157,19 +157,19 @@ void main() {
 
     // DSN-035: the wider page makes the preview taller, the size row can
     // start below the fold.
-    await t.ensureVisible(find.byKey(const ValueKey('subtitles-size-4')));
+    await showClear(t, find.byKey(const ValueKey('subtitles-size-4')));
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-size-4'))); // 150 %
     await settle(t);
-    await t.ensureVisible(find.byKey(const ValueKey('subtitles-font-2')));
+    await showClear(t, find.byKey(const ValueKey('subtitles-font-2')));
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-font-2'))); // monospace
     await settle(t);
-    await t.ensureVisible(find.byKey(const ValueKey('subtitles-background-2')));
+    await showClear(t, find.byKey(const ValueKey('subtitles-background-2')));
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-background-2')));
     await settle(t);
-    await t.ensureVisible(find.byKey(const ValueKey('subtitles-position-up')));
+    await showClear(t, find.byKey(const ValueKey('subtitles-position-up')));
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-position-up')));
     await settle(t);
@@ -206,7 +206,7 @@ void main() {
     await settle(t);
     // DSN-029: in the «playback» group of Settings.
     await openSettingsGroup(t, 'playback');
-    await t.ensureVisible(find.text('Subtitle style').last);
+    await showClear(t, find.text('Subtitle style').last);
     await settle(t, 4);
     await t.tap(find.text('Subtitle style').last);
     await settle(t);
@@ -214,7 +214,7 @@ void main() {
     // Off by default: ASS keeps its own look; the hint says so.
     expect(services.subtitleSettings.value.overrideAssStyle, isFalse);
     final override = find.byKey(const ValueKey('subtitles-override-ass'));
-    await t.ensureVisible(override);
+    await showClear(t, override);
     await settle(t, 4);
     expect(find.textContaining('keep their own fonts'), findsOneWidget);
     await t.tap(override);
@@ -223,7 +223,7 @@ void main() {
     expect(find.textContaining('as plain text'), findsOneWidget);
 
     final nits300 = find.byKey(const ValueKey('subtitles-hdr-2'));
-    await t.ensureVisible(nits300);
+    await showClear(t, nits300);
     await settle(t, 4);
     expect(find.text('203 nits'), findsOneWidget);
     await t.tap(nits300);

@@ -20,10 +20,13 @@ Finder _searchField() => find.descendant(
   matching: find.byType(EditableText),
 );
 
-String _searchText(WidgetTester t) => t
-    .widget<EditableText>(_searchField().hitTestable(at: Alignment.center))
-    .controller
-    .text;
+/// Empty while the field is folded into its sign.
+String _searchText(WidgetTester t) {
+  final field = _searchField().hitTestable(at: Alignment.center);
+  return field.evaluate().isEmpty
+      ? ''
+      : t.widget<EditableText>(field).controller.text;
+}
 
 AppShellState _shell(WidgetTester t) =>
     t.state<AppShellState>(find.byType(AppShell));

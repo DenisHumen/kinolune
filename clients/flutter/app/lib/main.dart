@@ -7,7 +7,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_design/pa_design.dart'
-    show PaLiquidGlass, PaPerformanceProfile;
+    show PaLiquidGlass, PaPerformanceProfile, PaRoomShader, PaSpectral;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -155,6 +155,9 @@ Future<void> main(List<String> args) async {
   // keeps the frosted recipe. Loaded before the first frame so the glass
   // does not change under the eye.
   if (performance == PaPerformanceProfile.full) await PaLiquidGlass.preload();
+  // DSN-053: the ring of light is a small picture without blur, for all.
+  await PaSpectral.preload();
+  await PaRoomShader.preload();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
   // PLAY-023: a film's bass in the hand; on by itself on the iPhone only.
@@ -662,7 +665,7 @@ Future<void> main(List<String> args) async {
     watchCloudSync(services.sync, account);
     // SUB-011: our relay lets in this device and the own servers on it.
     if (remoteAccess case final CoreRemoteAccessLink link) {
-      watchPlusRelay(link, account);
+      watchPlusRelay(link, account, availability: services.availability);
     }
     // SUB-013: this device's push address goes to the backend; pushes
     // received while closed are opened and shown here (never re-pushed).

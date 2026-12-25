@@ -105,7 +105,7 @@ class FakeEmbedSurface implements TwitchEmbedSurface {
 }
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 4);

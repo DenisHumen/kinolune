@@ -43,7 +43,7 @@ enum _Device {
 Finder _key(String k) => find.byKey(ValueKey(k));
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 2);
   await t.tap(f.first);
   await settle(t, 8);
@@ -79,7 +79,7 @@ Future<List<String>> _trackIds(FakeLibrary lib) async => [
 /// Opens the album menu with a long press on its card.
 Future<void> _longPressAlbum(WidgetTester t) async {
   final card = find.text(_album).first;
-  await t.ensureVisible(card);
+  await showClear(t, card);
   await settle(t, 2);
   // The card's art sits above its caption: press the cover.
   final art = t.getTopLeft(card) - const Offset(-20, 40);
@@ -178,7 +178,7 @@ void main() {
     await _pumpLibrary(t, s, _Device.desktop);
     await _tap(t, find.text(_album));
     final row = _key('track-${ids.first}');
-    await t.ensureVisible(row);
+    await showClear(t, row);
     await settle(t, 2);
     await t.longPress(row);
     await settle(t, 8);
@@ -214,7 +214,7 @@ void main() {
     await _tap(t, find.text(_album));
     expect(find.byKey(albumDeleteKey), findsNothing);
     final row = _key('track-${ids.last}');
-    await t.ensureVisible(row);
+    await showClear(t, row);
     await settle(t, 2);
     await t.longPress(row);
     await settle(t, 8);

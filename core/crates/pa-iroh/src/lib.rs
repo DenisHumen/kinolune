@@ -29,6 +29,7 @@
 //! opens it).
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use iroh::endpoint::{RecvStream, SendStream, presets};
@@ -36,6 +37,7 @@ use iroh::{Endpoint, EndpointId, RelayMode, RelayUrl, SecretKey};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+mod refusal;
 #[cfg(feature = "relay-server")]
 pub mod relay;
 #[cfg(feature = "tunnel")]
@@ -43,6 +45,8 @@ mod tunnel;
 
 #[cfg(feature = "tunnel")]
 pub use tunnel::IrohTunnel;
+
+pub use refusal::{Gate, PAUSE, Refusal};
 
 /// ALPN of the tunnel: raw bytes of one HTTPS connection per stream.
 pub const ALPN: &[u8] = b"kinolune/https/1";
@@ -63,6 +67,10 @@ pub enum Error {
     /// The server could not be reached.
     #[error("cannot connect: {0}")]
     Connect(String),
+    /// The relay is used up for now and no direct way is known
+    /// ([`Refusal::code`]).
+    #[error("{}", .0.code())]
+    Refused(Refusal),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -224,6 +232,19 @@ pub(crate) async fn bind(
     builder.bind().await.map_err(|e| Error::Bind(e.to_string()))
 }
 
+/// Starts [`refusal::watch`] for an endpoint with a relay.
+pub(crate) fn watch_relay(
+    endpoint: &Endpoint,
+    options: &Options,
+    gate: &Arc<Gate>,
+) -> Result<(), Error> {
+    if let Relays::Url(url) = &options.relays {
+        let relay = parse_relay(url)?;
+        tokio::spawn(refusal::watch(endpoint.clone(), relay, Arc::clone(gate)));
+    }
+    Ok(())
+}
+
 /// One tunnelled byte stream: what one TCP connection of the app carries.
 pub type Stream = tokio::io::Join<RecvStream, SendStream>;
 
@@ -236,6 +257,7 @@ pub struct Listener {
     endpoint: Endpoint,
     streams: mpsc::Receiver<Stream>,
     task: JoinHandle<()>,
+    gate: Arc<Gate>,
 }
 
 impl Listener {
@@ -246,13 +268,22 @@ impl Listener {
     /// [`Error::Bind`] if the endpoint cannot start.
     pub async fn bind(key: &NodeKey, options: &Options) -> Result<Self, Error> {
         let endpoint = bind(Some(key.0.clone()), vec![ALPN.to_vec()], options).await?;
+        let gate = Arc::default();
+        watch_relay(&endpoint, options, &gate)?;
         let (tx, streams) = mpsc::channel(BACKLOG);
         let task = tokio::spawn(accept_loop(endpoint.clone(), tx));
         Ok(Self {
             endpoint,
             streams,
             task,
+            gate,
         })
+    }
+
+    /// Says whether the relay refuses this server for now.
+    #[must_use]
+    pub fn gate(&self) -> Arc<Gate> {
+        Arc::clone(&self.gate)
     }
 
     /// The node id apps connect to.
@@ -313,7 +344,18 @@ async fn accept_loop(endpoint: Endpoint, tx: mpsc::Sender<Stream>) {
 
 #[cfg(test)]
 mod tests {
-    use super::NodeKey;
+    use super::{NodeKey, Relays};
+
+    /// Without address discovery (QUIC, UDP 7842) at the relay two homes
+    /// behind NAT do not learn their outer addresses, and every film goes
+    /// through the relay (BUG-349).
+    #[test]
+    fn a_relay_is_also_asked_for_the_outer_address() {
+        let relays = Relays::Url("https://relay.example.org".into());
+        let map = relays.mode().unwrap().relay_map();
+        let relay = map.relays::<Vec<_>>().pop().unwrap();
+        assert_eq!(relay.quic.as_ref().map(|q| q.port), Some(7842));
+    }
 
     #[test]
     fn a_derived_key_is_stable_and_bound_to_its_context() {

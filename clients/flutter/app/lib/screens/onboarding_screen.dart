@@ -19,7 +19,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -34,6 +33,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/logo.dart';
 import '../widgets/scan_status.dart';
+import '../widgets/k_panel.dart';
 import 'add_source_dialog.dart';
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
@@ -334,25 +334,23 @@ class _WelcomeStep extends StatelessWidget {
       // DSN-030: the v2 chips (glass capsules), one blur for the row.
       ValueListenableBuilder<Locale?>(
         valueListenable: services.locale,
-        builder: (context, current, _) => BackdropGroup(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (locale, name) in <(Locale?, String)>[
-                (null, l.settingsLanguageSystem),
-                (const Locale('en'), l.settingsLanguageEnglish),
-                (const Locale('ru'), l.settingsLanguageRussian),
-                (const Locale('uk'), l.settingsLanguageUkrainian),
-              ])
-                FilterPill(
-                  key: ValueKey('onboarding-language-${locale ?? 'system'}'),
-                  label: name,
-                  selected: current == locale,
-                  onTap: () => services.setLocale(locale),
-                ),
-            ],
-          ),
+        builder: (context, current, _) => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (locale, name) in <(Locale?, String)>[
+              (null, l.settingsLanguageSystem),
+              (const Locale('en'), l.settingsLanguageEnglish),
+              (const Locale('ru'), l.settingsLanguageRussian),
+              (const Locale('uk'), l.settingsLanguageUkrainian),
+            ])
+              FilterPill(
+                key: ValueKey('onboarding-language-${locale ?? 'system'}'),
+                label: name,
+                selected: current == locale,
+                onTap: () => services.setLocale(locale),
+              ),
+          ],
         ),
       ),
     ];
@@ -637,8 +635,7 @@ class _Panel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PaGlass(
-    level: PaGlassLevel.regular,
+  Widget build(BuildContext context) => KPanel(
     borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: child,

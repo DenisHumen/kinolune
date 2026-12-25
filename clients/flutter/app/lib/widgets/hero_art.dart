@@ -169,16 +169,23 @@ class HeroArt extends StatelessWidget {
         if (url == null || url.startsWith(kDemoArtScheme)) {
           return Artwork(url: url, seed: seed, style: ArtStyle.backdrop);
         }
-        // Decoded as wide as the picture will stand (a poster on a wide
-        // hero is far narrower than the hero), by its expected shape — a
+        // Decoded as wide as the picture will stand: a poster on a wide hero
+        // is far narrower than the hero, a backdrop on the tall hero of a
+        // phone far wider (its sides are cut, the rest must stay sharp). A
         // backdrop of unknown size may be as wide as 2.4:1.
         final box = c.biggest;
         final shown = box.width.isFinite && box.height.isFinite
             ? backdrop == null
                   ? heroArtRect(box, 2 / 3, maxZoom: kHeroNarrowMaxZoom).width
-                  : math.min(
-                      box.width,
-                      heroArtRect(box, math.max(aspectOf(backdrop), 2.4)).width,
+                  : math.max(
+                      heroArtRect(box, aspectOf(backdrop)).width,
+                      math.min(
+                        box.width,
+                        heroArtRect(
+                          box,
+                          math.max(aspectOf(backdrop), 2.4),
+                        ).width,
+                      ),
                     )
             : c.maxWidth;
         final width = decodeWidth(context, shown);
@@ -578,12 +585,17 @@ class HeroFadeOut extends StatelessWidget {
     shaderCallback: (r) => LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
+      // Eased (smoothstep): a straight ramp shows a line where it begins.
       colors: [
         KColors.onArt,
-        KColors.onArt,
-        KColors.onArt.withValues(alpha: 0),
+        for (final a in const [1.0, .95, .82, .6, .35, .14, .03, 0.0])
+          KColors.onArt.withValues(alpha: a),
       ],
-      stops: [0, from, 1],
+      stops: [
+        0,
+        for (final t in const [0.0, .14, .28, .43, .58, .73, .88, 1.0])
+          from + (1 - from) * t,
+      ],
     ).createShader(r),
     child: ClipRect(
       clipper: const _AboveLastRow(),

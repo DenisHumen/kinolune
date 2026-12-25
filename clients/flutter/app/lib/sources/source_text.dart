@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
+import 'relay_refusal.dart';
 import 'source_address.dart';
 import 'source_manager.dart';
 
@@ -86,6 +87,11 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
       SourceErrorCode.rsaDisabled => l.sourcesErrorRsaDisabled,
       SourceErrorCode.permissionDenied => l.sourcesErrorPermission,
       SourceErrorCode.unreachable => l.sourcesErrorUnreachable,
+      SourceErrorCode.relayLimitReached => relayReasonText(
+        l,
+        RelayRefusalReason.limitReached,
+      ),
+      SourceErrorCode.relayFull => relayReasonText(l, RelayRefusalReason.full),
       SourceErrorCode.timedOut => l.sourcesErrorTimedOut,
       SourceErrorCode.pathNotFound => l.sourcesErrorPathNotFound,
       SourceErrorCode.shareNotFound => l.sourcesErrorShareNotFound,

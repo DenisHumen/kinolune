@@ -7391,6 +7391,19 @@
   "@serverRemoteRelayCustom": {
     "description": "Relay choice: the user's own relay."
   },
+  "serverRemoteRelayFull": "The Kinolune+ relay has no traffic left for anyone for now. It is not your account or your server.",
+  "@serverRemoteRelayFull": {
+    "description": "BUG-349: our relay is used up by all subscribers together, the date is not known"
+  },
+  "serverRemoteRelayFullUntil": "The Kinolune+ relay has no traffic left for anyone for now. It is not your account or your server. It works again from {date}.",
+  "@serverRemoteRelayFullUntil": {
+    "description": "BUG-349: serverRemoteRelayFull with the date and time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "serverRemoteRelayHint": "A relay passes already encrypted data on when a direct connection is impossible, for example behind a mobile carrier's CGNAT. The built-in and your own relay are free.",
   "@serverRemoteRelayHint": {
     "description": "Hint under the relay choices."
@@ -7403,9 +7416,38 @@
   "@serverRemoteRelayPlus": {
     "description": "Relay choice: our relay (Kinolune+)."
   },
+  "serverRemoteRelayRefusedStillWorks": "At home and over a direct connection everything works as before.",
+  "@serverRemoteRelayRefusedStillWorks": {
+    "description": "BUG-349: after the sentence about our relay being used up"
+  },
   "serverRemoteRelayUrl": "Your relay's address",
   "@serverRemoteRelayUrl": {
     "description": "Field: the user's own relay URL."
+  },
+  "serverRemoteRelayUsage": "Used: {used} of {limit}.",
+  "@serverRemoteRelayUsage": {
+    "description": "BUG-349: traffic of the month at our relay; sizes with units",
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemoteRelayUsedUp": "Your traffic through the Kinolune+ relay is used up for this month.",
+  "@serverRemoteRelayUsedUp": {
+    "description": "BUG-349: our relay is used up by this account, the date is not known"
+  },
+  "serverRemoteRelayUsedUpUntil": "Your traffic through the Kinolune+ relay is used up for this month. The relay works again from {date}.",
+  "@serverRemoteRelayUsedUpUntil": {
+    "description": "BUG-349: serverRemoteRelayUsedUp with the date and time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   },
   "serverRemoteStatusDirect": "Outside home: directly at the server's address",
   "@serverRemoteStatusDirect": {
@@ -8369,6 +8411,14 @@
   "settingsMusicReplayGain": "Volume levelling (ReplayGain)",
   "settingsMusicSubtitle": "How albums and tracks play",
   "settingsMusicTitle": "Music",
+  "settingsNavSidebar": "Sidebar",
+  "@settingsNavSidebar": {
+    "description": "Settings, Interface: a switch. Wide windows show the sections (Home, Movies...) in a sidebar instead of the floating bar at the top."
+  },
+  "settingsNavSidebarSubtitle": "Sections beside the page instead of at the top",
+  "@settingsNavSidebarSubtitle": {
+    "description": "Settings, Interface: the line under settingsNavSidebar."
+  },
   "settingsNavigationTitle": "Navigation",
   "settingsNetworkSubtitle": "How the app connects to network sources",
   "settingsNetworkTitle": "Network",

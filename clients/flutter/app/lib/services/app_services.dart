@@ -982,6 +982,10 @@ class AppServices extends ChangeNotifier {
   /// on this device.
   final ValueNotifier<bool> sidebarCollapsed = ValueNotifier(false);
 
+  /// The sections of a wide window stand in a sidebar instead of the bar at
+  /// the top (DSN-053, DSN-035): Settings → Interface → «Оформление».
+  final ValueNotifier<bool> navSidebar = ValueNotifier(false);
+
   /// «Приглушать просмотренное» (UI-068): cards of watched movies, shows
   /// and episodes are a little greyer until focused or hovered. On by
   /// default; toggled in Settings → Interface → «Оформление».
@@ -1476,6 +1480,7 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.hideSpoilers) == 'true';
     sidebarCollapsed.value =
         await preferences.read(Preferences.sidebarCollapsed) == 'true';
+    navSidebar.value = await preferences.read(Preferences.navSidebar) == 'true';
     dimWatched.value =
         await preferences.read(Preferences.dimWatched) != 'false';
     watchedLast.value =
@@ -2497,6 +2502,11 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<void> setNavSidebar(bool value) async {
+    navSidebar.value = value;
+    await preferences.write(Preferences.navSidebar, value ? 'true' : null);
+  }
+
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
@@ -3161,6 +3171,7 @@ class AppServices extends ChangeNotifier {
     smartPlaylists.dispose();
     hideSpoilers.dispose();
     sidebarCollapsed.dispose();
+    navSidebar.dispose();
     dimWatched.dispose();
     watchedLast.dispose();
     continueHidden.dispose();

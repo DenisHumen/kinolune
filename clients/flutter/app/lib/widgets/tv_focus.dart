@@ -47,6 +47,7 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import 'focusable.dart' show clearOfBar, wholeOnTv;
 import 'popup_route_watch.dart';
 
 /// Turns the TV focus engine on for everything below (the app on TV).
@@ -489,7 +490,20 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         from.requestFocus();
         return;
       }
+      // Left and Right never leave the row: at its last card, with only the
+      // padding left to scroll, Flutter's move went to the row below.
+      final row = vertical || !(from.context?.mounted ?? false)
+          ? null
+          : TvFocus.rowOf(from.context!);
+      if (row != null &&
+          ctx != null &&
+          ctx.mounted &&
+          !identical(TvFocus.rowOf(ctx), row)) {
+        from.requestFocus();
+        return;
+      }
       _moved = now;
+      _up = intent.direction == TraversalDirection.up;
       UiSounds.play(UiSound.focus);
       _keepInView(now, 2);
     });
@@ -499,6 +513,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   /// The element the last D-pad move focused.
   static FocusNode? _moved;
 
+  /// That move went up the page.
+  static bool _up = false;
+
   /// A long page built lazily (Home) places the rows it builds again above
   /// the view by estimate and corrects them on the next layout, which moved
   /// a just focused element off the screen: it is scrolled into view again,
@@ -506,6 +523,8 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   static void _keepInView(FocusNode node, int frames) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = node.context;
+      // Back to the start of the row is not undone by the move before it.
+      if (!identical(node, _moved)) return;
       if (!node.hasPrimaryFocus || ctx == null || !ctx.mounted) return;
       for (final policy in const [
         ScrollPositionAlignmentPolicy.keepVisibleAtStart,
@@ -513,7 +532,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       ]) {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
-      if (frames > 1) _keepInView(node, frames - 1);
+      if (frames > 1) return _keepInView(node, frames - 1);
+      clearOfBar(node);
+      wholeOnTv(node, up: _up);
     });
     WidgetsBinding.instance.scheduleFrame();
   }
@@ -716,6 +737,7 @@ abstract final class TvFocus {
     if (!p.hasContentDimensions || (p.pixels - start).abs() < .5) {
       return false;
     }
+    _TvDirectionalFocusAction._moved = null;
     p.jumpTo(start);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // The focused element may be gone with the scroll: its scope stays.

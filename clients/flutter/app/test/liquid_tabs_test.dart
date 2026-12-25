@@ -317,7 +317,7 @@ void main() {
     expect(_bubble(t), _at(s.debugTabRect(selected)));
     // Another season: the drop flows there.
     final other = selected == 0 ? 1 : 0;
-    await t.ensureVisible(tabs.at(other));
+    await showClear(t, tabs.at(other));
     await settle(t, 3);
     await t.tap(tabs.at(other));
     await t.pump();

@@ -14,6 +14,7 @@ import '../integration/library.dart';
 import '../review/review_marks.dart';
 import '../screens/playback.dart' show playVideo;
 import '../screens/quick_look.dart';
+import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
@@ -109,6 +110,20 @@ class PosterCard extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
+    // DSN-053: the page of the title grows out of its picture.
+    BuildContext? picture;
+    Widget poster() => PosterArt(item: item, subtitle: item.year?.toString());
+    final onTap = this.onTap == null
+        ? null
+        : () {
+            FilmOrigin.mark(
+              picture,
+              item.id,
+              radius: d.cardRadius,
+              art: (_) => poster(),
+            );
+            this.onTap!();
+          };
     final play =
         onPlay ??
         (item.kind == ItemKind.movie || item.kind == ItemKind.episode
@@ -154,7 +169,12 @@ class PosterCard extends StatelessWidget {
                 final art = WatchedDim(
                   watched: watched,
                   highlighted: active,
-                  child: PosterArt(item: item, subtitle: item.year?.toString()),
+                  child: Builder(
+                    builder: (context) {
+                      picture = context;
+                      return poster();
+                    },
+                  ),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
                 final airing = item.kind == ItemKind.show
@@ -797,7 +817,11 @@ class EmptyState extends StatelessWidget {
     this.action,
     this.art,
     this.artHeight = defaultArtHeight,
+    this.picture,
   });
+
+  /// Drawn instead of [art], under the same rule.
+  final Widget? picture;
 
   final IconData icon;
   final String title;
@@ -826,7 +850,10 @@ class EmptyState extends StatelessWidget {
     final roomy = MediaQuery.sizeOf(context).height >= minScreenHeightForArt;
     return _body(
       context,
-      art != null && roomy ? EmptyArtImage(art, height: artHeight) : null,
+      !roomy
+          ? null
+          : picture ??
+                (art == null ? null : EmptyArtImage(art, height: artHeight)),
     );
   }
 

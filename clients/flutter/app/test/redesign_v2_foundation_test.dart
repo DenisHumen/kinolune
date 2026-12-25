@@ -73,21 +73,25 @@ void main() {
       await settle(t, 2);
     });
 
-    testWidgets('desktop: floating glass sidebar', (t) async {
+    testWidgets('desktop: drops of glass over the page', (t) async {
       setSurface(t, const Size(1280, 800));
       await t.pumpWidget(testApp(await demoServices()));
       await settle(t);
-      final sidebar = find.byKey(const ValueKey('nav-sidebar'));
+      final bar = find.byKey(const ValueKey('nav-desktop-bar'));
+      // One surface of glass, so one blur, for all the drops.
       expect(
-        find.descendant(of: sidebar, matching: find.byType(PaGlass)),
-        findsWidgets,
+        find.descendant(of: bar, matching: find.byType(PaGlassDrops)),
+        findsOneWidget,
       );
-      for (final label in ['Home', 'Movies', 'TV Shows', 'Search']) {
+      for (final label in ['Home', 'Movies', 'TV Shows', 'Music']) {
         expect(
-          find.descendant(of: sidebar, matching: find.text(label)),
-          findsWidgets,
+          find.descendant(of: bar, matching: find.text(label)),
+          findsOneWidget,
           reason: label,
         );
+      }
+      for (final tool in ['search', 'settings']) {
+        expect(find.byKey(ValueKey('nav-$tool')), findsOneWidget);
       }
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
@@ -152,7 +156,9 @@ void main() {
     await settle(t, 2);
   });
 
-  testWidgets('TV: the remote focus opens the preview too', (t) async {
+  testWidgets('TV: the picture above is the preview, no window over it', (
+    t,
+  ) async {
     setSurface(t, const Size(960, 540));
     await t.pumpWidget(
       testApp(
@@ -165,8 +171,8 @@ void main() {
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     await settle(t, 35);
-    expect(find.byKey(_preview), findsOneWidget);
-    // The popup never takes the focus: the D-pad goes on along the row.
+    // DSN-053: a window here covered the neighbours and «Details».
+    expect(find.byKey(_preview), findsNothing);
     final before = FocusManager.instance.primaryFocus;
     await pressKey(t, LogicalKeyboardKey.arrowRight);
     expect(FocusManager.instance.primaryFocus, isNot(before));

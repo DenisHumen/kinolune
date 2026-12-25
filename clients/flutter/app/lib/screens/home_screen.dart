@@ -36,6 +36,7 @@ import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_scrim.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import 'file_browser_screen.dart';
@@ -525,7 +526,7 @@ class _PhoneTopFade extends StatefulWidget {
 
   /// The band under the buttons (they sit 4 px below the status bar and
   /// are 48 px tall) and the ramp below it.
-  static const _band = 40.0, _ramp = 24.0;
+  static const _band = 54.0, _ramp = 26.0;
 
   /// Scrolled this far the fade is at full strength.
   static const _fullAt = 96.0;
@@ -681,12 +682,6 @@ double _landscapeRowHeight(KDensity d, TextScaler scaler) =>
     cardCaptionHeight(d, scaler) +
     (d.isTv ? 12 : 6);
 
-String _kindBadge(AppLocalizations l, ContinueKind k) => switch (k) {
-  ContinueKind.movie => l.homeBadgeMovie,
-  ContinueKind.episode => l.homeBadgeEpisode,
-  ContinueKind.twitchVod => l.homeBadgeTwitchVod,
-};
-
 /// The shared Continue row: movies, episodes and Twitch VODs with a type
 /// badge, most recently played first. A still is sharp whole with a bar;
 /// the time left is said once, under the card (DSN-033).
@@ -752,7 +747,8 @@ class _ContinueRow extends StatelessWidget {
                 (vodTitle == l.homeBadgeTwitchVod
                     ? null
                     : l.homeBadgeTwitchVod))
-          : _kindBadge(l, e.kind),
+          // Quiet cards (DSN-053): the caption says «S1 · E2».
+          : null,
       badgeLeading: vod && e.channelName != null
           ? ContinueVodAvatar(
               key: ValueKey('continue-vod-avatar-${e.id}'),
@@ -762,8 +758,10 @@ class _ContinueRow extends StatelessWidget {
           : null,
       progress: progress.fraction,
       remaining: watchedLeft(l, progress),
-      // DSN-030: the glass preview after 3 s on desktop and TV.
-      previewItem: e.show ?? item,
+      // DSN-030: the glass preview after 3 s on a computer. On a TV the
+      // picture above is the preview (DSN-053): a window over it would
+      // cover the neighbours and «Подробнее».
+      previewItem: d.isTv ? null : e.show ?? item,
       onDetails: item == null ? null : () => openItem(context, e.show ?? item),
       onFocus: item == null ? null : (f) => onFocus(e, f),
       onContextMenu: item == null
@@ -822,8 +820,10 @@ class _UpNextRow extends StatelessWidget {
             imageUrl: e.episode.backdropUrl ?? e.show.backdropUrl,
             title: e.show.title,
             subtitle: upNextSubtitle(l, e),
-            badge: e.franchise ? l.homeBadgeFranchise : l.homeBadgeEpisode,
-            previewItem: e.show,
+            // Quiet cards (DSN-053): the caption says «S1 · E2»; that it is
+            // another title of the franchise it does not say.
+            badge: e.franchise ? l.homeBadgeFranchise : null,
+            previewItem: d.isTv ? null : e.show,
             onDetails: () => openItem(context, e.show),
             onFocus: (f) => onFocus(e, f),
             onTap: () => playVideo(context, e.episode),
@@ -1017,13 +1017,14 @@ class _Hero extends StatelessWidget {
     final screen = MediaQuery.sizeOf(context).height;
     final top = d.safeTop(context);
     final base = d.isTv
-        ? screen * .66
+        ? screen * .74
+        // DSN-053: the picture is the room; the row below still shows its
+        // first card (UI-072).
         : d.isCompact(context)
-        // UI-072: half a phone screen, so «Продолжить» below fits whole.
-        ? (screen * .5).clamp(360.0, 500.0)
+        ? (screen * .6).clamp(400.0, 560.0)
         : d.isPhone
-        ? (screen * .58).clamp(400.0, 560.0)
-        : (screen * .6).clamp(400.0, 640.0);
+        ? (screen * .62).clamp(440.0, 680.0)
+        : (screen * .69).clamp(420.0, 860.0);
     return math.max(base, top + 240);
   }
 
@@ -1081,18 +1082,31 @@ class _Hero extends StatelessWidget {
       trailer: pick.chosen && !d.isPhone,
       onTap: d.isPhone ? null : () => openItem(context, item),
       actions: [
-        KButton(
-          key: const ValueKey('home-hero-play'),
-          label: label,
-          icon: icon,
-          primary: true,
-          focusNode: mainAction,
-          onPressed: play,
+        // SYNC-023: it moves with the device that plays the title now.
+        LiveProgress(
+          itemId: resume?.progress.itemId ?? item.id,
+          builder: (context, live) {
+            final progress = resume == null ? null : live ?? resume.progress;
+            return KButton(
+              key: const ValueKey('home-hero-play'),
+              label: label,
+              icon: icon,
+              primary: true,
+              // DSN-053: the ring says how far the film was watched, the
+              // second line how much is left.
+              lens: true,
+              progress: progress?.fraction,
+              detail: progress == null ? null : formatRemaining(l, progress),
+              focusNode: mainAction,
+              onPressed: play,
+            );
+          },
         ),
         KButton(
           key: const ValueKey('home-hero-details'),
           label: l.homeDetails,
           icon: Icons.info_outline,
+          tall: true,
           onPressed: () => openItem(context, item),
         ),
       ],
@@ -1104,7 +1118,7 @@ class _Hero extends StatelessWidget {
             key: ValueKey(pick.key),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              BannerTitle(item: item, facts: facts),
+              BannerTitle(item: item, facts: facts, large: true),
               if (episode != null) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -1127,34 +1141,7 @@ class _Hero extends StatelessWidget {
                   item.overview!,
                   maxLines: d.isTv || d.isPhone ? 2 : 3,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
-                ),
-              ],
-              if (resume != null) ...[
-                const SizedBox(height: 12),
-                LiveProgress(
-                  itemId: resume.progress.itemId,
-                  builder: (context, live) => Row(
-                    children: [
-                      SizedBox(
-                        width: d.isTv ? 200 : 160,
-                        child: KProgressBar(
-                          value: (live ?? resume.progress).fraction,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Text(
-                          formatRemaining(l, live ?? resume.progress),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium,
-                        ),
-                      ),
-                    ],
-                  ),
+                  style: theme.textTheme.bodyLarge?.copyWith(color: textOnHero),
                 ),
               ],
             ],
