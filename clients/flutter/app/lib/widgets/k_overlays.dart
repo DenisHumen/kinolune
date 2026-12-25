@@ -92,9 +92,12 @@ Rect? globalBoxOf(BuildContext context) {
       : null;
 }
 
-/// Where the last touch or click was, and when.
+/// Where the last touch or click was, and how long ago.
 Offset? _touch;
-Duration _touchAt = Duration.zero;
+final _sinceTouch = Stopwatch();
+
+/// A window that comes later than this did not come from the touch.
+const _touchLives = Duration(milliseconds: 1200);
 bool _watching = false;
 
 /// Remembers the touches of the app, for the windows that grow out of them.
@@ -104,7 +107,9 @@ void watchTouches() {
   GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
     if (e is PointerDownEvent || e is PointerUpEvent) {
       _touch = e.position;
-      _touchAt = e.timeStamp;
+      _sinceTouch
+        ..reset()
+        ..start();
     }
   });
 }
@@ -119,7 +124,8 @@ Offset? _openedFrom(BuildContext context) {
       return box.localToGlobal(box.size.center(Offset.zero));
     }
   }
-  return _touchAt == Duration.zero ? null : _touch;
+  // A window that opens by itself comes from the middle.
+  return _sinceTouch.elapsed > _touchLives ? null : _touch;
 }
 
 /// Gives the dialogs below the v2 glass: blurs the screen behind (unless
@@ -160,6 +166,8 @@ class KGlassDialogScope extends StatelessWidget {
       );
       result = BackdropFilter(
         key: const ValueKey('k-dialog-blur'),
+        // Under another window it rests: that one blurs all of it.
+        enabled: ModalRoute.isCurrentOf(context) ?? true,
         filter: ImageFilter.blur(
           sigmaX: sigma,
           sigmaY: sigma,

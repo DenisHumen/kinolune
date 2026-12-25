@@ -324,7 +324,14 @@ class OwnVideosScreen extends StatelessWidget {
                           videos,
                         ).indexed) ...[
                           if (month != null)
-                            SliverToBoxAdapter(child: RowsHeading(month)),
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: KDensity.of(context).isTv ? 10 : 0,
+                                ),
+                                child: RowsHeading(month),
+                              ),
+                            ),
                           SliverPadding(
                             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                             sliver: _grid(context, kinds, clips, first: i == 0),

@@ -170,7 +170,7 @@ class _PersonalScreenState extends State<PersonalScreen> {
     } else {
       final words = MediaQuery.textScalerOf(context).scale(d.isTv ? 48 : 46);
       body = SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.fromLTRB(12, d.isTv ? 8 : 0, 12, 0),
         sliver: SliverGrid.builder(
           key: const ValueKey('personal-libraries'),
           gridDelegate: CardGridDelegate(
@@ -196,6 +196,8 @@ class _PersonalScreenState extends State<PersonalScreen> {
       child: WorkPage(
         title: l.personalTitle,
         root: true,
+        // As wide as a library and its videos: the title stays in its place.
+        measure: double.infinity,
         under: many
             ? Text(l.personalIntro, style: rowDetailStyle(context))
             : null,
@@ -1150,6 +1152,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       }
       // Frames edge to edge with a thin gap, as on a contact sheet.
       final edge = compact ? 0.0 : d.pageInsets.left;
+      // The light of the focus does not touch the words over it.
+      final air = d.isTv ? 18.0 : 10.0;
       content = [
         // UI-033: «Продолжить» of this library, above its videos.
         if (resume.isNotEmpty)
@@ -1163,7 +1167,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                     d.pageInsets.left,
                     16,
                     d.pageInsets.right,
-                    10,
+                    air,
                   ),
                   child: Text(
                     l.personalContinue,
@@ -1195,7 +1199,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                     d.pageInsets.left,
                     26,
                     d.pageInsets.right,
-                    10,
+                    air,
                   ),
                   child: Text(
                     l.personalAllVideos,
@@ -1213,7 +1217,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                   d.pageInsets.left,
                   i == 0 ? 4 : 22,
                   d.pageInsets.right,
-                  10,
+                  air,
                 ),
                 child: Semantics(
                   header: true,
@@ -1257,7 +1261,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   d.pageInsets.left,
-                  d.isTv ? d.safeTop(context) : 8,
+                  d.isTv ? d.pageInsets.top : 8,
                   d.pageInsets.right,
                   0,
                 ),

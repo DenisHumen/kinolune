@@ -37,6 +37,8 @@ import 'package:kinolune/notices/in_app_notices.dart';
 import 'package:kinolune/os_update/os_update_controller.dart';
 import 'package:kinolune/os_update/os_update_ui.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/system_transparency.dart'
+    show ReduceTransparencyMode;
 import 'package:kinolune/remote/remote_controller.dart';
 import 'package:kinolune/remote/remote_protocol.dart';
 import 'package:kinolune/remote/remote_ui.dart';
@@ -1295,9 +1297,7 @@ void main() {
       return s;
     },
     (t, s, d) async {
-      await _stripTv!.sendInput(
-        'typing',
-        action: RemoteInputAction.request,
+      final session = await _stripTv!.requestInput(
         field: RemoteInputField.search,
         label: 'Поиск',
         text: 'Sint',
@@ -1306,7 +1306,7 @@ void main() {
       await _frame(t, 'typing-notice-$d');
       await _tap(t, 'notice-action');
       await _frame(t, 'typing-$d');
-      await _stripTv!.sendInput('typing', action: RemoteInputAction.cancel);
+      await _stripTv!.sendInput(session!, action: RemoteInputAction.cancel);
       await settle(t, 8);
     },
     targets: const [_phone],

@@ -543,6 +543,8 @@ class _KFieldState extends State<KField> {
         inputFormatters: widget.inputFormatters,
         onChanged: widget.onChanged,
         onSubmitted: widget.onSubmitted,
+        // A remote has no finger: no drop to drag the caret with.
+        selectionControls: d.isTv ? emptyTextSelectionControls : null,
         minLines: widget.minLines,
         maxLines: widget.maxLines,
         maxLength: widget.maxLength,

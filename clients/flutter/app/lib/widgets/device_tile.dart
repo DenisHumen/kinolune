@@ -14,7 +14,7 @@ import 'focusable.dart';
 import 'thing_row.dart' show rowDetailStyle;
 import 'whole_words.dart';
 
-class DeviceTile extends StatelessWidget {
+class DeviceTile extends StatefulWidget {
   const DeviceTile({
     super.key,
     required this.art,
@@ -48,17 +48,26 @@ class DeviceTile extends StatelessWidget {
   final bool dim;
 
   @override
+  State<DeviceTile> createState() => _DeviceTileState();
+}
+
+class _DeviceTileState extends State<DeviceTile> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
+    final DeviceTile(:name, :status, :menu, :dim) = widget;
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
     final motion = PaMotion.of(context);
-    final press = onPress;
+    final press = widget.onPress;
     return KFocusable(
-      autofocus: autofocus,
+      autofocus: widget.autofocus,
       focusable: press != null,
+      onFocusChange: (v) => setState(() => _focused = v),
       onActivate: press == null ? null : () => press(context),
       onContextMenu: press == null || !menu ? null : (_) => press(context),
-      toggled: toggled,
+      toggled: widget.toggled,
       focusScale: d.isTv ? 1.06 : 1.03,
       radius: d.cardRadius,
       light: false,
@@ -67,12 +76,8 @@ class DeviceTile extends StatelessWidget {
       frame: false,
       semanticLabel: '$name, $status',
       builder: (context, active) {
-        final node = Focus.maybeOf(context);
         final focus =
-            active &&
-            !d.isPhone &&
-            (node?.hasPrimaryFocus ?? false) &&
-            KFocusLook.of(context);
+            _focused && !d.isPhone && (d.isTv || KFocusLook.of(context));
         return Padding(
           padding: const EdgeInsets.fromLTRB(6, 16, 6, 10),
           child: ExcludeSemantics(
@@ -89,7 +94,7 @@ class DeviceTile extends StatelessWidget {
                       active && !motion.reduceMotion ? -.03 : 0,
                     ),
                     duration: motion.fast,
-                    child: art(context, focus),
+                    child: widget.art(context, focus),
                   ),
                   const SizedBox(height: 14),
                   WholeWords(
@@ -100,13 +105,14 @@ class DeviceTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     status,
-                    key: statusKey,
+                    key: widget.statusKey,
                     textAlign: TextAlign.center,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: rowDetailStyle(context)?.copyWith(
                       color:
-                          statusColor ?? (focus ? KColors.textPrimary : null),
+                          widget.statusColor ??
+                          (focus ? KColors.textPrimary : null),
                     ),
                   ),
                   if (menu && press != null)
@@ -115,9 +121,12 @@ class DeviceTile extends StatelessWidget {
                       child: Icon(
                         Icons.more_horiz_rounded,
                         size: 20,
+                        // On a TV only where the remote is.
                         color: active
                             ? KColors.textPrimary
-                            : KColors.textTertiary,
+                            : KColors.textTertiary.withValues(
+                                alpha: d.isTv ? 0 : null,
+                              ),
                       ),
                     ),
                 ],

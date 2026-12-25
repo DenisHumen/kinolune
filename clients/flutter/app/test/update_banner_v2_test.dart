@@ -406,9 +406,9 @@ void main() {
       expect(t.getTopLeft(find.byType(AppShell)).dy, 0);
       final g = t.getRect(glass);
       expect(t.getRect(find.byType(AppShell)).contains(g.center), isTrue);
-      // DSN-047: a card in the corner, clear of the sidebar.
+      // DSN-047, DSN-054: a card in the corner under the bar.
       final left = AppShell.chromeLeft.value;
-      expect(left, greaterThan(200));
+      expect(g.top, greaterThan(t.getRect(find.byType(GlassNavBar)).bottom));
       expect(g.width, lessThanOrEqualTo(kUpdateCardWidth));
       expect(g.left, greaterThanOrEqualTo(left));
       expect(g.right, closeTo(1280 - 20, 1));
@@ -472,7 +472,7 @@ void main() {
     });
 
     for (final width in [1280.0, 1024.0]) {
-      testWidgets('desktop $width: clear of the sidebar', (t) async {
+      testWidgets('desktop $width: clear of the menu', (t) async {
         setSurface(t, Size(width, 800));
         final c = (await t.runAsync(updated))!;
         final s = await demoServices(updates: c);
@@ -481,7 +481,6 @@ void main() {
         await t.tap(find.byKey(const ValueKey('update-whats-new-notes')));
         await settle(t, 6);
         final left = AppShell.chromeLeft.value;
-        expect(left, greaterThan(200));
         final g = t.getRect(find.byKey(const ValueKey('update-banner-glass')));
         expect(g.left, greaterThanOrEqualTo(left + 8));
         expect(g.right, lessThanOrEqualTo(width - 8));

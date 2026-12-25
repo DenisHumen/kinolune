@@ -14,7 +14,8 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
-import 'form_window.dart' show FormFrame;
+import 'form_window.dart' show FormFrame, FormOutset;
+import 'soft_end.dart';
 import 'thing_row.dart';
 import 'tv_form_focus.dart';
 import 'whole_words.dart';
@@ -130,6 +131,7 @@ class StagePage extends StatelessWidget {
     BuildContext context, {
     required bool centred,
     bool small = false,
+    bool brief = false,
   }) {
     final theme = Theme.of(context).textTheme;
     final align = centred ? TextAlign.center : TextAlign.start;
@@ -157,7 +159,7 @@ class StagePage extends StatelessWidget {
             style: theme.headlineMedium,
           ),
         ),
-        if (lead case final words? when words.isNotEmpty) ...[
+        if (lead case final words? when words.isNotEmpty && !brief) ...[
           const SizedBox(height: 8),
           Text(
             words,
@@ -229,49 +231,59 @@ class StagePage extends StatelessWidget {
         ),
         Expanded(
           child: LayoutBuilder(
-            builder: (context, room) => SingleChildScrollView(
-              key: scrollKey,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: room.maxHeight),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    side,
-                    // Room for the light of the devices.
-                    typing || (fixed && !d.isTv) ? 12 : 28,
-                    side,
-                    fixed ? 16 : foot + 20,
-                  ),
-                  child: Column(
-                    // Little to say: it stands in the middle of the height.
-                    mainAxisAlignment: asks
-                        ? MainAxisAlignment.start
-                        : MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // While something is typed the page is the question.
-                      AnimatedSize(
-                        duration: motion.normal,
-                        curve: motion.emphasized,
-                        alignment: Alignment.topCenter,
-                        child: typing && asks
-                            ? const SizedBox(width: double.infinity)
-                            : Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: fixed ? 14 : 22,
+            builder: (context, room) => SoftEnd(
+              on: fixed,
+              height: 24,
+              child: SingleChildScrollView(
+                key: scrollKey,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: room.maxHeight),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      side,
+                      // Room for the light of the devices.
+                      typing || (fixed && !d.isTv) ? 12 : 28,
+                      side,
+                      fixed ? 28 : foot + 20,
+                    ),
+                    child: Column(
+                      // Little to say: it stands in the middle of the height.
+                      mainAxisAlignment: asks
+                          ? MainAxisAlignment.start
+                          : MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // While something is typed the page is the question.
+                        AnimatedSize(
+                          duration: motion.normal,
+                          curve: motion.emphasized,
+                          alignment: Alignment.topCenter,
+                          child: typing && asks
+                              ? const SizedBox(width: double.infinity)
+                              : Padding(
+                                  padding: EdgeInsets.only(
+                                    bottom: fixed ? 14 : 22,
+                                  ),
+                                  child: Center(child: art),
                                 ),
-                                child: Center(child: art),
-                              ),
-                      ),
-                      _words(context, centred: true, small: fixed),
-                      if (asks) ...[
-                        SizedBox(height: fixed ? 16 : 24),
-                        ...children,
+                        ),
+                        _words(
+                          context,
+                          centred: true,
+                          small: fixed,
+                          // What is typed needs the height.
+                          brief: typing && asks,
+                        ),
+                        if (asks) ...[
+                          SizedBox(height: fixed ? 16 : 24),
+                          ...children,
+                        ],
+                        if (_acts && !fixed) ...[
+                          const SizedBox(height: 26),
+                          _actions(context, sheet: true),
+                        ],
                       ],
-                      if (_acts && !fixed) ...[
-                        const SizedBox(height: 26),
-                        _actions(context, sheet: true),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -280,7 +292,12 @@ class StagePage extends StatelessWidget {
         ),
         if (fixed)
           Padding(
-            padding: EdgeInsets.fromLTRB(side, 10, side, foot + 12),
+            padding: EdgeInsets.fromLTRB(
+              side,
+              4,
+              side,
+              math.max(16, MediaQuery.paddingOf(context).bottom + 8),
+            ),
             child: _actions(context, sheet: true),
           ),
       ],
@@ -347,23 +364,39 @@ class StagePage extends StatelessWidget {
                 SizedBox(width: d.isTv ? 48 : 64),
                 Expanded(
                   flex: 10,
-                  child: Center(
-                    child: SingleChildScrollView(
-                      key: scrollKey,
-                      // The rows of the answers reach past their words.
-                      clipBehavior: Clip.none,
-                      padding: EdgeInsets.only(top: top + 56, bottom: foot),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ...children,
-                          if (_acts) ...[
-                            const SizedBox(height: 22),
-                            _actions(context, sheet: false),
-                          ],
-                        ],
-                      ),
+                  child: Padding(
+                    padding: EdgeInsets.only(top: top + 56, bottom: foot),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Many answers scroll, the action stays in sight.
+                        Flexible(
+                          // The rows reach past their words.
+                          child: FormOutset(
+                            child: SoftEnd(
+                              on: _acts,
+                              height: 20,
+                              child: SingleChildScrollView(
+                                key: scrollKey,
+                                padding: EdgeInsets.fromLTRB(
+                                  d.isTv ? 14 : 12,
+                                  6,
+                                  d.isTv ? 14 : 12,
+                                  _acts ? 22 : 0,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: children,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_acts) _actions(context, sheet: false),
+                      ],
                     ),
                   ),
                 ),

@@ -598,16 +598,19 @@ class _UpdateBannerState extends State<UpdateBanner> {
 
   /// A TV reads the changelog in a window: the remote scrolls it, «Back»
   /// closes it, nothing of the page lies under it.
-  Future<void> _readNotes(String notes, String? version, Key key) async {
+  Future<void> _readNotes(
+    String title,
+    String notes,
+    String? version,
+    Key key,
+  ) async {
     final at = widget.navigatorKey?.currentContext ?? context;
     await showKForm<void>(
       context: at,
       maxWidth: 620,
       builder: (context) => FormWindow(
-        title: context.l10n.updatesWhatsNew,
-        lead: version == null
-            ? null
-            : context.l10n.updatesUpdatedTo(kAppName, version),
+        title: title,
+        cancelLabel: context.l10n.commonDismiss,
         children: [
           ReleaseNotesView(
             key: key,
@@ -678,7 +681,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
                 key: notesButton,
                 label: l.updatesWhatsNew,
                 onPressed: () =>
-                    unawaited(_readNotes(notes, version, notesKey)),
+                    unawaited(_readNotes(text, notes, version, notesKey)),
               ),
             ...actions,
           ],

@@ -21,6 +21,7 @@ import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/k_switch.dart';
 import '../widgets/k_waiting.dart';
+import '../widgets/soft_end.dart';
 import '../widgets/thing_row.dart';
 import '../widgets/tv_form_focus.dart';
 import '../widgets/work_page.dart' show WorkNotice;
@@ -314,119 +315,124 @@ class _NetworkPanelState extends State<NetworkPanel> {
                   ),
                 ),
                 Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Row(
-                          key: const ValueKey('network-status'),
-                          icon: st.icon,
-                          lit: s.online,
-                          title: st.label,
-                          subtitle: switch (s.address) {
-                            final a? => l.networkAddress(a),
-                            null => null,
-                          },
-                        ),
-                        if (s.wired.present)
+                  child: SoftEnd(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           _Row(
-                            key: const ValueKey('network-wired'),
-                            icon: Icons.settings_ethernet_rounded,
-                            title: l.networkWired,
-                            subtitle: s.wired.connected
-                                ? [
-                                    l.networkWiredConnected,
-                                    if (s.wired.address case final a?)
-                                      l.networkAddress(a),
-                                  ].join(' · ')
-                                : (s.wired.cable
-                                      ? l.networkWiredNoAddress
-                                      : l.networkWiredNoCable),
+                            key: const ValueKey('network-status'),
+                            icon: st.icon,
+                            lit: s.online,
+                            title: st.label,
+                            subtitle: switch (s.address) {
+                              final a? => l.networkAddress(a),
+                              null => null,
+                            },
                           ),
-                        _Row(
-                          key: const ValueKey('network-check'),
-                          icon: Icons.public_rounded,
-                          busy: net.checking,
-                          title: net.checking
-                              ? l.networkChecking
-                              : l.networkCheckInternet,
-                          subtitle: switch (_checked) {
-                            null => null,
-                            final c => _internetText(l, c),
-                          },
-                          onTap: net.checking ? null : _check,
-                        ),
-                        if (s.connectivity == NetConnectivity.portal &&
-                            s.portalUrl != null)
+                          if (s.wired.present)
+                            _Row(
+                              key: const ValueKey('network-wired'),
+                              icon: Icons.settings_ethernet_rounded,
+                              title: l.networkWired,
+                              subtitle: s.wired.connected
+                                  ? [
+                                      l.networkWiredConnected,
+                                      if (s.wired.address case final a?)
+                                        l.networkAddress(a),
+                                    ].join(' · ')
+                                  : (s.wired.cable
+                                        ? l.networkWiredNoAddress
+                                        : l.networkWiredNoCable),
+                            ),
                           _Row(
-                            key: const ValueKey('network-portal'),
-                            icon: Icons.open_in_browser_rounded,
-                            title: l.networkOpenPortal,
-                            subtitle: l.networkInternetPortal,
-                            onTap: () =>
-                                openExternalLink(Uri.parse(s.portalUrl!)),
+                            key: const ValueKey('network-check'),
+                            icon: Icons.public_rounded,
+                            busy: net.checking,
+                            title: net.checking
+                                ? l.networkChecking
+                                : l.networkCheckInternet,
+                            subtitle: switch (_checked) {
+                              null => null,
+                              final c => _internetText(l, c),
+                            },
+                            onTap: net.checking ? null : _check,
                           ),
-                        if (_message case (final text, final problem))
-                          WorkNotice(
-                            icon: problem
-                                ? Icons.error_outline_rounded
-                                : Icons.check_rounded,
-                            tone: problem ? KColors.statusWarning : null,
-                            text: text,
-                            textKey: const ValueKey('network-message'),
-                            margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                          if (s.connectivity == NetConnectivity.portal &&
+                              s.portalUrl != null)
+                            _Row(
+                              key: const ValueKey('network-portal'),
+                              icon: Icons.open_in_browser_rounded,
+                              title: l.networkOpenPortal,
+                              subtitle: l.networkInternetPortal,
+                              onTap: () =>
+                                  openExternalLink(Uri.parse(s.portalUrl!)),
+                            ),
+                          if (_message case (final text, final problem))
+                            WorkNotice(
+                              icon: problem
+                                  ? Icons.error_outline_rounded
+                                  : Icons.check_rounded,
+                              tone: problem ? KColors.statusWarning : null,
+                              text: text,
+                              textKey: const ValueKey('network-message'),
+                              margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                            ),
+                          const SizedBox(height: 10),
+                          _Row(
+                            key: const ValueKey('network-wifi-switch'),
+                            icon: s.wifiEnabled
+                                ? Icons.wifi_rounded
+                                : Icons.wifi_off_rounded,
+                            title: s.wifiEnabled
+                                ? l.networkWifi
+                                : l.networkWifiOff,
+                            onTap: () => net.setWifiEnabled(!s.wifiEnabled),
+                            toggled: s.wifiEnabled,
+                            trailing: _switch(
+                              s.wifiEnabled,
+                              net.setWifiEnabled,
+                            ),
                           ),
-                        const SizedBox(height: 10),
-                        _Row(
-                          key: const ValueKey('network-wifi-switch'),
-                          icon: s.wifiEnabled
-                              ? Icons.wifi_rounded
-                              : Icons.wifi_off_rounded,
-                          title: s.wifiEnabled
-                              ? l.networkWifi
-                              : l.networkWifiOff,
-                          onTap: () => net.setWifiEnabled(!s.wifiEnabled),
-                          toggled: s.wifiEnabled,
-                          trailing: _switch(s.wifiEnabled, net.setWifiEnabled),
-                        ),
-                        if (s.wifiEnabled) ...[
-                          RowsHeading(
-                            net.scanning
-                                ? l.networkScanning
-                                : l.networkNetworks,
-                            trailing: net.scanning
-                                ? const KWaiting(size: 24)
-                                : RowButton(
-                                    key: const ValueKey('network-scan'),
-                                    icon: Icons.refresh_rounded,
-                                    label: l.networkScan,
-                                    onPressed: net.scan,
-                                  ),
-                          ),
-                          if (s.networks.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Text(
-                                l.networkNoNetworks,
-                                style: theme.textTheme.bodySmall,
+                          if (s.wifiEnabled) ...[
+                            RowsHeading(
+                              net.scanning
+                                  ? l.networkScanning
+                                  : l.networkNetworks,
+                              trailing: net.scanning
+                                  ? const KWaiting(size: 24)
+                                  : RowButton(
+                                      key: const ValueKey('network-scan'),
+                                      icon: Icons.refresh_rounded,
+                                      label: l.networkScan,
+                                      onPressed: net.scan,
+                                    ),
+                            ),
+                            if (s.networks.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Text(
+                                  l.networkNoNetworks,
+                                  style: theme.textTheme.bodySmall,
+                                ),
                               ),
+                            for (final n in s.networks)
+                              _NetworkTile(
+                                network: n,
+                                joining: net.joining == n.ssid,
+                                onJoin: () => _join(n),
+                                onDetails: n.saved ? () => _details(n) : null,
+                              ),
+                            _Row(
+                              key: const ValueKey('network-hidden'),
+                              icon: Icons.add_rounded,
+                              title: l.networkHidden,
+                              onTap: _hidden,
                             ),
-                          for (final n in s.networks)
-                            _NetworkTile(
-                              network: n,
-                              joining: net.joining == n.ssid,
-                              onJoin: () => _join(n),
-                              onDetails: n.saved ? () => _details(n) : null,
-                            ),
-                          _Row(
-                            key: const ValueKey('network-hidden'),
-                            icon: Icons.add_rounded,
-                            title: l.networkHidden,
-                            onTap: _hidden,
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

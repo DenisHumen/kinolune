@@ -392,8 +392,10 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
       children: children,
     );
     // Keyboard or remote focus shows the ring: the arrows then scroll.
+    // Alone in a window there is nothing to tell it from.
     final ring =
         _focused &&
+        !widget.autofocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return Focus(
       autofocus: widget.autofocus,

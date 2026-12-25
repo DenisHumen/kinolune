@@ -668,12 +668,18 @@ class _Joined extends StatelessWidget {
                       Padding(
                         // At the middle of the drawn boxes.
                         padding: EdgeInsets.only(top: 16 + art * .67 - 14),
+                        // From one box to the next, over the air of the tiles.
                         child: SizedBox(
                           width: line,
-                          child: PathLine(
-                            state: tiles[i].$2 && tiles[i - 1].$2
-                                ? PathState.open
-                                : PathState.broken,
+                          height: 28,
+                          child: OverflowBox(
+                            minWidth: 0,
+                            maxWidth: line + wide - art * .94 - 24,
+                            child: PathLine(
+                              state: tiles[i].$2 && tiles[i - 1].$2
+                                  ? PathState.open
+                                  : PathState.broken,
+                            ),
                           ),
                         ),
                       ),

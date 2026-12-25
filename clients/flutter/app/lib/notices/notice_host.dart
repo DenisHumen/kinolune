@@ -430,7 +430,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
                 moved: _moved,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: (tv ? 560.0 : 520.0).clamp(0, width - 40),
+                    maxWidth: (tv ? 640.0 : 520.0).clamp(0, width - 40),
                   ),
                   child: corner,
                 ),
@@ -851,7 +851,8 @@ class _NoticeCardState extends State<_NoticeCard> {
       explicitChildNodes: true,
       onDismiss: widget.onDismiss,
       child: NoticeStackEdge(
-        more: widget.more,
+        // An open card has the light of its own edge there.
+        more: open && film != null ? 0 : widget.more,
         label: l.noticeMore(widget.more),
         child: card,
       ),
