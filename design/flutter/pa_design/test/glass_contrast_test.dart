@@ -161,10 +161,9 @@ void main() {
       ),
     );
     final (inside, edge) = (await t.runAsync(() async {
-      final image =
-          await (key.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary)
-              .toImage();
+      final image = await (key.currentContext!.findRenderObject()!
+              as RenderRepaintBoundary)
+          .toImage();
       final data = (await image.toByteData(
         format: ui.ImageByteFormat.rawStraightRgba,
       ))!;
