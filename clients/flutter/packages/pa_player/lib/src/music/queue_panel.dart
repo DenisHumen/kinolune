@@ -232,9 +232,10 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
                     message: l.dragToReorder,
                     child: Padding(
                       padding: EdgeInsets.all(6),
-                      child: Icon(
-                        Icons.drag_handle_rounded,
-                        color: PaTokens.text.withValues(alpha: .76),
+                      // In the colour of the row: dark under the remote.
+                      child: Opacity(
+                        opacity: .76,
+                        child: Icon(Icons.drag_handle_rounded),
                       ),
                     ),
                   ),

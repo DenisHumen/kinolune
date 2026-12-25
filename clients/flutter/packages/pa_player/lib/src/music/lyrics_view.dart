@@ -395,34 +395,38 @@ class _LyricsViewState extends State<LyricsView>
         ).createShader(r),
         blendMode: BlendMode.dstIn,
         child: FocusTraversalGroup(
-          child: LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-              key: const ValueKey('lyrics-scroll'),
-              controller: _scroll,
-              // The first line starts a third down, where the current one is
-              // kept, and the last one gets there too.
-              padding: EdgeInsets.only(
-                top: box.maxHeight * (widget.large ? .3 : .12),
-                bottom: box.maxHeight * .6,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < lyrics.lines.length; i++)
-                    _Line(
-                      key: _keys[i],
-                      index: i,
-                      text: lyrics.lines[i].text,
-                      state: i == _current
-                          ? _LineState.current
-                          : i < _current
-                          ? _LineState.past
-                          : _LineState.future,
-                      fontSize: size,
-                      onTap: () => _seek(i),
-                      onFocus: () => _userAt = _wall.elapsed,
-                    ),
-                ],
+          // The mask may end between two pixels; the lines end before it.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 1),
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                key: const ValueKey('lyrics-scroll'),
+                controller: _scroll,
+                // The first line starts a third down, where the current one is
+                // kept, and the last one gets there too.
+                padding: EdgeInsets.only(
+                  top: box.maxHeight * (widget.large ? .3 : .12),
+                  bottom: box.maxHeight * .6,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < lyrics.lines.length; i++)
+                      _Line(
+                        key: _keys[i],
+                        index: i,
+                        text: lyrics.lines[i].text,
+                        state: i == _current
+                            ? _LineState.current
+                            : i < _current
+                            ? _LineState.past
+                            : _LineState.future,
+                        fontSize: size,
+                        onTap: () => _seek(i),
+                        onFocus: () => _userAt = _wall.elapsed,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -471,10 +471,19 @@ class _PlayingStageState extends State<PlayingStage>
           24;
       // With large text or in a low window the page scrolls instead of
       // squeezing the cover out.
-      // Large text wants more air under the last row too.
-      final foot = 12 + 20 * (_scale - 1).clamp(0.0, 1.0);
+      // Large text wants more air under the last row too; the cover gives
+      // way so that the buttons need no scrolling on a small phone.
+      final large = (_scale - 1).clamp(0.0, 1.0);
+      final foot = 12 + 20 * large;
       final least =
-          56 + 200 + words + 48 + 64 + (tools.isEmpty ? 0 : 56) + 28 + foot;
+          56 +
+          (200 - 50 * large) +
+          words +
+          48 +
+          64 +
+          (tools.isEmpty ? 0 : 56) +
+          28 +
+          foot;
       final height = math.max(c.maxHeight, least);
       final side = big ? 40.0 : 24.0;
       Widget narrow(Widget child) => Center(
