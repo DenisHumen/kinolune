@@ -8,16 +8,24 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/fakes/fake_twitch_archive.dart';
 import 'package:kinolune/features/twitch/chat/chat_settings.dart';
 import 'package:kinolune/features/twitch/chat/chat_settings_page.dart';
+import 'package:kinolune/features/twitch/chat/chat_view.dart';
 import 'package:kinolune/features/twitch/chat/name_color.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/stream_parts.dart';
+import 'package:kinolune/screens/twitch/channel/channel_data.dart';
 import 'package:kinolune/screens/twitch/twitch_archive_screens.dart';
+import 'package:kinolune/screens/twitch/twitch_browse.dart';
+import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
+import 'package:kinolune/screens/twitch/twitch_clip.dart';
+import 'package:kinolune/screens/twitch/twitch_player_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_widgets.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/shell/film_route.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/theme/room.dart';
@@ -173,6 +181,329 @@ void main() {
       final even = multiviewSlots(MultiviewLayout.pair, 2, area);
       expect(even[0].size, even[1].size);
     });
+  });
+
+  group('the live dot is whole', () {
+    /// Every dot on a round picture lies inside the circle the picture (and
+    /// the focus round it) is cut by.
+    void whole(WidgetTester t, Finder within) {
+      final avatars = find.descendant(
+        of: within,
+        matching: find.byWidgetPredicate((w) => w is TwitchAvatar && w.live),
+      );
+      expect(avatars, findsWidgets);
+      for (final a in avatars.evaluate()) {
+        final circle = t.getRect(find.byWidget(a.widget));
+        final dot = t.getRect(
+          find.descendant(
+            of: find.byWidget(a.widget),
+            matching: find.byType(LiveDot),
+          ),
+        );
+        expect(dot.width, greaterThanOrEqualTo(6));
+        expect(
+          (dot.center - circle.center).distance + dot.width / 2,
+          lessThanOrEqualTo(circle.width / 2),
+        );
+      }
+    }
+
+    testWidgets('on the rail and in the rows of channels', (t) async {
+      await _open(t);
+      whole(t, _key('twitch-rail'));
+      await t.tap(_key('twitch-tab-channels'));
+      await settle(t);
+      whole(t, _key('twitch-channel-pixelheron'));
+      await _close(t);
+    });
+
+    testWidgets('in the favourites of a phone', (t) async {
+      await _open(t, ff: FormFactor.phone, size: const Size(390, 1600));
+      whole(t, _key('twitch-row-favorites'));
+      await _close(t);
+    });
+  });
+
+  group('tabs', () {
+    const phone = Size(390, 844);
+    Finder strip(String tab) =>
+        find.ancestor(of: _key(tab), matching: find.byType(TabStrip));
+    void shown(WidgetTester t, String tab) {
+      final box = t.getRect(strip(tab)), at = t.getRect(_key(tab));
+      expect(at.left, greaterThanOrEqualTo(box.left - .5));
+      expect(at.right, lessThanOrEqualTo(box.right + .5));
+      expect(box.right, lessThanOrEqualTo(phone.width));
+    }
+
+    testWidgets('the chosen one comes into view: opened at it, tapped', (
+      t,
+    ) async {
+      await _open(t, ff: FormFactor.phone, size: phone);
+      const channel = TwitchChannel(
+        login: 'pixelheron',
+        displayName: 'PixelHeron',
+        userId: '7001',
+      );
+      await _push(
+        t,
+        const TwitchChannelScreen(
+          channel: channel,
+          initialTab: TwitchChannelTab.about,
+        ),
+      );
+      shown(t, 'twitch-channel-tab-about');
+      // The end that goes on fades.
+      expect(
+        find.descendant(
+          of: strip('twitch-channel-tab-about'),
+          matching: find.byType(ShaderMask),
+        ),
+        findsOne,
+      );
+      await t.tap(_key('twitch-channel-tab-schedule'));
+      await settle(t, 20);
+      shown(t, 'twitch-channel-tab-schedule');
+      await _close(t);
+    });
+
+    for (final locale in ['ru', 'uk']) {
+      for (final width in [360.0, 390.0]) {
+        testWidgets('large text: one capsule beside the tools, $locale, '
+            '${width.toInt()}', (t) async {
+          t.platformDispatcher.textScaleFactorTestValue = 2;
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          setSurface(t, Size(width, 800));
+          final services = await twitchServices();
+          await services.setLocale(Locale(locale));
+          await t.pumpWidget(
+            testApp(
+              services,
+              section: Section.twitch,
+              formFactor: FormFactor.phone,
+            ),
+          );
+          await settle(t);
+          expect(t.takeException(), isNull);
+          final tabs = t.getRect(strip('twitch-tab-home'));
+          final search = t.getRect(_key('twitch-tab-search'));
+          expect(tabs.left, greaterThan(0));
+          expect(tabs.right, lessThan(search.left));
+          expect(search.right, lessThan(width));
+          // The glass is as wide as what lies on it.
+          final glass = t.widget<PaGlassDrops>(
+            find.descendant(
+              of: find.byType(TabsAndTools),
+              matching: find.byType(PaGlassDrops),
+            ),
+          );
+          expect(glass.drops, hasLength(2));
+          expect(glass.drops.first.rect.width, closeTo(tabs.width, .5));
+          await _close(t);
+        });
+      }
+    }
+  });
+
+  testWidgets('no more than three blurs lie on a page', (t) async {
+    // Without the lens of the real device every piece of glass is one filter.
+    int blurs() => find.byType(BackdropFilter).hitTestable().evaluate().length;
+    int all() => find.byType(BackdropFilter).evaluate().length;
+    for (final (ff, size) in [
+      (FormFactor.desktop, const Size(1440, 900)),
+      (FormFactor.phone, const Size(390, 844)),
+    ]) {
+      await _open(t, ff: ff, size: size);
+      expect(blurs() <= 3 && all() <= 3, isTrue, reason: '$ff home: ${all()}');
+      await _push(
+        t,
+        const TwitchChannelScreen(
+          channel: TwitchChannel(
+            login: 'pixelheron',
+            displayName: 'PixelHeron',
+            userId: '7001',
+          ),
+        ),
+      );
+      expect(all(), lessThanOrEqualTo(3), reason: '$ff channel');
+      await _close(t);
+    }
+  });
+
+  group('on a TV white is only the focus', () {
+    /// The capsules filled with the colour of the focus or of the main button.
+    int white(WidgetTester t) => find
+        .byWidgetPredicate((w) {
+          if (w is! AnimatedContainer) return false;
+          final d = w.decoration;
+          return d is BoxDecoration &&
+              (d.color == KColors.focusFill || d.color == KColors.accent);
+        })
+        .evaluate()
+        .length;
+
+    testWidgets('an empty page', (t) async {
+      setSurface(t, const Size(960, 540));
+      final services = await demoServices(
+        twitch: FakeTwitchBackend(now: demoNow),
+      );
+      await services.setShowTwitch(true);
+      await t.pumpWidget(
+        testApp(services, section: Section.twitch, formFactor: FormFactor.tv),
+      );
+      await settle(t);
+      expect(find.byType(PaCrescent), findsOne);
+      expect(white(t), lessThanOrEqualTo(1));
+      await _close(t);
+    });
+
+    testWidgets('a window with a main button', (t) async {
+      await _open(t, ff: FormFactor.tv, size: const Size(960, 540));
+      final nav = t
+          .state<AppShellState>(find.byType(AppShell))
+          .navigatorOf(Section.twitch)!;
+      // Not awaited: the window is closed with the page.
+      // ignore: unawaited_futures
+      showTwitchClipReady(
+        nav.context,
+        const TwitchNewClip(
+          slug: 'MadeUpClip',
+          url: 'https://clips.twitch.tv/MadeUpClip',
+          editUrl: 'https://clips.twitch.tv/MadeUpClip/edit',
+          title: 'PixelHeron live',
+        ),
+      );
+      await settle(t);
+      final card = find.byType(TwitchClipReadyCard);
+      expect(card, findsOne);
+      final buttons = find.descendant(
+        of: card,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is AnimatedContainer &&
+              w.decoration is BoxDecoration &&
+              (w.decoration! as BoxDecoration).color == KColors.accent,
+        ),
+      );
+      expect(buttons, findsNothing);
+      await _close(t);
+    });
+  });
+
+  group('a page grows out of what was touched', () {
+    Route<Object?>? top(WidgetTester t, Finder page) =>
+        ModalRoute.of(t.element(page));
+
+    Future<void> channel(WidgetTester t) async {
+      await t.tap(_key('twitch-tab-channels'));
+      await settle(t);
+      await t.tap(
+        find
+            .descendant(
+              of: _key('twitch-channel-novamarsh'),
+              matching: find.text('NovaMarsh'),
+            )
+            .first,
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+    }
+
+    testWidgets('a channel out of its picture, a category out of its cover', (
+      t,
+    ) async {
+      await _open(t);
+      await channel(t);
+      final route = top(t, find.byType(TwitchChannelScreen));
+      expect(route, isA<FilmRoute<void>>());
+      // The round picture of the row, not the row.
+      final from = (route! as FilmRoute<void>).origin.rect;
+      expect(from.width, from.height);
+      await settle(t, 20);
+      expect(find.byType(TwitchChannelScreen), findsOne);
+      route.navigator!.pop();
+      await settle(t, 20);
+      expect(find.byType(TwitchChannelScreen), findsNothing);
+      await t.tap(_key('twitch-tab-browse'));
+      await settle(t);
+      await t.tap(find.byType(TwitchCategoryCard).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+      expect(top(t, find.byType(TwitchCategoryScreen)), isA<FilmRoute<void>>());
+      await settle(t, 20);
+      await _close(t);
+    });
+
+    testWidgets('with reduced motion it opens as any other', (t) async {
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await _open(t);
+      await channel(t);
+      expect(
+        top(t, find.byType(TwitchChannelScreen)),
+        isA<MaterialPageRoute<void>>(),
+      );
+      await settle(t);
+      await _close(t);
+    });
+  });
+
+  test('the chat over the picture keeps 4.5:1 over a white frame', () {
+    final before = KColors.palette;
+    addTearDown(() => KColors.palette = before);
+    for (final palette in PaPalette.values.values) {
+      KColors.palette = palette;
+      final c = palette.dark;
+      const white = Color(0xFFFFFFFF);
+      final ground = Color.alphaBlend(ChatOverPicture.shade, white);
+      final mention = Color.alphaBlend(
+        KColors.overlay(ChatStyle.mentionTint),
+        ground,
+      );
+      double on(Color text, Color ground) =>
+          contrastRatio(Color.alphaBlend(text, ground), ground);
+      expect(on(c.textPrimary, ground), greaterThanOrEqualTo(7));
+      expect(on(c.textSecondary, ground), greaterThanOrEqualTo(4.5));
+      expect(on(c.textPrimary, mention), greaterThanOrEqualTo(4.5));
+      final quiet = Color.lerp(c.textSecondary, c.textPrimary, .5)!;
+      expect(on(quiet, mention), greaterThanOrEqualTo(4.5));
+      for (final name in const [
+        Color(0xFF0000FF), Color(0xFF8A2BE2), Color(0xFFB22222), //
+        Color(0xFF2E8B57), Color(0xFF483D8B), Color(0xFF000000), //
+      ]) {
+        expect(
+          on(readable(name, ChatOverPicture.lightest), ground),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(on(readable(name, mention), mention), greaterThanOrEqualTo(4.5));
+      }
+    }
+  });
+
+  testWidgets('the shade under it is whole before the first letter', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildKinoluneTheme(FormFactor.phone),
+        home: const Align(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            width: 320 + ChatShade.feather,
+            child: ChatShade(child: Text('w', key: ValueKey('word'))),
+          ),
+        ),
+      ),
+    );
+    final even = find.descendant(
+      of: find.byType(ChatShade),
+      matching: find.byWidgetPredicate(
+        (w) => w is ColoredBox && w.color == ChatOverPicture.shade,
+      ),
+    );
+    expect(even, findsOne);
+    expect(
+      t.getRect(_key('word')).left,
+      greaterThanOrEqualTo(t.getRect(even).left),
+    );
   });
 
   test('names of the chat keep 4.5:1 on the page in any light', () {
