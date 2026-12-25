@@ -960,6 +960,9 @@ mod tests {
         clock.advance(Duration::from_secs(60 * 60));
         tv.sign_in();
         let made = tv.refresh_token().unwrap();
+        // The laptop hears of it and hands its own, older pair out again.
+        tv.send_to(&laptop);
+        laptop.reconcile().unwrap();
         tv.family(2);
         laptop.send_to(&tv);
         twitch.set_down(true);
