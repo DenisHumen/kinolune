@@ -10,6 +10,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/screens/devices_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -100,10 +101,6 @@ void main() {
     await _tap(t, 'devices-add');
     expect(find.byKey(const ValueKey('devices-setup-new')), findsOneWidget);
     await _tap(t, 'devices-show-code');
-    // The passwords of the sources go along only after the question.
-    expect(tv.openInvite, isNull);
-    expect(find.byKey(const ValueKey('family-share-sources')), findsOneWidget);
-    await _tap(t, 'devices-code-do');
     final invite = tv.openInvite!;
     expect(
       find.text('${invite.code.substring(0, 3)} ${invite.code.substring(3)}'),
@@ -140,6 +137,37 @@ void main() {
     await _tap(t, 'long-press-menu-confirm-ok');
     expect(find.text('Phone'), findsNothing);
     expect(tv.paired, isFalse);
+  });
+
+  testWidgets('passwords go along with the code only after the question', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 900));
+    final tv = FakeDeviceSync(id: 'tv', name: 'TV', kind: SyncDeviceKind.tv);
+    final services = await demoServices(sync: tv);
+    await services.sourceManager.create(
+      const SourceDraft(
+        type: SourceType.smb,
+        name: 'NAS',
+        address: 'smb://nas/media',
+      ),
+    );
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    await _openDevices(t);
+    await _tap(t, 'devices-add');
+    await _tap(t, 'devices-show-code');
+    expect(tv.openInvite, isNull);
+    expect(tv.sharedSources, 0);
+    await _tap(t, 'family-share-sources');
+    await _tap(t, 'devices-code-do');
+    expect(tv.openInvite, isNotNull);
+    expect(tv.sharedSources, 0, reason: 'turned off');
+    // Closing the window closes the invitation.
+    Navigator.of(t.element(find.byKey(const ValueKey('devices-invite-code'))))
+        .pop();
+    await settle(t, 8);
+    expect(tv.openInvite, isNull);
   });
 
   testWidgets('join by typed code and by scanned QR; errors are shown', (

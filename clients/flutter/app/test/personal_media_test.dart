@@ -254,8 +254,10 @@ void main() {
       await settle(t, 10);
 
       if (name == 'desktop') {
-        await _stars(t, 5);
+        // The filters go away with the page: back to its top.
+        await t.drag(_key('personal-videos'), const Offset(0, 900));
         await settle(t, 4);
+        await _stars(t, 5);
         await capture(t, '05-filter-stars-$name');
         await t.tap(_key('personal-menu'));
         await settle(t, 4);

@@ -611,6 +611,8 @@ void main() {
       );
       await settle(t, 6);
       await _frame(t, 'strip-$d');
+      // Silence: the strip goes, and its timer with it.
+      await t.pump(const Duration(seconds: 16));
     },
     targets: const [_phone],
   );
@@ -837,8 +839,8 @@ void main() {
           );
       final family = ServerFamily(
         FakeServerFamilyLink([
-          one(2, 'srv-nas', 'Гостиная', '192.168.1.50'),
-          one(3, 'srv-pc', 'Дача', '192.168.1.60'),
+          one(1, 'srv-nas', 'Гостиная', '192.168.1.50'),
+          one(2, 'srv-pc', 'Дача', '192.168.1.60'),
         ]),
       );
       final s = await _serverServices(
@@ -883,7 +885,9 @@ void main() {
     await _scroll(t, 500);
     await _frame(t, 'personal-library-end-$d');
     await _scroll(t, -900);
-    await t.longPress(_key('personal-video-1').hitTestable().first);
+    await t.ensureVisible(_key('personal-continue-2'));
+      await settle(t, 3);
+      await t.longPress(_key('personal-continue-2'));
     await settle(t, 8);
     await _frame(t, 'personal-video-$d');
   }, section: Section.personal);

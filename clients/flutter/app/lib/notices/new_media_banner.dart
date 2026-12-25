@@ -49,7 +49,11 @@ class NoticeMediaBanner extends StatefulWidget {
     this.onPage,
     this.pageFocus,
     this.paused = false,
+    this.shownId,
   });
+
+  /// The title to open at (the capsule was showing it); null: the first.
+  final String? shownId;
 
   final List<NoticeMedia> media;
   final bool compact;
@@ -88,6 +92,8 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   @override
   void initState() {
     super.initState();
+    final at = widget.media.indexWhere((m) => m.item.id == widget.shownId);
+    if (at > 0) _index = at;
     WidgetsBinding.instance.addPostFrameCallback((_) => _schedule());
   }
 

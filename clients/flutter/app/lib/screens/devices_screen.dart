@@ -111,7 +111,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final request = await showKForm<String>(
       context: context,
       maxWidth: 520,
-      builder: (_) => AddDeviceWindow(scanQr: widget.scanQr, join: join),
+      builder: (_) => AddDeviceWindow(
+        scanQr: widget.scanQr,
+        join: join,
+        // UI-064: the folder does not wait for «Done».
+        onLinked: () {
+          if (mounted) setState(() => _family++);
+        },
+      ),
     );
     _adding = false;
     if (!mounted) return;
@@ -440,7 +447,15 @@ enum _AddStep { ways, show, enter, linked }
 /// code of a new device to be set up (empty: not scanned yet), otherwise
 /// with nothing.
 class AddDeviceWindow extends StatefulWidget {
-  const AddDeviceWindow({super.key, this.scanQr, this.join = false});
+  const AddDeviceWindow({
+    super.key,
+    this.scanQr,
+    this.join = false,
+    this.onLinked,
+  });
+
+  /// Called at once, while the window still says so.
+  final VoidCallback? onLinked;
 
   final Future<String?> Function(BuildContext context)? scanQr;
 
@@ -508,6 +523,7 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
 
   void _done(String name) {
     _linkedTo(name);
+    widget.onLinked?.call();
     // The field the remote was in is gone with its question.
     if (!KDensity.of(context).isTv) return;
     WidgetsBinding.instance.addPostFrameCallback(

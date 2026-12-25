@@ -952,17 +952,36 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       anchor: globalBoxOf(at),
       sections: [
         [
-          entry(const ValueKey('personal-menu-folder'), 'folder',
+          entry(
+            const ValueKey('personal-menu-folder'),
+            'folder',
             Icons.create_new_folder_outlined,
             l.personalAddFolder,
           ),
           if (Services.read(context).filesControl != null)
-            entry(const ValueKey('personal-files'), 'files', Icons.folder_open_outlined, l.filesTitle),
-          entry(const ValueKey('personal-menu-rename'), 'rename', Icons.edit_outlined, l.personalRename),
-          entry(const ValueKey('personal-menu-lock'), 'lock-change', Icons.lock_reset_rounded, l.personalChangeLock),
+            entry(
+              const ValueKey('personal-files'),
+              'files',
+              Icons.folder_open_outlined,
+              l.filesTitle,
+            ),
+          entry(
+            const ValueKey('personal-menu-rename'),
+            'rename',
+            Icons.edit_outlined,
+            l.personalRename,
+          ),
+          entry(
+            const ValueKey('personal-menu-lock'),
+            'lock-change',
+            Icons.lock_reset_rounded,
+            l.personalChangeLock,
+          ),
         ],
         [
-          entry(const ValueKey('personal-menu-delete'), 'delete',
+          entry(
+            const ValueKey('personal-menu-delete'),
+            'delete',
             Icons.delete_outline_rounded,
             l.personalDelete,
             destructive: true,
@@ -1075,32 +1094,36 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final f = _filter;
     final files = Services.of(context).filesControl;
     final compact = d.isCompact(context);
-    final Widget content;
+    final List<Widget> content;
     if (videos == null) {
-      content = const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 96),
-          child: Center(child: KWaiting(size: 48)),
+      content = const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 96),
+            child: Center(child: KWaiting(size: 48)),
+          ),
         ),
-      );
+      ];
     } else if (videos.isEmpty) {
-      content = SliverToBoxAdapter(
-        child: WorkEmpty(
-          icon: f.isEmpty
-              ? Icons.videocam_outlined
-              : Icons.filter_alt_off_outlined,
-          title: f.isEmpty ? l.personalEmptyLibrary : l.personalNoMatches,
-          action: f.isEmpty
-              ? KButton(
-                  lens: files == null,
-                  autofocus: d.isTv,
-                  onPressed: () => _menu('folder'),
-                  icon: Icons.create_new_folder_outlined,
-                  label: l.personalAddFolder,
-                )
-              : null,
+      content = [
+        SliverToBoxAdapter(
+          child: WorkEmpty(
+            icon: f.isEmpty
+                ? Icons.videocam_outlined
+                : Icons.filter_alt_off_outlined,
+            title: f.isEmpty ? l.personalEmptyLibrary : l.personalNoMatches,
+            action: f.isEmpty
+                ? KButton(
+                    lens: files == null,
+                    autofocus: d.isTv,
+                    onPressed: () => _menu('folder'),
+                    icon: Icons.create_new_folder_outlined,
+                    label: l.personalAddFolder,
+                  )
+                : null,
+          ),
         ),
-      );
+      ];
     } else {
       final resume = f.isEmpty ? _continue : const <PersonalVideo>[];
       final width = d.isTv ? 280.0 : (compact ? 236.0 : 264.0);
@@ -1127,101 +1150,99 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       }
       // Frames edge to edge with a thin gap, as on a contact sheet.
       final edge = compact ? 0.0 : d.pageInsets.left;
-      content = SliverMainAxisGroup(
-        slivers: [
-          // UI-033: «Продолжить» of this library, above its videos.
-          if (resume.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Column(
-                key: const ValueKey('personal-continue'),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      d.pageInsets.left,
-                      16,
-                      d.pageInsets.right,
-                      10,
-                    ),
-                    child: Text(
-                      l.personalContinue,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  SizedBox(
-                    height: width * 9 / 16,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: d.pageInsets.left,
-                      ),
-                      itemCount: resume.length,
-                      separatorBuilder: (_, _) => SizedBox(width: d.gap),
-                      itemBuilder: (_, i) => SizedBox(
-                        width: width,
-                        child: _tile(
-                          resume[i],
-                          prefix: 'personal-continue',
-                          autofocus: d.isTv && i == 0,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      d.pageInsets.left,
-                      26,
-                      d.pageInsets.right,
-                      10,
-                    ),
-                    child: Text(
-                      l.personalAllVideos,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          for (final (i, (month, part)) in months.indexed) ...[
-            if (month != null)
-              SliverToBoxAdapter(
-                child: Padding(
+      content = [
+        // UI-033: «Продолжить» of this library, above its videos.
+        if (resume.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Column(
+              key: const ValueKey('personal-continue'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
                   padding: EdgeInsets.fromLTRB(
                     d.pageInsets.left,
-                    i == 0 ? 4 : 22,
+                    16,
                     d.pageInsets.right,
                     10,
                   ),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      month,
-                      style: Theme.of(context).textTheme.titleMedium,
+                  child: Text(
+                    l.personalContinue,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                SizedBox(
+                  height: width * 9 / 16,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: d.pageInsets.left,
+                    ),
+                    itemCount: resume.length,
+                    separatorBuilder: (_, _) => SizedBox(width: d.gap),
+                    itemBuilder: (_, i) => SizedBox(
+                      width: width,
+                      child: _tile(
+                        resume[i],
+                        prefix: 'personal-continue',
+                        autofocus: d.isTv && i == 0,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: edge),
-              sliver: SliverGrid.builder(
-                key: i == 0 ? const ValueKey('personal-videos') : null,
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: compact ? 220 : (d.isTv ? 300 : 320),
-                  mainAxisSpacing: d.isTv ? 14 : 3,
-                  crossAxisSpacing: d.isTv ? 14 : 3,
-                  childAspectRatio: compact ? 4 / 3 : 16 / 10,
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    d.pageInsets.left,
+                    26,
+                    d.pageInsets.right,
+                    10,
+                  ),
+                  child: Text(
+                    l.personalAllVideos,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 ),
-                itemCount: part.length,
-                itemBuilder: (_, j) => _tile(
-                  part[j],
-                  autofocus: d.isTv && resume.isEmpty && i == 0 && j == 0,
+              ],
+            ),
+          ),
+        for (final (i, (month, part)) in months.indexed) ...[
+          if (month != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  i == 0 ? 4 : 22,
+                  d.pageInsets.right,
+                  10,
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    month,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
               ),
             ),
-          ],
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: edge),
+            sliver: SliverGrid.builder(
+              key: i == 0 ? const ValueKey('personal-videos') : null,
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: compact ? 220 : (d.isTv ? 300 : 320),
+                mainAxisSpacing: d.isTv ? 14 : 3,
+                crossAxisSpacing: d.isTv ? 14 : 3,
+                childAspectRatio: compact ? 4 / 3 : 16 / 10,
+              ),
+              itemCount: part.length,
+              itemBuilder: (_, j) => _tile(
+                part[j],
+                autofocus: d.isTv && resume.isEmpty && i == 0 && j == 0,
+              ),
+            ),
+          ),
         ],
-      );
+      ];
     }
     Widget anchored(Widget Function(BuildContext at) build) =>
         Builder(builder: build);
@@ -1353,7 +1374,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                   ),
                 ),
               ],
-              content,
+              ...content,
               SliverToBoxAdapter(
                 child: SizedBox(height: d.bottomOf(context) + 110),
               ),

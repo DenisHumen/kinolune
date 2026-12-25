@@ -19,6 +19,7 @@ import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -144,6 +145,7 @@ bool _enabled(WidgetTester tester, String key) =>
     switch (tester.widget(find.byKey(ValueKey(key)))) {
       final ButtonStyleButton b => b.onPressed != null,
       final KButton b => b.onPressed != null,
+      final FormAction b => b.works,
       final w => throw StateError('no button under $key: $w'),
     };
 

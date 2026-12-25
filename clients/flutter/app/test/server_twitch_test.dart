@@ -24,6 +24,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -241,7 +242,11 @@ void main() {
         expect(_key('server-twitch-channel'), findsNothing);
 
         await _tap(t, 'server-twitch-sign-in');
-        expect(find.text('WXYZABCD'), findsOneWidget);
+        // Every letter on a plate of its own (DSN-054).
+        expect(
+          t.widget<WaitingCode>(find.byType(WaitingCode)).code,
+          'WXYZABCD',
+        );
         await capture(t, 'srv-016/code-${form.name}-$lang');
         if (form == FormFactor.tv) {
           expect(_key('server-twitch-open'), findsNothing);
@@ -340,7 +345,7 @@ void main() {
     expect(_key('server-twitch-sign-in-error'), findsOneWidget);
     await _tap(t, 'server-twitch-again');
     expect(s.calls, ['login', 'login']);
-    expect(find.text('WXYZABCD'), findsOneWidget);
+    expect(t.widget<WaitingCode>(find.byType(WaitingCode)).code, 'WXYZABCD');
     await t.pumpWidget(const SizedBox());
   });
 

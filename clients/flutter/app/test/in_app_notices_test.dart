@@ -22,6 +22,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/widgets/notice_capsule.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -215,7 +216,8 @@ void main() {
       expect(_card, findsOneWidget);
       expect(find.text('First'), findsOneWidget);
       expect(find.text('Second'), findsNothing);
-      expect(find.text(en.noticeMore(1)), findsOneWidget);
+      // The next one shows its edge, in words for a screen reader (DSN-054).
+      expect(t.widget<NoticeStackEdge>(find.byType(NoticeStackEdge)).more, 1);
       expect(FocusManager.instance.primaryFocus, same(before));
       // Top right on TV.
       final box = t.getRect(_card);
@@ -429,7 +431,7 @@ void main() {
       await t.runAsync(() => s.library.scan(sourceId: 'src-new').drain<void>());
       await settle(t, 6);
       expect(_card, findsOneWidget);
-      expect(find.text(en.noticeNewInLibrary), findsOneWidget);
+      expect(find.textContaining(en.noticeNewInLibrary), findsOneWidget);
       // The same scan again finds nothing new.
       s.notices.clear();
       await t.runAsync(() => s.library.scan(sourceId: 'src-new').drain<void>());
