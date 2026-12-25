@@ -31,6 +31,7 @@
 |---|---|---|
 | Медиатека: пути к файлам, названия, распознанные ID (TMDB, AniDB и др.), обложки, кэш метаданных | Локальная база SQLite и кэш приложения или вашего сервера | Показ медиатеки |
 | Прогресс и история просмотра и прослушивания, избранное, профили | Там же | «Продолжить», синхронизация между вашими устройствами |
+| Для ряда «Для вас сейчас»: какие фильмы и серии медиатеки и когда вы включали на этом устройстве, отметки «Не интересно»; не дольше 400 дней | Отдельный файл в папке приложения. **Не попадает** в синхронизацию, облако, отчёты о сбоях и системные резервные копии | Подборки на Главной. Выключается и очищается в «Настройки → Профиль → Персональные подборки» |
 | Настройки | Там же | Работа приложения |
 | Адреса ваших источников (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, ваш сервер) | Там же | Подключение к источникам |
 | **Пароли, токены и API-ключи** (сетевые папки, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, ваши ключи TMDB, TVDB, LLM и др.) | **Системное защищённое хранилище:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). Если на Linux его нет — зашифрованный файл, и приложение предупредит об этом | Вход в ваши сервисы. В логи и отчёты секреты не попадают: они маскируются |
@@ -167,6 +168,7 @@ It does not cover the third-party services the app contacts (§4), app stores (A
 |---|---|---|
 | Library: file paths, titles, matched IDs (TMDB, AniDB, …), artwork, metadata cache | Local SQLite database and cache of the app or your server | Showing your library |
 | Watch/listen progress and history, favourites, profiles | Same | "Continue", sync between your own devices |
+| For the "For you now" row: which movies and episodes of the library you started on this device and when, and "Not interested" marks; 400 days at most | A separate file in the app's folder. It **never** goes into sync, the cloud, crash reports or system backups | Picks on Home. Turned off and cleared in Settings → Profile → Personal picks |
 | Settings | Same | App operation |
 | Your sources (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, your server) | Same | Connecting to them |
 | **Passwords, tokens and API keys** (shares, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, your own TMDB/TVDB/LLM keys, …) | **OS secure storage:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). If unavailable on Linux, an encrypted file is used and the app warns you | Signing in to your services. Secrets are masked in logs and reports |
