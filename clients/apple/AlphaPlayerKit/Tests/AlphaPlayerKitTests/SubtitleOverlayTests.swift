@@ -12,6 +12,13 @@ import XCTest
 final class SubtitleGoldenTests: XCTestCase {
     private static let size = CGSize(width: 640, height: 360)
 
+    /// The y axis of a layer on this system, as `SampleBufferVideoView` has it.
+    #if os(macOS)
+    private static let bottomUp = true
+    #else
+    private static let bottomUp = false
+    #endif
+
     /// Frames are pure functions of the file and the time, so the system
     /// fonts stay out: the ASS file carries its own.
     private func check(_ golden: String, _ media: String, at ms: UInt64, from: UInt64? = nil) throws {
@@ -22,7 +29,7 @@ final class SubtitleGoldenTests: XCTestCase {
         try engine.openMedia(request: OpenRequest(
             items: [MediaSource(uri: uri, title: nil)], index: 0, startPositionMs: from ?? ms, play: false
         ))
-        engine.subtitles.layOut(in: CGRect(origin: .zero, size: Self.size), scale: 1, bottomUp: false)
+        engine.subtitles.layOut(in: CGRect(origin: .zero, size: Self.size), scale: 1, bottomUp: Self.bottomUp)
         spin(60) { engine.state().loaded || engine.state().error != nil }
         XCTAssertNil(engine.state().error)
         try engine.setSubtitleTrack(id: "s0")
@@ -70,7 +77,7 @@ final class SubtitleGoldenTests: XCTestCase {
             items: [MediaSource(uri: dir.appendingPathComponent("pgs-long.mkv").absoluteString, title: nil)],
             index: 0, startPositionMs: 4_900, play: false
         ))
-        engine.subtitles.layOut(in: CGRect(origin: .zero, size: Self.size), scale: 1, bottomUp: false)
+        engine.subtitles.layOut(in: CGRect(origin: .zero, size: Self.size), scale: 1, bottomUp: Self.bottomUp)
         spin(60) { engine.state().loaded }
         try engine.setSubtitleTrack(id: "s0")
         try engine.seek(positionMs: 4_000)
@@ -87,7 +94,7 @@ final class SubtitleGoldenTests: XCTestCase {
             items: [MediaSource(uri: dir.appendingPathComponent("pgs.mkv").absoluteString, title: nil)],
             index: 0, startPositionMs: 4_000, play: false
         ))
-        engine.subtitles.layOut(in: CGRect(origin: .zero, size: Self.size), scale: 1, bottomUp: false)
+        engine.subtitles.layOut(in: CGRect(origin: .zero, size: Self.size), scale: 1, bottomUp: Self.bottomUp)
         spin(60) { engine.state().loaded }
         try engine.setSubtitleTrack(id: "s0")
         spin(15) { engine.subtitles.shown != nil }
@@ -146,8 +153,10 @@ final class SubtitleGoldenTests: XCTestCase {
         let color = golden.prefix(3).map { CGFloat($0) / 255 }
         context.setFillColor(CGColor(srgbRed: color[0], green: color[1], blue: color[2], alpha: 1))
         context.fill(CGRect(origin: .zero, size: Self.size))
-        context.translateBy(x: 0, y: Self.size.height)
-        context.scaleBy(x: 1, y: -1)
+        if !Self.bottomUp {
+            context.translateBy(x: 0, y: Self.size.height)
+            context.scaleBy(x: 1, y: -1)
+        }
         layer.render(in: context)
         return bytes(context)
     }

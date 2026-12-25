@@ -15,6 +15,7 @@ import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/fakes/fake_source_files.dart';
 import 'package:kinolune/files/library_upload.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/integration/player.dart' show SystemPip;
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/pin_limiter.dart';
@@ -510,6 +511,15 @@ void main() {
       expect(cover, ios ? findsOneWidget : findsNothing);
       await go(AppLifecycleState.resumed);
       expect(cover, findsNothing);
+      // PLAY-APL-014: a film in the system's window hides nothing else.
+      if (ios) {
+        SystemPip.instance.active.value = true;
+        addTearDown(() => SystemPip.instance.active.value = false);
+        await go(AppLifecycleState.inactive);
+        expect(cover, findsOneWidget);
+        SystemPip.instance.active.value = false;
+        await go(AppLifecycleState.resumed);
+      }
       expect(find.byKey(const ValueKey('profiles-app-lock')), findsNothing);
       // The island on the Lock Screen follows the same lock.
       expect(s.remoteIsland.mayShowTitle!(), !ios);

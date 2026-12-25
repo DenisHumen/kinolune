@@ -130,9 +130,11 @@ export 'package:pa_library/pa_library.dart'
         CreditPerson,
         ExternalId,
         ExternalRating,
+        FieldSource,
         HdrFormat,
         ItemDetails,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryOriginalLanguage,
         SeasonArt,
         // UI-036 trailers
@@ -147,6 +149,9 @@ export 'package:pa_library/pa_library.dart'
         LibraryAiring,
         NextAiring,
         ShowAiring,
+        // META-044 the next title of a franchise
+        FranchiseNext,
+        LibraryFranchises,
         // UI-010 show detail: episode orders
         EpisodeOrder,
         LibraryEpisodes,

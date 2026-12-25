@@ -36,6 +36,10 @@ class MainFlutterWindow: NSWindow {
     // UI-022: kinolune:// links for Dart and the menu bar's "Close Window".
     let messenger = flutterViewController.engine.binaryMessenger
     LaunchLinks.shared.attach(messenger, window: self)
+    // UI-077: the library for Siri, Shortcuts and Spotlight.
+    SystemIndexBridge.shared.attach(messenger)
+    // UI-082: the title on screen for the other devices (Handoff).
+    TitleHandoffBridge.shared.attach(messenger)
     // BUG-263: Restart, Shut Down and Log Out wait for Dart.
     SessionEnd.shared.attach(messenger)
     // PLAY-012: AirPlay for the cast button.
@@ -63,6 +67,13 @@ class MainFlutterWindow: NSWindow {
       switch call.method {
       case "close":
         self?.performClose(nil)
+        result(nil)
+      case "front":
+        // EXT-005: a film was started here from another device.
+        NSApp.unhide(nil)
+        if self?.isMiniaturized == true { self?.deminiaturize(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        self?.makeKeyAndOrderFront(nil)
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -607,6 +618,11 @@ final class LaunchLinks: NSObject {
       let link = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?
         .stringValue
     else { return }
+    show(link)
+  }
+
+  /// Opens a link in the window, also in a closed one.
+  func show(_ link: String) {
     window?.makeKeyAndOrderFront(nil)
     open([link])
   }

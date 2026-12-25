@@ -204,6 +204,7 @@ void main() {
         'devices',
         'twitch',
         'addSource',
+        'sourceCredit',
         'sources',
         'settings',
         'subtitles',
@@ -287,10 +288,19 @@ void main() {
         'account',
         // META-042: the one-time notice about trace.moe frame search.
         'frameSearch',
+        // META-043: which database each field of a title came from.
+        'fieldSources',
+        'sourceField',
+        'sourceOpen',
+        'sourceWikipedia',
         // UI-079: files opened from the Finder.
         'openFiles',
         // UI-039: uploading from a computer's browser into «Личное».
         'webUpload',
+        // UI-082: a title handed over by another Apple device.
+        'handoff',
+        // PKG-013: the banner of the demo library.
+        'demo',
       ];
       for (final k in _keys(en)) {
         expect(

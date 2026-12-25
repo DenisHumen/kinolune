@@ -12,6 +12,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -78,6 +79,10 @@ class HomeScreen extends StatefulWidget {
 /// from the start.
 class _HeroPick {
   const _HeroPick(this.item, {this.resume, this.next, this.chosen = false});
+
+  /// The next title of a franchise can be a movie: it is no episode then.
+  _HeroPick.upNext(UpNextEntry e)
+    : this(e.show, next: e.episode.kind == ItemKind.episode ? e.episode : null);
 
   /// The movie or the show: artwork, title, overview.
   final LibraryItem item;
@@ -313,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
           valueListenable: _next,
           builder: (context, next, _) => _UpNextRow(
             entries: next,
-            onFocus: (e, f) => _feature(_HeroPick(e.show, next: e.episode), f),
+            onFocus: (e, f) => _feature(_HeroPick.upNext(e), f),
           ),
         ),
         // One «Недавно добавленные» row of movies and shows.
@@ -459,7 +464,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (next != null && next.after.isAfter(e.updatedAt)) break;
       return _HeroPick(e.show ?? item, resume: e);
     }
-    if (next != null) return _HeroPick(next.show, next: next.episode);
+    if (next != null) return _HeroPick.upNext(next);
     return _HeroPick(initial);
   }
 
@@ -484,7 +489,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The episode Up Next offers for the show of [pick].
   LibraryItem? _nextFor(_HeroPick pick) {
     for (final e in _next.value) {
-      if (e.show.id == pick.item.id) return e.episode;
+      if (e.show.id == pick.item.id) return _HeroPick.upNext(e).next;
     }
     return null;
   }
@@ -789,7 +794,8 @@ class _ContinueRow extends StatelessWidget {
   }
 }
 
-/// Up Next: the next episode of shows whose last episode was finished.
+/// Up Next: the next episode of shows whose last episode was finished, or
+/// the next title of the franchise.
 class _UpNextRow extends StatelessWidget {
   const _UpNextRow({required this.entries, required this.onFocus});
 
@@ -815,8 +821,8 @@ class _UpNextRow extends StatelessWidget {
             seed: e.episode.id,
             imageUrl: e.episode.backdropUrl ?? e.show.backdropUrl,
             title: e.show.title,
-            subtitle: '${episodeCode(l, e.episode)} · ${e.episode.title}',
-            badge: l.homeBadgeEpisode,
+            subtitle: upNextSubtitle(l, e),
+            badge: e.franchise ? l.homeBadgeFranchise : l.homeBadgeEpisode,
             previewItem: e.show,
             onDetails: () => openItem(context, e.show),
             onFocus: (f) => onFocus(e, f),
@@ -870,8 +876,11 @@ class _PosterShelf extends StatelessWidget {
           width: d.posterWidth,
           onFocus: (f) => onFocus(items[i], f),
           // BUG-203: the pointer chooses for the banner too; no window
-          // beside the poster.
-          onHighlight: d.isDesktop ? (h) => onFocus(items[i], h) : null,
+          // beside the poster. UI-081: also the pointer of an iPad.
+          onHighlight:
+              d.isDesktop || defaultTargetPlatform == TargetPlatform.iOS
+              ? (h) => onFocus(items[i], h)
+              : null,
           preview: false,
           onTap: () => openItem(context, items[i]),
           // UI-012: «Исправить распознавание» right from the home screen.

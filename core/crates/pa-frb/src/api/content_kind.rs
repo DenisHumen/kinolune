@@ -77,6 +77,18 @@ impl CoreLibrary {
         )?)
     }
 
+    /// The frame shown instead of the missing poster of a movie or show
+    /// item (META-043): of the file it plays, of a show's first episode.
+    /// `None` before the providers were asked about it.
+    pub fn title_frame(&self, item_id: String) -> Result<Option<Vec<u8>>> {
+        Ok(self.catalog().title_frame(
+            super::library::item_ref(&item_id)?,
+            &c::frame_search::FfmpegFrames {
+                width: c::video_frames::FRAME_WIDTH,
+            },
+        )?)
+    }
+
     /// What the subfolders of `dir` (relative, `""` for the root) of
     /// source `source_id` hold.
     pub fn folder_kinds(&self, source_id: i64, dir: String) -> Result<Vec<CoreFolderKind>> {

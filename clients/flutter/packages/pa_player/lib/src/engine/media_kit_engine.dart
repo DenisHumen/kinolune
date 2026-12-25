@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:pa_haptics/pa_haptics.dart' show FilmSoundSource;
 
 import '../music/audio_format.dart' show BitPerfectEngine;
 import '../play_request.dart';
@@ -26,6 +27,7 @@ import 'embed_probe.dart';
 import '../system/linux_passthrough.dart';
 import 'exclusive_device.dart';
 import 'exclusive_output.dart';
+import 'level_tap.dart';
 import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
@@ -116,6 +118,7 @@ class MediaKitEngine
         AudioPassthroughEngine,
         BitPerfectEngine,
         VideoTrackEngine,
+        SoundLevelsEngine,
         NativeVideoEngine {
   ///
   /// [videoTexture]: `false` plays video without a Flutter texture (no
@@ -1031,6 +1034,7 @@ class MediaKitEngine
           start: i == index && start > Duration.zero ? start : null,
         ),
     ];
+    _levels?.jumped();
     await _player.open(mk.Playlist(medias, index: index), play: play);
     unawaited(oldCopies.clear());
     _probe?.start();
@@ -1056,6 +1060,7 @@ class MediaKitEngine
     _lastSeek = DateTime.now();
     _lastSeekTo = position;
     _speedWarm = false;
+    _levels?.jumped();
     final atEnd = _state.value.completed;
     await _player.seek(position);
     if (atEnd) await _playingAfterEnd();
@@ -1095,24 +1100,60 @@ class MediaKitEngine
   bool _speedFilter = false;
 
   Future<void> _keepSpeedFilter() async {
-    final p = _player.platform;
-    if (_disposed || p is! mk.NativePlayer || mpvOptions.containsKey('af')) {
-      return;
-    }
+    if (_disposed || mpvOptions.containsKey('af')) return;
     _speedFilter = true;
-    final af = withSpeedFilter(_audioProps['af'] ?? '');
+    await _applyAf();
+  }
+
+  /// The filter of [AudioProcessing], and the one that measures the sound
+  /// (PLAY-023); with [_speedFilter] they make mpv's `af`.
+  String _processing = '';
+  String? _tap;
+
+  Future<bool> _applyAf() async {
+    final p = _player.platform;
+    // Diagnostics overrides (mpvOptions) win.
+    if (_disposed || p is! mk.NativePlayer || mpvOptions.containsKey('af')) {
+      return false;
+    }
+    final af = LevelFilter.chain(
+      tap: _tap,
+      processing: _processing,
+      speed: _speedFilter,
+    );
+    if (_audioProps['af'] == af) return true;
+    // Before the call: another one may come while it waits.
+    _audioProps['af'] = af;
     try {
       await p.setProperty('af', af);
-      _audioProps['af'] = af;
+      return true;
     } catch (err) {
+      _audioProps.remove('af');
       debugPrint('pa_player: mpv af=$af failed: $err');
+      return false;
     }
   }
 
-  /// The filter chain [af] with the speed filter at its end.
-  @visibleForTesting
-  static String withSpeedFilter(String af) =>
-      af.isEmpty ? 'scaletempo2' : '$af,scaletempo2';
+  @override
+  FilmSoundSource? get soundLevels =>
+      _levels ??= _isVideo && !mpvOptions.containsKey('af')
+      ? MpvLevelTap(
+          setTap: (filter) async {
+            await _ready;
+            // The filter goes with libmpv, and the pipe must outlive it.
+            if (_disposed) await _gone.future;
+            _tap = filter;
+            return _applyAf();
+          },
+          audioPts: () async {
+            final p = _player.platform;
+            if (_disposed || p is! mk.NativePlayer) return null;
+            return double.tryParse((await p.getProperty('audio-pts')).trim());
+          },
+        )
+      : null;
+  MpvLevelTap? _levels;
+  final Completer<void> _gone = Completer();
 
   @override
   Future<void> setVolume(double volume) async {
@@ -1143,6 +1184,7 @@ class MediaKitEngine
   @override
   Future<void> jump(int index) {
     _retryExclusive();
+    _levels?.jumped();
     return _player.jump(index);
   }
 
@@ -1352,17 +1394,19 @@ class MediaKitEngine
     final p = _player.platform;
     if (_disposed || p is! mk.NativePlayer) return;
     for (final e in processing.mpvProperties.entries) {
-      final value = e.key == 'af' && _speedFilter
-          ? withSpeedFilter(e.value)
-          : e.value;
-      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == value) {
+      if (e.key == 'af') {
+        _processing = e.value;
+        await _applyAf();
+        continue;
+      }
+      if (mpvOptions.containsKey(e.key) || _audioProps[e.key] == e.value) {
         continue;
       }
       try {
-        await p.setProperty(e.key, value);
-        _audioProps[e.key] = value;
+        await p.setProperty(e.key, e.value);
+        _audioProps[e.key] = e.value;
       } catch (err) {
-        debugPrint('pa_player: mpv ${e.key}=$value failed: $err');
+        debugPrint('pa_player: mpv ${e.key}=${e.value} failed: $err');
       }
     }
   }
@@ -1461,7 +1505,9 @@ class MediaKitEngine
   @override
   Future<void> setAudioTrack(MediaTrack track) async {
     final t = _tracks.audio.where((a) => a.id == track.id);
-    if (t.isNotEmpty) await _player.setAudioTrack(t.first);
+    if (t.isEmpty) return;
+    _levels?.jumped();
+    await _player.setAudioTrack(t.first);
   }
 
   @override
@@ -1777,6 +1823,8 @@ class MediaKitEngine
       await s.cancel();
     }
     await _player.dispose();
+    _gone.complete();
+    unawaited(_levels?.stop());
     unawaited(_copies.clear());
     // MUS-009: the device goes back to the others.
     unawaited(_exclusiveStep.then((_) => _device.give()));
@@ -1790,19 +1838,30 @@ class MediaKitEngine
 /// host destroys a Flutter engine that outlived its activity only after the
 /// libmpv players in it are gone; a player left running would call back
 /// into the dead isolate and crash the process. A computer asks before it
-/// quits (BUG-253), with the same end if a film is still on.
+/// quits (BUG-253), with the same end if a film is still on. An engine that
+/// can hand its film to libmpv ends with them ([disposeToo]).
 class EngineShutdown {
   EngineShutdown._();
 
   static const channelName = 'app.kinolune/engine';
   static bool _listening = false;
 
+  /// Disposes the engines that are not [MediaKitEngine]s (PLAY-APL-014). By
+  /// the time it returns, before its future is done, none of them may make a
+  /// [MediaKitEngine] any more.
+  static Future<void> Function()? disposeToo;
+
+  /// Every film ends. Together: one that hangs does not keep the others.
+  @visibleForTesting
+  static Future<void> disposeAll() =>
+      Future.wait([?disposeToo?.call(), MediaKitEngine.disposeAll()]);
+
   static void ensureListening() {
     if (_listening || kIsWeb || Platform.isIOS) return;
     if (Platform.environment.containsKey('FLUTTER_TEST')) return;
     _listening = true;
     if (!Platform.isAndroid) {
-      onExit(MediaKitEngine.disposeAll);
+      onExit(disposeAll);
       return;
     }
     const MethodChannel(channelName).setMethodCallHandler((call) async {

@@ -7,7 +7,7 @@
 
 ## Как поставить (для владельца и пользователей)
 
-Приложение подписано ad-hoc, без Apple Developer ID, и не нотаризовано (это PKG-008 и PKG-012),
+Пока в CI нет ключей Apple, приложение подписано ad-hoc, без Apple Developer ID, и не нотаризовано (это PKG-008 и PKG-012),
 поэтому Gatekeeper не пускает его при первом запуске («Не удаётся открыть Kinolune» или «Apple не может
 проверить…»).
 
@@ -63,6 +63,7 @@ packaging/app/macos/mpv-frameworks.sh clients/flutter/packages/media_kit_libs_ma
 # 2. приложение
 cd clients/flutter/app
 CARGO_KINOLUNE_FLAVOR=full flutter build macos --release --dart-define=KINOLUNE_FLAVOR=full
+# 2а. по желанию — свой движок Apple (см. ниже), до сборки приложения
 # 3. libsmb2, лицензии, ad-hoc подпись, zip
 packaging/app/macos/package.sh clients/flutter/app/build/macos/Build/Products/Release/Kinolune.app \
   0.1.0-dev.1 dist <libsmb2-macos-arm64> [<libsmb2-macos-x86_64>]
@@ -72,9 +73,26 @@ packaging/app/macos/package.sh clients/flutter/app/build/macos/Build/Products/Re
 С одним артефактом (`macos-arm64`) фреймворки получаются только arm64 — тогда и приложение
 собирайте для одной архитектуры.
 
+### Свой движок Apple (PLAY-APL-014)
+
+Чтобы в приложении был «Новый движок плеера» (экспериментальные функции, по умолчанию выключен), перед
+шагом 2:
+
+```bash
+PA_FLAVOR=full tools/bindings/build-xcframework.sh macos
+clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks \
+  <libmpv-macos-arm64> [<libmpv-macos-x86_64>]
+packaging/app/apple-engine.sh on macos && (cd clients/flutter/app && flutter pub get)
+```
+
+libmpv и FFmpeg тогда приходят вместе с движком, а `Mpv.framework` только переотдаёт их media_kit — вторых
+копий в бандле нет. Скрипт пишет `clients/flutter/app/pubspec_overrides.yaml` (не в git); то, что после него
+изменилось в `pubspec.lock` и `macos/`, не коммитить. Вернуть как было: `packaging/app/apple-engine.sh off`,
+снова шаг 1 и `flutter pub get`. Релизная сборка сделает это сама, когда в `release-app.yml` включат `APPLE_ENGINE` (после первой проверенной сборки).
+
 ## Проверки в CI
 
-- `package.sh`: в `Mpv.framework` есть `-Dgpl=false` и нет `-Dgpl=true`, ни один Mach-O в бандле не
+- `package.sh`: в libmpv (`Mpv.framework`, со своим движком — `Libmpv.framework`) есть `-Dgpl=false` и нет `-Dgpl=true`, ни один Mach-O в бандле не
   ссылается на GPL/nonfree-библиотеки, ядро `pa_frb` на месте, подпись проходит
   `codesign --verify --deep --strict`, entitlements сохранены.
 - Виджет `ContinueWidget.appex` (UI-078) на месте, подписан раньше приложения и сохранил песочницу. Его
@@ -82,9 +100,22 @@ packaging/app/macos/package.sh clients/flutter/app/build/macos/Build/Products/Re
 - `tools/flavor/check-artifacts.sh full` на zip.
 - Смоук: распакованное приложение запускается, через 30 с процесс жив, `screencapture` снимает экран.
 
+## Подпись Developer ID (когда есть ключи)
+
+`package.sh` не меняется и всегда делает образы с ad-hoc подписью. `sign-release.sh` берёт эти образы в
+отдельной задаче, рядом с которой не работает чужой код: подписывает всё вложенное изнутри наружу, потом
+приложение, нотаризует и скрепляет билетом приложение и новый DMG, спрашивает Gatekeeper. Из образа
+уходит «Установка — Install.txt», из лицензий — текст про сборку без нотаризации. Новое расширение
+(`.appex`, `.xpc`) требует своего файла в `entitlements/`, иначе релиз остановится.
+
 ## Не сделано
 
-- Нотаризация, Developer ID, hardened runtime, DMG, Sparkle/Homebrew — PKG-008 (нужен PKG-012).
+- Developer ID, hardened runtime и нотаризация готовы, но ждут ключей владельца (PKG-012): задачи
+  `apple-preflight` и `macos-sign` в `release-app.yml`, скрипт `sign-release.sh`, права —
+  `entitlements/app.kinolune.plist`. На настоящих ключах ещё не запускались. Что сделать владельцу —
+  [docs/dev/apple-release.md](../../../docs/dev/apple-release.md).
+- Homebrew: шаблон cask — [`packaging/homebrew`](../../homebrew/kinolune.rb.in), заполняется на каждом
+  подписанном релизе и лежит в артефакте `release-<версия>`; нигде не опубликован.
 - App Sandbox: выключен, пока у приложения нет security-scoped bookmarks для папок медиатеки
   (ADR-0089). Сборке для Mac App Store он понадобится.
 - Аппаратное декодирование с GL-интеропом VideoToolbox: libmpv собран без Cocoa (`gl-cocoa`), видео

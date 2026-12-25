@@ -335,6 +335,7 @@ void main() {
       navigator: t.widget<MaterialApp>(find.byType(MaterialApp)).navigatorKey!,
       goHome: () {},
       allowed: ValueNotifier(true),
+      open: (_, {positionMs, required wanted}) async => RemoteNo.failed,
     );
     openNowPlaying(_shellContext(t));
     await settle(t, 6);

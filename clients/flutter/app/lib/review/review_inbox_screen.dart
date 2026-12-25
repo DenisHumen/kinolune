@@ -22,6 +22,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
+import 'field_sources.dart';
 import 'folder_rules_section.dart';
 import 'knowledge_section.dart';
 import '../widgets/empty_art.dart';
@@ -703,6 +704,8 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
             ),
             const SizedBox(height: 16),
           ],
+          // META-043: which source gave which field of the card.
+          FieldSourcesSection(itemId: _e.itemId),
           Text(l.reviewCandidates, style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           if (_e.candidates.where((c) => !c.current).isEmpty)

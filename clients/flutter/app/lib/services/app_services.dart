@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart'
     show getApplicationCacheDirectory, getApplicationDocumentsDirectory;
 import 'package:pa_player/pa_player.dart'
     show
+        AppleEngine,
         AudioProfile,
         Equalizer,
         LinuxExclusiveDevice,
@@ -67,6 +68,8 @@ import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../remote/remote_controller.dart';
 import '../remote/remote_island.dart';
+import '../remote/watch_library.dart';
+import '../remote/watch_remote.dart';
 import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
@@ -150,6 +153,7 @@ class AppServices extends ChangeNotifier {
     this.osUpdates,
     this.liveUploadLink,
     Haptics? haptics,
+    FilmHaptics? filmHaptics,
     UiSounds? uiSounds,
     Notifier? notifier,
     SystemTransparency? systemTransparency,
@@ -157,6 +161,7 @@ class AppServices extends ChangeNotifier {
     TvMode? tvMode,
   }) : _tvModeOverride = tvMode,
        haptics = haptics ?? Haptics.instance,
+       filmHaptics = filmHaptics ?? FilmHaptics.instance,
        // SYNC-021: interface settings on the profile's other devices.
        uiSettings =
            uiSettings ??
@@ -718,6 +723,13 @@ class AppServices extends ChangeNotifier {
     privacy: profileControl,
   );
 
+  /// EXT-002: the same remote on an Apple Watch.
+  late final WatchRemote watchRemote = WatchRemote(
+    remote,
+    mayShowTitle: () => profileControl.mayLeaveApp,
+    privacy: profileControl,
+  );
+
   /// UI-051: the remote outside the window of a Mac.
   final ValueNotifier<bool> remotePanel = ValueNotifier(true);
 
@@ -1059,6 +1071,9 @@ class AppServices extends ChangeNotifier {
   /// отдачи» are [Haptics.enabled] and [Haptics.intensity].
   final Haptics haptics;
 
+  /// The phone vibrates with the sound of a film (PLAY-023).
+  final FilmHaptics filmHaptics;
+
   /// Interface sounds (UI-065): «Звуки интерфейса» is [UiSounds.enabled].
   final UiSounds uiSounds;
 
@@ -1096,6 +1111,11 @@ class AppServices extends ChangeNotifier {
   /// «Частота монитора как у видео» (PLAY-DSK-008, Windows): off by default,
   /// the screen goes dark for a second when the rate changes.
   final ValueNotifier<bool> monitorFrameRate = ValueNotifier(false);
+
+  /// «Новый движок плеера» (PLAY-APL-014): films on our own Apple engine.
+  /// Off until the user turns it on; only where the build has the engine
+  /// ([AppleEngine.available]).
+  final ValueNotifier<bool> appleEngine = ValueNotifier(false);
 
   /// «Звук» (PLAY-AND-004): passthrough to a receiver that takes the
   /// format, or always PCM. By default as [AudioOutputMode.standard].
@@ -1152,6 +1172,17 @@ class AppServices extends ChangeNotifier {
 
   /// Overrides the media_kit engine (tests use pa_player's FakePlayerEngine).
   final PlayerEngineFactory? playerEngineFactory;
+
+  /// Our own Apple engine is in the build and turned on.
+  bool get filmsOnAppleEngine =>
+      appleEngine.value && AppleEngine.available.value;
+
+  /// The engine of films and episodes: with [appleEngine] our own, which
+  /// hands over to the usual one by itself. Music, trailers and Twitch stay
+  /// with [playerEngineFactory].
+  PlayerEngineFactory? get filmEngineFactory => filmsOnAppleEngine
+      ? AppleEngine.wrap(playerEngineFactory)
+      : playerEngineFactory;
 
   /// Name and avatar of the active profile (UI-004); null until it is
   /// named. On the Rust core it is the core's active profile (LIB-012).
@@ -1456,6 +1487,18 @@ class AppServices extends ChangeNotifier {
     haptics.intensity.value = HapticIntensity.fromName(
       await preferences.read(Preferences.hapticsIntensity),
     );
+    final film = await preferences.read(Preferences.filmHaptics);
+    filmHaptics.enabled.value = film == null
+        ? filmHaptics.onByDefault
+        : film == 'true';
+    final percent = int.tryParse(
+      await preferences.read(Preferences.filmHapticsStrength) ?? '',
+    );
+    filmHaptics.strength.value = percent == null
+        ? FilmHaptics.defaultStrength
+        : percent.clamp(10, 100) / 100;
+    filmHaptics.loudOnly.value =
+        await preferences.read(Preferences.filmHapticsLoudOnly) == 'true';
     final sounds = await preferences.read(Preferences.uiSounds);
     uiSounds.enabled.value = sounds == null
         ? uiSounds.onByDefault
@@ -1480,6 +1523,8 @@ class AppServices extends ChangeNotifier {
     );
     monitorFrameRate.value =
         await preferences.read(Preferences.monitorFrameRate) == 'true';
+    appleEngine.value =
+        await preferences.read(Preferences.appleEngine) == 'true';
     displayMatch.value = _displayMatchOf(
       await preferences.read(Preferences.displayMatch),
     );
@@ -1631,6 +1676,10 @@ class AppServices extends ChangeNotifier {
     }
     _loaded = true;
     notifyListeners();
+    // EXT-005: the watch reads the library without waiting for the family.
+    watchRemote
+      ..library = WatchLibrary(this)
+      ..start();
     unawaited(startWatching());
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
@@ -1670,10 +1719,14 @@ class AppServices extends ChangeNotifier {
     remoteIsland.start();
     try {
       await sync.start();
+      remote.connected();
     } catch (e) {
       // Pairing still works from the Devices screen; sync retries there.
       debugPrint('Sync not started: $e');
     }
+    // The family is known now: a key of the watch that started the app can
+    // find its device.
+    watchRemote.familyStarted();
   }
 
   /// Progress or lists changed behind the library's back (another device,
@@ -2517,6 +2570,38 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  /// «Вибрация в такт звуку» (PLAY-023); a choice equal to the default of
+  /// the device is not stored.
+  Future<void> setFilmHaptics(bool value) async {
+    filmHaptics.enabled.value = value;
+    await preferences.write(
+      Preferences.filmHaptics,
+      value == filmHaptics.onByDefault ? null : '$value',
+    );
+  }
+
+  /// Its strength, 0.1–1, once the slider is let go; it is felt at once.
+  Future<void> setFilmHapticsStrength(double value) async {
+    final percent = (value * 100).round();
+    filmHaptics.strength.value = percent / 100;
+    unawaited(filmHaptics.preview());
+    await preferences.write(
+      Preferences.filmHapticsStrength,
+      percent == (FilmHaptics.defaultStrength * 100).round()
+          ? null
+          : '$percent',
+    );
+  }
+
+  /// «Только громкие сцены».
+  Future<void> setFilmHapticsLoudOnly(bool value) async {
+    filmHaptics.loudOnly.value = value;
+    await preferences.write(
+      Preferences.filmHapticsLoudOnly,
+      value ? 'true' : null,
+    );
+  }
+
   /// «Затемнять другие мониторы» (PLAY-DSK-005).
   Future<void> setDimOtherDisplays(bool value) async {
     SystemPip.instance.dimOthers.value = value;
@@ -2532,6 +2617,11 @@ class AppServices extends ChangeNotifier {
       Preferences.monitorFrameRate,
       value ? 'true' : null,
     );
+  }
+
+  Future<void> setAppleEngine(bool value) async {
+    appleEngine.value = value;
+    await preferences.write(Preferences.appleEngine, value ? 'true' : null);
   }
 
   Future<void> setSkipSeconds(int value) async {
@@ -3014,6 +3104,7 @@ class AppServices extends ChangeNotifier {
     musicHandoff.dispose();
     twitchWatch.dispose();
     remoteIsland.dispose();
+    watchRemote.dispose();
     remote.dispose();
     remoteAllowed.dispose();
     remotePanel.dispose();
@@ -3055,6 +3146,7 @@ class AppServices extends ChangeNotifier {
     trickplayGenerate.dispose();
     displayMatch.dispose();
     monitorFrameRate.dispose();
+    appleEngine.dispose();
     audioOutputMode.dispose();
     androidPlayer.dispose();
     animeDataUpdates.dispose();

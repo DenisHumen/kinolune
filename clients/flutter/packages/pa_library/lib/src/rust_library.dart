@@ -19,6 +19,7 @@ import 'auto_recognition.dart';
 import 'content_kinds.dart';
 import 'disc.dart';
 import 'episode_order.dart';
+import 'franchise.dart';
 import 'hash_dataset.dart';
 import 'item_details.dart';
 import 'library.dart';
@@ -77,6 +78,7 @@ class RustLibrary
         LibrarySubtitles,
         LibraryOnlineSubtitles,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryOriginalLanguage,
         LibraryMusic,
         LibraryParts,
@@ -98,6 +100,7 @@ class RustLibrary
         LibraryAudiobooks,
         LibraryLyrics,
         LibraryAiring,
+        LibraryFranchises,
         LibraryTwitchSources {
   final CoreLibrary _core;
   final String? _tempDir;
@@ -1706,6 +1709,16 @@ class RustLibrary
           ),
       ],
       recognizedByFrames: d.recognizedByFrames,
+      fieldSources: [
+        for (final s in d.fieldSources)
+          FieldSource(
+            field: s.field,
+            provider: s.provider,
+            url: s.url,
+            credit: s.credit,
+            agreed: s.agreed,
+          ),
+      ],
       extras: [for (final e in d.extras) ?_extra(e)],
       tech: t == null
           ? null
@@ -2072,6 +2085,10 @@ class RustLibrary
         part.localPath ?? streamUrl(base!, video.sourceId, part.relPath),
     ];
   }
+
+  @override
+  Future<Uint8List?> titleFrame(String itemId) =>
+      _core.titleFrame(itemId: itemId);
 
   @override
   Future<Uint8List?> ownVideoFrame(OwnVideo video) =>
@@ -3358,6 +3375,14 @@ class RustLibrary
       checkedAt: DateTime.fromMillisecondsSinceEpoch(a.checkedAtMs),
       offline: a.offline,
     );
+  }
+
+  @override
+  Future<FranchiseNext?> franchiseNext(String itemId) async {
+    final n = await _core.franchiseNext(itemId: itemId);
+    return n == null
+        ? null
+        : FranchiseNext(title: _item(n.title), play: _item(n.play));
   }
 
   @override

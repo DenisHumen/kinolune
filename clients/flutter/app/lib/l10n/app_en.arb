@@ -150,6 +150,14 @@
       }
     }
   },
+  "aboutWikimediaHeading": "Rare films and series",
+  "@aboutWikimediaHeading": {
+    "description": "Heading of the Wikimedia attribution on the About screen"
+  },
+  "aboutWikimediaNotice": "What TMDB does not know is looked up in Wikidata (CC0), Wikipedia (CC BY-SA 4.0) and Wikimedia Commons (free licences, the author is named on the card). Only the title or an id is sent there.",
+  "@aboutWikimediaNotice": {
+    "description": "Attribution of Wikidata, Wikipedia and Wikimedia Commons"
+  },
   "accountBannedForever": "Cloud features are off; everything local works. If this is a mistake, write to us.",
   "accountBannedReason": "Reason: {reason}",
   "@accountBannedReason": {
@@ -1572,6 +1580,8 @@
   "@commonUnsavedTitle": {
     "description": "Title of the dialog when a page is left with unsaved changes"
   },
+  "demoBanner": "Demo library",
+  "demoLeave": "Leave the demo",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
@@ -2588,6 +2598,10 @@
       }
     }
   },
+  "fieldSourcesTitle": "Where the data comes from",
+  "@fieldSourcesTitle": {
+    "description": "Section on the page that fixes a recognition: which source gave which field"
+  },
   "filesChooseFolder": "Choose a place",
   "@filesChooseFolder": {
     "description": "Folder picker title at the list of sources."
@@ -3017,6 +3031,10 @@
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
+  "handoffNotHere": "This title is not in the library here",
+  "@handoffNotHere": {
+    "description": "Notice (UI-082): another Apple device handed over a film or show that this library does not have."
+  },
   "healthAddSource": "Add",
   "@healthAddSource": {
     "description": "Health screen: button that opens the sources."
@@ -3245,6 +3263,10 @@
   "homeBadgeEpisode": "Episode",
   "@homeBadgeEpisode": {
     "description": "Type badge on a Continue Watching or Up Next card."
+  },
+  "homeBadgeFranchise": "Next in the franchise",
+  "@homeBadgeFranchise": {
+    "description": "Badge on an Up Next card: another title of the franchise of the show that was finished."
   },
   "homeBadgeMovie": "Movie",
   "@homeBadgeMovie": {
@@ -4065,6 +4087,10 @@
       }
     }
   },
+  "menuAudio": "Audio",
+  "@menuAudio": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the audio tracks of the film (⌥⌘A)."
+  },
   "menuBack": "Back",
   "@menuBack": {
     "description": "macOS menu bar, View: goes back like Esc (⌘[)."
@@ -4097,6 +4123,10 @@
         "example": "Kinolune"
       }
     }
+  },
+  "menuMute": "Mute",
+  "@menuMute": {
+    "description": "Menu bar of macOS and iPadOS, Playback: sound off and on (⌥⌘↓)."
   },
   "menuNext": "Next",
   "@menuNext": {
@@ -4137,6 +4167,14 @@
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
   },
+  "menuSkipBack": "Skip Back",
+  "@menuSkipBack": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds back (⌘J)."
+  },
+  "menuSkipForward": "Skip Forward",
+  "@menuSkipForward": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds forward (⌘L)."
+  },
   "menuSources": "Sources…",
   "@menuSources": {
     "description": "macOS menu bar, File: opens the Sources screen (⇧⌘O)."
@@ -4145,10 +4183,22 @@
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuSubtitles": "Subtitles",
+  "@menuSubtitles": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the subtitles of the film (⌥⌘S)."
+  },
   "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
+  },
+  "menuVolumeDown": "Volume Down",
+  "@menuVolumeDown": {
+    "description": "Menu bar of macOS and iPadOS, Playback: quieter (⌘↓)."
+  },
+  "menuVolumeUp": "Volume Up",
+  "@menuVolumeUp": {
+    "description": "Menu bar of macOS and iPadOS, Playback: louder (⌘↑)."
   },
   "menuWindow": "Window",
   "@menuWindow": {
@@ -7927,6 +7977,14 @@
   "@settingsExperimentalAchievements": {
     "description": "Experimental features (SUB-023)"
   },
+  "settingsExperimentalAppleEngine": "New player engine",
+  "@settingsExperimentalAppleEngine": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
+  "settingsExperimentalAppleEngineHint": "Films play through Apple's video system",
+  "@settingsExperimentalAppleEngineHint": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
   "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
   "@settingsExperimentalSubtitle": {
     "description": "Experimental features (SUB-023)"
@@ -7994,6 +8052,19 @@
   "settingsGroupProfile": "Profile",
   "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
   "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
+  "settingsHapticsFilm": "Vibrate with the sound",
+  "@settingsHapticsFilm": {
+    "description": "PLAY-023: a switch; the phone vibrates with the loud bass of a film."
+  },
+  "settingsHapticsFilmLoudOnly": "Loud scenes only",
+  "@settingsHapticsFilmLoudOnly": {
+    "description": "PLAY-023: a switch under «Vibrate with the sound»."
+  },
+  "settingsHapticsFilmStrength": "Vibration strength",
+  "@settingsHapticsFilmStrength": {
+    "description": "PLAY-023: the label of a slider in percent."
+  },
+  "settingsHapticsFilmSubtitle": "Booms and bass in films, felt in your hand.",
   "settingsHapticsIntensity": "Strength",
   "@settingsHapticsIntensity": {
     "description": "UI-062: how strong the haptic feedback is."
@@ -8941,6 +9012,78 @@
   },
   "sourceContentMusic": "Music",
   "sourceContentPersonal": "Personal media",
+  "sourceCredit": "Source of the {field}: {source}, {credit}",
+  "@sourceCredit": {
+    "description": "Credit under the description: the field, its source, the author and licence",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      },
+      "credit": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceFieldAgreed": "{field} ({count, plural, one{{count} source agrees} other{{count} sources agree}})",
+  "@sourceFieldAgreed": {
+    "description": "A field several sources gave the same value of",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourceFieldBackdrop": "picture",
+  "@sourceFieldBackdrop": {
+    "description": "A field of the card, in a list after the name of its source (its wide picture)"
+  },
+  "sourceFieldGenres": "genres",
+  "@sourceFieldGenres": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldOverview": "description",
+  "@sourceFieldOverview": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPeople": "cast and crew",
+  "@sourceFieldPeople": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldPoster": "poster",
+  "@sourceFieldPoster": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldRuntime": "running time",
+  "@sourceFieldRuntime": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldTitle": "title",
+  "@sourceFieldTitle": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceFieldYear": "year",
+  "@sourceFieldYear": {
+    "description": "A field of the card, in a list after the name of its source"
+  },
+  "sourceOpen": "Open the page on {source}",
+  "@sourceOpen": {
+    "description": "Tooltip of the button that opens the page of a data source",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceWikipedia": "Wikipedia",
+  "@sourceWikipedia": {
+    "description": "Name of Wikipedia as a data source"
+  },
   "sourcesAddClouds": "Cloud storage",
   "@sourcesAddClouds": {
     "description": "Add source list: header above MEGA, Google Drive, OneDrive and Dropbox (NET-017)."

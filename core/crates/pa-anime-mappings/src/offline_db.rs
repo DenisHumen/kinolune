@@ -38,6 +38,22 @@ pub struct OfflineEntry {
     /// Used by the title index (META-007); see [`keep_synonym`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub synonyms: Vec<String>,
+    /// First month of the season it began in: 1, 4, 7 or 10 (META-044).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month: Option<u8>,
+    /// Entries with the same number are parts of one franchise
+    /// ([`crate::franchise`]); `None` for a title of its own, and in a
+    /// bundle written before META-044.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub franchise: Option<u32>,
+}
+
+impl OfflineEntry {
+    /// When it came out, as `YYYYMM`; a year alone counts as its end.
+    pub fn released(&self) -> Option<u32> {
+        let year = u32::from(self.year?);
+        Some(year * 100 + self.month.map_or(12, u32::from))
+    }
 }
 
 /// Whether a synonym is worth bundling: every letter is Latin, Cyrillic,
@@ -96,7 +112,8 @@ pub struct UpstreamMeta {
 /// recognised provider ID are skipped.
 pub fn parse_upstream_jsonl(input: impl BufRead) -> Result<(UpstreamMeta, Vec<OfflineEntry>)> {
     let mut meta = None;
-    let mut entries = Vec::new();
+    let mut entries: Vec<OfflineEntry> = Vec::new();
+    let mut links = crate::franchise::Links::default();
     for (n, line) in input.lines().enumerate() {
         let line = line?;
         if line.trim().is_empty() {
@@ -130,6 +147,13 @@ pub fn parse_upstream_jsonl(input: impl BufRead) -> Result<(UpstreamMeta, Vec<Of
                 .pointer("/animeSeason/year")
                 .and_then(Value::as_u64)
                 .and_then(|x| u16::try_from(x).ok()),
+            month: match v.pointer("/animeSeason/season").and_then(Value::as_str) {
+                Some("WINTER") => Some(1),
+                Some("SPRING") => Some(4),
+                Some("SUMMER") => Some(7),
+                Some("FALL") => Some(10),
+                _ => None,
+            },
             ..Default::default()
         };
         for syn in v
@@ -155,9 +179,17 @@ pub fn parse_upstream_jsonl(input: impl BufRead) -> Result<(UpstreamMeta, Vec<Of
             }
         }
         if e.ids != AnimeIds::default() {
+            let urls = |key: &str| v.get(key).and_then(Value::as_array).into_iter().flatten();
+            for url in urls("sources").filter_map(Value::as_str) {
+                links.own(entries.len(), url);
+            }
+            for url in urls("relatedAnime").filter_map(Value::as_str) {
+                links.relate(entries.len(), url);
+            }
             entries.push(e);
         }
     }
+    crate::franchise::assign(&mut entries, &links);
     let meta = meta.ok_or_else(|| Error::Parse("empty input".into()))?;
     if !meta.license_name.contains("ODbL") {
         return Err(Error::Invalid(format!(

@@ -79,6 +79,14 @@ impl Catalog {
                  WHERE provider = 'tmdb' AND ext_kind = ?2 AND (work_id = ?1 OR ext_id = ?3)",
                 params![work, ext_kind, id.to_string()],
             )?;
+            // The ids of the title it was taken for (META-043); TMDB gives
+            // the IMDb id of the chosen one.
+            tx.execute(
+                "DELETE FROM external_ids
+                 WHERE work_id = ?1 AND provider IN ('imdb', 'wikidata', 'tvmaze')",
+                [work],
+            )?;
+            tx.execute("DELETE FROM work_field_sources WHERE work_id = ?1", [work])?;
             tx.execute(
                 "INSERT INTO external_ids (work_id, provider, ext_kind, ext_id) VALUES (?1, 'tmdb', ?2, ?3)",
                 params![work, ext_kind, id.to_string()],

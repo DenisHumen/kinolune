@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- EXT-005: the first look of the Apple Watch app. 1 CSS px = 1 pt of a 46 mm watch (208 x 248). -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinolune на Apple Watch: макеты</title>
+<style>
+:root{--t1:#f4f4f5;--t2:#a1a1a8;--card:#1c1c1f;--page:#0e0e10;--line:#29292d}
+*{box-sizing:border-box;margin:0}
+body{background:var(--page);color:var(--t1);font:15px/1.45 -apple-system,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:40px 32px 64px}
+main{max-width:1080px;margin:auto}
+h1{font-size:28px;line-height:1.15;font-weight:600;letter-spacing:-.4px;text-wrap:balance}
+h2{font-size:18px;font-weight:600;margin:0 0 20px}
+.lead{color:var(--t2);max-width:44ch;margin-top:12px}
+.top{display:grid;grid-template-columns:1fr 340px;gap:48px;align-items:center;margin-bottom:64px}
+.path{margin-top:28px;padding:0;list-style:none;display:grid;gap:4px;max-width:420px}
+.path button{all:unset;box-sizing:border-box;width:100%;padding:10px 14px;border-radius:10px;cursor:pointer;color:var(--t2)}
+.path button:hover{color:var(--t1)}
+.path button[aria-current=true]{background:var(--card);color:var(--t1)}
+.path button:focus-visible,.w button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+section{margin-top:56px}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:36px 24px}
+figcaption{margin-top:14px;font-weight:500;text-align:center}
+figcaption small{display:block;color:var(--t2);font-size:13px;font-weight:400;margin-top:2px}
+.case{position:relative;width:236px;height:276px;margin:auto;border-radius:66px;background:#000;border:2px solid #3a3a3f;padding:12px}
+.case:after{content:"";position:absolute;right:-9px;top:70px;width:7px;height:42px;border-radius:0 4px 4px 0;background:#3a3a3f}
+.big{zoom:1.38}
+.w{position:relative;width:208px;height:248px;border-radius:52px;overflow:hidden;background:#000;font-size:15px;line-height:1.2}
+.w button{all:unset;box-sizing:border-box;cursor:pointer}
+.scroll{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;padding:44px 6px 30px}
+.scroll::-webkit-scrollbar{display:none}
+.bar{position:absolute;z-index:5;left:0;right:0;top:0;height:44px;pointer-events:none}
+.w .bar>*{pointer-events:auto;position:absolute;top:12px}
+.w .bar .time{right:26px;top:18px;font-weight:500;font-size:15px}
+.w .bar .ttl{left:26px;top:18px;font-weight:600;font-size:15px}
+.w .round{width:32px;height:32px;border-radius:50%;background:#3a3a3fcc;display:grid;place-items:center}
+.fade{position:absolute;z-index:4;inset:0 0 auto;height:46px;background:linear-gradient(#000 55%,#0000)}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+svg.f{fill:currentColor;stroke:none}
+.art{position:absolute;inset:0;width:100%;height:100%;display:block}
+.w .hero{position:relative;display:block;width:196px;height:148px;border-radius:26px;overflow:hidden;margin-bottom:6px}
+.hero .txt{position:absolute;left:14px;right:14px;bottom:13px}
+.shade:after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 15%,#000b 55%,#000e)}
+.txt,.over{z-index:2}
+b{font-weight:600}
+.sub{color:#ffffffc7;font-size:13px;margin-top:2px}
+.mut{color:var(--t2);font-size:13px}
+.prog{height:4px;border-radius:2px;background:#ffffff45;margin-top:8px;overflow:hidden}
+.prog i{display:block;height:100%;background:#fff;border-radius:2px}
+.w .cell{display:flex;align-items:center;gap:10px;width:196px;min-height:46px;padding:8px 14px;border-radius:23px;background:var(--card);margin-bottom:5px}
+.cell .g{flex:1;min-width:0}
+.cell .g>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell .i{color:var(--t2);flex:none}
+.hd{color:var(--t2);font-size:13px;font-weight:500;padding:8px 14px 6px}
+.w .main{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:46px;border-radius:23px;background:var(--t1);color:#08080a;font-weight:600}
+.w .soft{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:40px;border-radius:20px;background:#3a3a3fcc;font-size:14px;font-weight:500}
+.over{position:absolute;left:12px;right:12px;bottom:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:0 4px}
+.w .post{position:relative;height:138px;border-radius:16px;overflow:hidden}
+.post b{position:absolute;z-index:2;left:10px;right:8px;bottom:10px;font-size:13px;line-height:1.15}
+.key text{font:700 8px -apple-system,system-ui;fill:currentColor;stroke:none;text-anchor:middle}
+.thumb{position:relative;width:46px;height:30px;border-radius:7px;overflow:hidden;flex:none}
+.mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px 22px 14px;gap:8px}
+.keys{display:flex;align-items:center;justify-content:center;gap:10px}
+.w .key{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#3a3a3fb0}
+.w .key.p{width:64px;height:64px;background:var(--t1);color:#08080a}
+.key svg.i{width:22px;height:22px}.key.p svg.i{width:28px;height:28px}
+.spin{width:26px;height:26px;border-radius:50%;border:3px solid #ffffff40;border-top-color:#fff;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+@media (max-width:820px){.top{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="harbor" viewBox="0 0 208 248" preserveAspectRatio="xMidYMid slice"><rect width="208" height="248" fill="#24425c"/><rect y="70" width="208" height="60" fill="#c9764f"/><rect y="52" width="208" height="30" fill="#7c5a68"/><circle cx="138" cy="112" r="17" fill="#ffd9a0"/><path d="M0 128q40-16 84-4t124-6v50H0z" fill="#3a3f52"/><rect y="132" width="208" height="116" fill="#1b3247"/><path d="M118 142h42M112 152h54M124 163h30M116 176h46" stroke="#f0b27c" stroke-width="3" stroke-linecap="round" opacity=".75"/><path d="M0 164q40-26 92 4l-20 80H0z" fill="#0d1720"/><path d="M43 150l5-70h14l5 70z" fill="#e9e2d6"/><path d="M45.500 118l1.400-18h16.200l1.400 18z" fill="#b3453a"/><rect x="45" y="68" width="20" height="13" rx="2" fill="#ffd98a"/><path d="M43 68l12-11 12 11z" fill="#141d27"/></symbol>
+<symbol id="dunes" viewBox="0 0 208 248" preserveAspectRatio="xMidYMid slice"><rect width="208" height="248" fill="#e2a366"/><circle cx="148" cy="62" r="26" fill="#fff0cf"/><path d="M0 116q56-42 112-10t96-14v156H0z" fill="#c67b48"/><path d="M0 156q70-50 130 0t78-10v102H0z" fill="#93502f"/><path d="M0 200q60-34 120-8t88-2v58H0z" fill="#4f2a20"/><path d="M92 132l5-14 5 14zM112 135l4-12 5 12z" fill="#2a1512"/></symbol>
+<symbol id="train" viewBox="0 0 208 248" preserveAspectRatio="xMidYMid slice"><rect width="208" height="248" fill="#101a33"/><circle cx="46" cy="48" r="15" fill="#e8ecff"/><path d="M0 128l44-52 34 34 40-58 46 56 44-34v90H0z" fill="#23365c"/><rect y="150" width="208" height="98" fill="#0a1122"/><rect x="-10" y="136" width="190" height="34" rx="9" fill="#a6303a"/><path d="M8 146h20v11H8zM38 146h20v11H38zM68 146h20v11H68zM98 146h20v11H98zM128 146h20v11h-20z" fill="#ffe2a1"/><path d="M0 175h208" stroke="#5a6b93" stroke-width="3"/></symbol>
+<symbol id="forest" viewBox="0 0 208 248" preserveAspectRatio="xMidYMid slice"><rect width="208" height="248" fill="#a9c8bd"/><rect y="90" width="208" height="158" fill="#7fa79a"/><path d="M10 170l22-90 22 90zM62 176l26-116 26 116zM126 172l20-84 20 84zM168 180l22-104 22 104z" fill="#3f6b62"/><path d="M-10 226l30-116 30 116zM36 232l28-98 28 98zM102 232l34-138 34 138zM158 232l26-92 26 92z" fill="#17342f"/><rect y="214" width="208" height="34" fill="#0c1f1c"/></symbol>
+</defs></svg>
+<main>
+<div class="top">
+  <div>
+    <h1>Kinolune на часах</h1>
+    <p class="lead">Выбрать фильм и включить его на телевизоре, не доставая телефон. Нажимайте прямо на часы, списки листаются колёсиком.</p>
+    <ol class="path" id="path"></ol>
+  </div>
+  <div class="case big"><div class="w" id="live"></div></div>
+</div>
+<section><h2>Медиатека</h2><div class="row" id="r1"></div></section>
+<section><h2>Запуск и пульт</h2><div class="row" id="r2"></div></section>
+<section><h2>Когда что-то не так</h2><div class="row" id="r3"></div></section>
+</main>
+<script>
+const P={play:'<path d="M7 4.500v15l12.500-7.500z"/>',pause:'<path d="M6.500 4.500h4v15h-4zM13.500 4.500h4v15h-4z"/>',tv:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',pc:'<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',pad:'<rect x="5" y="3" width="14" height="18" rx="2.500"/><path d="M11 18h2"/>',phone:'<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M3 3l18 18"/>',find:'<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',back:'<path d="M14.500 5l-7 7 7 7"/>',go:'<path d="M9.500 6l6 6-6 6"/>',film:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.500 4v16M15.500 4v16M4 12h16"/>',show:'<rect x="3" y="8" width="18" height="12" rx="2.500"/><path d="M8 3l4 5 4-5"/>',heart:'<path d="M12 20S4 15 4 9.500A4.200 4.200 0 0 1 12 7.500a4.200 4.200 0 0 1 8 2C20 15 12 20 12 20z"/>',new:'<circle cx="12" cy="12" r="8.500"/><path d="M12 8v8M8 12h8"/>',next:'<path d="M5 5v14l10-7z"/><path d="M16.500 5h2.500v14h-2.500z"/>',list:'<path d="M5 7h14M5 12h14M5 17h9"/>',ok:'<path d="M5 12.500l4.500 4.500L19 7.500"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2.500"/><path d="M8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>',off:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M4 3l16 16"/>',r10:'<path d="M12 4.500a8 8 0 1 1-7.600 5.500M12 4.500l3-2.800M12 4.500l3 2.800"/><text x="12" y="15.500">10</text>',f10:'<path d="M12 4.500a8 8 0 1 0 7.600 5.500M12 4.500l-3-2.800M12 4.500l-3 2.800"/><text x="12" y="15.500">10</text>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>'};
+const I=(n,f)=>`<svg class="i ${f?'f':''}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+const A=n=>`<svg class="art" aria-hidden="true"><use href="#${n}"/></svg>`;
+const T='<span class="time">19:42</span>';
+const bar=(l,back)=>`<div class="fade"></div><div class="bar">${back?`<button class="round" style="left:18px" data-go="${back}" aria-label="Назад">${I('back')}</button>`:''}${l&&!back?`<span class="ttl">${l}</span>`:''}${T}</div>`;
+const cell=(ic,t,s,go,end='')=>`<button class="cell" ${go?`data-go="${go}"`:''}>${ic}<span class="g"><span>${t}</span>${s?`<span class="mut">${s}</span>`:''}</span>${end}</button>`;
+const hero=(a,t,s,p,go)=>`<button class="hero shade" data-go="${go}">${A(a)}<span class="txt"><b>${t}</b><div class="sub">${s}</div><div class="prog"><i style="width:${p}%"></i></div></span></button>`;
+const S={
+home:()=>`<div class="scroll">${hero('harbor','Огни гавани','2 серия, осталось 24 мин',46,'title')}${hero('dunes','Солёный ветер','осталось 1 ч 12 мин',38,'title')}${cell(I('film'),'Фильмы','','films')}${cell(I('show'),'Сериалы','','films')}${cell(I('new'),'Новое','','films')}${cell(I('heart'),'Избранное','','films')}</div><div class="fade"></div><div class="bar"><button class="round" style="left:18px" data-go="search" aria-label="Поиск">${I('find')}</button>${T}</div>`,
+menu:()=>`<div class="scroll">${cell(I('film'),'Фильмы','','films')}${cell(I('show'),'Сериалы','','films')}${cell(I('new'),'Новое','','films')}${cell(I('heart'),'Избранное','','films')}</div><div class="fade"></div><div class="bar"><button class="round" style="left:18px" data-go="search" aria-label="Поиск">${I('find')}</button>${T}</div>`,
+films:()=>`<div class="scroll"><div class="grid">${[['dunes','Солёный ветер'],['train','Огни экспресса'],['forest','Тихий лес'],['harbor','Огни гавани']].map(a=>`<button class="post shade" data-go="title">${A(a[0])}<b>${a[1]}</b></button>`).join('')}</div></div>${bar('', 'home')}`,
+title:()=>`<div class="shade" style="position:absolute;inset:0">${A('harbor')}</div><div class="over"><b style="font-size:19px">Огни гавани</b><div class="sub" style="margin-bottom:10px">2 серия, осталось 24 мин</div><button class="main" data-go="start">${I('play',1)}Смотреть</button><div style="display:flex;gap:6px;margin-top:6px"><button class="soft" style="flex:1" data-go="devices">${I('tv')}Гостиная</button><button class="soft" style="width:52px" data-go="episodes" aria-label="Серии">${I('list')}</button></div></div><div class="bar"><button class="round" style="left:18px" data-go="home" aria-label="Назад">${I('back')}</button>${T}</div>`,
+episodes:()=>`<div class="scroll"><div class="hd" style="padding-top:4px">Сезон 1</div>${[['1. Маяк','просмотрено','harbor'],['2. Отлив','осталось 24 мин','dunes'],['3. Большая вода','48 мин','train'],['4. Туман','51 мин','forest']].map(e=>cell(`<span class="thumb">${A(e[2])}</span>`,e[0],e[1],'start')).join('')}</div>${bar('', 'title')}`,
+devices:()=>`<div class="scroll"><div class="hd" style="padding-top:4px">Дома</div>${cell(I('tv'),'Гостиная','Apple TV','title',I('ok'))}${cell(I('pc'),'Рабочий стол','играет фильм','title')}${cell(I('pad'),'iPad','','title')}<div class="hd">Не дома</div>${cell(I('tv'),'Дача','Kinolune+','title')}</div>${bar('', 'title')}`,
+start:()=>`<div class="shade" style="position:absolute;inset:0;opacity:.45">${A('harbor')}</div><div class="mid"><div class="spin"></div><b style="margin-top:6px">Включаю</b><span class="sub" style="margin:0">Гостиная</span></div><div class="bar">${T}</div>`,
+remote:(st={})=>`<div class="mid" style="justify-content:flex-start;padding:44px 14px 0;gap:0"><b>Огни гавани</b><span class="mut" style="margin-top:2px">2. Отлив</span><div class="keys" style="margin-top:9px"><button class="key" aria-label="Назад 10 секунд">${I('r10')}</button><button class="key p" data-toggle aria-label="Пауза">${I(st.paused?'play':'pause',1)}</button><button class="key" aria-label="Вперёд 10 секунд">${I('f10')}</button></div><div style="width:100%;padding:0 10px;margin-top:10px"><div class="prog" style="margin:0"><i style="width:46%"></i></div><div class="mut" style="display:flex;justify-content:space-between;margin-top:5px;font-variant-numeric:tabular-nums"><span>22:05</span><span>−24:55</span></div></div><div style="display:flex;gap:6px;margin-top:8px"><button class="soft" style="height:32px;width:104px;font-size:13px" data-go="devices">Гостиная</button><button class="soft" style="height:32px;width:44px" aria-label="Следующая серия">${I('next',1)}</button></div></div><div class="bar"><button class="round" style="left:18px" data-go="home" aria-label="Медиатека">${I('back')}</button>${T}</div>`,
+volume:()=>S.remote().replace(/<div class="prog" style="margin:0">.*?<\/div><div class="mut".*?<\/div>/,`<div class="prog" style="margin:0;height:8px;border-radius:4px"><i style="width:60%"></i></div><div class="mut" style="display:flex;justify-content:space-between;margin-top:5px"><span>Громкость</span><span>60 %</span></div>`),
+search:()=>`<div class="scroll"><button class="cell" style="background:#2b2b30">${I('mic')}<span class="g"><span>огни</span></span></button>${cell(`<span class="thumb">${A('harbor')}</span>`,'Огни гавани','сериал','title')}${cell(`<span class="thumb">${A('train')}</span>`,'Огни экспресса','фильм','title')}</div>${bar('', 'home')}`,
+away:()=>`<div class="mid">${I('phone')}<b>iPhone не рядом</b><button class="soft" style="margin-top:8px">Повторить</button></div><div class="bar">${T}</div>`,
+none:()=>`<div class="mid">${I('off')}<b>Откройте Kinolune на телевизоре</b><button class="soft" style="margin-top:8px">Повторить</button></div><div class="bar">${T}</div>`,
+locked:()=>`<div class="mid">${I('lock')}<b>Откройте Kinolune на iPhone</b><span class="mut">Медиатека под замком</span></div><div class="bar">${T}</div>`,
+fail:()=>`<div class="mid">${I('off')}<b>В гостиной нет этого файла</b><button class="soft" style="margin-top:8px">Другое устройство</button></div><div class="bar">${T}</div>`};
+const fig=(id,k,t,s='')=>document.getElementById(id).insertAdjacentHTML('beforeend',`<figure><div class="case"><div class="w">${S[k]()}</div></div><figcaption>${t}${s?`<small>${s}</small>`:''}</figcaption></figure>`);
+fig('r1','home','Главный экран','сразу то, что не досмотрено');fig('r1','menu','Ниже по списку','четыре раздела, не больше');fig('r1','films','Фильмы','только обложки');fig('r1','search','Поиск','голосом');
+fig('r2','title','Страница','одна главная кнопка');fig('r2','devices','Где включить','часы помнят последнее');fig('r2','episodes','Серии');fig('r2','start','Запуск');fig('r2','remote','Пульт','открывается сам, пока фильм идёт');fig('r2','volume','Громкость','колёсико');
+fig('r3','away','Телефона нет рядом');fig('r3','none','Устройства выключены');fig('r3','fail','Файл недоступен');fig('r3','locked','Приложение под замком');
+const live=document.getElementById('live'),path=document.getElementById('path');let paused=false,t;
+const steps=[['home','Поднять руку: недосмотренное уже на экране'],['title','Нажать «Смотреть»'],['start','Фильм включается на телевизоре'],['remote','Часы становятся пультом']];
+path.innerHTML=steps.map(([k,n])=>`<li><button data-step="${k}">${n}</button></li>`).join('');
+function go(k){clearTimeout(t);live.innerHTML=S[k]({paused});path.querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.step===k));if(k==='start')t=setTimeout(()=>go('remote'),1600)}
+live.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if('toggle' in b.dataset){paused=!paused;go('remote')}else if(b.dataset.go)go(b.dataset.go)});
+path.addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.step)});go('home');
+</script>
+</body>
+</html>

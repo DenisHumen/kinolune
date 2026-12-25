@@ -126,6 +126,8 @@ const TABLES: &[&str] = &[
     "work_candidates",
     "work_certifications",
     "work_credits",
+    "work_field_sources",
+    "work_franchise",
     "work_genres",
     "work_metadata",
     "work_ratings",
@@ -578,6 +580,7 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO twitch_record_rules (profile_id, user_id, categories_filter_json, created_at_ms, updated_at_ms)
             VALUES (2, '141981764', '[\"509658\"]', {now}, {now});
 
+        INSERT INTO work_franchise (work_id, franchise, released) VALUES (30, 7, 200810);
         INSERT INTO work_genres (work_id, provider, name) VALUES (30, 'tmdb', 'Drama');
         INSERT INTO achievement_unlocks (profile_id, achievement_id, unlocked_at_ms)
             VALUES (1, 'first-film', {now});
@@ -586,6 +589,8 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO achievement_profiles (profile_id, started_at_ms) VALUES (1, {now});
         INSERT INTO work_credits (work_id, provider, role, position, person_ref, name, character)
             VALUES (30, 'tmdb', 'cast', 0, '17419', 'Actor', 'Hero');
+        INSERT INTO work_field_sources (work_id, field, provider, url, credit)
+            VALUES (30, 'overview', 'wikipedia', 'https://en.wikipedia.org/wiki/X', 'CC BY-SA 4.0');
         INSERT INTO work_ratings (work_id, provider, value, votes) VALUES (30, 'tmdb', 8.4, 1200);
         INSERT INTO work_airing (work_id, status, next_season, next_episode, next_air_date, source, checked_at_ms)
             VALUES (30, 'airing', 1, 4, '2026-12-01', 'tmdb', {now});
@@ -857,6 +862,7 @@ fn deleting_a_work_cascades_through_the_catalog() {
         "season_artwork",
         "trailer_choice",
         "work_credits",
+        "work_field_sources",
         "work_ratings",
         "work_certifications",
         "user_tag_items",

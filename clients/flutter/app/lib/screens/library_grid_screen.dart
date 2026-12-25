@@ -30,7 +30,7 @@ import '../shell/inline_title.dart';
 import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
-import '../widgets/artwork.dart';
+import '../widgets/poster_art.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -1651,12 +1651,7 @@ class _ListRow extends StatelessWidget {
                   child: WatchedDim(
                     watched: b?.state == WatchState.watched,
                     highlighted: focused,
-                    child: Artwork(
-                      url: item.posterUrl,
-                      seed: item.id,
-                      style: ArtStyle.poster,
-                      title: item.title,
-                    ),
+                    child: PosterArt(item: item),
                   ),
                 ),
               ),

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# `apple` module: Swift: AlphaPlayerKit, TVApp, AudioKit. Needs macOS with Xcode.
+# `apple` module: Swift: AlphaPlayerKit, TVApp, WatchApp, AudioKit. Needs macOS with Xcode.
 
 root := source_directory() / ".." / ".."
 kit := root / "clients/apple/AlphaPlayerKit"
@@ -20,6 +20,22 @@ tv-project:
 tv-test simulator="Apple TV 4K (3rd generation)": tv-project
     xcodebuild test -project {{root}}/clients/apple/TVApp/TVApp.xcodeproj -scheme TVApp \
       -destination 'platform=tvOS Simulator,name={{simulator}}' -skipPackagePluginValidation
+
+# The watch remote without its screens: protocol and state (EXT-002)
+watch-test:
+    cd {{root}}/clients/apple/WatchApp/WatchRemoteKit && swift test
+
+# The watch app for a simulator, unsigned, into DERIVED (EXT-002)
+watch-build derived=(root / "clients/apple/WatchApp/build"):
+    cd {{root}}/clients/apple/WatchApp && xcodegen generate
+    xcodebuild build -project {{root}}/clients/apple/WatchApp/WatchApp.xcodeproj -scheme WatchApp \
+      -destination 'generic/platform=watchOS Simulator' -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO
+
+# WatchAppTests on a watch simulator: texts, navigation, lists (EXT-005)
+watch-app-test simulator="Apple Watch Series 12 (46mm)" derived=(root / "clients/apple/WatchApp/build"):
+    cd {{root}}/clients/apple/WatchApp && xcodegen generate
+    xcodebuild test -project {{root}}/clients/apple/WatchApp/WatchApp.xcodeproj -scheme WatchApp \
+      -destination 'platform=watchOS Simulator,name={{simulator}}' -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO
 
 # AlphaPlayerKit: contract fixtures (two MKVs + SRT) into DIR; needs ffmpeg (PLAY-APL-001)
 player-fixtures dir=(root / "target/pa-fixtures"):

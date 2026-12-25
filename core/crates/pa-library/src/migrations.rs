@@ -86,6 +86,8 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202702051000, "202702051000_BUG-232_progress_parts"),
     migration!(202702052000, "202702052000_UI-036_trailer_refused"),
     migration!(202702061000, "202702061000_META-022_hash_dataset"),
+    migration!(202702071000, "202702071000_META-043_field_sources"),
+    migration!(202702081000, "202702081000_META-044_work_franchise"),
 ];
 
 impl MigrationFile {
