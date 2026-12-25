@@ -76,6 +76,23 @@ class MediaSessionInfo {
 
   bool get live => kind == MediaSessionKind.live;
 
+  /// The same playback under [name] alone: no title, show, channel or
+  /// picture, and nothing of them in the id.
+  MediaSessionInfo covered(String name) => MediaSessionInfo(
+    kind: kind,
+    title: name,
+    duration: duration,
+    position: position,
+    playing: playing,
+    buffering: buffering,
+    ended: ended,
+    rate: rate,
+    hasNext: hasNext,
+    hasPrevious: hasPrevious,
+    seekable: seekable,
+    id: name,
+  );
+
   Map<String, Object?> toMap() => {
     'kind': kind.name,
     'id': id ?? title,
@@ -114,8 +131,10 @@ class MediaSessionInfo {
 
 /// Handles a [MediaSessionCommand]; [position] is set for
 /// [MediaSessionCommand.seek].
-typedef MediaSessionHandler =
-    void Function(MediaSessionCommand command, Duration? position);
+typedef MediaSessionHandler = void Function(
+  MediaSessionCommand command,
+  Duration? position,
+);
 
 /// What a player gives the app's menu bar besides the system's commands
 /// (UI-081): its own jump, the track panels and the volume. A null member
@@ -216,6 +235,25 @@ class SystemMediaSession {
   /// The claim the system shows now, if any.
   MediaSessionClaim? get active => _claims.isEmpty ? null : _claims.last;
 
+  /// The name a film or a stream has in the system instead of its own; null:
+  /// its own (BUG-267). The lock screen and the notification are seen without
+  /// the app's PIN. The keys work all the same, and [MediaSessionClaim.info],
+  /// what the app itself shows, stays as it is. Music keeps its names.
+  String? Function()? coverVideo;
+
+  /// [coverVideo] may answer differently now.
+  void coverChanged() {
+    final info = active?._info;
+    if (info != null) _push(info);
+  }
+
+  MediaSessionInfo _outside(MediaSessionInfo info) {
+    final name = info.kind == MediaSessionKind.music
+        ? null
+        : coverVideo?.call();
+    return name == null ? info : info.covered(name);
+  }
+
   final _Changes _changes = _Changes();
   bool _changeScheduled = false;
 
@@ -278,7 +316,8 @@ class SystemMediaSession {
     return s.position + dt * s.rate;
   }
 
-  void _push(MediaSessionInfo info) {
+  void _push(MediaSessionInfo own) {
+    final info = _outside(own);
     final last = _sent;
     if (last != null && last.sameExceptPosition(info)) {
       final drift = (info.position - _expectedPosition()).abs();
