@@ -412,7 +412,8 @@ class Landing(unittest.TestCase):
 
         def starts(sha: str) -> dict:
             found = checks(sha)
-            self.hub.runs[0]["status"] = "in_progress"
+            if sha == self.hub.seen[3]:
+                self.hub.runs[0]["status"] = "in_progress"
             return found
 
         self.lander.checks = starts
