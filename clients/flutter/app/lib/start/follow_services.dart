@@ -89,7 +89,7 @@ Future<void> followServices(AppStart start, TwitchStart twitch) async {
   // backend only; the SDK is not touched otherwise). SUB-035: not tied to
   // the remote flag `plus.enabled`, so stopping sales never ends a
   // subscription that was paid for.
-  if (kinolunePlusActive) unawaited(startPlusStoreSync());
+  if (kinolunePlusPayments) unawaited(startPlusStoreSync());
 }
 
 /// NET-019 (ADR-0072): downloads go on in the background on Android (a
@@ -189,13 +189,14 @@ void _followAccount(AppServices services) {
     inbox: PushInbox(services.localNotifier, open: services.sync.openPush),
     register: (a) async {
       await account.restored();
-      if (account.account == null) return;
+      if (!account.allows('push')) return;
       await account.pushTarget(a.platform, a.token);
     },
   )..start();
   final watch = PushAccountWatch(
     account,
-    accountId: () => account.account?.id,
+    // SUB-040: an account that gets no pushes gives no push address.
+    accountId: () => account.allows('push') ? account.account?.id : null,
     deviceId: () => account.deviceId,
     start: () => unawaited(tokens.start()),
   );

@@ -15,6 +15,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
+import '../branding.dart' show kPrivacyPolicyUrl;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/external_links.dart';
@@ -22,9 +23,11 @@ import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
+import 'sign_in_ways.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/kinolune_plus.dart' show kinolunePlusLaunched;
 import '../widgets/page_bar.dart';
 
 /// Saves the exported data; returns whether it was saved.
@@ -108,6 +111,12 @@ class _AccountScreenState extends State<AccountScreen> {
   Future<void> _signOut() async {
     await _c.signOut();
     if (mounted && _c.notSaved) _say(context.l10n.secretsNotSaved);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_c.loadSignInWays());
   }
 
   /// The gift code field (the dialog's closing animation still reads it,
@@ -258,24 +267,33 @@ class _AccountScreenState extends State<AccountScreen> {
     title: l.accountSignInTitle,
     subtitle: l.accountSignInHint,
     children: [
-      SettingsTile(
-        key: const ValueKey('account-sign-in-apple'),
-        icon: Icons.apple,
-        title: l.accountSignInApple,
-        onTap: _c.busy ? null : () => _signIn(AccountProvider.apple),
-      ),
-      SettingsTile(
-        key: const ValueKey('account-sign-in-google'),
-        icon: Icons.g_mobiledata,
-        title: l.accountSignInGoogle,
-        onTap: _c.busy ? null : () => _signIn(AccountProvider.google),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          l.accountFreeWithout,
-          style: Theme.of(context).textTheme.bodySmall,
+      for (final way in _c.signInWays)
+        Semantics(
+          label: signInWaySemantics(l, way),
+          button: true,
+          enabled: way.ready,
+          excludeSemantics: !way.ready,
+          child: SettingsTile(
+            key: ValueKey('account-sign-in-${way.provider.wire}'),
+            icon: switch (way.provider) {
+              AccountProvider.apple => Icons.apple,
+              AccountProvider.google => Icons.g_mobiledata,
+            },
+            title: signInWayTitle(l, way),
+            subtitle: signInWayNote(l, way),
+            onTap: _c.busy || !way.ready ? null : () => _signIn(way.provider),
+          ),
         ),
+      for (final text in [l.accountFreeGives, l.accountFreeWithout])
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      SettingsLinkTile(
+        key: const ValueKey('account-privacy'),
+        icon: Icons.privacy_tip_outlined,
+        title: l.accountPrivacy,
+        url: kPrivacyPolicyUrl,
       ),
     ],
   );
@@ -326,7 +344,11 @@ class _AccountScreenState extends State<AccountScreen> {
       key: const ValueKey('account-waiting'),
       icon: Icons.open_in_browser,
       title: l.accountWaitingBrowser,
-      subtitle: codeFirst ? l.accountCodeFirstHint : l.accountWaitingHint,
+      subtitle: _c.reconnecting
+          ? l.accountReconnecting
+          : codeFirst
+          ? l.accountCodeFirstHint
+          : l.accountWaitingHint,
       children: [
         if (code != null) _code(l, code),
         if (url != null) ...[
@@ -438,7 +460,12 @@ class _AccountScreenState extends State<AccountScreen> {
                 subtitleLines: 2,
                 onTap: _c.busy ? null : () => unawaited(_redeemGift()),
               ),
-            if (widget.cloudSync case final cloud?)
+            // SUB-040: no switch that only answers "Kinolune+ needed" while
+            // Kinolune+ cannot be bought.
+            if (widget.cloudSync case final cloud?
+                when kinolunePlusLaunched ||
+                    _c.cloudAllowed ||
+                    cloud.state.enabled)
               ListenableBuilder(
                 listenable: cloud,
                 builder: (context, _) => SettingsSwitchTile(
@@ -521,7 +548,6 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
   _ => feature,
 };
 
-/// An [AccountException.code] in words.
 /// The status line of cloud sync (SUB-012).
 String _cloudText(AppLocalizations l, CloudSyncController c) {
   if (c.busy) return l.accountCloudSyncBusy;
@@ -537,14 +563,6 @@ String _cloudText(AppLocalizations l, CloudSyncController c) {
       : l.accountCloudSyncDone(s.devices);
 }
 
-String accountErrorText(AppLocalizations l, String code) => switch (code) {
-  'network' => l.accountErrorNetwork,
-  'denied' => l.accountErrorDenied,
-  // A native sheet handed an identity token that was already used: ask
-  // again, like an expired sign-in page.
-  'expired' || 'id_token_reused' => l.accountErrorExpired,
-  'unauthorized' => l.accountErrorUnauthorized,
-  // BUG-259: the keychain did not take the session.
-  'not_saved' => l.secretsNotSaved,
-  _ => l.accountErrorServer,
-};
+/// The words of an [AccountException.code].
+String accountErrorText(AppLocalizations l, String code) =>
+    signInErrorText(l, code);
