@@ -1303,8 +1303,7 @@ void main() {
         text: 'Sint',
       );
       await settle(t, 8);
-      await _frame(t, 'typing-notice-$d');
-      await _tap(t, 'notice-action');
+      // A phone in the hand opens it at once.
       await _frame(t, 'typing-$d');
       await _stripTv!.sendInput(session!, action: RemoteInputAction.cancel);
       await settle(t, 8);

@@ -411,7 +411,7 @@ void main() {
       expect(g.top, greaterThan(t.getRect(find.byType(GlassNavBar)).bottom));
       expect(g.width, lessThanOrEqualTo(kUpdateCardWidth));
       expect(g.left, greaterThanOrEqualTo(left));
-      expect(g.right, closeTo(1280 - 20, 1));
+      expect(g.right, closeTo(t.getRect(find.byType(GlassNavBar)).right, 1));
       // No opaque fill between the glass and the page: what shows at its
       // rounded corners and through it is the page.
       final stack = find

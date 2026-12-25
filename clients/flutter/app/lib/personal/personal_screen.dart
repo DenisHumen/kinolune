@@ -1720,27 +1720,48 @@ class _VideoTile extends StatelessWidget {
               right: 10,
               bottom: 9,
               child: ExcludeSemantics(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        video.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.titleSmall?.copyWith(color: KColors.onArt),
-                      ),
-                    ),
-                    if (stars > 0) ...[
-                      const SizedBox(width: 8),
-                      Icon(Icons.star_rounded, size: 14, color: KColors.onArt),
-                      Text('$stars', style: small),
-                    ],
-                    if (ms != null && ms > 0) ...[
-                      const SizedBox(width: 8),
-                      Text(formatClock(ms), style: small),
-                    ],
-                  ],
+                child: Builder(
+                  builder: (context) {
+                    final name = Text(
+                      video.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.titleSmall?.copyWith(color: KColors.onArt),
+                    );
+                    final facts = [
+                      if (stars > 0) ...[
+                        Icon(
+                          Icons.star_rounded,
+                          size: 14,
+                          color: KColors.onArt,
+                        ),
+                        Text('$stars', style: small),
+                      ],
+                      if (stars > 0 && ms != null && ms > 0)
+                        const SizedBox(width: 8),
+                      if (ms != null && ms > 0)
+                        Text(formatClock(ms), style: small),
+                    ];
+                    // Large text: the name has the line to itself.
+                    if (MediaQuery.textScalerOf(context).scale(10) > 14) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          name,
+                          Row(children: facts),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: name),
+                        if (facts.isNotEmpty) const SizedBox(width: 8),
+                        ...facts,
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

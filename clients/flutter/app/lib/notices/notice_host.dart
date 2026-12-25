@@ -421,7 +421,8 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
         : Positioned(
             // Under the bar: the menu stays free.
             top: tv ? 92 : 78,
-            right: tv ? 40 : 20,
+            // On the edge of the page, as the end of the bar.
+            right: KDensity.of(context).pageInsets.right,
             child: SafeArea(
               left: false,
               bottom: false,

@@ -365,7 +365,11 @@ class StagePage extends StatelessWidget {
                 Expanded(
                   flex: 10,
                   child: Padding(
-                    padding: EdgeInsets.only(top: top + 56, bottom: foot),
+                    padding: EdgeInsets.only(
+                      // The name of the page is on the other side.
+                      top: d.isTv ? top + 8 : top + 56,
+                      bottom: foot,
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,

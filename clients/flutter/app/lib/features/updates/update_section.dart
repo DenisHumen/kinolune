@@ -725,4 +725,4 @@ class _UpdateBannerState extends State<UpdateBanner> {
 }
 
 /// The update card in the corner of a computer, tablet or phone (DSN-047).
-const double kUpdateCardWidth = 420;
+const double kUpdateCardWidth = 500;

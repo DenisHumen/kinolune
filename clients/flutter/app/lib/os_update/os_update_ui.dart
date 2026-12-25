@@ -88,7 +88,7 @@ class _OsUpdateNoticeHostState extends State<OsUpdateNoticeHost> {
         Positioned(
           // Where every notice stands (notice_host.dart).
           left: 8,
-          right: compact ? 8 : (d.isTv ? 40 : 20),
+          right: compact ? 8 : d.pageInsets.right,
           top:
               MediaQuery.paddingOf(context).top +
               (compact ? 8 : (d.isTv ? 92 : 78)),
