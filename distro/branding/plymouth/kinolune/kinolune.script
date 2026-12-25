@@ -95,7 +95,17 @@ fun layout() {
   global.field.x = global.middle - 160 * s; # 320 x 48
   global.field.y = global.high + 151 * s;
   global.field.sprite.SetPosition(global.field.x, global.field.y, 3);
-  place(global.note, global.high + 208 * s);
+  # At once, not with the next refresh: for a moment the end of the light would stand alone where
+  # it was on the other screen.
+  global.drawn = -1;
+  if (global.asking) {
+    words = global.asked;
+    global.asked = "";
+    ask(words, global.dots.count);
+  } else {
+    draw_bar(global.shown, global.seen);
+    place(global.note, global.high + 208 * s);
+  }
 }
 
 fun place(line, y) {
