@@ -158,7 +158,15 @@ class TvIdleCaption extends StatelessWidget {
       return false;
     });
     var found = false;
-    FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+    final focus = FocusManager.instance.primaryFocus?.context;
+    // The page of the focus may be leaving the tree in this very frame.
+    var leaving = focus == null || !focus.mounted;
+    assert(() {
+      leaving = leaving || !(focus! as Element).debugIsActive;
+      return true;
+    }());
+    if (leaving) return false;
+    focus!.visitAncestorElements((e) {
       found = identical(e, column);
       return !found;
     });
