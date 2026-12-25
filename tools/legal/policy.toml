@@ -124,8 +124,11 @@ shipped_asset_dirs = [
     "design/brand/",
     "design/icons/",
 ]
-brand_names = '(?i)plex|jellyfin|emby|twitch|tmdb|trakt|netflix|dolby|dts|fedora'
-brand_allowed = []
+brand_names = '(?i)plex|jellyfin|emby|twitch|tmdb|trakt|netflix|dolby|dts|fedora|google-g|apple-logo'
+brand_allowed = [
+    # Only on the «Sign in with Google» button (DSN-054).
+    "clients/flutter/app/assets/signin/google-g.png",
+]
 # LicenseRef-Reference-Only (screenshots of third-party products kept as
 # design references) is allowed only here and never in a build.
 reference_only_dirs = ["docs/design/references/"]

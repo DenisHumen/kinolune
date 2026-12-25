@@ -19,6 +19,7 @@
 // sources; the library (empty home and grids, Sources) and Settings →
 // About open it again.
 
+import '../account/account_entry.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -30,6 +31,7 @@ import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
 import '../branding.dart';
 import '../integration/library.dart';
+import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -188,44 +190,49 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         child: _Way(
                           way: _way,
                           child: LayoutBuilder(
-                            builder: (context, room) => SingleChildScrollView(
-                              key: ValueKey(_step),
-                              clipBehavior: _flying ? Clip.none : Clip.hardEdge,
-                              padding: EdgeInsets.fromLTRB(
-                                fit.margin,
-                                top,
-                                fit.margin,
-                                bottom,
-                              ),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: math.max(
-                                    0,
-                                    room.maxHeight - top - bottom,
-                                  ),
+                            builder: (context, room) => _soft(
+                              fit.large,
+                              SingleChildScrollView(
+                                key: ValueKey(_step),
+                                clipBehavior: _flying
+                                    ? Clip.none
+                                    : Clip.hardEdge,
+                                padding: EdgeInsets.fromLTRB(
+                                  fit.margin,
+                                  top,
+                                  fit.margin,
+                                  bottom,
                                 ),
-                                child: switch (_step) {
-                                  OnboardingStep.welcome => _WelcomeStep(
-                                    fit: fit,
-                                    height: room.maxHeight - top - bottom,
-                                    moon: _moon,
-                                    onStart: _next,
-                                    onTryDemo: widget.onTryDemo,
-                                    onSetupDone: widget.onFinish,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: math.max(
+                                      0,
+                                      room.maxHeight - top - bottom,
+                                    ),
                                   ),
-                                  OnboardingStep.sources => _SourcesStep(
-                                    fit: fit,
-                                    height: room.maxHeight - top - bottom,
-                                    moon: _moon,
-                                    onward: _onward,
-                                    onServerReady: widget.onFinish,
-                                  ),
-                                  OnboardingStep.done => _DoneStep(
-                                    fit: fit,
-                                    height: room.maxHeight,
-                                    moon: _moon,
-                                  ),
-                                },
+                                  child: switch (_step) {
+                                    OnboardingStep.welcome => _WelcomeStep(
+                                      fit: fit,
+                                      height: room.maxHeight - top - bottom,
+                                      moon: _moon,
+                                      onStart: _next,
+                                      onTryDemo: widget.onTryDemo,
+                                      onSetupDone: widget.onFinish,
+                                    ),
+                                    OnboardingStep.sources => _SourcesStep(
+                                      fit: fit,
+                                      height: room.maxHeight - top - bottom,
+                                      moon: _moon,
+                                      onward: _onward,
+                                      onServerReady: widget.onFinish,
+                                    ),
+                                    OnboardingStep.done => _DoneStep(
+                                      fit: fit,
+                                      height: room.maxHeight,
+                                      moon: _moon,
+                                    ),
+                                  },
+                                ),
                               ),
                             ),
                           ),
@@ -472,6 +479,10 @@ class _BottomRow extends StatelessWidget {
     );
   }
 }
+
+/// Large text goes past the page: it melts into the row of the buttons.
+Widget _soft(bool soft, Widget page) =>
+    soft ? ScrollFade(extent: 28, child: page) : page;
 
 /// Which way the steps went last: 1 on, -1 back, 0 the first one.
 class _Way extends InheritedWidget {
@@ -1541,6 +1552,12 @@ class _DoneStep extends StatelessWidget {
                         ),
                       ),
               ),
+              // Never in the way: «Открыть главную» goes on without it.
+              if (accountOffered)
+                const AccountEntry(
+                  key: ValueKey('onboarding-account'),
+                  firstRun: true,
+                ),
             ],
           ),
         ),
@@ -1549,12 +1566,19 @@ class _DoneStep extends StatelessWidget {
     final area = wide
         ? math.min(height * .98, fit.size.width * .44).clamp(200.0, 600.0)
         : math
-              .min(height * (fit.large ? .3 : .5), fit.size.width - 24)
-              .clamp(140.0, 460.0);
+              .min(
+                // The title and the two offers are whole on a small phone:
+                // the films take what they leave.
+                math.min(height * .5, height - (accountOffered ? 330 : 240)),
+                fit.size.width - 24,
+              )
+              .clamp(fit.large ? 110.0 : 120.0, 460.0);
+    // Too little room for the films: the moon alone says it.
+    final films = any && (wide || !fit.large && area >= 170);
     final picture = _FilmsRound(
       side: area,
-      films: any,
-      moon: moon(area * (any ? .46 : .72)),
+      films: films,
+      moon: moon(area * (films ? .46 : .72)),
     );
     if (!wide) {
       return Center(

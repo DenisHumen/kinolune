@@ -193,10 +193,6 @@
   "accountCloudSyncNeedsPlus": "Needs Kinolune+",
   "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
   "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",
-  "accountCodeFirstHint": "Copy the code, open the page and paste it there.",
-  "@accountCodeFirstHint": {
-    "description": "BUG-157: on a phone, above the code for the sign-in page."
-  },
   "accountCopyCodeOpen": "Copy the code and open the page",
   "@accountCopyCodeOpen": {
     "description": "BUG-157: button on a phone: copies the code, then opens the sign-in page."
@@ -351,6 +347,27 @@
   "@accountOpenBrowser": {
     "description": "Button: open the sign-in page in the browser again."
   },
+  "accountPageCodeSafety": "Never enter a code somebody sent you.",
+  "accountPageCodeTitle": "Enter the code in the browser",
+  "accountPageCopied": "Code copied",
+  "accountPageCopy": "Copy the code",
+  "accountPageCopyFirst": "We copy the code and open the page. Then paste it and sign in.",
+  "accountPageFor": "The account is free. Only the cloud features of Kinolune+ need it, everything else works without it.",
+  "accountPageForSoon": "The account is free. Only the Kinolune+ cloud needs it, and its subscription comes later. Everything else works without it.",
+  "accountPageOffer": "Sign in to an account",
+  "accountPageOpenHere": "Open the browser here",
+  "accountPageOpened": "The page is open in the browser. Enter the code and sign in.",
+  "accountPageOptional": "Optional, you can do it later",
+  "accountPageOptionalShort": "Sign in · optional",
+  "accountPagePhoneCode": "Enter this code on the phone",
+  "accountPagePhoneScan": "Point your phone camera at the QR code",
+  "accountPagePhoneTitle": "Sign in on your phone",
+  "accountPagePlanLater": "The subscription comes later",
+  "accountPagePrivacy": "Privacy",
+  "accountPageQrHint": "Or point your phone camera here",
+  "accountPageSkip": "Continue without an account",
+  "accountPageTitle": "Sign in to Kinolune",
+  "accountPageWaiting": "Waiting for you to sign in…",
   "accountPlanActive": "Kinolune+ is active",
   "@accountPlanActive": {
     "description": "Subscription status: active, end unknown."
@@ -418,17 +435,9 @@
   "@accountSignInCode": {
     "description": "Above the short confirmation code the user types on the browser sign-in page."
   },
-  "accountSignInCodeHint": "Enter this code on the sign-in page. Only enter the code from this screen: if someone sends you a sign-in link or code, do not use it.",
-  "@accountSignInCodeHint": {
-    "description": "Under the confirmation code: where to enter it, and a warning against codes or links from other people (link phishing)."
-  },
   "accountSignInGoogle": "Sign in with Google",
   "@accountSignInGoogle": {
     "description": "Button: sign in with a Google account."
-  },
-  "accountSignInHint": "No password: the sign-in opens in your browser.",
-  "@accountSignInHint": {
-    "description": "Explains how the sign-in works."
   },
   "accountSignInSoon": "Soon",
   "@accountSignInSoon": {
@@ -442,10 +451,6 @@
         "type": "String"
       }
     }
-  },
-  "accountSignInTitle": "Sign in",
-  "@accountSignInTitle": {
-    "description": "Section title when signed out."
   },
   "accountSignOut": "Sign out",
   "@accountSignOut": {
@@ -495,10 +500,6 @@
   "accountWaitingBrowser": "Finish signing in in the browser",
   "@accountWaitingBrowser": {
     "description": "While the sign-in page is open in the browser."
-  },
-  "accountWaitingHint": "The sign-in page is open in the browser. On a TV, scan the QR code with your phone.",
-  "@accountWaitingHint": {
-    "description": "Hint under the QR code of the sign-in page."
   },
   "achievementLevelCommon": "Common",
   "@achievementLevelCommon": {
