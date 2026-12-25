@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: os-readiness-${{ github.ref }}
-  cancel-in-progress: true
+  group: os-readiness-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   iso:
