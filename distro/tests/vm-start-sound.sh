@@ -154,12 +154,17 @@ sound tone "${OUT}/3-pipewire.npz" "${CARD}" 1000 > "${OUT}/3-pipewire.json"
 log "a program through PipeWire: $(cat "${OUT}/3-pipewire.json")"
 python3 -c "import sys; sys.exit(float(sys.argv[1]) < 0.8)" "$(value 3-pipewire tone)" || bad "PipeWire is not heard after the start sound"
 # The app of TV mode itself opens the file, the way its release test does (PKG-021): the
-# launcher stands still, the app starts again under the same compositor.
+# launcher stands still, the app starts again under the same compositor. On a new machine the
+# first page is the greeting: "Skip" in the corner comes first.
+scr() { python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" "$@"; }
+scr click 950 45
+sleep 6
+scr shot "${OUT}/3-skipped.png"
 vm "pkill -STOP -f kinolune-tv-ap[p]; pkill -x -u ${TV_USER} kinolune; sleep 2
     systemd-run --quiet --user --machine=${TV_USER}@.host --unit=app-sound --setenv=KINOLUNE_SMOKE_PLAY=/run/tone.wav \
         --setenv=GDK_BACKEND=wayland /usr/bin/kinolune --tv" || bad "the app did not start"
 sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/3-app.npz" 30
-python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" shot "${OUT}/3-app.png"
+scr shot "${OUT}/3-app.png"
 sound tone "${OUT}/3-app.npz" "${CARD}" 1000 > "${OUT}/3-app.json"
 log "the player of the app: $(cat "${OUT}/3-app.json")"
 vm "journalctl -b _UID=1000 --no-pager -o short-monotonic | tail -120" > "${OUT}/3-app.journal" || true

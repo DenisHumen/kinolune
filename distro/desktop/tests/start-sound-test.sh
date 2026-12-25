@@ -112,10 +112,17 @@ machine
 echo "00-00: Generic Analog : Generic Analog : playback 1" > "${R}/proc/asound/pcm"
 stub sleep 'echo . >> "${T}/naps"'
 rm -f "${T}/naps"
+mkdir -p "${R}"/sys/bus/pci/devices/{0000:00:1f.3/sound,0000:00:02.0}
+echo 0x040300 > "${R}/sys/bus/pci/devices/0000:00:1f.3/class"
+echo 0x030000 > "${R}/sys/bus/pci/devices/0000:00:02.0/class"
 plays "no HDMI output at all: the speakers" "analog 0,0, gain 1,"
-(($(wc -l < "${T}/naps") <= 3)) || fail "waited for a TV that cannot be"
+[[ ! -e "${T}/naps" ]] || fail "waited for a TV that cannot be"
+restart
+mkdir -p "${R}/sys/bus/pci/devices/0000:01:00.1"
+echo 0x040300 > "${R}/sys/bus/pci/devices/0000:01:00.1/class"
+plays "the card of the TV never gets ready: the speakers after a while" "analog 0,0, gain 1,"
+(($(wc -l < "${T}/naps") == 30)) || fail "the wait for the TV: $(wc -l < "${T}/naps")"
 stub sleep 'exit 0'
-grep -q 'SYSTEMD_WANTS}+="kinolune-start-sound.service"' "${ROOTFS}/usr/lib/udev/rules.d/90-kinolune-start-sound.rules" || fail "the rule of udev"
 machine
 sink bluez_output.AA_BB.1
 quiet "headphones over Bluetooth" "the chosen output is Bluetooth"
@@ -202,6 +209,7 @@ lead() { # lead UPTIME MS WHAT: plymouthd began at 1.00 s, the picture at 1.20 s
 lead 1.25 350 "the light is about to be born: wait for it"
 lead 1.50 200 "the light is born now"
 lead 3.75 1000 "wait for the light to flood the moon"
+lead 4.60 600 "wait for the flash in the play button"
 lead 2.20 200 "the light is too far away: begin at once"
 lead 8.80 800 "the light of the next round"
 machine; rm "${R}/proc/412/comm"

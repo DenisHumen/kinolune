@@ -34,7 +34,7 @@ FRAME = 4  # bytes: two channels, 16 bits
 SMALL = 64  # the moon is compared at this size
 LOOP = 8.0
 # When the sound should begin on the clock of the picture (LIGHTS of kinolune-start-sound-play).
-LIGHTS = (0.40, 3.55)
+LIGHTS = (0.40, 3.55, 4.00)
 
 
 def moon(path: str) -> np.ndarray:
@@ -96,8 +96,12 @@ def when(data: dict, sample: float) -> float:
     return float(np.interp(sample, (sizes[grown, 1] - HEAD) / FRAME, sizes[grown, 0]))
 
 
-def picture_zero(data: dict, theme: str) -> tuple[float, float, int] | None:
-    """When the loop of the picture began, how far the pictures disagree, how many were used."""
+def picture_zero(data: dict, theme: str, until: float | None) -> tuple[float, float, int] | None:
+    """When the loop of the picture began, how far the pictures disagree, how many were used.
+
+    A busy start holds the picture up and it catches up: what counts is its clock in the two
+    seconds before the sound (`until`).
+    """
     with open(os.path.join(theme, "kinolune.script"), encoding="utf-8") as f:
         at = [float(v) for _, v in sorted((int(i), v) for i, v in re.findall(r"at\[(\d+)\] = ([\d.]+);", f.read()))]
     keys = [
@@ -111,6 +115,11 @@ def picture_zero(data: dict, theme: str) -> tuple[float, float, int] | None:
         end = at[i + 1] if i + 1 < len(at) else LOOP
         f = (t - at[i]) / (end - at[i])
         models.append(keys[i] * (1 - f) + keys[(i + 1) % len(keys)] * f)
+    # Coming out of the dark: 1.4 s, the same curve as in kinolune.script.
+    rise = np.arange(0.3, 1.4, 0.02)
+    soft = (rise / 1.4) ** 2 * (3 - 2 * rise / 1.4)
+    models += [models[round(t / 0.02)] * b for t, b in zip(rise, soft)]
+    clock = np.concatenate([clock, rise])
     grid = np.array(models).reshape(len(clock), -1)
     zeros = []
     last = None
@@ -120,9 +129,11 @@ def picture_zero(data: dict, theme: str) -> tuple[float, float, int] | None:
         last = m
         error = ((grid - m.reshape(-1)) ** 2).mean(axis=1)
         best = int(error.argmin())
-        if error[best] < 6:  # another picture, or the moon is still coming out of the dark
+        if error[best] < 6 and m.max() > 25:  # else another picture, or none
             zeros.append((t, t - clock[best]))
-    if len(zeros) < 8:
+    near = [z for z in zeros if until is not None and until - 2 < z[0] <= until + 0.1]
+    zeros = near if len(near) >= 4 else zeros
+    if len(zeros) < 4:
         return None
     # The same beginning for every loop.
     z = np.array([b for _, b in zeros])
@@ -177,13 +188,14 @@ def main() -> int:
             wanted = np.frombuffer(f.read()[HEAD:], "<i2").reshape(-1, 2)[:, 0].astype(float)
         found = matches(sound, wanted)
         result["played"] = len(found)
-        zero = picture_zero(data, args[2])
+        begin_at = when(data, first + found[0][0]) if found else None
+        zero = picture_zero(data, args[2], begin_at)
         if zero:
             result["picture_jitter_ms"], result["pictures"] = round(zero[1] * 1000), zero[2]
         if found:
             result["likeness"] = round(found[0][1], 3)
             if zero:
-                begin = (when(data, first + found[0][0]) - zero[0]) % LOOP
+                begin = (begin_at - zero[0]) % LOOP
                 light = min(LIGHTS, key=lambda v: abs(begin - v))
                 result["begins_at_s"] = round(begin, 2)
                 result["light_s"] = light

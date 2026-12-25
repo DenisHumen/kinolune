@@ -1,8 +1,8 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: MPL-2.0
 # Kinolune OS Desktop (DIST-045): play the start sound, once per start of the
-# machine, or stay silent. Run by kinolune-start-sound.service as soon as a sound
-# card appears. Nothing waits for it and it never fails: the journal says why it
+# machine, or stay silent. Run early by kinolune-start-sound.service, waits for the
+# sound card itself. Nothing waits for it and it never fails: the journal says why it
 # was silent (journalctl -u kinolune-start-sound).
 #
 # It talks to ALSA itself: PipeWire belongs to the session of the user, which
@@ -20,17 +20,18 @@ sound="${root}/usr/share/kinolune-os/start-sound.wav"
 
 # The picture of the boot screen (design/brand/v3/boot/motion.mjs), ms: the length of its loop,
 # and when the sound begins so that its glass tone (350 ms later, full after 630) meets a light:
-# the one born on the inner side of the moon, or the one that floods it (brightest at 4200).
+# the one born on the inner side of the moon, the one that floods it (brightest at 4200), or the
+# flash in the play button (4600).
 # The sound card comes with its driver from the disk, seconds after the first picture: as a rule
-# it is the second. Change these numbers together with the picture.
+# it is the second or the third. Change these numbers together with the picture.
 LOOP=8000
-LIGHTS=(400 3550)
+LIGHTS=(400 3550 4000)
 SHOWN=200         # from the start of plymouthd, or of the screen, to the first picture
 MAX_WAIT=2000     # further away than this: do not wait for the light
 MIN_LEAD=200      # silence first: a TV needs a moment to open its sound
 MAX_UPTIME=90000  # a card plugged in later is not a start of the machine
-TV_WAIT=15        # tenths of a second for a TV to answer, where there is an HDMI output
-NO_TV_WAIT=3      # and where none is known yet: its card may come a moment later
+CARD_WAIT=300     # twentieths of a second for the first sound card
+TV_WAIT=30        # and for a TV to answer, where there is an HDMI output or a card is still to come
 # What WirePlumber gives an output nobody has turned up or down yet (0.4 cubed).
 DEFAULT_GAIN=0.064
 
@@ -79,13 +80,6 @@ for home in "${root}"/var/home/*/; do
         [[ -f "${f}" && (-z "${newest}" || "${f}" -nt "${newest}") ]] && newest="${f}"
     done
 done
-
-# --- too late? ---
-exec 9> "${run}/lock"
-flock 9
-(($(uptime_ms) < MAX_UPTIME)) || silent "the sound card came long after the start"
-sessions=("${root}"/run/user/[1-9]*)
-((${#sessions[@]} == 0)) || silent "a session is open already"
 
 # --- which output ---
 sink="" routes="${newest%/*}/default-routes" nodes="${newest%/*}/default-nodes"
@@ -140,22 +134,39 @@ choose() { # the chosen output if it is there, else the first of its kind
         END { print exact ? exact : near ? near : any }' <<< "${list}"
 }
 
-# The kind that was chosen; without a choice the TV comes first, then speakers.
-picked=""
-for ((i = 0; ; i++)); do
+coming() { # a sound device on the board or the graphics card whose driver is not ready
+    local class
+    for class in "${root}"/sys/bus/pci/devices/*/class; do
+        [[ "$(first_line "${class}")" == 0x0403* && ! -d "${class%class}sound" ]] && return
+    done
+    return 1
+}
+for ((i = 0; i < CARD_WAIT; i++)); do
     list="$(outputs 2>/dev/null)"
+    [[ -z "${list}" ]] || break
+    sleep 0.05
+done
+# The kind that was chosen; without a choice the TV comes first, then speakers.
+for ((i = 0; ; i++)); do
     picked="$(choose "${want:-hdmi}")"
     [[ -z "${picked}" ]] || break
-    patience="${NO_TV_WAIT}"
-    [[ -n "${want}" || "${list}" == *hdmi* ]] && patience="${TV_WAIT}"
-    if ((i >= patience)); then
+    if ((i >= TV_WAIT)) || { [[ "${list}" != *hdmi* ]] && ! coming; }; then
         [[ "${want}" == analog ]] && other=hdmi || other=analog
         picked="$(choose "${other}")"
         break
     fi
-    sleep 0.1
+    sleep 0.05
+    list="$(outputs 2>/dev/null)"
 done
 [[ -n "${picked}" ]] || silent "no output with a screen or speakers"
+
+# --- too late? ---
+# WirePlumber waits for this lock from now on; not while there is no card, that may take long.
+exec 9> "${run}/lock"
+flock 9
+(($(uptime_ms) < MAX_UPTIME)) || silent "the sound card came long after the start"
+sessions=("${root}"/run/user/[1-9]*)
+((${#sessions[@]} == 0)) || silent "a session is open already"
 read -r kind card device place _ <<< "${picked}"
 
 # --- muted, and how loud ---
