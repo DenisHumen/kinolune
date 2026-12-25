@@ -121,10 +121,22 @@ class Base(unittest.TestCase):
             pub.main([str(x) for x in a])
         return o.getvalue()
 
+    def sources(self, names=("bash-5.3-1.fc45.src.rpm", "ffmpeg-9.0.2.tar.xz")):
+        d = self.d / "sources"
+        d.mkdir(exist_ok=True)
+        files = []
+        for n in names:
+            (d / n).write_bytes(n.encode() * 100)
+            files.append({"file": n, "size": len(n) * 100, "sha256": pub.hashes(d / n), "packages": ["x"], "licences": ["MIT"]})
+        (d / "sources.json").write_text(json.dumps({"schema": 1, "files": files}))
+        t = self.d / "packages.tsv"
+        t.write_text("source\tpackage\tversion\tlicence\nbash-5.3-1.fc45.src.rpm\tbash\t5.3-1.fc45\tGPL-3.0-or-later\n")
+        return ["--packages", t, "--sources", d]
+
     def prepare(self, version, n=0, *more):
         iso = self.iso(n)
         out = self.d / f"out-{version}"
-        self.run_("prepare", "--iso", iso, "--edition", "server", "--version", version, "--results", self.results(iso), "--out", out, *more)
+        self.run_("prepare", "--iso", iso, "--edition", "server", "--version", version, "--results", self.results(iso), "--out", out, *self.sources(), *more)
         for s in (self.file(version) + ".minisig", "index.json.minisig"):
             (out / s).write_text("signature")
         return out
@@ -148,14 +160,14 @@ class Publish(Base):
         iso = self.iso()
         for res in (self.results(iso, ok=False), self.results(self.iso(1))):
             with self.assertRaises(SystemExit):
-                self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", res, "--out", self.d / "x")
+                self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", res, "--out", self.d / "x", *self.sources())
 
     def test_a_missing_check_is_refused(self):
         iso = self.iso()
         res = self.results(iso)
         res.write_text(json.dumps(json.loads(res.read_text())[:-1]))
         with self.assertRaisesRegex(SystemExit, "not tested"):
-            self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", res, "--out", self.d / "x")
+            self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", res, "--out", self.d / "x", *self.sources())
 
     def test_broken_upload_goes_on_and_old_versions_go(self):
         for i in range(1, 4):
@@ -167,7 +179,7 @@ class Publish(Base):
         self.assertEqual(json.loads(Store.objects["os/index.json"][0])["releases"][0]["version"], "1.3")
         Store.break_after = None
         self.upload(out)
-        self.assertEqual(Store.puts, [1, 2, 3, 4])  # nothing was sent twice
+        self.assertEqual(Store.puts, [1, 2, 3, 4])  # nothing was sent twice, sources were there
         index = json.loads(Store.objects["os/index.json"][0])
         self.assertEqual([r["version"] for r in index["releases"]], ["1.4", "1.3", "1.2"])
         self.assertFalse([k for k in Store.objects if "/1.1/" in k])
@@ -184,6 +196,20 @@ class Publish(Base):
     def test_dry_run_writes_nothing(self):
         self.assertIn("os/index.json", self.upload(self.prepare("3.0"), "--dry-run"))
         self.assertEqual(Store.objects, {})
+
+    def test_no_version_without_its_sources(self):
+        iso = self.iso()
+        for names, what in ((["ffmpeg-9.0.2.tar.xz"], "bash-5.3"), (["bash-5.3-1.fc45.src.rpm"], "FFmpeg")):
+            with self.assertRaisesRegex(SystemExit, what):
+                self.run_("prepare", "--iso", iso, "--edition", "server", "--version", "1.0", "--results", self.results(iso),
+                          "--out", self.d / "x", *self.sources(names))
+        self.upload(self.prepare("6.0", 1))
+        r = json.loads(Store.objects["os/index.json"][0])["releases"][0]
+        listed = json.loads(Store.objects[r["sources_url"][len(self.base) + 1:]][0])["files"]
+        for e in listed:
+            self.assertEqual(hashlib.sha256(Store.objects[e["url"][len(self.base) + 1:]][0]).hexdigest(), e["sha256"])
+        self.assertEqual(len(listed), 2)
+        self.assertIn("source packages: 0 sent now", self.upload(self.prepare("6.1", 2)))  # shared between versions
 
     def test_torrent_has_the_web_seed(self):
         t = (self.prepare("4.0") / (self.file("4.0") + ".torrent")).read_bytes()

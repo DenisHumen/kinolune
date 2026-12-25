@@ -3,17 +3,20 @@
 """Publishing a finished, tested installer ISO to Cloudflare R2 (DIST-044, part of DIST-024).
 
   publish-iso.py prepare --iso X.iso --edition server --version 45.20261225.1644 \
-      --results results-0.json --results results-1.json --out DIR
+      --results results-0.json --results results-1.json \
+      --packages X-packages.tsv --sources SOURCES --out DIR
   publish-iso.py sign    --out DIR --secret-key FILE      # minisign, the key is the owner's
   publish-iso.py upload  --out DIR [--dry-run]
   publish-iso.py verify  --out DIR                        # downloads everything again
 
 What ends up in the bucket, by names that never change their content:
   os/<edition>/<version>/kinolune-os-<edition>-<version>-x86_64.iso (.sha256 .minisig .torrent)
+  os/<edition>/<version>/sources.json  the source packages of everything inside, with addresses
+  os/sources/<file>             those packages, shared by all versions, never deleted
   os/index.json (.minisig)      the list for the site, written last, newest first
 
 prepare refuses an ISO without a clean result of distro/tests/vm-iso-update.py for the same
-file. upload goes on after a break (parts that are already there are not sent again), compares
+file, and one without the sources of every package inside (collect-sources.py, BUG-388). upload goes on after a break (parts that are already there are not sent again), compares
 the file through its public address and only then writes the index and deletes the versions
 beyond the last KEEP ones. Standard library only.
 
@@ -221,6 +224,24 @@ def checked_results(files, sha):
         die("failed checks, not publishing:\n  " + "\n  ".join(bad))
 
 
+def checked_sources(a):
+    """Every source package of the list that came with the ISO is in the folder."""
+    with open(a.packages, encoding="utf-8") as f:
+        head, *rows = f.read().splitlines()
+    if head.split("\t")[:1] != ["source"] or not rows:
+        die(f"{a.packages} is not a package list")
+    with open(f"{a.sources}/sources.json", encoding="utf-8") as f:
+        have = {e["file"]: e for e in json.load(f)["files"]}
+    if missing := sorted({r.split("\t")[0] for r in rows} - have.keys()):
+        die(f"no sources of {len(missing)} packages: " + ", ".join(missing[:5]))
+    if not any(n.startswith("ffmpeg-") and not n.endswith(".src.rpm") for n in have) and a.edition == "server":
+        die("no sources of the FFmpeg of the media server")
+    for n, e in have.items():
+        if "/" in n or "\\" in n or n.startswith(".") or not os.path.exists(f"{a.sources}/{n}") or os.path.getsize(f"{a.sources}/{n}") != e["size"]:
+            die(f"{n} is not whole in {a.sources}")
+    return sorted(have.values(), key=lambda e: e["file"])
+
+
 def read_index():
     try:
         return json.loads(fetch(f"{PUBLIC}/os/index.json"))
@@ -236,6 +257,7 @@ def prepare(a):
     os.makedirs(a.out, exist_ok=True)
     sha = hashes(a.iso)
     checked_results(a.results, sha)
+    sources = checked_sources(a)
     name = f"kinolune-os-{a.edition}-{a.version}-x86_64.iso"
     base = f"os/{a.edition}/{a.version}"
     iso, url, now = f"{a.out}/{name}", f"{PUBLIC}/{base}/{name}", int(time.time())
@@ -255,7 +277,12 @@ def prepare(a):
     entry = {"edition": a.edition, "version": a.version, "channel": a.channel, "arch": "x86_64",
              "date": datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m-%d"),
              "file": name, "size": os.path.getsize(iso), "sha256": sha, "url": url,
-             "sha256_url": url + ".sha256", "minisig_url": url + ".minisig", "torrent_url": url + ".torrent"}
+             "sha256_url": url + ".sha256", "minisig_url": url + ".minisig", "torrent_url": url + ".torrent",
+             "sources_url": f"{PUBLIC}/{base}/sources.json"}
+    with open(f"{a.out}/sources.json", "w", newline="\n", encoding="utf-8") as f:
+        json.dump({"schema": 1, "edition": a.edition, "version": a.version,
+                   "files": [{**e, "url": f"{PUBLIC}/os/sources/{urllib.parse.quote(e['file'])}"} for e in sources]}, f, indent=1, ensure_ascii=False)
+        f.write("\n")
     rest = [r for r in old if (r["edition"], r["version"]) != (a.edition, a.version)]
     mine = [r for r in rest if r["edition"] == a.edition][:a.keep - 1]
     index["releases"] = [entry] + [r for r in rest if r["edition"] != a.edition or r in mine]
@@ -264,8 +291,9 @@ def prepare(a):
         json.dump(index, f, indent=2, ensure_ascii=False)
         f.write("\n")
     with open(f"{a.out}/plan.json", "w", newline="\n") as f:
-        json.dump({"file": name, "prefix": base, "sha256": sha,
-                   "delete": [f"os/{r['edition']}/{r['version']}/{r['file']}{s}" for r in gone for s in ("", ".sha256", ".minisig", ".torrent")]}, f, indent=2)
+        json.dump({"file": name, "prefix": base, "sha256": sha, "sources": os.path.abspath(a.sources),
+                   "delete": [f"os/{r['edition']}/{r['version']}/{r['file']}{s}" for r in gone for s in ("", ".sha256", ".minisig", ".torrent")]
+                   + [f"os/{r['edition']}/{r['version']}/sources.json" for r in gone if "sources_url" in r]}, f, indent=2)
     print(f"{name}: {entry['size']} bytes, sha256 {sha}; {len(gone)} old versions will go")
 
 
@@ -301,6 +329,9 @@ def upload(a):
              ((".sha256", "text/plain"), (".minisig", "text/plain"), (".torrent", "application/x-bittorrent"))]
     if a.dry_run:
         print("dry run, would write:", p["prefix"] + "/" + p["file"], *[k for k, _, _ in small], "os/index.json", "os/index.json.minisig")
+        with open(f"{a.out}/sources.json", encoding="utf-8") as f:
+            files = json.load(f)["files"]
+        print(f"and {len(files)} source packages, {sum(e['size'] for e in files) / 1e9:.2f} GB, those not there yet")
         print("would delete:", *(p["delete"] or ["nothing"]))
         return
     s3 = S3.from_env()
@@ -313,16 +344,39 @@ def upload(a):
     for k, path, ctype in small:
         with open(path, "rb") as f:
             s3.call("PUT", k, body=f.read(), headers={"Content-Type": ctype, "Cache-Control": forever})
+    put_sources(s3, p, a.out, forever)
     check_public(p, a.out)
     for n, ctype in (("index.json.minisig", "text/plain"), ("index.json", "application/json")):
         with open(f"{a.out}/{n}", "rb") as f:
             s3.call("PUT", f"os/{n}", body=f.read(), headers={"Content-Type": ctype, "Cache-Control": "public, max-age=60"})
     for k in p["delete"]:
-        if not re.fullmatch(r"os/(server|desktop)/[^/]+/kinolune-os-[^/]+", k) or k.startswith(p["prefix"] + "/"):
+        if not re.fullmatch(r"os/(server|desktop)/[^/]+/(kinolune-os-[^/]+|sources\.json)", k) or k.startswith(p["prefix"] + "/"):
             die(f"refusing to delete {k}")
         s3.call("DELETE", k)
         print("  deleted", k)
     print("published:", f"{PUBLIC}/{key}")
+
+
+def put_sources(s3, p, out, cache):
+    """Before the index: a version is never on the site without its sources."""
+    with open(f"{out}/sources.json", "rb") as f:
+        body = f.read()
+    sent = 0
+    for e in json.loads(body)["files"]:
+        key = f"os/sources/{e['file']}"
+        there = s3.head(key)
+        if there and there.get("x-amz-meta-sha256") == e["sha256"]:
+            continue
+        if there:
+            die(f"{key} exists with other content")
+        if hashes(f"{p['sources']}/{e['file']}") != e["sha256"]:
+            die(f"{e['file']} changed since it was collected")
+        s3.upload(key, f"{p['sources']}/{e['file']}", "application/octet-stream", cache, e["sha256"])
+        sent += 1
+    s3.call("PUT", f"{p['prefix']}/sources.json", body=body, headers={"Content-Type": "application/json", "Cache-Control": cache})
+    if fetch(f"{PUBLIC}/{p['prefix']}/sources.json") != body:
+        die("sources.json differs at the public address")
+    print(f"  source packages: {sent} sent now")
 
 
 def check_public(p, out):
@@ -363,6 +417,8 @@ def main(argv=None):
     p.add_argument("--version", required=True)
     p.add_argument("--channel", choices=("alpha", "beta", "stable"), default="alpha")
     p.add_argument("--results", action="append", required=True)
+    p.add_argument("--packages", required=True, help="the -packages.tsv of the ISO build")
+    p.add_argument("--sources", required=True, help="folder of collect-sources.py")
     p.add_argument("--keep", type=int, default=3)
     p.add_argument("--first", action="store_true", help="there is no index yet")
     c["sign"].add_argument("--secret-key", required=True)
