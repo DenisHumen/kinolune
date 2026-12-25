@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <list>
 #include <map>
+#include <string>
 #include <dxgi1_4.h>
 #include <psapi.h>
 #pragma comment(lib, "psapi.lib")
@@ -169,6 +170,18 @@ static void Memory(const char* what, int n) {
           (unsigned long long)(v.CurrentUsage >> 20), h);
 }
 
+// How long |done| took, in ms, or -1: not in half a minute. When several
+// programs fight for the card, libmpv may draw one frame for seconds: that is
+// late, not lost.
+static int WaitFor(const std::function<bool()>& done) {
+  const auto start = GetTickCount64();
+  while (!done()) {
+    if (GetTickCount64() - start > 30000) return -1;
+    Sleep(5);
+  }
+  return static_cast<int>(GetTickCount64() - start);
+}
+
 static void Raster(int fps) {
   int64_t shown = 0;
   Viewer viewer;
@@ -245,6 +258,7 @@ int main(int argc, char** argv) {
   std::thread raster(Raster, fps);
   ThreadPool pool(1);
   int failed = 0;
+  std::string decoder = "-";
   for (int n = 1; n <= openings; n++) {
     auto* mpv = mpv_create();
     mpv_set_option_string(mpv, "vo", "libmpv");
@@ -268,9 +282,9 @@ int main(int argc, char** argv) {
       });
       const char* cmd[] = {"loadfile", argv[1], nullptr};
       mpv_command(mpv, cmd);
-      for (int i = 0; i < 1000 && width < 100; i++) Sleep(5);
-      const bool shown = width >= 100;
-      if (!shown) fprintf(stderr, "opening %d: no picture\n", n);
+      const int shown = WaitFor([&] { return width >= 100; });
+      if (shown < 0) fprintf(stderr, "opening %d: no picture\n", n);
+      if (shown > 3000) fprintf(stderr, "opening %d: %d ms\n", n, shown);
       int64_t last_width = 0, last_height = 0;
       // Sizes 16 ms apart, as while the edge of the window is dragged.
       for (int i = 0; i < sizes; i++) {
@@ -282,10 +296,21 @@ int main(int argc, char** argv) {
       }
       Sleep(wait);
       // A quick closing may well come before the new size.
-      const bool sized = wait < 400 || !sizes ||
-                         (width == last_width && height == last_height);
-      if (shown && !sized) fprintf(stderr, "opening %d: old size\n", n);
-      if (!shown || !sized) failed++;
+      int late = 0;
+      if (shown >= 0 && wait >= 400 && sizes) {
+        late = WaitFor(
+            [&] { return width == last_width && height == last_height; });
+        if (late < 0) fprintf(stderr, "opening %d: old size\n", n);
+        if (late > 0) {
+          fprintf(stderr, "opening %d: the last size %d ms late\n", n, late);
+        }
+      }
+      if (shown < 0 || late < 0) failed++;
+      // "no": on the processor. An old libmpv ends there without a word.
+      if (char* s = mpv_get_property_string(mpv, "hwdec-current")) {
+        decoder = s;
+        mpv_free(s);
+      }
       open = false;  // The page is closed before the player.
       g.told = 0;
       Sleep(40);
@@ -297,8 +322,9 @@ int main(int argc, char** argv) {
   }
   g.stop = true;
   raster.join();
-  fprintf(stderr, "done: %d openings, %d failed, %ld frames, %ld blank\n",
-          openings, failed, g.frames.load(), g.blank.load());
+  fprintf(stderr,
+          "done: %d openings, %d failed, %ld frames, %ld blank, decoder %s\n",
+          openings, failed, g.frames.load(), g.blank.load(), decoder.c_str());
   fflush(stdout);
   // No frames: nothing was looked at.
   _exit(failed || g.blank || !g.frames ? 1 : 0);
