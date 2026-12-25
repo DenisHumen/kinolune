@@ -252,7 +252,7 @@ impl Offline {
     // --- Settings ------------------------------------------------------
 
     /// Sets the folder copies go to (target `offline`, 5 % of the volume
-    /// kept free). It cannot move while copies or downloads use the old
+    /// kept free, in the app at most 10 GB: `StorageConfig::app`). It cannot move while copies or downloads use the old
     /// folder.
     pub fn set_folder(&self, dir: &Path) -> Result<(), Error> {
         // BUG-022: the app may pass `C:\Users\me\Kinolune/downloads/offline`.

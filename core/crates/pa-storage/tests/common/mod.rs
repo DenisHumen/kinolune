@@ -34,6 +34,16 @@ pub struct Env {
 impl Env {
     /// A volume of `volume_bytes` with the target `dl` on it.
     pub fn new(volume_bytes: u64, target: impl FnOnce(Target) -> Target) -> Env {
+        Self::with_config(volume_bytes, StorageConfig::default(), target)
+    }
+
+    /// [`new`](Self::new) with other settings (the volume and the clock
+    /// are the simulated ones).
+    pub fn with_config(
+        volume_bytes: u64,
+        config: StorageConfig,
+        target: impl FnOnce(Target) -> Target,
+    ) -> Env {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("library.db");
         let volume = dir.path().join("volume");
@@ -48,7 +58,7 @@ impl Env {
             StorageConfig {
                 fs: fs.clone(),
                 clock: clock.clone(),
-                ..StorageConfig::default()
+                ..config
             },
         )
         .unwrap();
