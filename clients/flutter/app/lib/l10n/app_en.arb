@@ -237,10 +237,12 @@
   "@accountErrorNetwork": {
     "description": "Error: the account service is not reachable."
   },
+  "accountErrorProviderOff": "This way to sign in is off right now. Try again later.",
   "accountErrorServer": "The account service answered with an error. Try later.",
   "@accountErrorServer": {
     "description": "Error: unexpected answer of the account service."
   },
+  "accountErrorTooMany": "Too many sign-in attempts. Wait a minute and try again.",
   "accountErrorUnauthorized": "The session has ended. Sign in again.",
   "@accountErrorUnauthorized": {
     "description": "Error: the session is no longer valid."
@@ -401,6 +403,16 @@
   "accountSignInHint": "No password: sign in with Apple or Google in the browser. A Kinolune+ subscription needs an account.",
   "@accountSignInHint": {
     "description": "Explains how the sign-in works."
+  },
+  "accountSignInSoon": "Soon",
+  "accountSignInSoonSpoken": "{way}. Soon, not available yet",
+  "@accountSignInSoonSpoken": {
+    "description": "What a screen reader says for a sign-in button that does not work yet; way is its title",
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
   },
   "accountSignInTitle": "Sign in",
   "@accountSignInTitle": {
@@ -9382,7 +9394,7 @@
   "signInPageCopied": "Code copied",
   "signInPageCopy": "Copy the code",
   "signInPageCopyFirst": "We copy the code and open the page in the browser. Then paste it and sign in.",
-  "signInPageFor": "An account is only for the cloud features. Your library, the player and your own server work without it.",
+  "signInPageFor": "A free account for the cloud features of Kinolune+. Your library, the player and your own server work without it.",
   "signInPageOffer": "Sign in to an account",
   "signInPageOpenHere": "Open the browser here",
   "signInPageOpened": "The page is already open in the browser. Enter the code, then sign in.",
@@ -9390,15 +9402,6 @@
   "signInPageQrHint": "Or sign in on your phone: point its camera here",
   "signInPageReconnecting": "No connection. Trying again…",
   "signInPageSkip": "Continue without an account",
-  "signInPageSoon": "Soon",
-  "signInPageSoonSpoken": "{way}. Coming soon, not available yet",
-  "@signInPageSoonSpoken": {
-    "placeholders": {
-      "way": {
-        "type": "String"
-      }
-    }
-  },
   "signInPageTitle": "Sign in to Kinolune",
   "signInPageWaiting": "Waiting for you to sign in…",
   "sourceContentMusic": "Music",

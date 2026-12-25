@@ -26,12 +26,11 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_panel.dart';
-import '../widgets/moon.dart';
 import '../widgets/qr_code.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
 import 'sign_in_button.dart';
-import 'sign_in_ways.dart';
+import 'sign_in_ways_until.dart';
 
 bool _large(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(16) / 16 > 1.35;

@@ -23,7 +23,6 @@ import '../plus/plus_availability.dart';
 import '../plus/plus_purchase_controller.dart';
 import '../plus/plus_store.dart';
 import '../plus/plus_store_button.dart';
-import '../services/app_services.dart';
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';

@@ -32,6 +32,7 @@ import 'account_backend.dart';
 import 'account_controller.dart';
 import 'sign_in_page.dart';
 import 'sign_in_ways.dart';
+import 'sign_in_ways_until.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
 import '../widgets/k_overlays.dart';
@@ -311,7 +312,7 @@ class _AccountScreenState extends State<AccountScreen> {
             openingWith: _c.busy ? _opening : null,
             errorText: switch (_c.error) {
               null => null,
-              final e => accountErrorText(l, e),
+              final e => signInErrorText(l, e),
             },
             onSkip: Navigator.of(context).canPop()
                 ? () => Navigator.of(context).pop()
