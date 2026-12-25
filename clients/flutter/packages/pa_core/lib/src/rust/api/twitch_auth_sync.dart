@@ -97,6 +97,7 @@ class CoreTwitchSharedState {
   /// What the last [`CoreTwitchAuthSync::reconcile`] did, for the log
   /// (BUG-108; ids only, never a token): `adopted`, `kept_newer_local`,
   /// `republished`, `reloaded_stored`, `forgot`, `rotated`, `offered`,
+  /// `left_family`, `alone`,
   /// `no_family_key`, `off_here`; `None` when nothing happened.
   final String? note;
 

@@ -45,6 +45,7 @@ use crate::proto::{PlayState, PlaybackUpdate, Takeover};
 use crate::remote::{RemoteAction, RemoteFrame};
 use crate::seal::SealKey;
 use crate::setup::{self as setup_proto, SetupRequest, TXT_SETUP};
+use crate::twitch_auth::Left;
 use crate::twitch_watch::{self, TwitchWatchAction, TwitchWatchFrame};
 use crate::upload::{self, Board, Pace, Pacer, RemoteUpload, UploadFrame, UploadState, UploadTick};
 use crate::{Op, OpId};
@@ -56,6 +57,12 @@ pub trait SyncLibrary: Send + Sync + 'static {
     fn enable(&self, device_id: &str) -> std::result::Result<(), String>;
     /// Stops recording (the device left its family); drops queued ops.
     fn disable(&self) -> std::result::Result<(), String>;
+    /// [`disable`](Self::disable), with the reason: a library whose secrets
+    /// are shared by the family remembers it until it has dealt with them.
+    fn leave(&self, left: Left) -> std::result::Result<(), String> {
+        let _ = left;
+        self.disable()
+    }
     /// All queued local ops: some stay queued after they were sent (a
     /// family with a server waits for the server's word), so a limit here
     /// would hide the newer ones.
@@ -3671,7 +3678,7 @@ impl Inner {
             Family::forget(self.store.as_ref(), &self.config.roster_path())?;
             self.library.set_seal_key(None);
             self.library
-                .disable()
+                .leave(Left::Removed)
                 .map_err(|e| ServiceError::new("io", e))?;
             self.announce_solo();
             self.emit(&ServiceEvent::DevicesChanged);
@@ -3691,7 +3698,7 @@ impl Inner {
             lock(&self.state).running = None;
             self.library.set_seal_key(None);
             self.library
-                .disable()
+                .leave(Left::Alone)
                 .map_err(|e| ServiceError::new("io", e))?;
             self.announce_solo();
         } else {
@@ -3787,7 +3794,7 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
             LanEvent::Revoked => {
                 let _ = Family::forget(inner.store.as_ref(), &inner.config.roster_path());
                 inner.library.set_seal_key(None);
-                let _ = inner.library.disable();
+                let _ = inner.library.leave(Left::Removed);
                 let running = {
                     let mut state = lock(&inner.state);
                     state.family = None;

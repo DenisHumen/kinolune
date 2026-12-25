@@ -23,8 +23,8 @@
 //! whole with the family key, does ([`crate::folder::for_sealed`]).
 //!
 //! What a device does after a sync round is [`plan`]: take the pair, delete
-//! its copy, rotate it after a device was revoked (BUG-045), or nothing. The token handling itself (refresh, the race of the
-//! single-use refresh token) is `pa_twitch::TwitchAuth` with its
+//! its copy, rotate it after a device was revoked (BUG-045), or nothing. The
+//! token handling itself (refresh, the race of the single-use refresh token) is `pa_twitch::TwitchAuth` with its
 //! `TokenSync` hook.
 //!
 //! ```
@@ -173,6 +173,19 @@ pub fn device_op(profile: &str, device: &str, active: bool) -> OpBody {
     }
 }
 
+/// How a device came to have no family any more
+/// (`lan::service::SyncLibrary::leave`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Left {
+    /// This device is out: the user left the family here, or another device
+    /// removed it. The family goes on without it, so what it only shared
+    /// with the family is no longer its own.
+    Removed,
+    /// The user removed the last other device: this one keeps everything,
+    /// and what the removed one knew has to change (BUG-045).
+    Alone,
+}
+
 /// What a device does with its own copy after a sync round.
 pub enum Action {
     /// Nothing to do: no shared sign-in, or nothing for this device.
@@ -196,7 +209,9 @@ pub enum Action {
     /// publishes the new pair sealed with the new key ([`set_op`]); the
     /// others wait for that and take it. `epoch` is this device's key
     /// epoch, so a device rotates once per epoch even when its publish did
-    /// not go out (it then only seals its pair again).
+    /// not go out (it then only seals its pair again). The register is in
+    /// memory only: after a restart it may be empty, so the app also keeps
+    /// the key its own pair was last shared under.
     Rotate { epoch: u32 },
 }
 

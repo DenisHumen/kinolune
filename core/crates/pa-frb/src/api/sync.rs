@@ -43,6 +43,7 @@ use pa_catalog::pa_sync::music::MusicAction;
 use pa_catalog::pa_sync::proto::{PlayState, PlaybackUpdate};
 use pa_catalog::pa_sync::remote::RemoteAction;
 use pa_catalog::pa_sync::seal::SealKey;
+use pa_catalog::pa_sync::twitch_auth::Left;
 use pa_catalog::pa_sync::twitch_watch::TwitchWatchAction;
 use pa_catalog::pa_sync::upload::UploadState;
 use pa_catalog::pa_sync::{Op, OpId};
@@ -819,6 +820,10 @@ impl SyncLibrary for CatalogSync {
 
     fn disable(&self) -> std::result::Result<(), String> {
         self.0.disable_sync().map_err(|e| e.to_string())
+    }
+
+    fn leave(&self, left: Left) -> std::result::Result<(), String> {
+        self.0.leave_sync(Some(left)).map_err(|e| e.to_string())
     }
 
     fn pending(&self) -> std::result::Result<Vec<Op>, String> {

@@ -20,7 +20,8 @@ use std::sync::{Arc, Weak};
 
 use flutter_rust_bridge::frb;
 use pa_catalog::Catalog;
-use pa_catalog::pa_sync::twitch_auth::{self, Action};
+use pa_catalog::pa_sync::seal::SealKey;
+use pa_catalog::pa_sync::twitch_auth::{self, Action, Left};
 use pa_twitch as tw;
 
 use super::library::CoreLibrary;
@@ -38,9 +39,12 @@ const ACCOUNT_FILE: &str = "twitch-account";
 const OFF_FILE: &str = "twitch-shared-off";
 /// Present once this device offered a sign-in made before TWI-045.
 const OFFERED_FILE: &str = "twitch-shared-offered";
-/// The family key epoch this device last rotated the pair for (BUG-045):
-/// one rotation per revoke, even when the publish did not go out.
-const ROTATED_FILE: &str = "twitch-rotated-epoch";
+/// `<family> <epoch>`: the family key whose holders are the only ones that
+/// may know this device's pair (BUG-045). Written when the pair is shared,
+/// taken or rotated. A key of a later epoch means a device was removed since,
+/// and the pair is rotated once; the registers of the family cannot tell it,
+/// they are in memory only and empty after a restart.
+const PAIR_KEY_FILE: &str = "twitch-pair-key";
 /// Present when Twitch still accepted the refresh token a removed device
 /// knows after the rotation: the app offers "Sign out on all devices".
 const OLD_LIVE_FILE: &str = "twitch-old-refresh-live";
@@ -115,8 +119,14 @@ pub struct CoreTwitchSharedState {
     /// What the last [`CoreTwitchAuthSync::reconcile`] did, for the log
     /// (BUG-108; ids only, never a token): `adopted`, `kept_newer_local`,
     /// `republished`, `reloaded_stored`, `forgot`, `rotated`, `offered`,
+    /// `left_family`, `alone`,
     /// `no_family_key`, `off_here`; `None` when nothing happened.
     pub note: Option<String>,
+}
+
+/// What [`PAIR_KEY_FILE`] says of `key`.
+fn key_mark(key: &SealKey) -> String {
+    format!("{} {}", key.family(), key.epoch())
 }
 
 /// The `pa_twitch::TokenSync` hook over the catalog.
@@ -182,6 +192,9 @@ impl tw::TokenSync for Hook {
         };
         let sent = self.record(body);
         if sent {
+            if let Some(dir) = &self.dir {
+                let _ = std::fs::write(dir.join(PAIR_KEY_FILE), key_mark(&key));
+            }
             self.mark_active();
         }
         sent
@@ -230,6 +243,14 @@ impl CoreTwitchAuthSync {
     pub fn open(library: &CoreLibrary, twitch: &CoreTwitch) -> AuthSyncResult<CoreTwitchAuthSync> {
         let catalog = library.catalog();
         let (auth, dir) = twitch.auth_parts();
+        Self::connect(catalog, auth, dir)
+    }
+
+    fn connect(
+        catalog: Arc<Catalog>,
+        auth: Option<Arc<tw::TwitchAuth>>,
+        dir: Option<PathBuf>,
+    ) -> AuthSyncResult<CoreTwitchAuthSync> {
         let hook = Arc::new(Hook {
             catalog: Arc::downgrade(&catalog),
             dir: dir.clone(),
@@ -285,6 +306,14 @@ impl CoreTwitchAuthSync {
         if reloaded {
             notes.push("reloaded_stored");
         }
+        // BUG-045: the family is over for this device.
+        if let Some(left) = self.catalog.twitch_left()? {
+            self.after_family(left)?;
+            notes.push(match left {
+                Left::Removed => "left_family",
+                Left::Alone => "alone",
+            });
+        }
         if flag(self.dir.as_deref(), OFF_FILE) {
             // "Signed out here": the family's pair is not taken.
             return Ok(self.noted(&["off_here"]));
@@ -292,14 +321,17 @@ impl CoreTwitchAuthSync {
         let has_local = auth.account().is_some();
         let planned = self.catalog.with_twitch_auth(|state, key, me| {
             let known = state.twitch_auth.contains_key(PROFILE);
-            let action = key.map(|k| twitch_auth::plan(state, k, PROFILE, me, has_local));
+            let action = key.map(|k| {
+                let plan = twitch_auth::plan(state, k, PROFILE, me, has_local);
+                (plan, key_mark(k), self.pair_is_known_outside(k))
+            });
             (known, action)
         });
         // Background work on this device must not spend the shared pair
         // while a family shares it (`CoreTwitch::hold_shared_refresh`).
         let family = matches!(planned, Some((_, Some(_))));
         self.set_flag(FAMILY_FILE, family);
-        let Some((known, Some(action))) = planned else {
+        let Some((known, Some((action, key, outside)))) = planned else {
             // No family (or no key yet): local sign-in only.
             if has_local {
                 notes.push("no_family_key");
@@ -310,7 +342,8 @@ impl CoreTwitchAuthSync {
             Ok(Action::Adopt { tokens, .. }) => {
                 let shared = tw::SharedTokens::from_payload(&tokens)?;
                 let user = shared.user_id().to_owned();
-                match self.rt.block_on(auth.adopt(shared))? {
+                let adoption = self.rt.block_on(auth.adopt(shared))?;
+                match adoption {
                     tw::Adoption::Taken => notes.push("adopted"),
                     // This device refreshed and the family missed it:
                     // handed out again instead of taking the spent pair.
@@ -319,6 +352,14 @@ impl CoreTwitchAuthSync {
                 }
                 self.remember(Some(&user));
                 self.hook.mark_active();
+                if outside && adoption != tw::Adoption::Taken {
+                    // Our own pair, which a removed device has opened too,
+                    // under the new key: no other device rotated it.
+                    self.rotate(&key)?;
+                    notes.push("rotated");
+                } else {
+                    self.write_file(PAIR_KEY_FILE, Some(key.as_bytes()));
+                }
             }
             Ok(Action::Forget { everywhere }) => {
                 self.rt.block_on(auth.forget_local())?;
@@ -329,8 +370,19 @@ impl CoreTwitchAuthSync {
                     self.set_flag(OFF_FILE, true);
                 }
             }
-            Ok(Action::Rotate { epoch }) => {
-                self.rotate(has_local, epoch)?;
+            // Nothing to rotate without a pair: a device that has it does.
+            Ok(Action::Rotate { .. }) if !has_local => {}
+            Ok(Action::Rotate { .. }) => {
+                if self.pair_key().as_deref() == Some(&key) {
+                    // Rotated already, the publish did not go out.
+                    self.offer_local();
+                } else {
+                    self.rotate(&key)?;
+                    notes.push("rotated");
+                }
+            }
+            Ok(Action::Nothing) if outside && has_local => {
+                self.rotate(&key)?;
                 notes.push("rotated");
             }
             Ok(Action::Nothing) => {
@@ -339,6 +391,10 @@ impl CoreTwitchAuthSync {
                     self.offer_local();
                     self.set_flag(OFFERED_FILE, true);
                     notes.push("offered");
+                }
+                // A pair shared by a version that did not write this down.
+                if has_local && self.pair_key().is_none() {
+                    self.write_file(PAIR_KEY_FILE, Some(key.as_bytes()));
                 }
             }
             // Another family's or a tampered container: ignore it.
@@ -358,30 +414,78 @@ impl CoreTwitchAuthSync {
         state
     }
 
-    /// A device was revoked (BUG-045): rotate the pair once for this key
-    /// epoch, so the refresh token the revoked device has opened is spent,
-    /// and publish the new pair under the new key (the hook does it).
-    fn rotate(&self, has_local: bool, epoch: u32) -> AuthSyncResult<()> {
+    /// The family is over for this device ([`Left`]). Removed from it: the
+    /// pair belongs to the family, and the first refresh here would throw
+    /// all of its devices out, so the copy goes. The last other device was
+    /// removed: nobody is left to seal a new pair for, but the one the
+    /// removed device has opened is rotated all the same. What cannot be
+    /// done now (no network) is tried again on the next call.
+    fn after_family(&self, left: Left) -> AuthSyncResult<()> {
         let Some(auth) = &self.auth else {
             return Ok(());
         };
-        if !has_local {
-            // Nothing to rotate: wait for a device that has the pair.
-            return Ok(());
+        let mut result = Ok(());
+        if auth.account().is_some() {
+            match left {
+                Left::Removed => {
+                    self.rt.block_on(auth.forget_local())?;
+                    self.remember(None);
+                }
+                Left::Alone => match self.rt.block_on(auth.rotate()) {
+                    Ok(rotation) => self.old_refresh(rotation.old_refresh),
+                    Err(tw::AuthError::ReauthRequired) => {
+                        // The removed device refreshed first: it has the
+                        // sign-in now, this one lost it.
+                        self.remember(None);
+                        self.set_flag(OLD_LIVE_FILE, true);
+                        result = Err(tw::AuthError::ReauthRequired.into());
+                    }
+                    Err(e) => return Err(e.into()),
+                },
+            }
         }
-        if self.rotated_epoch() == Some(epoch) {
-            // Rotated already, the publish did not go out: seal again.
-            self.offer_local();
-            return Ok(());
+        // The next family counts its keys anew and has to be offered the
+        // sign-in again.
+        self.write_file(PAIR_KEY_FILE, None);
+        self.set_flag(OFFERED_FILE, false);
+        self.catalog.twitch_left_done()?;
+        result
+    }
+
+    /// Whether a device that does not hold `key` may know this device's
+    /// pair: it was last shared under an earlier key of the family, or in
+    /// another family.
+    fn pair_is_known_outside(&self, key: &SealKey) -> bool {
+        let Some(mark) = self.pair_key() else {
+            return false;
+        };
+        match mark.rsplit_once(' ') {
+            Some((family, epoch)) => {
+                family != key.family() || epoch.parse::<u32>().is_ok_and(|e| e < key.epoch())
+            }
+            None => false,
         }
+    }
+
+    fn pair_key(&self) -> Option<String> {
+        let dir = self.dir.as_ref()?;
+        let text = std::fs::read_to_string(dir.join(PAIR_KEY_FILE)).ok()?;
+        Some(text.trim().to_owned())
+    }
+
+    /// A device was revoked (BUG-045): rotate the pair once for the family
+    /// key `key` ([`key_mark`]), so the refresh token the revoked device has
+    /// opened is spent, and publish the new pair under that key (the hook
+    /// does it).
+    fn rotate(&self, key: &str) -> AuthSyncResult<()> {
+        let Some(auth) = &self.auth else {
+            return Ok(());
+        };
         match self.rt.block_on(auth.rotate()) {
             Ok(rotation) => {
-                self.write_file(ROTATED_FILE, Some(epoch.to_string().as_bytes()));
-                match rotation.old_refresh {
-                    tw::OldRefresh::StillValid => self.set_flag(OLD_LIVE_FILE, true),
-                    tw::OldRefresh::Spent => self.set_flag(OLD_LIVE_FILE, false),
-                    tw::OldRefresh::Unknown => {}
-                }
+                // Also when the publish did not go out: the pair is new.
+                self.write_file(PAIR_KEY_FILE, Some(key.as_bytes()));
+                self.old_refresh(rotation.old_refresh);
                 Ok(())
             }
             // Another device rotated first: its pair comes with the next
@@ -395,13 +499,12 @@ impl CoreTwitchAuthSync {
         }
     }
 
-    fn rotated_epoch(&self) -> Option<u32> {
-        let dir = self.dir.as_ref()?;
-        std::fs::read_to_string(dir.join(ROTATED_FILE))
-            .ok()?
-            .trim()
-            .parse()
-            .ok()
+    fn old_refresh(&self, old: tw::OldRefresh) {
+        match old {
+            tw::OldRefresh::StillValid => self.set_flag(OLD_LIVE_FILE, true),
+            tw::OldRefresh::Spent => self.set_flag(OLD_LIVE_FILE, false),
+            tw::OldRefresh::Unknown => {}
+        }
     }
 
     fn write_file(&self, name: &str, content: Option<&[u8]>) {
@@ -518,5 +621,344 @@ impl CoreTwitchAuthSync {
                 .record_twitch_auth(twitch_auth::clear_op(PROFILE, &user))?;
         }
         Ok(self.state())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use pa_secrets::MemoryStore;
+    use pa_twitch::testing::ManualClock;
+
+    use super::*;
+
+    /// Twitch's identity service with single-use refresh tokens.
+    #[derive(Default)]
+    struct IdState {
+        next: u32,
+        refresh: BTreeSet<String>,
+        /// A used refresh token goes on working.
+        reusable: bool,
+        down: bool,
+    }
+
+    #[derive(Default)]
+    struct FakeTwitch(Mutex<IdState>);
+
+    impl FakeTwitch {
+        fn answer(&self, request: &tw::HttpRequest) -> (u16, String) {
+            let body = String::from_utf8(request.body.clone().unwrap_or_default()).unwrap();
+            let refresh = body
+                .split('&')
+                .find_map(|kv| kv.strip_prefix("refresh_token="));
+            let mut s = self.0.lock().unwrap();
+            if request.url.ends_with("/validate") {
+                let account = r#"{"client_id":"kinolunetest","login":"twitchdev",
+                    "user_id":"141981764","scopes":[],"expires_in":14400}"#;
+                return (200, account.to_owned());
+            }
+            if request.url.ends_with("/device") {
+                let code = r#"{"device_code":"dc-1","user_code":"ABCDEFGH","expires_in":1800,
+                    "interval":5,"verification_uri":"https://www.twitch.tv/activate"}"#;
+                return (200, code.to_owned());
+            }
+            if !request.url.ends_with("/token") {
+                return (200, "{}".to_owned());
+            }
+            if let Some(spent) = refresh
+                && !(s.refresh.contains(spent) && (s.reusable || s.refresh.remove(spent)))
+            {
+                let refused = r#"{"status":400,"message":"Invalid refresh token"}"#;
+                return (400, refused.to_owned());
+            }
+            s.next += 1;
+            let pair = format!("refresh{:0>5}", s.next);
+            s.refresh.insert(pair.clone());
+            let access = format!("access{:0>5}", s.next);
+            (
+                200,
+                format!(
+                    r#"{{"access_token":"{access}","refresh_token":"{pair}",
+                       "expires_in":14400,"scope":[],"token_type":"bearer"}}"#
+                ),
+            )
+        }
+
+        fn accepts(&self, refresh: &str) -> bool {
+            self.0.lock().unwrap().refresh.contains(refresh)
+        }
+
+        fn set_down(&self, down: bool) {
+            self.0.lock().unwrap().down = down;
+        }
+    }
+
+    impl tw::Transport for FakeTwitch {
+        fn send(
+            &self,
+            request: tw::HttpRequest,
+        ) -> tw::BoxFuture<'_, Result<tw::HttpResponse, tw::TransportError>> {
+            let answer = if self.0.lock().unwrap().down {
+                Err(tw::TransportError::new("no network"))
+            } else {
+                let (status, body) = self.answer(&request);
+                Ok(tw::HttpResponse {
+                    status,
+                    headers: Vec::new(),
+                    body: body.into_bytes(),
+                })
+            };
+            Box::pin(async move { answer })
+        }
+    }
+
+    /// One app: its database, its files and its secret store outlive a
+    /// restart, the registers of the family do not.
+    struct App {
+        dir: tempfile::TempDir,
+        store: Arc<MemoryStore>,
+        twitch: Arc<FakeTwitch>,
+        clock: Arc<ManualClock>,
+        name: &'static str,
+        sync: Option<CoreTwitchAuthSync>,
+    }
+
+    impl App {
+        fn new(name: &'static str, twitch: &Arc<FakeTwitch>, clock: &Arc<ManualClock>) -> Self {
+            let mut app = Self {
+                dir: tempfile::tempdir().unwrap(),
+                store: Arc::new(MemoryStore::new()),
+                twitch: twitch.clone(),
+                clock: clock.clone(),
+                name,
+                sync: None,
+            };
+            app.start();
+            app
+        }
+
+        fn start(&mut self) {
+            self.sync = None;
+            let catalog = Arc::new(Catalog::open(self.dir.path().join("library.db")).unwrap());
+            let mut config =
+                tw::AuthConfig::new(tw::ClientId::new("kinolunetest").unwrap());
+            config.id_base_url = "https://id.example.test/oauth2".to_owned();
+            let auth = Arc::new(tw::TwitchAuth::with_clock(
+                config,
+                self.twitch.clone(),
+                self.clock.clone(),
+                self.store.clone(),
+            ));
+            let dir = self.dir.path().to_path_buf();
+            let sync = CoreTwitchAuthSync::connect(catalog, Some(auth), Some(dir)).unwrap();
+            if let Ok(user) = std::fs::read_to_string(self.dir.path().join(ACCOUNT_FILE)) {
+                let auth = sync.auth.clone().unwrap();
+                sync.rt.block_on(auth.restore(&user)).unwrap();
+            }
+            self.sync = Some(sync);
+        }
+
+        fn sync(&self) -> &CoreTwitchAuthSync {
+            self.sync.as_ref().unwrap()
+        }
+
+        fn family(&self, epoch: u32) {
+            let catalog = &self.sync().catalog;
+            catalog.enable_sync(self.name).unwrap();
+            let key = SealKey::new("fam", epoch, &[u8::try_from(epoch).unwrap(); 32]);
+            catalog.set_seal_key(Some(key)).unwrap();
+        }
+
+        /// What the sync service does when the family is over.
+        fn left(&self, left: Left) {
+            let catalog = &self.sync().catalog;
+            catalog.set_seal_key(None).unwrap();
+            catalog.leave_sync(Some(left)).unwrap();
+        }
+
+        fn sign_in(&self) {
+            let sync = self.sync();
+            let auth = sync.auth.clone().unwrap();
+            sync.rt.block_on(async {
+                let mut device = auth.start_device_login().await.unwrap();
+                auth.poll_device_login(&mut device).await.unwrap().unwrap();
+            });
+        }
+
+        fn reconcile(&self) -> AuthSyncResult<CoreTwitchSharedState> {
+            self.sync().reconcile()
+        }
+
+        /// Hands every op of this device to `other`.
+        fn send_to(&self, other: &App) {
+            for op in self.sync().catalog.pending_ops(u32::MAX).unwrap() {
+                other.sync().catalog.apply_remote(&op).unwrap();
+            }
+        }
+
+        fn refresh_token(&self) -> Option<String> {
+            let shared = self.sync().auth.as_ref()?.export()?;
+            let payload = shared.to_payload().unwrap();
+            let pair: serde_json::Value = serde_json::from_str(payload.expose()).unwrap();
+            Some(pair["refresh_token"].as_str().unwrap().to_owned())
+        }
+    }
+
+    fn world() -> (Arc<FakeTwitch>, Arc<ManualClock>) {
+        (
+            Arc::new(FakeTwitch::default()),
+            Arc::new(ManualClock::at_unix(1_764_000_000)),
+        )
+    }
+
+    /// A laptop and a phone with one sign-in; returns the refresh token the
+    /// phone knows.
+    fn laptop_and_phone(twitch: &Arc<FakeTwitch>, clock: &Arc<ManualClock>) -> (App, App, String) {
+        let laptop = App::new("laptop", twitch, clock);
+        let phone = App::new("phone", twitch, clock);
+        laptop.family(1);
+        phone.family(1);
+        laptop.sign_in();
+        laptop.reconcile().unwrap();
+        laptop.send_to(&phone);
+        phone.reconcile().unwrap();
+        let known = phone.refresh_token().unwrap();
+        assert_eq!(laptop.refresh_token().as_ref(), Some(&known), "one pair");
+        assert!(twitch.accepts(&known));
+        (laptop, phone, known)
+    }
+
+    #[test]
+    fn removing_the_only_other_device_rotates_the_pair() {
+        let (twitch, clock) = world();
+        let (laptop, _phone, known) = laptop_and_phone(&twitch, &clock);
+        laptop.left(Left::Alone);
+        let state = laptop.reconcile().unwrap();
+        assert!(!twitch.accepts(&known), "what the phone knows is spent");
+        assert!(state.signed_in_here && !state.shared);
+        assert!(!state.removed_device_may_sign_in);
+        // Once, not on every start.
+        let pair = laptop.refresh_token();
+        laptop.reconcile().unwrap();
+        assert_eq!(laptop.refresh_token(), pair);
+    }
+
+    #[test]
+    fn a_rotation_without_network_is_not_forgotten() {
+        let (twitch, clock) = world();
+        let (mut laptop, _phone, known) = laptop_and_phone(&twitch, &clock);
+        laptop.left(Left::Alone);
+        twitch.set_down(true);
+        assert_eq!(laptop.reconcile().unwrap_err().code, "network");
+        // The app is closed meanwhile.
+        laptop.start();
+        assert!(twitch.accepts(&known));
+        twitch.set_down(false);
+        assert!(laptop.reconcile().unwrap().signed_in_here);
+        assert!(!twitch.accepts(&known));
+    }
+
+    #[test]
+    fn a_removed_device_deletes_its_copy_and_does_not_spend_the_pair() {
+        let (twitch, clock) = world();
+        let (laptop, mut phone, known) = laptop_and_phone(&twitch, &clock);
+        phone.left(Left::Removed);
+        // Also when the app was closed right after.
+        phone.start();
+        assert!(!phone.reconcile().unwrap().signed_in_here);
+        assert_eq!(phone.refresh_token(), None);
+        assert!(phone.store.is_empty(), "nothing in the secret store");
+        assert!(twitch.accepts(&known), "the family still uses it");
+        assert_eq!(laptop.refresh_token(), Some(known));
+        // A sign-in of its own afterwards stays.
+        phone.sign_in();
+        assert!(phone.reconcile().unwrap().signed_in_here);
+    }
+
+    #[test]
+    fn the_removed_device_refreshed_first() {
+        let (twitch, clock) = world();
+        let (laptop, phone, _) = laptop_and_phone(&twitch, &clock);
+        let auth = phone.sync().auth.clone().unwrap();
+        phone.sync().rt.block_on(auth.refresh()).unwrap();
+        laptop.left(Left::Alone);
+        assert_eq!(laptop.reconcile().unwrap_err().code, "awaiting_sync");
+        clock.advance(tw::PEER_GRACE + Duration::from_secs(1));
+        assert_eq!(laptop.reconcile().unwrap_err().code, "twitch");
+        let state = laptop.reconcile().unwrap();
+        assert!(!state.signed_in_here);
+        assert!(state.removed_device_may_sign_in, "the user is told");
+    }
+
+    #[test]
+    fn twitch_that_keeps_the_old_token_is_reported_without_a_family() {
+        let (twitch, clock) = world();
+        let (laptop, _phone, _) = laptop_and_phone(&twitch, &clock);
+        twitch.0.lock().unwrap().reusable = true;
+        laptop.left(Left::Alone);
+        assert!(laptop.reconcile().unwrap().removed_device_may_sign_in);
+    }
+
+    #[test]
+    fn a_new_epoch_rotates_the_pair_after_a_restart() {
+        let (twitch, clock) = world();
+        let (mut laptop, _phone, known) = laptop_and_phone(&twitch, &clock);
+        // Three devices: the family goes on with a new key. The registers
+        // are empty, no other device has said anything yet.
+        laptop.start();
+        laptop.family(2);
+        let state = laptop.reconcile().unwrap();
+        assert_eq!(state.note.as_deref(), Some("rotated"));
+        assert!(!twitch.accepts(&known));
+        let pair = laptop.refresh_token();
+        laptop.start();
+        laptop.family(2);
+        laptop.reconcile().unwrap();
+        assert_eq!(laptop.refresh_token(), pair, "once per key");
+    }
+
+    #[test]
+    fn a_pair_made_after_the_removal_under_the_old_key_is_rotated_too() {
+        let (twitch, clock) = world();
+        let (laptop, tv, _) = laptop_and_phone(&twitch, &clock);
+        // The TV has not heard of the removal: the user signs in there anew,
+        // and the removed device may still get that pair from it.
+        clock.advance(Duration::from_secs(60 * 60));
+        tv.sign_in();
+        let made = tv.refresh_token().unwrap();
+        laptop.family(2);
+        laptop.reconcile().unwrap();
+        tv.family(2);
+        laptop.send_to(&tv);
+        tv.reconcile().unwrap();
+        assert!(!twitch.accepts(&made));
+    }
+
+    #[test]
+    fn the_next_family_gets_the_sign_in_and_its_own_rotations() {
+        let (twitch, clock) = world();
+        let (laptop, _phone, _) = laptop_and_phone(&twitch, &clock);
+        laptop.family(2);
+        laptop.reconcile().unwrap();
+        laptop.left(Left::Alone);
+        laptop.reconcile().unwrap();
+        // Another family counts its keys from one again.
+        let catalog = &laptop.sync().catalog;
+        catalog.enable_sync("laptop").unwrap();
+        let key = |epoch| SealKey::new("fam-b", epoch, &[9; 32]);
+        catalog.set_seal_key(Some(key(1))).unwrap();
+        laptop.reconcile().unwrap();
+        let tv = App::new("tv", &twitch, &clock);
+        tv.sync().catalog.enable_sync("tv").unwrap();
+        tv.sync().catalog.set_seal_key(Some(key(1))).unwrap();
+        laptop.send_to(&tv);
+        assert!(tv.reconcile().unwrap().signed_in_here);
+        let known = tv.refresh_token().unwrap();
+        catalog.set_seal_key(Some(key(2))).unwrap();
+        laptop.reconcile().unwrap();
+        assert!(!twitch.accepts(&known));
     }
 }
