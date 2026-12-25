@@ -10,11 +10,12 @@
 # <inputs>: `gen` from tools/bindings/build-aar.sh (PA_TESTING=1) and `fixtures`
 # from clients/android/player/tools/make-fixtures.sh. With several devices
 # attached ANDROID_SERIAL names the one to test on. `softwareGpu`: the emulator
-# draws on the CPU, so SubtitleSyncTest looks for drift, not for ±1 frame.
+# draws on the CPU and has no time for a picture per frame, so SubtitleSyncTest
+# checks there what does not depend on the speed (BUG-359).
 # On a GitHub runner the emulator is stopped at the end (stop-emulator.sh).
 set -euo pipefail
 
-[ $# -eq 3 ] || { sed -n '4,15p' "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n '4,16p' "$0"; exit 2; }
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 inputs="$(cd "$1" && pwd)"
 jni="$(cd "$2" && pwd)"

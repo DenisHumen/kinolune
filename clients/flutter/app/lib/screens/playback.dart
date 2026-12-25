@@ -76,14 +76,22 @@ import '../widgets/k_overlays.dart';
 /// handed it over (UI-082): anything saved later wins.
 ///
 /// Without [askVersion] a movie with several versions plays its default one:
-/// another device asked for it (EXT-002).
+/// another device asked for it (EXT-002). Media3 is not used then: it tells
+/// no state, so the remote could neither see nor control it (EXT-005). With
+/// [onUnplayable] a file that cannot be played opens no dialog: nobody may be
+/// there to close it, and who asked hears it instead.
 ///
 /// [then]: what plays after it (a playlist, UI-083) instead of the next
 /// episode of the show.
 ///
+/// [clear] is asked once the title is known to play here, before anything
+/// starts (BUG-272): it closes what plays now. False: not wanted any more.
+///
 /// [opened] (UI-079): the files the user opened together, this item first;
-/// they play one after another instead of the next episode. [wanted]: false
-/// once a newer file was opened while this one was being prepared.
+/// they play one after another instead of the next episode.
+///
+/// Once [wanted] says no (a newer file was opened, or another title was asked
+/// for), a player that is not open yet does not open.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
@@ -94,6 +102,8 @@ Future<void> playVideo(
   int? positionAtMs,
   ServerTranscode? transcode,
   bool askVersion = true,
+  Future<bool> Function()? clear,
+  void Function(Unplayable reason)? onUnplayable,
   List<LibraryItem>? then,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
@@ -101,18 +111,26 @@ Future<void> playVideo(
   // LIB-010: a movie with several versions asks which one to play.
   final item = askVersion ? await chooseVersion(context, original) : original;
   if (item == null || !context.mounted) return;
+  bool dropped() => !(wanted?.call() ?? true);
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {
-    return showUnplayable(context, reason);
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
   final services = Services.read(context);
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.
   final disc = await discOf(services.library, item);
-  if (!context.mounted) return;
+  if (!context.mounted || dropped()) return;
   if (disc?.protection != null) {
-    return showUnplayable(context, Unplayable.protectedDisc);
+    const reason = Unplayable.protectedDisc;
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
+  if (clear != null && !await clear()) return;
+  if (!context.mounted || dropped()) return;
   final l = context.l10n;
   // MUS-003: music is global state; a video pauses it and offers it back.
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -124,7 +142,7 @@ Future<void> playVideo(
     fromStart: fromStart,
     requestedAtMs: positionAtMs,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || dropped()) return;
   var request = await _request(
     services,
     l,
@@ -136,24 +154,30 @@ Future<void> playVideo(
   if (opened.isNotEmpty) {
     request = request.withOpenedSubtitles(opened.first.subtitles);
   }
-  if (!context.mounted) return;
-  if (wanted != null && !wanted()) return;
+  if (!context.mounted || dropped()) return;
   // UI-014: track panels across the top with tabs for the remote.
   final tv = FormFactorScope.of(context) == FormFactor.tv;
   final reporter = JellyfinReporter(services.jellyfin);
   // SYNC-011: start/pause/stop of what plays reach Trakt.
   final trakt = TraktScrobbler(services.trakt);
+  // PLAY-012: the OSD's cast button reads the engine's position.
+  final engineRef = _EngineRef()..item = item;
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
   // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
   // fallback (AVI, WMV…) goes there without starting Media3.
-  if (androidPlayerChoiceAvailable &&
+  if (askVersion &&
+      androidPlayerChoiceAvailable &&
       services.androidPlayer.value == AndroidPlayer.media3 &&
       media3Plays(request.uri) &&
       media3PlaysDisc(disc) &&
       await media3Chosen(services.library, item, request.uri) &&
       context.mounted) {
-    handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-    final saver = _saver(services, item, reporter, null, trakt);
+    engineRef.player = handoff.begin(
+      item.id,
+      start,
+      durationMs: item.durationMs ?? 0,
+    );
+    final saver = _saver(services, item, reporter, engineRef, trakt);
     final last = await playInMedia3(
       request,
       itemId: item.id,
@@ -162,7 +186,7 @@ Future<void> playVideo(
     );
     if (last != null) {
       saver(last.positionMs, last.durationMs);
-      handoff.end();
+      handoff.end(player: engineRef.player);
       reporter.close();
       trakt.close();
       if (musicInterrupted) offerMusicResume(services, messenger, l);
@@ -181,8 +205,6 @@ Future<void> playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
-  // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
   final loadNext = opened.length > 1
       ? _openedLoader(
           services,
@@ -201,14 +223,18 @@ Future<void> playVideo(
           trakt: trakt,
           then: then,
         );
-  if (!context.mounted) return;
-  if (wanted != null && !wanted()) return;
-  handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+  if (!context.mounted || dropped()) return;
+  engineRef.player = handoff.begin(
+    item.id,
+    start,
+    durationMs: item.durationMs ?? 0,
+  );
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => HandoffScope(
         controller: handoff,
+        player: engineRef.player,
         child: PlayerScreen(
           filmHaptics: true,
           request: request,
@@ -472,6 +498,9 @@ class _EngineRef {
   /// The item playing now (Up Next moves it on).
   late LibraryItem item;
 
+  /// Its handoff session ([HandoffController.begin]).
+  Object? player;
+
   PlayerEngineFactory wrap(PlayerEngineFactory base) =>
       ({bool video = true}) => engine = base(video: video);
 }
@@ -652,7 +681,7 @@ void Function(int, int) _saver(
         updatedAt: DateTime.now(),
       ),
     );
-    services.handoff.report(item.id, pos, dur);
+    services.handoff.report(item.id, pos, dur, player: playing?.player);
     reporter.report(item.id, pos);
     trakt?.report(item.id, pos, dur);
   };
@@ -795,10 +824,10 @@ Future<UpNextItem?> Function()? _openedLoader(
   AppServices services,
   AppLocalizations l,
   List<OpenedFile> files,
-  JellyfinReporter reporter, [
-  _EngineRef? playing,
+  JellyfinReporter reporter,
+  _EngineRef playing,
   TraktScrobbler? trakt,
-]) {
+) {
   final at = files.indexWhere((f) => f.item?.unplayable == null);
   if (at < 0) return null;
   final next = files[at];
@@ -820,7 +849,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         // The other devices do not hear about this file.
         onStart: () {
           reporter.close();
-          handoff.end();
+          handoff.leave(player: playing.player);
         },
         loadNext: loadNext,
       );
@@ -833,7 +862,12 @@ Future<UpNextItem?> Function()? _openedLoader(
       // After a file outside the library there is no session to go on with.
       onStart: () {
         if (handoff.playingItemId != null) return;
-        handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+        playing.player = handoff.begin(
+          item.id,
+          start,
+          durationMs: item.durationMs ?? 0,
+          player: playing.player,
+        );
       },
       loadNext: loadNext,
     );
@@ -877,18 +911,22 @@ Future<void> playLooseFile(
   final known = after.any((f) => f.item != null);
   final reporter = JellyfinReporter(services.jellyfin);
   final trakt = known ? TraktScrobbler(services.trakt) : null;
+  final handoff = services.handoff;
+  final player = Object();
+  final playing = _EngineRef()..player = player;
   await playOutsideLibrary(
     context,
     request,
+    // BUG-272: its session needs the engine, as in [playVideo].
     engineFactory: known
-        ? services.handoff.engineFactory(services.filmEngineFactory)
+        ? handoff.engineFactory(services.filmEngineFactory, player: player)
         : services.filmEngineFactory,
-    loadNext: _openedLoader(services, l, after, reporter, null, trakt),
+    loadNext: _openedLoader(services, l, after, reporter, playing, trakt),
   );
   if (!known) return;
   reporter.close();
   trakt?.close();
-  services.handoff.end();
+  handoff.end(player: player);
 }
 
 void openNowPlaying(BuildContext context) {

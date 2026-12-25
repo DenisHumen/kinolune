@@ -31,6 +31,12 @@ watch-build derived=(root / "clients/apple/WatchApp/build"):
     xcodebuild build -project {{root}}/clients/apple/WatchApp/WatchApp.xcodeproj -scheme WatchApp \
       -destination 'generic/platform=watchOS Simulator' -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO
 
+# WatchAppTests on a watch simulator: texts, navigation, lists (EXT-005)
+watch-app-test simulator="Apple Watch Series 12 (46mm)" derived=(root / "clients/apple/WatchApp/build"):
+    cd {{root}}/clients/apple/WatchApp && xcodegen generate
+    xcodebuild test -project {{root}}/clients/apple/WatchApp/WatchApp.xcodeproj -scheme WatchApp \
+      -destination 'platform=watchOS Simulator,name={{simulator}}' -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO
+
 # AlphaPlayerKit: contract fixtures (two MKVs + SRT) into DIR; needs ffmpeg (PLAY-APL-001)
 player-fixtures dir=(root / "target/pa-fixtures"):
     {{kit}}/scripts/make-fixtures.sh {{dir}}

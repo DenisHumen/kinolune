@@ -51,9 +51,9 @@ cd clients/flutter/app && flutter build ios --simulator --debug
 после первой сборки, выполните `flutter clean` или удалите `ios/Pods`, чтобы CocoaPods пересобрал
 `media_kit_video` уже с libmpv.
 
-## Приложение для Apple Watch (EXT-002)
+## Приложение для Apple Watch (EXT-002, EXT-005, EXT-003)
 
-Обычная сборка iOS пульт на часах не содержит: цель watchOS в `Runner.xcodeproj` ломает
+Обычная сборка iOS приложения для часов не содержит: цель watchOS в `Runner.xcodeproj` ломает
 `flutter build ios --simulator` (ADR-NNNN `docs/adr/NNNN-watch-remote-through-the-phone.md`).
 Его кладёт отдельный шаг после сборки и до подписи:
 
@@ -62,7 +62,9 @@ packaging/app/ios/embed-watch.sh <…>/Runner.app <…>/WatchApp.app   # в Runn
 ```
 
 Скрипт проверяет, что приложения парные и собраны под одну среду (устройство или симулятор),
-и ставит часам версию iPhone-приложения. Подписывать сначала `WatchApp.app`, потом `Runner.app`.
+и ставит часам и их виджету версию iPhone-приложения. Подписывать изнутри наружу:
+`WatchApp.app/PlugIns/WatchNow.appex`, `WatchApp.app`, `Runner.app`. Часам и виджету нужна
+общая App Group `group.app.kinolune.watch`: без неё виджет показывает только «Пульт».
 Сборка часов — [`clients/apple/WatchApp`](../../../clients/apple/WatchApp/README.md).
 
 ## Манифест приватности и демо (PKG-013)

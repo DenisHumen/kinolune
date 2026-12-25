@@ -283,7 +283,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		if err := appendLine(c.Paths.MDConf, "PROGRAM "+NotifyProgram); err != nil {
 			return Plan{}, err
 		}
-		if err := appendLine(c.Paths.MDConf, strings.TrimSpace(line)); err != nil {
+		if err := appendLine(c.Paths.MDConf, arrayLine(line)); err != nil {
 			return Plan{}, err
 		}
 		monitor = true
@@ -298,6 +298,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if err != nil {
 		return Plan{}, err
 	}
+	c.waitForUUID(ctx, uuid, devices)
 
 	tmp := filepath.Join(c.Paths.Work, name)
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
@@ -376,6 +377,31 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	return plan, nil
 }
 
+// uuidWait is how long the link of a new filesystem may take (tests: 0).
+var uuidWait = 30 * time.Second
+
+// waitForUUID waits for the by-uuid link of a new filesystem on devices and
+// asks udev to look at them again meanwhile: settle only waits for events
+// that are there already, and without the link the mount waits 45 s and fails
+// (BUG-362). Not `udevadm trigger --settle` or `udevadm wait`: udev answers
+// them over netlink, which the helper's PrivateNetwork cuts off. If the link
+// never comes, the mount says so.
+func (c *Creator) waitForUUID(ctx context.Context, uuid string, devices []string) {
+	exists := c.Exists
+	if exists == nil {
+		exists = deviceExists
+	}
+	link := "/dev/disk/by-uuid/" + uuid
+	for end := time.Now().Add(uuidWait); !exists(link); {
+		_, _ = c.Run.Run(ctx, "", "udevadm", append([]string{"trigger", "--action=change"}, devices...)...)
+		_, _ = c.Run.Run(ctx, "", "udevadm", "settle", "--timeout=10")
+		if exists(link) || !time.Now().Before(end) || ctx.Err() != nil {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+}
+
 // unitName is the systemd mount unit of path (names here need no escaping:
 // ValidName and fixed directories).
 func (c *Creator) unitName(path string) string {
@@ -412,6 +438,15 @@ func writeFile(path, text string) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// arrayLine is the ARRAY line of `mdadm --detail --brief` without spares=N:
+// during the first sync of a RAID 5 its last disk counts as a spare, and the
+// monitor would miss that spare on every later boot (BUG-360).
+func arrayLine(brief string) string {
+	words := strings.Fields(brief)
+	words = slices.DeleteFunc(words, func(w string) bool { return strings.HasPrefix(w, "spares=") })
+	return strings.Join(words, " ")
 }
 
 func appendLine(path, line string) error {

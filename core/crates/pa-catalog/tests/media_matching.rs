@@ -508,6 +508,59 @@ fn file_progress_from_before_recognition_and_from_old_peers_follows_the_item() {
     assert_eq!(p.a.progress(ma).unwrap().unwrap().position_ms, 3_000_000);
 }
 
+/// EXT-005: another device asks to open a title by its keys: the same film
+/// or episode here, whatever its number, and only one that can play.
+#[test]
+fn a_title_is_opened_by_the_keys_of_another_device() {
+    let film = bytes(150_000, 2);
+    let series = bytes(150_000, 3);
+    let p = pair(
+        &[
+            ("Movies/Birch.Lane.2002.mkv", film.clone()),
+            ("TV/Hoshizora/Season 1/Hoshizora.S01E01.mkv", series.clone()),
+        ],
+        &[
+            ("Films/Amber Road (2001).mkv", bytes(150_000, 4)),
+            ("Films/Birch Lane (2002).mkv", film),
+            ("Series/Cedar/Season 1/Cedar.S01E01.mkv", bytes(150_000, 5)),
+            ("Series/Hoshizora/Season 1/Hoshizora.S01E01.mkv", series),
+        ],
+    );
+    let here = [movie(&p.b, "Birch"), episode(&p.b, "Hoshizora")];
+    let there = [movie(&p.a, "Birch"), episode(&p.a, "Hoshizora")];
+    assert_ne!(here, there, "other numbers");
+    let keys = there.map(|item| p.a.sync_keys(item).unwrap().unwrap());
+    let find = |cat: &Catalog, i: usize| {
+        cat.title_for_keys(&keys[i].key, &keys[i].alias_texts())
+            .unwrap()
+    };
+    for (i, item) in here.into_iter().enumerate() {
+        assert_eq!(find(&p.b, i), Some(item));
+    }
+    let unknown = MediaKey::TmdbMovie { id: 1 };
+    assert_eq!(p.b.title_for_keys(&unknown, &[]).unwrap(), None);
+    // An alias alone is enough.
+    let alias = [keys[0].key.to_string()];
+    assert_eq!(p.b.title_for_keys(&unknown, &alias).unwrap(), Some(here[0]));
+
+    // The file is gone: progress still finds the item, opening does not.
+    let conn = Connection::open(p.b.path()).unwrap();
+    conn.execute(
+        "UPDATE files SET missing_since_ms = 1 WHERE path LIKE '%Birch%'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(p.b.item_for_keys(&keys[0].key, &[]).unwrap(), Some(here[0]));
+    assert_eq!(find(&p.b, 0), None);
+
+    // One library keeps its id; a file made at another time has another.
+    let id = p.b.library_id().unwrap();
+    assert_eq!(p.b.library_id().unwrap(), id);
+    conn.execute("UPDATE profiles SET created_at_ms = created_at_ms + 1", [])
+        .unwrap();
+    assert_ne!(p.b.library_id().unwrap(), id);
+}
+
 #[test]
 fn anidb_episode_keys_and_the_ed2k_check() {
     // Two releases of one anime episode: different files, no TMDB.

@@ -933,6 +933,55 @@ class FakeDeviceSync implements DeviceSync {
   @override
   Future<String> syncProfile() async => profile;
 
+  /// Items without a name the family knows (EXT-005).
+  final Set<String> noKeys = {};
+
+  /// Items this device does not have, though another one does.
+  final Set<String> missing = {};
+
+  /// What [libraryId] answers.
+  String library = 'fakelibrary';
+
+  static const _keyPrefix = 'fake:';
+
+  /// The fakes hold the same demo library: the name is made of the id.
+  @override
+  Future<ItemKeys?> itemKeys(String itemId) async => noKeys.contains(itemId)
+      ? null
+      : (key: '$_keyPrefix$itemId', aliases: const <String>[]);
+
+  @override
+  Future<String?> itemByKeys(String key, List<String> aliases) async {
+    for (final name in [key, ...aliases]) {
+      if (!name.startsWith(_keyPrefix)) continue;
+      final id = name.substring(_keyPrefix.length);
+      if (!missing.contains(id)) return id;
+    }
+    return null;
+  }
+
+  @override
+  Future<String> libraryId() async => library;
+
+  /// [deviceId] of the family came into the network or left it.
+  void setOnline(String deviceId, bool online) {
+    _family = [
+      for (final d in _family)
+        d.id == deviceId
+            ? SyncDevice(
+                id: d.id,
+                name: d.name,
+                kind: d.kind,
+                fingerprint: d.fingerprint,
+                thisDevice: d.thisDevice,
+                online: online,
+                clockDiverged: d.clockDiverged,
+              )
+            : d,
+    ];
+    _events.add(const SyncEvent(SyncEventKind.devicesChanged));
+  }
+
   @override
   Future<bool> sendRemote(
     RemoteFrameKind kind,

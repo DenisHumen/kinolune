@@ -26,7 +26,10 @@ func FromMdadm(event, array, member string) (n Notice, resolve string, ok bool) 
 	switch event {
 	case "Fail", "FailSpare":
 		return Notice{Key: key, Code: CodeRAIDFailed, Level: Critical, Params: params}, "", true
-	case "DegradedArray", "SparesMissing":
+	// Not SparesMissing: pools have no spare disks. It comes on every boot when
+	// mdadm.conf says spares=1, as it did for arrays recorded during their
+	// first sync, and the healthy pool was called degraded for good (BUG-360).
+	case "DegradedArray":
 		return Notice{Key: key, Code: CodeRAIDDegraded, Level: Critical, Params: params}, "", true
 	case "RebuildFinished", "SpareActive":
 		return Notice{Key: key + ":rebuilt", Code: CodeRAIDRebuilt, Level: Info, Params: params}, key, true

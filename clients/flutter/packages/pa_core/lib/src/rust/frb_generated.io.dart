@@ -918,6 +918,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreItem dco_decode_box_autoadd_core_item(dynamic raw);
 
   @protected
+  CoreItemKeys dco_decode_box_autoadd_core_item_keys(dynamic raw);
+
+  @protected
   CoreJellyfinPlayback dco_decode_box_autoadd_core_jellyfin_playback(
     dynamic raw,
   );
@@ -1415,6 +1418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreItemDetails dco_decode_core_item_details(dynamic raw);
+
+  @protected
+  CoreItemKeys dco_decode_core_item_keys(dynamic raw);
 
   @protected
   CoreItemKind dco_decode_core_item_kind(dynamic raw);
@@ -2721,6 +2727,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreItem? dco_decode_opt_box_autoadd_core_item(dynamic raw);
 
   @protected
+  CoreItemKeys? dco_decode_opt_box_autoadd_core_item_keys(dynamic raw);
+
+  @protected
   CoreJellyfinPlayback? dco_decode_opt_box_autoadd_core_jellyfin_playback(
     dynamic raw,
   );
@@ -3767,6 +3776,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreItem sse_decode_box_autoadd_core_item(SseDeserializer deserializer);
 
   @protected
+  CoreItemKeys sse_decode_box_autoadd_core_item_keys(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreJellyfinPlayback sse_decode_box_autoadd_core_jellyfin_playback(
     SseDeserializer deserializer,
   );
@@ -4402,6 +4416,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreItemDetails sse_decode_core_item_details(SseDeserializer deserializer);
+
+  @protected
+  CoreItemKeys sse_decode_core_item_keys(SseDeserializer deserializer);
 
   @protected
   CoreItemKind sse_decode_core_item_kind(SseDeserializer deserializer);
@@ -6188,6 +6205,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreItem? sse_decode_opt_box_autoadd_core_item(SseDeserializer deserializer);
 
   @protected
+  CoreItemKeys? sse_decode_opt_box_autoadd_core_item_keys(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreJellyfinPlayback? sse_decode_opt_box_autoadd_core_jellyfin_playback(
     SseDeserializer deserializer,
   );
@@ -7454,6 +7476,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_item_keys(
+    CoreItemKeys self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_jellyfin_playback(
     CoreJellyfinPlayback self,
     SseSerializer serializer,
@@ -8319,6 +8347,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreItemDetails self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_item_keys(CoreItemKeys self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_item_kind(CoreItemKind self, SseSerializer serializer);
@@ -10657,6 +10688,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_item(
     CoreItem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_item_keys(
+    CoreItemKeys? self,
     SseSerializer serializer,
   );
 

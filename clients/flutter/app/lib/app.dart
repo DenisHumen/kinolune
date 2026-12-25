@@ -34,8 +34,12 @@ import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/app_links.dart'
+    show AppLink, AppLinkQueue, DownloadsLink, ItemLink, TwitchLiveLink;
 import 'platform/app_menu.dart';
+import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
+import 'platform/outside_start.dart' show RootRoutes;
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
 import 'platform/system_bars.dart';
@@ -49,7 +53,6 @@ import 'profiles/profile_picker.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
-import 'screens/twitch/twitch_play.dart' show playTwitch;
 import 'remote/remote_target_host.dart';
 import 'services/app_services.dart';
 import 'services/notification_taps.dart';
@@ -64,7 +67,6 @@ import 'widgets/tv_focus.dart';
 import 'widgets/tv_idle.dart';
 import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
-import 'twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
 import 'widgets/popup_route_watch.dart';
@@ -125,6 +127,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   // DSN-034: dialogs and menus on the root navigator hide the banner.
   final _popupWatch = PopupRouteWatch();
+  final _rootRoutes = RootRoutes();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-040: the Continue row on the home screen of an iPhone or iPad.
@@ -229,9 +232,15 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// opens that channel's page over whatever is on screen.
   void _onNotificationTap(String payload) {
     // «Mute channel» opens nothing and works at once.
-    if (_tapsWait && LiveNotificationLink.parse(payload) is! LiveMuteLink) {
-      _waitingTaps.add(payload);
-      return;
+    if (LiveNotificationLink.parse(payload) is! LiveMuteLink) {
+      final profiles = _services.profileControl;
+      // BUG-272: "just watch" has none of these pages, and the next profile
+      // must not get them. Before the choice nobody is in the mode yet.
+      if (profiles.justWatchActive && !profiles.pickerPending) return;
+      if (_tapsWait) {
+        _waitingTaps.add(payload);
+        return;
+      }
     }
     // TWI-050: "Watch", "Mute channel" and a group of live channels.
     if (LiveNotificationLink.parse(payload) case final live?) {
@@ -241,6 +250,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
     // BUG-072: «Найдено ваше устройство» opens Home with the join offer.
     if (isFamilyNoticeLink(payload)) {
       _onFamilyNotice(payload);
+      return;
+    }
+    // EXT-003: a download that is ready, a new episode. The link waits for
+    // the shell, and so for a lock or the profile picker.
+    final link = AppLink.parse(payload);
+    if (link is ItemLink || link is DownloadsLink) {
+      AppLinkQueue.instance.add(link!);
       return;
     }
     final login = twitchChannelOfPayload(payload);
@@ -313,7 +329,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
     }
     switch (link) {
       case LiveWatchLink(:final login):
-        unawaited(playTwitch(nav.context, TwitchPlayTarget.live(login)));
+        // BUG-272: as a link, in place of what plays now.
+        AppLinkQueue.instance.add(TwitchLiveLink(login));
       case LiveGroupLink():
         nav.popUntil((r) => r.isFirst);
         _shellBelow(nav.context)?.select(Section.home);
@@ -391,6 +408,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
       secureStore: own.secureStore,
       preferences: own.preferences,
       playerEngineFactory: own.playerEngineFactory,
+      // BUG-347: About speaks of this build, not of the demo.
+      buildInfo: own.buildInfo,
+      updates: own.updates,
       personal: clips == null ? FakePersonalMedia.demo() : null,
       reviewInbox: clips == null ? FakeReviewInbox.demo() : null,
     );
@@ -419,6 +439,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     // The home screen shows the user's library, never the demo: a card would
     // stay there after the app is closed and lead nowhere.
     if (identical(services, widget.services)) _continueWidget.start().ignore();
+    CarPlay.current?.use(services);
     setState(() => _services = services);
   }
 
@@ -561,7 +582,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   Widget _app(bool tv, Locale? locale) => MaterialApp(
     title: kAppName,
     navigatorKey: _navigatorKey,
-    navigatorObservers: [_popupWatch],
+    navigatorObservers: [_popupWatch, _rootRoutes],
     // null = system locale; unsupported system locales fall back to
     // English (the first supported locale).
     locale: locale,

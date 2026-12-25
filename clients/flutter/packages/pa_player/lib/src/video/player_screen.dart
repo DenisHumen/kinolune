@@ -340,6 +340,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The volume the user set while the sleep timer fades it.
   double? _sleepVolume;
 
+  /// What the user set, also while the sleep timer fades it (BUG-272).
+  double get _userVolume => _sleepVolume ?? engine.state.value.volume;
+
   /// The timer paused this item at its end: no Up Next card for it.
   bool _sleepHeldEnd = false;
   ProgressReporter? _progress;
@@ -512,13 +515,22 @@ class PlayerScreenState extends State<PlayerScreen>
       _onSessionCommand,
       debugLabel: 'video',
       controls: MediaSessionControls(
-        seekBy: ({required forward}) =>
-            seekBy(forward ? widget.seekStep : -widget.seekStep),
+        // BUG-272: somebody is here, as with a key of the player.
+        seekBy: ({required forward}) {
+          sleepTimer.userInput();
+          seekBy(forward ? widget.seekStep : -widget.seekStep);
+        },
         canSeek: _menuCanSeek,
         openAudio: () => _menuPanel(OsdPanel.audio),
         openSubtitles: () => _menuPanel(OsdPanel.subtitles),
-        changeVolume: (by) => setVolume(engine.state.value.volume + by),
-        toggleMute: toggleMute,
+        changeVolume: (by) {
+          sleepTimer.userInput();
+          setVolume(_userVolume + by);
+        },
+        toggleMute: () {
+          sleepTimer.userInput();
+          toggleMute();
+        },
       ),
     );
     pip = widget.pip ?? SystemPip.instance;
@@ -599,6 +611,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Audio and Subtitles of the menu bar (UI-081): the panel opens, the
   /// same item closes it.
   Future<void> _menuPanel(OsdPanel panel) async {
+    sleepTimer.userInput();
     if (playbackError != null) return;
     if (osd.panel == panel) return closePanel();
     if (pip.window && pip.active.value) await leaveMiniWindow();
@@ -1923,7 +1936,7 @@ class PlayerScreenState extends State<PlayerScreen>
   double _unmuted = 100;
 
   void toggleMute() {
-    final v = engine.state.value.volume;
+    final v = _userVolume;
     if (v > 0) _unmuted = v;
     setVolume(v > 0 ? 0 : _unmuted);
   }
@@ -2396,8 +2409,11 @@ class PlayerScreenState extends State<PlayerScreen>
                       fit: StackFit.expand,
                       children: [
                         Semantics(
-                          label: PaPlayerStrings.of(context).toggleControls,
-                          onTap: osd.toggle,
+                          // A mini window has no bar to show (BUG-356).
+                          label: inPip && pip.window
+                              ? null
+                              : PaPlayerStrings.of(context).toggleControls,
+                          onTap: inPip && pip.window ? null : osd.toggle,
                           child: GestureDetector(
                             key: const ValueKey('osd-video'),
                             excludeFromSemantics: true,
@@ -2550,7 +2566,7 @@ class PlayerScreenState extends State<PlayerScreen>
           _gestureFrom = brightness.value;
         } else {
           _gesture = _Gesture.volume;
-          _gestureFrom = engine.state.value.volume / 100;
+          _gestureFrom = _userVolume / 100;
         }
         _gestureStart = d.localFocalPoint;
         return;
@@ -3446,7 +3462,8 @@ class _BottomBar extends StatelessWidget {
                 layout: layout,
                 volume: desktop
                     ? PlayerVolume(
-                        volume: s.volume,
+                        // The fade of the sleep timer is not the user's.
+                        volume: state._userVolume,
                         onChanged: (v) => state.setVolume(v),
                         onMute: state.toggleMute,
                       )
