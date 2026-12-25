@@ -33,6 +33,7 @@ import '../episode_row.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
 import '../../widgets/liquid_tabs.dart';
 import '../playback.dart' show ProgressWriter;
+import '../video_opening.dart';
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_menu.dart';
 import 'twitch_saved_player.dart';
@@ -150,7 +151,7 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final pad = d.pageSides;
     final lib = _lib;
     final f = _filter;
     if (widget.loaded && lib.streamers.isEmpty) {
@@ -295,10 +296,9 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
     if (r.parts.isEmpty && r.other.isEmpty) {
       return [
         Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: KDensity.of(context).pageInsets.left,
-            vertical: 16,
-          ),
+          padding:
+              KDensity.of(context).pageSides +
+              const EdgeInsets.symmetric(vertical: 16),
           child: Text(
             l.twitchArchiveNoMatches,
             key: const ValueKey('twitch-archive-no-matches'),
@@ -1080,20 +1080,25 @@ Future<void> playArchivePart(
   );
 }
 
-/// Plays a saved stream without a game from where it was left.
+/// Plays a saved stream without a game from where it was left, or at
+/// [startAt].
 Future<void> playArchiveFile(
   BuildContext context,
   TwitchSavedFile file, {
   Progress? progress,
+  Duration? startAt,
+  Future<bool> Function()? clear,
 }) async {
   final services = Services.read(context);
-  final p = await _resume(services, file.progressKey, progress);
-  if (!context.mounted) return;
+  final p = startAt != null
+      ? null
+      : await _resume(services, file.progressKey, progress);
+  if (clear != null && !await clear() || !context.mounted) return;
   return _openPlayer(
     context,
     services,
     file,
-    _request(file, file.title, p),
+    _request(file, file.title, p, gameStart: startAt ?? Duration.zero),
     onProgress: _saver(services, file),
   );
 }
@@ -1106,6 +1111,7 @@ Future<void> _openPlayer(
   required _OnProgress onProgress,
   Future<TwitchSavedNext?> Function()? loadNext,
 }) async {
+  VideoOpening.drop(forVideo: true);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

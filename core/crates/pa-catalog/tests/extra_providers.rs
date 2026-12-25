@@ -228,6 +228,7 @@ fn providers(fake: &Arc<Fake>, o: &Options) -> MetadataProviders {
             ))),
             kitsu: None,
             jikan: None,
+            wikimedia: None,
         },
         ai: None,
         translator: None,

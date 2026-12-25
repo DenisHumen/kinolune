@@ -4,7 +4,8 @@
 # AppImage, .deb and .rpm with the APT/DNF repository: PKG-002, PKG-023;
 # arm64 natively on the free ubuntu-24.04-arm runner, PKG-026),
 # Android APKs (arm64-v8a, armeabi-v7a, x86_64 + universal), a macOS
-# universal app (zip, ad-hoc signed, not notarized: PKG-019) and a portable
+# app (DMG per architecture: ad-hoc signed, not notarized, until the owner adds
+# the Apple keys, then Developer ID and notarized: PKG-019, PKG-008) and a portable
 # Windows x64 zip (not code-signed: PKG-020, signing is PKG-005), SHA256SUMS,
 # licence notices and LGPL corresponding sources, published as a GitHub Release.
 # Both platforms ship our LGPL-2.1 libmpv + FFmpeg (tools/mpv, PLAY-013), built
@@ -23,6 +24,12 @@
 #
 # After a published release, `linux-repo` starts linux-repo.yml on main,
 # which rebuilds the signed APT/DNF repositories on GitHub Pages (PKG-023).
+#
+# Apple keys (PKG-008, docs/dev/apple-release.md) are read only by
+# `apple-preflight` and `macos-sign`, both in the environment `release` and
+# only for a tag. None set: `macos-sign` is skipped and the files are as they
+# always were (a reviewer of `release` also approves `apple-preflight`). A part set: the release stops in `apple-preflight`, minutes
+# after the tag.
 #
 # Only the `publish` job gets `contents: write`. Only the `sign` job sees the
 # release key MINISIGN_RELEASE_KEY: it runs in the protected environment
@@ -62,7 +69,7 @@ concurrency:
 
 env:
   # Keep in sync with flutter.yml.
-  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_VERSION: "3.50.4"
   APP_DIR: clients/flutter/app
   # GitHub Releases ship the full flavor (ADR-0007, CORE-013): Dart through
   # --dart-define, the Rust core through the pa_core build hook. Store
@@ -534,6 +541,10 @@ jobs:
     timeout-minutes: 120
     env:
       VERSION: ${{ needs.meta.outputs.version }}
+      # PLAY-APL-014: `on` puts our own Apple engine into the app (off in its
+      # settings). It waits for the first checked build on a Mac
+      # (docs/checks/macos/PLAY-APL-014.md); `off` builds the app as before.
+      APPLE_ENGINE: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -580,6 +591,15 @@ jobs:
         # aarch64-apple-darwin and x86_64-apple-darwin come from the crate's
         # rust-toolchain.toml; the hook builds both slices of the universal app.
         run: rustup toolchain install
+      - name: Our own engine for the app (PLAY-APL-014)
+        if: env.APPLE_ENGINE == 'on'
+        env:
+          PA_FLAVOR: full
+        run: |
+          rustup toolchain install
+          tools/bindings/build-xcframework.sh macos
+          clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks \
+            "$RUNNER_TEMP/libmpv/libmpv-macos-arm64" "$RUNNER_TEMP/libmpv/libmpv-macos-x86_64"
       - name: Bundled anime database (META-030, ODbL; BUG-077)
         run: |
           rustup toolchain install
@@ -631,6 +651,11 @@ jobs:
         run: |
           xcodebuild -version
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
+          if [ "$APPLE_ENGINE" = on ]; then
+            # Swaps the empty pa_player_apple for the real one, nothing else changes.
+            "$GITHUB_WORKSPACE/packaging/app/apple-engine.sh" on macos
+            flutter pub get
+          fi
           flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
             --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
           # What CocoaPods and SwiftPM wrote into the runner project; commit it
@@ -704,6 +729,26 @@ jobs:
           fi
           grep -q 'KINOLUNE_SMOKE_PLAY open ' "$shots/app.log" \
             || { echo "::error::the app did not open the player"; exit 1; }
+      - name: Picture in picture from a window and from full screen (BUG-237)
+        # Written without a Mac: it does not hold a release back until it has
+        # been seen to pass on the runner.
+        continue-on-error: true
+        run: |
+          shots="$RUNNER_TEMP/smoke"
+          KINOLUNE_SMOKE_PIP=1 KINOLUNE_SMOKE_PLAY="$RUNNER_TEMP/audio-devices/sample.avi" \
+            "$RUNNER_TEMP/run/Kinolune.app/Contents/MacOS/Kinolune" > "$shots/pip.log" 2>&1 &
+          pid=$!
+          sleep 5
+          osascript -e 'tell application id "app.kinolune" to activate' || true
+          for _ in $(seq 60); do
+            grep -qE 'KINOLUNE_SMOKE_PIP (ok|failed)' "$shots/pip.log" && break
+            sleep 1
+          done
+          screencapture -x "$shots/macos-pip.png" || true
+          kill "$pid" 2>/dev/null && wait "$pid" || true
+          grep KINOLUNE_SMOKE_PIP "$shots/pip.log" || true
+          grep -q 'KINOLUNE_SMOKE_PIP ok' "$shots/pip.log" \
+            || { echo "::error::picture in picture did not open or did not give the window back"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -1488,9 +1533,163 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  apple-preflight:
+    # PKG-008: decides early whether this release gets a Developer ID
+    # signature, and tries the keys before an hour of builds: the
+    # certificate opens and is valid, the API key is accepted by Apple.
+    name: Apple signing keys
+    needs: meta
+    if: needs.meta.outputs.dry_run == 'false'
+    runs-on: macos-26
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      actions: read # the protection rules of the environment
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: All Apple secrets or none
+        id: mode
+        env:
+          APPLE_DEVELOPER_ID_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          mode="$(python3 -B tools/release/apple_signing.py mode macos)"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = off ]; then
+            echo "::notice::No Apple keys: the macOS app keeps the ad-hoc signature (docs/dev/apple-release.md)"
+          fi
+      - name: The environment asks the owner
+        if: steps.mode.outputs.mode == 'signed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/release" > "$RUNNER_TEMP/environment.json"
+          python3 -B tools/release/apple_signing.py environment release "$RUNNER_TEMP/environment.json"
+      - name: The keys work
+        if: steps.mode.outputs.mode == 'signed'
+        env:
+          APPLE_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          dir="$RUNNER_TEMP/apple-signing"
+          trap 'packaging/app/apple/keychain.sh delete "$dir"' EXIT
+          packaging/app/apple/keychain.sh create "$dir" "Developer ID Application"
+          xcrun notarytool history --key "$dir/AuthKey_$APPLE_API_KEY_ID.p8" --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER_ID" --output-format json > /dev/null \
+            || { echo "::error::Apple does not accept the notary API key"; exit 1; }
+      - name: Remove the keychain
+        if: always()
+        run: packaging/app/apple/keychain.sh delete "$RUNNER_TEMP/apple-signing"
+
+  macos-sign:
+    # PKG-008: Developer ID and notarization of the images of `macos`. A job
+    # of its own: no Flutter, CocoaPods or Rust code runs next to the keys.
+    name: macOS Developer ID and notarization
+    needs: [meta, apple-preflight, macos]
+    if: needs.meta.outputs.dry_run == 'false' && needs.apple-preflight.outputs.mode == 'signed'
+    runs-on: macos-26
+    # Four waits for Apple's notary service, minutes each as a rule.
+    timeout-minutes: 200
+    environment: release
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      TAG: ${{ needs.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: unsigned
+      - name: Sign, notarize, staple
+        env:
+          APPLE_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
+          APPLE_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/tags/$TAG" ] || [[ "$TAG" != app-v* ]]; then
+            echo "::error::Signing runs only for an app-v* tag (ref $GITHUB_REF)"; exit 1
+          fi
+          dir="$RUNNER_TEMP/apple-signing"
+          trap 'packaging/app/apple/keychain.sh delete "$dir"' EXIT
+          packaging/app/apple/keychain.sh create "$dir" "Developer ID Application"
+          # The scripts below need only the files in $dir.
+          unset APPLE_P12 APPLE_P12_PASSWORD APPLE_API_KEY
+          packaging/app/macos/sign-release.sh "$dir" "$VERSION" dist \
+            "unsigned/kinolune-$VERSION-macos-arm64.dmg" "unsigned/kinolune-$VERSION-macos-x86_64.dmg"
+      - name: Remove the keychain
+        if: always()
+        run: packaging/app/apple/keychain.sh delete "$RUNNER_TEMP/apple-signing"
+      - name: The signed app starts and plays a file
+        # The hardened runtime refuses at run time what the signature check
+        # cannot see: a library that does not load ends the app here.
+        run: |
+          mkdir -p smoke run
+          python3 -B tools/mpv/tests/audio_devices/make_sample.py "$RUNNER_TEMP/sample.avi"
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$RUNNER_TEMP/mnt" "dist/kinolune-$VERSION-macos-arm64.dmg"
+          if [ -n "$(find "$RUNNER_TEMP/mnt" -maxdepth 1 -name '*Install*')" ]; then
+            echo "::error::the signed image still has the notes for unsigned builds"; exit 1
+          fi
+          ditto "$RUNNER_TEMP/mnt/Kinolune.app" run/Kinolune.app
+          hdiutil detach -quiet "$RUNNER_TEMP/mnt"
+          KINOLUNE_SMOKE_PLAY="$RUNNER_TEMP/sample.avi" run/Kinolune.app/Contents/MacOS/Kinolune > smoke/app.log 2>&1 &
+          pid=$!
+          sleep 30
+          alive=true
+          kill -0 "$pid" 2>/dev/null || alive=false
+          screencapture -x smoke/macos-signed.png || true
+          if [ "$alive" = true ]; then kill "$pid"; wait "$pid" || true; fi
+          cat smoke/app.log
+          [ "$alive" = true ] || { echo "::error::the signed app exited within 30 s of start"; exit 1; }
+          grep -q 'KINOLUNE_SMOKE_PLAY open ' smoke/app.log \
+            || { echo "::error::the signed app did not open the player"; exit 1; }
+          if grep -qiE 'library validation|different Team IDs|code signature.*not valid' smoke/app.log; then
+            echo "::error::the hardened runtime refused a library"; exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-signed-smoke
+          path: smoke/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-signed
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
   assemble:
     name: Assemble release
-    needs: [meta, libmpv, libsmb2, linux, linux-packages, linux-smoke, android, macos, windows]
+    needs: [meta, libmpv, libsmb2, linux, linux-packages, linux-smoke, android, macos, windows, apple-preflight, macos-sign]
+    # Everything built, as before; the two Apple jobs are skipped in a dry
+    # run, `macos-sign` also without Apple keys. A skipped job makes the
+    # implicit success() false here and in every job after this one, so they
+    # all name what they wait for.
+    if: >-
+      !cancelled()
+      && needs.meta.result == 'success' && needs.libmpv.result == 'success' && needs.libsmb2.result == 'success'
+      && needs.linux.result == 'success' && needs.linux-packages.result == 'success' && needs.linux-smoke.result == 'success'
+      && needs.android.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success'
+      && (needs.apple-preflight.result == 'success' || needs.meta.outputs.dry_run == 'true')
+      && (needs.macos-sign.result == 'success' || needs.apple-preflight.outputs.mode != 'signed')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -1498,6 +1697,8 @@ jobs:
       TAG: ${{ needs.meta.outputs.tag }}
       DRY_RUN: ${{ needs.meta.outputs.dry_run }}
       SIGNING: ${{ needs.android.outputs.signing }}
+      # signed | off (PKG-008); empty in a dry run.
+      MACOS_SIGNING: ${{ needs.apple-preflight.outputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1539,6 +1740,12 @@ jobs:
           cp artifacts/linux/* artifacts/linux-arm64/* release/assets/
           cp artifacts/android/dist/* release/assets/
           cp artifacts/macos/* release/assets/
+          if [ "$MACOS_SIGNING" = signed ]; then
+            # Developer ID and notarized, under the same names (PKG-008).
+            for arch in arm64 x86_64; do
+              cp "artifacts/macos-signed/kinolune-$VERSION-macos-$arch.dmg" release/assets/
+            done
+          fi
           cp artifacts/windows/* release/assets/
           # Only what people install (owner 2026-11-19): one file per platform,
           # plus the 32-bit APK for older Android TV boxes. The x86_64 and
@@ -1597,6 +1804,13 @@ jobs:
           # build it here too, so the nightly dry run catches a broken one.
           python3 tools/release/release_manifest.py --version "${TAG#app-v}" \
             --repo "$GITHUB_REPOSITORY" --assets release/assets --out "$RUNNER_TEMP/releases.json"
+          # PKG-008: the Homebrew cask of a signed release; the dry run tries
+          # it too. It stays in the workflow artifact, nothing publishes it, so
+          # it never holds a release back.
+          if [ "$MACOS_SIGNING" != off ]; then
+            python3 -B tools/release/homebrew_cask.py --version "$VERSION" --assets release/assets --out release/homebrew/kinolune.rb \
+              || echo "::warning::No Homebrew cask in this release"
+          fi
       - name: Release notes
         run: |
           notes=release/notes.md
@@ -1636,7 +1850,11 @@ jobs:
             echo
             echo "<details><summary>Первый запуск · First start</summary>"
             echo
-            echo "- **macOS:** приложение пока без нотаризации Apple. Перетащите Kinolune в «Программы», затем правый клик → **Открыть** → **Открыть** (macOS 15+: Настройки → Конфиденциальность и безопасность → **Всё равно открыть**). · Not notarized yet: right-click → **Open** → **Open** (macOS 15+: Privacy & Security → **Open Anyway**)."
+            if [ "${MACOS_SIGNING:-}" = signed ]; then
+              echo "- **macOS:** откройте DMG и перетащите Kinolune в «Программы». Нотаризовано Apple. · Open the DMG and drag Kinolune to Applications. Notarized by Apple."
+            else
+              echo "- **macOS:** приложение пока без нотаризации Apple. Перетащите Kinolune в «Программы», затем правый клик → **Открыть** → **Открыть** (macOS 15+: Настройки → Конфиденциальность и безопасность → **Всё равно открыть**). · Not notarized yet: right-click → **Open** → **Open** (macOS 15+: Privacy & Security → **Open Anyway**)."
+            fi
             echo "- **Windows:** установщик без прав администратора. Если SmartScreen предупредит — **Подробнее** → **Выполнить в любом случае**. · No admin rights needed; on SmartScreen click **More info** → **Run anyway**."
             echo "- **Linux:** \`chmod +x\` на AppImage и запуск; .deb/.rpm добавляют репозиторий Kinolune, дальше \`apt upgrade\` / \`dnf upgrade\` (README: «Установка на Linux»). · Make the AppImage executable and run it; the .deb/.rpm add the Kinolune repository so \`apt upgrade\` / \`dnf upgrade\` bring updates."
             echo
@@ -1660,7 +1878,7 @@ jobs:
     # release that in-app updates would refuse (ADR-0088, fail-closed).
     name: Sign SHA256SUMS
     needs: [meta, assemble]
-    if: needs.meta.outputs.dry_run == 'false'
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && needs.meta.outputs.dry_run == 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -1723,7 +1941,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: [meta, android, assemble, sign]
-    if: needs.meta.outputs.dry_run == 'false'
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && needs.sign.result == 'success' && needs.meta.outputs.dry_run == 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -1760,7 +1978,7 @@ jobs:
   linux-repo:
     name: Rebuild the APT/DNF repositories
     needs: [meta, publish]
-    if: needs.meta.outputs.dry_run == 'false'
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.meta.outputs.dry_run == 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

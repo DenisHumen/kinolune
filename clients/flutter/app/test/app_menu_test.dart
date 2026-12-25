@@ -13,16 +13,20 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/app.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/open_recent.dart';
+import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
+import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show MediaSessionInfo, MediaSessionKind;
+    show MediaSessionInfo, MediaSessionKind, debugRunnerFullscreen;
 
 import 'support/test_app.dart';
 
@@ -37,6 +41,12 @@ class _Recorder implements AppMenuActions {
   void openAbout() => calls.add('about');
   @override
   void openSources() => calls.add('sources');
+  @override
+  void openFile() => calls.add('open');
+  @override
+  void openRecent(RecentFile file) => calls.add('recent:${file.path}');
+  @override
+  void clearRecent() => calls.add('clearRecent');
   @override
   void search() => calls.add('search');
   @override
@@ -55,6 +65,18 @@ class _Recorder implements AppMenuActions {
   @override
   void togglePlay() => calls.add('toggle');
   @override
+  void seek({required bool forward}) =>
+      calls.add(forward ? 'seek:forward' : 'seek:back');
+  @override
+  void openAudio() => calls.add('audio');
+  @override
+  void openSubtitles() => calls.add('subtitles');
+  @override
+  void changeVolume({required bool up}) =>
+      calls.add(up ? 'volume:up' : 'volume:down');
+  @override
+  void toggleMute() => calls.add('mute');
+  @override
   void openHelp() => calls.add('help');
   @override
   void reportIssue() => calls.add('issue');
@@ -70,6 +92,17 @@ const _allSections = [
   Section.search,
   Section.settings,
 ];
+
+/// A film that can do everything.
+const _film = MenuPlayback(
+  active: true,
+  next: true,
+  previous: true,
+  seek: true,
+  audio: true,
+  subtitles: true,
+  volume: true,
+);
 
 /// Every item of [menus] by label (groups flattened).
 Map<String, PlatformMenuItem> _items(List<PlatformMenuItem> menus) {
@@ -134,7 +167,7 @@ void main() {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.macOS);
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    test('Kinolune · File · View · Playback · Window · Help', () {
+    test('Kinolune · File · Edit · View · Playback · Window · Help', () {
       final menus = buildAppMenus(
         l: _en,
         actions: _Recorder(),
@@ -142,7 +175,7 @@ void main() {
       );
       expect(
         [for (final m in menus) m.label],
-        ['Kinolune', 'File', 'View', 'Playback', 'Window', 'Help'],
+        ['Kinolune', 'File', 'Edit', 'View', 'Playback', 'Window', 'Help'],
       );
       // The system's own items: Services, Hide, Quit, Full Screen, Minimize.
       final provided = <PlatformProvidedMenuItemType>[];
@@ -177,9 +210,16 @@ void main() {
       );
       final expected = {
         'Settings…': '⌘,',
-        'Sources…': '⌘O',
+        'Open…': '⌘O',
+        'Sources…': '⇧⌘O',
         'Search': '⌘F',
         'Close Window': '⌘W',
+        'Undo': '⌘Z',
+        'Redo': '⇧⌘Z',
+        'Cut': '⌘X',
+        'Copy': '⌘C',
+        'Paste': '⌘V',
+        'Select All': '⌘A',
         'Home': '⌘1',
         'Movies': '⌘2',
         'TV Shows': '⌘3',
@@ -189,6 +229,13 @@ void main() {
         'Stop': '⌘.',
         'Next': '⌥⌘Arrow Right',
         'Previous': '⌥⌘Arrow Left',
+        'Skip Forward': '⌘L',
+        'Skip Back': '⌘J',
+        'Audio': '⌥⌘A',
+        'Subtitles': '⌥⌘S',
+        'Volume Up': '⌘Arrow Up',
+        'Volume Down': '⌘Arrow Down',
+        'Mute': '⌥⌘Arrow Down',
       };
       for (final MapEntry(:key, :value) in expected.entries) {
         expect(_shortcut(items[key]!), value, reason: key);
@@ -203,7 +250,7 @@ void main() {
           actions: _Recorder(),
           sections: sections,
         );
-        return _items((menus[2] as PlatformMenu).menus).keys
+        return _items((_items(menus)['View']! as PlatformMenu).menus).keys
             .where((k) => k != 'Back' && k != 'TV mode')
             .toList();
       }
@@ -221,16 +268,21 @@ void main() {
 
     test('every item calls its action', () {
       final r = _Recorder();
-      final items = _items(
+      Map<String, PlatformMenuItem> items({required bool covered}) => _items(
         buildAppMenus(
           l: _en,
           actions: r,
           sections: [..._allSections, Section.twitch],
+          covered: covered,
+          playback: _film,
         ),
       );
+      final shell = items(covered: false);
+      final player = items(covered: true);
       for (final label in [
         'About Kinolune',
         'Settings…',
+        'Open…',
         'Sources…',
         'Search',
         'Close Window',
@@ -241,14 +293,24 @@ void main() {
         'Stop',
         'Next',
         'Previous',
+        'Skip Forward',
+        'Skip Back',
+        'Audio',
+        'Subtitles',
+        'Volume Up',
+        'Volume Down',
+        'Mute',
         'Kinolune Help',
         'Report a Problem…',
       ]) {
-        items[label]!.onSelected!();
+        // The panels of the tracks need the player on top.
+        final tracks = label == 'Audio' || label == 'Subtitles';
+        (tracks ? player : shell)[label]!.onSelected!();
       }
       expect(r.calls, [
         'about',
         'settings',
+        'open',
         'sources',
         'search',
         'close',
@@ -259,9 +321,43 @@ void main() {
         'playback:stop',
         'playback:next',
         'playback:previous',
+        'seek:forward',
+        'seek:back',
+        'audio',
+        'subtitles',
+        'volume:up',
+        'volume:down',
+        'mute',
         'help',
         'issue',
       ]);
+    });
+
+    test('Open Recent: the files, then Clear Menu (UI-079)', () {
+      final r = _Recorder();
+      Map<String, PlatformMenuItem> menu(List<RecentFile>? recents) => _items(
+        buildAppMenus(
+          l: _en,
+          actions: r,
+          sections: _allSections,
+          recents: recents,
+        ),
+      );
+      final items = menu(const [
+        RecentFile('/b/two.mkv', 'two.mkv'),
+        RecentFile('/a/one.mkv', 'one.mkv'),
+      ]);
+      expect(_items((items['Open Recent']! as PlatformMenu).menus).keys, [
+        'two.mkv',
+        'one.mkv',
+        'Clear Menu',
+      ]);
+      items['one.mkv']!.onSelected!();
+      items['Clear Menu']!.onSelected!();
+      expect(r.calls, ['recent:/a/one.mkv', 'clearRecent']);
+      // Nothing to clear; a private profile has no such menu at all.
+      expect(menu(const [])['Clear Menu']!.onSelected, isNull);
+      expect(menu(null), isNot(contains('Open Recent')));
     });
 
     test('without a shell the app items are off, the window ones not', () {
@@ -276,7 +372,141 @@ void main() {
       expect(items['Settings…']!.onSelected, isNull);
       expect(items['Home']!.onSelected, isNull);
       expect(items['Close Window']!.onSelected, isNotNull);
-      expect(items['Play/Pause']!.onSelected, isNotNull);
+      expect(items['Play/Pause']!.onSelected, isNull);
+    });
+
+    test('what cannot run is greyed out (UI-081)', () {
+      Set<String> off(MenuPlayback playback, {bool covered = false}) => {
+        for (final MapEntry(:key, :value) in _items(
+          buildAppMenus(
+            l: _en,
+            actions: _Recorder(),
+            sections: _allSections,
+            covered: covered,
+            playback: playback,
+          ),
+        ).entries)
+          if (value is! PlatformMenu &&
+              value.onSelected == null &&
+              value.onSelectedIntent == null)
+            key,
+      };
+      const playback = {
+        'Play/Pause',
+        'Stop',
+        'Next',
+        'Previous',
+        'Skip Forward',
+        'Skip Back',
+        'Audio',
+        'Subtitles',
+        'Volume Up',
+        'Volume Down',
+        'Mute',
+      };
+      expect(off(MenuPlayback.none), playback);
+      // Over the shell: its pages cannot be seen, Back closes the player.
+      expect(off(_film, covered: true), {
+        'About Kinolune',
+        'Settings…',
+        'Sources…',
+        'Search',
+        'Home',
+        'Movies',
+        'TV Shows',
+        'Music',
+      });
+      // In the corner of the shell (TWI-051) the player has no panels.
+      expect(off(_film), {'Audio', 'Subtitles'});
+    });
+  });
+
+  group('iPad (UI-081)', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('the menus of the Mac without what the system does itself', () {
+      final menus = buildAppMenus(
+        l: _en,
+        actions: _Recorder(),
+        sections: _allSections,
+        playback: _film,
+      );
+      expect(
+        [for (final m in menus) (m as AppMenu).role],
+        [
+          AppMenuRole.app,
+          AppMenuRole.file,
+          AppMenuRole.view,
+          AppMenuRole.playback,
+          AppMenuRole.help,
+        ],
+      );
+      final items = _items(menus);
+      for (final label in [
+        'Close Window',
+        'TV mode',
+        'Volume Up',
+        'Volume Down',
+        'Mute',
+      ]) {
+        expect(items, isNot(contains(label)));
+      }
+      expect(_shortcut(items['Search']!), '⌘F');
+      expect(_shortcut(items['Play/Pause']!), '⌘P');
+    });
+  });
+
+  group('MenuPlayback', () {
+    MediaSessionInfo info(
+      MediaSessionKind kind, {
+      bool next = false,
+      Duration duration = const Duration(minutes: 3),
+    }) => MediaSessionInfo(
+      kind: kind,
+      title: 'Harbor Lights',
+      duration: duration,
+      hasNext: next,
+      playing: true,
+    );
+
+    test('nothing, a song, a film, a live stream', () {
+      final session = SystemMediaSession(enabled: false);
+      expect(MenuPlayback.of(session), MenuPlayback.none);
+
+      final song = session.claim((_, _) {})
+        ..update(info(MediaSessionKind.music, next: true));
+      expect(
+        MenuPlayback.of(session),
+        const MenuPlayback(active: true, next: true, seek: true),
+      );
+      song.release();
+
+      final film = session.claim(
+        (_, _) {},
+        controls: MediaSessionControls(
+          openAudio: () {},
+          openSubtitles: () {},
+          changeVolume: (_) {},
+        ),
+      )..update(info(MediaSessionKind.video));
+      expect(
+        MenuPlayback.of(session),
+        const MenuPlayback(
+          active: true,
+          previous: true,
+          seek: true,
+          audio: true,
+          subtitles: true,
+          volume: true,
+        ),
+      );
+      film.release();
+
+      session
+          .claim((_, _) {})
+          .update(info(MediaSessionKind.live, duration: Duration.zero));
+      expect(MenuPlayback.of(session), const MenuPlayback(active: true));
     });
   });
 
@@ -311,6 +541,70 @@ void main() {
       actions.openSources();
       await settle(t);
       expect(find.byType(SourcesScreen), findsOneWidget);
+    });
+
+    testWidgets('the menus know what is over the shell (UI-081)', (t) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(testApp(await demoServices()));
+      await settle(t);
+      final model = AppMenuModel.instance;
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      expect(model.covered, isFalse);
+
+      unawaited(
+        showDialog<void>(
+          context: shell.context,
+          builder: (_) => const Dialog(child: Text('over the shell')),
+        ),
+      );
+      await settle(t);
+      expect(model.covered, isTrue);
+      ShellMenuActions(model).back();
+      await settle(t);
+      expect(find.text('over the shell'), findsNothing);
+      expect(model.covered, isFalse);
+
+      // A page of a section is in the shell, not over it.
+      ShellMenuActions(model).openAbout();
+      await settle(t);
+      expect(model.covered, isFalse);
+    });
+
+    testWidgets('under App Lock the keys do not reach the app (UI-081)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      final prefs = MemoryPreferences()
+        ..values[Preferences.profilesPickerOnStart] = 'false'
+        ..values[Preferences.profilesAppLock] = 'true';
+      final services = await demoServices(
+        preferences: prefs,
+        profiles: FakeProfiles.demo(),
+      );
+      await t.pumpWidget(
+        KinoluneApp(
+          services: services,
+          formFactor: FormFactor.desktop,
+          menuBar: false,
+          shortcuts: true,
+        ),
+      );
+      await settle(t);
+      final model = AppMenuModel.instance;
+      final shell = t.state<AppShellState>(
+        find.byType(AppShell, skipOffstage: false),
+      );
+      expect(services.profileControl.locked, isTrue);
+      expect(model.shell, isNull);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(t);
+      expect(shell.section, Section.home);
+
+      expect(await services.profileControl.unlockApp('1234'), PinCheck.ok);
+      await settle(t);
+      expect(model.shell, same(t.state<AppShellState>(find.byType(AppShell))));
     });
 
     test('playback goes to what plays now', () {
@@ -401,6 +695,146 @@ void main() {
     await services.setShowTwitch(true);
     await settle(t);
     expect(_sentItems(sent.last), contains('Streams'));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('on an iPad the menus go over our channel, again only when an '
+      'item turns on or off', (t) async {
+    final sent = <Object?>[];
+    final m = t.binding.defaultBinaryMessenger;
+    m.setMockMethodCallHandler(kIosMenuChannel, (call) async {
+      if (call.method == 'Menu.setMenus') sent.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => m.setMockMethodCallHandler(kIosMenuChannel, null));
+    final framework = t.binding.platformMenuDelegate;
+    final session = SystemMediaSession(enabled: false);
+    final actions = _Recorder();
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: kLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppMenuBar(
+          enabled: true,
+          model: AppMenuModel(),
+          actions: actions,
+          session: session,
+          child: const SizedBox(),
+        ),
+      ),
+    );
+    await t.pump();
+    final menus = (sent.last! as Map)['0'] as List;
+    expect(
+      [for (final menu in menus) (menu as Map)['role']],
+      ['app', 'file', 'view', 'playback', 'help'],
+    );
+
+    final before = sent.length;
+    final claim = session.claim((_, _) {});
+    MediaSessionInfo at(int seconds) => MediaSessionInfo(
+      kind: MediaSessionKind.video,
+      title: 'Harbor Lights',
+      duration: const Duration(minutes: 90),
+      position: Duration(seconds: seconds),
+      playing: true,
+    );
+    claim.update(at(0));
+    await t.pump();
+    await t.pump();
+    expect(sent, hasLength(before + 1));
+    claim.update(at(30));
+    await t.pump();
+    await t.pump();
+    expect(sent, hasLength(before + 1), reason: 'only the playhead moved');
+
+    await m.handlePlatformMessage(
+      kIosMenuChannel.name,
+      kIosMenuChannel.codec.encodeMethodCall(
+        MethodCall(
+          'Menu.selectedCallback',
+          _sentItems(sent.last)['Play/Pause'],
+        ),
+      ),
+      (_) {},
+    );
+    expect(actions.calls, ['toggle']);
+
+    claim.release();
+    await t.pumpWidget(const SizedBox());
+    expect(t.binding.platformMenuDelegate, same(framework));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('Edit works on the text field in focus (BUG-273)', (t) async {
+    final sent = <Object?>[];
+    String? clipboard;
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.menu, (call) async {
+      if (call.method == 'Menu.setMenus') sent.add(call.arguments);
+      return null;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      switch (call.method) {
+        case 'Clipboard.setData':
+          clipboard = (call.arguments as Map)['text'] as String?;
+        case 'Clipboard.getData':
+          return {'text': clipboard};
+        case 'Clipboard.hasStrings':
+          return {'value': clipboard != null};
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger
+        ..setMockMethodCallHandler(SystemChannels.menu, null)
+        ..setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    final text = TextEditingController(text: 'nas.local');
+    addTearDown(text.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: PlatformMenuBar(
+          menus: buildAppMenus(
+            l: _en,
+            actions: _Recorder(),
+            sections: const [],
+            enabled: false,
+          ),
+          child: Scaffold(body: TextField(controller: text)),
+        ),
+      ),
+    );
+    final items = _sentItems(sent.last);
+    Future<void> pick(String label) async {
+      await messenger.handlePlatformMessage(
+        SystemChannels.menu.name,
+        SystemChannels.menu.codec.encodeMethodCall(
+          MethodCall('Menu.selectedCallback', items[label]),
+        ),
+        (_) {},
+      );
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    // Nothing in focus: nothing happens.
+    await pick('Select All');
+    expect(text.text, 'nas.local');
+
+    await t.tap(find.byType(TextField));
+    await t.pump(const Duration(seconds: 1));
+    await pick('Select All');
+    expect(text.selection.textInside(text.text), 'nas.local');
+    await pick('Copy');
+    expect(clipboard, 'nas.local');
+    await pick('Cut');
+    expect(text.text, isEmpty);
+    await pick('Undo');
+    expect(text.text, 'nas.local');
+    await pick('Redo');
+    expect(text.text, isEmpty);
+    await pick('Paste');
+    await pick('Paste');
+    expect(text.text, 'nas.localnas.local');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   group('Ctrl shortcuts (Windows, Linux)', () {
@@ -558,11 +992,14 @@ void main() {
         calls.add(c);
         return null;
       });
+      // Windows and Linux, whatever computer the test runs on.
+      debugRunnerFullscreen = false;
       final quit = ShellMenuActions.quitApp;
       ShellMenuActions.quitApp = () async =>
           calls.add(const MethodCall('System.exitApplication'));
       addTearDown(() {
         ShellMenuActions.quitApp = quit;
+        debugRunnerFullscreen = null;
         m.setMockMethodCallHandler(SystemChannels.menu, null);
         m.setMockMethodCallHandler(mkv, null);
       });

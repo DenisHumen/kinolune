@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-010: what the app leaves for the Top Shelf extension, what it must
 // never leave there (locked profiles, App Lock, another profile), and the
-// links of the cards.
+// links of the cards. EXT-005: a title another device asks for.
+import PACore
 @testable import TVApp
 import XCTest
 
@@ -35,6 +36,27 @@ private final class ShelfLibrary: LibraryBrowsing, @unchecked Sendable {
     func search(_: String, limit _: Int) throws -> SearchResults { SearchResults() }
     func familySettings() throws -> [String: String?] { [:] }
     func recordSetting(_: String, _: String?) throws -> Bool { false }
+
+    /// What the source says about every file, and what happens meanwhile.
+    var check = PlayCheck.ready
+    var duringCheck: (() -> Void)?
+}
+
+extension ShelfLibrary: PlaybackLibrary {
+    func playTarget(itemID: String) throws -> PlayTarget {
+        try FixturePlayback(askPassword: false).playTarget(itemID: itemID)
+    }
+
+    func checkPlay(_: PlayTarget) -> PlayCheck {
+        duringCheck?()
+        return check
+    }
+
+    func saveProgress(itemID _: String, positionMs _: UInt64, durationMs _: UInt64, watched _: Bool) throws {}
+    func setSourcePassword(sourceID _: Int64, password _: String) throws {}
+    func previews(for _: PlayTarget) -> SeekPreviews? { nil }
+    func sources() throws -> [LibrarySource] { [] }
+    func checkSource(id _: Int64) -> PlayCheck { .ready }
 }
 
 /// Serves one picture for every URL, or fails.
@@ -356,6 +378,28 @@ final class TopShelfTests: XCTestCase {
         }
     }
 
+    /// BUG-261: Now Playing belongs to no page: both links close it, and
+    /// before the player of the link opens.
+    @MainActor
+    func testALinkClosesTheScreensAboveTheTabs() async {
+        let browse = BrowseModel { FixtureLibrary() }
+        await browse.load()
+        let router = AppRouter(sound: { _ in })
+        let model = TopShelfModel(publisher: publisher())
+        var playingWhenClosed: [String?] = []
+        router.onReset = { playingWhenClosed.append(model.playing?.itemID) }
+
+        model.received(TopShelfLink.item("m2").url)
+        await model.openPending(ready: { true }, browse: browse, router: router)
+        XCTAssertEqual(playingWhenClosed, [nil])
+        XCTAssertEqual(router.stack(of: .home), [.item(id: "m2")])
+
+        model.received(TopShelfLink.play("m3").url)
+        await model.openPending(ready: { true }, browse: browse, router: router)
+        XCTAssertEqual(playingWhenClosed, [nil, nil])
+        XCTAssertEqual(model.playing?.itemID, "m3")
+    }
+
     @MainActor
     func testALinkWaitsForTheGateAndOpensOnlyWhatIsVisible() async {
         let browse = BrowseModel { FixtureLibrary(profiles: .household(kidActive: true)) }
@@ -381,5 +425,164 @@ final class TopShelfTests: XCTestCase {
         model.received(TopShelfLink.play("m3").url)
         await model.openPending(ready: { true }, browse: browse, router: router)
         XCTAssertEqual(model.playing?.itemID, "m3")
+    }
+
+    // MARK: a title another device asks for (EXT-005)
+
+    /// A TV where m1 plays over the page of m3, and what the asker heard.
+    @MainActor
+    private final class AskedTV {
+        let library: ShelfLibrary
+        let browse: BrowseModel
+        let router = AppRouter(selection: .movies, sound: { _ in })
+        let link: RemoteLink
+        let model: TopShelfModel
+        var gate: String?
+        var heard: [String] = []
+
+        init(_ library: ShelfLibrary, publisher: TopShelfPublisher) async {
+            self.library = library
+            browse = BrowseModel { library }
+            let defaults = UserDefaults(suiteName: "top-shelf-asked-tests")!
+            defaults.removePersistentDomain(forName: "top-shelf-asked-tests")
+            link = RemoteLink(defaults: defaults)
+            model = TopShelfModel(publisher: publisher, remote: link)
+            link.gate = { [unowned self] in gate }
+            link.openTitle = { [model] id, _ in model.open(itemID: id) }
+            link.open = { [model] id, at in
+                model.take(itemID: id, positionMs: at)
+                return true
+            }
+            link.tell = { [unowned self] in heard.append($0 == nil ? "ended" : "state") }
+            link.answer = { [unowned self] ask, answer in
+                let word = switch answer {
+                case .opening: "opening"
+                case .playing: "playing"
+                case let .no(why): "no/" + why
+                }
+                heard.append(ask.id + ":" + word)
+            }
+            await browse.load()
+            router.open(.item(id: "m3"), in: .movies)
+            model.playing = .init(itemID: "m1")
+        }
+
+        func ask(_ id: String, _ item: String) {
+            link.run(.open(ask: FamilyAsk(device: "phone", id: id), profileOk: true, itemId: item))
+        }
+
+        func open() async {
+            await model.openPending(ready: { self.gate == nil }, browse: browse, router: router)
+        }
+
+        /// m1 plays on and its page is still there.
+        var untouched: Bool {
+            model.playing?.itemID == "m1" && router.stack(of: .movies) == [.item(id: "m3")] && model.pending == nil
+        }
+    }
+
+    @MainActor
+    func testARefusalClosesNothing() async {
+        let tv = await AskedTV(ShelfLibrary(rows: rows), publisher: publisher())
+        tv.ask("a", "m99")
+        await tv.open()
+        XCTAssertEqual(tv.heard, ["a:opening", "a:no/not_found"])
+        XCTAssertTrue(tv.untouched)
+        let refusals: [(PlayCheck, String)] = [
+            (.unreachable(details: "x"), "source_off"), (.notFound(details: "x"), "not_found"),
+            (.passwordNeeded(sourceId: 1, sourceName: "NAS", username: nil), "password"), (.failed(details: "x"), "failed"),
+        ]
+        for (check, why) in refusals {
+            tv.heard = []
+            tv.library.check = check
+            tv.ask("b", "m3")
+            await tv.open()
+            XCTAssertEqual(tv.heard, ["b:opening", "b:no/" + why])
+            XCTAssertTrue(tv.untouched, why)
+        }
+        // Then it opens, from its saved place.
+        tv.heard = []
+        tv.library.check = .ready
+        tv.ask("c", "m3")
+        await tv.open()
+        XCTAssertEqual(tv.model.playing?.itemID, "m3")
+        XCTAssertNil(tv.model.playing?.startAt)
+        XCTAssertEqual(tv.router.stack(of: .movies), [])
+        XCTAssertEqual(tv.heard, ["c:opening"], "the player says the rest")
+        tv.link.loaded(itemID: "m3")
+        XCTAssertEqual(tv.heard, ["c:opening", "c:playing"])
+    }
+
+    /// Another device does not wait for a PIN, and the title does not open
+    /// after it.
+    @MainActor
+    func testAGateThatComesUpMeanwhileIsTheAnswer() async {
+        let tv = await AskedTV(ShelfLibrary(rows: rows), publisher: publisher())
+        tv.ask("a", "m3")
+        tv.gate = "picker"
+        await tv.open()
+        XCTAssertEqual(tv.heard, ["a:opening", "a:no/picker"])
+        tv.gate = nil
+        await tv.open()
+        XCTAssertTrue(tv.untouched)
+
+        tv.heard = []
+        tv.library.duringCheck = { DispatchQueue.main.sync { MainActor.assumeIsolated { tv.gate = "locked" } } }
+        tv.ask("b", "m3")
+        await tv.open()
+        XCTAssertEqual(tv.heard, ["b:opening", "b:no/locked"])
+        XCTAssertTrue(tv.untouched)
+        // As the root view does when the pad shows.
+        tv.model.covered()
+        XCTAssertNil(tv.model.playing)
+        XCTAssertEqual(tv.heard.count, 2, "said once")
+    }
+
+    @MainActor
+    func testANewerRequestTakesThePlaceOfAnOlderOne() async {
+        let tv = await AskedTV(ShelfLibrary(rows: rows), publisher: publisher())
+        // While the source of m3 answers, somebody wants m1 from 5 s.
+        tv.library.duringCheck = {
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated { tv.link.run(.take(itemId: "m1", positionMs: 5000)) }
+            }
+        }
+        tv.ask("a", "m3")
+        await tv.open()
+        XCTAssertEqual(tv.heard, ["a:opening", "a:no/failed"])
+        XCTAssertEqual(tv.model.playing?.itemID, "m1")
+        XCTAssertEqual(tv.model.pending, .play("m1"))
+        await tv.open()
+        XCTAssertEqual(tv.model.playing?.startAt, 5000)
+
+        // A card of the home screen is newer too.
+        tv.library.duringCheck = nil
+        tv.ask("b", "m3")
+        tv.model.received(TopShelfLink.item("m3").url)
+        XCTAssertEqual(tv.heard.last, "b:no/failed")
+        await tv.open()
+        XCTAssertNil(tv.model.playing)
+        XCTAssertEqual(tv.router.stack(of: .home), [.item(id: "m3")])
+    }
+
+    /// A title that is not here: «no» at once, and what plays goes on.
+    @MainActor
+    func testATakeOfAMissingTitleClosesNothing() async {
+        let tv = await AskedTV(ShelfLibrary(rows: rows), publisher: publisher())
+        tv.link.run(.take(itemId: "m99", positionMs: 1))
+        await tv.open()
+        XCTAssertEqual(tv.heard, ["ended"])
+        XCTAssertTrue(tv.untouched)
+    }
+
+    @MainActor
+    func testWhyNothingMayOpen() {
+        let pin = ProfileModel.Gate.pin(.init(purpose: .appLock, title: "", subtitle: nil, cancellable: false))
+        let picker = ProfileModel.Gate.picker(cancellable: false)
+        XCTAssertEqual(TopShelfModel.closed(ready: false, gate: picker, background: true), "not_ready")
+        XCTAssertEqual(TopShelfModel.closed(ready: true, gate: picker, background: true), "picker")
+        XCTAssertEqual(TopShelfModel.closed(ready: true, gate: pin, background: true), "background")
+        XCTAssertEqual(TopShelfModel.closed(ready: true, gate: pin, background: false), "locked")
+        XCTAssertNil(TopShelfModel.closed(ready: true, gate: nil, background: false))
     }
 }

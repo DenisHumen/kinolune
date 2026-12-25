@@ -186,7 +186,8 @@ fn repair_held(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error
     let staged = sibling(path, &format!(".restoring-{ms}"));
     let result = copy_db(path, &kept)
         .and_then(|()| stage_copy(&copy.path, &staged))
-        .and_then(|()| write_over(&mut conn, &staged));
+        .and_then(|()| write_over(&mut conn, &staged))
+        .and_then(|()| crate::twitch_chat::reapply(&conn, path).map(|_| ()));
     remove_db(&staged);
     if let Err(e) = result {
         remove_db(&kept);
@@ -387,6 +388,8 @@ pub fn repair_open(
             && stage_copy(&copy.path, &staged).is_ok()
         {
             write_over(conn, &staged)?;
+            // TWI-053: what the user deleted since the copy was made.
+            crate::twitch_chat::reapply(conn, path)?;
             lost = false;
             restored = Some(Restored {
                 copy: copy.path,
@@ -576,6 +579,7 @@ fn rebuild(path: &Path, old: &Path) -> Result<(Vec<TableRepair>, usize), Error> 
 
     let orphans = drop_orphans(&conn)?;
     crate::search::rebuild(&conn)?;
+    crate::twitch_chat::rebuild(&conn)?;
     conn.pragma_update(None, "foreign_keys", true)?;
     Ok((report, orphans))
 }
@@ -685,7 +689,14 @@ fn copy_table(conn: &Connection, src: &Connection, table: &str) -> Result<TableR
     else {
         return Ok(out);
     };
-    for id in 1..=max.min(MAX_ROWS_PROBED) {
+    // Ids that grow with time (TWI-053) are too far apart to be probed one by
+    // one: an index of the table still lists them.
+    let ids: Box<dyn Iterator<Item = i64>> = if max > MAX_ROWS_PROBED {
+        Box::new(indexed_rowids(src, table).into_iter())
+    } else {
+        Box::new(1..=max)
+    };
+    for id in ids {
         let Ok(mut rows) = one.query([id]) else {
             continue;
         };
@@ -694,6 +705,40 @@ fn copy_table(conn: &Connection, src: &Connection, table: &str) -> Result<TableR
         }
     }
     Ok(out)
+}
+
+/// The rowids of a damaged table as its indexes list them: an index is a
+/// B-tree of its own and names every row while it can be read.
+fn indexed_rowids(src: &Connection, table: &str) -> Vec<i64> {
+    let indexes = || -> rusqlite::Result<Vec<String>> {
+        src.prepare("SELECT name FROM pragma_index_list(?1) WHERE partial = 0")?
+            .query_map([table], |r| r.get(0))?
+            .collect()
+    };
+    let mut best = Vec::new();
+    for index in indexes().unwrap_or_default() {
+        let Ok(mut stmt) = src.prepare(&format!(
+            "SELECT rowid FROM \"{table}\" INDEXED BY \"{index}\""
+        )) else {
+            continue;
+        };
+        let mut ids = Vec::new();
+        let whole = (|| -> rusqlite::Result<()> {
+            let mut rows = stmt.query([])?;
+            while let Some(r) = rows.next()? {
+                ids.push(r.get(0)?);
+            }
+            Ok(())
+        })()
+        .is_ok();
+        if ids.len() > best.len() {
+            best = ids;
+        }
+        if whole {
+            break;
+        }
+    }
+    best
 }
 
 /// The largest `rowid` of a damaged table: from the table itself, else from

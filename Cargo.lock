@@ -4241,6 +4241,7 @@ dependencies = [
  "base64 0.23.1",
  "flutter_rust_bridge",
  "log",
+ "pa-audio",
  "pa-catalog",
  "pa-discovery",
  "pa-ffi",
@@ -4280,6 +4281,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
  "url",
 ]
 
@@ -4287,10 +4289,12 @@ dependencies = [
 name = "pa-imagecache"
 version = "0.1.0"
 dependencies = [
+ "jpeg-encoder",
  "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "ureq",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -4694,6 +4698,7 @@ dependencies = [
 name = "pa-server-notice"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "pa-discovery",
  "pa-runtime",
  "serde",
@@ -4791,6 +4796,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "crypto_secretbox",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "hkdf",
@@ -4805,6 +4811,7 @@ dependencies = [
  "proptest",
  "rcgen",
  "rustls",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2",
@@ -4822,6 +4829,7 @@ dependencies = [
 name = "pa-trailers"
 version = "0.1.0"
 dependencies = [
+ "pa-metadata",
  "serde",
  "serde_json",
 ]
@@ -4867,6 +4875,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.4",
+ "httpdate",
  "pa-flavor",
  "pa-library",
  "pa-model",
@@ -8603,6 +8612,21 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zune-core"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
+dependencies = [
+ "zune-core",
+]
 
 [[package]]
 name = "zvariant"

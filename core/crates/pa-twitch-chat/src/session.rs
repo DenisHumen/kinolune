@@ -96,6 +96,20 @@ pub enum SessionEvent {
     },
 }
 
+/// What a [`ChatTap`] hears.
+#[derive(Debug, Clone, Copy)]
+pub enum Tapped<'a> {
+    /// A message that passed the viewer's filters.
+    Line(&'a ChatMessage),
+    /// Any other event of the source.
+    Event(&'a ChatEvent),
+}
+
+/// Hears every message and event as it arrives, before the batches: also
+/// what a full batch or the end of the session drops (TWI-053). It runs on
+/// the session's thread and must not wait.
+pub type ChatTap = Arc<dyn Fn(Tapped<'_>) + Send + Sync>;
+
 /// A request from [`ChatSession::send`] to the session thread.
 struct SendRequest {
     broadcaster_id: String,
@@ -165,6 +179,24 @@ impl ChatSession {
         F: FnOnce() -> Result<Box<dyn ChatSource>, ChatError> + Send + 'static,
         S: FnMut(Vec<SessionEvent>) -> bool + Send + 'static,
     {
+        Self::start_tapped(make_source, assets, images, config, filters, None, sink)
+    }
+
+    /// [`ChatSession::start_filtered`] with a listener of its own for every
+    /// message and event.
+    pub fn start_tapped<F, S>(
+        make_source: F,
+        assets: Arc<ChannelAssets>,
+        images: Option<ChatImages>,
+        config: SessionConfig,
+        filters: Arc<ChatFilters>,
+        tap: Option<ChatTap>,
+        sink: S,
+    ) -> std::io::Result<Self>
+    where
+        F: FnOnce() -> Result<Box<dyn ChatSource>, ChatError> + Send + 'static,
+        S: FnMut(Vec<SessionEvent>) -> bool + Send + 'static,
+    {
         let stop = Arc::new(Notify::new());
         let stop_rx = Arc::clone(&stop);
         let filters: SharedFilters = Arc::new(Mutex::new(filters));
@@ -193,6 +225,7 @@ impl ChatSession {
                         images,
                         config,
                         filters: shared,
+                        tap,
                         sends: send_rx,
                     },
                     sink,
@@ -278,6 +311,7 @@ struct Pumped {
     images: Option<ChatImages>,
     config: SessionConfig,
     filters: SharedFilters,
+    tap: Option<ChatTap>,
     sends: mpsc::UnboundedReceiver<SendRequest>,
 }
 
@@ -291,6 +325,7 @@ where
         images,
         config,
         filters,
+        tap,
         mut sends,
     } = pumped;
     let source: Arc<dyn ChatSource> = match make_source() {
@@ -341,6 +376,9 @@ where
                     if verdict.hidden.is_some() {
                         continue;
                     }
+                    if let Some(tap) = &tap {
+                        tap(Tapped::Line(&message));
+                    }
                     let current_assets = Arc::clone(&lock(&assets));
                     let rendered = current_assets.render(&message);
                     if let Some(d) = &downloads {
@@ -359,7 +397,12 @@ where
                         mention: verdict.mention,
                     }));
                 }
-                Some(other) => batch.push(SessionEvent::Event(other)),
+                Some(other) => {
+                    if let Some(tap) = &tap {
+                        tap(Tapped::Event(&other));
+                    }
+                    batch.push(SessionEvent::Event(other));
+                }
             },
         }
     }

@@ -93,8 +93,23 @@ class LibraryItem {
   final int? year;
   final String? overview;
 
-  /// `https://image.tmdb.org/...` or a `file://` URI of a local image.
-  final String? posterUrl;
+  /// `https://image.tmdb.org/...` or a `file://` URI of a local image. The
+  /// image next to a local film is null until its folder has been read, see
+  /// [posterFolder].
+  String? get posterUrl => storedPosterUrl;
+
+  /// [posterUrl] as the library stores it. Items are compared by this one:
+  /// comparing never looks for a file (UI-076).
+  final String? storedPosterUrl;
+
+  /// The folder [posterUrl] is looked for in; null when nothing is looked
+  /// for. `LibraryLocalPictures.picturesFound` names it when that changes
+  /// [posterUrl].
+  String? get posterFolder => null;
+
+  /// [posterUrl] once its folder has been read.
+  Future<String?> findPoster() async => posterUrl;
+
   final String? backdropUrl;
 
   /// For episodes: id of the parent show item.
@@ -148,7 +163,7 @@ class LibraryItem {
     this.originalTitle,
     this.year,
     this.overview,
-    this.posterUrl,
+    String? posterUrl,
     this.backdropUrl,
     this.showId,
     this.season,
@@ -162,15 +177,17 @@ class LibraryItem {
     this.addedAt,
     this.versionCount = 1,
     this.unplayable,
-  });
+  }) : storedPosterUrl = posterUrl;
 
   /// This item playing another file: one of its versions (LIB-010), with
-  /// that file's [unplayable] reason.
+  /// that file's [unplayable] reason. [versionCount] 1: that file and no
+  /// other, without the question which version to play (UI-079).
   LibraryItem withFile(
     String filePath, {
     String? streamUri,
     int? durationMs,
     Unplayable? unplayable,
+    int? versionCount,
   }) => LibraryItem(
     id: id,
     kind: kind,
@@ -192,7 +209,7 @@ class LibraryItem {
     matchConfidence: matchConfidence,
     tmdbId: tmdbId,
     addedAt: addedAt,
-    versionCount: versionCount,
+    versionCount: versionCount ?? this.versionCount,
     unplayable: unplayable,
   );
 
@@ -232,7 +249,7 @@ class LibraryItem {
       other.originalTitle == originalTitle &&
       other.year == year &&
       other.overview == overview &&
-      other.posterUrl == posterUrl &&
+      other.storedPosterUrl == storedPosterUrl &&
       other.backdropUrl == backdropUrl &&
       other.showId == showId &&
       other.season == season &&
@@ -254,7 +271,7 @@ class LibraryItem {
     kind,
     title,
     year,
-    posterUrl,
+    storedPosterUrl,
     showId,
     season,
     episode,
@@ -269,6 +286,13 @@ class LibraryItem {
     final y = year != null ? ' ($year)' : '';
     return 'LibraryItem(${kind.name} "$title"$y$se)';
   }
+}
+
+/// Pictures next to local films, found in the background (UI-076).
+abstract interface class LibraryLocalPictures {
+  /// A [LibraryItem.posterFolder] whose items have another
+  /// [LibraryItem.posterUrl] now.
+  Stream<String> get picturesFound;
 }
 
 /// Playback progress of an item.

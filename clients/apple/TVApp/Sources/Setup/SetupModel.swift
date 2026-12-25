@@ -34,6 +34,13 @@ final class SetupModel: ObservableObject {
     /// Asked to be read since the app came to the front: a server that is
     /// off is not asked at every change of the family.
     private var asked: Set<Int64> = []
+    /// The last scan was stopped by hand since then: only the next return to
+    /// the app or a scan asked for goes on with it.
+    private var stoppedByHand = false
+    /// What ``fill(source:)`` reads now; nil: every source.
+    private var current: Int64?
+    /// Answered while a scan went that may have passed them by.
+    private var answered: Set<Int64> = []
     /// LIB-030: a repair at launch came before the service was open.
     private var fillWhenOpen = false
     /// Files or profiles came: the screens read the library again.
@@ -98,9 +105,11 @@ final class SetupModel: ObservableObject {
         } elsewhere: { [weak self] device, item in
             Task { @MainActor in self?.onPlayingElsewhere?(device, item) }
         })
-        // In order: «closed» must not overtake the last state.
+        // In order: «closed» must not overtake the last state, nor
+        // «playing» the state of the title that was asked for (EXT-005).
         let queue = DispatchQueue(label: "app.kinolune.tv.remote", qos: .utility)
         RemoteLink.shared.tell = { playing in queue.async { made.tellPlaying(playing) } }
+        RemoteLink.shared.answer = { ask, answer in queue.async { made.answer(ask, answer) } }
         LivePlayback.shared.tell = { beat in queue.async { made.beat(beat) } }
         await foreground()
         if fillWhenOpen {
@@ -127,6 +136,7 @@ final class SetupModel: ObservableObject {
             return service.devices
         }.value
         asked = []
+        stoppedByHand = false
         await fillArrived()
     }
 
@@ -153,11 +163,34 @@ final class SetupModel: ObservableObject {
         await fillArrived()
     }
 
+    /// A source answers: it is read if it never was (BUG-261). `newly`: it
+    /// did not answer before, so a scan tried while its server was off does
+    /// not count (BUG-266).
+    func answers(source id: Int64, newly: Bool = true) async {
+        guard !stoppedByHand else { return }
+        // The scan that goes on may have tried it already: the core knows
+        // when it ends.
+        if filling, current == nil || current == id {
+            if newly { answered.insert(id) }
+            return
+        }
+        if newly { asked.remove(id) }
+        await fillArrived()
+    }
+
     /// A source that another device added, or a scan the app did not finish.
+    /// The core names a source whose server did not answer again (BUG-266).
     func fillArrived() async {
         guard let service else { return }
         let waiting = await Task.detached { service.sourcesToFill() }.value
         for id in waiting where asked.insert(id).inserted { fill(source: id) }
+    }
+
+    /// A source got a password here: a try with the one before does not
+    /// count (BUG-261), nor does a scan stopped before.
+    func passwordChanged(source id: Int64) {
+        asked.remove(id)
+        stoppedByHand = false
     }
 
     // MARK: The phone
@@ -237,6 +270,8 @@ final class SetupModel: ObservableObject {
             return
         }
         filling = true
+        current = source
+        stoppedByHand = false
         stopping = false
         report = nil
         progress = FillProgress(stage: .connecting, files: 0, done: 0, total: 0)
@@ -258,6 +293,10 @@ final class SetupModel: ObservableObject {
                 let next: Int64? = again.count == 1 ? again.first ?? nil : nil
                 again = []
                 fill(source: next)
+            } else if !answered.isEmpty {
+                asked.subtract(answered)
+                answered = []
+                await fillArrived()
             }
         }
     }
@@ -273,8 +312,10 @@ final class SetupModel: ObservableObject {
 
     func stopFilling() {
         again = []
+        answered = []
         guard filling else { return }
         stopping = true
+        stoppedByHand = true
         tellStop()
     }
 

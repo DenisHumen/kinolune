@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart' show NameConflict, TrashEntry;
 
 import '../l10n/l10n.dart';
+import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
@@ -89,29 +90,34 @@ class _FilesTrashScreenState extends State<FilesTrashScreen> {
     }
   }
 
-  Future<bool> _confirm(String text, String action) async =>
-      await showKDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          key: const ValueKey('files-confirm'),
-          content: Text(text),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: Text(context.l10n.commonCancel),
+  Future<bool> _confirm(String text, String action) async {
+    final personal = PersonalLockGuard.libraryOf(context);
+    return await showKDialog<bool>(
+          context: context,
+          builder: (c) => PersonalLockGuard.around(
+            personal,
+            AlertDialog(
+              key: const ValueKey('files-confirm'),
+              content: Text(text),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: Text(context.l10n.commonCancel),
+                ),
+                FilledButton(
+                  key: const ValueKey('files-confirm-ok'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  onPressed: () => Navigator.pop(c, true),
+                  child: Text(action),
+                ),
+              ],
             ),
-            FilledButton(
-              key: const ValueKey('files-confirm-ok'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+          ),
+        ) ??
+        false;
+  }
 
   Future<void> _restore(TrashEntry t) async {
     final f = _files!;

@@ -250,6 +250,7 @@ fn a_phone_sets_up_the_tv() {
             playing: true,
             rate: 1.0,
             volume: 100.0,
+            next: true,
         }))
         .unwrap();
     let mut told = None;
@@ -266,6 +267,7 @@ fn a_phone_sets_up_the_tv() {
     assert_eq!(state["title"], "Amber Road");
     assert_eq!(state["profile"], profile.as_str());
     assert_eq!(state["pos"], 61_000);
+    assert_eq!(state["next"], true);
     assert!(state["poster"].is_null(), "a file of the TV stays here");
     let press = |profile: &str, key: &str| {
         let body =
@@ -279,24 +281,151 @@ fn a_phone_sets_up_the_tv() {
     press(&profile, "eject");
     press(&profile, "skip");
     press(&profile, "skip");
+    press(&profile, "next");
     press(&profile, "ok");
     wait("the key reaches the TV", || {
-        heard.1.lock().unwrap().len() >= 2
+        heard.1.lock().unwrap().len() >= 3
     });
     assert_eq!(
         *heard.1.lock().unwrap(),
         [
             FamilyRemoteCommand::Skip { by_ms: -10_000 },
+            FamilyRemoteCommand::Next,
             FamilyRemoteCommand::Ok
         ],
         "a key sent twice is done once"
     );
+    // «Play it there» (EXT-002): the TV finds what the phone plays by the
+    // family's key; of a device that plays nothing it has no item.
+    let take = |from: &str, id: &str| {
+        let body = serde_json::json!({
+            "v": 1, "profile": profile, "do": "take", "from": from, "id": id
+        });
+        let to = Some(family.service.device_id());
+        phone
+            .remote_send(RemoteAction::Command, to, &body.to_string())
+            .unwrap();
+        wait("the TV is asked to play it", || {
+            matches!(
+                heard.1.lock().unwrap().last(),
+                Some(FamilyRemoteCommand::Take { .. })
+            )
+        });
+        let Some(FamilyRemoteCommand::Take {
+            item_id,
+            position_ms,
+        }) = heard.1.lock().unwrap().pop()
+        else {
+            unreachable!()
+        };
+        (item_id, position_ms)
+    };
+    assert_eq!(take("nobody", "t1"), (None, 0));
+    phone
+        .heartbeat_keys(&profile, &keys, 70_000, Some(5_400_000), PlayState::Playing)
+        .unwrap();
+    let phone_id = phone.device_id().to_owned();
+    assert_eq!(take(&phone_id, "t2"), (Some(item.clone()), 70_000));
+    // «Open this title» (EXT-005): the TV finds it by the family's key and
+    // answers the device that asked.
+    let answers = phone.subscribe();
+    let open = |profile: &str, id: &str, key: &str| {
+        let body = serde_json::json!({
+            "v": 1, "profile": profile, "id": id, "do": "open", "key": key
+        });
+        let to = Some(family.service.device_id());
+        phone
+            .remote_send(RemoteAction::Command, to, &body.to_string())
+            .unwrap();
+    };
+    let ask = |id: &str| FamilyAsk {
+        device: phone_id.clone(),
+        id: id.into(),
+    };
+    let asked = |id: &str, profile_ok: bool, item_id: Option<String>| FamilyRemoteCommand::Open {
+        ask: ask(id),
+        profile_ok,
+        item_id,
+    };
+    let key = keys.key.to_string();
+    heard.1.lock().unwrap().clear();
+    open(&profile, "", &key);
+    open(&profile, "o1", &key);
+    open(&profile, "o1", &key);
+    open("somebody-else", "o2", &key);
+    open(&profile, "o3", "tmdb:movie:1");
+    open(&profile, "o4", "no key");
+    wait("the TV is asked to open titles", || {
+        heard.1.lock().unwrap().len() >= 4
+    });
+    assert_eq!(
+        *heard.1.lock().unwrap(),
+        [
+            asked("o1", true, Some(item.clone())),
+            asked("o2", false, None),
+            asked("o3", true, None),
+            asked("o4", true, None),
+        ],
+        "a question comes once, one without an id never"
+    );
+    let answered = || {
+        let mut got: Option<serde_json::Value> = None;
+        wait("the phone hears the answer", || {
+            got = answers.try_iter().find_map(|e| match e {
+                ServiceEvent::Remote(r) if r.action == RemoteAction::Command => {
+                    Some(serde_json::from_str(&r.body).unwrap())
+                }
+                _ => None,
+            });
+            got.is_some()
+        });
+        got.unwrap()
+    };
+    let other = FamilyAsk {
+        device: "someone-else".into(),
+        id: "o9".into(),
+    };
+    family.answer(other, FamilyOpenAnswer::Playing).unwrap();
+    family.answer(ask("o1"), FamilyOpenAnswer::Opening).unwrap();
+    // The first answer the phone hears is its own.
+    let first = answered();
+    assert_eq!(first["v"], 1);
+    assert_eq!(first["do"], "answer");
+    assert_eq!(first["re"], "o1");
+    assert_eq!(first["at"], "opening");
+    assert!(first.get("why").is_none() && first.get("profile").is_none());
+    // The answer was lost: the question comes again and gets the last one.
+    open(&profile, "o1", &key);
+    let again = answered();
+    assert_eq!((&again["re"], &again["at"]), (&first["re"], &first["at"]));
+    assert_ne!(again["id"], first["id"]);
+    family.answer(ask("o1"), FamilyOpenAnswer::Playing).unwrap();
+    assert_eq!(answered()["at"], "playing");
+    open(&profile, "o1", &key);
+    assert_eq!(answered()["at"], "playing");
+    let why = "not_found".to_owned();
+    family
+        .answer(ask("o3"), FamilyOpenAnswer::No { why })
+        .unwrap();
+    let no = answered();
+    assert_eq!(no["re"], "o3");
+    assert_eq!(no["at"], "no");
+    assert_eq!(no["why"], "not_found");
+    assert_eq!(heard.1.lock().unwrap().len(), 4, "repeats open nothing");
     // A source the phone adds later comes over the sync with its password,
     // and waits to be read here.
     lib.catalog
         .scan(None, &c::CancelToken::new(), &mut |_| {})
         .unwrap();
-    assert_eq!(lib.sources_to_fill().unwrap(), Vec::<i64>::new());
+    let to_fill = || -> Vec<String> {
+        let ids = lib.sources_to_fill().unwrap();
+        let mut all = lib.sources().unwrap();
+        all.retain(|s| ids.contains(&s.id));
+        all.into_iter().map(|s| s.name).collect()
+    };
+    // The first source is still to be read: its server does not answer
+    // (BUG-266).
+    assert_eq!(to_fill(), ["Sample NAS"]);
     let mut later = NewSource::new(SourceKind::Smb, "Second NAS", "smb://nas2.invalid/Shows")
         .with_login("viewer", SecretString::new(PASSWORD));
     later.sync = SourceSync::WithPassword;
@@ -304,12 +433,11 @@ fn a_phone_sets_up_the_tv() {
     catalog.sync_sources().unwrap();
     phone.flush();
     wait("the later source of the phone", || {
-        lib.sources_to_fill().unwrap().len() == 1
+        to_fill().iter().any(|name| name == "Second NAS")
     });
-    let id = lib.sources_to_fill().unwrap()[0];
-    let row = lib.sources().unwrap().into_iter().find(|s| s.id == id);
+    let mut rows = lib.sources().unwrap().into_iter();
+    let row = rows.find(|s| s.name == "Second NAS");
     let row = row.expect("the source is listed");
-    assert_eq!(row.name, "Second NAS");
     assert!(!row.password_missing);
     let names: Vec<_> = family.devices().into_iter().map(|d| d.name).collect();
     assert_eq!(names, ["Living room", "Phone"]);
@@ -390,6 +518,8 @@ fn a_phone_sets_up_the_tv() {
             account_id: ACCOUNT.into(),
             service_token: TOKEN.into(),
             store: Arc::clone(&phone_store),
+            heard: None,
+            changed: None,
         };
         phone_cloud.round(&catalog, &*phone, access).unwrap()
     };
@@ -431,6 +561,58 @@ fn a_phone_sets_up_the_tv() {
     family.leave().unwrap();
     assert!(!family.is_paired());
     assert_eq!(lib.sources().unwrap().len(), 4);
+}
+
+/// BUG-266: a scan that found no server does not count as one.
+#[test]
+fn a_source_whose_scan_failed_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    std::fs::create_dir_all(&root).unwrap();
+    let (lib, _family) = tv(dir.path());
+    let added = lib
+        .catalog
+        .add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    let fill = || {
+        let seen = Arc::new(Seen::default());
+        lib.fill_library(Some(added.id), String::new(), "en-US".into(), seen)
+            .unwrap()
+    };
+    std::fs::remove_dir(&root).unwrap();
+    assert_eq!(fill().errors.len(), 1);
+    assert_eq!(lib.sources_to_fill().unwrap(), [added.id]);
+
+    let folder = root.join("Amber Road (2001)");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Amber Road (2001).mkv"), vec![7u8; 150_000]).unwrap();
+    // The times of the two scans are in milliseconds.
+    std::thread::sleep(Duration::from_millis(5));
+    let report = fill();
+    assert_eq!((report.files, report.errors), (1, Vec::new()));
+    assert_eq!(lib.sources_to_fill().unwrap(), Vec::<i64>::new());
+}
+
+#[test]
+fn the_last_answers_are_kept_for_each_device() {
+    let ask = |device: &str, id: usize| FamilyAsk {
+        device: device.into(),
+        id: id.to_string(),
+    };
+    let mut answers = Answers::default();
+    answers.keep(ask("phone", 0), FamilyOpenAnswer::Opening);
+    answers.keep(ask("phone", 0), FamilyOpenAnswer::Playing);
+    assert_eq!(
+        answers.of(&ask("phone", 0)),
+        Some(&FamilyOpenAnswer::Playing)
+    );
+    assert_eq!(answers.of(&ask("tablet", 0)), None, "its own question");
+    for id in 1..=ASKS_KEPT {
+        answers.keep(ask("phone", id), FamilyOpenAnswer::Opening);
+    }
+    assert_eq!(answers.of(&ask("phone", 0)), None);
+    assert!(answers.of(&ask("phone", 1)).is_some());
+    assert_eq!(answers.0.len(), ASKS_KEPT);
 }
 
 #[test]

@@ -23,6 +23,7 @@
 //! reads (restore on a new device) and reports `read_only`.
 
 use pa_library::rusqlite::{OptionalExtension, params};
+use pa_library::twitch_chat::Dest;
 use pa_sync::backend::{BackendError, FolderBackend, Health, SyncBackend, codes};
 use pa_sync::folder::{Cursors, DIR, Folder, FolderError, FolderTrust};
 use pa_sync::seal::SealKey;
@@ -54,6 +55,9 @@ pub struct CloudSyncStatus {
     pub pending: u64,
     /// Lines that could not be read (damaged, sealed by another family).
     pub skipped: u64,
+    /// The server asked to be left alone this long (BUG-246): a round before
+    /// that fails without a request. Only from the round that learned it.
+    pub retry_after_ms: Option<u64>,
 }
 
 /// What one round did.
@@ -116,6 +120,7 @@ impl Catalog {
                         read_only: r.get(3)?,
                         pending: 0,
                         skipped: r.get::<_, i64>(4)?.unsigned_abs(),
+                        retry_after_ms: None,
                     })
                 },
             )
@@ -310,9 +315,12 @@ impl Catalog {
         let mut backend = FolderBackend::new(folder, snapshot.unsigned_abs());
         let mut written = 0;
         // Everything that waits goes in one round: the first one of a big
-        // library, or the one after a long time without a connection.
+        // library, or the one after a long time without a connection. What
+        // is changed while the round runs is for the next one (BUG-246): a
+        // film playing would add a write for every position it saves.
+        let mut until = self.cloud_pending_until()?;
         loop {
-            let (pending, last_seq) = self.cloud_pending()?;
+            let (pending, last_seq) = self.cloud_pending(until)?;
             let sent = match backend.send(device_id, &pending, now_u) {
                 Ok(s) => s,
                 Err(e) => return self.cloud_failed(e.code()),
@@ -324,12 +332,16 @@ impl Catalog {
                      SELECT op_id, payload FROM sync_outbox ORDER BY seq",
                     [],
                 )?;
+                until = self.cloud_pending_until()?;
             }
             let Some(last) = last_seq.filter(|_| !sent.held) else {
                 break;
             };
             self.lock()
                 .execute("DELETE FROM sync_cloud_outbox WHERE seq <= ?1", [last])?;
+            if last >= until {
+                break;
+            }
         }
         // All journals first, then their ops in the order they were made:
         // one journal may hold what another one's ops are about. A round
@@ -365,6 +377,8 @@ impl Catalog {
             );
         }
         let read_only = backend.status().health == Health::ReadOnly;
+        // After the profiles: a conversation belongs to one (TWI-053).
+        self.chat_round(Dest::Cloud, trust, vfs);
         self.lock().execute(
             "UPDATE sync_cloud SET cursors = ?1, snapshot_size = ?2, last_sync_ms = ?3,
                  last_error = NULL, devices = ?4, read_only = ?5, skipped = ?6
@@ -401,13 +415,20 @@ impl Catalog {
         Ok(last.unwrap_or(0) < lost)
     }
 
-    /// The oldest own ops the cloud has not taken, at most [`WRITE_BATCH`],
-    /// and the `seq` of the last one.
-    fn cloud_pending(&self) -> Result<(Vec<Op>, Option<i64>), Error> {
+    /// The `seq` of the newest own op that waits for the cloud, 0 if none.
+    fn cloud_pending_until(&self) -> Result<i64, Error> {
+        let sql = "SELECT coalesce(max(seq), 0) FROM sync_cloud_outbox";
+        Ok(self.lock().query_row(sql, [], |r| r.get(0))?)
+    }
+
+    /// The oldest own ops the cloud has not taken up to `until`, at most
+    /// [`WRITE_BATCH`], and the `seq` of the last one.
+    fn cloud_pending(&self, until: i64) -> Result<(Vec<Op>, Option<i64>), Error> {
         let conn = self.lock();
-        let mut stmt =
-            conn.prepare("SELECT seq, payload FROM sync_cloud_outbox ORDER BY seq LIMIT ?1")?;
-        let rows = stmt.query_map([WRITE_BATCH], |r| {
+        let mut stmt = conn.prepare(
+            "SELECT seq, payload FROM sync_cloud_outbox WHERE seq <= ?1 ORDER BY seq LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![until, WRITE_BATCH], |r| {
             Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
         })?;
         let (mut ops, mut last) = (Vec::new(), None);

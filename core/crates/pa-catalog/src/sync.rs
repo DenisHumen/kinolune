@@ -71,12 +71,30 @@ impl Catalog {
         self.source_sync_lock().secrets.clone()
     }
 
-    /// Call before a new device joins the family of the phone that sets it
-    /// up (UI-046): its untouched first profile takes the phone's instead
-    /// of overwriting it ([`pa_sync::profiles::adopt_family`]).
+    /// Call before a device joins a family: its first profile takes the
+    /// family's instead of overwriting it, unless the family's is blank
+    /// ([`pa_sync::profiles::adopt_family`]).
     pub fn adopt_family_profiles(&self) -> Result<bool, Error> {
         let conn = self.lock();
         Ok(pa_sync::profiles::adopt_family(&conn)?)
+    }
+
+    /// The join after [`Self::adopt_family_profiles`] did not happen and this
+    /// device starts a family: its first profile goes out like any other
+    /// ([`pa_sync::profiles::forget_adopted`]).
+    pub fn forget_adopted_profiles(&self) -> Result<bool, Error> {
+        let conn = self.lock();
+        Ok(pa_sync::profiles::forget_adopted(&conn)?)
+    }
+
+    /// This device joined after [`Self::adopt_family_profiles`] and is the
+    /// first one there: a server has no profiles of its own (SYNC-023). Its
+    /// first profile becomes the family's. Without this it would wait for
+    /// one that never comes, and so would the next device.
+    pub fn send_first_profile(&self) -> Result<(), Error> {
+        self.forget_adopted_profiles()?;
+        self.sync_profiles()?;
+        Ok(())
     }
 
     /// The family's key for sealing source passwords (SYNC-010), `None`
@@ -230,8 +248,22 @@ impl Catalog {
             crate::label_sync::retry_parked(&tx)?;
             pa_library::progress_parts::write_waiting(&tx)?;
         }
+        if applied == pa_sync::profiles::Applied::Kept {
+            pa_sync::profiles::send_kept(&tx, ctx.seal.as_ref(), &mut |c, body| {
+                replica
+                    .record_after(c, body, &op.hlc, now_ms())
+                    .map(|op| (op.hlc, op.op_id))
+            })?;
+        }
         tx.commit()?;
-        Ok(applied != pa_sync::profiles::Applied::Unchanged)
+        if applied == pa_sync::profiles::Applied::Deleted {
+            // Its recent chat too (TWI-053).
+            self.chat_drop_strangers(&conn);
+        }
+        Ok(matches!(
+            applied,
+            pa_sync::profiles::Applied::Changed | pa_sync::profiles::Applied::Deleted
+        ))
     }
 
     /// Writes a `source.*` op of another device (with its password, if
@@ -300,6 +332,7 @@ impl Catalog {
     /// `call` hears of every change of this device that syncs, from now on
     /// ([`pa_sync::OnRecord`]).
     pub fn set_on_record(&self, call: pa_sync::OnRecord) {
+        self.chat.set_ask(call.clone());
         let mut sync = self.sync_lock();
         if let Some(replica) = sync.as_mut() {
             replica.set_on_record(Some(call.clone()));
@@ -431,6 +464,37 @@ impl Catalog {
     ) -> Result<Option<ItemRef>, Error> {
         let conn = self.lock();
         crate::matching::resolve(&conn, key, &pa_sync::matching::parse_aliases(aliases))
+    }
+
+    /// The film or episode another device asks to open here (EXT-005):
+    /// [`item_for_keys`](Self::item_for_keys), but only one the active
+    /// profile sees and whose file is present. A hidden title is the same
+    /// `None` as a missing one: the answer goes to another device.
+    pub fn title_for_keys(
+        &self,
+        key: &MediaKey,
+        aliases: &[String],
+    ) -> Result<Option<ItemRef>, Error> {
+        let conn = self.lock();
+        let aliases = pa_sync::matching::parse_aliases(aliases);
+        let Some(item @ (ItemRef::Movie(_) | ItemRef::Episode(_))) =
+            crate::matching::resolve(&conn, key, &aliases)?
+        else {
+            return Ok(None);
+        };
+        Ok(crate::items::item(&conn, item)?.map(|i| i.id))
+    }
+
+    /// Changes when the library file is made anew (EXT-005): then the same
+    /// item ids name other titles. The creation time of the first profile,
+    /// which every library file gets when it is made.
+    pub fn library_id(&self) -> Result<String, Error> {
+        let created: i64 = self.lock().query_row(
+            "SELECT created_at_ms FROM profiles ORDER BY id LIMIT 1",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(format!("{created:x}"))
     }
 
     /// Duration of the file `item` plays here (its default version), if

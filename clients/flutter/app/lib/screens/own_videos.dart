@@ -14,7 +14,9 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
+import '../profiles/grown_ups_only.dart';
 import '../services/app_services.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import 'sources_screen.dart';
 import '../widgets/focusable.dart';
@@ -23,7 +25,7 @@ import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
-import 'playback.dart' show offerMusicResume;
+import 'outside_library.dart';
 import '../widgets/k_overlays.dart';
 
 /// The content kinds of the app's library, if it has them (the Rust core).
@@ -63,35 +65,27 @@ Future<void> playOwnVideo(
   LibraryContentKinds kinds,
   OwnVideo video,
 ) async {
-  final services = Services.read(context);
   final l = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final navigator = Navigator.of(context, rootNavigator: true);
-  final uris = await kinds.ownVideoPlayUris(video);
+  final playing = OutsideVideo(context);
+  final uris = await kinds.ownVideoPlayUris(video).onError((Object e, st) {
+    playing.ended(played: false);
+    return Error.throwWithStackTrace(e, st);
+  });
   if (uris.isEmpty) {
     messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));
-    return;
+    return playing.ended(played: false);
   }
-  final musicInterrupted = services.music.pauseForVideo();
-  await navigator.push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => PlayerScreen(
-        request: PlayRequest(
-          uri: uris.first,
-          title: video.title,
-          durationMs: video.durationMs,
-        ),
-        // Not an item of the library: no shared «Продолжить», no sync.
-        onProgress: (_, _) {},
-        engineFactory: services.playerEngineFactory,
-        subtitleSettings: services.subtitleSettings,
-        subtitleLanguages: services.subtitleLanguages,
-        seekStep: Duration(seconds: services.skipSeconds.value),
-      ),
+  if (!context.mounted) return playing.ended(played: false);
+  await playOutsideLibrary(
+    context,
+    PlayRequest(
+      uri: uris.first,
+      title: video.title,
+      durationMs: video.durationMs,
     ),
+    video: playing,
   );
-  if (musicInterrupted) offerMusicResume(services, messenger, l);
 }
 
 /// «Мои видео» of [kinds], reloaded when the library changes.
@@ -105,7 +99,8 @@ class _OwnVideosLoader extends StatefulWidget {
   State<_OwnVideosLoader> createState() => _OwnVideosLoaderState();
 }
 
-class _OwnVideosLoaderState extends State<_OwnVideosLoader> {
+class _OwnVideosLoaderState extends State<_OwnVideosLoader>
+    with FirstFramePart {
   List<OwnVideo>? _videos;
   StreamSubscription<void>? _sub;
   StreamSubscription<void>? _personalSub;
@@ -144,6 +139,7 @@ class _OwnVideosLoaderState extends State<_OwnVideosLoader> {
     } catch (_) {
       // The library closed meanwhile: keep what is shown.
     }
+    partRead();
   }
 
   @override
@@ -291,14 +287,16 @@ class OwnVideosScreen extends StatelessWidget {
                     title: l.homeOwnVideosEmptyTitle,
                     message: l.homeOwnVideosEmptyMessage,
                     // DSN-028 №4: the one button that fixes it.
-                    action: KButton(
-                      key: const ValueKey('own-videos-empty-sources'),
-                      primary: true,
-                      icon: Icons.folder_open_outlined,
-                      label: l.sourcesManage,
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SourcesScreen(),
+                    action: GrownUpsOnly(
+                      child: KButton(
+                        key: const ValueKey('own-videos-empty-sources'),
+                        primary: true,
+                        icon: Icons.folder_open_outlined,
+                        label: l.sourcesManage,
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SourcesScreen(),
+                          ),
                         ),
                       ),
                     ),
@@ -313,6 +311,7 @@ class OwnVideosScreen extends StatelessWidget {
                     d.bottomOf(context) + 24,
                   ),
                   gridDelegate: CardGridDelegate(
+                    foldGutter: d.foldGutter,
                     minItemWidth: d.landscapeWidth,
                     mainSpacing: 18,
                     crossSpacing: d.gap,

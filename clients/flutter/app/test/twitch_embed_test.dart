@@ -18,7 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
-import 'package:kinolune/integration/player.dart' show PlaybackActivity;
+import 'package:kinolune/integration/player.dart'
+    show PlaybackActivity, SystemPip;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/twitch_embed_desktop.dart';
@@ -32,6 +33,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_embed.dart';
 import 'package:kinolune/twitch/twitch_embed_watchdog.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/twitch/webkit_codecs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
     show SleepTimerOption, setWindowFullscreen, windowFullscreen;
@@ -103,13 +105,17 @@ class FakeEmbedSurface implements TwitchEmbedSurface {
 }
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 4);
 }
 
 void main() {
+  // BUG-278: the same answer on every machine, with or without the plugin.
+  setUp(() => debugWebKitH264Available = true);
+  tearDown(() => debugWebKitH264Available = null);
+
   group('embed page', () {
     test('live: channel and the parent domain', () {
       const target = TwitchPlayTarget.live('pixelheron');
@@ -388,6 +394,33 @@ void main() {
       await settle(t, 2);
     });
 
+    testWidgets('BUG-278: no H.264 decoder for WebKitGTK: what to install '
+        'instead of a black player', (t) async {
+      debugWebKitH264Available = false;
+      setSurface(t, _desktop);
+      final services = await twitchServices();
+      services.twitch.embedPlayer = (context, target) =>
+          openTwitchEmbed(context, target, engine: TwitchEmbedEngine.webKitGtk);
+      await t.pumpWidget(testApp(services, section: Section.twitch));
+      await settle(t);
+      await _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+      await _tap(t, find.byKey(const ValueKey('twitch-watch-live')));
+      await settle(t, 4);
+      expect(find.byType(TwitchEmbedScreen), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('twitch-clip-codec-missing')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Twitch cannot play in the built-in player'),
+        findsOneWidget,
+      );
+      await _tap(t, find.byKey(const ValueKey('twitch-clip-codec-open')));
+      expect(find.textContaining('twitch.tv/pixelheron'), findsWidgets);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
     testWidgets('BUG-029: a live embed stuck on one frame reloads itself, '
         'then only offers the reload', (t) async {
       setSurface(t, _desktop);
@@ -510,6 +543,11 @@ void main() {
       expect(page.scripts.last, 'window.kinolune.seek(610);');
       await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       expect(page.scripts.last, 'window.kinolune.seek(590);');
+
+      // BUG-263: a Mac's window was closed, the app stays.
+      page.scripts.clear();
+      SystemPip.instance.dismissals.value++;
+      expect(page.scripts, ['window.kinolune.pause();']);
 
       // F or the bar's button: the player fills the window, no bar.
       expect(

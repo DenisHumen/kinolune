@@ -31,6 +31,11 @@ pub const TRASH_DIR: &str = ".trash";
 
 const DAY_MS: i64 = 86_400_000;
 
+/// [`StorageConfig::reserve_share_max`] of the app (BUG-357): 5 % of a
+/// 2 TB disk is 100 GB, more than any system needs, and a small download
+/// waited with 87 GB free. 10 GB, in the decimal units the app shows.
+pub const APP_RESERVE_SHARE_MAX: u64 = 10_000_000_000;
+
 /// Settings of a [`StorageManager`].
 #[derive(Clone)]
 pub struct StorageConfig {
@@ -40,6 +45,23 @@ pub struct StorageConfig {
     pub trash_period: Duration,
     /// Where live recordings stop (TWI-018): the hard reserve of a target.
     pub live: LiveReserve,
+    /// The most a reserve set as a share of the volume
+    /// ([`Target::reserve_percent`]) keeps free, bytes. `None`: no bound,
+    /// as on the server, where the share is the administrator's or, for
+    /// Twitch recordings nobody configured, 5 %. A reserve in bytes is
+    /// kept as it is.
+    pub reserve_share_max: Option<u64>,
+}
+
+impl StorageConfig {
+    /// The settings of the app: at most [`APP_RESERVE_SHARE_MAX`] is kept
+    /// free.
+    pub fn app() -> Self {
+        Self {
+            reserve_share_max: Some(APP_RESERVE_SHARE_MAX),
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for StorageConfig {
@@ -49,6 +71,7 @@ impl Default for StorageConfig {
             clock: Arc::new(system_now_ms),
             trash_period: Duration::from_secs(7 * 24 * 3600),
             live: LiveReserve::default(),
+            reserve_share_max: None,
         }
     }
 }
@@ -58,6 +81,7 @@ impl fmt::Debug for StorageConfig {
         f.debug_struct("StorageConfig")
             .field("trash_period", &self.trash_period)
             .field("live", &self.live)
+            .field("reserve_share_max", &self.reserve_share_max)
             .finish_non_exhaustive()
     }
 }
@@ -121,6 +145,7 @@ struct Inner {
     clock: Clock,
     trash_ms: i64,
     live: LiveReserve,
+    reserve_share_max: Option<u64>,
     cache: RwLock<Cache>,
     reservations: Mutex<HashMap<JobId, Reservation>>,
 }
@@ -239,7 +264,7 @@ impl Inner {
         let Ok(space) = self.fs.space(&target.path) else {
             return Fit::NotNow(wait::DISK_UNAVAILABLE);
         };
-        let reserve = target.reserve(space.total);
+        let reserve = target.reserve(space.total, self.reserve_share_max);
         let quota = target.quota(space.total);
         if full > space.total.saturating_sub(reserve) || quota.is_some_and(|q| full > q) {
             return Fit::Never(wait::TOO_LARGE);
@@ -272,7 +297,9 @@ impl Inner {
         let Ok(space) = self.fs.space(&target.path) else {
             return Fit::NotNow(wait::DISK_UNAVAILABLE);
         };
-        let hard = self.live.of(target.reserve(space.total));
+        let hard = self
+            .live
+            .of(target.reserve(space.total, self.reserve_share_max));
         if space.available <= hard {
             return Fit::NotNow(wait::DISK_RESERVE);
         }
@@ -410,6 +437,7 @@ impl StorageManager {
             clock: config.clock,
             trash_ms: i64::try_from(config.trash_period.as_millis()).unwrap_or(i64::MAX),
             live: config.live,
+            reserve_share_max: config.reserve_share_max,
             cache: RwLock::new(Cache::default()),
             reservations: Mutex::new(HashMap::new()),
         };
@@ -516,7 +544,9 @@ impl StorageManager {
             .into_iter()
             .map(|t| {
                 let space = self.inner.fs.space(&t.path).ok();
-                let reserve = space.map_or(t.reserve_bytes, |s| t.reserve(s.total));
+                let reserve = space.map_or(t.reserve_bytes, |s| {
+                    t.reserve(s.total, self.inner.reserve_share_max)
+                });
                 Usage {
                     total: space.map(|s| s.total),
                     available: space.map(|s| s.available),

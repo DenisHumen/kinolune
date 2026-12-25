@@ -10,7 +10,9 @@
 // channel; `kinolune://setup?server=<id>` (SRV-023) the setup of a new
 // server found on the LAN; `kinolune://twitch/live/<login>` (TWI-050) the
 // stream, `?a=mute` its "Mute channel" button, `kinolune://twitch/live?c=…`
-// a group of them; others are ignored.
+// a group of them; `kinolune://item/<id>?s=<scope>` and
+// `kinolune://downloads` (EXT-003) the page of a title and «Downloads»;
+// others are ignored.
 
 /// The router of notification taps.
 class NotificationTaps {

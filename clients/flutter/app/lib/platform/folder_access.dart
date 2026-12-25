@@ -3,8 +3,9 @@
 // BUG-216: on iPhone and iPad a path is not enough to read a folder outside
 // the app (iCloud Drive, a USB drive, another app's folder): the system lets
 // in only the app that keeps the folder's bookmark and opens it on every
-// start. The runner (ios/Runner/FolderAccess.swift) shows the picker, keeps
-// the bookmarks and opens them; elsewhere the path is enough.
+// start, and once more when a drive is connected later (BUG-266). The runner
+// (ios/Runner/FolderAccess.swift) shows the picker, keeps the bookmarks and
+// opens them; elsewhere the path is enough.
 
 import 'dart:async';
 
@@ -28,7 +29,8 @@ class FolderAccess {
       ? _channel.invokeMethod<String>('pick')
       : FilePicker.getDirectoryPath(dialogTitle: title);
 
-  /// Opens the folders chosen before; call it before anything reads them.
+  /// Opens the folders chosen before; call it before anything reads them, and
+  /// again when one may be there that was not (open ones stay as they are).
   /// The answer: folders that are at another path now, old to new. A folder
   /// that is slow to open (a drive that is not connected) does not hold the
   /// start for longer than [wait].
@@ -50,6 +52,12 @@ class FolderAccess {
       return const {};
     }
   }
+
+  /// UI-076: the first screen waits for the folders of [restored] only this
+  /// long: a poster kept next to a film there is drawn at once, and a drive
+  /// that is not connected does not hold the start.
+  static Future<void> soon(Future<Map<String, String>> restored) => restored
+      .timeout(const Duration(milliseconds: 250), onTimeout: () => const {});
 
   /// The app uses the new paths of [restore] now; until then every start
   /// brings them again.

@@ -340,6 +340,41 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'BUG-257: Enter held on a card opens the menu and picks nothing',
+    (t) async {
+      for (final d in [_Device.desktop, _Device.tv]) {
+        final s = await _services(locale: const Locale('en'));
+        await _pump(t, s, d);
+        Focus.of(
+          t.element(
+            find
+                .descendant(
+                  of: _poster('m-alpha'),
+                  matching: find.byType(AnimatedScale),
+                )
+                .first,
+          ),
+        ).requestFocus();
+        await settle(t, 2);
+        await t.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await t.pump(const Duration(milliseconds: 500));
+        for (var i = 0; i < 40; i++) {
+          await t.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+          await t.pump(const Duration(milliseconds: 33));
+        }
+        expect(_menuOpen(), isTrue, reason: '$d');
+        await t.sendKeyUpEvent(LogicalKeyboardKey.enter);
+        await settle(t, 6);
+        expect(_menuOpen(), isTrue, reason: '$d');
+        expect(find.byKey(const ValueKey('long-press-menu-preview')), findsOne);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(t, 6);
+        await t.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
   testWidgets('a kid profile: no editing, no removal', (t) async {
     final s = await _services(kid: true, locale: const Locale('ru'));
     expect(s.profileControl.restricted, isTrue);
@@ -565,7 +600,7 @@ void main() {
     await settle(t);
     final card = find.byType(TwitchLiveCard).first;
     final stream = t.widget<TwitchLiveCard>(card).stream;
-    await t.ensureVisible(card);
+    await showClear(t, card);
     await settle(t, 4);
     await t.tap(card, buttons: kSecondaryMouseButton);
     await settle(t, 6);

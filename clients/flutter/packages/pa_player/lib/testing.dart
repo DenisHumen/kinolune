@@ -3,10 +3,12 @@
 /// Test helpers: a scriptable [FakePlayerEngine] that needs no libmpv.
 library;
 
+export 'src/engine/seek_guard.dart';
 export 'src/engine/stats_contract.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:pa_haptics/pa_haptics.dart' show FilmSoundSource;
 
 import 'src/engine/audio_processing.dart';
 import 'src/engine/audio_profile.dart';
@@ -26,7 +28,8 @@ class FakePlayerEngine
         PlaylistEditingEngine,
         AudioProcessingEngine,
         AudioPassthroughEngine,
-        VideoTrackEngine {
+        VideoTrackEngine,
+        SoundLevelsEngine {
   FakePlayerEngine({this.loadedDuration = const Duration(minutes: 10)});
 
   /// Duration reported right after [open].
@@ -65,6 +68,10 @@ class FakePlayerEngine
 
   /// Last sound processing passed to [setAudioProcessing] (PLAY-004).
   AudioProcessing? audioProcessing;
+
+  /// What [soundLevels] gives (PLAY-023); null: this engine has none.
+  @override
+  FilmSoundSource? soundLevels;
 
   /// Last codec list passed to [setAudioPassthrough] (PLAY-AND-004).
   String? audioPassthrough;

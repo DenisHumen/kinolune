@@ -86,6 +86,9 @@ use pa_recognition::title::{MatchTier, TitleIndex, TitleQuery, TitleRecord, Work
 use pa_scanner::CancelToken;
 use serde_json::json;
 
+use pa_metadata::tvmaze;
+use pa_metadata::wikimedia::{self, WorkId};
+
 use crate::{Catalog, Error};
 
 #[path = "metadata_ai.rs"]
@@ -100,6 +103,8 @@ pub use cascade::{
 #[path = "metadata_extra.rs"]
 mod extra;
 pub use extra::ExtraProviders;
+#[path = "metadata_open.rs"]
+mod open;
 
 /// Lowest ranking score of a search result that is accepted as the work.
 pub const ACCEPT: f64 = 0.75;
@@ -142,8 +147,13 @@ pub const REVIEW: f64 = 0.70;
 /// - `scorer_v6` (META-041): the cascade asks the anime database on the
 ///   device first and finds films and Ukrainian names by it;
 /// - `scorer_v7` (META-041): titles nobody knows are translated on the
-///   device and searched in English.
-pub const MODEL_VERSION: &str = "scorer_v7";
+///   device and searched in English;
+/// - `scorer_v8` (BUG-256): an OVA the anime database knows is that entry,
+///   not the series TMDB offers for its name; an obscure namesake no
+///   longer wins alone over the work the file means (META-028);
+/// - `scorer_v9` (META-043): titles TMDB does not find are looked up on
+///   Wikidata and TVmaze.
+pub const MODEL_VERSION: &str = "scorer_v9";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -155,6 +165,22 @@ macro_rules! not_found_matches {
         "(m.state IN ('auto', 'auto_review') AND m.decided_by NOT IN ('user', 'nfo'))"
     };
 }
+
+/// SQL (on `works AS w`): nothing but a doubt that lost the type marker of
+/// the name links the work to its provider title (BUG-258). Files that
+/// joined it by its own names and were not decided yet do not change that.
+macro_rules! lost_marker_doubt {
+    () => {
+        "(EXISTS (SELECT 1 FROM matches m WHERE m.work_id = w.id AND m.state = 'auto_review'
+                    AND m.decided_by = 'scorer' AND json_valid(m.explanation_json)
+                    AND json_extract(m.explanation_json, '$.signals.lost_marker') IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.work_id = w.id
+                    AND (m.state IN ('user_confirmed', 'user_set')
+                         OR m.decided_by IN ('user', 'nfo')
+                         OR (m.state = 'auto' AND m.decided_by = 'scorer'))))"
+    };
+}
+pub(crate) use lost_marker_doubt;
 
 /// Title queries tried per work.
 const MAX_QUERIES: usize = 3;
@@ -215,6 +241,9 @@ pub struct MetadataProgress {
 
 /// TMDB image sizes stored in `artwork.url`.
 const POSTER_SIZE: &str = "w500";
+/// The largest ready size. Stored for every screen: `pa-imagecache` makes the
+/// address of the original from it where the whole screen needs more
+/// (BUG-260).
 const BACKDROP_SIZE: &str = "w1280";
 const STILL_SIZE: &str = "w300";
 /// Cast and crew photos (UI-009).
@@ -378,6 +407,8 @@ struct WorkInfo {
     /// IMDb / TVDB ids (from NFO files), looked up when there is no TMDB id.
     imdb_id: Option<String>,
     tvdb_id: Option<String>,
+    /// The Wikidata entity the work was recognised as (META-043).
+    wikidata_id: Option<String>,
     anilist_id: Option<u64>,
     /// Season numbers of numbered episodes.
     seasons: Vec<u32>,
@@ -435,7 +466,7 @@ pub struct WorkEvidence {
     /// `(season, episode)` of its numbered episodes, as written.
     pub episodes: Vec<(u32, u32)>,
     /// Container durations of its main files (movie: the feature or its
-    /// parts; series: the episodes), milliseconds.
+    /// parts; series: one episode of each file), milliseconds.
     pub durations_ms: Vec<u64>,
     /// Audio languages of its files as probed (`jpn`, `eng`).
     pub audio_langs: Vec<String>,
@@ -647,6 +678,9 @@ struct TmdbData {
     details: Details,
     /// `(ISO 639-1, title)` from translations.
     titles: Vec<(String, String)>,
+    /// The English description, for a card without one in the metadata
+    /// language (META-043).
+    english_overview: Option<String>,
     /// Seasons of the work's numbered episodes.
     seasons: Vec<Season>,
     /// Cast and crew (UI-009); empty when TMDB has none or the request
@@ -671,6 +705,9 @@ struct AnimeData {
 /// The fetched metadata of one work.
 #[derive(Debug, Default)]
 struct Fetched {
+    /// TMDB answered, and the work is an entry of its own without a TMDB
+    /// series ([`stands_alone`]).
+    alone: bool,
     tmdb: Option<TmdbData>,
     anime: Option<AnimeData>,
     /// Match confidence when a search decided; `None` when the work was
@@ -682,6 +719,9 @@ struct Fetched {
     candidates: Vec<ScoredResult>,
     /// What TVmaze, TheTVDB and Fanart.tv added (META-012).
     extras: extra::Extras,
+    /// What Wikidata, Wikipedia, Commons and TVmaze know (META-043): the
+    /// whole card without TMDB, else what TMDB lacks.
+    open: open::OpenCard,
 }
 
 #[derive(Debug)]
@@ -738,7 +778,9 @@ pub(crate) fn pending(
                 OR wm.anime_pending = 1
                 OR (wm.outcome = 'matched' AND wm.fetched_at_ms < ?2 - ?3)
                 OR (wm.outcome = 'not_found' AND wm.fetched_at_ms < ?2 - ?4)
-                OR (wm.outcome = 'failed' AND wm.fetched_at_ms < ?2 - ?5)
+                -- `not_found` with an error: a source did not answer (META-043).
+                OR ((wm.outcome = 'failed' OR (wm.outcome = 'not_found' AND wm.error IS NOT NULL))
+                    AND wm.fetched_at_ms < ?2 - ?5)
                 OR (wm.outcome = 'matched' AND EXISTS (
                       SELECT 1 FROM matches m JOIN files f ON f.id = m.file_id
                       WHERE m.work_id = w.id AND m.state <> 'rejected'
@@ -784,7 +826,7 @@ pub(crate) fn work_query(conn: &Connection, id: i64) -> Result<Option<WorkQuery>
 }
 
 fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
-    let Some((kind, title, year)) = conn
+    let Some((kind, title, mut year)) = conn
         .query_row(
             "SELECT kind, title, year FROM works WHERE id = ?1",
             [id],
@@ -830,6 +872,7 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
     let tmdb_id = ext("tmdb", tmdb_kind)?;
     let imdb_id = ext_str("imdb", "")?;
     let tvdb_id = ext_str("tvdb", if kind == "movie" { "movie" } else { "series" })?;
+    let wikidata_id = ext_str("wikidata", "")?;
     let anilist_id = ext("anilist", "")?;
     let mut seasons = Vec::new();
     {
@@ -875,6 +918,9 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
         params![id, MODEL_VERSION],
         |r| r.get(0),
     )?;
+    if rescore {
+        (titles, year) = as_written(conn, id, titles, year)?;
+    }
     let frames = anilist_id.is_some() && crate::frame_search::decided_by_frames(conn, id)?;
     let mut dates = Vec::new();
     {
@@ -916,6 +962,7 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
         tmdb_id,
         imdb_id,
         tvdb_id,
+        wikidata_id,
         anilist_id,
         seasons,
         evidence,
@@ -928,9 +975,44 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
     }))
 }
 
+/// The titles and the year of a work as its files give them. A decision
+/// taken again must not start from the title and the year the last one
+/// wrote: an uncertain match (`Fairy Tail` for `Fairy Tail OVA`) would then
+/// find itself by its own name and become certain (BUG-256).
+fn as_written(
+    conn: &Connection,
+    id: i64,
+    titles: Vec<String>,
+    year: Option<i64>,
+) -> Result<(Vec<String>, Option<i64>), Error> {
+    let mut stmt = conn
+        .prepare("SELECT text FROM titles WHERE work_id = ?1 AND source = 'local' ORDER BY id")?;
+    let mut local: Vec<String> = Vec::new();
+    for t in stmt.query_map([id], |r| r.get::<_, String>(0))? {
+        let t = t?;
+        if !local.contains(&t) {
+            local.push(t);
+        }
+    }
+    // The year the last decision was asked with, if it kept its signals.
+    let asked: Option<Option<i64>> = conn
+        .query_row(
+            "SELECT json_extract(explanation_json, '$.signals.file_year') FROM matches
+             WHERE work_id = ?1 AND state <> 'rejected' AND json_valid(explanation_json)
+               AND json_type(explanation_json, '$.signals') = 'object' LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok((
+        if local.is_empty() { titles } else { local },
+        asked.unwrap_or(year),
+    ))
+}
+
 /// What the files of a work say (META-014 pair features): written
 /// episodes, durations (a movie: all its files, the longest one counts; a
-/// series: the files with episodes) and audio languages of its live matches.
+/// series: the files with episodes, per episode) and audio languages of its live matches.
 fn load_evidence(conn: &Connection, work: i64, movie: bool) -> Result<WorkEvidence, Error> {
     let mut ev = WorkEvidence::default();
     let mut stmt = conn.prepare(
@@ -949,7 +1031,7 @@ fn load_evidence(conn: &Connection, work: i64, movie: bool) -> Result<WorkEviden
     }
     let mut stmt = conn.prepare(
         "SELECT f.duration_ms, f.audio_langs,
-                EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id)
+                (SELECT COUNT(*) FROM match_episodes me WHERE me.match_id = m.id)
          FROM matches m JOIN files f ON f.id = m.file_id
          WHERE m.work_id = ?1 AND m.state <> 'rejected'
          ORDER BY f.id",
@@ -958,15 +1040,16 @@ fn load_evidence(conn: &Connection, work: i64, movie: bool) -> Result<WorkEviden
         Ok((
             r.get::<_, Option<i64>>(0)?,
             r.get::<_, Option<String>>(1)?,
-            r.get::<_, bool>(2)?,
+            r.get::<_, u32>(2)?,
         ))
     })?;
     for row in rows {
-        let (duration, langs, episodic) = row?;
+        let (duration, langs, episodes) = row?;
         if let Some(d) = duration.and_then(|d| u64::try_from(d).ok())
-            && (movie || episodic)
+            && (movie || episodes > 0)
         {
-            ev.durations_ms.push(d);
+            // `S01E06E07` runs as long as two episodes (META-028).
+            ev.durations_ms.push(d / u64::from(episodes.max(1)));
         }
         let langs: Vec<String> = langs
             .and_then(|j| serde_json::from_str(&j).ok())
@@ -1039,20 +1122,27 @@ const TYPE_MARKERS: &[&str] = &[
 ];
 
 /// The type marker (`ova`, `movie`…) of the work's main title that the
-/// candidate's `matched` title does not have, if any (META-016).
+/// candidate's `matched` title does not have, if any (META-016). The plural
+/// (`OVAs`) is the same marker.
 fn lost_marker(work: &WorkQuery, matched: &str) -> Option<&'static str> {
+    marker_lost(work.titles.first()?, matched)
+}
+
+/// The type marker of `name` that `title` does not have, if any.
+pub(crate) fn marker_lost(name: &str, title: &str) -> Option<&'static str> {
     let words = |s: &str| -> Vec<String> {
         pa_recognition::title::normalize::fold(s)
             .split_whitespace()
             .map(str::to_owned)
             .collect()
     };
-    let title = words(work.titles.first()?);
-    let matched = words(matched);
-    TYPE_MARKERS
-        .iter()
-        .copied()
-        .find(|m| title.iter().any(|w| w == m) && !matched.iter().any(|w| w == m))
+    let (name, title) = (words(name), words(title));
+    TYPE_MARKERS.iter().copied().find(|m| {
+        name.iter().any(|w| w == m)
+            && !title
+                .iter()
+                .any(|w| w.strip_suffix('s').unwrap_or(w) == m.trim_end_matches('s'))
+    })
 }
 
 /// The ranking of a work's search results.
@@ -1255,7 +1345,13 @@ pub fn local_anime(
     if work.kind != "anime" || titles.is_empty() {
         return None;
     }
-    let found = titles.index().search(&title_query(work), RANKED);
+    // `Fairy Tail OVA` is its own entry, not the series `Fairy Tail`: an
+    // entry without the type marker of the name is not the work (BUG-256).
+    let mut found = titles.index().search(&title_query(work), RANKED);
+    found.retain(|c| {
+        let titles = &titles.index().record(c.record).titles;
+        lost_marker(work, titles.get(c.title).map_or("", String::as_str)).is_none()
+    });
     let best = found
         .iter()
         .max_by(|a, b| a.score.total_cmp(&b.score).then(b.record.cmp(&a.record)))?;
@@ -1316,6 +1412,63 @@ pub fn local_anime(
     })
 }
 
+/// What the local anime database says about a TMDB match that is not
+/// certain ([`own_entry`], BUG-256).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnEntry {
+    /// The entry is, or belongs to, this TMDB series.
+    Series(u32),
+    /// The entry has no TMDB series: the match is another work.
+    NoSeries,
+}
+
+/// An anime work whose best TMDB match `found` lacks the type marker of its
+/// name ([`lost_marker`]: `Fairy Tail OVA` is offered as `Fairy Tail`),
+/// while the local database knows the very entry: the entry decides, not
+/// the user. Its series comes from the Anime-Lists list; an entry the list
+/// knows without one is shown by AniList alone. Any other doubt (a tie of
+/// same-named works) stays with the user: `None` leaves the match as it is.
+#[must_use]
+pub fn own_entry(
+    work_kind: &str,
+    found: &SearchMatch,
+    local: &LocalAnime,
+    mappings: Option<&pa_anime_mappings::MappingIndex>,
+) -> Option<OwnEntry> {
+    if work_kind != "anime" || found.score >= AUTO || found.signals.lost_marker.is_none() {
+        return None;
+    }
+    if let Some(tv) = local.tmdb_tv {
+        return Some(OwnEntry::Series(tv));
+    }
+    no_series(local, mappings).then_some(OwnEntry::NoSeries)
+}
+
+/// The Anime-Lists list knows the entry and gives it no TMDB series, and
+/// AniList can show it. Without the list, or for an entry it does not
+/// know, a missing series says nothing.
+fn no_series(local: &LocalAnime, mappings: Option<&pa_anime_mappings::MappingIndex>) -> bool {
+    local.tmdb_tv.is_none()
+        && local.anilist.is_some()
+        && local
+            .anidb
+            .zip(mappings)
+            .and_then(|(id, m)| m.find(pa_anime_mappings::IdRef::AniDb(id)))
+            .is_some_and(|e| e.anime_list.is_some())
+}
+
+/// `work` is named as an OVA, a special or a film of a franchise and its
+/// entry has no TMDB series ([`own_entry`]): the title cascade, which drops
+/// such words, would only find the series again.
+#[must_use]
+pub fn stands_alone(
+    work: &WorkQuery,
+    local: &LocalAnime,
+    mappings: Option<&pa_anime_mappings::MappingIndex>,
+) -> bool {
+    lost_marker(work, "").is_some() && no_series(local, mappings)
+}
+
 fn tmdb_kind(work: &WorkQuery) -> MediaKind {
     if work.kind == "movie" {
         MediaKind::Movie
@@ -1335,6 +1488,108 @@ pub type TitlesFn<'a, E> = dyn FnMut(MediaKind, u64) -> Result<Vec<String>, E> +
 /// Results of a search page (TMDB's order) whose titles in other languages
 /// are fetched when nothing ranks [`AUTO`] (META-033).
 const TITLED: usize = 3;
+
+/// How many times more popular (TMDB) than the best result another one is
+/// before it can be the work the file means although it ranks lower
+/// (META-028).
+const POPULAR: f64 = 5.0;
+
+/// TMDB popularity of a work hardly anybody opens.
+const OBSCURE: f64 = 1.0;
+
+/// Results on a full search page: more of them may follow.
+const FULL_PAGE: usize = 20;
+
+/// Largest difference between a film's runtime and the file that still
+/// confirms a match whose year does not.
+const RUNTIME_SLACK: f64 = 0.10;
+
+/// How far below the best result a namesake may rank and still be meant.
+const NAMESAKE: f64 = 0.15;
+
+/// `r` came out in the file's year, give or take one; a file without a
+/// year fits any.
+fn near_year(work: &WorkQuery, r: &SearchResult) -> bool {
+    match (work.year, r.year()) {
+        (Some(a), Some(b)) => a.abs_diff(i64::from(b)) <= 1,
+        (Some(_), None) => false,
+        (None, _) => true,
+    }
+}
+
+/// Results of the page that may carry the file's Latin title under a
+/// foreign original (`Serf` is `Холоп`): a search in Russian shows only
+/// the Russian and the original title, so an unknown namesake looks like
+/// the only match (META-028). Most popular first.
+fn hidden_rivals(work: &WorkQuery, best: &SearchResult, page: &[SearchResult]) -> Vec<u64> {
+    let latin = work
+        .titles
+        .first()
+        .is_some_and(|t| t.chars().any(char::is_alphabetic) && !t.chars().any(is_cyrillic));
+    if !latin || best.popularity <= 0.0 {
+        return Vec::new();
+    }
+    let mut rivals: Vec<&SearchResult> = page
+        .iter()
+        .filter(|r| {
+            r.id != best.id
+                && r.popularity > best.popularity
+                && r.original_language.as_deref().is_some_and(|l| l != "en")
+                && near_year(work, r)
+        })
+        .collect();
+    rivals.sort_by(|a, b| b.popularity.total_cmp(&a.popularity));
+    rivals.into_iter().take(TITLED).map(|r| r.id).collect()
+}
+
+fn is_cyrillic(c: char) -> bool {
+    ('\u{0400}'..='\u{04FF}').contains(&c)
+}
+
+/// The best result has the title but nothing else speaks for it: a far
+/// more popular namesake ranks just below, or neither the year nor the
+/// runtime confirms it (META-028). Such a match asks the user.
+fn unconfirmed(
+    work: &WorkQuery,
+    ranked: &Ranked,
+    results: &[SearchResult],
+    crowded: &HashSet<u64>,
+) -> bool {
+    let best = &results[ranked.best];
+    // Without popularity there is nothing to compare (not a TMDB page).
+    if best.popularity <= 0.0 {
+        return false;
+    }
+    let namesake = ranked
+        .order
+        .iter()
+        .zip(&ranked.scores)
+        .zip(&ranked.signals)
+        .any(|((&i, &score), signals)| {
+            let r = &results[i];
+            i != ranked.best
+                && score >= ranked.score - NAMESAKE
+                && matches!(signals.tier.as_str(), "exact" | "loose" | "compact")
+                && r.popularity >= best.popularity * POPULAR
+                && near_year(work, r)
+        });
+    if namesake {
+        return true;
+    }
+    if work.kind != "movie" {
+        return false;
+    }
+    let runtime = ranked.signals.first().and_then(|s| s.duration_error);
+    let year = work.year.is_some() && best.year().map(i64::from) == work.year;
+    if year {
+        // The film of that year may be on the next page.
+        crowded.contains(&best.id)
+            && best.popularity < OBSCURE
+            && runtime.is_none_or(|e| e > RUNTIME_SLACK)
+    } else {
+        runtime.is_some_and(|e| e > RUNTIME_SLACK) || (work.year.is_some() && best.year().is_none())
+    }
+}
 
 /// TMDB details of a result for the ranking: `(kind, id)` → facts
 /// (`None`: unknown).
@@ -1403,6 +1658,8 @@ pub fn search_ranked<E>(
     let year = work.year.and_then(|y| u32::try_from(y).ok());
     let mut results: Vec<SearchResult> = Vec::new();
     let mut seen = HashSet::new();
+    // Results of full pages: the work meant may be on the next one.
+    let mut crowded: HashSet<u64> = HashSet::new();
     let mut facts: HashMap<u64, Option<ResultFacts>> = HashMap::new();
     let mut other_titles: HashMap<u64, Vec<String>> = HashMap::new();
     let mut best = None;
@@ -1424,6 +1681,9 @@ pub fn search_ranked<E>(
             let page = search(kind, query, y)?;
             let found = !page.is_empty();
             page_ids = page.iter().map(|r| r.id).collect();
+            if page.len() >= FULL_PAGE {
+                crowded.extend(page.iter().map(|r| r.id));
+            }
             for r in page {
                 if seen.insert(r.id) {
                     results.push(r);
@@ -1472,6 +1732,21 @@ pub fn search_ranked<E>(
             }
         }
         if let Some(r) = &ranked
+            && r.score >= AUTO
+        {
+            let mut asked = false;
+            for id in hidden_rivals(work, &results[r.best], &results) {
+                if let std::collections::hash_map::Entry::Vacant(e) = other_titles.entry(id) {
+                    e.insert(with_heads(titles(kind, id)?));
+                    asked = true;
+                }
+            }
+            if asked {
+                apply(&mut records, &facts, &other_titles);
+                ranked = rank_all(work, &records);
+            }
+        }
+        if let Some(r) = &ranked
             && r.tied
             && !work.evidence.is_empty()
         {
@@ -1487,6 +1762,28 @@ pub fn search_ranked<E>(
                 apply(&mut records, &facts, &other_titles);
                 ranked = rank_all(work, &records);
             }
+        }
+        // The winner's details are read by the run anyway: its runtime
+        // confirms a match the year does not.
+        if let Some(r) = &ranked
+            && r.score >= AUTO
+            && work.kind == "movie"
+            && !work.evidence.durations_ms.is_empty()
+            && results[r.best].popularity > 0.0
+            && (results[r.best].popularity < OBSCURE
+                || work.year.is_none()
+                || results[r.best].year().map(i64::from) != work.year)
+            && let std::collections::hash_map::Entry::Vacant(e) = facts.entry(results[r.best].id)
+        {
+            e.insert(details(kind, results[r.best].id)?);
+            apply(&mut records, &facts, &other_titles);
+            ranked = rank_all(work, &records);
+        }
+        if let Some(r) = &mut ranked
+            && r.score >= AUTO
+            && unconfirmed(work, r, &results, &crowded)
+        {
+            r.score *= AMBIGUOUS;
         }
         if let Some(r) = &ranked
             && seen_best.as_ref().is_none_or(|(s, _, _)| *s < r.score)
@@ -1637,7 +1934,7 @@ fn tmdb_search(client: &TmdbClient, work: &WorkQuery) -> Result<SearchDecision, 
             Err(TmdbError::NotFound(_)) => Ok(None),
             Err(e) => Err(tmdb_failure(e)),
         },
-        &mut |kind, id| tmdb_other_titles(client, kind, id),
+        &mut |kind, id| client.other_titles(kind, id).map_err(tmdb_failure),
     )
 }
 
@@ -1670,37 +1967,6 @@ fn with_heads(titles: Vec<String>) -> Vec<String> {
         }
     }
     out
-}
-
-/// Titles of a TMDB work in every language TMDB knows: translations and
-/// alternative titles (META-033); a missing list is no titles.
-fn tmdb_other_titles(
-    client: &TmdbClient,
-    kind: MediaKind,
-    id: u64,
-) -> Result<Vec<String>, Failure> {
-    let mut out: Vec<String> = Vec::new();
-    let mut push = |t: &str| {
-        let t = t.trim();
-        if !t.is_empty() && !out.iter().any(|x| x == t) {
-            out.push(t.to_owned());
-        }
-    };
-    match client.translations(kind, id) {
-        Ok(tr) => tr
-            .translations
-            .iter()
-            .filter_map(|t| t.data.title.as_deref())
-            .for_each(&mut push),
-        Err(TmdbError::NotFound(_)) => {}
-        Err(e) => return Err(tmdb_failure(e)),
-    }
-    match client.alternative_titles(kind, id) {
-        Ok(alt) => alt.titles.iter().for_each(|t| push(&t.title)),
-        Err(TmdbError::NotFound(_)) => {}
-        Err(e) => return Err(tmdb_failure(e)),
-    }
-    Ok(out)
 }
 
 /// The TMDB id of a work that has only an IMDb or TVDB id (an NFO file).
@@ -1750,7 +2016,8 @@ fn fetch_tmdb(
     client: &TmdbClient,
     work: &WorkInfo,
     mappings: Option<&pa_anime_mappings::MappingIndex>,
-    local: Option<&LocalAnime>,
+    // The local database's entry, and whether AniList can show it.
+    (local, anilist): (Option<&LocalAnime>, bool),
     anime: Option<&crate::AnimeTitles>,
     explanation: &mut serde_json::Value,
     candidates: &mut Vec<ScoredResult>,
@@ -1768,7 +2035,14 @@ fn fetch_tmdb(
         // Recognised by its frames (META-031): the names TMDB did not know
         // are not asked again; AniList is read by the id.
         None if work.frames => return Ok(None),
-        None => match search_into(client, work, candidates)? {
+        None => match search_into(client, work, candidates)?.filter(|m| {
+            let own = local.and_then(|l| own_entry(&work.kind, m, l, mappings));
+            match own {
+                Some(OwnEntry::Series(_)) => false,
+                Some(OwnEntry::NoSeries) => !anilist,
+                None => true,
+            }
+        }) {
             Some(m) => {
                 explanation["tmdb"] = json!({
                     "id": m.result.id,
@@ -1818,8 +2092,10 @@ fn fetch_tmdb(
         Err(e) => return Err(tmdb_failure(e)),
     };
     let mut titles = Vec::new();
+    let mut english_overview = None;
     match client.translations(kind, id) {
         Ok(tr) => {
+            english_overview = tr.find("en").and_then(|t| t.data.overview.clone());
             for lang in ["en", "ru"] {
                 if let Some(t) = tr.find(lang).and_then(|t| t.data.title.clone()) {
                     titles.push((lang.to_owned(), t));
@@ -1873,6 +2149,7 @@ fn fetch_tmdb(
             kind,
             details,
             titles,
+            english_overview,
             seasons,
             credits,
             certifications,
@@ -2040,7 +2317,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             client,
             work,
             providers.anime_mappings.as_deref(),
-            part.local.as_ref(),
+            (part.local.as_ref(), providers.anilist.is_some()),
             providers.anime_titles.as_deref(),
             &mut part.fetched.explanation,
             &mut part.fetched.candidates,
@@ -2067,7 +2344,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                         client,
                         &by_id,
                         providers.anime_mappings.as_deref(),
-                        None,
+                        (None, false),
                         providers.anime_titles.as_deref(),
                         &mut ignored,
                         &mut Vec::new(),
@@ -2187,7 +2464,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             client,
             &by_id,
             Some(mappings),
-            specials.as_ref(),
+            (specials.as_ref(), false),
             providers.anime_titles.as_deref(),
             &mut ignored,
             &mut Vec::new(),
@@ -2223,6 +2500,14 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             Err(Failure::Transient(e)) => part.error = Some(e),
         }
     }
+    let alone = undecided
+        && providers.anilist.is_some()
+        && part
+            .local
+            .as_ref()
+            .is_some_and(|l| stands_alone(&anime_query, l, providers.anime_mappings.as_deref()));
+    part.fetched.alone =
+        alone && part.fetched.tmdb.is_none() && part.error.is_none() && part.fatal.is_none();
     // Russian and Ukrainian titles no database knows as written, and
     // matches only one database vouches for: the cascade of META-041.
     if undecided
@@ -2232,11 +2517,26 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         // The local database knows the entry, but no list gives its TMDB
         // work: its names may find it.
         && (part.local.is_none() || part.fetched.tmdb.is_none())
+        && !alone
         && part.fetched.confidence.is_none_or(|c| c < AUTO)
         && (part.fetched.tmdb.is_none() || part.fetched.confidence.is_some())
         && let Some(client) = providers.tmdb()
     {
         cascade_into(providers, client, work, &mut part);
+    }
+    // Films and series TMDB does not find: Wikidata and TVmaze (META-043).
+    // Not without a TMDB key: a card made then would hide the title from
+    // TMDB until its next refresh once the user enters one.
+    if undecided
+        && providers.tmdb().is_some()
+        && !work.frames
+        && matches!(work.kind.as_str(), "movie" | "show")
+        && part.fetched.tmdb.is_none()
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && part.local.is_none()
+    {
+        open_into(providers, work, &mut part);
     }
     // The opt-in LLM fallback (META-020): the last resort for a work
     // nothing above decided. Its answer is a feature of the score and the
@@ -2244,6 +2544,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
     if undecided
         && !work.frames
         && part.fetched.tmdb.is_none()
+        && part.fetched.open.is_empty()
         && part.error.is_none()
         && part.fatal.is_none()
         && part.local.is_none()
@@ -2254,6 +2555,10 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         )
     {
         ai_into(ai, client, providers, work, path, &mut part);
+    }
+    // What the card lacks (META-043).
+    if part.error.is_none() && part.fatal.is_none() {
+        fill_gaps(providers, work, &mut part);
     }
     // TVmaze, TheTVDB, Fanart.tv (META-012); never on a failed TMDB call.
     if part.error.is_none() && part.fatal.is_none() {
@@ -2270,6 +2575,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                     .collect(),
             })
         });
+        let unreachable = part.fetched.extras.unreachable.take();
         part.fetched.extras = extra::fetch(
             &providers.extra,
             work,
@@ -2277,8 +2583,127 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             &providers.language(),
             &mut part.fetched.explanation,
         );
+        part.fetched.extras.unreachable = unreachable;
     }
     part
+}
+
+/// The entity of a work TMDB did not find ([`open::find`]). One that names
+/// a TMDB id is read from TMDB by it; the others are a card of their own.
+fn open_into(providers: &MetadataProviders, work: &WorkInfo, part: &mut TitlesPart) {
+    let language = providers.language();
+    let mut missed = None;
+    let Some(found) = open::find(
+        providers.extra.wikimedia.as_deref(),
+        providers.extra.tvmaze.as_deref(),
+        work,
+        lang_of(&language),
+        &mut missed,
+    ) else {
+        part.fetched.extras.unreachable = missed;
+        return;
+    };
+    let entity = found.card.entity.as_ref();
+    let tmdb = entity.and_then(|e| e.tmdb);
+    let mut ex = part.fetched.explanation.clone();
+    ex["open"] = json!({
+        "provider": found.signals.provider,
+        "id": entity.map(|e| e.id.clone())
+            .or_else(|| found.card.show.as_ref().map(|s| s.id.to_string())),
+        "score": found.confidence.map(round3),
+    });
+    ex["signals"] = serde_json::to_value(&found.signals).unwrap_or_default();
+    if let (Some(client), Some(id)) = (providers.tmdb(), tmdb) {
+        let mut by_id = work.clone();
+        by_id.tmdb_id = Some(id);
+        by_id.rescore = false;
+        let mut ignored = json!({});
+        match fetch_tmdb(
+            client,
+            &by_id,
+            providers.anime_mappings.as_deref(),
+            (None, false),
+            providers.anime_titles.as_deref(),
+            &mut ignored,
+            &mut Vec::new(),
+        ) {
+            Ok(Some((data, _))) => {
+                ex["tmdb"] = json!({
+                    "id": id,
+                    "kind": data.kind.as_str(),
+                    "via": "wikidata",
+                    "score": found.confidence.map(round3),
+                });
+                part.fetched.tmdb = Some(data);
+            }
+            // TMDB dropped the title: the entity stands alone.
+            Ok(None) => {}
+            Err(Failure::Fatal(e)) => {
+                part.fatal = Some(e);
+                return;
+            }
+            Err(Failure::Transient(e)) => {
+                part.error = Some(e);
+                return;
+            }
+        }
+    }
+    part.fetched.explanation = ex;
+    part.fetched.confidence = found.confidence;
+    part.fetched.open = found.card;
+}
+
+/// Completes the card (META-043): everything of a work only the open
+/// sources know, else what the TMDB card lacks. Anime is completed by its
+/// own providers.
+fn fill_gaps(providers: &MetadataProviders, work: &WorkInfo, part: &mut TitlesPart) {
+    let wikimedia = providers.extra.wikimedia.as_deref();
+    let language = providers.language();
+    let lang = lang_of(&language);
+    let gaps = match &part.fetched.tmdb {
+        None if part.fetched.open.is_empty() => return,
+        None => open::Gaps::ALL,
+        Some(_) if work.kind == "anime" || part.local.is_some() => return,
+        Some(t) if is_anime(&t.details) => return,
+        Some(t) => {
+            let d = &t.details;
+            open::Gaps {
+                overview: non_empty(d.overview.as_deref()).is_none()
+                    && non_empty(t.english_overview.as_deref()).is_none(),
+                poster: non_empty(d.poster_path.as_deref()).is_none(),
+                year: d.year().is_none(),
+                runtime: d.runtime.is_none_or(|m| m == 0)
+                    && d.episode_run_time.iter().all(|m| *m == 0)
+                    && t.kind == MediaKind::Movie,
+            }
+        }
+    };
+    if !gaps.any() {
+        return;
+    }
+    let mut people = true;
+    if let Some(t) = &part.fetched.tmdb {
+        people = t.credits.cast.is_empty() && t.credits.crew.is_empty();
+        if part.fetched.open.is_empty()
+            && let Some(client) = wikimedia
+        {
+            let id = match t.kind {
+                MediaKind::Movie => WorkId::TmdbMovie(t.details.id),
+                MediaKind::Tv => WorkId::TmdbTv(t.details.id),
+            };
+            let imdb = non_empty(t.details.imdb_id.as_deref());
+            part.fetched.open = open::of_tmdb(client, work, imdb, id, lang);
+        }
+    }
+    open::fill(
+        wikimedia,
+        providers.extra.tvmaze.as_deref(),
+        work,
+        lang,
+        gaps,
+        people,
+        &mut part.fetched.open,
+    );
 }
 
 /// Asks the user's model ([`ai_choose`]) which of the search's candidates
@@ -2314,7 +2739,7 @@ fn ai_into(
         client,
         &by_id,
         providers.anime_mappings.as_deref(),
-        None,
+        (None, false),
         providers.anime_titles.as_deref(),
         &mut ignored,
         &mut Vec::new(),
@@ -2409,7 +2834,7 @@ fn cascade_into(
         client,
         &by_id,
         providers.anime_mappings.as_deref(),
-        None,
+        (None, false),
         providers.anime_titles.as_deref(),
         &mut ignored,
         &mut Vec::new(),
@@ -2629,7 +3054,7 @@ fn log_outcome(work: &WorkInfo, outcome: &Outcome) {
 /// A fatal titles failure stops the run before this is asked.
 fn outcome(part: TitlesPart, anime_error: Option<String>) -> Outcome {
     let fetched = part.fetched;
-    if fetched.tmdb.is_some() || fetched.anime.is_some() {
+    if fetched.tmdb.is_some() || fetched.anime.is_some() || !fetched.open.is_empty() {
         Outcome::Matched(Box::new(fetched))
     } else if let Some(e) = part.error.or(anime_error) {
         Outcome::Failed(e)
@@ -2792,6 +3217,74 @@ pub(crate) fn merge_work(tx: &Transaction<'_>, from: i64, into: i64) -> Result<(
     }
     tx.execute("DELETE FROM works WHERE id = ?1", [from])?;
     Ok(())
+}
+
+/// The provider id that decides `fetched`: TMDB's, else AniList's.
+fn deciding_id(fetched: &Fetched) -> Option<(&'static str, &'static str, String)> {
+    match (&fetched.tmdb, &fetched.anime) {
+        (Some(t), _) => Some(("tmdb", t.kind.as_str(), t.details.id.to_string())),
+        (None, Some(a)) => Some(("anilist", "", a.media.id.to_string())),
+        (None, None) => None,
+    }
+}
+
+/// A match that lost the type marker of the name (`Fairy Tail` for `Fairy
+/// Tail OVA`) never joins two works (BUG-258). When another work already
+/// has the id `fetched` was decided for:
+///
+/// - `fetched` is such a doubt: `false`, the match is not written. The
+///   files stay a work of their own, for the user to decide, instead of
+///   mixing with the episodes of the series;
+/// - that work is such a doubt and `fetched` is certain: it gives the id
+///   up and waits for the user under its own name;
+/// - otherwise they are joined ([`claim_external`]): a sequel in a folder
+///   of its own is a season of its series.
+fn may_join(
+    tx: &Transaction<'_>,
+    work: i64,
+    fetched: &Fetched,
+    language: &str,
+    now: i64,
+) -> Result<bool, Error> {
+    let Some((provider, ext_kind, ext_id)) = deciding_id(fetched) else {
+        return Ok(true);
+    };
+    let owner: Option<i64> = tx
+        .query_row(
+            "SELECT work_id FROM external_ids
+             WHERE provider = ?1 AND ext_kind = ?2 AND ext_id = ?3 AND work_id <> ?4",
+            params![provider, ext_kind, ext_id, work],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(owner) = owner else {
+        return Ok(true);
+    };
+    let certain = fetched.confidence.is_none_or(|c| c >= AUTO);
+    if !certain {
+        return Ok(fetched.explanation["signals"]["lost_marker"].is_null());
+    }
+    let doubtful: bool = tx.query_row(
+        concat!(
+            "SELECT EXISTS (SELECT 1 FROM works w WHERE w.id = ?1 AND ",
+            lost_marker_doubt!(),
+            ")"
+        ),
+        [owner],
+        |r| r.get(0),
+    )?;
+    if doubtful {
+        crate::review::clear_provider_data(tx, owner, now)?;
+        tx.execute(
+            "UPDATE matches SET state = 'auto', decided_by = 'rule', explanation_json = NULL,
+                                updated_at_ms = ?2
+             WHERE work_id = ?1 AND state = 'auto_review'",
+            params![owner, now],
+        )?;
+        record_state(tx, owner, "not_found", language, None, now)?;
+        set_anime_pending(tx, owner, false)?;
+    }
+    Ok(true)
 }
 
 /// Sets `provider:ext_kind:ext_id` on `work`. If another work owns the id,
@@ -3053,6 +3546,16 @@ fn apply(
     }
     let lang = lang_of(language);
     let mut target = work.id;
+    // A decision taken again for another TMDB work, or for none: what the
+    // earlier one wrote (ids, episode titles, pictures) is not this work's.
+    if work.rescore
+        && work.tmdb_id.is_some_and(|old| match &fetched.tmdb {
+            Some(t) => t.details.id != old,
+            None => fetched.alone,
+        })
+    {
+        crate::review::clear_provider_data(tx, target, now)?;
+    }
     if let Some(t) = &fetched.tmdb {
         target = claim_external(
             tx,
@@ -3095,6 +3598,39 @@ fn apply(
         }
     }
 
+    // The entity of a card without TMDB is its identity; two works that are
+    // one entity become one (META-043).
+    let open = &fetched.open;
+    let alone = fetched.tmdb.is_none() && fetched.anime.is_none();
+    let entity = open.entity.as_ref();
+    let mut ids: Vec<(&str, &str, String)> = Vec::new();
+    if let Some(e) = entity {
+        ids.push((wikimedia::WIKIDATA, "", e.id.clone()));
+        if alone && let Some(imdb) = &e.imdb {
+            ids.push(("imdb", "", imdb.clone()));
+        }
+    }
+    if let Some(s) = &open.show {
+        ids.push((tvmaze::PROVIDER, "", s.id.to_string()));
+    }
+    for (i, (provider, kind, id)) in ids.iter().enumerate() {
+        if alone && i == 0 {
+            // Another entity than last time.
+            tx.execute(
+                "DELETE FROM external_ids
+                 WHERE work_id = ?1 AND provider = ?2 AND ext_kind = ?3 AND ext_id <> ?4",
+                params![target, provider, kind, id],
+            )?;
+            target = claim_external(tx, target, provider, kind, id, merged)?;
+        } else {
+            tx.execute(
+                "INSERT OR IGNORE INTO external_ids (work_id, provider, ext_kind, ext_id)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![target, provider, kind, id],
+            )?;
+        }
+    }
+
     // Episode numbers of anime files in TMDB order (META-015), before the
     // TMDB episode data below is written onto the rows. A file whose season
     // the scan read otherwise stays and goes to review (BUG-075).
@@ -3110,11 +3646,29 @@ fn apply(
 
     // Titles: provider rows are rewritten; local and user titles stay.
     tx.execute(
-        "DELETE FROM titles WHERE work_id = ?1 AND source IN ('tmdb', 'anilist', 'shikimori')",
+        "DELETE FROM titles WHERE work_id = ?1
+           AND source IN ('tmdb', 'anilist', 'shikimori', 'wikidata', 'tvmaze')",
         [target],
     )?;
     let tmdb = fetched.tmdb.as_ref().map(|t| &t.details);
     let anime = fetched.anime.as_ref();
+    // Where each field came from, and the page of the work there (META-043).
+    let mut origins: Vec<open::Origin> = Vec::new();
+    let page = |source: &str| -> Option<String> {
+        match source {
+            "tmdb" => fetched.tmdb.as_ref().map(|t| {
+                format!(
+                    "https://www.themoviedb.org/{}/{}",
+                    t.kind.as_str(),
+                    t.details.id
+                )
+            }),
+            "anilist" => anime.map(|a| format!("https://anilist.co/anime/{}", a.media.id)),
+            wikimedia::WIKIDATA => entity.map(pa_metadata::wikimedia::Entity::url),
+            tvmaze::PROVIDER => open.show.as_ref().map(open::show_url),
+            _ => None,
+        }
+    };
     let russian = anime.and_then(|a| a.russian.as_ref());
     // The title in the metadata language when any provider knows one, else
     // the English or original one (META-032): TMDB answers in the original
@@ -3136,6 +3690,7 @@ fn apply(
                 None
             }
         })
+        .or_else(|| open.label(lang))
         .or_else(|| {
             tmdb.filter(|d| {
                 d.original_language.as_deref() == Some(lang)
@@ -3151,6 +3706,7 @@ fn apply(
             })
         })
         .or_else(|| tmdb.and_then(|d| non_empty(d.title.as_deref())))
+        .or_else(|| open.title(lang).map(|(t, _)| t))
         .map(str::to_owned);
     // A provider without a translation leaves a Latin title in a non-Latin
     // UI (TMDB «The Animatrix» for ru): prefer the file's own name in the
@@ -3164,13 +3720,26 @@ fn apply(
     let original_title = tmdb
         .and_then(|d| non_empty(d.original_title.as_deref()))
         .or_else(|| anime.and_then(|a| non_empty(a.media.title.native.as_deref())))
+        .or_else(|| {
+            let (_, title) = entity?.original_title.as_ref()?;
+            non_empty(Some(title))
+        })
         .map(str::to_owned);
     if let Some(title) = &main_title {
         tx.execute(
             "UPDATE titles SET kind = 'synonym' WHERE work_id = ?1 AND kind = 'main'",
             [target],
         )?;
-        let source = if tmdb.is_some() { "tmdb" } else { "anilist" };
+        let source = if translated(lang).is_none() && open.label(lang) == Some(title.as_str()) {
+            wikimedia::WIKIDATA
+        } else if tmdb.is_some() {
+            "tmdb"
+        } else if anime.is_some() {
+            "anilist"
+        } else {
+            open.title(lang).map_or(wikimedia::WIKIDATA, |(_, s)| s)
+        };
+        origins.push(open::Origin::new("title", source, page(source)));
         add_title(tx, target, Some(title), "main", lang, "", source)?;
     }
     if let Some(d) = tmdb {
@@ -3188,6 +3757,18 @@ fn apply(
     if let Some(t) = &fetched.tmdb {
         for (l, title) in &t.titles {
             add_title(tx, target, Some(title), "official", l, "", "tmdb")?;
+        }
+    }
+    if let Some(e) = entity {
+        for (l, title) in &e.labels {
+            let l = if l == "mul" { "" } else { l };
+            add_title(tx, target, Some(title), "official", l, "", "wikidata")?;
+        }
+        if let Some((l, title)) = &e.original_title {
+            add_title(tx, target, Some(title), "official", l, "", "wikidata")?;
+        }
+        for alias in &e.aliases {
+            add_title(tx, target, Some(alias), "synonym", "", "", "wikidata")?;
         }
     }
     if let Some(a) = anime {
@@ -3244,32 +3825,94 @@ fn apply(
         }
     }
 
-    // The work row.
+    // The work row. The description: TMDB's in the metadata language, the
+    // anime services', the article in that language, TMDB's in English, any
+    // other (META-043).
+    let from = |provider: &'static str| open::Origin::new("overview", provider, page(provider));
+    let open_overview = open::overview(open);
+    let in_language = open.article.as_ref().is_some_and(|a| a.lang == lang);
+    let english = fetched
+        .tmdb
+        .as_ref()
+        .and_then(|t| non_empty(t.english_overview.as_deref()))
+        .map(|o| (o.to_owned(), from("tmdb")));
     let overview = tmdb
         .and_then(|d| non_empty(d.overview.as_deref()))
-        .map(str::to_owned)
+        .map(|o| (o.to_owned(), from("tmdb")))
         .or_else(|| {
-            if lang == "ru" {
-                russian.and_then(|r| non_empty(r.description.as_deref()).map(str::to_owned))
-            } else {
-                None
-            }
+            russian
+                .filter(|_| lang == "ru")
+                .and_then(|r| non_empty(r.description.as_deref()))
+                .map(|o| (o.to_owned(), from("shikimori")))
         })
         .or_else(|| {
             anime
                 .and_then(|a| a.media.description.as_deref())
                 .map(strip_html)
                 .filter(|s| !s.is_empty())
+                .map(|o| (o, from("anilist")))
+        })
+        .or_else(|| open_overview.clone().filter(|_| in_language))
+        .or(english)
+        .or(open_overview);
+    let overview = overview.map(|(text, origin)| {
+        origins.push(origin);
+        text
+    });
+    // Year and running time: what most sources agree on.
+    let mut years: Vec<(&'static str, u32)> = Vec::new();
+    let mut runtimes: Vec<(&'static str, u32)> = Vec::new();
+    if let Some(d) = tmdb {
+        years.extend(d.year().map(|y| ("tmdb", y)));
+        let runtime = d.runtime.or_else(|| d.episode_run_time.first().copied());
+        runtimes.extend(runtime.map(|m| ("tmdb", m)));
+    }
+    if let Some(a) = anime {
+        years.extend(a.media.year().map(|y| ("anilist", y)));
+        if tmdb.is_none() || runtimes.is_empty() {
+            runtimes.extend(a.media.duration.map(|m| ("anilist", m)));
+        }
+    }
+    if let Some(e) = entity {
+        years.extend(e.year.map(|y| (wikimedia::WIKIDATA, y)));
+        runtimes.extend(e.runtime_min.map(|m| (wikimedia::WIKIDATA, m)));
+    }
+    if let Some(s) = &open.show {
+        years.extend(s.year().map(|y| (tvmaze::PROVIDER, y)));
+    }
+    years.retain(|(_, y)| (1800..=3000).contains(y));
+    runtimes.retain(|(_, m)| *m > 0);
+    // An anime's TMDB year is that of the whole series, AniList's that of
+    // the entry: they are not two opinions about one thing.
+    if anime.is_some() {
+        years.truncate(1);
+        runtimes.truncate(1);
+    }
+    // The film's file votes, but gives no value of its own.
+    if !runtimes.is_empty()
+        && work.kind == "movie"
+        && let Some(ms) = work.evidence.durations_ms.iter().max()
+        && let Ok(minutes) = u32::try_from(ms / 60_000)
+        && minutes > 0
+    {
+        runtimes.push(("file", minutes));
+    }
+    let year = open::distil(&years, |a, b| a == b).map(|(source, y, agreed)| {
+        origins.push(open::Origin {
+            agreed,
+            ..open::Origin::new("year", source, page(source))
         });
-    let year = tmdb
-        .and_then(Details::year)
-        .or_else(|| anime.and_then(|a| a.media.year()))
-        .map(i64::from)
-        .filter(|y| (1800..=3000).contains(y));
-    let runtime_min = tmdb
-        .and_then(|d| d.runtime.or_else(|| d.episode_run_time.first().copied()))
-        .or_else(|| anime.and_then(|a| a.media.duration))
-        .filter(|m| *m > 0);
+        i64::from(y)
+    });
+    let runtime_min = open::distil(&runtimes, open::same_runtime)
+        .filter(|(source, ..)| *source != "file")
+        .map(|(source, m, agreed)| {
+            origins.push(open::Origin {
+                agreed,
+                ..open::Origin::new("runtime", source, page(source))
+            });
+            m
+        });
     let status = tmdb
         .and_then(|d| d.status.clone())
         .or_else(|| anime.and_then(|a| a.media.status.clone()));
@@ -3372,6 +4015,23 @@ fn apply(
     };
     pa_library::views::set_work_genres(tx, target, "tmdb", &tmdb_genres)?;
     pa_library::views::set_work_genres(tx, target, "anilist", &anilist_genres)?;
+    let other_genres: Vec<&str> = if tmdb_genres.is_empty() && anilist_genres.is_empty() {
+        open.genres.iter().map(String::as_str).collect()
+    } else {
+        Vec::new()
+    };
+    pa_library::views::set_work_genres(tx, target, "wikidata", &other_genres)?;
+    if let Some(source) = [
+        ("tmdb", &tmdb_genres),
+        ("anilist", &anilist_genres),
+        (wikimedia::WIKIDATA, &other_genres),
+    ]
+    .into_iter()
+    .find(|(_, g)| !g.is_empty())
+    .map(|(s, _)| s)
+    {
+        origins.push(open::Origin::new("genres", source, page(source)));
+    }
 
     // TMDB collection of a movie (LIB-010).
     if let Some(t) = &fetched.tmdb
@@ -3398,6 +4058,17 @@ fn apply(
             t.details.vote_count,
         )?;
     }
+    let credits = fetched.tmdb.as_ref().map(|t| &t.credits);
+    if credits.is_some_and(|c| !c.cast.is_empty() || !c.crew.is_empty()) {
+        open::set_people(tx, target, &[], &[])?;
+        origins.push(open::Origin::new("people", "tmdb", page("tmdb")));
+    } else {
+        open::set_people(tx, target, &open.directors, &open.cast)?;
+        if !open.directors.is_empty() || !open.cast.is_empty() {
+            let source = wikimedia::WIKIDATA;
+            origins.push(open::Origin::new("people", source, page(source)));
+        }
+    }
     // The anime services' averages, already read with the titles (TV-019).
     // Without an anime part (the titles stage, an outage of AniList or
     // Shikimori) the known ones stay.
@@ -3410,7 +4081,7 @@ fn apply(
 
     // Artwork.
     tx.execute(
-        "DELETE FROM artwork WHERE work_id = ?1 AND provider IN ('tmdb', 'anilist')",
+        "DELETE FROM artwork WHERE work_id = ?1 AND provider IN ('tmdb', 'anilist', 'commons')",
         [target],
     )?;
     if let Some(d) = tmdb {
@@ -3419,8 +4090,7 @@ fn apply(
             .as_deref()
             .map(|p| tmdb::image_url(POSTER_SIZE, p));
         let backdrop = d
-            .backdrop_path
-            .as_deref()
+            .textless_backdrop()
             .map(|p| tmdb::image_url(BACKDROP_SIZE, p));
         set_artwork(tx, Some(target), None, "poster", "tmdb", poster, lang, 0)?;
         set_artwork(tx, Some(target), None, "backdrop", "tmdb", backdrop, "", 0)?;
@@ -3441,6 +4111,53 @@ fn apply(
             20,
         )?;
     }
+    // Pictures of Commons only where the others have none (META-043).
+    let has = |kind: &str| -> Result<bool, Error> {
+        Ok(tx
+            .query_row(
+                "SELECT 1 FROM artwork WHERE work_id = ?1 AND kind = ?2 LIMIT 1",
+                params![target, kind],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    };
+    for (kind, picture) in [("poster", &open.poster), ("backdrop", &open.backdrop)] {
+        if let Some(p) = picture
+            && !has(kind)?
+        {
+            let url = Some(p.url.clone());
+            set_artwork(
+                tx,
+                Some(target),
+                None,
+                kind,
+                wikimedia::COMMONS,
+                url,
+                "",
+                30,
+            )?;
+            origins.push(open::picture_origin(kind, p));
+        }
+    }
+    for (kind, source) in [
+        ("poster", tmdb.and_then(|d| d.poster_path.as_ref())),
+        ("backdrop", tmdb.and_then(|d| d.backdrop_path.as_ref())),
+    ] {
+        if source.is_some() {
+            origins.push(open::Origin::new(kind, "tmdb", page("tmdb")));
+        }
+    }
+    if let Some(a) = anime
+        && tmdb.is_none_or(|d| d.poster_path.is_none())
+        && a.media
+            .cover_image
+            .as_ref()
+            .is_some_and(|c| c.large.is_some())
+    {
+        origins.push(open::Origin::new("poster", "anilist", page("anilist")));
+    }
+    open::set_origins(tx, target, &origins)?;
     // The posters of the seasons (UI-066).
     let mut season_images = Vec::new();
     if let Some(t) = &fetched.tmdb {
@@ -3645,6 +4362,10 @@ impl Catalog {
         if let Some(index) = &providers.anime_mappings {
             self.apply_anime_mappings(index)?;
         }
+        // Franchises (META-044): the same two moments. Local too.
+        if let Some(titles) = &providers.anime_titles {
+            self.apply_franchises(titles, providers.anime_mappings.as_deref())?;
+        }
         // LIB-025: clips the provider found nothing for go to «Мои видео».
         if report.not_found > 0 {
             self.reclassify_not_found()?;
@@ -3725,15 +4446,26 @@ impl Catalog {
                 .query_row("SELECT 1 FROM works WHERE id = ?1", [work.id], |_| Ok(()))
                 .optional()?
                 .is_some();
+            // An uncertain match of another work's title is not a match.
+            let apart = match outcome {
+                Outcome::Matched(f) if exists && !may_join(&t, work.id, f, &language, now)? => {
+                    Some((&f.candidates, &f.extras))
+                }
+                Outcome::NotFound(candidates, extras) if exists => Some((candidates, &**extras)),
+                _ => None,
+            };
             match outcome {
-                Outcome::Matched(fetched) => {
+                Outcome::Matched(fetched) if apart.is_none() => {
                     let target = apply(&t, work, fetched, &language, now, &mut report.merged)?;
                     if let (Some(target), Some(pending)) = (target, anime_pending) {
                         set_anime_pending(&t, target, pending)?;
                     }
                 }
-                Outcome::NotFound(candidates, extras) if exists => {
-                    record_state(&t, work.id, "not_found", &language, None, now)?;
+                Outcome::Matched(_) | Outcome::NotFound(..)
+                    if let Some((candidates, extras)) = apart =>
+                {
+                    let missed = extras.unreachable.as_deref();
+                    record_state(&t, work.id, "not_found", &language, missed, now)?;
                     // The scorer that found nothing (BUG-009): a newer one
                     // asks again on its first run.
                     t.execute(
@@ -3992,6 +4724,147 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_two_episodes_counts_as_two() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE files (id INTEGER, duration_ms INTEGER, audio_langs TEXT);
+             CREATE TABLE matches (id INTEGER, file_id INTEGER, work_id INTEGER, state TEXT);
+             CREATE TABLE episodes (id INTEGER, season_number INTEGER, episode_number INTEGER);
+             CREATE TABLE match_episodes (match_id INTEGER, episode_id INTEGER);
+             INSERT INTO files VALUES (1, 7200000, NULL), (2, 3600000, NULL), (3, 60000, NULL);
+             INSERT INTO matches VALUES (1, 1, 9, 'auto'), (2, 2, 9, 'auto'), (3, 3, 9, 'auto');
+             INSERT INTO episodes VALUES (1, 1, 6), (2, 1, 7), (3, 1, 8);
+             INSERT INTO match_episodes VALUES (1, 1), (1, 2), (2, 3);",
+        )
+        .unwrap();
+        let ev = load_evidence(&conn, 9, false).unwrap();
+        // `S01E06E07` is two hours of two episodes; the third file has none.
+        assert_eq!(ev.durations_ms, [3_600_000, 3_600_000]);
+        assert_eq!(ev.episodes, [(1, 6), (1, 7), (1, 8)]);
+        // A film's file is taken whole.
+        assert_eq!(load_evidence(&conn, 9, true).unwrap().durations_ms.len(), 3);
+    }
+
+    /// A search result as a Russian page shows it (META-028 tests).
+    fn page_row(id: u64, title: &str, lang: &str, year: &str, popularity: f64) -> SearchResult {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "media_type": "movie", "title": title, "original_title": title, "original_language": lang,
+            "release_date": format!("{year}-01-01"), "popularity": popularity,
+        }))
+        .unwrap()
+    }
+
+    fn film(title: &str, year: Option<i64>, minutes: u64) -> WorkQuery {
+        WorkQuery {
+            kind: "movie".into(),
+            year,
+            titles: vec![title.into()],
+            evidence: WorkEvidence {
+                durations_ms: (minutes > 0)
+                    .then_some(minutes * 60_000)
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// The match of `work` on `page` (given with a year too only when
+    /// `dated`), with TMDB's runtimes and other titles by id.
+    fn chosen(
+        work: &WorkQuery,
+        page: &[SearchResult],
+        dated: bool,
+        runtimes: &[(u64, u32)],
+        other: &[(u64, &str)],
+    ) -> SearchMatch {
+        match_search_titled::<()>(
+            work,
+            &mut |_, _, y| {
+                Ok(if y.is_some() && !dated {
+                    vec![]
+                } else {
+                    page.to_vec()
+                })
+            },
+            &mut |_, id| {
+                let runtime = runtimes.iter().find(|r| r.0 == id).map(|r| r.1);
+                Ok(Some(ResultFacts {
+                    runtime_min: runtime,
+                    ..Default::default()
+                }))
+            },
+            &mut |_, id| {
+                let titles = other.iter().filter(|t| t.0 == id);
+                Ok(titles.map(|t| t.1.to_owned()).collect())
+            },
+        )
+        .unwrap()
+        .unwrap()
+    }
+
+    #[test]
+    fn a_foreign_original_is_found_behind_an_obscure_namesake() {
+        let page = [
+            page_row(1, "SERF", "en", "2019", 0.16),
+            page_row(2, "Холоп", "ru", "2019", 2.2),
+        ];
+        let other = [(2, "Serf")];
+        // The runtime tells the two apart.
+        let m = chosen(
+            &film("Serf", Some(2019), 109),
+            &page,
+            true,
+            &[(2, 109)],
+            &other,
+        );
+        assert_eq!(m.result.id, 2);
+        assert!(m.score >= AUTO, "{}", m.score);
+        // Nothing does: the user is asked.
+        let m = chosen(&film("Serf", Some(2019), 0), &page, true, &[], &other);
+        assert!((ACCEPT..AUTO).contains(&m.score), "{}", m.score);
+    }
+
+    #[test]
+    fn a_film_of_the_next_year_needs_its_runtime() {
+        let page = [page_row(1, "The Twelve Chairs", "en", "1970", 2.2)];
+        let runtime = [(1, 94)];
+        let m = chosen(
+            &film("The Twelve Chairs", Some(1971), 152),
+            &page,
+            false,
+            &runtime,
+            &[],
+        );
+        assert!((ACCEPT..AUTO).contains(&m.score), "{}", m.score);
+        let m = chosen(
+            &film("The Twelve Chairs", Some(1971), 93),
+            &page,
+            false,
+            &runtime,
+            &[],
+        );
+        assert!(m.score >= AUTO, "{}", m.score);
+    }
+
+    #[test]
+    fn a_far_more_popular_namesake_or_a_full_page_is_a_doubt() {
+        let page = [
+            page_row(1, "Godzilla", "en", "1977", 1.2),
+            page_row(2, "Godzilla", "en", "2014", 14.4),
+        ];
+        let runtimes = [(1, 100), (2, 123)];
+        let m = chosen(&film("Godzilla", None, 100), &page, true, &runtimes, &[]);
+        assert!(m.score < AUTO, "{}", m.score);
+
+        let work = film("The Return", Some(2003), 0);
+        let mut page = vec![page_row(1, "The Return", "en", "2003", 0.8)];
+        assert!(chosen(&work, &page, true, &[], &[]).score >= AUTO);
+        page.extend((2..=20).map(|i| page_row(i, "Lost Images", "en", "2003", 0.1)));
+        assert!(chosen(&work, &page, true, &[], &[]).score < AUTO);
+    }
+
+    #[test]
     fn match_search_tries_the_year_then_without_it() {
         let work = WorkQuery {
             kind: "movie".into(),
@@ -4213,17 +5086,29 @@ fn is_latin_only(s: &str) -> bool {
     s.chars().all(|c| !c.is_alphabetic() || c.is_ascii())
 }
 
-/// A synonym the scan took from the file name with letters outside ASCII
-/// (Cyrillic, CJK, ...), the oldest first.
+/// A title the scan took from the file with letters outside ASCII
+/// (Cyrillic, CJK, ...): the file's own name, then the other names, the
+/// oldest first. A name several works share is the folder they lie in
+/// (`Хорошее кино/`), not a title of any of them (BUG-269).
 fn local_script_synonym(tx: &Transaction<'_>, work: i64) -> Result<Option<String>, Error> {
     let mut stmt = tx.prepare_cached(
-        "SELECT text FROM titles WHERE work_id = ?1 AND source = 'local' AND kind = 'synonym' \
-         ORDER BY id",
+        "SELECT text, kind = 'main' FROM titles
+         WHERE work_id = ?1 AND source = 'local' AND kind IN ('main', 'synonym')
+         ORDER BY kind <> 'main', id",
     )?;
-    let rows = stmt.query_map([work], |r| r.get::<_, String>(0))?;
-    for text in rows {
-        let text = text?;
-        if !is_latin_only(&text) && !text.trim().is_empty() {
+    let mut shared = tx.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM titles
+                        WHERE text = ?2 AND source = 'local' AND work_id <> ?1)",
+    )?;
+    let rows = stmt.query_map([work], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))
+    })?;
+    for row in rows {
+        let (text, main) = row?;
+        if is_latin_only(&text) || text.trim().is_empty() {
+            continue;
+        }
+        if main || !shared.query_row(params![work, text], |r| r.get::<_, bool>(0))? {
             return Ok(Some(text));
         }
     }

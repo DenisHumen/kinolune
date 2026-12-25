@@ -3,7 +3,7 @@
 // UI-062: channel `app.kinolune/haptics` on iOS and iPadOS.
 // - `play {event, intensity}` → true when something was played;
 // - `capabilities` → `{coreHaptics}`.
-// Registers itself once the app has an iOS runner (PLAY-APL-004).
+// `FilmHapticsChannel` (PLAY-023) serves the vibration with the film.
 import CoreHaptics
 import Flutter
 import UIKit
@@ -12,6 +12,7 @@ public final class PaHapticsPlugin: NSObject, FlutterPlugin {
     public static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(name: "app.kinolune/haptics", binaryMessenger: registrar.messenger())
         registrar.addMethodCallDelegate(PaHapticsPlugin(), channel: channel)
+        _ = FilmHapticsChannel(messenger: registrar.messenger())
     }
 
     private let player = HapticPlayer()

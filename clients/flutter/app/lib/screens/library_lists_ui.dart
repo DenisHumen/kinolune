@@ -12,6 +12,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
+import 'video_playlists.dart' show openVideoPlaylist;
 
 /// The lists of the app's library, or null if it has none.
 LibraryLists? libraryListsOf(BuildContext context) =>
@@ -20,23 +21,28 @@ LibraryLists? libraryListsOf(BuildContext context) =>
       _ => null,
     };
 
-/// Adds [item] to the favorites or removes it, with a confirmation.
+/// Adds [item] to the favorites or removes it, with a confirmation unless
+/// the screen shows it itself ([confirm] false).
 Future<void> setFavorite(
   BuildContext context,
   LibraryLists lists,
   LibraryItem item,
-  bool favorite,
-) async {
+  bool favorite, {
+  bool confirm = true,
+}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l = context.l10n;
-  final server = Services.read(context).jellyfin;
+  final services = Services.read(context);
   await lists.setFavorite(item.id, favorite);
   // NET-014: a Jellyfin item's favorite is the server's too.
-  try {
-    await server?.setFavorite(item.id, favorite);
-  } catch (e) {
-    debugPrint('Jellyfin favorite of ${item.id} not sent: $e');
-  }
+  await services.tellServers(() async {
+    try {
+      await services.jellyfin?.setFavorite(item.id, favorite);
+    } catch (e) {
+      debugPrint('Jellyfin favorite of ${item.id} not sent: $e');
+    }
+  });
+  if (!confirm) return;
   messenger
     ?..removeCurrentSnackBar()
     ..showSnackBar(
@@ -67,6 +73,7 @@ Future<void> showAddToPlaylistDialog(
   );
   if (chosen == null || !context.mounted) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final nav = Navigator.of(context);
   final l = context.l10n;
   final playlist = switch (chosen) {
     _Existing(:final playlist) => playlist,
@@ -81,6 +88,15 @@ Future<void> showAddToPlaylistDialog(
           added > 0
               ? l.libraryPlaylistAdded(playlist.name)
               : l.libraryPlaylistAlready(playlist.name),
+        ),
+        // UI-083: with an action Flutter keeps it until it is pressed.
+        persist: false,
+        action: SnackBarAction(
+          key: const ValueKey('playlist-open'),
+          label: l.noticeOpen,
+          onPressed: () {
+            if (nav.mounted) openVideoPlaylist(nav.context, playlist);
+          },
         ),
       ),
     );

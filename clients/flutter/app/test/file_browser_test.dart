@@ -88,6 +88,25 @@ Future<void> _walkTo(WidgetTester t, String filePath) async {
   }
 }
 
+/// The library knows [known] of every folder; the source answers [live].
+class _SlowBrowser implements SourceBrowser {
+  _SlowBrowser(this.live, this.known);
+
+  final Future<BrowseListing> live;
+  final List<BrowseEntry> known;
+
+  @override
+  Future<BrowseListing> list(ManagedSource source, String dir) =>
+      knownUntilLive(live, Future.value(known));
+
+  @override
+  Future<BrowseEntry?> fileEntry(ManagedSource source, String relPath) async =>
+      null;
+
+  @override
+  String? fileUri(ManagedSource source, String relPath) => null;
+}
+
 void main() {
   group('sortBrowseEntries', () {
     final entries = [
@@ -305,6 +324,16 @@ void main() {
         ('movie-heat', 3, 170 * 60000),
       );
       expect(sorted.first.itemId, isNull);
+      // UI-079: one file, without a look at the folder.
+      final one = await browser.fileEntry(
+        source,
+        'Movies/Heat (1995)/Heat.1995.mkv',
+      );
+      expect(one!.itemId, 'movie-heat');
+      expect(
+        await browser.fileEntry(source, 'Movies/Heat (1995)/clip.mp4'),
+        isNull,
+      );
       expect(
         browser.fileUri(source, 'Movies/Heat (1995)/clip.mp4'),
         _native('${tmp.path}/Movies/Heat (1995)/clip.mp4'),
@@ -316,6 +345,80 @@ void main() {
       );
       final gone = await browser.list(source, 'Missing');
       expect(gone.liveError?.code, SourceErrorCode.pathNotFound);
+    });
+  });
+
+  // BUG-314: a source out of reach answers after half a minute.
+  group('what the library knows comes before a slow source', () {
+    // Made in the test: a future completes in the zone it was made in.
+    Future<List<BrowseEntry>> known() async => [_d('Movies')];
+    final live = BrowseListing([_d('Movies'), _d('New')]);
+
+    testWidgets('a quick source is shown alone', (t) async {
+      final l = await knownUntilLive(Future.value(live), known());
+      expect(_names(l.entries), ['Movies', 'New']);
+      expect(l.later, isNull);
+    });
+
+    testWidgets('a slow one replaces what is known', (t) async {
+      final slow = Completer<BrowseListing>();
+      BrowseListing? first;
+      unawaited(knownUntilLive(slow.future, known()).then((l) => first = l));
+      await t.pump(kKnownListingAfter - const Duration(milliseconds: 1));
+      expect(first, isNull);
+      await t.pump(const Duration(milliseconds: 1));
+      expect(_names(first!.entries), ['Movies']);
+      expect(first!.liveError, isNull);
+      slow.complete(live);
+      expect(await first!.later, live);
+    });
+
+    testWidgets('nothing known: the source is waited for', (t) async {
+      final slow = Completer<BrowseListing>();
+      BrowseListing? first;
+      unawaited(
+        knownUntilLive(
+          slow.future,
+          Future.value(const <BrowseEntry>[]),
+        ).then((l) => first = l),
+      );
+      await t.pump(const Duration(seconds: 20));
+      expect(first, isNull);
+      slow.complete(live);
+      await t.pump();
+      expect(first, live);
+    });
+
+    testWidgets('the screen shows both, one after the other', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final services = await demoServices();
+      final source = (await services.sourceManager.list()).first;
+      final slow = Completer<BrowseListing>();
+      await t.pumpWidget(testApp(services, section: Section.settings));
+      await settle(t);
+      unawaited(
+        Navigator.of(t.element(find.text(_en.sourcesManage))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => FileBrowserScreen(
+              source: source,
+              browser: _SlowBrowser(slow.future, [_d('Movies')]),
+            ),
+          ),
+        ),
+      );
+      await settle(t);
+      await t.pump(kKnownListingAfter);
+      await settle(t);
+      expect(_entry('Movies'), findsOneWidget);
+      expect(find.byKey(const ValueKey('browser-offline')), findsNothing);
+      slow.complete(
+        BrowseListing([
+          _d('Movies'),
+        ], liveError: const SourceException(SourceErrorCode.unreachable)),
+      );
+      await settle(t);
+      expect(_entry('Movies'), findsOneWidget);
+      expect(find.byKey(const ValueKey('browser-offline')), findsOneWidget);
     });
   });
 

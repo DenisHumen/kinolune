@@ -113,6 +113,18 @@ void main() {
         expect(_key('updates-store'), findsNothing);
       }
     });
+
+    testWidgets('a full build on an iPhone says nothing of Flatpak', (t) async {
+      await t.pumpWidget(
+        _bare(
+          ListView(
+            children: const [NoSelfUpdateSection(storeBuild: false, os: 'ios')],
+          ),
+        ),
+      );
+      await settle(t, 2);
+      expect(_key('about-updates'), findsNothing);
+    });
   });
 
   group('a tap on "X is live"', () {
@@ -354,6 +366,7 @@ void main() {
       await settle(t, 4);
       await t.sendKeyDownEvent(LogicalKeyboardKey.select);
       await t.pump(const Duration(milliseconds: 600));
+      await t.sendKeyRepeatEvent(LogicalKeyboardKey.select);
       await settle(t, 6);
       expect(_key('item-menu-play'), findsOneWidget);
       await capture(t, 'qa-015-tv-long-ok-menu');

@@ -28,6 +28,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'sync_events.dart';
+
+export 'sync_events.dart';
+
 /// Identity providers of a cloud account.
 enum AccountProvider {
   apple,
@@ -307,29 +311,6 @@ class AccountSession {
   final CloudAccount account;
 }
 
-/// What the backend says on the event stream ([AccountBackend.syncEvents]).
-sealed class CloudEvent {
-  const CloudEvent();
-}
-
-/// How many times the other devices wrote to the cloud (SYNC-022).
-final class CloudWrites extends CloudEvent {
-  const CloudWrites(this.count);
-  final int count;
-}
-
-/// The family ids of the other devices that listen now (SUB-039).
-final class CloudHere extends CloudEvent {
-  const CloudHere(this.devices);
-  final List<String> devices;
-}
-
-/// A sealed frame of the remote for this device, its JSON (SUB-039).
-final class CloudRemoteFrame extends CloudEvent {
-  const CloudRemoteFrame(this.json);
-  final String json;
-}
-
 /// Why an account call failed. [code]: `not_configured`, `network`,
 /// `unauthorized` (the session is gone), `denied` (the user cancelled in
 /// the browser, or the backend refused), `expired` (the sign-in page timed
@@ -338,10 +319,14 @@ final class CloudRemoteFrame extends CloudEvent {
 /// `device_revoked`, `device_unknown`, `device_key_taken`, `device_limit`,
 /// `rate_limited`, `plus_required`, `read_only`, `service_not_ready`.
 class AccountException implements Exception {
-  const AccountException(this.code, [this.message]);
+  const AccountException(this.code, [this.message, this.retryAfter]);
 
   final String code;
   final String? message;
+
+  /// How long the backend asked to be left alone (`rate_limited`), when it
+  /// said so.
+  final Duration? retryAfter;
 
   @override
   String toString() =>
@@ -478,7 +463,8 @@ abstract class AccountBackend {
 
   /// SYNC-022: numbers that grow when another device of the account wrote
   /// to the cloud (`GET v1/sync/events`, with a `sync` [serviceToken]), the
-  /// first one at once. Nothing says what changed. The stream ends when
+  /// first one at once, with the files changed since the one before if the
+  /// backend names them (SYNC-025). The stream ends when
   /// the backend closes it (the token ran out, a deploy); it fails with
   /// [AccountException] when it is refused or the connection is lost.
   ///
@@ -911,25 +897,6 @@ class HttpAccountBackend implements AccountBackend {
     return PaidResponse(status, bytes);
   }
 
-  /// Null: an event of a newer backend, or a broken one.
-  static CloudEvent? _cloudEvent(String name, String data) {
-    switch (name) {
-      case '':
-        final n = int.tryParse(data);
-        return n == null ? null : CloudWrites(n);
-      case 'here':
-        try {
-          return CloudHere(List<String>.from(jsonDecode(data) as List));
-        } catch (_) {
-          return null;
-        }
-      case 'remote':
-        return CloudRemoteFrame(data);
-      default:
-        return null;
-    }
-  }
-
   /// The backend says something at least every 20 s.
   static const _silence = Duration(seconds: 50);
 
@@ -975,23 +942,27 @@ class HttpAccountBackend implements AccountBackend {
           final bytes = await res
               .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
               .timeout(_timeout);
+          if (res.statusCode == HttpStatus.tooManyRequests) {
+            final s = int.tryParse(
+              res.headers.value(HttpHeaders.retryAfterHeader) ?? '',
+            );
+            throw AccountException(
+              'rate_limited',
+              null,
+              s == null ? null : Duration(seconds: s),
+            );
+          }
           _fail(res.statusCode, bytes.takeBytes());
         }
-        var name = '';
+        final events = SyncEventLines();
         lines = res
             .timeout(_silence)
             .transform(utf8.decoder)
             .transform(const LineSplitter())
             .listen(
               (line) {
-                if (line.isEmpty) {
-                  name = '';
-                } else if (line.startsWith('event: ')) {
-                  name = line.substring(7);
-                } else if (line.startsWith('data: ')) {
-                  final event = _cloudEvent(name, line.substring(6));
-                  if (event != null) out.add(event);
-                }
+                final event = events.take(line);
+                if (event != null) out.add(event);
               },
               onError: (Object e) => unawaited(fail(e)),
               onDone: () => unawaited(out.close()),

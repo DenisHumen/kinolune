@@ -33,6 +33,7 @@ import '../../twitch/twitch_watch_host.dart' show twitchSignInLinkKind;
 import '../../widgets/qr_code.dart';
 import '../playback.dart' show ProgressWriter;
 import 'channel/channel_links.dart' show channelLinkToPhone;
+import '../video_opening.dart';
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
 import '../../widgets/k_overlays.dart';
@@ -41,21 +42,37 @@ import '../../widgets/k_overlays.dart';
 /// registrations (BUG-061); then the route is decided with what is there.
 const twitchPlayersWait = Duration(seconds: 5);
 
-Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
+/// [clear] is asked just before a player opens (BUG-272): it closes what
+/// plays now. False: the stream is not wanted any more.
+Future<void> playTwitch(
+  BuildContext context,
+  TwitchPlayTarget asked, {
+  Future<bool> Function()? clear,
+}) async {
   var target = asked;
   final services = Services.read(context);
   final twitch = services.twitch;
+  // UI-076: the stream may wait for its player: a film pressed before it
+  // must not open meanwhile.
+  VideoOpening.drop(forVideo: true);
   if (target.videoId case final id?) {
     final plan = await planTwitchPlayback(
       library: services.library,
       availability: services.availability,
       key: twitchVodKey(id),
       startAt: target.startAt,
+      exact: target.exact,
       now: services.clock(),
     );
     if (!context.mounted) return;
     if (plan != null && plan.source.isFile) {
-      return playTwitchFile(context, plan, title: target.title ?? '');
+      return playTwitchFile(
+        context,
+        plan,
+        title: target.title ?? '',
+        exact: target.exact,
+        clear: clear,
+      );
     }
     if (plan != null && plan.resumed) {
       target = TwitchPlayTarget.vod(
@@ -78,7 +95,11 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
     if (!context.mounted) return;
   }
   final l = context.l10n;
-  switch (twitch.playRoute) {
+  final route = twitch.playRoute;
+  if (route != TwitchPlayRoute.openOnTwitch) {
+    if (clear != null && !await clear() || !context.mounted) return;
+  }
+  switch (route) {
     case TwitchPlayRoute.native:
       await twitch.nativePlayer!(context, target);
     case TwitchPlayRoute.embed:
@@ -102,15 +123,19 @@ String twitchVodKey(String videoId) => 'twitch:vod:$videoId'; // l10n-ignore
 /// saved stream of this device's archive in its own player (chat,
 /// chapters), any other file — a VOD downloaded on the server, a share in
 /// the home network — in the player, with its position saved under
-/// [TwitchPlaySource.playKey].
+/// [TwitchPlaySource.playKey]. [exact]: not from where the file was left.
+/// [clear]: as in [playTwitch].
 Future<void> playTwitchFile(
   BuildContext context,
   TwitchPlayPlan plan, {
   required String title,
+  bool exact = false,
+  Future<bool> Function()? clear,
 }) async {
   final services = Services.read(context);
   final source = plan.source;
   final uri = source.uri!;
+  VideoOpening.drop(forVideo: true);
   final archive = services.visibleArchive;
   TwitchSavedFile? saved;
   if (archive != null && source.route == TwitchSourceRoute.device) {
@@ -125,14 +150,17 @@ Future<void> playTwitchFile(
     return playArchiveFile(
       context,
       saved,
+      startAt: exact ? Duration(milliseconds: plan.startMs) : null,
       progress: Progress(
         itemId: source.playKey,
         positionMs: plan.startMs,
         durationMs: saved.duration?.inMilliseconds ?? 0,
         updatedAt: services.clock(),
       ),
+      clear: clear,
     );
   }
+  if (clear != null && !await clear() || !context.mounted) return;
   final writer = ProgressWriter(services.library.saveProgress);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(

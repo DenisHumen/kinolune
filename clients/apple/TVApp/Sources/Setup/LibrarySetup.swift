@@ -17,6 +17,8 @@ protocol LibrarySetup: Sendable {
     func listen(_ listener: FamilyListener)
     /// UI-050: what plays here, for the phones; nil: the player closed.
     func tellPlaying(_ playing: FamilyPlaying?)
+    /// EXT-005: how the title that a device asked for went.
+    func answer(_ ask: FamilyAsk, _ answer: FamilyOpenAnswer)
     /// SYNC-023: where the player here is, for the other devices.
     func beat(_ beat: LivePlayback.Beat)
     /// The app is in front or not: the pace of the sync through a folder.
@@ -76,6 +78,10 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
     func listen(_ listener: FamilyListener) { family.listen(listener: listener) }
     func tellPlaying(_ playing: FamilyPlaying?) {
         do { try family.tellPlaying(playing: playing) } catch { print("Remote: not told: \(error)") }
+    }
+
+    func answer(_ ask: FamilyAsk, _ answer: FamilyOpenAnswer) {
+        do { try family.answer(ask: ask, answer: answer) } catch { print("Remote: not answered: \(error)") }
     }
 
     func beat(_ beat: LivePlayback.Beat) {
@@ -170,7 +176,22 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     func start() {}
     func stop() {}
     func listen(_: FamilyListener) {}
-    func tellPlaying(_: FamilyPlaying?) {}
+    /// What the family was sent, in order (tests).
+    private var sent: [String] = []
+    var told: [String] { lock.withLock { sent } }
+    func tellPlaying(_ playing: FamilyPlaying?) {
+        lock.withLock { sent.append(playing == nil ? "ended" : "state") }
+    }
+
+    func answer(_ ask: FamilyAsk, _ answer: FamilyOpenAnswer) {
+        let word = switch answer {
+        case .opening: "opening"
+        case .playing: "playing"
+        case let .no(why): "no/" + why
+        }
+        lock.withLock { sent.append(ask.id + ":" + word) }
+    }
+
     func beat(_: LivePlayback.Beat) {}
     func setForeground(_: Bool) {}
 

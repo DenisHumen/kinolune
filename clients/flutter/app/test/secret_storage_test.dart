@@ -5,10 +5,12 @@
 // are, and a secret error in the Sources flow is a readable sentence instead
 // of an endless spinner.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secret_storage.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -100,6 +102,15 @@ void main() {
     });
   });
 
+  // BUG-259: an iPhone said its secrets were in the Android Keystore.
+  test('the platform store is named after the platform', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(secretBackendName('platform'), 'Keychain');
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(secretBackendName('platform'), 'Android Keystore');
+  });
+
   group('fallback notice', () {
     test('is pending once, until dismissed', () async {
       final prefs = MemoryPreferences();
@@ -139,6 +150,43 @@ void main() {
       expect(banner, findsNothing);
       expect(s.secretNoticePending, isFalse);
     });
+
+    // UI-076: it hid the title of Settings and the Back button of a title
+    // page until it was dismissed.
+    for (final (ff, size, inset) in [
+      (FormFactor.desktop, const Size(1280, 800), 0.0),
+      (FormFactor.phone, const Size(390, 844), 34.0),
+    ]) {
+      testWidgets('the banner hides nothing of the page (${ff.name})', (
+        tester,
+      ) async {
+        setSurface(tester, size);
+        tester.view.padding = FakeViewPadding(top: inset, bottom: inset);
+        addTearDown(tester.view.resetPadding);
+        final s = await demoServices(secretStorage: _fallback);
+        await tester.pumpWidget(
+          testApp(s, section: Section.settings, formFactor: ff),
+        );
+        await settle(tester);
+        final banner = tester.getRect(
+          find.byKey(const ValueKey('secret-fallback-notice')),
+        );
+        final page = tester.getRect(find.byType(AppShell));
+        expect(page.top, 0);
+        expect(page.bottom, banner.top);
+        expect(banner.bottom, size.height);
+        // The strip keeps clear of the edge of the screen, the page need not.
+        expect(
+          tester.getRect(find.text(en.secretsNoticeOk)).bottom,
+          lessThan(size.height - inset),
+        );
+        expect(
+          MediaQuery.paddingOf(tester.element(find.byType(AppShell))).bottom,
+          0,
+        );
+        expect(find.text(en.navSettings).hitTestable(), findsWidgets);
+      });
+    }
   });
 
   testWidgets('Settings → Privacy says where passwords are', (tester) async {

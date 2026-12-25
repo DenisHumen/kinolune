@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -14,9 +15,11 @@ import '../integration/library.dart';
 import '../review/review_marks.dart';
 import '../screens/playback.dart' show playVideo;
 import '../screens/quick_look.dart';
+import '../shell/film_route.dart';
 import '../shell/inline_title.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
+import 'poster_art.dart';
 import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
@@ -108,6 +111,20 @@ class PosterCard extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
+    // DSN-053: the page of the title grows out of its picture.
+    BuildContext? picture;
+    Widget poster() => PosterArt(item: item, subtitle: item.year?.toString());
+    final onTap = this.onTap == null
+        ? null
+        : () {
+            FilmOrigin.mark(
+              picture,
+              item.id,
+              radius: d.cardRadius,
+              art: (_) => poster(),
+            );
+            this.onTap!();
+          };
     final play =
         onPlay ??
         (item.kind == ItemKind.movie || item.kind == ItemKind.episode
@@ -153,12 +170,11 @@ class PosterCard extends StatelessWidget {
                 final art = WatchedDim(
                   watched: watched,
                   highlighted: active,
-                  child: Artwork(
-                    url: item.posterUrl,
-                    seed: item.id,
-                    style: ArtStyle.poster,
-                    title: item.title,
-                    subtitle: item.year?.toString(),
+                  child: Builder(
+                    builder: (context) {
+                      picture = context;
+                      return poster();
+                    },
                   ),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
@@ -653,11 +669,16 @@ class MediaRow extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleLarge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                // Its own node, not a part of the card beside it (BUG-341).
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleLarge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               if (onSeeAll != null && !d.isTv)
@@ -797,7 +818,11 @@ class EmptyState extends StatelessWidget {
     this.action,
     this.art,
     this.artHeight = defaultArtHeight,
+    this.picture,
   });
+
+  /// Drawn instead of [art], under the same rule.
+  final Widget? picture;
 
   final IconData icon;
   final String title;
@@ -826,7 +851,10 @@ class EmptyState extends StatelessWidget {
     final roomy = MediaQuery.sizeOf(context).height >= minScreenHeightForArt;
     return _body(
       context,
-      art != null && roomy ? EmptyArtImage(art, height: artHeight) : null,
+      !roomy
+          ? null
+          : picture ??
+                (art == null ? null : EmptyArtImage(art, height: artHeight)),
     );
   }
 
@@ -890,13 +918,35 @@ class CardGridDelegate extends SliverGridDelegate {
     required this.mainSpacing,
     required this.artAspect,
     required this.extraHeight,
+    this.foldGutter,
   });
 
   final double minItemWidth, crossSpacing, mainSpacing, artAspect, extraHeight;
 
+  /// UI-080: the fold down the middle of the grid ([KDensity.foldGutter]): as
+  /// many columns on either side, the gap over it at least this wide.
+  final double? foldGutter;
+
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) {
     final cross = constraints.crossAxisExtent;
+    if (foldGutter case final fold? when cross > fold + 2 * crossSpacing) {
+      final gutter = math.max(fold, crossSpacing);
+      final half = (cross - gutter) / 2;
+      final cols = ((half + crossSpacing) / (minItemWidth + crossSpacing))
+          .floor()
+          .clamp(1, 99);
+      final w = (half - (cols - 1) * crossSpacing) / cols;
+      final h = w * artAspect + extraHeight;
+      return _FoldedTileLayout(
+        columns: cols * 2,
+        width: w,
+        height: h,
+        crossSpacing: crossSpacing,
+        mainSpacing: mainSpacing,
+        gutter: gutter,
+      );
+    }
     final cols = ((cross + crossSpacing) / (minItemWidth + crossSpacing))
         .floor()
         .clamp(1, 99);
@@ -916,7 +966,42 @@ class CardGridDelegate extends SliverGridDelegate {
   bool shouldRelayout(CardGridDelegate oldDelegate) =>
       oldDelegate.minItemWidth != minItemWidth ||
       oldDelegate.extraHeight != extraHeight ||
-      oldDelegate.artAspect != artAspect;
+      oldDelegate.artAspect != artAspect ||
+      oldDelegate.foldGutter != foldGutter;
+}
+
+/// Regular tiles, the right half of the columns moved past the fold.
+class _FoldedTileLayout extends SliverGridRegularTileLayout {
+  const _FoldedTileLayout({
+    required int columns,
+    required double width,
+    required double height,
+    required double crossSpacing,
+    required double mainSpacing,
+    required double gutter,
+  }) : _shift = gutter - crossSpacing,
+       super(
+         crossAxisCount: columns,
+         mainAxisStride: height + mainSpacing,
+         crossAxisStride: width + crossSpacing,
+         childMainAxisExtent: height,
+         childCrossAxisExtent: width,
+         reverseCrossAxis: false,
+       );
+
+  final double _shift;
+
+  @override
+  SliverGridGeometry getGeometryForChildIndex(int index) {
+    final tile = super.getGeometryForChildIndex(index);
+    if (index % crossAxisCount < crossAxisCount ~/ 2) return tile;
+    return SliverGridGeometry(
+      scrollOffset: tile.scrollOffset,
+      crossAxisOffset: tile.crossAxisOffset + _shift,
+      mainAxisExtent: tile.mainAxisExtent,
+      crossAxisExtent: tile.crossAxisExtent,
+    );
+  }
 }
 
 /// Caption under a card: clickable with mouse/touch, not a separate focus stop.

@@ -39,6 +39,7 @@ use pa_twitch_chat as tc;
 use crate::frb_generated::StreamSink;
 
 use super::twitch::CoreTwitch;
+use super::twitch_chat_history::{CoreChatHistory, Recording, tap};
 
 /// `User-Agent` of chat image downloads.
 pub(crate) const USER_AGENT: &str = concat!(
@@ -373,13 +374,29 @@ pub struct CoreTwitchChat {
     base: Shared<Arc<tc::ChannelAssets>>,
     /// Keeps the third-party sets current (TWI-023).
     watcher: Shared<tc::ThirdPartyWatcher>,
-    /// Broadcaster id: known when signed in, learned from the first
-    /// message in the anonymous chat.
+    /// Broadcaster id: known when signed in, learned from the room state
+    /// (sent on join) or the first message in the anonymous chat.
     channel_id: Shared<String>,
     third_party: Mutex<bool>,
+    /// Where the chat is recorded (TWI-053).
+    recording: Shared<Recording>,
 }
 
 type Shared<T> = Arc<Mutex<Option<T>>>;
+
+/// The broadcaster id a batch names: IRC puts it on the room state, which
+/// comes right after joining, and on every message.
+fn channel_id_of(batch: &[tc::SessionEvent]) -> Option<String> {
+    batch
+        .iter()
+        .filter_map(|e| match e {
+            tc::SessionEvent::Line(l) => Some(&l.message.channel.id),
+            tc::SessionEvent::Event(tc::ChatEvent::RoomModes { channel, .. }) => Some(&channel.id),
+            _ => None,
+        })
+        .find(|id| !id.is_empty())
+        .cloned()
+}
 
 fn shared<T>() -> Shared<T> {
     Arc::new(Mutex::new(None))
@@ -463,6 +480,17 @@ impl CoreTwitchChat {
             watcher: shared(),
             channel_id,
             third_party: Mutex::new(third_party),
+            recording: shared(),
+        }
+    }
+
+    /// Keeps this chat in `history` (TWI-053) from the next
+    /// [`events`](Self::events) on: conversations of the signed-in user, the
+    /// rest for a day. The made-up chat of the demo is never kept.
+    #[frb(sync)]
+    pub fn record(&self, history: &CoreChatHistory) {
+        if !matches!(self.mode, Mode::Demo(_)) {
+            *lock(&self.recording) = Some(history.recording());
         }
     }
 
@@ -636,6 +664,13 @@ impl CoreTwitchChat {
         }
     }
 
+    /// Broadcaster id, once known: at once when signed in, a moment after
+    /// joining in the anonymous chat (TWI-037).
+    #[frb(sync)]
+    pub fn channel_id(&self) -> Option<String> {
+        lock(&self.channel_id).clone()
+    }
+
     /// Starts the chat and streams its batches. A second call replaces the
     /// first stream.
     pub fn events(&self, sink: StreamSink<Vec<CoreChatEvent>>) -> Result<(), CoreChatError> {
@@ -658,25 +693,17 @@ impl CoreTwitchChat {
         )
         .map_err(|e| CoreChatError::new("io", e))?;
         let mut room = tc::RoomModes::default();
-        // The anonymous chat learns the broadcaster id from its first
-        // message and hands it to the third-party watcher.
+        // The anonymous chat learns the broadcaster id from the room state
+        // or its first message and hands it to the third-party watcher.
         let (seen_id, watcher) = (Arc::clone(&self.channel_id), Arc::clone(&self.watcher));
         let mut learned = lock(&seen_id).is_some();
         let emit = move |batch: Vec<tc::SessionEvent>| {
-            if !learned {
-                let id = batch.iter().find_map(|e| match e {
-                    tc::SessionEvent::Line(l) if !l.message.channel.id.is_empty() => {
-                        Some(l.message.channel.id.clone())
-                    }
-                    _ => None,
-                });
-                if let Some(id) = id {
-                    learned = true;
-                    if let Some(w) = lock(&watcher).as_ref() {
-                        w.set_channel(&id);
-                    }
-                    *lock(&seen_id) = Some(id);
+            if !learned && let Some(id) = channel_id_of(&batch) {
+                learned = true;
+                if let Some(w) = lock(&watcher).as_ref() {
+                    w.set_channel(&id);
                 }
+                *lock(&seen_id) = Some(id);
             }
             let out: Vec<CoreChatEvent> = batch
                 .into_iter()
@@ -696,13 +723,20 @@ impl CoreTwitchChat {
         let filters = Arc::clone(&lock(&self.filters));
         // A second call replaces the first stream and its watcher.
         lock(&self.watcher).take();
+        // Owned by the session's thread: it writes what is left at its end.
+        let me = match &self.mode {
+            Mode::Signed(s) => Some((s.access.user_id.clone(), s.access.login.clone())),
+            _ => None,
+        };
+        let recording = lock(&self.recording).clone();
+        let heard = recording.and_then(|r| r.start(me)).map(tap);
         let session = match &self.mode {
             Mode::Anonymous(login) => {
                 let login = login.clone();
                 let assets = Arc::new(tc::ChannelAssets::cdn_only());
                 *lock(&self.base) = Some(Arc::clone(&assets));
                 *lock(&self.assets) = Some(Arc::clone(&assets));
-                tc::ChatSession::start_filtered(
+                tc::ChatSession::start_tapped(
                     move || {
                         let s = tc::IrcChatSource::connect(tc::IrcConfig::new([login]))?;
                         Ok(Box::new(s) as Box<dyn tc::ChatSource>)
@@ -711,6 +745,7 @@ impl CoreTwitchChat {
                     Some(images),
                     config,
                     filters,
+                    heard,
                     emit,
                 )
                 .map_err(io)?
@@ -747,7 +782,7 @@ impl CoreTwitchChat {
                 }
                 let api = Arc::clone(&signed.access.chat);
                 let connector = signed.connector.clone();
-                tc::ChatSession::start_filtered(
+                tc::ChatSession::start_tapped(
                     move || {
                         let s = match connector {
                             Some(c) => tc::EventSubChatSource::spawn(
@@ -764,6 +799,7 @@ impl CoreTwitchChat {
                     Some(images),
                     config,
                     filters,
+                    heard,
                     emit,
                 )
                 .map_err(io)?
@@ -1026,6 +1062,25 @@ pub(crate) fn message(line: tc::ChatLine, prefs: &tc::ImagePrefs) -> CoreChatMes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_room_state_names_the_channel_before_any_message() {
+        let room = |id: &str| {
+            tc::SessionEvent::Event(tc::ChatEvent::RoomModes {
+                channel: tc::ChannelRef {
+                    id: id.into(),
+                    login: "some_streamer".into(),
+                },
+                modes: tc::RoomModes::default(),
+            })
+        };
+        assert_eq!(channel_id_of(&[]), None);
+        assert_eq!(channel_id_of(&[room("")]), None);
+        assert_eq!(
+            channel_id_of(&[room(""), room("7001")]),
+            Some("7001".into())
+        );
+    }
 
     #[test]
     fn anonymous_validates_the_login() {

@@ -171,6 +171,17 @@ func (w Window) NextStart(t time.Time) time.Time {
 // Store persists settings in a JSON file.
 type Store struct {
 	Path string
+	// Auto replaces the automatic mode of Default; empty keeps it. Kinolune OS
+	// Desktop only downloads by itself: its viewer sits at the machine (DIST-042).
+	Auto AutoMode
+}
+
+func (st Store) defaults() Settings {
+	s := Default()
+	if st.Auto != "" {
+		s.Auto = st.Auto
+	}
+	return s
 }
 
 // Load reads the settings; a missing file gives the defaults. Unknown or
@@ -178,17 +189,17 @@ type Store struct {
 func (st Store) Load() (Settings, error) {
 	data, err := os.ReadFile(st.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return Default(), nil
+		return st.defaults(), nil
 	}
 	if err != nil {
-		return Default(), err
+		return st.defaults(), err
 	}
-	s := Default()
+	s := st.defaults()
 	if err := json.Unmarshal(data, &s); err != nil {
-		return Default(), fmt.Errorf("%s: %w", st.Path, err)
+		return st.defaults(), fmt.Errorf("%s: %w", st.Path, err)
 	}
 	if err := s.Validate(); err != nil {
-		return Default(), fmt.Errorf("%s: %w", st.Path, err)
+		return st.defaults(), fmt.Errorf("%s: %w", st.Path, err)
 	}
 	return s, nil
 }

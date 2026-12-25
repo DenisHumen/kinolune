@@ -13,9 +13,39 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 **Полный набор, как раньше:** push в `main`, расписание (ночные прогоны), ручной запуск
 (`workflow_dispatch`), `merge_group` и вызов из другого workflow (`release-app.yml`,
 `prebuilt.yml`, `apple-core.yml` → `libmpv.yml`). Фильтры путей у push не менялись. У workflow
-без push-триггера (`android-core`, `linux-packages`, `soak`, `site`) сети после
-слияния нет, их защищают проверки ниже: «CI paths in sync» и проверка лимита 300 файлов.
+без push-триггера (`android`, `android-core`, `linux-packages`, `soak`, `site`) сети после
+слияния нет, их защищают проверки ниже: `workflow-lint.yml` (пути крейтов) и проверка лимита 300 файлов.
 `apple-core` с CI-014 идёт целиком каждую ночь.
+
+## Как вливать без повторных прогонов
+
+Каждое изменение проверяется один раз (CI-021). Чужое слияние зелёный PR не обесценивает: правила
+ветки `main` свежести не требуют, а полный набор на `main` идёт после слияния в любом случае.
+
+1. **Конфликта с `main` нет** — ветку не трогать, сливать по своему зелёному прогону. Push ради
+   «свежего main» запускает все проверки заново.
+2. **Свои PR меняют одни и те же файлы** — собрать цепочку: ветку первого влить во вторую, вторую в
+   третью. Отправить все, прогон оставить только у последней, она содержит остальные:
+
+   ```bash
+   python3 tools/ci/land.py --only-last 1338 1336 1341
+   ```
+
+3. **Последняя зелёная** — влить всю цепочку. Без `--yes` инструмент только проверяет:
+
+   ```bash
+   python3 tools/ci/land.py --yes 1338 1336 1341
+   ```
+
+   Каждый PR остаётся отдельным коммитом в `main`. После squash следующая ветка обычно
+   конфликтует с `main`, хотя изменения те же. Инструмент сам записывает merge-коммит: его
+   содержимое — то, что проверил CI, плюс то, что за это время влили другие. Новые прогоны влитых
+   PR он останавливает.
+4. **Настоящий конфликт с чужим изменением** — инструмент останавливается. Влить `main` в ветку,
+   разобрать конфликт, и только эта цепочка проверяется ещё раз.
+
+Сливать только свои PR. Промежуточные коммиты цепочки в `main` отдельно не проверяются, проверен
+её итог. Два PR без конфликта, которые ломают друг друга по смыслу, ловит полный прогон на `main`.
 
 ## Что идёт на PR, а что — после слияния
 
@@ -61,9 +91,9 @@ workspace, от которых он зависит) записано в `paths` 
 ```
 
 `python3 tools/ci/affected.py sync-paths` переписывает эти блоки из `Cargo.toml`.
-`workflow-lint.yml` запускается при любом изменении `**/Cargo.toml`. Его задача «CI paths in sync
+`workflow-lint.yml` запускается при любом изменении `**/Cargo.toml`. Его job «Workflow lint
 (hygiene)» прогоняет юнит-тесты инструментов и падает на устаревшем блоке (`sync-paths --check`).
-Это быстрая проверка: имя попадает под «hygiene», и `fastmerge.sh` не сольёт PR, пока она красная.
+Это быстрая проверка: имя попадает под «hygiene», и `land.py` не сольёт PR, пока она красная.
 Так новая path-зависимость не проходит незамеченной. Это важно: у `android-core.yml` и
 `apple-core.yml` нет push-триггера, и с устаревшим блоком они не шли бы для нового крейта вообще.
 Неизвестный пакет раскрывается в `**`, и набор идёт целиком.
@@ -71,11 +101,11 @@ workspace, от которых он зависит) записано в `paths` 
 Ограничение GitHub: фильтр `paths` смотрит только первые 300 изменённых файлов, и у PR, и у push.
 В огромном PR workflow может не стартовать. У части workflow нет и push-сети: `linux-packages`,
 `android-core`, `apple-core`, `soak`, `site` идут только на PR или вручную (`libsmb2`, `ffmpeg`,
-`libmpv` ещё и из релизных workflow). Поэтому в `hygiene.yml` есть задача «Paths filter saw the
-whole PR (hygiene)». В PR больше 300 файлов она находит workflow, входы которых PR меняет
+`libmpv` ещё и из релизных workflow). Поэтому в `hygiene.yml` есть шаг «Workflows the paths
+filter skipped». В PR больше 300 файлов она находит workflow, входы которых PR меняет
 (`affected.py large-pr`), и сверяет со списком запусков для вершины PR (Actions API, токен только
 на чтение). Если какого-то запуска нет, она падает и называет его. Его запускают вручную
-(`gh workflow run <file> --ref <ветка>`) или делят PR. Проверка быстрая и блокирует fastmerge.
+(`gh workflow run <file> --ref <ветка>`) или делят PR. Проверка быстрая и блокирует слияние.
 
 ## Тесты приложения Flutter: `flutter_impacted.py`
 
@@ -121,6 +151,7 @@ whole PR (hygiene)». В PR больше 300 файлов она находит 
 - что угодно в `design/flutter/**` (pa_design), `design/fonts/**`, `fonts-fetch.mjs`;
 - вход, оболочка, роутер и тема: `main.dart`, `app.dart`, `lib/shell/**`, `routes.dart`,
   `app_services.dart`, `lib/theme/**`, `assets/**`;
+- клавиши и геймпад всего приложения: `lib/widgets/tv_focus.dart`, `lib/tv_mode/**` (BUG-342);
 - тестовый хелпер (не `_test.dart` в `test/`), до которого доходят не меньше **40** тестовых
   файлов (`FLUTTER_IMPACTED_HELPER_FANIN`). `test_app.dart` достают 162 из 201, следующие
   хелперы — не больше 8, так что порог отделяет «общий для всех» от узкого фейка;
@@ -208,7 +239,7 @@ pa-player-io (prebuilt libmpv), pa-secrets (Secret Service), pa-server-notice (D
 |---|---|---|---|
 | Приложение Flutter | `clients/flutter/**`, `design/flutter/**`, `design/fonts/**`, `packaging/app/**` | `flutter` (внутри — только затронутое); `flavors` — только входы сборки; `soak`, `netem` — только движок плеера (`pa_player/lib/src/engine`), `app/linux`, soak-инструменты; `pa-core` — только `packages/pa_core` | `roadmap` (`app/lib`, `pa_player/lib`), `legal` (`app/assets`, `pubspec.lock`) |
 | Ядро, общее для всех клиентов | крейты из замыкания `crate:pa-ffi` | `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server` (если крейт в `crate:pa-server`), `rust` | `deps` (только `Cargo.toml`) |
-| Ядро, только Flutter и сервер (Twitch, библиотека, синхронизация, метаданные…) | крейт вне `crate:pa-ffi` | `pa-core`, `flavors`, `rust`, `server` (если в `crate:pa-server`), `fuzz` (парсеры из его списка), `libsmb2` (`pa-smb2`, `pa-vfs-smb`) | `parser-external` (`pa-recognition`) |
+| Ядро, только Flutter и сервер (Twitch, библиотека, синхронизация, метаданные…) | крейт вне `crate:pa-ffi` | `pa-core`, `flavors`, `rust`, `server` (если в `crate:pa-server`), `fuzz` (парсеры из его списка), `libsmb2` (`pa-smb2`, `pa-vfs-smb`) | `parser-external` (`pa-recognition`), `recognition-eval` (крейты и файлы распознавания) |
 | Сервер | `server/**`, `packaging/server/**` | `server`, `rust`, `fuzz` (парсеры сервера) | `openapi` (`docs/api/**`), `site` |
 | Зависимости Rust | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/**` | все, что собирают Rust: `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server`, `rust` | `deps`, `legal`, `workflow-lint` (блоки `crate:`) |
 | Apple | `clients/apple/**`, `clients/flutter/packages/pa_player_apple/**`, `design/*/generated/apple/**` | `apple-core` | `legal` (`clients/apple/**`) |

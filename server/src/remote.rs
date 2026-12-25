@@ -53,11 +53,15 @@ const MAX_HANDSHAKES: usize = 64;
 
 /// What `/health` says about remote access; empty while it is off.
 #[derive(Clone, Default)]
-pub(crate) struct RemoteInfo(Option<Arc<RemoteHealth>>);
+pub(crate) struct RemoteInfo(Option<(Arc<RemoteHealth>, Arc<pa_iroh::Gate>)>);
 
 impl RemoteInfo {
     pub(crate) fn current(&self) -> Option<RemoteHealth> {
-        self.0.as_deref().cloned()
+        let (health, relay) = self.0.as_ref()?;
+        Some(RemoteHealth {
+            relay_refused: relay.refused().map(|why| why.code().to_owned()),
+            ..RemoteHealth::clone(health)
+        })
     }
 }
 
@@ -268,6 +272,7 @@ impl Remote {
             .await
             .map_err(|e| e.to_string())?;
         let node_id = listener.node_id();
+        let gate = listener.gate();
         tracing::info!(
             node = %node_id,
             relay_mode = mode,
@@ -278,12 +283,16 @@ impl Remote {
         Ok(Self {
             listener,
             relay,
-            info: RemoteInfo(Some(Arc::new(RemoteHealth {
-                node_id,
-                relay_mode: mode.to_owned(),
-                relay_url,
-                relay_unavailable: unavailable.map(str::to_owned),
-            }))),
+            info: RemoteInfo(Some((
+                Arc::new(RemoteHealth {
+                    node_id,
+                    relay_mode: mode.to_owned(),
+                    relay_url,
+                    relay_unavailable: unavailable.map(str::to_owned),
+                    relay_refused: None,
+                }),
+                gate,
+            ))),
         })
     }
 
@@ -451,6 +460,28 @@ mod tests {
         );
         config.relay = "ftp://nope".into();
         assert!(relays(&config, None).is_err());
+    }
+
+    #[test]
+    fn health_says_that_the_relay_is_used_up_only_while_it_is() {
+        let gate = Arc::<pa_iroh::Gate>::default();
+        let health = RemoteHealth {
+            node_id: "node".into(),
+            relay_mode: MODE_PLUS.into(),
+            relay_url: Some("https://relay.example.net".into()),
+            relay_unavailable: None,
+            relay_refused: None,
+        };
+        let info = RemoteInfo(Some((Arc::new(health.clone()), Arc::clone(&gate))));
+        assert_eq!(info.current(), Some(health.clone()));
+        gate.refuse(pa_iroh::Refusal::Full, pa_iroh::PAUSE);
+        let seen = info.current().unwrap();
+        assert_eq!(seen.relay_refused.as_deref(), Some("relay_full"));
+        // The app still learns the relay: it is used again later.
+        assert_eq!(seen.relay_url, health.relay_url);
+        assert_eq!(seen.relay_unavailable, None);
+        gate.admit();
+        assert_eq!(info.current(), Some(health));
     }
 
     #[test]

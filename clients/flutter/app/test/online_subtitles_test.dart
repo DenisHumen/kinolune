@@ -23,14 +23,18 @@ import 'package:pa_player/pa_player.dart'
     show OsdPanel, PlayerScreen, PlayerScreenState, SubtitleSearchFailure;
 import 'package:pa_player/testing.dart';
 
+import 'support/locking_secure_store.dart';
 import 'support/test_app.dart';
 
 const _episode = 'show-moonlit-bureau-s2e4';
 
-Future<AppServices> _services(FakePlayerEngine engine) async {
+Future<AppServices> _services(
+  FakePlayerEngine engine, {
+  SecureStore? store,
+}) async {
   final services = AppServices(
     library: FakeLibrary.demo(scanStepDelay: Duration.zero),
-    secureStore: MemorySecureStore(),
+    secureStore: store ?? MemorySecureStore(),
     playerEngineFactory: ({bool video = true}) => engine,
   );
   await services.init();
@@ -83,10 +87,59 @@ void main() {
     final refused = await search.search(const ['rus']);
     expect(refused.failure, SubtitleSearchFailure.login);
 
+    // BUG-259: a locked keychain costs the account, not the search.
+    final locked = subtitleSearchFor(
+      library,
+      LockingSecureStore()..locked = true,
+      item,
+    )!;
+    expect((await locked.search(const ['rus'])).offers, isNotEmpty);
+
     // Music tracks have no subtitle search.
     final track = (await library.tracks().first).first;
     expect(subtitleSearchFor(library, store, track), isNull);
     expect(library, isA<LibraryOnlineSubtitles>());
+  });
+
+  testWidgets('Settings: a keychain that refuses is told, nothing is lost', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final store = LockingSecureStore()
+      ..values[OpenSubtitlesKeys.password] = 'kept';
+    final services = await _services(FakePlayerEngine(), store: store);
+    services.locale.value = const Locale('ru');
+    store.locked = true;
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    await openSettingsGroup(t, 'playback');
+    final style = find.text('Стиль субтитров').last;
+    await t.ensureVisible(style);
+    await settle(t, 4);
+    await t.tap(style);
+    await settle(t);
+    final login = find.byKey(const ValueKey('opensubtitles-login'));
+    await t.ensureVisible(login);
+    await settle(t, 4);
+    await t.enterText(login, 'viewer');
+    final save = find.byKey(const ValueKey('opensubtitles-save'));
+    await t.ensureVisible(save);
+    await settle(t, 4);
+    await t.tap(save);
+    await settle(t);
+    expect(find.textContaining('Не сохранено'), findsOneWidget);
+    expect(store.values, {OpenSubtitlesKeys.password: 'kept'});
+
+    // The password was not shown, and an empty field does not remove it.
+    store.locked = false;
+    await t.tap(save);
+    await settle(t);
+    expect(store.values, {
+      OpenSubtitlesKeys.username: 'viewer',
+      OpenSubtitlesKeys.password: 'kept',
+    });
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 
   for (final (name, ff, size, dpr) in <(String, FormFactor, Size, double)>[
@@ -106,13 +159,13 @@ void main() {
       final style = find.text('Стиль субтитров').last;
       // DSN-029: in the «playback» group of Settings.
       await openSettingsGroup(t, 'playback');
-      await t.ensureVisible(style);
+      await showClear(t, style);
       await settle(t, 4);
       await t.tap(style);
       await settle(t);
 
       final login = find.byKey(const ValueKey('opensubtitles-login'));
-      await t.ensureVisible(login);
+      await showClear(t, login);
       await settle(t, 4);
       expect(find.text('Субтитры из интернета'), findsOneWidget);
       await t.enterText(login, 'viewer');
@@ -121,7 +174,7 @@ void main() {
         'secret',
       );
       final save = find.byKey(const ValueKey('opensubtitles-save'));
-      await t.ensureVisible(save);
+      await showClear(t, save);
       await settle(t, 4);
       await t.tap(save);
       await settle(t);
@@ -133,7 +186,7 @@ void main() {
         await services.secureStore.read(OpenSubtitlesKeys.username),
         'viewer',
       );
-      await t.ensureVisible(find.text('Субтитры из интернета'));
+      await showClear(t, find.text('Субтитры из интернета'));
       await settle(t, 4);
       await capture(t, '02-settings-account-$name');
 

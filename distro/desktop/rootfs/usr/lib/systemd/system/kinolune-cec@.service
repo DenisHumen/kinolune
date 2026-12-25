@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+# The TV's own remote over HDMI-CEC (DIST-042). The kernel turns its keys into
+# input events by itself once the adapter has an address on the bus; the names
+# of the keys are in udev/hwdb.d/61-kinolune-cec.hwdb.
+[Unit]
+Description=Kinolune OS: join the HDMI-CEC bus on %i
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/cec-ctl --device=/dev/%i --playback --osd-name=Kinolune

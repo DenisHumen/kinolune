@@ -56,6 +56,44 @@ const kLiveQuietChannelId = 'twitch_live_quiet';
 /// A stream frame bigger than this is not a preview: not shown.
 const kLiveFrameMaxBytes = 3 << 20;
 
+/// iOS categories of notifications (EXT-003): they carry the buttons, also
+/// on the watch.
+const kTitleTvCategory = 'title.tv';
+const kTitleCategory = 'title';
+const kLiveCategory = 'live';
+
+/// Buttons of a notification about a title (ios/Runner/NoticeActions.swift).
+const kNoticeActionTv = 'tv';
+const kNoticeActionLater = 'later';
+
+/// The categories of iOS. The buttons are plain: one that opens the app
+/// would not be on the watch.
+List<DarwinNotificationCategory> noticeCategories(AppLocalizations l) {
+  final later = DarwinNotificationAction.plain(
+    kNoticeActionLater,
+    l.noticeActionLater,
+  );
+  return [
+    DarwinNotificationCategory(
+      kTitleTvCategory,
+      actions: [
+        DarwinNotificationAction.plain(kNoticeActionTv, l.noticeActionTv),
+        later,
+      ],
+    ),
+    DarwinNotificationCategory(kTitleCategory, actions: [later]),
+    DarwinNotificationCategory(
+      kLiveCategory,
+      actions: [
+        DarwinNotificationAction.plain(
+          kLiveActionMute,
+          l.twitchLiveNotificationMute,
+        ),
+      ],
+    ),
+  ];
+}
+
 /// Notification id of a broadcast: stable, 31-bit.
 int liveNotificationId(String streamId) => liveNoticeId(streamId);
 
@@ -100,10 +138,10 @@ Future<String?> fetchLiveFrame(String url, int id) async {
 }
 
 /// Notifications through flutter_local_notifications: Android, Linux
-/// (freedesktop notifications over D-Bus) and macOS. Windows needs an app
+/// (freedesktop notifications over D-Bus), macOS and iOS. Windows needs an app
 /// GUID registration that the app does not have yet: no notifications
 /// there.
-class PluginLiveNotifier implements RichLiveNotifier {
+class PluginLiveNotifier implements RichLiveNotifier, TitleNotifier {
   PluginLiveNotifier({required this.l10n, this.fetchFrame = fetchLiveFrame});
 
   /// Strings in the current UI language (channel name, "Open").
@@ -120,23 +158,32 @@ class PluginLiveNotifier implements RichLiveNotifier {
 
   final _plugin = FlutterLocalNotificationsPlugin();
   bool? _ready;
+  Future<bool>? _settingUp;
 
-  @override
-  Future<bool> init() async {
-    final ready = _ready;
-    if (ready != null) return ready;
-    if (kIsWeb || Platform.isWindows) return _ready = false;
+  /// Buttons, taps and the tap that started the app; asks for nothing. iOS
+  /// needs it at each start (EXT-003): until then a tap waits in the plugin.
+  Future<bool> setUp() => _settingUp ??= _setUp();
+
+  Future<bool> _setUp() async {
+    if (kIsWeb || Platform.isWindows) return false;
     try {
       final ok = await _plugin.initialize(
         settings: InitializationSettings(
-          android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: const AndroidInitializationSettings(
+            '@drawable/ic_stat_kinolune',
+          ),
           linux: LinuxInitializationSettings(
             defaultActionName: l10n().twitchLiveNotificationOpen,
           ),
           // Asked with the first notification, not at the first launch
           // (BUG-155).
           macOS: _quietStart,
-          iOS: _quietStart,
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+            notificationCategories: noticeCategories(l10n()),
+          ),
         ),
         // QA-015: a tap opens the channel (the payload below).
         onDidReceiveNotificationResponse: _onTap,
@@ -147,7 +194,21 @@ class PluginLiveNotifier implements RichLiveNotifier {
         final r = launch?.notificationResponse;
         NotificationTaps.instance.handleResponse(r?.payload, r?.actionId);
       }
-      var permitted = ok ?? false;
+      return ok ?? false;
+    } catch (e) {
+      debugPrint('Notifications not set up: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> init() async {
+    final ready = _ready;
+    // On iOS the user may have changed it in the system's settings.
+    if (ready != null) return ready || await mayShow();
+    if (kIsWeb || Platform.isWindows) return _ready = false;
+    try {
+      var permitted = await setUp();
       if (Platform.isAndroid) {
         final android = _plugin
             .resolvePlatformSpecificImplementation<
@@ -182,6 +243,38 @@ class PluginLiveNotifier implements RichLiveNotifier {
   }
 
   @override
+  Future<bool> mayShow() async {
+    if (kIsWeb || !Platform.isIOS || !await setUp()) return false;
+    try {
+      final now = await _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >()
+          ?.checkPermissions();
+      return now?.isEnabled ?? false;
+    } catch (e) {
+      debugPrint('Notification permission not read: $e');
+      return false;
+    }
+  }
+
+  /// EXT-003. The text of an error may hold a title: only its type is logged.
+  @override
+  Future<void> showTitle(TitleNotice notice) async {
+    try {
+      await _plugin.show(
+        id: notice.id,
+        title: notice.title,
+        body: notice.body,
+        notificationDetails: titleNotificationDetails(notice),
+        payload: notice.payload,
+      );
+    } catch (e) {
+      debugPrint('Title notification not shown: ${e.runtimeType}');
+    }
+  }
+
+  @override
   Future<void> show(
     LiveAlertInfo alert, {
     required String title,
@@ -205,6 +298,11 @@ class PluginLiveNotifier implements RichLiveNotifier {
           ),
           linux: const LinuxNotificationDetails(),
           macOS: const DarwinNotificationDetails(),
+          // In front the app has its own banner.
+          iOS: const DarwinNotificationDetails(
+            presentAlert: false,
+            presentBanner: false,
+          ),
         ),
         payload: 'twitch/channel/${alert.login}',
       );
@@ -275,6 +373,23 @@ class PluginLiveNotifier implements RichLiveNotifier {
   }
 }
 
+/// iOS shows a notice about a title; the other platforms never get one.
+@visibleForTesting
+NotificationDetails titleNotificationDetails(TitleNotice notice) =>
+    NotificationDetails(
+      iOS: DarwinNotificationDetails(
+        presentAlert: false,
+        presentBanner: false,
+        presentSound: !notice.quiet,
+        interruptionLevel: notice.quiet ? InterruptionLevel.passive : null,
+        categoryIdentifier: switch (notice.buttons) {
+          TitleButtons.none => null,
+          TitleButtons.later => kTitleCategory,
+          TitleButtons.tvAndLater => kTitleTvCategory,
+        },
+      ),
+    );
+
 /// The platform details of [notice] with its downloaded [frame] (a path).
 @visibleForTesting
 NotificationDetails liveNotificationDetails(
@@ -341,7 +456,22 @@ NotificationDetails liveNotificationDetails(
     presentSound: !notice.quiet,
     attachments: [if (frame != null) DarwinNotificationAttachment(frame)],
   );
-  return NotificationDetails(android: android, linux: linux, macOS: darwin);
+  // The buttons of the watch (EXT-003). In front the app has its own banner.
+  final ios = DarwinNotificationDetails(
+    presentAlert: false,
+    presentBanner: false,
+    presentSound: !notice.quiet,
+    interruptionLevel: notice.quiet ? InterruptionLevel.passive : null,
+    categoryIdentifier: single ? kLiveCategory : null,
+    threadIdentifier: kLiveCategory,
+    attachments: [if (frame != null) DarwinNotificationAttachment(frame)],
+  );
+  return NotificationDetails(
+    android: android,
+    linux: linux,
+    macOS: darwin,
+    iOS: ios,
+  );
 }
 
 /// A tap on any of the app's notifications (the plugin keeps one callback),

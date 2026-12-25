@@ -147,7 +147,9 @@ class _State {
       if (ms('durationMs') > 0)
         'mpris:length': DBusInt64(ms('durationMs') * 1000),
       'mpris:artUrl': ?(uri == null ? null : DBusString(uri)),
-      'xesam:artist': ?(subtitle == null ? null : DBusArray.string([subtitle])),
+      // Always there: without the field GNOME writes «Unknown artist» under
+      // the title of a film (BUG-281).
+      'xesam:artist': DBusArray.string([?subtitle]),
       'xesam:album': ?(album == null ? null : DBusString(album)),
     });
   }

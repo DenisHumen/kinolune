@@ -81,7 +81,8 @@ pub struct CoreStorageTarget {
     /// Share of the volume (0–100]; with `quota_bytes` the smaller wins.
     pub quota_percent: Option<f64>,
     pub reserve_bytes: u64,
-    /// Share of the volume [0–100); with `reserve_bytes` the larger wins.
+    /// Share of the volume [0–100), at most 10 GB (BUG-357); with
+    /// `reserve_bytes` the larger wins.
     pub reserve_percent: f64,
 }
 
@@ -153,7 +154,7 @@ impl CoreStorage {
     pub fn open(library: &CoreLibrary) -> Result<CoreStorage, StorageError> {
         let db: PathBuf = library.catalog().path().to_path_buf();
         Ok(Self {
-            manager: StorageManager::open(db, StorageConfig::default()).map_err(err)?,
+            manager: StorageManager::open(db, StorageConfig::app()).map_err(err)?,
         })
     }
 

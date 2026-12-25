@@ -169,28 +169,38 @@ class HeroArt extends StatelessWidget {
         if (url == null || url.startsWith(kDemoArtScheme)) {
           return Artwork(url: url, seed: seed, style: ArtStyle.backdrop);
         }
-        // Decoded as wide as the picture will stand (a poster on a wide
-        // hero is far narrower than the hero), by its expected shape — a
+        // Decoded as wide as the picture will stand: a poster on a wide hero
+        // is far narrower than the hero, a backdrop on the tall hero of a
+        // phone far wider (its sides are cut, the rest must stay sharp). A
         // backdrop of unknown size may be as wide as 2.4:1.
         final box = c.biggest;
         final shown = box.width.isFinite && box.height.isFinite
             ? backdrop == null
                   ? heroArtRect(box, 2 / 3, maxZoom: kHeroNarrowMaxZoom).width
-                  : math.min(
-                      box.width,
-                      heroArtRect(box, math.max(aspectOf(backdrop), 2.4)).width,
+                  : math.max(
+                      heroArtRect(box, aspectOf(backdrop)).width,
+                      math.min(
+                        box.width,
+                        heroArtRect(
+                          box,
+                          math.max(aspectOf(backdrop), 2.4),
+                        ).width,
+                      ),
                     )
             : c.maxWidth;
         final width = decodeWidth(context, shown);
-        final provider =
-            providerOf?.call(url, width) ?? artworkProvider(url, width: width);
+        // In full size on a big screen (BUG-260).
+        final art = screenArtworkProvider(context, url, width: width);
+        final provider = providerOf?.call(url, width) ?? art.first;
         // The edges are measured on the same file, decoded small.
         final source =
-            providerOf?.call(url, null) ?? artworkSource(url, width: width);
+            providerOf?.call(url, null) ??
+            screenArtworkSource(context, url, width: width).first;
         return _WideArt(
           key: ValueKey(url),
           url: url,
           provider: provider,
+          sharp: providerOf == null ? art.sharp : null,
           source: source,
           // A poster alone is narrow for sure; a backdrop is measured.
           guess: backdrop == null ? 2 / 3 : null,
@@ -206,6 +216,7 @@ class _WideArt extends StatefulWidget {
     super.key,
     required this.url,
     required this.provider,
+    required this.sharp,
     required this.source,
     required this.guess,
     required this.seed,
@@ -213,6 +224,7 @@ class _WideArt extends StatefulWidget {
 
   final String url;
   final ImageProvider provider;
+  final ImageProvider? sharp;
   final ImageProvider source;
 
   /// The shape until the picture is decoded; null: unknown.
@@ -291,12 +303,8 @@ class _WideArtState extends State<_WideArt> {
     if (_failed) {
       return Artwork(url: null, seed: widget.seed, style: ArtStyle.backdrop);
     }
-    Widget image() => Image(
-      image: widget.provider,
-      fit: BoxFit.cover,
-      excludeFromSemantics: true,
-      gaplessPlayback: true,
-    );
+    Widget image() =>
+        SharpenedImage(first: widget.provider, sharp: widget.sharp);
     final aspect = _aspect ?? widget.guess;
     // Measuring a backdrop: it covers the hero, as it most likely will.
     if (aspect == null) return SizedBox.expand(child: image());
@@ -577,12 +585,17 @@ class HeroFadeOut extends StatelessWidget {
     shaderCallback: (r) => LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
+      // Eased (smoothstep): a straight ramp shows a line where it begins.
       colors: [
         KColors.onArt,
-        KColors.onArt,
-        KColors.onArt.withValues(alpha: 0),
+        for (final a in const [1.0, .95, .82, .6, .35, .14, .03, 0.0])
+          KColors.onArt.withValues(alpha: a),
       ],
-      stops: [0, from, 1],
+      stops: [
+        0,
+        for (final t in const [0.0, .14, .28, .43, .58, .73, .88, 1.0])
+          from + (1 - from) * t,
+      ],
     ).createShader(r),
     child: ClipRect(
       clipper: const _AboveLastRow(),

@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
 package dev.projectalpha.player
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.Choreographer
+import android.view.View
+import android.widget.FrameLayout
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.projectalpha.core.MediaSource
 import dev.projectalpha.core.OpenRequest
@@ -21,10 +32,98 @@ import kotlin.math.abs
  * square per frame (`\k4` at 25 fps). Screenshots of the display (SurfaceFlinger: the video layer and the overlay as
  * the viewer sees them) give, for the same instant, the video frame N and the karaoke position K; K − N must stay
  * within one frame of its value on still frames (paused after a seek), which is the libass timing itself.
+ *
+ * An emulator without a GPU (`softwareGpu=1`, CI) has no time for a picture per frame: its two processors also draw
+ * the screen, and the pictures come 2 to 3 frames late, more while screenshots are taken (BUG-359). How late says
+ * how busy the machine is, so there the playing part checks what does not depend on it, at every vsync, against the
+ * frame the window is drawn for ([WindowClock], which knows nothing of libass): no picture comes before its frame,
+ * and there are some exactly on it. A wrong present or release time would break one or the other. That a slow device does
+ * not fall further and further behind is [aSlowDeviceSkipsPicturesInsteadOfFallingBehind].
  */
+@OptIn(UnstableApi::class)
 class SubtitleSyncTest {
-    private class Sample(val frame: Int, val karaoke: Int) {
+    private val softwareGpu = InstrumentationRegistry.getArguments().getString("softwareGpu") == "1"
+
+    /** On one screenshot: the video [frame], the [karaoke] position and the frame the [window] was drawn for. */
+    private class Sample(val frame: Int, val karaoke: Int, val window: Int) {
         val diff get() = karaoke - frame
+    }
+
+    /**
+     * The number of the video frame that is on screen when the window drawn now is presented, in 8 bits like the
+     * video's own, from the release times Media3 reports.
+     */
+    private class WindowClock(context: Context, private val ass: AssOverlayView) : View(context), Choreographer.FrameCallback {
+        private val released = ArrayDeque<Pair<Int, Long>>()
+        private var shown = 0
+        private val paint = Paint()
+
+        /** At every vsync after the first second: how many frames the subtitles were off this window. Main thread. */
+        var subtitlesOff: ArrayList<Int>? = null
+
+        /** Playback thread. */
+        fun release(frame: Int, releaseNs: Long) = synchronized(released) {
+            released.addLast(frame to releaseNs)
+            while (released.size > 64) released.removeFirst()
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            next()
+        }
+
+        private fun next() {
+            if (!isAttachedToWindow) return
+            if (Build.VERSION.SDK_INT >= 33) {
+                Choreographer.getInstance().postVsyncCallback {
+                    onVsync(it.preferredFrameTimeline.expectedPresentationTimeNanos)
+                }
+            } else {
+                Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+
+        override fun doFrame(frameTimeNanos: Long) =
+            onVsync(frameTimeNanos + 2 * (1_000_000_000.0 / (display?.refreshRate ?: 60f)).toLong())
+
+        private fun onVsync(presentNs: Long) {
+            // Before either of them moves on: what both drew last.
+            // The start is left out: both wait on the still frame there.
+            if (shown >= 25) subtitlesOff?.add(Math.round(ass.shownMediaTimeMs / 40.0).toInt() - shown)
+            val frame = synchronized(released) { released.lastOrNull { it.second <= presentNs }?.first }
+            if (frame != null && frame != shown) {
+                shown = frame
+                invalidate()
+            }
+            next()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val sx = width / 320f
+            val sy = height / 240f
+            for (bit in 0 until 8) {
+                paint.color = if (shown shr bit and 1 == 1) Color.WHITE else Color.BLACK
+                canvas.drawRect(40 * bit * sx, TOP * sy, 40 * (bit + 1) * sx, (TOP + 40) * sy, paint)
+            }
+        }
+
+        companion object {
+            const val TOP = 195
+        }
+    }
+
+    private fun addWindowClock(under: EngineUnderTest) = onMain {
+        val overlay = under.activity.video.subtitles
+        val clock = WindowClock(overlay.context, overlay.ass)
+        val match = FrameLayout.LayoutParams.MATCH_PARENT
+        overlay.addView(clock, FrameLayout.LayoutParams(match, match))
+        under.engine.exoPlayer.setVideoFrameMetadataListener(
+            VideoFrameMetadataListener { ptsUs, releaseNs, format, mediaFormat ->
+                clock.release(Math.round(ptsUs / 40_000.0).toInt(), releaseNs)
+                overlay.ass.frameListener.onVideoFrameAboutToBeRendered(ptsUs, releaseNs, format, mediaFormat)
+            },
+        )
+        clock
     }
 
     @Test
@@ -34,6 +133,7 @@ class SubtitleSyncTest {
             val engine = under.engine
             engine.openMedia(OpenRequest(listOf(MediaSource(Fixtures.uri("karaoke.mkv"), null)), 0u, 0uL, false))
             under.advance(0)
+            val clock = addWindowClock(under)
             val ass = engine.state().subtitleTracks.single { it.codec == "ass" }
             assertEquals("ru", ass.language)
             engine.setSubtitleTrack(ass.id)
@@ -46,12 +146,23 @@ class SubtitleSyncTest {
                 under.advance(600)
                 val s = capture(under)
                 assertNotNull("paused at $position ms: no frame number or karaoke bar on screen", s)
-                Log.i(TAG, "paused at $position ms: frame ${s!!.frame}, karaoke ${s.karaoke}")
+                Log.i(TAG, "paused at $position ms: frame ${s!!.frame}, karaoke ${s.karaoke}, window ${s.window}")
                 assertEquals("paused at $position ms", position / 40, s.frame.toLong())
+                assertEquals("window clock paused at $position ms", s.frame, s.window)
                 s
             }
             val offset = still.first().diff
             assertTrue("still frames: ${still.map { it.diff }}", still.all { it.diff == offset } && abs(offset) <= 1)
+
+            if (softwareGpu) {
+                val off = subtitlesOff(under, clock)
+                Log.i(TAG, "playing: subtitles off the window, frames: ${histogram(off)}")
+                assertTrue("too few vsyncs while playing: ${off.size}", off.size >= 100)
+                assertTrue("a picture came before its frame: ${histogram(off)}", off.all { it <= 0 })
+                // One is enough: with a time that is off by a frame there is none. 12 of 304 and 40 of 200 in CI.
+                assertTrue("no picture on its frame: ${histogram(off)}", off.any { it == 0 })
+                return
+            }
 
             // Playing: every screenshot within one frame of that offset.
             engine.seek(0uL)
@@ -64,13 +175,32 @@ class SubtitleSyncTest {
                 Thread.sleep(37)
             }
             val diffs = playing.map { it.diff - offset }
-            Log.i(TAG, "playing: ${playing.size} screenshots, frames ${playing.firstOrNull()?.frame}..${playing.lastOrNull()?.frame}, K-N-offset histogram ${diffs.groupingBy { it }.eachCount().toSortedMap()}")
+            Log.i(TAG, "playing: ${playing.size} screenshots, frames ${playing.firstOrNull()?.frame}..${playing.lastOrNull()?.frame}, K-N-offset histogram ${histogram(diffs)}")
             assertTrue("too few screenshots while playing: ${playing.size}", playing.size >= 15)
             assertTrue("video did not advance: ${playing.map { it.frame }}", playing.last().frame - playing.first().frame >= 100)
             val off = playing.filter { abs(it.diff - offset) > 1 }
             assertTrue("out of ±1 frame: ${off.map { "N=${it.frame} K=${it.karaoke}" }}", off.isEmpty())
         }
     }
+
+    /** Plays the sample from the start and returns [WindowClock.subtitlesOff]. */
+    private fun subtitlesOff(under: EngineUnderTest, clock: WindowClock): List<Int> {
+        val engine = under.engine
+        engine.pause()
+        engine.seek(0uL)
+        under.advance(300)
+        val off = ArrayList<Int>()
+        onMain { clock.subtitlesOff = off }
+        engine.play()
+        val deadline = SystemClock.elapsedRealtime() + 20_000
+        while (SystemClock.elapsedRealtime() < deadline && engine.state().positionMs < 9_400uL && !engine.state().completed) {
+            Thread.sleep(37)
+        }
+        onMain { clock.subtitlesOff = null }
+        return off
+    }
+
+    private fun histogram(values: List<Int>) = values.groupingBy { it }.eachCount().toSortedMap()
 
     /** Frame number and karaoke position on screen now, or null when either cannot be read. */
     private fun capture(under: EngineUnderTest): Sample? {
@@ -84,17 +214,23 @@ class SubtitleSyncTest {
             val sx = w / 320.0
             val sy = h / 240.0
             fun pixel(x: Double, y: Double): Int = shot.getPixel((left + x * sx).toInt(), (top + y * sy).toInt())
-            var frame = 0
-            for (bit in 0 until 8) {
-                val p = pixel(40.0 * bit + 20, 20.0)
-                val luma = ((p shr 16 and 0xFF) + (p shr 8 and 0xFF) + (p and 0xFF)) / 3
-                if (luma > 128) frame = frame or (1 shl bit)
+            fun number(y: Double): Int {
+                var number = 0
+                for (bit in 0 until 8) {
+                    val p = pixel(40.0 * bit + 20, y)
+                    val luma = ((p shr 16 and 0xFF) + (p shr 8 and 0xFF) + (p and 0xFF)) / 3
+                    if (luma > 128) number = number or (1 shl bit)
+                }
+                return number
             }
+            val frame = number(20.0)
+            val window = number(WindowClock.TOP + 20.0)
             val sung = sung(shot, left, top, sx, sy) ?: return null
-            // The bar restarts every second (25 frames): take the second closest to the video frame.
+            // The bar restarts every second (25 frames): take the second closest to the frame its window is for. Closest
+            // to the video frame a delay of half a second and more would read as being early.
             val index = sung - 1
-            val second = Math.round((frame - index) / 25.0).toInt()
-            return Sample(frame, second * 25 + index)
+            val second = Math.round((window - index) / 25.0).toInt()
+            return Sample(frame, second * 25 + index, window)
         } finally {
             shot.recycle()
         }
@@ -117,6 +253,32 @@ class SubtitleSyncTest {
         val square = Bar.SQUARE * sx
         if (green + magenta < Bar.SQUARES * square * 0.9) return null
         return Math.round(green / square).toInt()
+    }
+
+    /** BUG-255: when a picture takes longer than a frame, frames are skipped and the lag does not grow. */
+    @Test
+    fun aSlowDeviceSkipsPicturesInsteadOfFallingBehind() {
+        assumeTrue("libass (libmpv.so) must be in the test APK", LibAss.available)
+        EngineUnderTest().use { under ->
+            val engine = under.engine
+            engine.openMedia(OpenRequest(listOf(MediaSource(Fixtures.uri("karaoke.mkv"), null)), 0u, 0uL, false))
+            under.advance(0)
+            engine.setSubtitleTrack(engine.state().subtitleTracks.single { it.codec == "ass" }.id)
+            under.advance(300)
+            // 25 fps is a picture every 40 ms.
+            val overlay = under.activity.video.subtitles.ass
+            overlay.beforeRender = { Thread.sleep(100) }
+            engine.play()
+            val lags = ArrayList<Long>()
+            val deadline = SystemClock.elapsedRealtime() + 20_000
+            while (SystemClock.elapsedRealtime() < deadline && engine.state().positionMs < 8_000uL) {
+                Thread.sleep(500)
+                lags.add(engine.state().positionMs.toLong() - onMain { overlay.shownMediaTimeMs })
+            }
+            Log.i(TAG, "slow pictures: behind the video by $lags ms")
+            assertTrue("too few samples: $lags", lags.size >= 8)
+            assertTrue("the subtitles fall behind the video, ms: $lags", lags.takeLast(4).all { it < 1_000 })
+        }
     }
 
     private companion object {

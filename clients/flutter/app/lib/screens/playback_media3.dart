@@ -39,6 +39,12 @@ bool media3Plays(String uri) {
   return const {'file', 'content', 'http', 'https'}.contains(scheme);
 }
 
+/// Whether [disc] may go to Media3. The clips of a Blu-ray or DVD do not
+/// carry the languages of their streams, chapters or angles, and Media3 is
+/// given only a file: the standard player shows them all (PLAY-017). A UHD
+/// disc keeps Media3, which shows its HDR.
+bool media3PlaysDisc(DiscPlayback? disc) => disc?.main?.uhd ?? true;
+
 /// The probe's names of the file [uri] for the core's Auto
 /// (`pa_playback::ProbeFacts`): [tech] of the item when [uri] is its own
 /// file, else only the name (a server stream, another version).
@@ -59,6 +65,29 @@ Map<String, Object?> engineFacts(String uri, TechInfo? tech) => {
     'audio_formats': tech.audioFormats,
   },
 };
+
+/// [PlayRequest.fileFacts] for our Apple engine (PLAY-APL-014,
+/// `pa_playback::AppleMediaFacts`); empty while it is off.
+Future<Map<String, Object?>> appleEngineFacts(
+  AppServices services,
+  LibraryItem item,
+  String uri,
+) async {
+  if (!services.filmsOnAppleEngine) return const {};
+  TechInfo? tech;
+  if (uri == item.playbackUri) {
+    try {
+      tech = await _tech(services.library, item);
+    } catch (e) {
+      debugPrint('Tech info of ${item.id} not read: $e');
+    }
+  }
+  return {
+    ...engineFacts(uri, tech),
+    'video_profile': ?tech?.videoProfile,
+    'bit_depth': ?tech?.bitDepth,
+  };
+}
 
 /// Whether Media3 plays [uri] of [item] (PLAY-AND-007): false when the
 /// core's Auto picks the libmpv fallback (the standard player) for it.

@@ -29,7 +29,18 @@ const TLDS: &[&str] = &[
 const GENERIC_TLDS: &[&str] = &["org", "com", "net", "info", "club", "biz"];
 
 /// Words that start the call-to-action tail of a saved page title.
-const CUT_WORDS: &[&str] = &["смотреть", "скачать", "бесплатно", "торрент", "torrent"];
+const CUT_WORDS: &[&str] = &[
+    "смотреть",
+    "скачать",
+    "бесплатно",
+    "торрент",
+    "torrent",
+    "дивитися",
+    "дивитись",
+    "завантажити",
+    "скачати",
+    "безкоштовно",
+];
 
 /// Removes site junk from a name (see the [module docs](self)).
 pub(crate) fn strip(name: &str) -> Cow<'_, str> {

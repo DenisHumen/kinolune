@@ -25,6 +25,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../integration/player.dart' show SystemPip;
 import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
 import '../../../services/app_services.dart';
@@ -36,6 +37,7 @@ import '../../../twitch/twitch_service.dart';
 import '../../../twitch/webkit_codecs.dart';
 import '../../../widgets/error_boundary.dart';
 import '../../../widgets/settings_tiles.dart' show copyLink;
+import '../../video_opening.dart';
 import '../twitch_embed_desktop.dart' show twitchEmbedCovered;
 import '../twitch_embed_screen.dart'
     show
@@ -127,6 +129,8 @@ bool? clipPageLacksH264(String raw) {
 /// (BUG-065), else the clip embed; without a web view runtime offers it on
 /// Twitch with what to install.
 Future<void> playTwitchClip(BuildContext context, TwitchClip clip) async {
+  // UI-076: before anything is waited for.
+  VideoOpening.drop(forVideo: true);
   final twitch = Services.read(context).twitch;
   final clips = twitch.clipSource;
   if (clips != null &&
@@ -242,6 +246,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
   @override
   void initState() {
     super.initState();
+    SystemPip.instance.dismissals.addListener(_onWindowClosed);
     if (!_codecsMissing) {
       final factory =
           widget.surface ?? twitchEmbedSurfaceFor(twitchEmbedEngine!);
@@ -284,12 +289,27 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
     }
   }
 
+  /// BUG-263: a Mac's window was closed and the app stays. Twitch's clip
+  /// frame has no pause: it goes at once, the screen with the next frame.
+  void _onWindowClosed() {
+    final surface = _surface;
+    if (surface != null) {
+      unawaited(
+        surface.runJavaScript(
+          "document.getElementById('clip').remove();", // l10n-ignore
+        ),
+      );
+    }
+    _back();
+  }
+
   void _back() {
     if (mounted) unawaited(Navigator.of(context).maybePop());
   }
 
   @override
   void dispose() {
+    SystemPip.instance.dismissals.removeListener(_onWindowClosed);
     if (_phone) unawaited(SystemChrome.setPreferredOrientations(const []));
     _surface?.dispose();
     super.dispose();
@@ -403,9 +423,17 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
 /// GStreamer): what to install, the command to copy, and the clip on
 /// Twitch.
 class TwitchClipCodecNotice extends StatelessWidget {
-  const TwitchClipCodecNotice({super.key, required this.url, this.command});
+  const TwitchClipCodecNotice({
+    super.key,
+    required this.url,
+    this.title,
+    this.command,
+  });
 
   final String url;
+
+  /// null: about a clip; the live embed has its own (BUG-278).
+  final String? title;
 
   /// The install command of this distribution; null: a general hint.
   final String? command;
@@ -431,7 +459,7 @@ class TwitchClipCodecNotice extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                l.twitchClipCodecTitle,
+                title ?? l.twitchClipCodecTitle,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: KColors.onArt,

@@ -15,10 +15,12 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../profiles/profile_flows.dart';
 import '../screens/add_source_dialog.dart' show showEditSourceDialog;
 import '../screens/connection_status_screen.dart';
 import '../services/app_services.dart';
 import '../sources/availability.dart';
+import '../sources/relay_refusal.dart';
 import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
@@ -111,6 +113,12 @@ enum AvailabilityReason {
   /// A device of the family is not seen on the network.
   notSeen,
 
+  /// Our relay, the only way left, is used up by this account (BUG-349).
+  relayLimitReached,
+
+  /// The same, by all subscribers together.
+  relayFull,
+
   /// Anything else.
   noAnswer,
 }
@@ -127,6 +135,14 @@ AvailabilityReason? availabilityReason(TargetAvailability t) {
       }
       return AvailabilityReason.password;
     case Availability.unavailable:
+      // First: the text also names the other ways that were tried.
+      switch (RelayRefusalReason.inText(r)) {
+        case RelayRefusalReason.limitReached:
+          return AvailabilityReason.relayLimitReached;
+        case RelayRefusalReason.full:
+          return AvailabilityReason.relayFull;
+        case null:
+      }
       if (r.contains('host not found') || r.contains('no host')) {
         return AvailabilityReason.hostNotFound;
       }
@@ -153,6 +169,14 @@ String availabilityReasonText(AppLocalizations l, AvailabilityReason r) =>
       AvailabilityReason.refused => l.availabilityReasonRefused,
       AvailabilityReason.timeout => l.availabilityReasonTimeout,
       AvailabilityReason.notSeen => l.availabilityReasonNotSeen,
+      AvailabilityReason.relayLimitReached => relayReasonText(
+        l,
+        RelayRefusalReason.limitReached,
+      ),
+      AvailabilityReason.relayFull => relayReasonText(
+        l,
+        RelayRefusalReason.full,
+      ),
       AvailabilityReason.noAnswer => l.availabilityReasonNoAnswer,
     };
 
@@ -200,6 +224,8 @@ Future<void> runAvailabilityFix(
   if (fix != AvailabilityFix.retry && sourceId != null) {
     final source = services.managedSource(sourceId);
     if (source != null) {
+      // BUG-337: a restricted profile needs the parent PIN for this.
+      if (!await ensureSourcesAllowed(context) || !context.mounted) return;
       final edited = await showEditSourceDialog(context, source);
       if (edited == null) return;
     }

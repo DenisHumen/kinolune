@@ -14,6 +14,7 @@ import 'package:pa_design/pa_design.dart' show PaTokens;
 import '../integration/library.dart';
 import '../widgets/artwork.dart' show kDemoArtScheme;
 import '../widgets/artwork_image.dart';
+import '../widgets/local_pictures.dart';
 
 /// How long a season's art takes to fade in over the previous one.
 const kSeasonArtFade = Duration(milliseconds: 350);
@@ -24,8 +25,8 @@ class DetailArt {
   const DetailArt({this.posterUrl, this.backdropUrl});
 
   /// The item's own art.
-  DetailArt.of(LibraryItem item)
-    : posterUrl = item.posterUrl,
+  DetailArt.of(BuildContext context, LibraryItem item)
+    : posterUrl = posterOf(context, item),
       backdropUrl = item.backdropUrl;
 
   final String? posterUrl;
@@ -56,9 +57,11 @@ String heroStillUrl(String url) => url.replaceFirstMapped(
 /// The art of [season] of [show]: its own poster and backdrop (in TMDB
 /// order only: other orders number their seasons differently), else for
 /// the backdrop a still of one of its episodes — the first one that has
-/// one, never a not yet seen one with Hide Spoilers — else the show's.
+/// one, never a not yet seen one with Hide Spoilers — else the show's
+/// ([showPoster] and its backdrop).
 DetailArt seasonArt({
   required LibraryItem show,
+  required String? showPoster,
   required ItemDetails details,
   required ShowEpisodes episodes,
   required int season,
@@ -82,7 +85,7 @@ DetailArt seasonArt({
     }
   }
   return DetailArt(
-    posterUrl: _usable(own?.posterUrl) ?? show.posterUrl,
+    posterUrl: _usable(own?.posterUrl) ?? showPoster,
     backdropUrl: backdrop ?? show.backdropUrl,
   );
 }
@@ -93,19 +96,22 @@ DetailArt seasonArt({
 Future<void> precacheDetailArt(BuildContext context, DetailArt art) {
   final screen = MediaQuery.sizeOf(context).width;
   final jobs = <Future<void>>[];
-  void load(String? url, double width) {
+  void load(String? url, double width, {bool wholeScreen = false}) {
     final u = _usable(url);
     if (u == null || u.startsWith(kDemoArtScheme)) return;
+    final px = decodeWidth(context, width);
     jobs.add(
       precacheImage(
-        artworkProvider(u, width: decodeWidth(context, width)),
+        wholeScreen
+            ? screenArtworkProvider(context, u, width: px).first
+            : artworkProvider(u, width: px),
         context,
         onError: (_, _) {},
       ),
     );
   }
 
-  load(art.backdropUrl, screen);
+  load(art.backdropUrl, screen, wholeScreen: true);
   load(art.posterUrl, 200);
   return Future.wait(jobs).then((_) {}, onError: (_) {});
 }

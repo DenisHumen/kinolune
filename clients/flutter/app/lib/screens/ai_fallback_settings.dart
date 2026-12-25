@@ -13,6 +13,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/focusable.dart';
+import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_tiles.dart';
 
 /// The mode, the endpoint, the model, the key and the consent of the LLM
@@ -36,8 +37,12 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_loaded) return;
+    // UI-076: on the first screen it may not be read yet; an empty form
+    // saved then would erase it.
+    final services = Services.of(context);
+    if (!services.aiFallbackKnown) return;
     _loaded = true;
-    final s = Services.read(context).aiFallback.value;
+    final s = services.aiFallback.value;
     _mode = s.mode;
     _endpoint.text = s.endpoint;
     _model.text = s.model;
@@ -67,16 +72,22 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
       messenger?.showSnackBar(SnackBar(content: Text(l.settingsAiIncomplete)));
       return;
     }
-    await Services.read(context).setAiFallback(
-      AiFallbackSettings(
-        mode: _mode,
-        endpoint: _endpoint.text,
-        model: _model.text,
-        apiKey: _key.text,
-        shareNames: _shareNames,
+    final services = Services.read(context);
+    final saved = await saveSecret(
+      context,
+      () => services.setAiFallback(
+        AiFallbackSettings(
+          mode: _mode,
+          endpoint: _endpoint.text,
+          model: _model.text,
+          apiKey: _key.text,
+          shareNames: _shareNames,
+        ),
       ),
     );
-    if (!mounted) return;
+    if (!mounted || !saved) return;
+    // BUG-259: a kept key the form could not show before.
+    _key.text = services.aiFallback.value.apiKey ?? '';
     messenger?.showSnackBar(SnackBar(content: Text(l.settingsAiSaved)));
   }
 
@@ -115,15 +126,25 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
           Text(l.settingsAiTitle, style: theme.textTheme.titleSmall),
           const SizedBox(height: 4),
           Text(l.settingsAiHint, style: theme.textTheme.labelSmall),
-          SettingsChoiceTile<AiFallbackMode>(
-            key: const ValueKey('settings-ai-mode'),
-            icon: Icons.auto_awesome_outlined,
-            title: l.settingsAiMode,
-            value: _mode,
-            options: AiFallbackMode.values,
-            label: (m) => _modeLabel(l, m),
-            onChanged: (m) => setState(() => _mode = m),
-          ),
+          if (!_loaded)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(
+                child: CircularProgressIndicator(
+                  key: ValueKey('settings-ai-waits'),
+                ),
+              ),
+            )
+          else
+            SettingsChoiceTile<AiFallbackMode>(
+              key: const ValueKey('settings-ai-mode'),
+              icon: Icons.auto_awesome_outlined,
+              title: l.settingsAiMode,
+              value: _mode,
+              options: AiFallbackMode.values,
+              label: (m) => _modeLabel(l, m),
+              onChanged: (m) => setState(() => _mode = m),
+            ),
           if (on) ...[
             field(
               _endpoint,
@@ -155,15 +176,17 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
               onChanged: (v) => setState(() => _shareNames = v),
             ),
           ],
-          const SizedBox(height: 10),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: KButton(
-              key: const ValueKey('settings-ai-save'),
-              label: l.commonSave,
-              onPressed: _save,
+          if (_loaded) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KButton(
+                key: const ValueKey('settings-ai-save'),
+                label: l.commonSave,
+                onPressed: _save,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

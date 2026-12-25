@@ -55,6 +55,7 @@ import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
 import '../widgets/k_overlays.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
 import 'detail_sections.dart' show TechInfoSection;
@@ -88,6 +89,23 @@ enum LibraryItemAction {
   hideContinue,
   markPrevious,
   markSeason,
+  playlistRemove,
+  playlistUp,
+  playlistDown,
+}
+
+/// Where the item stands in the user's playlist whose page opened its menu
+/// (UI-083): the menu takes it out or moves it by one.
+class PlaylistPlace {
+  const PlaylistPlace({required this.onRemove, this.onUp, this.onDown});
+
+  final VoidCallback onRemove;
+
+  /// Null at the top.
+  final VoidCallback? onUp;
+
+  /// Null at the end.
+  final VoidCallback? onDown;
 }
 
 /// Actions that need [LibraryLists] (LIB-010).
@@ -106,7 +124,7 @@ const _notForKids = {
 /// chosen action. For an episode, [show] is its show when the caller has
 /// it (the preview names it, «Go to show» opens it). [continueAt] is the
 /// progress time of a «Continue watching» or «Up next» card: the menu then
-/// offers to hide it from Home.
+/// offers to hide it from Home. [playlist]: opened on a playlist's page.
 Future<void> showLibraryItemMenu(
   BuildContext context,
   LibraryItem item, {
@@ -114,6 +132,7 @@ Future<void> showLibraryItemMenu(
   ItemBadge? badge,
   LibraryItem? show,
   DateTime? continueAt,
+  PlaylistPlace? playlist,
 }) async {
   final l = context.l10n;
   final services = Services.read(context);
@@ -135,11 +154,19 @@ Future<void> showLibraryItemMenu(
   // core runs downloads.
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
+  // BUG-334: a show has no file of its own, its network episodes have.
+  final missing = offline == null || item.kind != ItemKind.show
+      ? const <String>[]
+      : await _episodesToDownload(services.library, offline, item);
+  if (!context.mounted) return;
+  final downloadable = item.kind == ItemKind.show
+      ? missing.isNotEmpty
+      : offlineCapable(item);
   final marks = watchMarksOf(services.library);
   final soon = {
     if (marks == null) LibraryItemAction.markUnwatched,
     if (lists == null) ..._needLists,
-    if (offline == null || !offlineCapable(item)) LibraryItemAction.download,
+    if (offline == null || !downloadable) LibraryItemAction.download,
   };
   // UI-025: movies and shows move to personal media where the library
   // keeps it; elsewhere the entry is not shown.
@@ -179,6 +206,7 @@ Future<void> showLibraryItemMenu(
   // picked. «Share» where a system share menu may be: not on a TV.
   final trailers =
       (item.kind == ItemKind.movie || item.kind == ItemKind.show) &&
+      !(services.profileControl.active?.hideArtwork ?? false) &&
       (services.library is LibraryTrailers ||
           services.jellyfin is JellyfinTrailers);
   final started =
@@ -203,6 +231,9 @@ Future<void> showLibraryItemMenu(
             ? null
             : a == LibraryItemAction.deleteMedia
             ? l.libraryDeleteReadOnlyNote
+            // BUG-334: nothing to wait for, the file is here already.
+            : a == LibraryItemAction.download && offline != null
+            ? l.libraryMenuOnDevice
             : l.libraryMenuSoon,
         destructive:
             a == LibraryItemAction.deleteDownload ||
@@ -224,17 +255,19 @@ Future<void> showLibraryItemMenu(
     onPreviewTap: () =>
         unawaited(_openDetails(context, services.library, item, show)),
     preview: LongPressMenuPreview(
-      art: Artwork(
-        // The art of the card it rose from: an episode without its own
-        // still shows its show's (home_feed, home_screen).
-        url:
-            item.backdropUrl ??
-            show?.backdropUrl ??
-            item.posterUrl ??
-            show?.posterUrl,
-        seed: item.id,
-        style: ArtStyle.backdrop,
-        title: item.title,
+      art: Builder(
+        builder: (context) => Artwork(
+          // The art of the card it rose from: an episode without its own
+          // still shows its show's (home_feed, home_screen).
+          url:
+              item.backdropUrl ??
+              show?.backdropUrl ??
+              posterOf(context, item) ??
+              posterOf(context, show),
+          seed: item.id,
+          style: ArtStyle.backdrop,
+          title: item.title,
+        ),
       ),
       title: item.title,
       subtitle: episode
@@ -269,6 +302,11 @@ Future<void> showLibraryItemMenu(
         if (continueAt != null) LibraryItemAction.hideContinue,
       ]),
       group([
+        if (playlist?.onUp != null) LibraryItemAction.playlistUp,
+        if (playlist?.onDown != null) LibraryItemAction.playlistDown,
+        if (playlist != null) LibraryItemAction.playlistRemove,
+      ]),
+      group([
         LibraryItemAction.playlist,
         if (labels != null) LibraryItemAction.rate,
         if (traktShown) LibraryItemAction.traktWatchlist,
@@ -295,20 +333,9 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.play:
       await playLibraryItem(context, item);
     case LibraryItemAction.markWatched:
-      await markWatched(
-        services.library,
-        item,
-        server: services.jellyfin,
-        trakt: services.trakt,
-      );
+      await markWatched(services.library, item, services: services);
     case LibraryItemAction.markUnwatched when marks != null:
-      await markUnwatched(
-        services.library,
-        marks,
-        item,
-        server: services.jellyfin,
-        trakt: services.trakt,
-      );
+      await markUnwatched(services.library, marks, item, services: services);
     case LibraryItemAction.favorite when lists != null:
       await setFavorite(context, lists, item, !favorite);
     case LibraryItemAction.playlist when lists != null:
@@ -316,7 +343,9 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.editMetadata:
       await showFixMatchDialog(context, item);
     case LibraryItemAction.download:
-      await downloadItem(context, item);
+      item.kind == ItemKind.show
+          ? await runOfflineDownload(context, (o) => o.downloadItems(missing))
+          : await downloadItem(context, item);
     case LibraryItemAction.deleteDownload:
       await confirmDeleteDownload(context, item.id, item.title);
     case LibraryItemAction.deleteMedia:
@@ -341,7 +370,7 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.copyLink:
       await _copyLink(context, AppLink.item(item.id));
     case LibraryItemAction.rate when labels != null:
-      await _rate(context, labels, item, rating, trakt);
+      await _rate(context, labels, item, rating);
     case LibraryItemAction.fileInfo when details != null:
       await _showFileInfo(context, details, item);
     case LibraryItemAction.hideContinue when continueAt != null:
@@ -358,6 +387,12 @@ Future<void> showLibraryItemMenu(
         item,
         season: chosen == LibraryItemAction.markSeason,
       );
+    case LibraryItemAction.playlistRemove:
+      playlist?.onRemove();
+    case LibraryItemAction.playlistUp:
+      playlist?.onUp?.call();
+    case LibraryItemAction.playlistDown:
+      playlist?.onDown?.call();
     case LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
         LibraryItemAction.playlist ||
@@ -434,9 +469,9 @@ Future<void> _rate(
   LibraryLabels labels,
   LibraryItem item,
   int? current,
-  TraktLink? trakt,
 ) async {
   final l = context.l10n;
+  final services = Services.read(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final picked = await showKDialog<int>(
     context: context,
@@ -454,12 +489,15 @@ Future<void> _rate(
     return;
   }
   Haptics.play(HapticEvent.success);
-  if (trakt?.account.value == null) return;
-  try {
-    await trakt!.setRating(item.id, stars);
-  } catch (e) {
-    debugPrint('Trakt rating of ${item.id} not sent: $e');
-  }
+  await services.tellServers(() async {
+    final trakt = services.trakt;
+    if (trakt?.account.value == null) return;
+    try {
+      await trakt!.setRating(item.id, stars);
+    } catch (e) {
+      debugPrint('Trakt rating of ${item.id} not sent: $e');
+    }
+  });
 }
 
 /// The 1–5 stars of «Оценить»: pops the stars picked, 0 for «Убрать
@@ -664,6 +702,25 @@ Future<void> _openShow(
 /// What the preview of a menu shows besides the art.
 typedef _Peek = ({double? progress, LibraryItem? resume});
 
+/// The network episodes of [show] that are not on this device yet.
+Future<List<String>> _episodesToDownload(
+  Library library,
+  OfflineController offline,
+  LibraryItem show,
+) async {
+  try {
+    return [
+      for (final e in await library.episodes(show.id).first)
+        if (offlineCapable(e) &&
+            offline.stateOf(e.id)?.state != OfflineState.done)
+          e.id,
+    ];
+  } catch (e) {
+    debugPrint('Episodes of ${show.id} not read: $e');
+    return const [];
+  }
+}
+
 Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
   try {
     if (item.kind == ItemKind.show) {
@@ -771,6 +828,9 @@ IconData _icon(
   LibraryItemAction.hideContinue => Icons.visibility_off_outlined,
   LibraryItemAction.markPrevious => Icons.done_all,
   LibraryItemAction.markSeason => Icons.playlist_add_check_rounded,
+  LibraryItemAction.playlistRemove => Icons.playlist_remove_rounded,
+  LibraryItemAction.playlistUp => Icons.arrow_upward_rounded,
+  LibraryItemAction.playlistDown => Icons.arrow_downward_rounded,
 };
 
 String _label(
@@ -805,16 +865,31 @@ String _label(
   LibraryItemAction.hideContinue => l.libraryMenuHideContinue,
   LibraryItemAction.markPrevious => l.showMarkPreviousWatched,
   LibraryItemAction.markSeason => l.showMarkSeasonWatched,
+  LibraryItemAction.playlistRemove => l.musicPlaylistRemoveTrack,
+  LibraryItemAction.playlistUp => l.libraryPlaylistMoveUp,
+  LibraryItemAction.playlistDown => l.libraryPlaylistMoveDown,
 };
 
 /// Plays a movie from its saved position; a show from its episode in
 /// progress, else its first unwatched episode, else the first one.
-Future<void> playLibraryItem(BuildContext context, LibraryItem item) async {
+/// [wanted] and [clear]: as in [playVideo].
+Future<void> playLibraryItem(
+  BuildContext context,
+  LibraryItem item, {
+  bool Function()? wanted,
+  Future<bool> Function()? clear,
+}) async {
   final library = Services.read(context).library;
   if (item.kind != ItemKind.show) {
     final start = resumePositionMs(await library.progress(item.id));
     if (context.mounted) {
-      await playVideo(context, item, startPositionMs: start);
+      await playVideo(
+        context,
+        item,
+        startPositionMs: start,
+        wanted: wanted,
+        clear: clear,
+      );
     }
     return;
   }
@@ -839,16 +914,22 @@ Future<void> playLibraryItem(BuildContext context, LibraryItem item) async {
   }
   next ??= episodes.first;
   if (context.mounted) {
-    await playVideo(context, next, startPositionMs: start);
+    await playVideo(
+      context,
+      next,
+      startPositionMs: start,
+      wanted: wanted,
+      clear: clear,
+    );
   }
 }
 
-/// Marks a movie (or every episode of a show) as watched.
+/// Marks a movie (or every episode of a show) as watched, on the servers of
+/// [services] too.
 Future<void> markWatched(
   Library library,
   LibraryItem item, {
-  JellyfinLink? server,
-  TraktLink? trakt,
+  AppServices? services,
 }) async {
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
@@ -865,20 +946,26 @@ Future<void> markWatched(
         watched: true,
       ),
     );
-    // NET-014: a Jellyfin item is marked at the server too.
-    try {
-      await server?.setWatched(t.id, true);
-    } catch (e) {
-      debugPrint('Jellyfin watched mark of ${t.id} not sent: $e');
-    }
-    // SYNC-011: and on Trakt, when signed in.
-    try {
-      await trakt?.setWatched(t.id, true);
-    } catch (e) {
-      debugPrint('Trakt watched mark of ${t.id} not sent: $e');
-    }
+    await _tellWatched(services, t.id, true);
   }
 }
+
+Future<void> _tellWatched(AppServices? services, String id, bool watched) =>
+    services?.tellServers(() async {
+      // NET-014: a Jellyfin item is marked at the server too.
+      try {
+        await services.jellyfin?.setWatched(id, watched);
+      } catch (e) {
+        debugPrint('Jellyfin watched mark of $id not sent: $e');
+      }
+      // SYNC-011: and on Trakt, when signed in; it forgets the plays too.
+      try {
+        await services.trakt?.setWatched(id, watched);
+      } catch (e) {
+        debugPrint('Trakt watched mark of $id not sent: $e');
+      }
+    }) ??
+    Future.value();
 
 /// Clears the watched mark of a movie (or of every episode of a show),
 /// QA-015.
@@ -886,25 +973,13 @@ Future<void> markUnwatched(
   Library library,
   LibraryWatchMarks marks,
   LibraryItem item, {
-  JellyfinLink? server,
-  TraktLink? trakt,
+  AppServices? services,
 }) async {
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
       : [item];
   for (final t in targets) {
     await marks.markUnwatched(t.id);
-    // NET-014: a Jellyfin item is unmarked at the server too.
-    try {
-      await server?.setWatched(t.id, false);
-    } catch (e) {
-      debugPrint('Jellyfin unwatched mark of ${t.id} not sent: $e');
-    }
-    // SYNC-011: Trakt forgets the plays too.
-    try {
-      await trakt?.setWatched(t.id, false);
-    } catch (e) {
-      debugPrint('Trakt unwatched mark of ${t.id} not sent: $e');
-    }
+    await _tellWatched(services, t.id, false);
   }
 }

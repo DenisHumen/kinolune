@@ -23,6 +23,10 @@ RUN dnf -y install --setopt=install_weak_deps=False golang && dnf clean all
 ENV GOCACHE=/tmp/go-cache GOPATH=/tmp/go GOTOOLCHAIN=local \
     GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOFLAGS=-mod=readonly
 COPY installer/go.mod installer/go.sum /src/installer/
+# The terminal kit shared with kinolune-console (go.mod replaces the modules).
+COPY i18n/ /src/i18n/
+COPY console/go.mod console/go.sum /src/console/
+COPY console/kit/ /src/console/kit/
 RUN cd /src/installer && go mod download
 COPY installer/cmd/ /src/installer/cmd/
 COPY installer/internal/ /src/installer/internal/

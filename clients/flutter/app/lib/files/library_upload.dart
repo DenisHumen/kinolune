@@ -36,6 +36,7 @@ import 'package:pa_library/pa_library.dart'
 import '../l10n/l10n.dart';
 import '../library/live_upload_card.dart';
 import '../library/live_uploads.dart';
+import '../profiles/profile_flows.dart';
 import '../screens/downloads_screen.dart';
 import '../services/app_services.dart';
 import '../sources/source_manager.dart';
@@ -676,6 +677,12 @@ Future<List<UploadJob>> addToLibrary(
     _snack(context, l.libUploadUnavailable);
     return const [];
   }
+  // BUG-337: «Add to the library» is hidden in a restricted profile, a file
+  // dropped or shared is the same.
+  if (!await ensureSourcesAllowed(context, why: l.libUploadParentPin) ||
+      !context.mounted) {
+    return const [];
+  }
   final items = [for (final r in picked) sortDropped(libraryLocalFs, r)];
   final toLibrary = items.where(
     (i) => i.kind != DropKind.personal && i.kind != DropKind.unsupported,
@@ -1106,7 +1113,7 @@ class _LibraryUploadTile extends StatelessWidget {
     };
     return ListTile(
       key: ValueKey('library-upload-${j.name}'),
-      contentPadding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      contentPadding: d.pageSides,
       leading: Icon(switch (j.state) {
         UploadState.done => Icons.check_circle_outline,
         UploadState.failed when j.retryAt != null => Icons.wifi_off_rounded,

@@ -6,11 +6,16 @@
 // runs the Last.fm and ListenBrainz sign-ins. The rules and the offline
 // queue themselves are tested in the core (`pa-scrobble`).
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/music/scrobbling.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
+
+import 'support/locking_secure_store.dart';
 
 class _Backend implements ScrobbleBackend {
   final calls = <String>[];
@@ -77,6 +82,17 @@ class _Backend implements ScrobbleBackend {
   }
 }
 
+/// The keychain answers when the test says so.
+class _SlowStore extends LockingSecureStore {
+  Completer<void> answered = Completer();
+
+  @override
+  Future<String?> read(String key) async {
+    await answered.future;
+    return super.read(key);
+  }
+}
+
 PlayRequest _t(String id, {String? artist = 'Band'}) => PlayRequest(
   uri: '/m/$id.flac',
   itemId: id,
@@ -90,7 +106,7 @@ void main() {
   late FakePlayerEngine engine;
   late MusicPlayerController player;
   late _Backend backend;
-  late MemorySecureStore store;
+  late LockingSecureStore store;
   late DateTime now;
   var profile = 'kid';
 
@@ -108,7 +124,7 @@ void main() {
       engineFactory: ({bool video = true}) => engine,
     );
     backend = _Backend();
-    store = MemorySecureStore();
+    store = LockingSecureStore();
     now = DateTime.utc(2026, 11, 24, 12);
     profile = 'kid';
   });
@@ -213,6 +229,106 @@ void main() {
     expect(s.accounts.listenbrainzConnected, isFalse);
   });
 
+  group('connected while the keychain is silent (UI-076)', () {
+    late _SlowStore slow;
+    ScrobbleAccounts saved(String who) => ScrobbleAccounts.fromJson(
+      jsonDecode(slow.values[scrobbleAccountsKey(who)] ?? '{}'),
+    );
+
+    setUp(() {
+      store = slow = _SlowStore();
+      slow.values[scrobbleAccountsKey('kid')] = jsonEncode(
+        const ScrobbleAccounts(
+          lastfmName: 'kid-fm',
+          lastfmSession: 'sk-kid',
+        ).toJson(),
+      );
+    });
+
+    test('the other account stays, and the music is reported', () async {
+      final s = controller();
+      addTearDown(s.dispose);
+      unawaited(s.load());
+      expect(s.waits, isTrue);
+      final connected = s.connectListenbrainz('good');
+      await pumpEventQueue();
+      expect(saved('kid').listenbrainzToken, isNull);
+      slow.answered.complete();
+      await connected;
+      expect(s.waits, isFalse);
+      expect(saved('kid').lastfmSession, 'sk-kid');
+      expect(saved('kid').listenbrainzToken, 'good');
+      expect(backend.config, (lastfm: 'sk-kid', key: null, lb: 'good'));
+      await player.play([_t('1')]);
+      await pumpEventQueue();
+      expect(backend.calls, ['start:1:Band/Song 1:0']);
+    });
+
+    test('before the first load too', () async {
+      final s = controller();
+      addTearDown(s.dispose);
+      slow.answered.complete();
+      await s.connectListenbrainz('good');
+      expect(saved('kid').lastfmSession, 'sk-kid');
+      expect(saved('kid').listenbrainzToken, 'good');
+    });
+
+    test('after a switch it is the new profile’s', () async {
+      final s = controller();
+      addTearDown(s.dispose);
+      slow.answered.complete();
+      await s.load();
+      profile = 'mum';
+      slow.answered = Completer();
+      s.detach();
+      final connected = s.connectListenbrainz('good');
+      await pumpEventQueue();
+      unawaited(s.load());
+      slow.answered.complete();
+      await connected;
+      expect(saved('kid').lastfmSession, 'sk-kid');
+      expect(saved('kid').listenbrainzToken, isNull);
+      expect(saved('mum').listenbrainzToken, 'good');
+      expect(saved('mum').lastfmSession, isNull);
+    });
+
+    test('asked for before a switch it is nobody’s', () async {
+      final s = controller();
+      addTearDown(s.dispose);
+      unawaited(s.load());
+      final refused = expectLater(
+        s.connectListenbrainz('good'),
+        throwsA(isA<ScrobbleException>()),
+      );
+      await pumpEventQueue();
+      profile = 'mum';
+      unawaited(s.switchProfile());
+      slow.answered.complete();
+      await refused;
+      await pumpEventQueue();
+      expect(saved('kid').listenbrainzToken, isNull);
+      expect(slow.values[scrobbleAccountsKey('mum')], isNull);
+      expect(s.enabled, isFalse);
+    });
+
+    // A wait that never ends takes the whole isolate with it, so a failure
+    // here is a hung run.
+    test('and the app is closed: the wait ends', () async {
+      final s = controller();
+      unawaited(s.load());
+      final refused = expectLater(
+        s.connectListenbrainz('good'),
+        throwsA(isA<ScrobbleException>()),
+      );
+      await pumpEventQueue();
+      s.dispose();
+      slow.answered.complete();
+      await refused;
+      expect(saved('kid').listenbrainzToken, isNull);
+      expect(saved('kid').lastfmSession, 'sk-kid');
+    });
+  });
+
   test('without the core nothing runs', () async {
     final s = MusicScrobbleController(
       backend: null,
@@ -224,5 +340,48 @@ void main() {
     await s.load();
     expect(s.available, isFalse);
     await s.flush();
+    await expectLater(s.disconnectLastfm(), throwsA(isA<ScrobbleException>()));
+  });
+
+  // BUG-259: a keychain that is locked (a start in the background).
+  test('a locked keychain loses no service', () async {
+    final first = controller();
+    addTearDown(first.dispose);
+    await first.load();
+    await first.setLastfmKey('key', 'sec');
+    await first.finishLastfm('tok');
+
+    store.locked = true;
+    final s = controller();
+    addTearDown(s.dispose);
+    await expectLater(s.load(), throwsA(isA<SecureStoreException>()));
+    expect(s.enabled, isFalse);
+    await expectLater(
+      s.connectListenbrainz('good'),
+      throwsA(isA<SecureStoreException>()),
+    );
+    expect(s.accounts.listenbrainzConnected, isFalse);
+
+    // Connected before the accounts were read again: Last.fm stays.
+    store.locked = false;
+    await s.connectListenbrainz('good');
+    expect(s.accounts.lastfmConnected, isTrue);
+    expect(s.accounts.listenbrainzConnected, isTrue);
+  });
+
+  test('a profile whose accounts are not read has none', () async {
+    final s = controller();
+    addTearDown(s.dispose);
+    await s.load();
+    await s.connectListenbrainz('good');
+    profile = 'parent';
+    store.locked = true;
+    await expectLater(s.switchProfile(), throwsA(isA<SecureStoreException>()));
+    expect(s.enabled, isFalse);
+    expect(backend.config?.lb, isNull);
+    store.locked = false;
+    await s.load();
+    expect(s.enabled, isFalse);
+    expect(store.values.keys, [scrobbleAccountsKey('kid')]);
   });
 }

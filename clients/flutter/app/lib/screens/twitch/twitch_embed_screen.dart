@@ -44,6 +44,7 @@ import '../../features/twitch/chat/chat_model.dart';
 import '../../flavor.dart';
 import '../../integration/player.dart'
     show
+        SystemPip,
         closeWindowFullscreen,
         ownsWindowFullscreen,
         setWindowFullscreen,
@@ -56,7 +57,10 @@ import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_embed.dart';
 import '../../twitch/twitch_embed_watchdog.dart';
 import '../../twitch/twitch_service.dart';
+import '../../twitch/webkit_codecs.dart';
 import '../../widgets/error_boundary.dart';
+import 'channel/clip_player.dart' show TwitchClipCodecNotice;
+import '../video_opening.dart';
 import 'twitch_clip.dart';
 import 'twitch_embed_desktop.dart';
 import 'twitch_follow.dart';
@@ -129,24 +133,68 @@ Future<void> openTwitchEmbed(
   TwitchEmbedEngine? engine,
   TwitchChatFactory? chat,
   TwitchEmbedWatchdog? watchdog,
-}) => Navigator.of(context, rootNavigator: true).push(
-  // A player screen like pa_player's: over the whole window (no sidebar),
-  // so fullscreen leaves nothing but the video (TWI-029).
-  // BUG-026: a failure while building (a web view call the platform lacks)
-  // is an error screen with «Назад», not a gray window.
-  MaterialPageRoute<void>(
-    builder: (_) => ErrorBoundary(
-      name: 'twitch-embed',
-      child: TwitchEmbedScreen(
-        target: target,
-        surface: surface,
-        engine: engine,
-        chat: chat,
-        watchdog: watchdog,
+}) async {
+  // UI-076: before anything is waited for.
+  VideoOpening.drop(forVideo: true);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  // BUG-278: WebKitGTK without an H.264 decoder plays the stream as a black
+  // box; say what to install instead (as the clips do, BUG-065).
+  if (surface == null &&
+      (engine ?? twitchEmbedEngine) == TwitchEmbedEngine.webKitGtk &&
+      await webKitH264Available() == false) {
+    if (!navigator.mounted) return;
+    surface = NoCodecTwitchSurface.factory(target.url);
+  }
+  await navigator.push(
+    // A player screen like pa_player's: over the whole window (no sidebar),
+    // so fullscreen leaves nothing but the video (TWI-029).
+    // BUG-026: a failure while building (a web view call the platform lacks)
+    // is an error screen with «Назад», not a gray window.
+    MaterialPageRoute<void>(
+      builder: (_) => ErrorBoundary(
+        name: 'twitch-embed',
+        child: TwitchEmbedScreen(
+          target: target,
+          surface: surface,
+          engine: engine,
+          chat: chat,
+          watchdog: watchdog,
+        ),
       ),
     ),
-  ),
-);
+  );
+}
+
+/// BUG-278: in place of the web view on a Linux without an H.264 decoder:
+/// the package to install and «Открыть на Twitch». The chat still works.
+class NoCodecTwitchSurface implements TwitchEmbedSurface {
+  const NoCodecTwitchSurface(this.url);
+
+  final String url;
+
+  static TwitchEmbedSurfaceFactory factory(String url) =>
+      ({
+        required String html,
+        required Uri baseUrl,
+        required void Function(String message) onMessage,
+        required void Function(Uri url) onExternalLink,
+        void Function(bool fullscreen)? onFullscreen,
+        VoidCallback? onBack,
+      }) => NoCodecTwitchSurface(url);
+
+  @override
+  Widget build(BuildContext context) => TwitchClipCodecNotice(
+    url: url,
+    title: context.l10n.twitchEmbedCodecTitle,
+    command: systemGstreamerInstallCommand(),
+  );
+
+  @override
+  Future<void> runJavaScript(String script) async {}
+
+  @override
+  void dispose() {}
+}
 
 /// Registers the embed as the Twitch section's player where a web view
 /// exists (TWI-005, TWI-029). Without its runtime a desktop keeps "Open on
@@ -268,6 +316,8 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     _services = Services.read(context);
     _start();
     _services.sleepTimer.attach(this);
+    // BUG-263: a Mac's window was closed, the app stays.
+    SystemPip.instance.dismissals.addListener(sleepPause);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // Twitch: the embed is at least 400×300; a phone shows it landscape.
@@ -606,6 +656,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
 
   @override
   void dispose() {
+    SystemPip.instance.dismissals.removeListener(sleepPause);
     // PLAY-022: the timer belongs to this viewing.
     _services.sleepTimer
       ..detach(this)
@@ -647,7 +698,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
           : KeyedSubtree(
               key: ValueKey('twitch-embed-surface-$_attempt'),
               child: ForeignPlayerScope(
-                watching: true,
+                watching: _surface is! NoCodecTwitchSurface,
                 child: _surface.build(context),
               ),
             ),

@@ -21,9 +21,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../integration/library.dart' show ItemKind;
 import '../screens/home_feed.dart';
 import '../services/app_services.dart';
 import '../widgets/artwork.dart';
+import '../widgets/local_pictures.dart';
 import 'app_links.dart';
 
 const _tvChannel = MethodChannel('app.kinolune/tv');
@@ -146,10 +148,10 @@ List<WatchNextCard> watchNextCards(
     out.add(
       WatchNextCard(
         key: ep.id,
-        kind: 'episode',
+        kind: ep.kind == ItemKind.movie ? 'movie' : 'episode',
         next: true,
         title: u.show.title,
-        episodeTitle: ep.title,
+        episodeTitle: ep.kind == ItemKind.movie ? null : ep.title,
         season: ep.season,
         episode: ep.episode,
         engagement: u.after,
@@ -261,6 +263,7 @@ class AndroidTvLauncher {
     required this.services,
     required this.onLink,
     this.channel = _tvChannel,
+    this.publish = true,
     Future<TvArtFiles> Function()? art,
     this.debounce = const Duration(milliseconds: 1500),
   }) : _art = art ?? TvArtFiles.open;
@@ -269,6 +272,9 @@ class AndroidTvLauncher {
   final Future<void> Function(AppLink link) onLink;
   final Duration debounce;
   final MethodChannel channel;
+
+  /// False: only the links, the row stays as it is ("just watch").
+  final bool publish;
   final Future<TvArtFiles> Function() _art;
 
   final _subs = <StreamSubscription<Object?>>[];
@@ -283,11 +289,17 @@ class AndroidTvLauncher {
   bool _publishing = false;
   bool _again = false;
 
+  /// Whose handler the channel has now. On a profile switch the new screen
+  /// starts before the old one is disposed (as in [LaunchLinks]).
+  static AndroidTvLauncher? _current;
+
   Future<void> start() async {
+    _current = this;
     channel.setMethodCallHandler(_onCall);
     try {
       final link = await channel.invokeMethod<String>('takeLink');
       if (link != null) _deliver(link);
+      if (!publish) return;
       final supported =
           await channel.invokeMethod<bool>('watchNextSupported') ?? false;
       if (!supported || _disposed) return;
@@ -327,6 +339,8 @@ class AndroidTvLauncher {
       unawaited(s.cancel());
     }
     services.profileControl.removeListener(_schedule);
+    if (!identical(_current, this)) return;
+    _current = null;
     channel.setMethodCallHandler(null);
   }
 
@@ -380,6 +394,15 @@ class AndroidTvLauncher {
 
   Future<void> _publish() async {
     if (_disposed) return;
+    if (!_hidden) {
+      await findPosters([
+        for (final e in _continue)
+          if (e.imageUrl == null) e.item,
+        for (final u in _upNext)
+          if ((u.episode.backdropUrl ?? u.show.backdropUrl) == null) u.show,
+      ]);
+      if (_disposed) return;
+    }
     final cards = _hidden
         ? const <WatchNextCard>[]
         : watchNextCards(_continue, _upNext);

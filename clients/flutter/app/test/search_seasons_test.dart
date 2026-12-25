@@ -81,7 +81,7 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.shows));
     await settle(t);
     expect(find.byType(SeasonCard), findsNothing);
-    final field = find.byKey(const ValueKey('library-tab-search'));
+    final field = await openLibrarySearch(t);
     await t.enterText(field, 'Moonlit');
     await settle(t);
     expect(find.byType(SeasonCard), findsNWidgets(3));

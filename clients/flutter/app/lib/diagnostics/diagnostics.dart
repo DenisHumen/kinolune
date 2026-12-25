@@ -144,6 +144,7 @@ const diagnosticsConfigKeys = [
   Preferences.trickplayGenerate,
   Preferences.displayMatch,
   Preferences.monitorFrameRate,
+  Preferences.appleEngine,
   Preferences.audioOutputMode,
   Preferences.androidPlayer,
   Preferences.subtitleSettings,

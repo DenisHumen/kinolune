@@ -1,0 +1,24 @@
+Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          anna
+
+  Summary               │ Storage / media
+  Storage         ■     │
+  Shared folders        │ ▲ Needs attention
+  Services        ■     │   A disk is missing. Files are safe, but if one more
+  Network               │   fails they may be lost. Replace the disk.
+  Updates         ▲     │
+  Users                 │ Layout  Mirror (btrfs raid1)
+  Log                   │ Used    2.8 of 4.0 TB (70 %)
+  Power                 │ Free    1.2 TB
+  Command line          │
+                        │ Disks in the pool
+                        │   ● sdb1       Healthy           errors: 0
+                        │   ■ disk 2     Missing
+                        │
+                        │ > Replace disk…
+                        │
+                        │
+                        │
+                        │
+                        │
+────────────────────────────────────────────────────────────────────────────────
+↑↓ select · Enter open · Esc back · ? help

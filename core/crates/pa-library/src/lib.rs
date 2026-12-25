@@ -19,7 +19,8 @@
 //! own categories, tags and star ratings; LIB-022) and [`personal`]
 //! (personal media libraries with locks, never recognized; UI-025) and
 //! [`taste`] (on-device watch journal, taste and the `Recommender` seam;
-//! LIB-032).
+//! LIB-032) and [`twitch_chat`] (the user's Twitch conversations and the
+//! recent chat; TWI-053).
 //!
 //! ```
 //! let conn = pa_library::open_in_memory().unwrap();
@@ -39,6 +40,7 @@ pub mod labels;
 pub mod lists;
 mod migrations;
 pub mod music;
+pub mod nested_sources;
 pub mod personal;
 pub mod profiles;
 pub mod progress;
@@ -48,6 +50,7 @@ pub mod search;
 pub mod skip;
 pub mod taste;
 pub mod twitch;
+pub mod twitch_chat;
 pub mod views;
 
 use std::fmt;
@@ -61,6 +64,7 @@ pub use repair::{
 };
 pub use rusqlite;
 
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
 /// Checksums of seven released migrations whose comments were edited on
@@ -205,6 +209,8 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection, Error> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     migrate(&mut conn)?;
     container::follow(&conn, &path.to_string_lossy())?;
+    // TWI-053: after a rollback the lines the user deleted since go again.
+    twitch_chat::reapply(&conn, path)?;
     profiles::activate_recent(&conn)?;
     Ok(conn)
 }
@@ -230,6 +236,10 @@ pub fn configure(conn: &Connection) -> Result<(), Error> {
     // [`durably`] writes.
     conn.pragma_update(None, "checkpoint_fullfsync", true)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
+    // BUG-344: without it SQLite parses a cached statement again on every use,
+    // in case another plan suits the new values better. A show of a thousand
+    // episodes spent three quarters of its time on that.
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_QPSG, true)?;
     Ok(())
 }
 
@@ -378,4 +388,28 @@ fn user_tables(conn: &Connection) -> Result<Vec<String>, Error> {
         .query_map([], |r| r.get(0))?
         .collect::<Result<Vec<String>, _>>()?;
     Ok(names)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// BUG-344: a statement out of the cache is not parsed again. rusqlite
+    /// clears its values on the way back into the cache.
+    #[test]
+    fn a_cached_statement_is_parsed_once() {
+        let conn = open_in_memory().unwrap();
+        for id in 1000..1010 {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT f.fingerprint FROM match_episodes me
+                     JOIN matches m ON m.id = me.match_id AND m.state <> 'rejected'
+                     JOIN files f ON f.id = m.file_id
+                     WHERE me.episode_id = ?1 AND f.fingerprint IS NOT NULL",
+                )
+                .unwrap();
+            assert!(!stmt.exists([id]).unwrap());
+            assert_eq!(stmt.get_status(rusqlite::StatementStatus::RePrepare), 0);
+        }
+    }
 }

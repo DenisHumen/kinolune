@@ -11,9 +11,11 @@ import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import '../../features/audiobooks/audiobook_service.dart';
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
+import '../../profiles/grown_ups_only.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
 import '../sources_screen.dart';
+import '../../widgets/anchored_grid.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
@@ -74,14 +76,16 @@ class AudiobooksScreen extends StatelessWidget {
                   title: l.audiobookEmptyTitle,
                   message: l.audiobookEmptyMessage,
                   // DSN-028 №4: the one button that fixes it.
-                  action: KButton(
-                    key: const ValueKey('audiobooks-empty-sources'),
-                    primary: true,
-                    icon: Icons.folder_open_outlined,
-                    label: l.sourcesManage,
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SourcesScreen(),
+                  action: GrownUpsOnly(
+                    child: KButton(
+                      key: const ValueKey('audiobooks-empty-sources'),
+                      primary: true,
+                      icon: Icons.folder_open_outlined,
+                      label: l.sourcesManage,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SourcesScreen(),
+                        ),
                       ),
                     ),
                   ),
@@ -116,9 +120,10 @@ class AudiobooksScreen extends StatelessWidget {
               ),
               SliverPadding(
                 padding: musicPagePadding(d),
-                sliver: SliverGrid(
+                sliver: AnchoredSliverGrid(
                   key: const ValueKey('audiobooks-grid'),
                   gridDelegate: CardGridDelegate(
+                    foldGutter: d.foldGutter,
                     minItemWidth: d.albumWidth,
                     mainSpacing: 18,
                     crossSpacing: d.gap,

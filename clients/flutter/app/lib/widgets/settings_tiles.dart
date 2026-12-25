@@ -15,9 +15,16 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'dialog_option.dart';
 import 'focusable.dart';
 import 'k_overlays.dart';
 import 'k_panel.dart';
+import 'k_switch.dart';
+
+/// Space round the light plaque of a focused row on a TV. The plaque is the
+/// focus of a row in a panel, as in the navigation and in menus: no line
+/// round it (DSN-053); the ring is for what stands by itself.
+const tvPlaqueGap = 1.0;
 
 /// A titled panel of settings rows.
 class SettingsSection extends StatelessWidget {
@@ -47,41 +54,50 @@ class SettingsSection extends StatelessWidget {
         child: KPanel(
           padding: EdgeInsets.all(d.isTv ? 16 : 18),
           borderRadius: BorderRadius.circular(d.panelRadius * .75),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // A header with an icon puts the icon and the title in the
-              // columns of the rows below it (SettingsTile: 12 + 24 + 14).
-              if (!headless)
-                Semantics(
-                  header: true,
-                  child: Padding(
-                    padding: EdgeInsets.only(left: icon != null ? 12 : 0),
-                    child: Row(
-                      children: [
-                        if (icon != null) ...[
-                          Icon(icon, size: 24, color: KColors.accentSoft),
-                          const SizedBox(width: 14),
+          // BUG-338: every text its own node. Together they made one long
+          // «heading» of the section, even of the page around it.
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // A header with an icon puts the icon and the title in the
+                // columns of the rows below it (SettingsTile: 12 + 24 + 14).
+                if (!headless)
+                  Semantics(
+                    header: true,
+                    child: Padding(
+                      padding: EdgeInsets.only(left: icon != null ? 12 : 0),
+                      child: Row(
+                        children: [
+                          if (icon != null) ...[
+                            Icon(icon, size: 24, color: KColors.accentSoft),
+                            const SizedBox(width: 14),
+                          ],
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleLarge,
+                            ),
+                          ),
                         ],
-                        Expanded(
-                          child: Text(title, style: theme.textTheme.titleLarge),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              if (subtitle != null) ...[
-                if (!headless) const SizedBox(height: 2),
-                Padding(
-                  padding: EdgeInsets.only(
-                    left: !headless && icon != null ? 50 : 0,
+                if (subtitle != null) ...[
+                  if (!headless) const SizedBox(height: 2),
+                  Padding(
+                    padding: EdgeInsets.only(
+                      left: !headless && icon != null ? 50 : 0,
+                    ),
+                    child: Text(subtitle!, style: theme.textTheme.bodySmall),
                   ),
-                  child: Text(subtitle!, style: theme.textTheme.bodySmall),
-                ),
+                ],
+                const SizedBox(height: 12),
+                ...children,
               ],
-              const SizedBox(height: 12),
-              ...children,
-            ],
+            ),
           ),
         ),
       ),
@@ -121,9 +137,13 @@ class SettingsTile extends StatelessWidget {
     this.toggled,
     this.haptic = HapticEvent.tap,
     this.leading,
+    this.autofocus = false,
   });
 
   final IconData icon;
+
+  /// Takes the focus when the page opens (the first row on a TV).
+  final bool autofocus;
 
   /// Drawn instead of [icon] (an avatar in the list of profiles).
   final Widget? leading;
@@ -154,9 +174,11 @@ class SettingsTile extends StatelessWidget {
         // A row without its own action around its own buttons (a source
         // with Rescan and Remove) is no Tab stop itself (UI-021).
         focusable: onTap != null || trailing == null,
+        autofocus: autofocus,
         focusScale: 1.0,
         light: false,
         shadow: false,
+        frame: !d.isTv,
         radius: d.controlRadius,
         semanticLabel: title,
         toggled: toggled,
@@ -168,9 +190,10 @@ class SettingsTile extends StatelessWidget {
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
+            margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
             padding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: d.isTv ? 12 : 10,
+              horizontal: d.isTv ? 12 - tvPlaqueGap : 12,
+              vertical: d.isTv ? 12 - tvPlaqueGap : 10,
             ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(d.controlRadius),
@@ -212,13 +235,10 @@ class SettingsTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                trailing ??
-                    (onTap != null
-                        ? Icon(
-                            Icons.chevron_right,
-                            color: ink ?? KColors.textTertiary,
-                          )
-                        : const SizedBox.shrink()),
+                if (trailing case final trailing?)
+                  _OnPlaque(plaque: plaque, child: trailing)
+                else if (onTap != null)
+                  Icon(Icons.chevron_right, color: ink ?? KColors.textTertiary),
               ],
             ),
           );
@@ -237,11 +257,17 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
+    this.subtitleLines = 2,
+    this.autofocus = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+
+  /// More where the text must be read to its end.
+  final int subtitleLines;
+  final bool autofocus;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -258,18 +284,17 @@ class SettingsSwitchTile extends StatelessWidget {
     icon: icon,
     title: title,
     subtitle: subtitle,
-    subtitleLines: 2,
+    subtitleLines: subtitleLines,
+    autofocus: autofocus,
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch.adaptive(
-          value: value,
-          onChanged: _toggle,
-          // DSN-029 review: the off state stays readable on the glass
-          // (WCAG 1.4.11): a lighter thumb and outline; on is the theme's.
-          thumbColor: _offOnly(KColors.textSecondary),
-          trackOutlineColor: _offOnly(KColors.textTertiary),
-          trackColor: _offOnly(KColors.overlay(.06)),
+        child: Builder(
+          builder: (context) => KSwitch(
+            value: value,
+            onChanged: _toggle,
+            onPlaque: _OnPlaque.of(context),
+          ),
         ),
       ),
     ),
@@ -278,15 +303,19 @@ class SettingsSwitchTile extends StatelessWidget {
   );
 }
 
-/// [color] for a switch that is off and enabled; the theme otherwise.
-WidgetStateProperty<Color?> _offOnly(Color color) =>
-    WidgetStateProperty.resolveWith(
-      (states) =>
-          states.contains(WidgetState.selected) ||
-              states.contains(WidgetState.disabled)
-          ? null
-          : color,
-    );
+/// Whether the row around is the light plaque of the remote's focus: what is
+/// light on the glass cannot be seen on it.
+class _OnPlaque extends InheritedWidget {
+  const _OnPlaque({required this.plaque, required super.child});
+
+  final bool plaque;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OnPlaque>()?.plaque ?? false;
+
+  @override
+  bool updateShouldNotify(_OnPlaque old) => old.plaque != plaque;
+}
 
 /// A row that shows the current choice and opens a dialog to pick another.
 /// Options get the keys `<key>-<index>` when the tile has a [ValueKey].
@@ -321,7 +350,7 @@ class SettingsChoiceTile<T> extends StatelessWidget {
         title: Text(title),
         children: [
           for (final (i, o) in options.indexed)
-            SimpleDialogOption(
+            DialogOption(
               key: prefix == null ? null : ValueKey('$prefix-$i'),
               onPressed: () => Navigator.of(context).pop((o,)),
               child: Semantics(
@@ -329,11 +358,12 @@ class SettingsChoiceTile<T> extends StatelessWidget {
                 inMutuallyExclusiveGroup: true,
                 child: Row(
                   children: [
-                    Icon(
-                      o == value
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      size: 20,
+                    // DSN-053: the chosen one has a tick, the others nothing.
+                    SizedBox(
+                      width: 20,
+                      child: o == value
+                          ? const Icon(Icons.check_rounded, size: 20)
+                          : null,
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: Text(label(o))),

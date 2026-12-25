@@ -105,6 +105,9 @@ const STATUS_ACCOUNT_RESTRICTION: u32 = 0xC000_006E;
 const STATUS_INVALID_LOGON_HOURS: u32 = 0xC000_006F;
 const STATUS_PASSWORD_EXPIRED: u32 = 0xC000_0071;
 const STATUS_ACCOUNT_DISABLED: u32 = 0xC000_0072;
+/// Not from a server: libsmb2 (`SMB2_STATUS_SHUTDOWN`) ends the requests still
+/// waiting on a connection with it when the connection is gone (BUG-361).
+const STATUS_SHUTDOWN: u32 = 0xFFFF_FFFF;
 const STATUS_IO_TIMEOUT: u32 = 0xC000_00B5;
 const STATUS_FILE_IS_A_DIRECTORY: u32 = 0xC000_00BA;
 const STATUS_NOT_SUPPORTED: u32 = 0xC000_00BB;
@@ -223,7 +226,8 @@ fn classify(op: Op, errno: i32, nt: u32, message: &str) -> ErrorKind {
         | STATUS_CONNECTION_DISCONNECTED
         | STATUS_CONNECTION_RESET
         | STATUS_CONNECTION_REFUSED
-        | STATUS_USER_SESSION_DELETED => return ErrorKind::Unavailable,
+        | STATUS_USER_SESSION_DELETED
+        | STATUS_SHUTDOWN => return ErrorKind::Unavailable,
         STATUS_NOT_SUPPORTED | STATUS_NOT_SAME_DEVICE => return ErrorKind::Unsupported,
         STATUS_OBJECT_NAME_COLLISION => return ErrorKind::AlreadyExists,
         STATUS_DISK_FULL | STATUS_QUOTA_EXCEEDED => return ErrorKind::StorageFull,
@@ -247,18 +251,31 @@ fn classify(op: Op, errno: i32, nt: u32, message: &str) -> ErrorKind {
     if lower.contains("timeout") || lower.contains("timed out") {
         return ErrorKind::TimedOut;
     }
+    let lost = if op == Op::Connect {
+        ["socket", "connect", "resolve"]
+            .iter()
+            .any(|t| lower.contains(t))
+    } else {
+        errno == 0 && CONNECTION_LOST.iter().any(|t| lower.contains(t))
+    };
     match errno_kind(errno) {
-        ErrorKind::Other
-            if op == Op::Connect
-                && (lower.contains("socket")
-                    || lower.contains("connect")
-                    || lower.contains("resolve")) =>
-        {
-            ErrorKind::Unavailable
-        }
+        ErrorKind::Other if lost => ErrorKind::Unavailable,
         kind => kind,
     }
 }
+
+/// What libsmb2 says, in lower case, when the connection of a request is
+/// gone: the server closed it (a NAS that restarted, a computer that slept)
+/// or the socket failed. The call returns a bare -1 then (BUG-266).
+const CONNECTION_LOST: [&str; 7] = [
+    "smb2_service failed",
+    "smb2_service:",
+    "poll failed",
+    "not connected",
+    "remote closed connection",
+    "read from socket failed",
+    "error when writing to socket",
+];
 
 #[cfg(unix)]
 fn errno_kind(errno: i32) -> ErrorKind {
@@ -366,6 +383,43 @@ mod tests {
             Error::library("x".into()).kind(),
             ErrorKind::LibraryUnavailable
         );
+    }
+
+    /// BUG-266: the server closed the connection while nobody used it.
+    #[test]
+    fn a_closed_connection_is_unavailable() {
+        for op in [Op::Read, Op::Open, Op::Stat, Op::ListDir, Op::Write] {
+            for text in [
+                "smb2_service failed with : smb2_service: POLLHUP, socket error.",
+                "smb2_service failed with : Read from socket failed, remote closed connection",
+                "Poll failed",
+                "Not Connected to Server",
+            ] {
+                let e = Error::new(op, 0, 0, text.into());
+                assert_eq!(e.kind(), ErrorKind::Unavailable, "{op:?}: {text}");
+            }
+            // The connection is fine, the call was wrong.
+            for text in ["file handle is closed", "Failed to allocate stat data"] {
+                let e = Error::new(op, 0, 0, text.into());
+                assert_eq!(e.kind(), ErrorKind::Other, "{op:?}: {text}");
+            }
+        }
+        // BUG-361: the request was already waiting when the connection went.
+        let e = Error::new(
+            Op::Open,
+            5,
+            0xFFFF_FFFF,
+            "Open failed with (0xffffffff) STATUS_SHUTDOWN.".into(),
+        );
+        assert_eq!(e.kind(), ErrorKind::Unavailable);
+        // An answer of the server says more than the text.
+        let e = Error::new(
+            Op::Open,
+            0,
+            STATUS_OBJECT_NAME_NOT_FOUND,
+            "smb2_service failed".into(),
+        );
+        assert_eq!(e.kind(), ErrorKind::NotFound);
     }
 
     #[cfg(target_os = "linux")]

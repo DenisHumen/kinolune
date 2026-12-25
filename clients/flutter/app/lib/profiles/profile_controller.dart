@@ -43,6 +43,13 @@ enum ProfileChangeError {
   /// none would be left.
   needsParentPin,
 
+  /// The last parent PIN goes, and a restricted or "just watch" profile
+  /// still needs one.
+  lastParentPin,
+
+  /// The last parent PIN goes, and App Lock or Search Lock opens with it.
+  lockNeedsPin,
+
   /// The active profile is not deleted.
   deleteActive,
 
@@ -98,6 +105,10 @@ class ProfileController extends ChangeNotifier {
 
   /// Called after the active profile changed (AppServices reloads).
   Future<void> Function(LibraryProfile active)? onSwitched;
+
+  /// What must still be written with the active profile before another one
+  /// is (UI-076: the place of a film cut off with the app).
+  Future<void> Function()? beforeSwitch;
 
   bool get available => store != null;
 
@@ -181,6 +192,10 @@ class ProfileController extends ChangeNotifier {
   /// App Lock is on and the app waits for a PIN.
   bool get locked => _locked;
 
+  /// App Lock will ask for a PIN when the user comes back: what is on
+  /// screen is not for the app switcher (BUG-267).
+  bool get locksOnLeave => _appLock && _canLock;
+
   /// The start picker waits for a choice.
   bool get pickerPending => _pickerPending;
 
@@ -196,6 +211,14 @@ class ProfileController extends ChangeNotifier {
   /// App Lock has a PIN to ask for.
   bool get _canLock => hasParentPin || (_active?.hasPin ?? false);
 
+  /// Titles of the active profile may be stored outside the app: App Lock is
+  /// off or has no PIN to ask, and the profile has no own PIN ([asksOwnPin]).
+  /// One rule for the watch (EXT-005) and the Home Screen widget (UI-040).
+  bool get mayLeaveApp {
+    final active = _active;
+    return !(_appLock && _canLock) && !(active != null && asksOwnPin(active));
+  }
+
   Future<void> init() async {
     if (store == null) return;
     _pickerOnStart =
@@ -203,7 +226,9 @@ class ProfileController extends ChangeNotifier {
     _appLock = await _prefs.read(Preferences.profilesAppLock) == 'true';
     _searchLock = await _prefs.read(Preferences.profilesSearchLock) == 'true';
     // The backoff lives in the core now; an older app kept it here.
-    await _prefs.write(Preferences.profilesPinAttempts, null);
+    if (await _prefs.read(Preferences.profilesPinAttempts) != null) {
+      await _prefs.write(Preferences.profilesPinAttempts, null);
+    }
     await _syncAttempts();
     await _reload();
     _locked = _appLock && _canLock;
@@ -267,8 +292,12 @@ class ProfileController extends ChangeNotifier {
     }
   }
 
-  Future<PinCheck> _check(Future<PinResult> Function() verify) async {
-    if (store == null) return PinCheck.wrong;
+  Future<PinCheck> _check(Future<PinResult> Function() verify) async =>
+      store == null ? PinCheck.wrong : checkCounted(verify);
+
+  /// A PIN check the core counts together with those of the profiles: a
+  /// personal library's (BUG-331). [limiter] then knows the wait.
+  Future<PinCheck> checkCounted(Future<PinResult> Function() verify) async {
     if (limiter.locked) return PinCheck.locked;
     final PinResult r;
     try {
@@ -290,6 +319,14 @@ class ProfileController extends ChangeNotifier {
   /// Checks the PIN of [p] (counted by the core's backoff).
   Future<PinCheck> verifyProfile(LibraryProfile p, String pin) =>
       _check(() => store!.verifyProfilePin(p.id, pin));
+
+  /// The parent PIN for one action outside Settings (BUG-297): the core's
+  /// parent session it starts ends at once, Settings stay locked.
+  Future<PinCheck> verifyParentOnce(String pin) async {
+    final r = await verifyParent(pin);
+    if (r == PinCheck.ok && !_settingsUnlocked) _endElevation();
+    return r;
+  }
 
   /// The parent PIN opens Settings (and profile management) until the user
   /// leaves Settings ([relockSettings]).
@@ -392,6 +429,9 @@ class ProfileController extends ChangeNotifier {
     return SwitchNeeds(parentPin: parent, profilePin: own);
   }
 
+  /// How long the screen waits for everything of the new profile.
+  static const switchWaitsAtMost = Duration(seconds: 1);
+
   /// Makes [target] active. [pin] is the target's own PIN when it has one;
   /// the parent PIN (if [needsFor] says so) must be checked before with
   /// [verifyParent].
@@ -401,6 +441,7 @@ class ProfileController extends ChangeNotifier {
     final own = asksOwnPin(target);
     if (own && limiter.locked) return PinCheck.locked;
     final failures = limiter.failures;
+    await beforeSwitch?.call().timeout(switchWaitsAtMost, onTimeout: () {});
     final LibraryProfile? p;
     try {
       p = await s.switchProfile(target.id, pin: own ? pin : null);
@@ -422,7 +463,13 @@ class ProfileController extends ChangeNotifier {
     _searchUnlocked = false;
     _pickerPending = false;
     await _reload();
-    await onSwitched?.call(_active ?? p);
+    // UI-076: the core has switched and shows the new profile's library
+    // already. What follows (settings, music) is normally there in a moment;
+    // a service that is still opening or a silent keychain does not hold the
+    // screen.
+    await onSwitched
+        ?.call(_active ?? p)
+        .timeout(switchWaitsAtMost, onTimeout: () {});
     notifyListeners();
     return PinCheck.ok;
   }
@@ -556,13 +603,23 @@ class ProfileController extends ChangeNotifier {
     if (pin == null &&
         self != null &&
         !isRestricted(self) &&
-        !parents.any((p) => p.id != id) &&
-        (_anyRestricted() || _appLock || _searchLock)) {
-      throw const ProfileChangeException(ProfileChangeError.needsParentPin);
+        !parents.any((p) => p.id != id)) {
+      _lastPinMayGo(restricted: _anyRestricted());
     }
     await _managed(() => store!.setProfilePin(id, pin));
     await _reload();
     notifyListeners();
+  }
+
+  /// Refuses to let the last parent PIN go while something needs it, and
+  /// says what (BUG-323).
+  void _lastPinMayGo({required bool restricted}) {
+    if (restricted) {
+      throw const ProfileChangeException(ProfileChangeError.lastParentPin);
+    }
+    if (_appLock || _searchLock) {
+      throw const ProfileChangeException(ProfileChangeError.lockNeedsPin);
+    }
   }
 
   Future<void> delete(int id) async {
@@ -573,9 +630,8 @@ class ProfileController extends ChangeNotifier {
     if (self != null &&
         !isRestricted(self) &&
         self.hasPin &&
-        !parents.any((p) => p.id != id) &&
-        (_anyRestricted(except: id) || _appLock || _searchLock)) {
-      throw const ProfileChangeException(ProfileChangeError.needsParentPin);
+        !parents.any((p) => p.id != id)) {
+      _lastPinMayGo(restricted: _anyRestricted(except: id));
     }
     await _managed(() => store!.deleteProfile(id));
     if (self != null) {

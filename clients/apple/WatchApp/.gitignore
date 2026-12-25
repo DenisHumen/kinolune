@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# Made by XcodeGen from project.yml.
+/WatchApp.xcodeproj/
+/Info.plist
+/Widget/Info.plist
+*.entitlements

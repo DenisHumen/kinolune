@@ -15,7 +15,6 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../../l10n/l10n.dart';
 import '../../../services/app_services.dart';
@@ -31,6 +30,7 @@ import '../../../widgets/liquid_tabs.dart';
 import '../../twitch_screen.dart' show formatScheduleTime;
 import '../twitch_play.dart';
 import '../twitch_widgets.dart';
+import '../../../widgets/k_panel.dart';
 import 'channel_data.dart';
 import 'channel_links.dart';
 import 'channel_reminders.dart';
@@ -57,7 +57,7 @@ class ChannelPills extends StatelessWidget {
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+          padding: d.pageSides,
           child: Row(
             children: [
               for (var i = 0; i < children.length; i++) ...[
@@ -81,13 +81,14 @@ Widget channelGrid(
 }) {
   final d = KDensity.of(context);
   return Padding(
-    padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+    padding: d.pageSides,
     child: FocusTraversalGroup(
       child: GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         clipBehavior: Clip.none,
         gridDelegate: CardGridDelegate(
+          foldGutter: d.foldGutter,
           minItemWidth: d.landscapeWidth,
           crossSpacing: d.gap,
           mainSpacing: d.gap,
@@ -161,7 +162,7 @@ class ChannelHomeTab extends StatelessWidget {
       if (next != null)
         gap(
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+            padding: d.pageSides,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -281,7 +282,7 @@ class _Hero extends StatelessWidget {
       ),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       child: wide
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -668,8 +669,7 @@ class ScheduleTile extends StatelessWidget {
       listenable: reminders,
       builder: (context, _) {
         final on = reminders.isSet(channel.login, s.id);
-        return PaGlass(
-          level: PaGlassLevel.thin,
+        return KPanel(
           padding: const EdgeInsets.all(12),
           borderRadius: BorderRadius.circular(12),
           child: Row(
@@ -736,9 +736,11 @@ class ChannelScheduleTab extends StatelessWidget {
         children: [
           for (final s in schedule)
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: d.pageInsets.left,
-                vertical: 4,
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left,
+                4,
+                d.pageInsets.right,
+                4,
               ),
               child: ScheduleTile(
                 channel: data.channel,
@@ -781,7 +783,7 @@ class ChannelCategoriesTab extends StatelessWidget {
     }
     final width = d.isTv ? 120.0 : (d.isPhone ? 104.0 : 132.0);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -889,7 +891,7 @@ class ChannelAboutTab extends StatelessWidget {
       ?kind,
     ];
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       // DSN-047: the panels take the whole width, in columns.
       child: SizedBox(
         width: double.infinity,

@@ -13,6 +13,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -73,6 +74,9 @@ const _youtube = Trailer(
 );
 
 class _FakeSurface implements TrailerSurface {
+  @override
+  bool refused = false;
+
   _FakeSurface(this.trailer, {required this.muted, this.silent = false});
   final bool silent;
 
@@ -162,6 +166,8 @@ late _FakePlatform _platform;
 
 Future<(AppServices, FakeLibrary)> _services({
   Map<String, String> prefs = const {},
+  PlayerEngineFactory? engines,
+  FakeProfiles? profiles,
 }) async {
   final lib = FakeLibrary.items(
     [_own, _online],
@@ -173,7 +179,8 @@ Future<(AppServices, FakeLibrary)> _services({
     library: lib,
     secureStore: MemorySecureStore(),
     preferences: p,
-    playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+    profileStore: profiles,
+    playerEngineFactory: engines ?? ({bool video = true}) => FakePlayerEngine(),
     clock: () => _now,
   );
   await s.init();
@@ -326,6 +333,37 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(t, 2);
     expect(banner.playing, isTrue);
+
+    // BUG-263: a Mac's window is closed, the app stays.
+    final closed = SystemPip.instance.windowClosed;
+    addTearDown(() => closed.value = false);
+    closed.value = true;
+    expect(banner.playing, isFalse, reason: 'no window');
+    closed.value = false;
+    expect(banner.playing, isTrue);
+    await _close(t);
+  });
+
+  // BUG-270: the shell keeps the page alive behind the other section.
+  testWidgets('pauses while another section of the shell is open', (t) async {
+    final (s, _) = await _services();
+    await _open(t, s, 'Arrival');
+    await settle(t, 12);
+    final banner = _platform.banner!;
+    expect(banner.playing, isTrue);
+
+    Future<void> section(String name) async {
+      await t.tap(find.text(name).first);
+      await settle(t, 6);
+    }
+
+    // DSN-053: the sections stand in words on the bar, Settings as a sign.
+    await section('Music');
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    expect(banner.playing, isFalse, reason: 'another section is open');
+    await section('Movies');
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
+    expect(banner.playing, isTrue);
     await _close(t);
   });
 
@@ -364,6 +402,9 @@ void main() {
     expect(full.muted, isFalse, reason: 'full screen has sound');
     expect(full.playing, isTrue);
     await capture(t, 'full_screen_online');
+    // BUG-263: a Mac's window was closed, the app stays.
+    SystemPip.instance.dismissals.value++;
+    expect(full.playing, isFalse);
     // BUG-140: Esc on a computer goes back to the page.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
@@ -385,6 +426,44 @@ void main() {
     expect(_platform.surfaces, isEmpty);
     await _close(t);
   });
+
+  for (final (what, profile, asked) in [
+    (
+      'a restricted profile: the core is asked without internet',
+      const LibraryProfile(
+        id: 1,
+        syncId: 'kid',
+        name: 'Kid',
+        maxAge: 12,
+        isRestricted: true,
+      ),
+      [('m-online', false)],
+    ),
+    (
+      'a profile without artwork: no trailer at all',
+      const LibraryProfile(
+        id: 1,
+        syncId: 'kid',
+        name: 'Kid',
+        hideArtwork: true,
+        isRestricted: true,
+      ),
+      <(String, bool)>[],
+    ),
+  ]) {
+    testWidgets('$what (BUG-297)', (t) async {
+      final (s, lib) = await _services(
+        profiles: FakeProfiles(profiles: [profile]),
+      );
+      expect(s.profileControl.restricted, isTrue);
+      await _open(t, s, 'Dune');
+      await settle(t, 20);
+      expect(lib.trailerRequests, asked);
+      expect(find.byKey(trailerButtonKey), findsNothing);
+      expect(_platform.surfaces, isEmpty);
+      await _close(t);
+    });
+  }
 
   testWidgets('online trailer plays in a frame nothing covers', (t) async {
     final (s, _) = await _services();
@@ -567,5 +646,132 @@ void main() {
     await settle(t, 6);
     expect(find.byType(PlayerScreen), findsOneWidget);
     await _close(t);
+  });
+
+  // UI-036: the site's end screen with other videos never stays.
+  testWidgets('the end of the full screen returns to the page', (t) async {
+    final (s, _) = await _services();
+    await _open(t, s, 'Dune', ff: FormFactor.tv, size: const Size(960, 540));
+    await settle(t, 12);
+    final offset = _pageScroll(t).pixels;
+    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    final full = _platform.surfaces.firstWhere((x) => !x.muted);
+    full.ended.value = true;
+    await settle(t, 6);
+    expect(find.byType(TrailerFullScreen), findsNothing);
+    expect(full.disposed, isTrue);
+    expect(_focusedButton()?.key, detailPlayKey, reason: 'same place');
+    expect(_pageScroll(t).pixels, offset);
+    await _close(t);
+  });
+
+  testWidgets('the end of an own trailer returns to the page', (t) async {
+    late FakePlayerEngine engine;
+    final (s, _) = await _services(
+      engines: ({bool video = true}) => engine = FakePlayerEngine(),
+    );
+    await _open(t, s, 'Arrival');
+    await settle(t, 12);
+    await t.tap(find.byKey(trailerButtonKey));
+    await settle(t, 6);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    engine.emit(
+      (state) => state.copyWith(
+        duration: const Duration(seconds: 150),
+        position: const Duration(seconds: 150),
+        playing: false,
+        completed: true,
+      ),
+    );
+    await settle(t, 6);
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(find.byKey(detailPlayKey), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('a video that may not be embedded gives way to the next', (
+    t,
+  ) async {
+    const second = Trailer(
+      source: TrailerSource.youtube,
+      url: 'https://www.youtube.com/watch?v=lmnopqrstuv',
+      videoKey: 'lmnopqrstuv',
+      name: 'Teaser',
+    );
+    final (s, lib) = await _services();
+    lib.nextTrailers['m-online'] = [second];
+    await _open(t, s, 'Dune');
+    await settle(t, 12);
+    final first = _platform.banner!;
+    first.refused = true;
+    first.failed.value = true;
+    await settle(t, 6);
+    expect(lib.refusedTrailers, ['abcdefghijk']);
+    expect(first.disposed, isTrue);
+    expect(_platform.banner!.trailer.videoKey, 'lmnopqrstuv');
+    expect(_platform.banner!.playing, isTrue);
+
+    // That one is refused full screen: none is left, so no button either.
+    await t.tap(find.byKey(trailerButtonKey));
+    await settle(t, 6);
+    final full = _platform.surfaces.firstWhere((x) => !x.muted);
+    full.refused = true;
+    full.failed.value = true;
+    await settle(t, 6);
+    expect(lib.refusedTrailers, ['abcdefghijk', 'lmnopqrstuv']);
+    expect(find.byType(TrailerFullScreen), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    expect(find.byKey(trailerButtonKey), findsNothing);
+    expect(find.byKey(const ValueKey('trailer-live-backdrop')), findsOneWidget);
+    expect(_platform.opened, isEmpty);
+    await _close(t);
+  });
+
+  testWidgets('full screen goes on with the next video', (t) async {
+    const second = Trailer(
+      source: TrailerSource.youtube,
+      videoKey: 'lmnopqrstuv',
+    );
+    final (s, lib) = await _services(
+      prefs: {TrailerSettings.autoplayKey: TrailerAutoplay.never.name},
+    );
+    lib.nextTrailers['m-online'] = [second];
+    await _open(t, s, 'Dune');
+    await settle(t, 12);
+    await t.tap(find.byKey(trailerButtonKey));
+    await settle(t, 6);
+    final first = _platform.surfaces.single;
+    // No network: the same video stays.
+    first.failed.value = true;
+    await settle(t, 6);
+    expect(lib.refusedTrailers, isEmpty);
+    first.failed.value = false;
+    first.refused = true;
+    first.failed.value = true;
+    await settle(t, 6);
+    expect(first.disposed, isTrue);
+    expect(_platform.surfaces.last.trailer.videoKey, 'lmnopqrstuv');
+    expect(_platform.surfaces.last.playing, isTrue);
+    await _close(t);
+  });
+
+  testWidgets('a page that leaves by itself opens nothing', (t) async {
+    var now = DateTime(2026);
+    UserPress.clock = () => now;
+    addTearDown(() => UserPress.clock = DateTime.now);
+    UserPress.watch();
+    await t.pumpWidget(const SizedBox());
+    final link = Uri.parse('https://www.youtube.com/watch?v=abcdefghijk');
+    await t.tapAt(const Offset(10, 10));
+    now = now.add(const Duration(seconds: 5));
+    openTrailerLink(link);
+    expect(_platform.opened, isEmpty);
+    await t.tapAt(const Offset(10, 10));
+    now = now.add(const Duration(milliseconds: 300));
+    openTrailerLink(link);
+    expect(_platform.opened, [link]);
+    openTrailerLink(Uri.parse('intent://x'));
+    expect(_platform.opened, hasLength(1));
   });
 }

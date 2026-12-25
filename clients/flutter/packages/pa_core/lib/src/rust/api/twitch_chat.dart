@@ -6,8 +6,9 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'twitch.dart';
+import 'twitch_chat_history.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apply_assets`, `channel_assets`, `convert`, `emote_list`, `image_prefs`, `lock`, `message`, `new`, `of`, `prefs`, `room_modes`, `send_error`, `settings`, `shared`, `start_third_party`, `with`, `word_rule`
+// These functions are ignored because they are not marked as `pub`: `apply_assets`, `channel_assets`, `channel_id_of`, `convert`, `emote_list`, `image_prefs`, `lock`, `message`, `new`, `of`, `prefs`, `room_modes`, `send_error`, `settings`, `shared`, `start_third_party`, `with`, `word_rule`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ChatAccess`, `Mode`, `Signed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `signed_with`
@@ -38,6 +39,10 @@ abstract class CoreTwitchChat implements RustOpaqueInterface {
   /// Channel login.
   String channel();
 
+  /// Broadcaster id, once known: at once when signed in, a moment after
+  /// joining in the anonymous chat (TWI-037).
+  String? channelId();
+
   /// Stops the chat; the stream ends.
   void close();
 
@@ -62,6 +67,11 @@ abstract class CoreTwitchChat implements RustOpaqueInterface {
   /// Login of the signed-in user (`None` for the anonymous and demo
   /// chats).
   String? ownLogin();
+
+  /// Keeps this chat in `history` (TWI-053) from the next
+  /// [`events`](Self::events) on: conversations of the signed-in user, the
+  /// rest for a day. The made-up chat of the demo is never kept.
+  void record({required CoreChatHistory history});
 
   /// Sends `text` (1-500 characters), optionally as a reply. A message
   /// Twitch dropped comes back with `sent == false` and the reason.

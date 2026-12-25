@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.17"
+    "version": "1.19"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -3651,6 +3651,55 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/api/v1/pair/join": {
+      "get": {
+        "tags": [
+          "pairing"
+        ],
+        "summary": "Joins the family of the calling device (WebSocket).",
+        "description": "The same pairing protocol with the roles swapped: the device is the\ninviter, the server types the code of its own open invitation. For a\ndevice that has a family already; a server with devices of another\nfamily answers `pair.in_use`. The last frame is `pair.done` once the\nserver has saved the family, or `pair.error`.",
+        "operationId": "pairJoinSocket",
+        "parameters": [
+          {
+            "name": "family",
+            "in": "query",
+            "description": "Family id of the device. A server that is in this family already\njoins again with new keys.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "WebSocket: pairing messages follow"
+          },
+          "400": {
+            "description": "Not a WebSocket upgrade"
+          },
+          "401": {
+            "description": "Invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "From the network before the first administrator exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/profile": {
@@ -9297,6 +9346,13 @@
           "relay_mode": {
             "type": "string",
             "description": "`relay` of `[remote]`: `none` (direct paths only), `builtin`,\n`custom` (the owner's own relay) or `kinolune-plus` (our relay)."
+          },
+          "relay_refused": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why our relay does not let the server in for now (API 1.19):\n`relay_limit_reached` (the traffic of the month is used up) or\n`relay_full` (that of all subscribers together). The server comes\nback by itself; the home network and direct connections work."
           },
           "relay_unavailable": {
             "type": [

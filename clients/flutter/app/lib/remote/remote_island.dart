@@ -31,8 +31,10 @@ class RemoteIsland {
     Future<Uint8List?> Function(String url)? poster,
     bool Function()? asleep,
     bool? supported,
+    this.mayShowTitle,
+    this.privacy,
   }) : _poster = poster ?? _loadPoster,
-       _asleep = asleep ?? _iosAsleep,
+       _asleep = asleep ?? iosAsleep,
        supported =
            supported ?? (!kIsWeb && (Platform.isIOS || Platform.isMacOS));
 
@@ -40,13 +42,21 @@ class RemoteIsland {
   final MethodChannel channel;
   final Future<Uint8List?> Function(String url) _poster;
 
+  /// Whether the title and the poster may be seen outside the app (null:
+  /// always). BUG-267: with App Lock or a PIN the Lock Screen names the
+  /// device only; the keys work.
+  final bool Function()? mayShowTitle;
+
+  /// Tells that [mayShowTitle] may have changed.
+  final Listenable? privacy;
+
   /// iOS gives an app in the background no network: there silence says
   /// nothing about the device, and the island stays.
   final bool Function() _asleep;
   Timer? _waking;
   AppLifecycleListener? _lifecycle;
 
-  static bool _iosAsleep() =>
+  static bool iosAsleep() =>
       !kIsWeb &&
       Platform.isIOS &&
       WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
@@ -54,6 +64,7 @@ class RemoteIsland {
   /// The app is in front again: what still says nothing has ended.
   void onWake() {
     _waking?.cancel();
+    if (_shown == null) return;
     _waking = Timer(const Duration(seconds: 8), _onChange);
   }
 
@@ -103,6 +114,7 @@ class RemoteIsland {
     if (!supported) return;
     channel.setMethodCallHandler(_onCall);
     remote.addListener(_onChange);
+    privacy?.addListener(_onChange);
     _lifecycle = AppLifecycleListener(onResume: onWake);
     // One left by an app that was killed shows the past.
     unawaited(_call('end'));
@@ -112,6 +124,7 @@ class RemoteIsland {
   void dispose() {
     if (!supported) return;
     remote.removeListener(_onChange);
+    privacy?.removeListener(_onChange);
     _lifecycle?.dispose();
     _waking?.cancel();
     channel.setMethodCallHandler(null);
@@ -130,15 +143,18 @@ class RemoteIsland {
       return;
     }
     final s = p.state;
-    if (s.posterUrl != _artUrl) {
-      _artUrl = s.posterUrl;
+    final open = mayShowTitle?.call() ?? true;
+    final poster = open ? s.posterUrl : null;
+    if (poster != _artUrl) {
+      _artUrl = poster;
       _art = null;
-      unawaited(_readArt(s.posterUrl));
+      unawaited(_readArt(poster));
     }
     // The island runs the clock on: the same state again is no news.
     final end = p.at.millisecondsSinceEpoch - s.positionMs ~/ s.rate;
     final shown = (
       p.deviceId,
+      open,
       s.title,
       s.subtitle,
       s.durationMs,
@@ -154,8 +170,8 @@ class RemoteIsland {
       _call('show', {
         'device': p.deviceId,
         'name': p.deviceName ?? '',
-        'title': s.title,
-        'subtitle': s.subtitle,
+        'title': open ? s.title : p.deviceName ?? '',
+        'subtitle': open ? s.subtitle : null,
         'posMs': p.positionAt(remote.now),
         'durMs': s.durationMs,
         'playing': s.playing,
@@ -236,7 +252,11 @@ class RemoteIsland {
     'skip-back' => const RemoteCommand(RemoteButton.skip, ms: -10000),
     'skip-forward' => const RemoteCommand(RemoteButton.skip, ms: 10000),
     _ => switch (RemoteButton.values.asNameMap()[key]) {
-      null || RemoteButton.seek || RemoteButton.skip => null,
+      null ||
+      RemoteButton.seek ||
+      RemoteButton.skip ||
+      RemoteButton.take ||
+      RemoteButton.open => null,
       final button => RemoteCommand(button),
     },
   };

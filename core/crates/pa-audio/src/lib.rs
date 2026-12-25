@@ -20,9 +20,12 @@
 //!   tracks and clipping protection by the tagged peak; **R128** gains of
 //!   Opus (`R128_TRACK_GAIN`, `R128_ALBUM_GAIN`, −23 LUFS) are converted
 //!   to the ReplayGain reference.
+//! - **Seek, repeat and queue edits** ([`Engine::seek`], [`Repeat`],
+//!   [`QueueEdit`]); an edit never interrupts the track that plays.
 //! - **Outputs** implement [`AudioOutput`], which pulls frames through
 //!   the engine's render callback. [`CaptureOutput`] and [`NullOutput`]
-//!   need no device. With the feature `cpal`, [`CpalOutput`] plays on
+//!   need no device; [`HostOutput`] is pulled by the app's own audio graph
+//!   (`AVAudioSourceNode` on iOS and macOS, MUS-011). With the feature `cpal`, [`CpalOutput`] plays on
 //!   the system's default device in shared mode at the device's own rate
 //!   (the engine resamples to it), and [`system_output`] falls back to a
 //!   [`NullOutput`] where there is no device (ADR-0224). On Linux the
@@ -67,11 +70,13 @@ pub use cpal_output::{CpalOutput, FALLBACK_FORMAT, system_output};
 pub use decoder::{
     DecoderFactory, FfmpegDecoders, MemoryDecoders, MemoryTrack, SourceFormat, Track, TrackDecoder,
 };
-pub use engine::{Engine, EngineEvent};
+pub use engine::{Engine, EngineEvent, EngineStatus};
 pub use error::AudioError;
 pub use gain::{db_to_linear, track_gain};
-pub use output::{AudioOutput, CaptureOutput, NullOutput, OutputFormat, RenderFn};
-pub use pipeline::{Pipeline, PipelineEvent, render_all};
+pub use output::{
+    AudioOutput, CaptureOutput, HostOutput, HostPull, NullOutput, OutputFormat, RenderFn,
+};
+pub use pipeline::{Pipeline, PipelineEvent, QueueEdit, render_all};
 pub use resample::RateConverter;
-pub use settings::{AudioSettings, GAIN_RANGE_DB, MAX_CROSSFADE, ReplayGainMode};
+pub use settings::{AudioSettings, GAIN_RANGE_DB, MAX_CROSSFADE, Repeat, ReplayGainMode};
 pub use tags::{Gain, ITunSmpb, TrackTags};

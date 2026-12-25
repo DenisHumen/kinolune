@@ -69,6 +69,13 @@ step = "open"
 reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
 
 [[known]]
+id = "hdr-dv-p7-*-mkv"
+engine = "media3"
+platform = "android"
+step = "open"
+reason = "в эмуляторе нет декодера HEVC Main 10, на устройствах он аппаратный: проверка на телефоне и ТВ (PLAY-AND-005)"
+
+[[known]]
 id = "hdr-dv-p8*"
 engine = "media3"
 platform = "android"

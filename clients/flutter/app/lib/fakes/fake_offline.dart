@@ -57,6 +57,7 @@ class FakeOfflineBackend implements OfflineBackend {
     usedBytes: 6442450944,
     availableBytes: 45000000000,
     totalBytes: 120000000000,
+    reserveBytes: 6000000000,
   );
   OfflineNetwork network = OfflineNetwork.unmetered;
   int _nextJob = 100;
@@ -137,28 +138,33 @@ class FakeOfflineBackend implements OfflineBackend {
     _changes.add(OfflineChange.progress(d.jobId!, done, total));
   }
 
-  /// The first unfinished download fails (tests: «Убрать из списка»).
-  void fail() {
+  /// The first unfinished download fails with the core's [error]
+  /// (`source_missing: …`).
+  void fail([String? error]) {
     final i = _items.indexWhere((d) => d.state.isActive);
     if (i < 0) return;
-    _items[i] = _with(_items[i], OfflineState.failed);
+    _items[i] = _with(_items[i], OfflineState.failed, error: error);
     _changes.add(const OfflineChange.reload());
   }
 
-  OfflineDownload _with(OfflineDownload d, OfflineState s) => OfflineDownload(
-    jobId: d.jobId,
-    copyId: d.copyId,
-    itemId: d.itemId,
-    title: d.title,
-    version: d.version,
-    state: s,
-    bytesDone: d.bytesDone,
-    bytesTotal: d.bytesTotal,
-    watched: d.watched,
-    createdAt: d.createdAt,
-    preparing: d.preparing,
-    optimizeKbps: d.optimizeKbps,
-  );
+  OfflineDownload _with(OfflineDownload d, OfflineState s, {String? error}) =>
+      OfflineDownload(
+        jobId: d.jobId,
+        copyId: d.copyId,
+        itemId: d.itemId,
+        title: d.title,
+        version: d.version,
+        state: s,
+        // As the core names the user's own pause.
+        waitingFor: s == OfflineState.paused ? 'user' : null,
+        error: error,
+        bytesDone: d.bytesDone,
+        bytesTotal: d.bytesTotal,
+        watched: d.watched,
+        createdAt: d.createdAt,
+        preparing: d.preparing,
+        optimizeKbps: d.optimizeKbps,
+      );
 
   /// Adds a finished copy (tests and screenshots); [watched] marks it
   /// watched.
@@ -220,6 +226,7 @@ class FakeOfflineBackend implements OfflineBackend {
       usedBytes: used,
       availableBytes: _settings.availableBytes,
       totalBytes: _settings.totalBytes,
+      reserveBytes: _settings.reserveBytes,
     );
   }
 
@@ -250,6 +257,7 @@ class FakeOfflineBackend implements OfflineBackend {
     usedBytes: _settings.usedBytes,
     availableBytes: _settings.availableBytes,
     totalBytes: _settings.totalBytes,
+    reserveBytes: _settings.reserveBytes,
   );
 
   /// Items whose source is gone: the next [cleanup] deletes their copies

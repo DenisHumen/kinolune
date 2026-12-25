@@ -21,6 +21,8 @@
 use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
 
 use pa_remote::access::{Opened, OurRelay, Relay, RemoteAccess, Tunnel};
+use pa_runtime::{Entitlements, Feature};
+use pa_sources::pa_cloud::kinolune::{RelayRefusal, RelaySession};
 use pa_sources::remote as r;
 use pa_vfs::{Prepared, Variant, VfsPath};
 
@@ -136,7 +138,8 @@ pub struct CoreKinoluneRemote {
     pub max_bitrate_kbps: Option<u32>,
     /// What stands in the way outside the home: `off`, `not_learned`,
     /// `server_off`, `no_path`, `no_server_relay`, `plus_inactive`,
-    /// `no_tunnel`, `unreachable`.
+    /// `no_tunnel`, `relay_limit_reached`, `relay_full` (our relay is used
+    /// up for the month, BUG-349), `unreachable`.
     pub problem: Option<String>,
     /// Details of `unreachable`, for the log.
     pub problem_detail: Option<String>,
@@ -209,6 +212,10 @@ impl CoreSources {
     /// server nothing is sent. The app calls it at start, on coming to the
     /// front at most twice a day and after a server was checked; the
     /// server gets online at our relay within a minute of the grant.
+    ///
+    /// A relay that is used up is an answer ([`CorePlusRelayGrant::refused`],
+    /// BUG-349): it is left alone until the date the backend gave, only
+    /// direct ways are tried, and the next call asks again.
     pub fn kinolune_plus_relay_grant(
         &self,
         base_url: String,
@@ -244,6 +251,7 @@ impl CoreSources {
                 servers: 0,
                 url: None,
                 expires_ms: None,
+                refused: None,
             });
         }
         let auth = pa_sources::device_key::CloudAuth {
@@ -251,7 +259,7 @@ impl CoreSources {
             account_id,
             token: service_token,
         };
-        let grant =
+        let answer =
             pa_sources::pa_cloud::kinolune::relay_session(&base_url, &auth, &device, &servers)
                 .map_err(|e| SourcesError {
                     code: match e.kind() {
@@ -262,12 +270,81 @@ impl CoreSources {
                     .into(),
                     message: e.to_string(),
                 })?;
-        Ok(CorePlusRelayGrant {
-            device,
-            servers: u32::try_from(servers.len()).unwrap_or(u32::MAX),
-            url: Some(grant.url),
-            expires_ms: Some(grant.expires_ms),
+        let servers = u32::try_from(servers.len()).unwrap_or(u32::MAX);
+        Ok(match answer {
+            RelaySession::Granted(grant) => {
+                tunnel.admit();
+                CorePlusRelayGrant {
+                    device,
+                    servers,
+                    url: Some(grant.url),
+                    expires_ms: Some(grant.expires_ms),
+                    refused: None,
+                }
+            }
+            RelaySession::Refused(refusal) => {
+                let refused = CorePlusRelayRefusal::at(&refusal, now_ms());
+                if let Some(why) = pa_iroh::Refusal::parse(refusal.code) {
+                    tunnel.refuse(why, refused.pause(now_ms()));
+                }
+                CorePlusRelayGrant {
+                    device,
+                    servers,
+                    url: None,
+                    expires_ms: None,
+                    refused: Some(refused),
+                }
+            }
         })
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// Our relay is used up for now (BUG-349).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorePlusRelayRefusal {
+    /// `relay_limit_reached` (this account's traffic of the month) or
+    /// `relay_full` (that of all subscribers together).
+    pub reason: String,
+    /// What the account used this month, bytes.
+    pub used_bytes: Option<i64>,
+    /// Its limit, bytes; the backend decides it.
+    pub limit_bytes: Option<i64>,
+    /// When the relay works again, ms since the epoch.
+    pub resets_ms: Option<i64>,
+}
+
+/// The longest pause after one refusal: the app asks again twice a day, a
+/// limit may be raised before the month ends.
+const MAX_PAUSE: std::time::Duration = std::time::Duration::from_secs(12 * 3600);
+
+impl CorePlusRelayRefusal {
+    fn at(r: &RelayRefusal, now_ms: i64) -> Self {
+        let later = r
+            .retry_after
+            .and_then(|s| i64::try_from(s).ok())
+            .map(|s| now_ms.saturating_add(s.saturating_mul(1000)));
+        Self {
+            reason: r.code.into(),
+            used_bytes: r.traffic.map(|t| t.used_bytes),
+            limit_bytes: r.traffic.and_then(|t| t.limit_bytes),
+            resets_ms: r.traffic.map(|t| t.resets_ms).or(later),
+        }
+    }
+
+    /// How long the relay is left alone from `now_ms`.
+    fn pause(&self, now_ms: i64) -> std::time::Duration {
+        self.resets_ms
+            .and_then(|at| u64::try_from(at.saturating_sub(now_ms)).ok())
+            .map_or(pa_iroh::PAUSE, std::time::Duration::from_millis)
+            .min(MAX_PAUSE)
     }
 }
 
@@ -282,6 +359,9 @@ pub struct CorePlusRelayGrant {
     pub url: Option<String>,
     /// When the grant runs out, ms.
     pub expires_ms: Option<i64>,
+    /// Our relay is used up for now: nothing was granted anew, what was
+    /// granted before works again later by itself.
+    pub refused: Option<CorePlusRelayRefusal>,
 }
 
 /// How the player plays a file of the own server.
@@ -351,6 +431,41 @@ impl CoreLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pa_sources::pa_cloud::kinolune::{RELAY_FULL, RELAY_LIMIT_REACHED, RelayTraffic};
+
+    #[test]
+    fn a_used_up_relay_is_left_alone_until_its_date() {
+        // The relay, the backend and the app speak of the same two codes.
+        for code in [RELAY_LIMIT_REACHED, RELAY_FULL] {
+            assert_eq!(pa_iroh::Refusal::parse(code).unwrap().code(), code);
+        }
+        let hour = 3_600_000;
+        let mut refusal = RelayRefusal {
+            code: RELAY_LIMIT_REACHED,
+            traffic: Some(RelayTraffic {
+                used_bytes: 7,
+                limit_bytes: Some(6),
+                resets_ms: 3 * hour,
+            }),
+            retry_after: Some(1),
+        };
+        let r = CorePlusRelayRefusal::at(&refusal, hour);
+        assert_eq!(r.reason, "relay_limit_reached");
+        assert_eq!((r.used_bytes, r.limit_bytes), (Some(7), Some(6)));
+        assert_eq!(r.resets_ms, Some(3 * hour));
+        assert_eq!(r.pause(hour).as_secs(), 2 * 3600);
+        // Days ahead: asked twice a day all the same.
+        assert_eq!(r.pause(-90 * hour), MAX_PAUSE);
+        // A clock behind or ahead does not make it forever or never.
+        assert_eq!(r.pause(4 * hour), pa_iroh::PAUSE);
+        // Only `Retry-After`, and nothing at all.
+        refusal.traffic = None;
+        let r = CorePlusRelayRefusal::at(&refusal, hour);
+        assert_eq!(r.resets_ms, Some(hour + 1000));
+        refusal.retry_after = None;
+        let r = CorePlusRelayRefusal::at(&refusal, hour);
+        assert_eq!((r.resets_ms, r.pause(hour)), (None, pa_iroh::PAUSE));
+    }
 
     #[test]
     fn settings_round_trip_through_the_facade() {

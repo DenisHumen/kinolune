@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* UI-077 */
+"Continue watching in ${applicationName}" = "Продолжить просмотр в ${applicationName}";
+"Continue in ${applicationName}" = "Продолжи в ${applicationName}";
+"Resume ${applicationName}" = "Включи ${applicationName}";
+"Play ${target} in ${applicationName}" = "Включи ${target} в ${applicationName}";
+"Watch ${target} in ${applicationName}" = "Смотреть ${target} в ${applicationName}";
+"Play something in ${applicationName}" = "Включи фильм в ${applicationName}";
+"Open ${target} in ${applicationName}" = "Открой ${target} в ${applicationName}";
+"Show ${target} in ${applicationName}" = "Покажи ${target} в ${applicationName}";
+"Search in ${applicationName}" = "Поиск в ${applicationName}";
+"Search ${applicationName}" = "Искать в ${applicationName}";
+"Find a film in ${applicationName}" = "Найди фильм в ${applicationName}";

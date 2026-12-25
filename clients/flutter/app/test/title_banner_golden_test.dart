@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -67,6 +68,25 @@ void main() {
     await settle(t, 10);
     await pressKey(t, LogicalKeyboardKey.arrowDown, times: 3);
     await settle(t, 50);
+    // The focused poster stands whole under the banner, its name too
+    // (DSN-053: the scroll of the remote used to win over the grid's own).
+    final focused = t.getRect(
+      find
+          .ancestor(
+            of: find.byElementPredicate(
+              (e) => e == FocusManager.instance.primaryFocus?.context,
+            ),
+            matching: find.byType(PosterCard),
+          )
+          .first,
+    );
+    expect(
+      focused.top,
+      greaterThan(
+        t.getRect(find.byKey(const ValueKey('library-banner'))).bottom,
+      ),
+    );
+    expect(focused.bottom, lessThanOrEqualTo(540));
     await golden(t, 'tv_focus');
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);

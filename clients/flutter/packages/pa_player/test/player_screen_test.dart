@@ -189,6 +189,30 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('DSN-053: controls the mouse brought up show no focus', (
+    t,
+  ) async {
+    double knob() => t
+        .widget<AnimatedScale>(find.byKey(const ValueKey('scrubber-knob')))
+        .scale;
+    await _open(t);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(_osdOpacity(t), 0);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(10, 10));
+    await mouse.moveTo(const Offset(40, 40));
+    await t.pumpAndSettle();
+    expect(_osdOpacity(t), 1);
+    expect(knob(), lessThan(1));
+    // A key leads now: the line it moves is marked.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pumpAndSettle();
+    expect(knob(), 1);
+    await mouse.removePointer();
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('tap toggles OSD; play button pauses', (t) async {
     final h = await _open(t);
     await t.tap(find.byKey(const ValueKey('osd-play')));
@@ -253,7 +277,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('osd-audio')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('panel-audio')), findsOneWidget);
-    await t.tap(find.text('rus (aac)'));
+    await t.tap(find.text('Russian'));
     await t.pumpAndSettle();
     expect(h.engine.calls, contains('audio:2'));
     expect(find.byKey(const ValueKey('panel-audio')), findsNothing);
@@ -338,11 +362,13 @@ void main() {
       expect(t.getRect(video), Offset.zero & size);
       h.state(t).osd.show();
       await t.pump();
-      // DSN-047: the bar floats in the middle near the bottom.
+      // DSN-053: the drops stand along the window, the timeline under them.
       final bar = t.getRect(find.byKey(const ValueKey('osd-bar')));
-      expect(bar.width, 900);
+      expect(bar.width, size.width - 64 > 1360 ? 1360 : size.width - 64);
       expect(bar.center.dx, closeTo(size.width / 2, .5));
-      expect(bar.bottom, size.height - 28);
+      final line = t.getRect(find.byKey(const ValueKey('osd-scrubber')));
+      expect(line.bottom, size.height - 14);
+      expect(bar.bottom, lessThan(line.top));
       final play = t.getRect(find.byKey(const ValueKey('osd-play')));
       expect(play.center.dx, closeTo(size.width / 2, 1));
       // Resizing the window resizes the video with it.

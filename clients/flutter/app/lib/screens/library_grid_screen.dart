@@ -27,18 +27,21 @@ import '../services/preferences.dart';
 import '../shell/app_shell.dart';
 import '../shell/breakpoints.dart';
 import '../shell/inline_title.dart';
-import '../shell/section_active.dart';
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
-import '../widgets/artwork.dart';
+import '../widgets/anchored_grid.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
+import '../widgets/poster_art.dart';
+import '../widgets/type_to_search.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
 import 'library_item_menu.dart';
@@ -119,6 +122,26 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   int _searchSeq = 0;
   Timer? _searchDebounce;
   bool _list = false;
+
+  /// The field stands open: the sign in the toolbar was pressed, a key was
+  /// typed, or there are words in it (DSN-053: folded it costs no line).
+  bool _searching = false;
+
+  void _openSearch() {
+    setState(() => _searching = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  /// Left empty it folds away again.
+  void _onSearchFocus() {
+    if (_searchFocus.hasFocus || !_searching || _searchCtl.text.isNotEmpty) {
+      return;
+    }
+    setState(() => _searching = false);
+  }
+
   PagedItems? _paged;
   int _pagedGeneration = -1;
   LibraryFacets? _facets;
@@ -149,6 +172,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _started = true;
     HardwareKeyboard.instance.addHandler(_typeToSearch);
     _scroll.addListener(_placeIndex);
+    _searchFocus.addListener(_onSearchFocus);
     _badgeSub = _queries
         .badges(widget.kind)
         .listen((b) => setState(() => _badges = b));
@@ -325,7 +349,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         unawaited(
           Scrollable.ensureVisible(
             tile,
-            alignment: .5,
+            // Clear of the banner by the lift; the chips over the first row
+            // are out of sight then, not cut in half.
+            alignment: .2,
             duration: PaMotion.of(context).fast,
             curve: Curves.easeOut,
           ),
@@ -341,7 +367,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     if (d.isPhone) return 0;
     final screen = MediaQuery.sizeOf(context).height;
     if (d.isTv) return (screen * .4).floorToDouble();
-    return screen < 600 ? 0 : (screen * .42).clamp(300.0, 460.0);
+    return screen < 600 ? 0 : (screen * .38).clamp(300.0, 460.0);
   }
 
   /// The banner with the chosen title, the first one until then.
@@ -378,6 +404,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   }
 
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
+    foldGutter: d.foldGutter,
     // Under the banner of a TV a whole row fits.
     // UI-072: three posters across a phone, not two; two with large text, or
     // nothing is left of the names (BUG-218).
@@ -467,53 +494,21 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   void _clearSearch() {
     _searchCtl.clear();
     _onSearch('');
-  }
-
-  /// Whether this tab is what the user sees: its shell section is the one
-  /// on screen and every route around it, up to the root navigator, is the
-  /// top one.
-  bool _onScreen() {
-    final section = context.getInheritedWidgetOfExactType<SectionActive>();
-    if (section != null && !section.active) return false;
-    BuildContext? at = context;
-    while (at != null) {
-      final route = ModalRoute.of(at);
-      if (route == null) return true;
-      if (!route.isCurrent) return false;
-      at = route.navigator?.context;
-    }
-    return true;
+    // Cleared with the mouse from outside the field: nothing left to show.
+    if (!_searchFocus.hasFocus) setState(() => _searching = false);
   }
 
   /// UI-070: on a computer, typing on the tab starts its search: the first
   /// printable key goes into the field. Esc in the field clears it.
   bool _typeToSearch(KeyEvent e) {
-    if (e is! KeyDownEvent || _searchFocus.hasFocus || !mounted) return false;
-    if (KDensity.of(context).isTv) return false;
-    // Only while this tab is the page on screen and no text field has the
-    // keyboard. BUG-170: the shell keeps every section alive, each with its
-    // own navigator, so the page of a hidden section and a page under a
-    // dialog of the root navigator are "current" too.
-    if (!_onScreen()) return false;
-    if (!TickerMode.valuesOf(context).enabled) return false;
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (focused != null &&
-        (focused.widget is EditableText ||
-            focused.findAncestorWidgetOfExactType<EditableText>() != null)) {
-      return false;
-    }
-    final ch = e.character;
-    if (ch == null || ch.isEmpty || ch.trim().isEmpty) return false;
-    if (ch.codeUnitAt(0) < 0x20 || ch.codeUnitAt(0) == 0x7f) return false;
-    final keys = HardwareKeyboard.instance;
-    if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
-      return false;
-    }
+    if (!mounted || _searchFocus.hasFocus) return false;
+    final ch = typedForSearch(context, e);
+    if (ch == null) return false;
     _searchCtl.text = _searchCtl.text + ch;
     _searchCtl.selection = TextSelection.collapsed(
       offset: _searchCtl.text.length,
     );
-    _searchFocus.requestFocus();
+    _openSearch();
     _onSearch(_searchCtl.text);
     return true;
   }
@@ -546,9 +541,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           key: const ValueKey('library-tab-search'),
           controller: _searchCtl,
           focusNode: _searchFocus,
+          // BUG-332: on a computer a field selects its text when it gets the
+          // focus; the letter that started the search ([_typeToSearch])
+          // would be replaced by the next one.
+          selectAllOnFocus: false,
           onChanged: _onSearch,
           textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
+          decoration: searchDecoration(
             isDense: true,
             prefixIcon: const Icon(Icons.search),
             hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
@@ -613,7 +612,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     ),
   );
 
-  Widget _foundSliver(KDensity d, List<Object> found) => SliverGrid(
+  Widget _foundSliver(KDensity d, List<Object> found) => AnchoredSliverGrid(
     gridDelegate: _gridDelegate(d),
     delegate: SliverChildBuilderDelegate((context, i) {
       final hit = found[i];
@@ -627,18 +626,21 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         );
       }
       final item = hit as LibraryItem;
-      return LayoutBuilder(
-        builder: (tile, c) => PosterCard(
-          key: ValueKey(item.id),
-          item: item,
-          width: c.maxWidth,
-          onTap: () => openItem(context, item),
-          onContextMenu: (p) => _openMenu(item, p),
-          watched: _badges[item.id]?.state == WatchState.watched,
-          reviewMark: false,
-          preview: false,
-          titleLines: _titleLines(d),
-          onHighlight: (h) => _highlight(item, h, tile),
+      // [_showRow] scrolls to it.
+      return PlacedByPage(
+        child: LayoutBuilder(
+          builder: (tile, c) => PosterCard(
+            key: ValueKey(item.id),
+            item: item,
+            width: c.maxWidth,
+            onTap: () => openItem(context, item),
+            onContextMenu: (p) => _openMenu(item, p),
+            watched: _badges[item.id]?.state == WatchState.watched,
+            reviewMark: false,
+            preview: false,
+            titleLines: _titleLines(d),
+            onHighlight: (h) => _highlight(item, h, tile),
+          ),
         ),
       );
     }, childCount: found.length),
@@ -675,6 +677,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     // The index is 24 px wide at 4 px from the edge: keep the grid clear of
     // it (it overlapped the last poster column on desktop).
     final right = showIndex ? d.pageInsets.right + 28 : d.pageInsets.right;
+    // UI-080: half open, the middle of the grid is the fold.
+    final left = d.foldGutter == null ? d.pageInsets.left : right;
     _indexMinTop = d.safeTop(context) + 56;
     _indexOffset = hasBanner ? bannerHeight + 8 : 0;
     if (showIndex) {
@@ -784,12 +788,14 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 filter: _filter,
                 facets: _facets,
                 onFilter: _setFilter,
+                onSearch: _searching ? null : _openSearch,
               ),
             ),
           ),
-        // The phone searches on the Search tab; the field is there once a
-        // keyboard has typed into the page (UI-070).
-        if (!d.isPhone || _searchCtl.text.isNotEmpty)
+        // Folded into a sign of the toolbar until it is asked for. The phone
+        // searches on the Search tab; the field is there once a keyboard has
+        // typed into the page (UI-070).
+        if (_searching || _searchCtl.text.isNotEmpty)
           SliverToBoxAdapter(
             child: _searchField(
               d,
@@ -810,7 +816,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 )
               : SliverPadding(
                   padding: EdgeInsets.fromLTRB(
-                    d.pageInsets.left,
+                    left,
                     d.isTv ? 6 : 0,
                     right,
                     d.bottomOf(context) + 24,
@@ -823,7 +829,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             shows: widget.kind == ItemKind.show,
             gridDelegate: _gridDelegate(d),
             padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
+              left,
               d.isTv ? 6 : 0,
               right,
               d.isTv ? 22 : 18,
@@ -846,9 +852,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 title: _filter.isEmpty
                     ? (movies ? l.libraryNoMovies : l.libraryNoShows)
                     : l.libraryNoMatches,
-                message: _filter.isEmpty ? l.libraryEmptyHint : null,
+                message: !_filter.isEmpty
+                    ? null
+                    : (_services.profileControl.restricted
+                          ? l.profilesKidEmptyHint
+                          : l.libraryEmptyHint),
                 // UI-042: back to what was found on the network.
-                action: _filter.isEmpty
+                action: _filter.isEmpty && !_services.profileControl.restricted
                     ? const FindSourcesButton(
                         key: ValueKey('library-find-sources'),
                       )
@@ -858,10 +868,12 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           else
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
+                left,
                 d.isTv ? 6 : 0,
                 right,
-                d.bottomOf(context) + 24,
+                // On a TV the last row has to rise to its place under the
+                // banner, or the row above shows its last line there.
+                d.bottomOf(context) + (d.isTv ? 48 : 24),
               ),
               sliver: SliverLayoutBuilder(
                 builder: (context, c) {
@@ -911,44 +923,48 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     );
   }
 
-  Widget _gridSliver(KDensity d, PagedItems paged, int total) => SliverGrid(
-    gridDelegate: _gridDelegate(d),
-    delegate: SliverChildBuilderDelegate((context, i) {
-      final item = paged.itemAt(i);
-      if (item == null) return const _LoadingPoster();
-      if (item.id == _pendingSelected?.id) {
-        // Its page is back after a library change: the banner follows the
-        // poster that still holds the focus.
-        _pendingSelected = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _selected.value == null) _selected.value = item;
-        });
-      }
-      final badge = _badges[item.id];
-      return LayoutBuilder(
-        builder: (tile, c) => PosterCard(
-          key: ValueKey(item.id),
-          item: item,
-          width: c.maxWidth,
-          onTap: () => openItem(context, item),
-          onHighlight: (h) => _highlight(item, h, tile),
-          onContextMenu: (p) => _openMenu(item, p),
-          // UI-068: muted when watched; the grid knows it already.
-          watched: badge?.state == WatchState.watched,
-          reviewMark: false,
-          // The banner says what the title is.
-          preview: false,
-          titleLines: _titleLines(d),
-          overlay: _PosterBadges(
-            item: item,
-            library: _services.library,
-            badge: badge,
-            isNew: _isNew(item, badge),
-          ),
-        ),
+  Widget _gridSliver(KDensity d, PagedItems paged, int total) =>
+      AnchoredSliverGrid(
+        gridDelegate: _gridDelegate(d),
+        delegate: SliverChildBuilderDelegate((context, i) {
+          final item = paged.itemAt(i);
+          if (item == null) return const _LoadingPoster();
+          if (item.id == _pendingSelected?.id) {
+            // Its page is back after a library change: the banner follows the
+            // poster that still holds the focus.
+            _pendingSelected = null;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _selected.value == null) _selected.value = item;
+            });
+          }
+          final badge = _badges[item.id];
+          // [_showRow] scrolls to it.
+          return PlacedByPage(
+            child: LayoutBuilder(
+              builder: (tile, c) => PosterCard(
+                key: ValueKey(item.id),
+                item: item,
+                width: c.maxWidth,
+                onTap: () => openItem(context, item),
+                onHighlight: (h) => _highlight(item, h, tile),
+                onContextMenu: (p) => _openMenu(item, p),
+                // UI-068: muted when watched; the grid knows it already.
+                watched: badge?.state == WatchState.watched,
+                reviewMark: false,
+                // The banner says what the title is.
+                preview: false,
+                titleLines: _titleLines(d),
+                overlay: _PosterBadges(
+                  item: item,
+                  library: _services.library,
+                  badge: badge,
+                  isNew: _isNew(item, badge),
+                ),
+              ),
+            ),
+          );
+        }, childCount: total),
       );
-    }, childCount: total),
-  );
 
   Widget _listSliver(KDensity d, PagedItems paged, int total) =>
       SliverFixedExtentList(
@@ -981,7 +997,11 @@ class _Toolbar extends StatelessWidget {
     required this.filter,
     required this.facets,
     required this.onFilter,
+    this.onSearch,
   });
+
+  /// Opens the search field; null where it stands open or there is none.
+  final VoidCallback? onSearch;
 
   final LibrarySort sort;
   final ValueChanged<LibrarySort> onSort;
@@ -1126,44 +1146,51 @@ class _Toolbar extends StatelessWidget {
     ];
     // The row is wider than the page on desktop: fade its right edge so it
     // reads as scrollable instead of cut off.
-    // One backdrop capture for the whole row of frosted chips.
     return FocusTraversalGroup(
-      child: BackdropGroup(
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (r) => const LinearGradient(
-            colors: [KColors.onArt, KColors.onArt, Colors.transparent],
-            stops: [0, 0.94, 1],
-          ).createShader(r),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.hardEdge,
-            child: Row(
-              children: [
-                _IconPill(
-                  key: const ValueKey('layout-grid'),
-                  icon: Icons.grid_view_rounded,
-                  label: l.libraryViewGrid,
-                  selected: !list,
-                  onTap: () => onList(false),
-                ),
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => const LinearGradient(
+          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
+          stops: [0, 0.94, 1],
+        ).createShader(r),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.hardEdge,
+          child: Row(
+            children: [
+              _IconPill(
+                key: const ValueKey('layout-grid'),
+                icon: Icons.grid_view_rounded,
+                label: l.libraryViewGrid,
+                selected: !list,
+                onTap: () => onList(false),
+              ),
+              const SizedBox(width: 4),
+              _IconPill(
+                key: const ValueKey('layout-list'),
+                icon: Icons.view_list_rounded,
+                label: l.libraryViewList,
+                selected: list,
+                onTap: () => onList(true),
+              ),
+              if (onSearch case final search?) ...[
                 const SizedBox(width: 4),
                 _IconPill(
-                  key: const ValueKey('layout-list'),
-                  icon: Icons.view_list_rounded,
-                  label: l.libraryViewList,
-                  selected: list,
-                  onTap: () => onList(true),
+                  key: const ValueKey('library-open-search'),
+                  icon: Icons.search,
+                  label: l.navSearch,
+                  selected: false,
+                  onTap: search,
                 ),
-                const SizedBox(width: 12),
-                _SortButton(value: sort, onChanged: onSort),
-                if (filters && chips.isNotEmpty) ...[
-                  const SizedBox(width: 16),
-                  for (final c in chips) ...[c, const SizedBox(width: 8)],
-                  const SizedBox(width: 24),
-                ],
               ],
-            ),
+              const SizedBox(width: 12),
+              _SortButton(value: sort, onChanged: onSort),
+              if (filters && chips.isNotEmpty) ...[
+                const SizedBox(width: 16),
+                for (final c in chips) ...[c, const SizedBox(width: 8)],
+                const SizedBox(width: 24),
+              ],
+            ],
           ),
         ),
       ),
@@ -1366,11 +1393,15 @@ class _OptionsSheet extends StatelessWidget {
                 dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                 selected: f == t.sort.field,
-                selectedColor: KColors.accentSoft,
+                selectedColor: KColors.textPrimary,
                 title: Text(
                   toBeginningOfSentenceCase(_sortLabel(l, f)),
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: f == t.sort.field ? KColors.accentSoft : null,
+                    // The chosen one is the brighter one.
+                    color: f == t.sort.field
+                        ? KColors.textPrimary
+                        : KColors.textSecondary,
+                    fontWeight: f == t.sort.field ? FontWeight.w600 : null,
                   ),
                 ),
                 // Picking the current field turns the order around.
@@ -1566,19 +1597,24 @@ class _NewLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
     decoration: BoxDecoration(
       // DSN-051: the accent means «act» or «selected»; «New» is news,
       // a quiet neutral tag (color.md).
-      color: KColors.textPrimary.withValues(alpha: .14),
-      borderRadius: BorderRadius.circular(4),
+      // On a dark veil it reads on a white poster too.
+      color: KColors.sunken.withValues(alpha: .62),
+      borderRadius: BorderRadius.circular(5),
     ),
     child: Text(
       context.l10n.libraryBadgeNew,
       // A tag on the art, not text to read: it must not cover the poster.
       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-      style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: KColors.textPrimary, fontWeight: FontWeight.w700),
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: KColors.onArt,
+        fontSize: KDensity.of(context).type.caption2 - 1,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
     ),
   );
 }
@@ -1676,12 +1712,7 @@ class _ListRow extends StatelessWidget {
                   child: WatchedDim(
                     watched: b?.state == WatchState.watched,
                     highlighted: focused,
-                    child: Artwork(
-                      url: item.posterUrl,
-                      seed: item.id,
-                      style: ArtStyle.poster,
-                      title: item.title,
-                    ),
+                    child: PosterArt(item: item),
                   ),
                 ),
               ),
@@ -1710,10 +1741,13 @@ class _ListRow extends StatelessWidget {
                       const SizedBox(height: 6),
                       SizedBox(
                         width: 120,
-                        child: KProgressBar(
-                          key: ValueKey('badge-progress-${item.id}'),
-                          value: p,
-                          height: 3,
+                        child: LiveProgress(
+                          itemId: item.id,
+                          builder: (context, live) => KProgressBar(
+                            key: ValueKey('badge-progress-${item.id}'),
+                            value: live?.fraction ?? p,
+                            height: 3,
+                          ),
                         ),
                       ),
                     ],
@@ -1814,6 +1848,7 @@ class _LibraryBanner extends StatelessWidget {
             label: show ? l.homeEpisodes : l.commonPlay,
             icon: show ? Icons.list : Icons.play_arrow_rounded,
             primary: true,
+            lens: true,
             onPressed: () =>
                 show ? openItem(context, item) : playVideo(context, item),
           ),
@@ -1822,6 +1857,7 @@ class _LibraryBanner extends StatelessWidget {
               key: const ValueKey('library-banner-details'),
               label: l.homeDetails,
               icon: Icons.info_outline,
+              tall: true,
               onPressed: () => openItem(context, item),
             ),
         ],
@@ -1844,7 +1880,7 @@ class _LibraryBanner extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: KColors.textSecondary),
+                      ?.copyWith(color: textOnHero),
                 ),
               ],
             ],

@@ -8,13 +8,25 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:pa_core/pa_core.dart';
 
 import 'chat_model.dart';
 import 'chat_settings.dart';
 
 class CoreChatFeed implements ChatFeed {
-  CoreChatFeed._(this._chat) : channel = _chat.channel() {
+  /// [history]: the chat is kept there (TWI-053). The core records on its
+  /// own thread; without a history, or when it fails, the chat is the same.
+  CoreChatFeed._(this._chat, {CoreChatHistory? history})
+    : channel = _chat.channel() {
+    if (history != null) {
+      try {
+        // Before `events`: a running chat is not recorded.
+        _chat.record(history: history);
+      } catch (e) {
+        debugPrint('Twitch chat of $channel is not recorded: $e');
+      }
+    }
     _sub = _chat.events().listen(
       (batch) {
         final out = <ChatUpdate>[];
@@ -31,10 +43,14 @@ class CoreChatFeed implements ChatFeed {
   }
 
   /// Read-only chat of [channel] without sign-in (anonymous IRC).
-  factory CoreChatFeed.anonymous(String channel, CoreChatOptions options) =>
-      CoreChatFeed._(
-        CoreTwitchChat.anonymous(channel: channel, options: options),
-      );
+  factory CoreChatFeed.anonymous(
+    String channel,
+    CoreChatOptions options, {
+    CoreChatHistory? history,
+  }) => CoreChatFeed._(
+    CoreTwitchChat.anonymous(channel: channel, options: options),
+    history: history,
+  );
 
   /// Made-up chat at [ratePerSecond] with local images (demo, benchmarks).
   factory CoreChatFeed.demo(int ratePerSecond, CoreChatOptions options) =>
@@ -49,6 +65,7 @@ class CoreChatFeed implements ChatFeed {
     required String channel,
     required String broadcasterId,
     required CoreChatOptions options,
+    CoreChatHistory? history,
   }) => CoreChatFeed._(
     CoreTwitchChat.signedIn(
       twitch: twitch,
@@ -56,6 +73,7 @@ class CoreChatFeed implements ChatFeed {
       broadcasterId: broadcasterId,
       options: options,
     ),
+    history: history,
   );
 
   final CoreTwitchChat _chat;
@@ -64,6 +82,9 @@ class CoreChatFeed implements ChatFeed {
 
   @override
   final String channel;
+
+  @override
+  String? get channelId => _chat.channelId();
 
   @override
   bool get canSend => _chat.canSend();

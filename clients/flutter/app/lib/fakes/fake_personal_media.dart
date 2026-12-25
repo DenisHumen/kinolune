@@ -9,9 +9,13 @@ import 'dart:async';
 import 'dart:typed_data' show Uint8List;
 
 import '../integration/library.dart';
+import '../profiles/pin_limiter.dart';
 
 class FakePersonalMedia implements PersonalMedia {
   FakePersonalMedia({this.onMove});
+
+  /// False: no video can be played here.
+  bool playable = true;
 
   /// The demo: a family library with a PIN (2468) and an open one.
   factory FakePersonalMedia.demo({
@@ -113,7 +117,7 @@ class FakePersonalMedia implements PersonalMedia {
   final _moved = <int, String>{};
   var _nextId = 1;
   var _nextFile = 1000;
-  var _failures = 0;
+  final _attempts = PinAttemptLimiter();
 
   /// Source content calls, for tests.
   final contentCalls = <(int, SourceContent, int?)>[];
@@ -224,14 +228,17 @@ class FakePersonalMedia implements PersonalMedia {
   Future<PinResult> unlock(int id, String secret) async {
     final l = _libraries[id];
     if (l == null) throw StateError('no library $id');
+    if (l.lock != PersonalLock.none && _attempts.locked) {
+      return PinResult(ok: false, locked: true, attempts: _attempts.attempts);
+    }
     if (l.lock == PersonalLock.none || _secrets[id] == secret) {
-      _failures = 0;
+      unawaited(_attempts.succeed());
       _unlocked.add(id);
       _changed();
       return const PinResult(ok: true);
     }
-    _failures++;
-    return PinResult(ok: false, attempts: PinAttempts(failures: _failures));
+    unawaited(_attempts.fail());
+    return PinResult(ok: false, attempts: _attempts.attempts);
   }
 
   @override
@@ -462,7 +469,7 @@ class FakePersonalMedia implements PersonalMedia {
   @override
   Future<List<String>> playUris(int libraryId, PersonalVideo video) async {
     _require(libraryId);
-    return ['/media/${video.relPath}'];
+    return [if (playable) '/media/${video.relPath}'];
   }
 
   @override

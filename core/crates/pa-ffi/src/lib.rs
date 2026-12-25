@@ -10,6 +10,7 @@
 
 uniffi::setup_scaffolding!();
 
+mod apple_engine;
 mod cloud_device;
 #[cfg(test)]
 mod cloud_fake;
@@ -29,6 +30,7 @@ mod twitch;
 mod twitch_chat;
 mod version;
 
+pub use apple_engine::*;
 pub use cloud_device::*;
 pub use discovery::*;
 pub use events::*;

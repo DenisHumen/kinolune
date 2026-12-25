@@ -130,15 +130,15 @@ HealthItem sourcesHealth(AppLocalizations l, List<ManagedSource> all) {
 /// Less than this is red: downloads and the library database stop.
 const healthCriticalFreeBytes = 500 * 1000 * 1000;
 
-/// Storage space of the download folder's volume: red below 500 MB (or
-/// 1 %), yellow below 2 GiB (or 5 %, as on Downloads).
+/// Storage space of the download folder's volume: yellow below 2 GiB or
+/// what downloads keep free (5 %, at most 10 GB, as on Downloads), red
+/// below 500 MB or a fifth of that.
 HealthItem storageHealth(
   AppLocalizations l,
   Locale locale,
   OfflineSettings? settings,
 ) {
   final free = settings?.availableBytes;
-  final total = settings?.totalBytes;
   if (free == null) {
     return HealthItem(
       id: 'storage', // l10n-ignore
@@ -147,8 +147,8 @@ HealthItem storageHealth(
     );
   }
   final size = formatOfflineSize(l, locale, free);
-  final t = total ?? 0;
-  if (free < healthCriticalFreeBytes || (t > 0 && free * 100 < t)) {
+  final kept = settings?.reserveBytes ?? 0;
+  if (free < healthCriticalFreeBytes || free * 5 < kept) {
     return HealthItem(
       id: 'storage', // l10n-ignore
       level: HealthLevel.problem,
@@ -157,7 +157,7 @@ HealthItem storageHealth(
       fix: ErrorFix.freeSpace,
     );
   }
-  if (free < (2 << 30) || (t > 0 && free * 20 < t)) {
+  if (free < (2 << 30) || free < kept) {
     return HealthItem(
       id: 'storage', // l10n-ignore
       level: HealthLevel.warning,

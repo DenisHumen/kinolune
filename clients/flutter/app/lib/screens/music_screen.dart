@@ -14,7 +14,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../features/music/music_handoff_ui.dart';
 import '../features/music/smart_playlists.dart';
@@ -22,10 +21,12 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/anchored_grid.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
+import '../widgets/local_pictures.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
 import 'music/album_menu.dart';
 import 'music/music_pages.dart';
@@ -33,7 +34,7 @@ import 'music/music_play.dart';
 import 'music/music_widgets.dart';
 import 'music/playlist_io.dart';
 import 'music/smart_playlist_pages.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/k_panel.dart';
 
 export 'music/music_widgets.dart' show TrackTile;
 
@@ -273,7 +274,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     return AlbumCard(
                       width: d.albumWidth,
                       seed: 'mix:${m.key}',
-                      artUrl: m.artUrl,
+                      artUrl: coverOf(context, m.artItem, m.artUrl),
                       title: name,
                       subtitle: l.musicTrackCount(m.tracks.length),
                       onTap: () => openTrackList(
@@ -281,7 +282,8 @@ class _MusicScreenState extends State<MusicScreen> {
                         overline: l.musicMixLabel,
                         title: name,
                         tracks: m.tracks,
-                        artUrl: m.artUrl,
+                        artItem: m.artItem,
+                        coverUrl: m.tracks.firstOrNull?.coverUrl,
                         artSeed: 'mix:${m.key}',
                       ),
                     );
@@ -404,8 +406,9 @@ class _MusicScreenState extends State<MusicScreen> {
         onOpen: (a) => openAlbum(context, all, a),
         onMenu: (a, at) => showAlbumMenu(context, all, a, position: at),
       ),
-      MusicSection.artists => SliverGrid(
+      MusicSection.artists => AnchoredSliverGrid(
         gridDelegate: CardGridDelegate(
+          foldGutter: d.foldGutter,
           minItemWidth: d.albumWidth,
           mainSpacing: 18,
           crossSpacing: d.gap,
@@ -442,18 +445,21 @@ class _MusicScreenState extends State<MusicScreen> {
         index.genres,
         Icons.local_offer_outlined,
         l.musicGenreLabel,
+        empty: l.musicGenresEmpty,
       ),
       MusicSection.composers => _groupList(
         context,
         index.composers,
         Icons.edit_note,
         l.musicComposerLabel,
+        empty: l.musicComposersEmpty,
       ),
       MusicSection.folders => _groupList(
         context,
         index.folders,
         Icons.folder_outlined,
         l.musicFolderLabel,
+        hidden: commonParentFolder(index.folders.map((g) => g.name)),
       ),
     };
     return [
@@ -467,29 +473,36 @@ class _MusicScreenState extends State<MusicScreen> {
     BuildContext context,
     List<MusicGroup> groups,
     IconData icon,
-    String overline,
-  ) {
+    String overline, {
+    String? empty,
+    String hidden = '',
+  }) {
     final l = context.l10n;
     if (groups.isEmpty) {
       return SliverToBoxAdapter(
-        child: EmptyState(icon: icon, title: l.musicNoMatches),
+        child: EmptyState(
+          icon: icon,
+          title: _chips.isEmpty ? empty ?? l.musicNoMatches : l.musicNoMatches,
+        ),
       );
     }
     return SliverList.builder(
       itemCount: groups.length,
       itemBuilder: (context, i) {
         final g = groups[i];
+        final name = g.name.substring(hidden.length);
         return _ListRow(
           key: ValueKey('music-group-${g.key}'),
           icon: icon,
-          title: g.name,
+          title: name,
           subtitle: l.musicTrackCount(g.tracks.length),
           onTap: () => openTrackList(
             context,
             overline: overline,
-            title: g.name,
+            title: name,
             tracks: g.tracks,
-            artUrl: g.artUrl,
+            artItem: g.artItem,
+            coverUrl: g.tracks.firstOrNull?.coverUrl,
             artSeed: g.artSeed,
           ),
         );
@@ -596,34 +609,11 @@ class _MusicScreenState extends State<MusicScreen> {
   }
 
   Future<void> _newPlaylist(BuildContext context, LibraryMusic music) async {
-    final l = context.l10n;
-    final name = TextEditingController();
-    final chosen = await showKDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.libraryPlaylistNew),
-        content: TextField(
-          controller: name,
-          autofocus: true,
-          decoration: InputDecoration(labelText: l.libraryPlaylistName),
-          onSubmitted: (v) => Navigator.pop(context, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, name.text.trim()),
-            child: Text(l.libraryPlaylistCreate),
-          ),
-        ],
-      ),
+    final name = await askPlaylistName(
+      context,
+      title: context.l10n.libraryPlaylistNew,
     );
-    name.dispose();
-    if (chosen != null && chosen.isNotEmpty) {
-      await music.createMusicPlaylist(chosen);
-    }
+    if (name != null) await music.createMusicPlaylist(name);
   }
 }
 
@@ -648,21 +638,18 @@ class _PillRow extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      // One backdrop capture for the whole row of frosted chips.
-      child: BackdropGroup(
-        child: FocusTraversalGroup(
-          child: scroll
-              ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  padding: musicPagePadding(d),
-                  child: row,
-                )
-              : Padding(
-                  padding: musicPagePadding(d),
-                  child: Align(alignment: Alignment.centerLeft, child: row),
-                ),
-        ),
+      child: FocusTraversalGroup(
+        child: scroll
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: musicPagePadding(d),
+                child: row,
+              )
+            : Padding(
+                padding: musicPagePadding(d),
+                child: Align(alignment: Alignment.centerLeft, child: row),
+              ),
       ),
     );
   }
@@ -691,9 +678,8 @@ class _TrackColumns extends StatelessWidget {
             ].join(' · '),
           )
         : const SizedBox.shrink();
-    // DSN-030: the most played tracks sit on a glass panel.
-    return PaGlass(
-      level: PaGlassLevel.thin,
+    // DSN-030: the most played tracks sit on a matte panel.
+    return KPanel(
       borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
       padding: const EdgeInsets.all(6),
       child: Column(

@@ -26,7 +26,10 @@ func FromMdadm(event, array, member string) (n Notice, resolve string, ok bool) 
 	switch event {
 	case "Fail", "FailSpare":
 		return Notice{Key: key, Code: CodeRAIDFailed, Level: Critical, Params: params}, "", true
-	case "DegradedArray", "SparesMissing":
+	// Not SparesMissing: pools have no spare disks. It comes on every boot when
+	// mdadm.conf says spares=1, as it did for arrays recorded during their
+	// first sync, and the healthy pool was called degraded for good (BUG-360).
+	case "DegradedArray":
 		return Notice{Key: key, Code: CodeRAIDDegraded, Level: Critical, Params: params}, "", true
 	case "RebuildFinished", "SpareActive":
 		return Notice{Key: key + ":rebuilt", Code: CodeRAIDRebuilt, Level: Info, Params: params}, key, true
@@ -87,31 +90,70 @@ func humanBytes(n uint64) string {
 
 var texts = map[string]map[string][2]string{
 	"ru": {
-		CodeRAIDFailed:   {"Отказал диск пула {array}", "Диск {disk} выбыл из массива {array}. Файлы целы, но запаса больше нет: замените диск."},
-		CodeRAIDDegraded: {"Пул {array} без запаса", "В массиве {array} не хватает диска. Файлы целы, но следующий отказ их погубит: замените диск."},
-		CodeRAIDRebuilt:  {"Пул {array} восстановлен", "Массив {array} снова с полным запасом."},
-		CodeSMART:        {"Диск {disk} сообщает о проблеме", "{message}"},
-		CodeSpaceLow:     {"Место заканчивается: {path}", "Занято {percent} %, свободно {free}."},
-		CodeSpaceFull:    {"Места почти нет: {path}", "Занято {percent} %, свободно {free}. Запись скоро остановится."},
-		CodeScrubErrors:  {"Проверка пула {pool} нашла ошибки", "Ошибок: {errors}. Подробности — в журнале alpha-scrub."},
+		CodeRAIDFailed:        {"Отказал диск пула {array}", "Диск {disk} выбыл из массива {array}. Файлы целы, но запаса больше нет: замените диск."},
+		CodeRAIDDegraded:      {"Пул {array} без запаса", "В массиве {array} не хватает диска. Файлы целы, но следующий отказ их погубит: замените диск."},
+		CodeRAIDRebuilt:       {"Пул {array} восстановлен", "Массив {array} снова с полным запасом."},
+		CodeSMART:             {"Диск {disk} сообщает о проблеме", "{message}"},
+		CodeSpaceLow:          {"Место заканчивается: {path}", "Занято {percent} %, свободно {free}."},
+		CodeSpaceFull:         {"Места почти нет: {path}", "Занято {percent} %, свободно {free}. Запись скоро остановится."},
+		CodeScrubErrors:       {"Проверка пула {pool} нашла ошибки", "Ошибок: {errors}. Подробности — в журнале alpha-scrub."},
+		CodeSnapshotFailed:    {"Снимок пула {pool} не сделан", "Новой версии файлов нет, прежние целы. Причина: {error}"},
+		CodeSnapshotsPruned:   {"Пул {pool}: старые версии удалены", "Места мало, удалено снимков: {count}. Последние дни защищены и остались."},
+		CodeSnapshotsFloor:    {"Пул {pool} заполнен на {percent} %, автоматически освободить нечего", "Остались только защищённые версии файлов. Когда место кончится, запись остановится. Удалите лишние файлы или снимки вручную."},
+		CodeMassChange:        {"Необычно много изменений в пуле {pool}", "За сутки переписано или удалено {percent} % данных, файлов: {files}. Если это не вы, отключите компьютеры от сети: так выглядит работа шифровальщика. Старые версии сохранены, их автоудаление остановлено."},
+		CodePoolFullOfFiles:   {"Пул {pool} заполнен на {percent} % самими файлами", "Старые версии почти не занимают места, поэтому сохранены. Удалите лишние файлы или добавьте диск. Когда места почти не останется, версии всё же начнут удаляться."},
+		CodeClockWrong:        {"Часы сервера, похоже, врут: {now}", "Прошлый запуск был {last}, а с точным временем в сети сервер не сверился. Копии по расписанию и удаление старых версий ждут. Проверьте часы. Если дата верна, сохраните версию или сделайте копию вручную."},
+		CodeBackupKeyWaits:    {"Ключ восстановления копии «{name}» не подтверждён", "Введите конец ключа на странице копии или выпустите новый ключ."},
+		CodeBackupFailed:      {"Резервная копия «{name}» не сделана", "Прежние копии целы. Причина: {error}"},
+		CodeBackupStale:       {"Давно нет резервной копии «{name}»", "Последняя удачная копия: {last}."},
+		CodeBackupCheckFailed: {"Проверка копии «{name}» нашла ошибки", "Не рассчитывайте на эту копию, сделайте новую в другом месте. Подробности: {error}"},
+		CodeBackupDiskDone:    {"Диск «{name}» можно вынуть", "Копия сделана и проверена, диск отключён."},
+		CodeRestoreDone:       {"Файлы восстановлены из копии «{name}»", "Файлов: {files}. Они лежат в {where}."},
+		CodeRestoreFailed:     {"Восстановление из копии «{name}» не удалось", "Копия цела. Причина: {error}"},
 	},
 	"uk": {
-		CodeRAIDFailed:   {"Відмовив диск пулу {array}", "Диск {disk} вибув із масиву {array}. Файли цілі, але запасу більше немає: замініть диск."},
-		CodeRAIDDegraded: {"Пул {array} без запасу", "У масиві {array} бракує диска. Файли цілі, але наступна відмова їх згубить: замініть диск."},
-		CodeRAIDRebuilt:  {"Пул {array} відновлено", "Масив {array} знову з повним запасом."},
-		CodeSMART:        {"Диск {disk} повідомляє про проблему", "{message}"},
-		CodeSpaceLow:     {"Місце закінчується: {path}", "Зайнято {percent} %, вільно {free}."},
-		CodeSpaceFull:    {"Місця майже немає: {path}", "Зайнято {percent} %, вільно {free}. Запис скоро зупиниться."},
-		CodeScrubErrors:  {"Перевірка пулу {pool} знайшла помилки", "Помилок: {errors}. Подробиці — в журналі alpha-scrub."},
+		CodeRAIDFailed:        {"Відмовив диск пулу {array}", "Диск {disk} вибув із масиву {array}. Файли цілі, але запасу більше немає: замініть диск."},
+		CodeRAIDDegraded:      {"Пул {array} без запасу", "У масиві {array} бракує диска. Файли цілі, але наступна відмова їх згубить: замініть диск."},
+		CodeRAIDRebuilt:       {"Пул {array} відновлено", "Масив {array} знову з повним запасом."},
+		CodeSMART:             {"Диск {disk} повідомляє про проблему", "{message}"},
+		CodeSpaceLow:          {"Місце закінчується: {path}", "Зайнято {percent} %, вільно {free}."},
+		CodeSpaceFull:         {"Місця майже немає: {path}", "Зайнято {percent} %, вільно {free}. Запис скоро зупиниться."},
+		CodeScrubErrors:       {"Перевірка пулу {pool} знайшла помилки", "Помилок: {errors}. Подробиці — в журналі alpha-scrub."},
+		CodeSnapshotFailed:    {"Знімок пулу {pool} не зроблено", "Нової версії файлів немає, попередні цілі. Причина: {error}"},
+		CodeSnapshotsPruned:   {"Пул {pool}: старі версії видалено", "Місця мало, видалено знімків: {count}. Останні дні захищені й залишилися."},
+		CodeSnapshotsFloor:    {"Пул {pool} заповнено на {percent} %, автоматично звільнити нічого", "Залишилися тільки захищені версії файлів. Коли місце скінчиться, запис зупиниться. Видаліть зайві файли або знімки вручну."},
+		CodeMassChange:        {"Незвично багато змін у пулі {pool}", "За добу переписано або видалено {percent} % даних, файлів: {files}. Якщо це не ви, від'єднайте комп'ютери від мережі: так виглядає робота шифрувальника. Старі версії збережено, їх автовидалення зупинено."},
+		CodePoolFullOfFiles:   {"Пул {pool} заповнено на {percent} % самими файлами", "Старі версії майже не займають місця, тому збережені. Видаліть зайві файли або додайте диск. Коли місця майже не залишиться, версії все ж почнуть видалятися."},
+		CodeClockWrong:        {"Годинник сервера, схоже, помиляється: {now}", "Минулий запуск був {last}, а з точним часом у мережі сервер не звірився. Копії за розкладом і видалення старих версій чекають. Перевірте годинник. Якщо дата правильна, збережіть версію або зробіть копію вручну."},
+		CodeBackupKeyWaits:    {"Ключ відновлення копії «{name}» не підтверджено", "Введіть кінець ключа на сторінці копії або випустіть новий ключ."},
+		CodeBackupFailed:      {"Резервну копію «{name}» не зроблено", "Попередні копії цілі. Причина: {error}"},
+		CodeBackupStale:       {"Давно немає резервної копії «{name}»", "Остання вдала копія: {last}."},
+		CodeBackupCheckFailed: {"Перевірка копії «{name}» знайшла помилки", "Не розраховуйте на цю копію, зробіть нову в іншому місці. Подробиці: {error}"},
+		CodeBackupDiskDone:    {"Диск «{name}» можна вийняти", "Копію зроблено й перевірено, диск від'єднано."},
+		CodeRestoreDone:       {"Файли відновлено з копії «{name}»", "Файлів: {files}. Вони лежать у {where}."},
+		CodeRestoreFailed:     {"Відновлення з копії «{name}» не вдалося", "Копія ціла. Причина: {error}"},
 	},
 	"en": {
-		CodeRAIDFailed:   {"A disk of pool {array} failed", "Disk {disk} dropped out of array {array}. Files are safe, but there is no spare left: replace the disk."},
-		CodeRAIDDegraded: {"Pool {array} has no spare", "Array {array} is missing a disk. Files are safe, but the next failure loses them: replace the disk."},
-		CodeRAIDRebuilt:  {"Pool {array} is whole again", "Array {array} has its full redundancy again."},
-		CodeSMART:        {"Disk {disk} reports a problem", "{message}"},
-		CodeSpaceLow:     {"Running out of space: {path}", "{percent} % used, {free} free."},
-		CodeSpaceFull:    {"Almost no space: {path}", "{percent} % used, {free} free. Writing will stop soon."},
-		CodeScrubErrors:  {"The check of pool {pool} found errors", "Errors: {errors}. Details in the alpha-scrub log."},
+		CodeRAIDFailed:        {"A disk of pool {array} failed", "Disk {disk} dropped out of array {array}. Files are safe, but there is no spare left: replace the disk."},
+		CodeRAIDDegraded:      {"Pool {array} has no spare", "Array {array} is missing a disk. Files are safe, but the next failure loses them: replace the disk."},
+		CodeRAIDRebuilt:       {"Pool {array} is whole again", "Array {array} has its full redundancy again."},
+		CodeSMART:             {"Disk {disk} reports a problem", "{message}"},
+		CodeSpaceLow:          {"Running out of space: {path}", "{percent} % used, {free} free."},
+		CodeSpaceFull:         {"Almost no space: {path}", "{percent} % used, {free} free. Writing will stop soon."},
+		CodeScrubErrors:       {"The check of pool {pool} found errors", "Errors: {errors}. Details in the alpha-scrub log."},
+		CodeSnapshotFailed:    {"No snapshot of pool {pool}", "There is no new version of the files; the earlier ones are safe. Reason: {error}"},
+		CodeSnapshotsPruned:   {"Pool {pool}: old versions deleted", "Space is short, snapshots deleted: {count}. The last days are protected and stayed."},
+		CodeSnapshotsFloor:    {"Pool {pool} is {percent} % full, nothing left to free automatically", "Only protected versions of files are left. When the space runs out, writing will stop. Delete files or snapshots you do not need."},
+		CodeMassChange:        {"Unusually many changes in pool {pool}", "{percent} % of the data was rewritten or deleted within a day, files: {files}. If this was not you, disconnect the computers from the network: ransomware looks like this. The old versions are kept and are no longer deleted automatically."},
+		CodePoolFullOfFiles:   {"Pool {pool} is {percent} % full of files", "Old versions take almost no space, so they are kept. Delete files you do not need or add a disk. When almost no space is left, versions will be deleted after all."},
+		CodeClockWrong:        {"The clock of the server looks wrong: {now}", "The last run was on {last}, and the server has not checked the time over the network. Scheduled backups and the deletion of old versions wait. Check the clock. If the date is right, save a version or make a backup by hand."},
+		CodeBackupKeyWaits:    {"The recovery key of backup “{name}” is not confirmed", "Type the end of the key on the page of the backup, or issue a new key."},
+		CodeBackupFailed:      {"Backup “{name}” failed", "The earlier copies are safe. Reason: {error}"},
+		CodeBackupStale:       {"No backup “{name}” for a long time", "The last good copy: {last}."},
+		CodeBackupCheckFailed: {"The check of backup “{name}” found errors", "Do not rely on this copy, make a new one elsewhere. Details: {error}"},
+		CodeBackupDiskDone:    {"Disk “{name}” can be unplugged", "The backup is made and checked, the disk is disconnected."},
+		CodeRestoreDone:       {"Files restored from backup “{name}”", "Files: {files}. They are in {where}."},
+		CodeRestoreFailed:     {"Restoring from backup “{name}” failed", "The backup is safe. Reason: {error}"},
 	},
 }
 

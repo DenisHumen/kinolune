@@ -21,8 +21,8 @@ struct PlayerView: View {
     @FocusState private var catcherFocused: Bool
     private let palette = RedesignPalette.current
 
-    init(itemID: String, library: PlaybackLibrary) {
-        _model = StateObject(wrappedValue: PlayerModel(itemID: itemID, library: library))
+    init(itemID: String, startAt: UInt64? = nil, library: PlaybackLibrary) {
+        _model = StateObject(wrappedValue: PlayerModel(itemID: itemID, startAt: startAt, library: library))
     }
 
     init(model: PlayerModel) {
@@ -33,7 +33,9 @@ struct PlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea().accessibilityIdentifier("player")
             if let video = model.backend?.videoView {
-                VideoSurface(view: video).ignoresSafeArea()
+                // Another engine has another view: without its own identity
+                // the screen would keep the view of the closed engine.
+                VideoSurface(view: video).id(ObjectIdentifier(video)).ignoresSafeArea()
             }
             switch model.phase {
             case .preparing:
@@ -58,6 +60,7 @@ struct PlayerView: View {
         }
         .onDisappear { model.stop() }
         .onAppear { videoStarted() }
+        .quietInterfaceSounds()
         // The TV button, the screensaver or another app: pause and save
         // the place now; tvOS may end a suspended app without asking.
         .onChange(of: scenePhase) { _, phase in

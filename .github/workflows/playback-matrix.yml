@@ -25,7 +25,7 @@ concurrency:
 
 env:
   # Keep in sync with flutter.yml.
-  FLUTTER_VERSION: "3.50.0"
+  FLUTTER_VERSION: "3.50.4"
 
 jobs:
   # Prebuilt by recipe hash (ADR-0119): a build only after the recipe changed.
@@ -184,10 +184,7 @@ jobs:
       - name: Our libmpv (libass) for the test APK
         run: tools/mpv/bundle.sh android "$RUNNER_TEMP/jni" "$RUNNER_TEMP/libmpv"
       - name: Enable KVM for the emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+        run: "$GITHUB_WORKSPACE/tools/ci/enable-kvm.sh"
       - name: Play the samples (API 34, x86_64)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

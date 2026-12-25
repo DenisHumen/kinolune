@@ -8,6 +8,9 @@
   --pa-text-on-accent: #ffffff;
   --pa-text-on-live: #ffffff;
   --pa-text-on-scrim: #ffffff;
+  --pa-spectral-outer: #5b8cff;
+  --pa-spectral-core: #ffffff;
+  --pa-spectral-inner: #ffa24a;
   --pa-accent-default: #00777d;
   --pa-accent-pressed: #005f64;
   --pa-accent-live: #c8202e;

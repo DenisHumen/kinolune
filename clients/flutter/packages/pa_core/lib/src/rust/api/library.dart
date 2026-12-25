@@ -13,6 +13,8 @@ import 'disc.dart';
 import 'episodes.dart';
 import 'files.dart';
 import 'folder_rules.dart';
+import 'franchise.dart';
+import 'hash_dataset.dart';
 import 'knowledge.dart';
 import 'library_labels.dart';
 import 'library_lists.dart';
@@ -32,7 +34,7 @@ import 'twitch_sources.dart';
 import 'ui_settings.dart';
 import 'watch_marks.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `app_lock`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
+// These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `app_lock`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `open_connector`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
@@ -172,6 +174,9 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// there). `true` if the whole log was written.
   Future<bool> checkpoint();
 
+  /// Forgets the loaded dataset; what it recognised stays.
+  Future<void> clearHashDataset();
+
   /// Forgets where a video of an unlocked library was left.
   Future<bool> clearPersonalProgress({
     required PlatformInt64 id,
@@ -186,8 +191,9 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Reaches SMB and WebDAV sources through the source manager
   /// (`pa-sources`) with the passwords of the secret store whose
   /// fallback file is in `data_dir` (the same as for `CoreSources.open`).
-  /// Until this is called only local folders are scanned. Fails if the
-  /// secret store cannot be opened; local folders keep working.
+  /// Until this is called only local folders are reached; a network one
+  /// waits for the call for a few seconds (UI-076). Fails if the secret
+  /// store cannot be opened; local folders keep working.
   Future<void> connectSources({required String dataDir});
 
   /// "Continue watching" with Up Next, latest first.
@@ -268,6 +274,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Episodes of a show item.
   Future<List<CoreItem>> episodes({required String showId});
+
+  /// Votes for the matches the user confirmed. Makes the text only;
+  /// nothing is sent anywhere.
+  Future<CoreHashExport> exportHashVotes();
 
   /// «Записать NFO»: Kodi/Jellyfin NFO files next to the work's files.
   /// An existing file stays unless `replace`; with `replace` it goes to
@@ -451,8 +461,19 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// device. Reads nothing from the files and sends nothing.
   Future<int> framesToSend();
 
+  /// The next unfinished title of the franchise of `item_id`, by release
+  /// date; `None` while the show itself goes on, and without a franchise.
+  Future<CoreFranchiseNext?> franchiseNext({required String itemId});
+
   /// Genres of a movie or show item.
   Future<List<String>> genres({required String itemId});
+
+  /// Pairs in the loaded dataset; 0 — none is loaded.
+  Future<int> hashDatasetLen();
+
+  /// Replaces the loaded dataset with `bytes`, all or nothing, and looks
+  /// the library up in it.
+  Future<CoreHashImport> importHashDataset({required List<int> bytes});
 
   /// Imports a `pa_library` v0 database (read-only; renaming it is the
   /// caller's job). Safe to repeat.
@@ -791,6 +812,14 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<int> refreshAiringDue({
     required CoreMetadataSettings settings,
     required PlatformInt64 nowMs,
+  });
+
+  /// UI-036: `source` (`youtube` or `vimeo`) does not play `video_key` in
+  /// its embedded player: [`CoreLibrary::trailer`] picks the next video of
+  /// the title from now on, or none.
+  Future<void> refuseTrailer({
+    required String source,
+    required String videoKey,
   });
 
   Future<bool> removeFromCollection({
@@ -1202,6 +1231,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// The last repair, on open or by [`check_integrity`](Self::check_integrity),
   /// that was not taken yet (LIB-030): tell the user, then scan.
   CoreRepairSummary? takeRepair();
+
+  /// The frame shown instead of the missing poster of a movie or show
+  /// item (META-043): of the file it plays, of a show's first episode.
+  /// `None` before the providers were asked about it.
+  Future<Uint8List?> titleFrame({required String itemId});
 
   /// The title translation models on the device (META-041).
   Future<CoreTitleModels> titleModels();

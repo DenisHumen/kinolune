@@ -2,7 +2,7 @@
 # CORE-004: Rust core as the AAR pa-core-android (cargo-ndk jniLibs for
 # arm64-v8a, armeabi-v7a, x86_64 + UniFFI Kotlin bindings); checks the AAR
 # contents and runs the instrumented test (Kotlin calls the core) on an
-# x86_64 emulator. May be folded into the Android CI job by CI-006.
+# x86_64 emulator. The player and the other Android modules: android.yml.
 name: Android core (pa-core-android)
 
 on:
@@ -58,10 +58,7 @@ jobs:
       - name: Check AAR contents
         run: tools/bindings/check-aar.sh
       - name: Enable KVM for the emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+        run: "$GITHUB_WORKSPACE/tools/ci/enable-kvm.sh"
       - name: Instrumented test on the emulator (API 34, x86_64)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

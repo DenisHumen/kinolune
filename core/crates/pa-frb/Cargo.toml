@@ -23,6 +23,8 @@ full = ["pa-flavor/full"]
 [dependencies]
 base64.workspace = true
 flutter_rust_bridge.workspace = true
+# MUS-011: the own music engine on Apple systems (src/music_engine.rs).
+pa-audio = { path = "../pa-audio" }
 pa-catalog = { path = "../pa-catalog" }
 pa-discovery = { path = "../pa-discovery" }
 pa-ffi = { path = "../pa-ffi" }
@@ -77,6 +79,7 @@ pa-vfs = { path = "../pa-vfs" }
 pa-vfs-http = { path = "../pa-vfs-http" }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "time"] }
+tracing.workspace = true
 # NET-024: endpoint addresses of the availability monitor.
 url.workspace = true
 

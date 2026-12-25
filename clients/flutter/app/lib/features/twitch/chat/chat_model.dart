@@ -384,6 +384,10 @@ abstract class ChatFeed {
   /// Channel login.
   String get channel;
 
+  /// Broadcaster id, once the chat knows it: the anonymous chat learns it
+  /// a moment after joining (TWI-037).
+  String? get channelId;
+
   /// `false` for the anonymous read-only chat.
   bool get canSend;
 
@@ -412,6 +416,7 @@ abstract class ChatFeed {
 class ManualChatFeed implements ChatFeed {
   ManualChatFeed({
     this.channel = 'test_channel',
+    this.channelId,
     this.canSend = false,
     this.ownLogin,
     this.emotes = const [],
@@ -422,6 +427,9 @@ class ManualChatFeed implements ChatFeed {
 
   @override
   final String channel;
+
+  @override
+  String? channelId;
 
   @override
   final bool canSend;

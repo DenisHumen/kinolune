@@ -314,6 +314,31 @@ void main() {
       expect(saves, isNotEmpty);
     });
 
+    testWidgets('the menu steps from the level the user set, not from the '
+        'faded one (BUG-272)', (t) async {
+      final s = await open(t);
+      final controls = SystemMediaSession.instance.active!.controls!;
+      sleep.set(SleepTimerOption.minutes15);
+      s.sleepFade(0.2);
+      expect(engine.state.value.volume, closeTo(20, 0.01));
+      controls.changeVolume!(-10);
+      await t.pump();
+      s.sleepFade(1);
+      expect(engine.state.value.volume, closeTo(90, 0.01));
+
+      s.sleepFade(0.2);
+      controls.toggleMute!();
+      await t.pump();
+      expect(engine.state.value.volume, 0);
+      controls.toggleMute!();
+      await t.pump();
+      s.sleepFade(1);
+      expect(engine.state.value.volume, closeTo(90, 0.01));
+      sleep.cancel();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('«Продлить» on the warning adds time', (t) async {
       await open(t);
       sleep.set(SleepTimerOption.minutes15);
@@ -379,6 +404,32 @@ void main() {
       await t.pump();
       expect(find.byKey(const ValueKey('still-watching')), findsNothing);
       expect(engine.state.value.playing, isTrue);
+    });
+
+    testWidgets('the menu bar answers «Вы ещё смотрите?», too (BUG-272)', (
+      t,
+    ) async {
+      await open(t);
+      final controls = SystemMediaSession.instance.active!.controls!;
+      for (final (name, command) in <(String, void Function())>[
+        ('seek', () => controls.seekBy!(forward: true)),
+        ('volume', () => controls.changeVolume!(-5)),
+        ('mute', () => controls.toggleMute!()),
+        ('audio', () => controls.openAudio!()),
+        ('subtitles', () => controls.openSubtitles!()),
+      ]) {
+        sleep
+          ..restoreStillWatchingAfter(1)
+          ..autoAdvanced();
+        await t.pump();
+        expect(sleep.asking, isTrue, reason: name);
+        command();
+        await t.pump();
+        expect(sleep.asking, isFalse, reason: name);
+        expect(sleep.autoplaysInRow, 0, reason: name);
+      }
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
     });
 
     testWidgets('leaving the player cancels the timer', (t) async {

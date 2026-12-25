@@ -25,6 +25,8 @@ Future<ChatLine?> showChatThread(
   required ChatLine line,
   required bool canSend,
   bool pauseAnimations = false,
+  String? historyName,
+  VoidCallback? onHistory,
 }) => showKSheet<ChatLine>(
   context: context,
   isScrollControlled: true,
@@ -33,6 +35,8 @@ Future<ChatLine?> showChatThread(
     line: line,
     canSend: canSend,
     pauseAnimations: pauseAnimations,
+    historyName: historyName,
+    onHistory: onHistory,
   ),
 );
 
@@ -43,6 +47,8 @@ class ChatThread extends StatefulWidget {
     required this.line,
     required this.canSend,
     this.pauseAnimations = false,
+    this.historyName,
+    this.onHistory,
   });
 
   final ChatController controller;
@@ -53,6 +59,11 @@ class ChatThread extends StatefulWidget {
   /// "Reply" needs the input.
   final bool canSend;
   final bool pauseAnimations;
+
+  /// «The whole conversation with …» (TWI-053): called once the thread is
+  /// closed; null hides the button.
+  final VoidCallback? onHistory;
+  final String? historyName;
 
   @override
   State<ChatThread> createState() => _ChatThreadState();
@@ -141,6 +152,18 @@ class _ChatThreadState extends State<ChatThread> {
                 spacing: d.gap / 2,
                 alignment: WrapAlignment.end,
                 children: [
+                  if (widget.onHistory case final open?)
+                    TextButton.icon(
+                      key: const ValueKey('twitch-chat-thread-history'),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        open();
+                      },
+                      icon: const Icon(Icons.history_rounded),
+                      label: Text(
+                        l.twitchHistoryWith(widget.historyName ?? ''),
+                      ),
+                    ),
                   TextButton(
                     key: const ValueKey('twitch-chat-thread-close'),
                     onPressed: () => Navigator.of(context).pop(),

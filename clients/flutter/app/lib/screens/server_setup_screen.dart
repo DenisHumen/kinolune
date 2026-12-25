@@ -31,11 +31,14 @@ import '../sources/discovery.dart';
 import '../sources/server_admin.dart';
 import '../sources/server_notice.dart';
 import '../sources/source_manager.dart';
+import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 import 'server_compat_notice.dart';
+import 'server_sync_section.dart' show connectServerSync;
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
 
@@ -70,6 +73,11 @@ Future<bool> openNewServer(
   Duration timeout = kServerLookup,
 }) async {
   final services = Services.read(context);
+  // UI-076: the tap on «Найден новый сервер» may have started the app.
+  if (!services.joined) {
+    await services.waitJoined();
+    if (!context.mounted) return false;
+  }
   if (services.serverSetup == null) return false;
   if (address != null && _addedAt(services, address)) {
     _sayAdded(context);
@@ -182,7 +190,7 @@ Future<ServerFolderKind?> askServerFolderKind(
       title: Text(l.serverSetupKindTitle(name)),
       children: [
         for (final k in ServerFolderKind.values)
-          SimpleDialogOption(
+          DialogOption(
             key: ValueKey('server-kind-${k.name}'),
             onPressed: () => Navigator.pop(context, k),
             child: Row(
@@ -322,6 +330,18 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     _password = password;
     await _addSource();
     if (mounted) setState(() => _step = ServerSetupStep.folders);
+    unawaited(_connectSync(services.sync, session));
+  }
+
+  /// SYNC-023: a new server syncs this device's family from the start. The
+  /// server's page offers it again if this fails.
+  Future<void> _connectSync(DeviceSync sync, ServerSession session) async {
+    if (!sync.available) return;
+    try {
+      await connectServerSync(sync, session, fingerprint: _probe?.fingerprint);
+    } catch (e) {
+      debugPrint('server sync not connected yet: $e');
+    }
   }
 
   /// Signs this device in to the server as a source (SRV-006): its library
@@ -403,6 +423,9 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       key: const ValueKey('server-setup'),
       appBar: AppBar(title: Text(l.serverSetupTitle)),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: FocusTraversalGroup(
           child: Align(
             alignment: Alignment.topCenter,

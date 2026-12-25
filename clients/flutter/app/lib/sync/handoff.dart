@@ -64,12 +64,29 @@ class HandoffController extends ChangeNotifier {
   List<RemotePlayback> get elsewhere => _elsewhere;
   List<RemotePlayback> _elsewhere = const [];
 
+  /// Where [itemId] is on the device that plays it now (SYNC-023); null
+  /// when no other device plays it or its length is not known.
+  Progress? liveProgress(String itemId) {
+    if (itemId == _itemId) return null;
+    for (final e in _elsewhere) {
+      if (e.itemId != itemId || e.durationMs <= 0) continue;
+      return Progress(
+        itemId: itemId,
+        positionMs: e.positionMs,
+        durationMs: e.durationMs,
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(e.stampMs),
+      );
+    }
+    return null;
+  }
+
   StreamSubscription<SyncEvent>? _sub;
   Timer? _recheck;
   bool _disposed = false;
 
   // The session of this device.
   String? _itemId;
+  Object? _player;
   PlayerEngine? _engine;
   ResumeHint? _baseline;
   int _lastPos = 0;
@@ -78,6 +95,10 @@ class HandoffController extends ChangeNotifier {
 
   /// Item playing here, if any.
   String? get playingItemId => _itemId;
+
+  /// The player the session belongs to: what [begin] returned. Up Next
+  /// keeps it, another player gets another one.
+  Object? get player => _itemId == null ? null : _player;
 
   /// The engine that plays it, once there is one.
   PlayerEngine? get engine => _itemId == null ? null : _engine;
@@ -152,10 +173,15 @@ class HandoffController extends ChangeNotifier {
   /// the local progress), unless another device holds a newer position by
   /// HLC after a short pull. With [fromStart] (the user chose "from the
   /// beginning") the requested position stays.
+  ///
+  /// [requestedAtMs]: the position was handed over by a device that need not
+  /// be of the family (UI-082) and was true at that time. Then the newest
+  /// wins, also one saved here.
   Future<int> startPosition(
     LibraryItem item,
     int requestedMs, {
     bool fromStart = false,
+    int? requestedAtMs,
   }) async {
     ResumeHint? hint;
     try {
@@ -164,7 +190,11 @@ class HandoffController extends ChangeNotifier {
       debugPrint('Handoff: no resume hint for ${item.id}: $e');
     }
     _baseline = hint;
-    if (fromStart || hint == null || !hint.remote) return requestedMs;
+    if (fromStart || hint == null) return requestedMs;
+    final newer = requestedAtMs == null
+        ? hint.remote
+        : hint.stampMs > requestedAtMs;
+    if (!newer) return requestedMs;
     return resumePositionMs(
       Progress(
         itemId: item.id,
@@ -178,17 +208,21 @@ class HandoffController extends ChangeNotifier {
   }
 
   /// Wraps the player's engine factory to reach the engine (pause on a
-  /// takeover, jump on an accepted offer).
-  PlayerEngineFactory engineFactory(PlayerEngineFactory? base) =>
-      ({bool video = true}) {
-        final engine = (base ?? MediaKitEngine.create)(video: video);
-        _engine = engine;
-        _wasPlaying = engine.state.value.playing;
-        engine.state.addListener(() => _onEngine(engine));
-        // The player makes its engine while it is being built.
-        scheduleMicrotask(_sessionChanged);
-        return engine;
-      };
+  /// takeover, jump on an accepted offer). [player]: whose it is, when no
+  /// session of it began yet (a file outside the library plays first).
+  PlayerEngineFactory engineFactory(
+    PlayerEngineFactory? base, {
+    Object? player,
+  }) => ({bool video = true}) {
+    final engine = (base ?? MediaKitEngine.create)(video: video);
+    _engine = engine;
+    if (player != null) _player = player;
+    _wasPlaying = engine.state.value.playing;
+    engine.state.addListener(() => _onEngine(engine));
+    // The player makes its engine while it is being built.
+    scheduleMicrotask(_sessionChanged);
+    return engine;
+  };
 
   bool _wasPlaying = false;
 
@@ -212,8 +246,23 @@ class HandoffController extends ChangeNotifier {
   }
 
   /// [itemId] starts here at [startMs]: other devices of the profile pause
-  /// it (takeover) and see it playing.
-  void begin(String itemId, int startMs, {int durationMs = 0}) {
+  /// it (takeover) and see it playing. Returns the player for [report] and
+  /// [end]: one that closes late must not touch the session of the next.
+  /// [player]: the one that goes on after [leave].
+  Object begin(
+    String itemId,
+    int startMs, {
+    int durationMs = 0,
+    Object? player,
+  }) {
+    // The player before it is still closing: its engine is not the new one.
+    if (_itemId != null) _engine = null;
+    final owner = _player = player ?? Object();
+    _begin(itemId, startMs, durationMs);
+    return owner;
+  }
+
+  void _begin(String itemId, int startMs, int durationMs) {
     if (_itemId != null && _itemId != itemId) _stop();
     _itemId = itemId;
     _lastPos = startMs;
@@ -228,12 +277,12 @@ class HandoffController extends ChangeNotifier {
 
   /// A progress report of the player for [itemId] (every second while
   /// playing, on pause, seek and exit): the heartbeat. An Up Next item
-  /// starts a new session.
-  void report(String itemId, int positionMs, int durationMs) {
+  /// starts a new session of the same [player].
+  void report(String itemId, int positionMs, int durationMs, {Object? player}) {
     // A late report after the player closed starts nothing.
-    if (_itemId == null) return;
+    if (_itemId == null || !_owns(player)) return;
     if (_itemId != itemId) {
-      begin(itemId, positionMs, durationMs: durationMs);
+      _begin(itemId, positionMs, durationMs);
       return;
     }
     _lastPos = positionMs;
@@ -252,11 +301,22 @@ class HandoffController extends ChangeNotifier {
     _beat(_state);
   }
 
-  /// The player closed.
-  void end() {
-    if (_itemId == null) return;
-    _stop();
+  /// [player] has the session; null does not say which one it is.
+  bool _owns(Object? player) => player == null || identical(player, _player);
+
+  /// The [player] closed.
+  void end({Object? player}) {
+    if (_itemId == null && _engine == null || !_owns(player)) return;
+    leave(player: player);
     _engine = null;
+    _player = null;
+  }
+
+  /// The [player] goes on with a file outside the library: the session ends,
+  /// and [begin] with the same [player] starts the next one on its engine.
+  void leave({Object? player}) {
+    if (_itemId == null || !_owns(player)) return;
+    _stop();
     _baseline = null;
     offer.value = null;
     pausedFor.value = null;

@@ -234,6 +234,38 @@ async function powerAction(ctx, main, action) {
   await afterPower(ctx, main, reboot);
 }
 
+/**
+ * An update request that reboots the server: the server's one-time token first
+ * (409 confirmation_required, a step, not a task), then `dialog(first)` asks the
+ * person, then the request with the token. False when they said no.
+ */
+async function confirmedPost(ctx, path, body, dialog, label) {
+  // The confirmation the server asks for, or null when it did it at once.
+  const ask = async () => {
+    try {
+      await post(path, body, { label, task: false });
+      return null;
+    } catch (e) {
+      if (!(e instanceof ApiError) || !e.body || e.body.error !== 'confirmation_required') throw e;
+      return e.body;
+    }
+  };
+  const work = (x) => JSON.stringify((x.inhibitors || []).map((i) => [i.who, i.why, i.mode]).sort());
+  let first = await ask();
+  let agreed = null; // the work the person has agreed to interrupt
+  while (first && work(first) !== agreed) {
+    const until = Date.now() + (first.expires_in || 60) * 1000;
+    if (!(await dialog(first)) || !ctx.alive()) return false;
+    agreed = work(first);
+    // The dialog may stay open longer than the token lives. A new token comes
+    // with the work of that moment: when it is other work, ask again.
+    if (Date.now() > until - 2000) first = await ask();
+  }
+  if (!first) return true;
+  await post(path, { ...body, confirm: first.confirm_token }, { label });
+  return true;
+}
+
 async function afterPower(ctx, main, reboot) {
   if (reboot) { await waitReboot(ctx, main, t('power.reboot_going')); return; }
   main.replaceChildren(
@@ -442,6 +474,32 @@ function noticeWords(n, s) {
       return { title: [t('notice.raid_degraded.title', { array: p.array || '—' })], body: t('notice.raid_degraded.text') };
     case 'raid_rebuilt':
       return { title: [t('notice.raid_rebuilt.title', { array: p.array || '—' })], body: t('notice.raid_rebuilt.text') };
+    case 'snapshot_failed':
+      return { title: [t('notice.snapshot_failed.title', { pool: p.pool || '—' })], body: t('notice.snapshot_failed.text'), details: p.error, link: '#/backups' };
+    case 'snapshots_pruned':
+      return { title: [t('notice.snapshots_pruned.title', { pool: p.pool || '—' })], body: t('notice.snapshots_pruned.text', { count: p.count || '—' }), link: '#/backups' };
+    case 'snapshots_floor':
+      return { title: [t('notice.snapshots_floor.title', { pool: p.pool || '—', percent: p.percent || '—' })], body: t('notice.snapshots_floor.text'), link: '#/backups' };
+    case 'mass_change':
+      return { title: [t('notice.mass_change.title', { pool: p.pool || '—' })], body: t('notice.mass_change.text', { percent: p.percent || '—', files: p.files || '—' }), link: `#/backups/versions/${encodeURIComponent(p.pool)}/${encodeURIComponent(p.subvolume)}` };
+    case 'pool_full_of_files':
+      return { title: [t('notice.pool_full_of_files.title', { pool: p.pool || '—', percent: p.percent || '—' })], body: t('notice.pool_full_of_files.text'), link: '#/backups' };
+    case 'clock_wrong':
+      return { title: [t('notice.clock_wrong.title', { now: p.now || '—' })], body: t('notice.clock_wrong.text', { last: p.last || '—' }), link: '#/backups' };
+    case 'backup_key_waits':
+      return { title: [t('notice.backup_key_waits.title', { name: p.name || '—' })], body: t('notice.backup_key_waits.text'), link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_failed':
+      return { title: [t('notice.backup_failed.title', { name: p.name || '—' })], body: t('notice.backup_failed.text'), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_stale':
+      return { title: [t('notice.backup_stale.title', { name: p.name || '—' })], body: t('notice.backup_stale.text', { last: p.last || '—' }), link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_check_failed':
+      return { title: [t('notice.backup_check_failed.title', { name: p.name || '—' })], body: t('notice.backup_check_failed.text'), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_disk_done':
+      return { title: [t('notice.backup_disk_done.title', { name: p.name || '—' })], body: t('notice.backup_disk_done.text') };
+    case 'restore_done':
+      return { title: [t('notice.restore_done.title', { name: p.name || '—' })], body: t('notice.restore_done.text', { files: p.files || '—', where: p.where || '—' }) };
+    case 'restore_failed':
+      return { title: [t('notice.restore_failed.title', { name: p.name || '—' })], body: t('notice.restore_failed.text'), details: p.error, link: '#/backups' };
     default:
       return { title: [t('node.n_other')], body: '' };
   }
@@ -504,7 +562,7 @@ function noticesPanel(ctx) {
           h('div.notice-title', w.title),
           w.body ? h('div.caption', w.body) : null,
           disclosure,
-          w.link ? h('a.caption', { href: w.link, 'data-testid': `notice-log-${n.id}` }, t('node.open_log')) : null),
+          w.link ? h('a.caption', { href: w.link, 'data-testid': `notice-log-${n.id}` }, w.link.startsWith('#/backups') ? t('notice.open') : t('node.open_log')) : null),
         h('span.spacer'),
         h('span.muted.tabular', { title: dateTime(n.last) }, when(n.last), n.count > 1 ? ` · ${t('notice.count', { n: num(n.count) })}` : null),
         menuButton({
@@ -646,11 +704,8 @@ const opName = (k) => ({
 const resultWord = (r) => ({ pending: t('upd.result.pending'), booted: t('upd.result.booted'), 'not-booted': t('upd.result.not-booted') }[r] || r || '');
 
 /** Inhibitors that a reboot for an update would interrupt (films playing…). */
-async function inhibitorsNote() {
-  await store.refresh(['power']);
-  const list = ((store.data('power') || {}).inhibitors || []).filter((i) => i.mode === 'block' || /alpha|kinolune|media/i.test(`${i.who} ${i.why}`));
-  return inhibitorsAlert(list);
-}
+const updateInhibitors = (list) => inhibitorsAlert((list || [])
+  .filter((i) => i.mode === 'block' || /alpha|kinolune|media/i.test(`${i.who} ${i.why}`)));
 
 /**
  * The page's in-flight update request. busy() only guards one button element,
@@ -737,12 +792,11 @@ function updatePanels(ctx, main, s, error, guard) {
     await refreshUpdate();
   };
   const applyNow = async () => {
-    const ok = await confirmDialog({
+    const ok = await confirmedPost(ctx, '/api/v1/system/update/apply', { when: 'now' }, (first) => confirmDialog({
       title: t('node.apply_q', { v: target }), text: t('upd.apply_now_text'), ok: t('upd.apply_now_ok'),
-      extra: await inhibitorsNote(), testid: 'confirm-apply',
-    });
-    if (!ok || !ctx.alive()) return false; // nothing sent: no hold
-    await post('/api/v1/system/update/apply', { when: 'now' }, { label: t('node.task_apply', { v: target }) });
+      extra: updateInhibitors(first.inhibitors), testid: 'confirm-apply',
+    }), t('node.task_apply', { v: target }));
+    if (!ok) return false; // nothing started: no hold
     await waitReboot(ctx, main, t('upd.applying'));
   };
   const applyWindow = async () => {
@@ -757,12 +811,11 @@ function updatePanels(ctx, main, s, error, guard) {
   };
   const rollback = async () => {
     const to = rawVersion(s.rollback) || '—';
-    const ok = await confirmDialog({
+    const ok = await confirmedPost(ctx, '/api/v1/system/update/rollback', { reboot: true }, (first) => confirmDialog({
       title: t('node.rollback_q', { v: to }), text: t('upd.rollback_text', { v: to }), ok: t('upd.rollback_ok'), danger: true,
-      extra: await inhibitorsNote(), testid: 'confirm-rollback',
-    });
-    if (!ok || !ctx.alive()) return false; // nothing sent: no hold
-    await post('/api/v1/system/update/rollback', { reboot: true }, { label: t('node.task_rollback', { v: to }) });
+      extra: updateInhibitors(first.inhibitors), testid: 'confirm-rollback',
+    }), t('node.task_rollback', { v: to }));
+    if (!ok) return false; // nothing started: no hold
     await waitReboot(ctx, main, t('upd.rolling_back'));
   };
   const [checkG, downloadG, applyNowG, applyWindowG, cancelWindowG, rollbackG] = [

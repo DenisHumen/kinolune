@@ -36,6 +36,9 @@ class AboutScreen extends StatelessWidget {
     final info = Services.of(context).buildInfo;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
@@ -373,6 +376,14 @@ class _AttributionSection extends StatelessWidget {
           heading: l.aboutOpenSubtitlesHeading,
           notice: l.aboutOpenSubtitlesNotice,
           url: kOpenSubtitlesUrl,
+        ),
+        const SizedBox(height: 12),
+        // META-043: rare films and series.
+        _Attribution(
+          mark: 'Wikimedia', // l10n-ignore: brand name
+          heading: l.aboutWikimediaHeading,
+          notice: l.aboutWikimediaNotice,
+          url: kWikimediaUrl,
         ),
         const SizedBox(height: 12),
         // META-030: the bundled anime database (ODbL attribution).

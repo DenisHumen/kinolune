@@ -12,16 +12,19 @@ import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../achievements/foreign_player.dart';
 import '../l10n/l10n.dart';
+import '../screens/twitch/twitch_embed_desktop.dart' show EmbedWaiting;
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
+import '../widgets/local_pictures.dart';
 import 'trailer_controller.dart';
 
 /// Key of the «Трейлер» button (tests).
 const trailerButtonKey = ValueKey('detail-trailer');
 
-/// The smallest frame an online trailer plays in, logical pixels high.
-const trailerFrameMinHeight = 108.0;
+/// The smallest frame an online trailer plays in, logical pixels high:
+/// YouTube's rules want a player of at least 200 × 200.
+const trailerFrameMinHeight = 200.0;
 
 /// A backdrop that drifts and zooms very slowly while [moving] (the
 /// «живой» фон of a page without a playable trailer). Still otherwise.
@@ -182,9 +185,10 @@ class TrailerFrame extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     Artwork(
-                      url: item.backdropUrl ?? item.posterUrl,
+                      url: item.backdropUrl ?? posterOf(context, item),
                       seed: item.id,
                       style: ArtStyle.backdrop,
+                      wholeScreen: true,
                     ),
                     ColoredBox(color: KColors.sunken.withValues(alpha: .35)),
                     const Center(
@@ -211,7 +215,10 @@ class TrailerFrame extends StatelessWidget {
                     duration: PaMotion.of(context).slow,
                     child: ForeignPlayerScope(
                       active: shown,
-                      child: s.build(context),
+                      child: EmbedWaiting(
+                        waiting: !shown,
+                        child: s.build(context),
+                      ),
                     ),
                   ),
                 ),

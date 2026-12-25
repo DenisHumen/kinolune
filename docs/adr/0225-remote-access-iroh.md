@@ -37,7 +37,7 @@
 
 ### 4. Выключено по умолчанию
 
-`[remote] enabled = false` (или `ALPHA_MEDIA_REMOTE=on`) — в духе «LAN открыт, WAN закрыт». Включённый сервер показывает в `/health` блок `remote` (API 1.14): `node_id`, `relay_mode` (`none`, `builtin`, `custom`, `kinolune-plus`), `relay_url` — если relay есть, `relay_unavailable` — почему настроенный relay не используется (`kinolune_plus_inactive`). Приложение запоминает его дома (`pa_remote::model::ServerRemote` → `Target::node`) и вне дома идёт по node id.
+`[remote] enabled = false` (или `ALPHA_MEDIA_REMOTE=on`) — в духе «LAN открыт, WAN закрыт». Включённый сервер показывает в `/health` блок `remote` (API 1.14): `node_id`, `relay_mode` (`none`, `builtin`, `custom`, `kinolune-plus`), `relay_url` — если relay есть, `relay_unavailable` — почему настроенный relay не используется (`kinolune_plus_inactive`), `relay_refused` — наш relay сейчас не пускает сервер, потому что кончился месячный трафик (`relay_limit_reached`, `relay_full`; API 1.19, ADR-0247 п. 6). Приложение запоминает его дома (`pa_remote::model::ServerRemote` → `Target::node`) и вне дома идёт по node id.
 
 ### 5. Relay: без relay по умолчанию, свой или встроенный — бесплатно, наш — Kinolune+
 

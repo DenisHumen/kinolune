@@ -11,40 +11,40 @@
     "cases": 2035,
     "input_files": 5631,
     "splits": {
-      "dev": 372,
+      "dev": 353,
       "test": 422,
-      "train": 1241
+      "train": 1260
     }
   },
   "overall": {
     "items": 5138,
     "scorable": 4784,
     "auto": 694,
-    "review": 1883,
-    "manual": 2207,
+    "review": 1886,
+    "manual": 2204,
     "auto_correct": 694,
     "silent_errors": 0,
     "precision_at_auto": 1.0,
     "coverage": 0.145067,
     "recall": 0.145067,
     "silent_error_rate": 0.0,
-    "review_rate": 0.393604,
-    "manual_rate": 0.461329,
-    "ece": 0.142375,
+    "review_rate": 0.394231,
+    "manual_rate": 0.460702,
+    "ece": 0.144903,
     "reliability": [
       {
         "lower": 0.5,
         "upper": 0.6,
-        "count": 585,
+        "count": 575,
         "mean_confidence": 0.5,
-        "accuracy": 0.849573
+        "accuracy": 0.864348
       },
       {
         "lower": 0.8,
         "upper": 0.9,
-        "count": 1298,
+        "count": 1311,
         "mean_confidence": 0.85,
-        "accuracy": 0.948382
+        "accuracy": 0.948894
       },
       {
         "lower": 0.9,
@@ -70,7 +70,7 @@
         "recall": 0.0
       },
       "tvdb_absolute": {
-        "labelled": 1877,
+        "labelled": 1882,
         "auto": 0,
         "correct": 0,
         "precision": null,
@@ -79,24 +79,24 @@
     },
     "parse": {
       "absolute": {
-        "labelled": 580,
-        "correct": 580,
+        "labelled": 574,
+        "correct": 574,
         "accuracy": 1.0
       },
       "crc32": {
-        "labelled": 1299,
-        "correct": 1299,
+        "labelled": 1298,
+        "correct": 1298,
         "accuracy": 1.0
       },
       "episodes": {
-        "labelled": 2246,
-        "correct": 504,
-        "accuracy": 0.224399
+        "labelled": 2252,
+        "correct": 505,
+        "accuracy": 0.224245
       },
       "number": {
         "labelled": 2826,
-        "correct": 2267,
-        "accuracy": 0.802194
+        "correct": 2268,
+        "accuracy": 0.802548
       },
       "part": {
         "labelled": 232,
@@ -104,19 +104,19 @@
         "accuracy": 0.0
       },
       "release_group": {
-        "labelled": 2557,
-        "correct": 1897,
-        "accuracy": 0.741885
+        "labelled": 2558,
+        "correct": 1898,
+        "accuracy": 0.741986
       },
       "season": {
         "labelled": 893,
-        "correct": 504,
-        "accuracy": 0.56439
+        "correct": 505,
+        "accuracy": 0.56551
       },
       "title": {
         "labelled": 4482,
-        "correct": 3439,
-        "accuracy": 0.767291
+        "correct": 3440,
+        "accuracy": 0.767515
       },
       "version": {
         "labelled": 23,
@@ -132,20 +132,20 @@
   },
   "per_category": {
     "A1": {
-      "items": 580,
-      "scorable": 580,
+      "items": 574,
+      "scorable": 574,
       "auto": 0,
-      "review": 284,
-      "manual": 296,
+      "review": 296,
+      "manual": 278,
       "auto_correct": 0,
       "silent_errors": 0,
       "precision_at_auto": null,
       "coverage": 0.0,
       "recall": 0.0,
       "silent_error_rate": 0.0,
-      "review_rate": 0.489655,
-      "manual_rate": 0.510345,
-      "ece": 0.119014,
+      "review_rate": 0.515679,
+      "manual_rate": 0.484321,
+      "ece": 0.12027,
       "reliability": [
         {
           "lower": 0.5,
@@ -157,28 +157,28 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 272,
+          "count": 284,
           "mean_confidence": 0.85,
-          "accuracy": 0.952206
+          "accuracy": 0.954225
         }
       ],
       "episodes": {
         "anidb": {
-          "labelled": 580,
+          "labelled": 574,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tmdb": {
-          "labelled": 323,
+          "labelled": 317,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tvdb_absolute": {
-          "labelled": 574,
+          "labelled": 565,
           "auto": 0,
           "correct": 0,
           "precision": null,
@@ -187,29 +187,29 @@
       },
       "parse": {
         "absolute": {
-          "labelled": 580,
-          "correct": 580,
+          "labelled": 574,
+          "correct": 574,
           "accuracy": 1.0
         },
         "crc32": {
-          "labelled": 344,
-          "correct": 344,
+          "labelled": 337,
+          "correct": 337,
           "accuracy": 1.0
         },
         "number": {
-          "labelled": 580,
-          "correct": 580,
+          "labelled": 574,
+          "correct": 574,
           "accuracy": 1.0
         },
         "release_group": {
-          "labelled": 444,
-          "correct": 444,
+          "labelled": 435,
+          "correct": 435,
           "accuracy": 1.0
         },
         "title": {
-          "labelled": 580,
-          "correct": 572,
-          "accuracy": 0.986207
+          "labelled": 574,
+          "correct": 566,
+          "accuracy": 0.986063
         }
       }
     },
@@ -439,19 +439,19 @@
       }
     },
     "A14": {
-      "items": 1166,
-      "scorable": 1010,
+      "items": 1169,
+      "scorable": 1013,
       "auto": 283,
       "review": 306,
-      "manual": 421,
+      "manual": 424,
       "auto_correct": 283,
       "silent_errors": 0,
       "precision_at_auto": 1.0,
-      "coverage": 0.280198,
-      "recall": 0.280198,
+      "coverage": 0.279368,
+      "recall": 0.279368,
       "silent_error_rate": 0.0,
-      "review_rate": 0.30297,
-      "manual_rate": 0.416832,
+      "review_rate": 0.302073,
+      "manual_rate": 0.418559,
       "ece": 0.153735,
       "reliability": [
         {
@@ -478,21 +478,21 @@
       ],
       "episodes": {
         "anidb": {
-          "labelled": 300,
+          "labelled": 303,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tmdb": {
-          "labelled": 472,
+          "labelled": 475,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tvdb_absolute": {
-          "labelled": 216,
+          "labelled": 219,
           "auto": 0,
           "correct": 0,
           "precision": null,
@@ -501,13 +501,13 @@
       },
       "parse": {
         "absolute": {
-          "labelled": 35,
-          "correct": 35,
+          "labelled": 38,
+          "correct": 38,
           "accuracy": 1.0
         },
         "crc32": {
-          "labelled": 196,
-          "correct": 196,
+          "labelled": 202,
+          "correct": 202,
           "accuracy": 1.0
         },
         "episodes": {
@@ -516,9 +516,9 @@
           "accuracy": 0.336777
         },
         "number": {
-          "labelled": 519,
-          "correct": 388,
-          "accuracy": 0.747592
+          "labelled": 522,
+          "correct": 391,
+          "accuracy": 0.749042
         },
         "part": {
           "labelled": 30,
@@ -526,9 +526,9 @@
           "accuracy": 0.0
         },
         "release_group": {
-          "labelled": 505,
-          "correct": 275,
-          "accuracy": 0.544554
+          "labelled": 514,
+          "correct": 284,
+          "accuracy": 0.552529
         },
         "season": {
           "labelled": 245,
@@ -536,9 +536,9 @@
           "accuracy": 0.665306
         },
         "title": {
-          "labelled": 941,
-          "correct": 742,
-          "accuracy": 0.788523
+          "labelled": 944,
+          "correct": 745,
+          "accuracy": 0.789195
         },
         "version": {
           "labelled": 4,
@@ -657,20 +657,20 @@
       }
     },
     "A16": {
-      "items": 780,
-      "scorable": 779,
+      "items": 744,
+      "scorable": 743,
       "auto": 0,
-      "review": 68,
-      "manual": 711,
+      "review": 80,
+      "manual": 663,
       "auto_correct": 0,
       "silent_errors": 0,
       "precision_at_auto": null,
       "coverage": 0.0,
       "recall": 0.0,
       "silent_error_rate": 0.0,
-      "review_rate": 0.087291,
-      "manual_rate": 0.912709,
-      "ece": 0.227206,
+      "review_rate": 0.107672,
+      "manual_rate": 0.892328,
+      "ece": 0.215625,
       "reliability": [
         {
           "lower": 0.5,
@@ -682,28 +682,28 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 53,
+          "count": 65,
           "mean_confidence": 0.85,
           "accuracy": 1.0
         }
       ],
       "episodes": {
         "anidb": {
-          "labelled": 763,
+          "labelled": 732,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tmdb": {
-          "labelled": 763,
+          "labelled": 732,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tvdb_absolute": {
-          "labelled": 763,
+          "labelled": 732,
           "auto": 0,
           "correct": 0,
           "precision": null,
@@ -712,39 +712,39 @@
       },
       "parse": {
         "absolute": {
-          "labelled": 264,
-          "correct": 264,
+          "labelled": 249,
+          "correct": 249,
           "accuracy": 1.0
         },
         "crc32": {
-          "labelled": 297,
-          "correct": 297,
+          "labelled": 263,
+          "correct": 263,
           "accuracy": 1.0
         },
         "episodes": {
-          "labelled": 499,
+          "labelled": 483,
           "correct": 197,
-          "accuracy": 0.39479
+          "accuracy": 0.407867
         },
         "number": {
-          "labelled": 763,
-          "correct": 615,
-          "accuracy": 0.806029
+          "labelled": 732,
+          "correct": 584,
+          "accuracy": 0.797814
         },
         "release_group": {
-          "labelled": 497,
-          "correct": 440,
-          "accuracy": 0.885312
+          "labelled": 458,
+          "correct": 401,
+          "accuracy": 0.875546
         },
         "season": {
-          "labelled": 372,
+          "labelled": 366,
           "correct": 197,
-          "accuracy": 0.52957
+          "accuracy": 0.538251
         },
         "title": {
-          "labelled": 779,
-          "correct": 618,
-          "accuracy": 0.793325
+          "labelled": 743,
+          "correct": 587,
+          "accuracy": 0.79004
         },
         "version": {
           "labelled": 2,
@@ -856,31 +856,31 @@
       "items": 979,
       "scorable": 979,
       "auto": 0,
-      "review": 258,
-      "manual": 721,
+      "review": 260,
+      "manual": 719,
       "auto_correct": 0,
       "silent_errors": 0,
       "precision_at_auto": null,
       "coverage": 0.0,
       "recall": 0.0,
       "silent_error_rate": 0.0,
-      "review_rate": 0.263534,
-      "manual_rate": 0.736466,
-      "ece": 0.125194,
+      "review_rate": 0.265577,
+      "manual_rate": 0.734423,
+      "ece": 0.150385,
       "reliability": [
         {
           "lower": 0.5,
           "upper": 0.6,
-          "count": 96,
+          "count": 86,
           "mean_confidence": 0.5,
-          "accuracy": 0.71875
+          "accuracy": 0.802326
         },
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 162,
+          "count": 174,
           "mean_confidence": 0.85,
-          "accuracy": 0.919753
+          "accuracy": 0.925287
         }
       ],
       "episodes": {
@@ -899,7 +899,7 @@
           "recall": 0.0
         },
         "tvdb_absolute": {
-          "labelled": 888,
+          "labelled": 893,
           "auto": 0,
           "correct": 0,
           "precision": null,
@@ -908,19 +908,19 @@
       },
       "parse": {
         "absolute": {
-          "labelled": 360,
-          "correct": 360,
+          "labelled": 354,
+          "correct": 354,
           "accuracy": 1.0
         },
         "crc32": {
-          "labelled": 399,
-          "correct": 399,
+          "labelled": 398,
+          "correct": 398,
           "accuracy": 1.0
         },
         "episodes": {
-          "labelled": 619,
+          "labelled": 625,
           "correct": 229,
-          "accuracy": 0.369952
+          "accuracy": 0.3664
         },
         "number": {
           "labelled": 979,
@@ -928,9 +928,9 @@
           "accuracy": 0.874362
         },
         "release_group": {
-          "labelled": 652,
-          "correct": 563,
-          "accuracy": 0.863497
+          "labelled": 653,
+          "correct": 564,
+          "accuracy": 0.863706
         },
         "season": {
           "labelled": 424,
@@ -945,10 +945,10 @@
       }
     },
     "A3": {
-      "items": 417,
-      "scorable": 417,
+      "items": 419,
+      "scorable": 419,
       "auto": 0,
-      "review": 127,
+      "review": 129,
       "manual": 290,
       "auto_correct": 0,
       "silent_errors": 0,
@@ -956,42 +956,35 @@
       "coverage": 0.0,
       "recall": 0.0,
       "silent_error_rate": 0.0,
-      "review_rate": 0.304556,
-      "manual_rate": 0.695444,
-      "ece": 0.075197,
+      "review_rate": 0.307876,
+      "manual_rate": 0.692124,
+      "ece": 0.049225,
       "reliability": [
-        {
-          "lower": 0.5,
-          "upper": 0.6,
-          "count": 10,
-          "mean_confidence": 0.5,
-          "accuracy": 0.0
-        },
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 117,
+          "count": 129,
           "mean_confidence": 0.85,
-          "accuracy": 0.888889
+          "accuracy": 0.899225
         }
       ],
       "episodes": {
         "anidb": {
-          "labelled": 417,
+          "labelled": 419,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tmdb": {
-          "labelled": 330,
+          "labelled": 332,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tvdb_absolute": {
-          "labelled": 385,
+          "labelled": 396,
           "auto": 0,
           "correct": 0,
           "precision": null,
@@ -1000,38 +993,38 @@
       },
       "parse": {
         "absolute": {
-          "labelled": 360,
-          "correct": 360,
+          "labelled": 354,
+          "correct": 354,
           "accuracy": 1.0
         },
         "crc32": {
-          "labelled": 229,
-          "correct": 229,
+          "labelled": 234,
+          "correct": 234,
           "accuracy": 1.0
         },
         "episodes": {
-          "labelled": 57,
-          "correct": 23,
-          "accuracy": 0.403509
+          "labelled": 65,
+          "correct": 19,
+          "accuracy": 0.292308
         },
         "number": {
-          "labelled": 417,
-          "correct": 417,
+          "labelled": 419,
+          "correct": 419,
           "accuracy": 1.0
         },
         "release_group": {
-          "labelled": 326,
-          "correct": 303,
-          "accuracy": 0.929448
+          "labelled": 329,
+          "correct": 310,
+          "accuracy": 0.942249
         },
         "season": {
-          "labelled": 31,
-          "correct": 23,
-          "accuracy": 0.741935
+          "labelled": 33,
+          "correct": 19,
+          "accuracy": 0.575758
         },
         "title": {
-          "labelled": 417,
-          "correct": 417,
+          "labelled": 419,
+          "correct": 419,
           "accuracy": 1.0
         }
       }
@@ -1223,34 +1216,34 @@
       }
     },
     "A6": {
-      "items": 3139,
-      "scorable": 2870,
+      "items": 3140,
+      "scorable": 2871,
       "auto": 514,
-      "review": 1215,
-      "manual": 1141,
+      "review": 1217,
+      "manual": 1140,
       "auto_correct": 514,
       "silent_errors": 0,
       "precision_at_auto": 1.0,
-      "coverage": 0.179094,
-      "recall": 0.179094,
+      "coverage": 0.179032,
+      "recall": 0.179032,
       "silent_error_rate": 0.0,
-      "review_rate": 0.423345,
-      "manual_rate": 0.397561,
-      "ece": 0.14199,
+      "review_rate": 0.423894,
+      "manual_rate": 0.397074,
+      "ece": 0.144252,
       "reliability": [
         {
           "lower": 0.5,
           "upper": 0.6,
-          "count": 333,
+          "count": 327,
           "mean_confidence": 0.5,
-          "accuracy": 0.825826
+          "accuracy": 0.840979
         },
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 882,
+          "count": 890,
           "mean_confidence": 0.85,
-          "accuracy": 0.97619
+          "accuracy": 0.976404
         },
         {
           "lower": 0.9,
@@ -1262,21 +1255,21 @@
       ],
       "episodes": {
         "anidb": {
-          "labelled": 1780,
+          "labelled": 1781,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tmdb": {
-          "labelled": 1250,
+          "labelled": 1251,
           "auto": 0,
           "correct": 0,
           "precision": null,
           "recall": 0.0
         },
         "tvdb_absolute": {
-          "labelled": 1417,
+          "labelled": 1419,
           "auto": 0,
           "correct": 0,
           "precision": null,
@@ -1285,24 +1278,24 @@
       },
       "parse": {
         "absolute": {
-          "labelled": 444,
-          "correct": 444,
+          "labelled": 435,
+          "correct": 435,
           "accuracy": 1.0
         },
         "crc32": {
-          "labelled": 1299,
-          "correct": 1299,
+          "labelled": 1298,
+          "correct": 1298,
           "accuracy": 1.0
         },
         "episodes": {
-          "labelled": 1474,
+          "labelled": 1484,
           "correct": 294,
-          "accuracy": 0.199457
+          "accuracy": 0.198113
         },
         "number": {
-          "labelled": 1918,
-          "correct": 1775,
-          "accuracy": 0.925443
+          "labelled": 1919,
+          "correct": 1776,
+          "accuracy": 0.925482
         },
         "part": {
           "labelled": 120,
@@ -1310,9 +1303,9 @@
           "accuracy": 0.0
         },
         "release_group": {
-          "labelled": 2557,
-          "correct": 1897,
-          "accuracy": 0.741885
+          "labelled": 2558,
+          "correct": 1898,
+          "accuracy": 0.741986
         },
         "season": {
           "labelled": 352,
@@ -1320,9 +1313,9 @@
           "accuracy": 0.835227
         },
         "title": {
-          "labelled": 2695,
-          "correct": 2397,
-          "accuracy": 0.889425
+          "labelled": 2696,
+          "correct": 2398,
+          "accuracy": 0.889466
         },
         "version": {
           "labelled": 23,
@@ -1439,17 +1432,17 @@
       "items": 221,
       "scorable": 221,
       "auto": 17,
-      "review": 193,
-      "manual": 11,
+      "review": 194,
+      "manual": 10,
       "auto_correct": 17,
       "silent_errors": 0,
       "precision_at_auto": 1.0,
       "coverage": 0.076923,
       "recall": 0.076923,
       "silent_error_rate": 0.0,
-      "review_rate": 0.873303,
-      "manual_rate": 0.049774,
-      "ece": 0.194762,
+      "review_rate": 0.877828,
+      "manual_rate": 0.045249,
+      "ece": 0.193128,
       "reliability": [
         {
           "lower": 0.5,
@@ -1461,9 +1454,9 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 113,
+          "count": 114,
           "mean_confidence": 0.85,
-          "accuracy": 0.628319
+          "accuracy": 0.631579
         },
         {
           "lower": 0.9,
@@ -1499,13 +1492,13 @@
       "parse": {
         "episodes": {
           "labelled": 113,
-          "correct": 12,
-          "accuracy": 0.106195
+          "correct": 13,
+          "accuracy": 0.115044
         },
         "number": {
           "labelled": 113,
-          "correct": 106,
-          "accuracy": 0.938053
+          "correct": 107,
+          "accuracy": 0.946903
         },
         "release_group": {
           "labelled": 90,
@@ -1514,13 +1507,13 @@
         },
         "season": {
           "labelled": 19,
-          "correct": 12,
-          "accuracy": 0.631579
+          "correct": 13,
+          "accuracy": 0.684211
         },
         "title": {
           "labelled": 221,
-          "correct": 210,
-          "accuracy": 0.950226
+          "correct": 211,
+          "accuracy": 0.954751
         },
         "year": {
           "labelled": 17,
@@ -1615,31 +1608,31 @@
       "items": 2854,
       "scorable": 2854,
       "auto": 61,
-      "review": 1327,
-      "manual": 1466,
+      "review": 1329,
+      "manual": 1464,
       "auto_correct": 61,
       "silent_errors": 0,
       "precision_at_auto": 1.0,
       "coverage": 0.021374,
       "recall": 0.021374,
       "silent_error_rate": 0.0,
-      "review_rate": 0.464961,
-      "manual_rate": 0.513665,
-      "ece": 0.196146,
+      "review_rate": 0.465662,
+      "manual_rate": 0.512964,
+      "ece": 0.200755,
       "reliability": [
         {
           "lower": 0.5,
           "upper": 0.6,
-          "count": 449,
+          "count": 439,
           "mean_confidence": 0.5,
-          "accuracy": 0.841871
+          "accuracy": 0.861048
         },
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 878,
+          "count": 890,
           "mean_confidence": 0.85,
-          "accuracy": 0.981777
+          "accuracy": 0.982022
         },
         {
           "lower": 0.9,
@@ -1665,7 +1658,7 @@
           "recall": 0.0
         },
         "tvdb_absolute": {
-          "labelled": 1877,
+          "labelled": 1882,
           "auto": 0,
           "correct": 0,
           "precision": null,
@@ -1674,19 +1667,19 @@
       },
       "parse": {
         "absolute": {
-          "labelled": 580,
-          "correct": 580,
+          "labelled": 574,
+          "correct": 574,
           "accuracy": 1.0
         },
         "crc32": {
-          "labelled": 1299,
-          "correct": 1299,
+          "labelled": 1298,
+          "correct": 1298,
           "accuracy": 1.0
         },
         "episodes": {
-          "labelled": 1761,
+          "labelled": 1767,
           "correct": 229,
-          "accuracy": 0.13004
+          "accuracy": 0.129598
         },
         "number": {
           "labelled": 2341,
@@ -1694,9 +1687,9 @@
           "accuracy": 0.850491
         },
         "release_group": {
-          "labelled": 2027,
-          "correct": 1897,
-          "accuracy": 0.935866
+          "labelled": 2028,
+          "correct": 1898,
+          "accuracy": 0.935897
         },
         "season": {
           "labelled": 424,
@@ -1786,17 +1779,17 @@
       "items": 787,
       "scorable": 787,
       "auto": 0,
-      "review": 399,
-      "manual": 388,
+      "review": 400,
+      "manual": 387,
       "auto_correct": 0,
       "silent_errors": 0,
       "precision_at_auto": null,
       "coverage": 0.0,
       "recall": 0.0,
       "silent_error_rate": 0.0,
-      "review_rate": 0.506989,
-      "manual_rate": 0.493011,
-      "ece": 0.143358,
+      "review_rate": 0.508259,
+      "manual_rate": 0.491741,
+      "ece": 0.143375,
       "reliability": [
         {
           "lower": 0.5,
@@ -1808,9 +1801,9 @@
         {
           "lower": 0.8,
           "upper": 0.9,
-          "count": 338,
+          "count": 339,
           "mean_confidence": 0.85,
-          "accuracy": 0.952663
+          "accuracy": 0.952802
         }
       ],
       "episodes": {
@@ -1825,13 +1818,13 @@
       "parse": {
         "episodes": {
           "labelled": 485,
-          "correct": 275,
-          "accuracy": 0.56701
+          "correct": 276,
+          "accuracy": 0.569072
         },
         "number": {
           "labelled": 485,
-          "correct": 276,
-          "accuracy": 0.569072
+          "correct": 277,
+          "accuracy": 0.571134
         },
         "release_group": {
           "labelled": 196,
@@ -1840,13 +1833,13 @@
         },
         "season": {
           "labelled": 469,
-          "correct": 275,
-          "accuracy": 0.586354
+          "correct": 276,
+          "accuracy": 0.588486
         },
         "title": {
           "labelled": 787,
-          "correct": 457,
-          "accuracy": 0.580686
+          "correct": 458,
+          "accuracy": 0.581957
         }
       }
     }
@@ -5935,8 +5928,7 @@
         "A1",
         "A2",
         "A3",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -5961,8 +5953,7 @@
         "A1",
         "A2",
         "A3",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -5987,8 +5978,7 @@
         "A1",
         "A2",
         "A3",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -6013,8 +6003,7 @@
         "A1",
         "A2",
         "A3",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -6039,8 +6028,7 @@
         "A1",
         "A2",
         "A3",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -6254,8 +6242,7 @@
         "A1",
         "A2",
         "A3",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -6280,8 +6267,7 @@
         "A1",
         "A2",
         "A3",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -39806,7 +39792,7 @@
     },
     {
       "case_id": "v0-a15-dump-096",
-      "path": "Desktop/new/House.of.Cards.S02E03.1080p.WEB.H.264-ROVERS.mkv",
+      "path": "Desktop/new/House.of.Cards.S01E04.1080p.WEB.H.264-ROVERS.mkv",
       "categories": [
         "A15",
         "A17",
@@ -44859,7 +44845,7 @@
     },
     {
       "case_id": "v0-a16-jujutsu-kaisen-079",
-      "path": "TV/Jujutsu Kaisen/Season 02/Jujutsu Kaisen 2x10.mkv",
+      "path": "TV/Jujutsu Kaisen/Season 01/Jujutsu Kaisen 1x34.mkv",
       "categories": [
         "A16",
         "A2"
@@ -44882,7 +44868,7 @@
     },
     {
       "case_id": "v0-a16-jujutsu-kaisen-079",
-      "path": "TV/Jujutsu Kaisen/Season 02/Jujutsu Kaisen 2x11.mkv",
+      "path": "TV/Jujutsu Kaisen/Season 01/Jujutsu Kaisen 1x35.mkv",
       "categories": [
         "A16",
         "A2"
@@ -44905,7 +44891,7 @@
     },
     {
       "case_id": "v0-a16-jujutsu-kaisen-079",
-      "path": "TV/Jujutsu Kaisen/Season 02/Jujutsu Kaisen 2x12.mkv",
+      "path": "TV/Jujutsu Kaisen/Season 01/Jujutsu Kaisen 1x36.mkv",
       "categories": [
         "A16",
         "A2"
@@ -44928,7 +44914,7 @@
     },
     {
       "case_id": "v0-a16-jujutsu-kaisen-087",
-      "path": "TV/Jujutsu Kaisen/Season 02/Jujutsu Kaisen 2x17.mkv",
+      "path": "TV/Jujutsu Kaisen/Season 01/Jujutsu Kaisen 1x41.mkv",
       "categories": [
         "A16",
         "A2"
@@ -44951,7 +44937,7 @@
     },
     {
       "case_id": "v0-a16-jujutsu-kaisen-087",
-      "path": "TV/Jujutsu Kaisen/Season 02/Jujutsu Kaisen 2x18.mkv",
+      "path": "TV/Jujutsu Kaisen/Season 01/Jujutsu Kaisen 1x42.mkv",
       "categories": [
         "A16",
         "A2"
@@ -44974,7 +44960,7 @@
     },
     {
       "case_id": "v0-a16-jujutsu-kaisen-087",
-      "path": "TV/Jujutsu Kaisen/Season 02/Jujutsu Kaisen 2x19.mkv",
+      "path": "TV/Jujutsu Kaisen/Season 01/Jujutsu Kaisen 1x43.mkv",
       "categories": [
         "A16",
         "A2"
@@ -44997,7 +44983,7 @@
     },
     {
       "case_id": "v0-a16-jujutsu-kaisen-087",
-      "path": "TV/Jujutsu Kaisen/Season 02/Jujutsu Kaisen 2x20.mkv",
+      "path": "TV/Jujutsu Kaisen/Season 01/Jujutsu Kaisen 1x44.mkv",
       "categories": [
         "A16",
         "A2"
@@ -57292,8 +57278,7 @@
       "categories": [
         "A2",
         "A6",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -57318,8 +57303,7 @@
       "categories": [
         "A2",
         "A6",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -57344,8 +57328,7 @@
       "categories": [
         "A2",
         "A6",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -57366,37 +57349,11 @@
     },
     {
       "case_id": "v0-a2-jujutsu-kaisen-2nd-season-102",
-      "path": "Anime/Jujutsu Kaisen/Season 2/[Coalgirls] Jujutsu Kaisen - 16 [720p][Multiple Subtitle][EC72B0BF].mkv",
+      "path": "Anime/Jujutsu Kaisen/Season 1/[Coalgirls] Jujutsu Kaisen - 40 [720p][Multiple Subtitle][EC72B0BF].mkv",
       "categories": [
         "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "crc32": true,
-        "episodes": false,
-        "number": true,
-        "release_group": true,
-        "season": false,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a2-jujutsu-kaisen-2nd-season-102",
-      "path": "Anime/Jujutsu Kaisen/Season 2/[Coalgirls] Jujutsu Kaisen - 17 [720p][Multiple Subtitle][832E25C3].mkv",
-      "categories": [
-        "A2",
-        "A6",
-        "A16"
+        "A3",
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -57418,11 +57375,37 @@
     },
     {
       "case_id": "v0-a2-jujutsu-kaisen-2nd-season-102",
-      "path": "Anime/Jujutsu Kaisen/Season 2/[Coalgirls] Jujutsu Kaisen - 18 [720p][Multiple Subtitle][CF21CC31].mkv",
+      "path": "Anime/Jujutsu Kaisen/Season 1/[Coalgirls] Jujutsu Kaisen - 41 [720p][Multiple Subtitle][832E25C3].mkv",
       "categories": [
         "A2",
-        "A6",
-        "A16"
+        "A3",
+        "A6"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "crc32": true,
+        "episodes": false,
+        "number": true,
+        "release_group": true,
+        "season": false,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a2-jujutsu-kaisen-2nd-season-102",
+      "path": "Anime/Jujutsu Kaisen/Season 1/[Coalgirls] Jujutsu Kaisen - 42 [720p][Multiple Subtitle][CF21CC31].mkv",
+      "categories": [
+        "A2",
+        "A3",
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -57444,11 +57427,11 @@
     },
     {
       "case_id": "v0-a2-jujutsu-kaisen-2nd-season-108",
-      "path": "Anime/Jujutsu Kaisen/Season 2/[VCB-Studio] Jujutsu Kaisen - 08 [720p][Multiple Subtitle][ED920C51].mkv",
+      "path": "Anime/Jujutsu Kaisen/Season 1/[VCB-Studio] Jujutsu Kaisen - 32 [720p][Multiple Subtitle][ED920C51].mkv",
       "categories": [
         "A2",
-        "A6",
-        "A16"
+        "A3",
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -57470,11 +57453,11 @@
     },
     {
       "case_id": "v0-a2-jujutsu-kaisen-2nd-season-108",
-      "path": "Anime/Jujutsu Kaisen/Season 2/[VCB-Studio] Jujutsu Kaisen - 09 [720p][Multiple Subtitle][4082AE26].mkv",
+      "path": "Anime/Jujutsu Kaisen/Season 1/[VCB-Studio] Jujutsu Kaisen - 33 [720p][Multiple Subtitle][4082AE26].mkv",
       "categories": [
         "A2",
-        "A6",
-        "A16"
+        "A3",
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -57496,11 +57479,11 @@
     },
     {
       "case_id": "v0-a2-jujutsu-kaisen-2nd-season-108",
-      "path": "Anime/Jujutsu Kaisen/Season 2/[VCB-Studio] Jujutsu Kaisen - 10 [720p][Multiple Subtitle][4522FBA6].mkv",
+      "path": "Anime/Jujutsu Kaisen/Season 1/[VCB-Studio] Jujutsu Kaisen - 34 [720p][Multiple Subtitle][4522FBA6].mkv",
       "categories": [
         "A2",
-        "A6",
-        "A16"
+        "A3",
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -57872,7 +57855,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-035",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/[Kaleido-subs] Kimetsu no Yaiba - 03 [WEB 720p HEVC 10bit AAC][D385F4E8].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/[Kaleido-subs] Kimetsu no Yaiba - 03 [WEB 720p HEVC 10bit AAC][D385F4E8].mkv",
       "categories": [
         "A2",
         "A6"
@@ -57896,7 +57879,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-035",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/[Kaleido-subs] Kimetsu no Yaiba - 04 [WEB 720p HEVC 10bit AAC][6ADC0D36].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/[Kaleido-subs] Kimetsu no Yaiba - 04 [WEB 720p HEVC 10bit AAC][6ADC0D36].mkv",
       "categories": [
         "A2",
         "A6"
@@ -57920,7 +57903,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-035",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/[Kaleido-subs] Kimetsu no Yaiba - 05 [WEB 720p HEVC 10bit AAC][CB437BB2].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/[Kaleido-subs] Kimetsu no Yaiba - 05 [WEB 720p HEVC 10bit AAC][CB437BB2].mkv",
       "categories": [
         "A2",
         "A6"
@@ -57944,7 +57927,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-083",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/Kimetsu no Yaiba - 06 [1080p].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/Kimetsu no Yaiba - 06 [1080p].mkv",
       "categories": [
         "A2"
       ],
@@ -57965,7 +57948,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-hashira-geiko-hen-083",
-      "path": "Anime/Kimetsu no Yaiba/Season 4/Kimetsu no Yaiba - 07 [1080p].mkv",
+      "path": "Anime/Kimetsu no Yaiba/Season 5/Kimetsu no Yaiba - 07 [1080p].mkv",
       "categories": [
         "A2"
       ],
@@ -58032,7 +58015,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-018",
-      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E06.1080p.WEB.H.264-SubsPlease.mkv",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E06.1080p.WEB.H.264-SubsPlease.mkv",
       "categories": [
         "A2",
         "A6"
@@ -58055,7 +58038,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-070",
-      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E02.1080p.WEB.H.264-RARBG.mkv",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E02.1080p.WEB.H.264-RARBG.mkv",
       "categories": [
         "A2",
         "A6"
@@ -58078,7 +58061,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-070",
-      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E03.1080p.WEB.H.264-DiMENSION.mkv",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E03.1080p.WEB.H.264-DiMENSION.mkv",
       "categories": [
         "A2",
         "A6"
@@ -58101,7 +58084,7 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-katanakaji-no-sato-hen-070",
-      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E04.1080p.WEB.H.264-ROVERS.mkv",
+      "path": "TV/Demon Slayer/Season 04/Demon.Slayer.S04E04.1080p.WEB.H.264-ROVERS.mkv",
       "categories": [
         "A2",
         "A6"
@@ -58170,10 +58153,9 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-yuukaku-hen-030",
-      "path": "TV/Demon Slayer/Season 02/Demon.Slayer.S02E15.1080p.WEB.H.264-DRONES.mkv",
+      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E08.1080p.WEB.H.264-DRONES.mkv",
       "categories": [
         "A2",
-        "A3",
         "A6"
       ],
       "kind": "anime",
@@ -58194,10 +58176,9 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-yuukaku-hen-104",
-      "path": "TV/Demon Slayer/Season 02/Demon.Slayer.S02E12.1080p.WEB.H.264-AMIABLE.mkv",
+      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E05.1080p.WEB.H.264-AMIABLE.mkv",
       "categories": [
         "A2",
-        "A3",
         "A6"
       ],
       "kind": "anime",
@@ -58218,10 +58199,9 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-yuukaku-hen-104",
-      "path": "TV/Demon Slayer/Season 02/Demon.Slayer.S02E13.1080p.WEB.H.264-EVO.mkv",
+      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E06.1080p.WEB.H.264-EVO.mkv",
       "categories": [
         "A2",
-        "A3",
         "A6"
       ],
       "kind": "anime",
@@ -58242,10 +58222,9 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-yuukaku-hen-104",
-      "path": "TV/Demon Slayer/Season 02/Demon.Slayer.S02E14.1080p.WEB.H.264-KILLERS.mkv",
+      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E07.1080p.WEB.H.264-KILLERS.mkv",
       "categories": [
         "A2",
-        "A3",
         "A6"
       ],
       "kind": "anime",
@@ -58266,10 +58245,9 @@
     },
     {
       "case_id": "v0-a2-kimetsu-no-yaiba-yuukaku-hen-104",
-      "path": "TV/Demon Slayer/Season 02/Demon.Slayer.S02E15.1080p.WEB.H.264-DEFLATE.mkv",
+      "path": "TV/Demon Slayer/Season 03/Demon.Slayer.S03E08.1080p.WEB.H.264-DEFLATE.mkv",
       "categories": [
         "A2",
-        "A3",
         "A6"
       ],
       "kind": "anime",
@@ -59143,7 +59121,7 @@
     },
     {
       "case_id": "v0-a2-re-zero-kara-hajimeru-isekai-seikatsu-2n-001",
-      "path": "TV/Re ZERO -Starting Life in Another World/Season 02/Re.ZERO.-Starting.Life.in.Another.World.S02E16.720p.WEB.H.264-Erai-raws.mkv",
+      "path": "TV/Re ZERO -Starting Life in Another World/Season 01/Re.ZERO.-Starting.Life.in.Another.World.S01E41.720p.WEB.H.264-Erai-raws.mkv",
       "categories": [
         "A2",
         "A3",
@@ -59167,7 +59145,7 @@
     },
     {
       "case_id": "v0-a2-re-zero-kara-hajimeru-isekai-seikatsu-2n-001",
-      "path": "TV/Re ZERO -Starting Life in Another World/Season 02/Re.ZERO.-Starting.Life.in.Another.World.S02E17.720p.WEB.H.264-GECKOS.mkv",
+      "path": "TV/Re ZERO -Starting Life in Another World/Season 01/Re.ZERO.-Starting.Life.in.Another.World.S01E42.720p.WEB.H.264-GECKOS.mkv",
       "categories": [
         "A2",
         "A3",
@@ -59191,7 +59169,7 @@
     },
     {
       "case_id": "v0-a2-re-zero-kara-hajimeru-isekai-seikatsu-2n-001",
-      "path": "TV/Re ZERO -Starting Life in Another World/Season 02/Re.ZERO.-Starting.Life.in.Another.World.S02E18.720p.WEB.H.264-EVO.mkv",
+      "path": "TV/Re ZERO -Starting Life in Another World/Season 01/Re.ZERO.-Starting.Life.in.Another.World.S01E43.720p.WEB.H.264-EVO.mkv",
       "categories": [
         "A2",
         "A3",
@@ -59215,7 +59193,7 @@
     },
     {
       "case_id": "v0-a2-re-zero-kara-hajimeru-isekai-seikatsu-2n-001",
-      "path": "TV/Re ZERO -Starting Life in Another World/Season 02/Re.ZERO.-Starting.Life.in.Another.World.S02E19.720p.WEB.H.264-iNTERNAL.mkv",
+      "path": "TV/Re ZERO -Starting Life in Another World/Season 01/Re.ZERO.-Starting.Life.in.Another.World.S01E44.720p.WEB.H.264-iNTERNAL.mkv",
       "categories": [
         "A2",
         "A3",
@@ -59239,7 +59217,7 @@
     },
     {
       "case_id": "v0-a2-re-zero-kara-hajimeru-isekai-seikatsu-2n-001",
-      "path": "TV/Re ZERO -Starting Life in Another World/Season 02/Re.ZERO.-Starting.Life.in.Another.World.S02E20.720p.WEB.H.264-FGT.mkv",
+      "path": "TV/Re ZERO -Starting Life in Another World/Season 01/Re.ZERO.-Starting.Life.in.Another.World.S01E45.720p.WEB.H.264-FGT.mkv",
       "categories": [
         "A2",
         "A3",
@@ -59431,9 +59409,10 @@
     },
     {
       "case_id": "v0-a2-re-zero-kara-hajimeru-isekai-seikatsu-2n-067",
-      "path": "TV/Re ZERO -Starting Life in Another World/Season 02/Re.ZERO.-Starting.Life.in.Another.World.S02E02.720p.WEB.H.264-CiNEFiLE.mkv",
+      "path": "TV/Re ZERO -Starting Life in Another World/Season 01/Re.ZERO.-Starting.Life.in.Another.World.S01E27.720p.WEB.H.264-CiNEFiLE.mkv",
       "categories": [
         "A2",
+        "A3",
         "A6"
       ],
       "kind": "anime",
@@ -59454,7 +59433,7 @@
     },
     {
       "case_id": "v0-a2-re-zero-kara-hajimeru-isekai-seikatsu-2n-113",
-      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/Season 2/[neoDESU] Re Zero kara Hajimeru Isekai Seikatsu - 19 [1080p].mkv",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/Season 1/[neoDESU] Re Zero kara Hajimeru Isekai Seikatsu - 44 [1080p].mkv",
       "categories": [
         "A2",
         "A3",
@@ -64320,13 +64299,11 @@
     },
     {
       "case_id": "v0-a3-jujutsu-kaisen-010",
-      "path": "Anime/Jujutsu Kaisen/[Anime Time] Jujutsu Kaisen - 41 [1080p][Multiple Subtitle][6DD925B9].mkv",
+      "path": "Anime/Jujutsu Kaisen/[Cleo] Jujutsu Kaisen - 41 [WEB 1080p HEVC 10bit AAC][BCAF8EB7].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -64338,8 +64315,8 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
         "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
@@ -64347,13 +64324,11 @@
     },
     {
       "case_id": "v0-a3-jujutsu-kaisen-010",
-      "path": "Anime/Jujutsu Kaisen/[Anime Time] Jujutsu Kaisen - 42 [1080p][Multiple Subtitle][8AAD2A40].mkv",
+      "path": "Anime/Jujutsu Kaisen/[Cleo] Jujutsu Kaisen - 42 [WEB 1080p HEVC 10bit AAC][8AAD2A40].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -64365,8 +64340,8 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
         "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
@@ -64374,13 +64349,11 @@
     },
     {
       "case_id": "v0-a3-jujutsu-kaisen-010",
-      "path": "Anime/Jujutsu Kaisen/[Anime Time] Jujutsu Kaisen - 43 [1080p][Multiple Subtitle][1E19E09B].mkv",
+      "path": "Anime/Jujutsu Kaisen/[Cleo] Jujutsu Kaisen - 43 [WEB 1080p HEVC 10bit AAC][1E19E09B].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -64392,8 +64365,8 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
         "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
@@ -64401,13 +64374,37 @@
     },
     {
       "case_id": "v0-a3-jujutsu-kaisen-010",
-      "path": "Anime/Jujutsu Kaisen/[Anime Time] Jujutsu Kaisen - 44 [1080p][Multiple Subtitle][204968BE].mkv",
+      "path": "Anime/Jujutsu Kaisen/[Cleo] Jujutsu Kaisen - 44 [WEB 1080p HEVC 10bit AAC][204968BE].mkv",
+      "categories": [
+        "A3",
+        "A2",
+        "A6"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "crc32": true,
+        "episodes": false,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-jujutsu-kaisen-095",
+      "path": "Anime/Jujutsu Kaisen/[GJM] Jujutsu Kaisen - 33 [1080p][Multiple Subtitle][51049D49].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -64428,40 +64425,12 @@
     },
     {
       "case_id": "v0-a3-jujutsu-kaisen-095",
-      "path": "Anime/Jujutsu Kaisen/[GJM] Jujutsu Kaisen - 33 [WEB 1080p HEVC 10bit AAC][3E0401F5].mkv",
+      "path": "Anime/Jujutsu Kaisen/[GJM] Jujutsu Kaisen - 34 [1080p][Multiple Subtitle][31BE6E18].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-jujutsu-kaisen-095",
-      "path": "Anime/Jujutsu Kaisen/[GJM] Jujutsu Kaisen - 34 [WEB 1080p HEVC 10bit AAC][D6CA49E4].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -64884,238 +64853,112 @@
       }
     },
     {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-028",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/[Vodes] Kimetsu no Yaiba - Mugen Ressha-hen - 11 (1080p) [60445C63].mkv",
+      "case_id": "v0-a3-mob-psycho-100-028",
+      "path": "Anime/Mob Psycho 100/[neoDESU] Mob Psycho 100 - 16 [1080p][Multiple Subtitle][106DF067].mkv",
       "categories": [
         "A3",
+        "A1",
         "A2",
-        "A6"
+        "A6",
+        "A14",
+        "A16"
       ],
       "kind": "anime",
       "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
+      "decision": "manual",
+      "work": "none",
       "episodes": {
         "anidb": false,
-        "tmdb": false
+        "tmdb": false,
+        "tvdb_absolute": false
       },
       "parse": {
+        "absolute": true,
         "crc32": true,
-        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-028",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/[Vodes] Kimetsu no Yaiba - Mugen Ressha-hen - 12 (1080p) [09DC34D2].mkv",
+      "case_id": "v0-a3-mob-psycho-100-028",
+      "path": "Anime/Mob Psycho 100/[neoDESU] Mob Psycho 100 - 17 [1080p][Multiple Subtitle][81994812].mkv",
       "categories": [
         "A3",
+        "A1",
         "A2",
-        "A6"
+        "A6",
+        "A14",
+        "A16"
       ],
       "kind": "anime",
       "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
+      "decision": "manual",
+      "work": "none",
       "episodes": {
         "anidb": false,
-        "tmdb": false
+        "tmdb": false,
+        "tvdb_absolute": false
       },
       "parse": {
+        "absolute": true,
         "crc32": true,
-        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-028",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/[Vodes] Kimetsu no Yaiba - Mugen Ressha-hen - 13 (1080p) [55FAAF11].mkv",
+      "case_id": "v0-a3-mob-psycho-100-028",
+      "path": "Anime/Mob Psycho 100/[neoDESU] Mob Psycho 100 - 18 [1080p][Multiple Subtitle][10B4790E].mkv",
       "categories": [
         "A3",
+        "A1",
         "A2",
-        "A6"
+        "A6",
+        "A14",
+        "A16"
       ],
       "kind": "anime",
       "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
+      "decision": "manual",
+      "work": "none",
       "episodes": {
         "anidb": false,
-        "tmdb": false
+        "tmdb": false,
+        "tvdb_absolute": false
       },
       "parse": {
+        "absolute": true,
         "crc32": true,
-        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-028",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/[Vodes] Kimetsu no Yaiba - Mugen Ressha-hen - 14 (1080p) [9DB9959A].mkv",
+      "case_id": "v0-a3-mob-psycho-100-028",
+      "path": "Anime/Mob Psycho 100/[neoDESU] Mob Psycho 100 - 19 [1080p][Multiple Subtitle][11F5FA96].mkv",
       "categories": [
         "A3",
+        "A1",
         "A2",
-        "A6"
+        "A6",
+        "A14",
+        "A16"
       ],
       "kind": "anime",
       "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
+      "decision": "manual",
+      "work": "none",
       "episodes": {
         "anidb": false,
-        "tmdb": false
+        "tmdb": false,
+        "tvdb_absolute": false
       },
       "parse": {
+        "absolute": true,
         "crc32": true,
-        "episodes": false,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-045",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/Kimetsu no Yaiba - Mugen Ressha-hen - 11 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A2"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false
-      },
-      "parse": {
-        "episodes": false,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-045",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/Kimetsu no Yaiba - Mugen Ressha-hen - 12 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A2"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false
-      },
-      "parse": {
-        "episodes": false,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-045",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/Kimetsu no Yaiba - Mugen Ressha-hen - 13 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A2"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false
-      },
-      "parse": {
-        "episodes": false,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-045",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/Kimetsu no Yaiba - Mugen Ressha-hen - 14 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A2"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false
-      },
-      "parse": {
-        "episodes": false,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-052",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/[neoDESU] Kimetsu no Yaiba - Mugen Ressha-hen - 16 [WEB 1080p HEVC 10bit AAC][42C5056C].mkv",
-      "categories": [
-        "A3",
-        "A2",
-        "A6"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false
-      },
-      "parse": {
-        "crc32": true,
-        "episodes": false,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-kimetsu-no-yaiba-mugen-ressha-hen-052",
-      "path": "Anime/Kimetsu no Yaiba - Mugen Ressha-hen/[neoDESU] Kimetsu no Yaiba - Mugen Ressha-hen - 17 [WEB 1080p HEVC 10bit AAC][020F1039].mkv",
-      "categories": [
-        "A3",
-        "A2",
-        "A6"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "wrong",
-      "confidence": 0.5,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false
-      },
-      "parse": {
-        "crc32": true,
-        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
@@ -65123,7 +64966,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-044",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 18 [720p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 31 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65148,7 +64991,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-044",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 19 [720p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 32 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65173,7 +65016,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-044",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 20 [720p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 33 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65198,7 +65041,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-044",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 21 [720p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 34 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65222,12 +65065,13 @@
       }
     },
     {
-      "case_id": "v0-a3-mob-psycho-100-055",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 32 [1080p].mkv",
+      "case_id": "v0-a3-mob-psycho-100-045",
+      "path": "Anime/Mob Psycho 100/[UTW] Mob Psycho 100 - 22 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
+        "A6",
         "A14",
         "A16"
       ],
@@ -65243,11 +65087,176 @@
       "parse": {
         "absolute": true,
         "number": true,
+        "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-mob-psycho-100-055",
+      "case_id": "v0-a3-mob-psycho-100-045",
+      "path": "Anime/Mob Psycho 100/[UTW] Mob Psycho 100 - 23 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A14",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-mob-psycho-100-045",
+      "path": "Anime/Mob Psycho 100/[UTW] Mob Psycho 100 - 24 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A14",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-mob-psycho-100-045",
+      "path": "Anime/Mob Psycho 100/[UTW] Mob Psycho 100 - 25 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A14",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-mob-psycho-100-052",
+      "path": "Anime/Mob Psycho 100/[VCB-Studio] Mob Psycho 100 - 21 [1080p][Multiple Subtitle][7AF91B99].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A14",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-mob-psycho-100-052",
+      "path": "Anime/Mob Psycho 100/[VCB-Studio] Mob Psycho 100 - 22 [1080p][Multiple Subtitle][A8E2A557].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A14",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-mob-psycho-100-070",
+      "path": "Anime/Mob Psycho 100/[Beatrice-Raws] Mob Psycho 100 - 28 [720p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A14",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-mob-psycho-100-083",
       "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 33 [1080p].mkv",
       "categories": [
         "A3",
@@ -65272,7 +65281,7 @@
       }
     },
     {
-      "case_id": "v0-a3-mob-psycho-100-055",
+      "case_id": "v0-a3-mob-psycho-100-083",
       "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 34 [1080p].mkv",
       "categories": [
         "A3",
@@ -65297,62 +65306,8 @@
       }
     },
     {
-      "case_id": "v0-a3-mob-psycho-100-060",
-      "path": "Anime/Mob Psycho 100/[DameDesuYo] Mob Psycho 100 - 29 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A14",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-mob-psycho-100-070",
-      "path": "Anime/Mob Psycho 100/[Beatrice-Raws] Mob Psycho 100 - 15 [720p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A14",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
       "case_id": "v0-a3-mob-psycho-100-083",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 20 [1080p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 35 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65377,57 +65332,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-083",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 21 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A14",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-mob-psycho-100-083",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 22 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A14",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-mob-psycho-100-083",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 23 [1080p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 36 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65452,7 +65357,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-092",
-      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 18 [1080p].mkv",
+      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 31 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65479,7 +65384,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-092",
-      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 19 [1080p].mkv",
+      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 32 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65506,7 +65411,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-092",
-      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 20 [1080p].mkv",
+      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 33 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65533,7 +65438,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-092",
-      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 21 [1080p].mkv",
+      "path": "Anime/Mob Psycho 100/[Moozzi2] Mob Psycho 100 - 34 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65559,58 +65464,8 @@
       }
     },
     {
-      "case_id": "v0-a3-mob-psycho-100-098",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 26 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A14",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-mob-psycho-100-098",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 27 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A14",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-mob-psycho-100-098",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 28 [1080p].mkv",
+      "case_id": "v0-a3-mob-psycho-100-101",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 34 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65635,7 +65490,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-101",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 21 [720p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 35 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65660,7 +65515,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-101",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 22 [720p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 36 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65685,7 +65540,7 @@
     },
     {
       "case_id": "v0-a3-mob-psycho-100-101",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 23 [720p].mkv",
+      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 37 [720p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65709,13 +65564,12 @@
       }
     },
     {
-      "case_id": "v0-a3-mob-psycho-100-101",
-      "path": "Anime/Mob Psycho 100/Mob Psycho 100 - 24 [720p].mkv",
+      "case_id": "v0-a3-one-punch-man-055",
+      "path": "Anime/One Punch Man/One Punch Man - 19 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A14",
         "A16"
       ],
       "kind": "anime",
@@ -65734,8 +65588,56 @@
       }
     },
     {
-      "case_id": "v0-a3-one-punch-man-007",
-      "path": "Anime/One Punch Man/[Coalgirls] One Punch Man - 13 [1080p][Multiple Subtitle][D44FD442].mkv",
+      "case_id": "v0-a3-one-punch-man-055",
+      "path": "Anime/One Punch Man/One Punch Man - 20 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-one-punch-man-055",
+      "path": "Anime/One Punch Man/One Punch Man - 21 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-one-punch-man-060",
+      "path": "Anime/One Punch Man/[DameDesuYo] One Punch Man - 16 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -65754,20 +65656,18 @@
       },
       "parse": {
         "absolute": true,
-        "crc32": true,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-one-punch-man-007",
-      "path": "Anime/One Punch Man/[Coalgirls] One Punch Man - 14 [1080p][Multiple Subtitle][A1358035].mkv",
+      "case_id": "v0-a3-one-punch-man-098",
+      "path": "Anime/One Punch Man/One Punch Man - 13 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A6",
         "A16"
       ],
       "kind": "anime",
@@ -65781,20 +65681,17 @@
       },
       "parse": {
         "absolute": true,
-        "crc32": true,
         "number": true,
-        "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-one-punch-man-007",
-      "path": "Anime/One Punch Man/[Coalgirls] One Punch Man - 15 [1080p][Multiple Subtitle][74B0BB8E].mkv",
+      "case_id": "v0-a3-one-punch-man-098",
+      "path": "Anime/One Punch Man/One Punch Man - 14 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A6",
         "A16"
       ],
       "kind": "anime",
@@ -65808,20 +65705,17 @@
       },
       "parse": {
         "absolute": true,
-        "crc32": true,
         "number": true,
-        "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-one-punch-man-007",
-      "path": "Anime/One Punch Man/[Coalgirls] One Punch Man - 16 [1080p][Multiple Subtitle][E5D0F5C5].mkv",
+      "case_id": "v0-a3-one-punch-man-098",
+      "path": "Anime/One Punch Man/One Punch Man - 15 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A6",
         "A16"
       ],
       "kind": "anime",
@@ -65835,171 +65729,7 @@
       },
       "parse": {
         "absolute": true,
-        "crc32": true,
         "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-one-punch-man-078",
-      "path": "Anime/One Punch Man/[MTBB] One Punch Man - 13 [1080p][Multiple Subtitle][C6326053].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-one-punch-man-078",
-      "path": "Anime/One Punch Man/[MTBB] One Punch Man - 14 [1080p][Multiple Subtitle][880D3EC3].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-one-punch-man-078",
-      "path": "Anime/One Punch Man/[MTBB] One Punch Man - 15 [1080p][Multiple Subtitle][4B0930B4].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-one-punch-man-078",
-      "path": "Anime/One Punch Man/[MTBB] One Punch Man - 16 [1080p][Multiple Subtitle][74974412].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-one-punch-man-088",
-      "path": "Anime/One Punch Man/[Reinforce] One Punch Man - 18 (1080p) [13DA23BA].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-one-punch-man-088",
-      "path": "Anime/One Punch Man/[Reinforce] One Punch Man - 19 (1080p) [F94598E7].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
         "title": true
       }
     },
@@ -66217,6 +65947,81 @@
       }
     },
     {
+      "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-040",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Reinforce] Re Zero kara Hajimeru Isekai Seikatsu - 28 [WEB 720p HEVC 10bit AAC][02653993].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-040",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Reinforce] Re Zero kara Hajimeru Isekai Seikatsu - 29 [WEB 720p HEVC 10bit AAC][BA873292].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-040",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Reinforce] Re Zero kara Hajimeru Isekai Seikatsu - 30 [WEB 720p HEVC 10bit AAC][0DC3E377].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
       "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-050",
       "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/Re Zero kara Hajimeru Isekai Seikatsu - 43 [1080p].mkv",
       "categories": [
@@ -66358,8 +66163,56 @@
       }
     },
     {
+      "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-091",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu - 26 (720p) [62AED966].mkv",
+      "categories": [
+        "A3",
+        "A2",
+        "A6"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false
+      },
+      "parse": {
+        "crc32": true,
+        "episodes": false,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-091",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu/[Erai-raws] Re Zero kara Hajimeru Isekai Seikatsu - 27 (720p) [22B7313D].mkv",
+      "categories": [
+        "A3",
+        "A2",
+        "A6"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "manual",
+      "work": "none",
+      "episodes": {
+        "anidb": false,
+        "tmdb": false
+      },
+      "parse": {
+        "crc32": true,
+        "episodes": false,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
       "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-2n-093",
-      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 20 [WEB 1080p HEVC 10bit AAC][40C60E7C].mkv",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 45 [WEB 1080p HEVC 10bit AAC][40C60E7C].mkv",
       "categories": [
         "A3",
         "A2",
@@ -66384,7 +66237,7 @@
     },
     {
       "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-2n-093",
-      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 21 [WEB 1080p HEVC 10bit AAC][381CD901].mkv",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 46 [WEB 1080p HEVC 10bit AAC][381CD901].mkv",
       "categories": [
         "A3",
         "A2",
@@ -66409,7 +66262,7 @@
     },
     {
       "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-2n-093",
-      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 22 [WEB 1080p HEVC 10bit AAC][9B14B819].mkv",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 47 [WEB 1080p HEVC 10bit AAC][9B14B819].mkv",
       "categories": [
         "A3",
         "A2",
@@ -66434,7 +66287,7 @@
     },
     {
       "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-2n-093",
-      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 23 [WEB 1080p HEVC 10bit AAC][B65FE465].mkv",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/[sam] Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 48 [WEB 1080p HEVC 10bit AAC][B65FE465].mkv",
       "categories": [
         "A3",
         "A2",
@@ -66459,7 +66312,7 @@
     },
     {
       "case_id": "v0-a3-re-zero-kara-hajimeru-isekai-seikatsu-2n-099",
-      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 22 [1080p].mkv",
+      "path": "Anime/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season/Re Zero kara Hajimeru Isekai Seikatsu 2nd Season - 47 [1080p].mkv",
       "categories": [
         "A3",
         "A2",
@@ -67620,14 +67473,12 @@
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-026",
-      "path": "Anime/Spy x Family/[Beatrice-Raws] Spy x Family - 29 (1080p) [E1C7BFD5].mkv",
+      "case_id": "v0-a3-spy-x-family-007",
+      "path": "Anime/Spy x Family/[ANE] Spy x Family - 13 [1080p][Multiple Subtitle][51A50D73].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67639,22 +67490,20 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
         "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-026",
-      "path": "Anime/Spy x Family/[Beatrice-Raws] Spy x Family - 30 (1080p) [D9417F7D].mkv",
+      "case_id": "v0-a3-spy-x-family-007",
+      "path": "Anime/Spy x Family/[ANE] Spy x Family - 14 [1080p][Multiple Subtitle][68B46730].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67666,22 +67515,20 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
         "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-026",
-      "path": "Anime/Spy x Family/[Beatrice-Raws] Spy x Family - 31 (1080p) [45FEC452].mkv",
+      "case_id": "v0-a3-spy-x-family-007",
+      "path": "Anime/Spy x Family/[ANE] Spy x Family - 15 [1080p][Multiple Subtitle][73A81554].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67693,22 +67540,20 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
         "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-053",
-      "path": "Anime/Spy x Family/[DameDesuYo] Spy x Family - 30 [1080p].mkv",
+      "case_id": "v0-a3-spy-x-family-007",
+      "path": "Anime/Spy x Family/[ANE] Spy x Family - 16 [1080p][Multiple Subtitle][F2383AD0].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67720,100 +67565,20 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-053",
-      "path": "Anime/Spy x Family/[DameDesuYo] Spy x Family - 31 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-053",
-      "path": "Anime/Spy x Family/[DameDesuYo] Spy x Family - 32 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-059",
-      "path": "Anime/Spy x Family/[Arid] Spy x Family - 34 [1080p][Multiple Subtitle][15538D1D].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
         "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-059",
-      "path": "Anime/Spy x Family/[Arid] Spy x Family - 35 [1080p][Multiple Subtitle][9F71FA30].mkv",
+      "case_id": "v0-a3-spy-x-family-078",
+      "path": "Anime/Spy x Family/[Coalgirls] Spy x Family - 22 [1080p].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67825,22 +67590,19 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
-        "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-059",
-      "path": "Anime/Spy x Family/[Arid] Spy x Family - 36 [1080p][Multiple Subtitle][1E00D68F].mkv",
+      "case_id": "v0-a3-spy-x-family-078",
+      "path": "Anime/Spy x Family/[Coalgirls] Spy x Family - 23 [1080p].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67852,22 +67614,19 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
-        "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-066",
-      "path": "Anime/Spy x Family/[DameDesuYo] Spy x Family - 30 (1080p) [70394D7C].mkv",
+      "case_id": "v0-a3-spy-x-family-078",
+      "path": "Anime/Spy x Family/[Coalgirls] Spy x Family - 24 [1080p].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67879,22 +67638,19 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
-        "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-066",
-      "path": "Anime/Spy x Family/[DameDesuYo] Spy x Family - 31 (1080p) [B90F687B].mkv",
+      "case_id": "v0-a3-spy-x-family-078",
+      "path": "Anime/Spy x Family/[Coalgirls] Spy x Family - 25 [1080p].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
@@ -67906,142 +67662,15 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
-        "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-066",
-      "path": "Anime/Spy x Family/[DameDesuYo] Spy x Family - 32 (1080p) [B1728E65].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-066",
-      "path": "Anime/Spy x Family/[DameDesuYo] Spy x Family - 33 (1080p) [17EF929B].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "crc32": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-072",
-      "path": "Anime/Spy x Family/Spy x Family - 26 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-072",
-      "path": "Anime/Spy x Family/Spy x Family - 27 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-072",
-      "path": "Anime/Spy x Family/Spy x Family - 28 [1080p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "manual",
-      "work": "none",
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-spy-x-family-072",
-      "path": "Anime/Spy x Family/Spy x Family - 29 [1080p].mkv",
+      "case_id": "v0-a3-spy-x-family-080",
+      "path": "Anime/Spy x Family/Spy x Family - 34 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
@@ -68065,12 +67694,12 @@
     },
     {
       "case_id": "v0-a3-spy-x-family-080",
-      "path": "Anime/Spy x Family/[ASW] Spy x Family - 21 [1080p].mkv",
+      "path": "Anime/Spy x Family/Spy x Family - 35 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A6"
+        "A16"
       ],
       "kind": "anime",
       "role": "main",
@@ -68084,18 +67713,17 @@
       "parse": {
         "absolute": true,
         "number": true,
-        "release_group": true,
         "title": true
       }
     },
     {
       "case_id": "v0-a3-spy-x-family-080",
-      "path": "Anime/Spy x Family/[ASW] Spy x Family - 22 [1080p].mkv",
+      "path": "Anime/Spy x Family/Spy x Family - 36 [1080p].mkv",
       "categories": [
         "A3",
         "A1",
         "A2",
-        "A6"
+        "A16"
       ],
       "kind": "anime",
       "role": "main",
@@ -68109,16 +67737,14 @@
       "parse": {
         "absolute": true,
         "number": true,
-        "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-spy-x-family-080",
-      "path": "Anime/Spy x Family/[ASW] Spy x Family - 23 [1080p].mkv",
+      "case_id": "v0-a3-spy-x-family-088",
+      "path": "Anime/Spy x Family/[Doki] Spy x Family - 18 (1080p) [23AAF398].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
         "A6"
       ],
@@ -68132,96 +67758,41 @@
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
+        "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-vinland-saga-040",
-      "path": "Anime/Vinland Saga/[Underwater] Vinland Saga - 30 [720p].mkv",
+      "case_id": "v0-a3-spy-x-family-088",
+      "path": "Anime/Spy x Family/[Doki] Spy x Family - 19 (1080p) [0F683440].mkv",
       "categories": [
         "A3",
-        "A1",
         "A2",
-        "A6",
-        "A16"
+        "A6"
       ],
       "kind": "anime",
       "role": "main",
-      "decision": "review",
-      "work": "correct",
-      "confidence": 0.85,
+      "decision": "manual",
+      "work": "none",
       "episodes": {
         "anidb": false,
         "tmdb": false,
         "tvdb_absolute": false
       },
       "parse": {
-        "absolute": true,
+        "crc32": true,
+        "episodes": false,
         "number": true,
         "release_group": true,
         "title": true
       }
     },
     {
-      "case_id": "v0-a3-vinland-saga-040",
-      "path": "Anime/Vinland Saga/[Underwater] Vinland Saga - 31 [720p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "correct",
-      "confidence": 0.85,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-vinland-saga-040",
-      "path": "Anime/Vinland Saga/[Underwater] Vinland Saga - 32 [720p].mkv",
-      "categories": [
-        "A3",
-        "A1",
-        "A2",
-        "A6",
-        "A16"
-      ],
-      "kind": "anime",
-      "role": "main",
-      "decision": "review",
-      "work": "correct",
-      "confidence": 0.85,
-      "episodes": {
-        "anidb": false,
-        "tmdb": false,
-        "tvdb_absolute": false
-      },
-      "parse": {
-        "absolute": true,
-        "number": true,
-        "release_group": true,
-        "title": true
-      }
-    },
-    {
-      "case_id": "v0-a3-vinland-saga-091",
-      "path": "Anime/Vinland Saga/[MTBB] Vinland Saga - 26 (720p) [0DCA0C5F].mkv",
+      "case_id": "v0-a3-vinland-saga-026",
+      "path": "Anime/Vinland Saga/[Beatrice-Raws] Vinland Saga - 31 (1080p) [E1C7BFD5].mkv",
       "categories": [
         "A3",
         "A1",
@@ -68248,8 +67819,8 @@
       }
     },
     {
-      "case_id": "v0-a3-vinland-saga-091",
-      "path": "Anime/Vinland Saga/[MTBB] Vinland Saga - 27 (720p) [6578C4C2].mkv",
+      "case_id": "v0-a3-vinland-saga-026",
+      "path": "Anime/Vinland Saga/[Beatrice-Raws] Vinland Saga - 32 (1080p) [D9417F7D].mkv",
       "categories": [
         "A3",
         "A1",
@@ -68272,6 +67843,411 @@
         "crc32": true,
         "number": true,
         "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-026",
+      "path": "Anime/Vinland Saga/[Beatrice-Raws] Vinland Saga - 33 (1080p) [45FEC452].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-053",
+      "path": "Anime/Vinland Saga/[DameDesuYo] Vinland Saga - 33 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-053",
+      "path": "Anime/Vinland Saga/[DameDesuYo] Vinland Saga - 34 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-053",
+      "path": "Anime/Vinland Saga/[DameDesuYo] Vinland Saga - 35 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-059",
+      "path": "Anime/Vinland Saga/[Arid] Vinland Saga - 41 [1080p][Multiple Subtitle][15538D1D].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-059",
+      "path": "Anime/Vinland Saga/[Arid] Vinland Saga - 42 [1080p][Multiple Subtitle][9F71FA30].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-059",
+      "path": "Anime/Vinland Saga/[Arid] Vinland Saga - 43 [1080p][Multiple Subtitle][1E00D68F].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-066",
+      "path": "Anime/Vinland Saga/[DameDesuYo] Vinland Saga - 33 (1080p) [70394D7C].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-066",
+      "path": "Anime/Vinland Saga/[DameDesuYo] Vinland Saga - 34 (1080p) [B90F687B].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-066",
+      "path": "Anime/Vinland Saga/[DameDesuYo] Vinland Saga - 35 (1080p) [B1728E65].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-066",
+      "path": "Anime/Vinland Saga/[DameDesuYo] Vinland Saga - 36 (1080p) [17EF929B].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A6",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "crc32": true,
+        "number": true,
+        "release_group": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-072",
+      "path": "Anime/Vinland Saga/Vinland Saga - 26 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-072",
+      "path": "Anime/Vinland Saga/Vinland Saga - 27 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-072",
+      "path": "Anime/Vinland Saga/Vinland Saga - 28 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
+        "title": true
+      }
+    },
+    {
+      "case_id": "v0-a3-vinland-saga-072",
+      "path": "Anime/Vinland Saga/Vinland Saga - 29 [1080p].mkv",
+      "categories": [
+        "A3",
+        "A1",
+        "A2",
+        "A16"
+      ],
+      "kind": "anime",
+      "role": "main",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
+      "episodes": {
+        "anidb": false,
+        "tmdb": false,
+        "tvdb_absolute": false
+      },
+      "parse": {
+        "absolute": true,
+        "number": true,
         "title": true
       }
     },
@@ -73177,8 +73153,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "extra",
@@ -73197,8 +73172,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "extra",
@@ -73217,8 +73191,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "extra",
@@ -73237,8 +73210,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -73264,8 +73236,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -73291,8 +73262,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -73318,8 +73288,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "extra",
@@ -73338,8 +73307,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -73365,8 +73333,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -73392,8 +73359,7 @@
         "A4",
         "A6",
         "A10",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "extra",
@@ -83613,8 +83579,7 @@
       "path": "Anime/Jujutsu Kaisen 2nd Season/[Kametsu] Jujutsu Kaisen 2nd Season - 01 [WEB 720p HEVC 10bit AAC][09E4C593].mkv",
       "categories": [
         "A6",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -83638,8 +83603,7 @@
       "path": "Anime/Jujutsu Kaisen 2nd Season/[Kametsu] Jujutsu Kaisen 2nd Season - 02 [WEB 720p HEVC 10bit AAC][1FFDD458].mkv",
       "categories": [
         "A6",
-        "A14",
-        "A16"
+        "A14"
       ],
       "kind": "anime",
       "role": "main",
@@ -97086,27 +97050,28 @@
     },
     {
       "case_id": "v0-a8-house-of-cards-039",
-      "path": "TV/House of Cards/House of Cards 5x11.avi",
+      "path": "TV/House of Cards/House of Cards - S02E06.mkv",
       "categories": [
         "A8"
       ],
       "kind": "show",
       "role": "main",
-      "decision": "manual",
-      "work": "none",
+      "decision": "review",
+      "work": "correct",
+      "confidence": 0.85,
       "episodes": {
         "tmdb": false
       },
       "parse": {
-        "episodes": false,
-        "number": false,
-        "season": false,
-        "title": false
+        "episodes": true,
+        "number": true,
+        "season": true,
+        "title": true
       }
     },
     {
       "case_id": "v0-a8-house-of-cards-071",
-      "path": "TV/House of Cards/House of Cards 3x08.avi",
+      "path": "TV/House of Cards/House of Cards 4x08.avi",
       "categories": [
         "A8"
       ],
@@ -97126,7 +97091,7 @@
     },
     {
       "case_id": "v0-a8-house-of-cards-124",
-      "path": "TV/House of Cards/House.of.Cards.S01E05.720p.HDTV.x264.mkv",
+      "path": "TV/House of Cards/House.of.Cards.S01E06.720p.HDTV.x264.mkv",
       "categories": [
         "A8"
       ],

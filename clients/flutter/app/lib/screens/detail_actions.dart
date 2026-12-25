@@ -19,6 +19,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaGlass, PaGlassLevel, PaMoonRing;
 
 import '../cast/cast_controller.dart';
 import '../cast/cast_platform.dart' show CastDevice;
@@ -211,7 +213,7 @@ class DetailRoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final size = d.isTv ? 54.0 : 44.0;
+    final size = d.isTv ? 42.0 : 44.0;
     final on = selected ?? false;
     return Tooltip(
       message: label,
@@ -226,6 +228,8 @@ class DetailRoundButton extends StatelessWidget {
         builder: (context, focused) {
           final bg = focused
               ? KColors.focusFill
+              : _GlassGroup.of(context)
+              ? Colors.transparent
               : KColors.onArt.withValues(alpha: .12);
           final fg = focused ? KColors.focusLabel : KColors.onArt;
           return AnimatedContainer(
@@ -241,12 +245,16 @@ class DetailRoundButton extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.all(3),
                       child: SizedBox.expand(
-                        child: CircularProgressIndicator(
+                        child: Semantics(
                           key: const ValueKey('detail-round-progress'),
-                          value: busy ? null : progress,
-                          strokeWidth: 2.5,
-                          color: fg,
-                          backgroundColor: fg.withValues(alpha: .18),
+                          value: busy || progress == null
+                              ? null
+                              : '${(progress! * 100).round()}%',
+                          child: PaMoonRing(
+                            busy: busy,
+                            progress: busy ? null : progress,
+                            inset: 2,
+                          ),
                         ),
                       ),
                     ),
@@ -439,7 +447,7 @@ class DetailActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final gap = d.isPhone ? 10.0 : 12.0;
+    final gap = d.isPhone ? 10.0 : 16.0;
     if (d.isCompact(context)) {
       return Column(
         key: const ValueKey('detail-actions'),
@@ -452,7 +460,10 @@ class DetailActionRow extends StatelessWidget {
             runSpacing: gap,
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
-            children: [...secondary, ...round],
+            children: [
+              ...secondary,
+              if (round.isNotEmpty) _GlassGroup(children: round),
+            ],
           ),
         ],
       );
@@ -462,7 +473,56 @@ class DetailActionRow extends StatelessWidget {
       spacing: gap,
       runSpacing: gap,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [?primary, ...secondary, ...round],
+      children: [
+        ?primary,
+        ...secondary,
+        if (round.isNotEmpty) _GlassGroup(children: round),
+      ],
     );
   }
+}
+
+/// The round buttons of a page on one piece of glass (DSN-053): one lens
+/// over the picture instead of three or four. It is a background, not a
+/// wrapper: a focused button grows past its edge.
+class _GlassGroup extends StatelessWidget {
+  const _GlassGroup({required this.children});
+
+  final List<Widget> children;
+
+  /// Whether a button lies on the glass of a group.
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_OnGlass>() != null;
+
+  @override
+  Widget build(BuildContext context) => _OnGlass(
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: PaGlass(
+            level: PaGlassLevel.thin,
+            // The main button beside it is the one to look at.
+            edge: KDensity.of(context).isTv ? .5 : 1,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: children,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _OnGlass extends InheritedWidget {
+  const _OnGlass({required super.child});
+
+  @override
+  bool updateShouldNotify(_OnGlass old) => false;
 }

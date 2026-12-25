@@ -46,6 +46,14 @@ final ru = lookupAppLocalizations(const Locale('ru'));
 
 const _gb = 1000 * 1000 * 1000;
 
+/// A disk of [total] GB; downloads keep 5 % of it free, at most 10 GB, as
+/// the core tells.
+OfflineSettings _disk(int free, int total) => OfflineSettings(
+  availableBytes: free,
+  totalBytes: total * _gb,
+  reserveBytes: total >= 200 ? 10 * _gb : total * _gb ~/ 20,
+);
+
 /// The demo offline folder with [free] bytes free of 128 GB.
 class _Space extends FakeOfflineBackend {
   _Space(this.free);
@@ -53,8 +61,7 @@ class _Space extends FakeOfflineBackend {
   final int free;
 
   @override
-  Future<OfflineSettings> settings() async =>
-      OfflineSettings(availableBytes: free, totalBytes: 128 * _gb);
+  Future<OfflineSettings> settings() async => _disk(free, 128);
 }
 
 class _Releases implements ReleaseSource {
@@ -224,15 +231,16 @@ void main() {
 
     test('storage: plenty, low, critical, unknown', () {
       const l = Locale('ru');
-      HealthLevel at(int free) => storageHealth(
-        ru,
-        l,
-        OfflineSettings(availableBytes: free, totalBytes: 128 * _gb),
-      ).level;
+      HealthLevel at(int free, [int total = 128]) =>
+          storageHealth(ru, l, _disk(free, total)).level;
       expect(at(48 * _gb), HealthLevel.ok);
       expect(at(5 * _gb), HealthLevel.warning);
       expect(at(1 * _gb), HealthLevel.problem);
       expect(at(300 * 1000 * 1000), HealthLevel.problem);
+      // BUG-357: 87 GB of 2 TB is plenty.
+      expect(at(87 * _gb, 2000), HealthLevel.ok);
+      expect(at(9 * _gb, 2000), HealthLevel.warning);
+      expect(at(1900 * 1000 * 1000, 2000), HealthLevel.problem);
       expect(storageHealth(ru, l, null).level, HealthLevel.off);
       expect(
         storageHealth(

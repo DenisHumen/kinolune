@@ -7,6 +7,8 @@
 //!   sample-exact checks; no audio device needed).
 //! - [`NullOutput`]: discards samples at real-time pace (a device-less
 //!   player, CI).
+//! - [`HostOutput`]: the app's own audio graph pulls (`AVAudioSourceNode`
+//!   on Apple, MUS-011).
 //! - The system device (cpal, shared mode) plugs in the same way; it
 //!   lands with the app wiring (ADR-NNNN).
 
@@ -170,6 +172,111 @@ impl AudioOutput for CaptureOutput {
 }
 
 impl Drop for CaptureOutput {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// What the [`HostOutput`] and its [`HostPull`]s share.
+struct HostSlot {
+    format: OutputFormat,
+    render: Mutex<Option<RenderFn>>,
+}
+
+/// An output driven from outside: the app's audio graph calls
+/// [`HostPull::pull`] from its real-time callback.
+pub struct HostOutput {
+    slot: Arc<HostSlot>,
+}
+
+/// The pulling end of a [`HostOutput`]. It may outlive the engine; then it
+/// gives silence.
+#[derive(Clone)]
+pub struct HostPull {
+    slot: Arc<HostSlot>,
+}
+
+impl std::fmt::Debug for HostOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostOutput")
+            .field("format", &self.slot.format)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for HostPull {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostPull")
+            .field("format", &self.slot.format)
+            .finish_non_exhaustive()
+    }
+}
+
+impl HostOutput {
+    /// An output of `format`.
+    #[must_use]
+    pub fn new(format: OutputFormat) -> Self {
+        Self {
+            slot: Arc::new(HostSlot {
+                format,
+                render: Mutex::new(None),
+            }),
+        }
+    }
+
+    /// The pulling end.
+    #[must_use]
+    pub fn pull_handle(&self) -> HostPull {
+        HostPull {
+            slot: Arc::clone(&self.slot),
+        }
+    }
+}
+
+impl HostPull {
+    /// The format of the frames.
+    #[must_use]
+    pub fn format(&self) -> OutputFormat {
+        self.slot.format
+    }
+
+    /// Fills `buf` (interleaved) and returns how many samples are real
+    /// audio; the rest is silence. Never blocks.
+    pub fn pull(&self, buf: &mut [f32]) -> usize {
+        if let Ok(mut render) = self.slot.render.try_lock()
+            && let Some(render) = render.as_mut()
+        {
+            return render(buf);
+        }
+        buf.fill(0.0);
+        0
+    }
+}
+
+impl AudioOutput for HostOutput {
+    fn format(&self) -> OutputFormat {
+        self.slot.format
+    }
+
+    fn start(&mut self, render: RenderFn) -> Result<(), AudioError> {
+        *self
+            .slot
+            .render
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(render);
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        self.slot
+            .render
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+    }
+}
+
+impl Drop for HostOutput {
     fn drop(&mut self) {
         self.stop();
     }

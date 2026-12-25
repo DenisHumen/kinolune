@@ -3,6 +3,7 @@
 enable alpha-media.service
 enable alpha-admin.service
 enable alpha-admin-auth.socket
+enable alpha-admin-console.socket
 enable alpha-admin-priv.socket
 enable alpha-admin-storage.socket
 enable alpha-samba-config.service
@@ -27,7 +28,13 @@ enable raid-check.timer
 enable mdmonitor.service
 enable alpha-notify.service
 enable alpha-pool-health.timer
+# DIST-027: versions of files and backups.
+enable alpha-admin-backup.socket
+enable alpha-snapshots.timer
+enable alpha-backups.timer
 # SSH is off by default (DIST-018); alpha-ssh-firstboot turns it on when keys were installed.
 disable sshd.service
 disable cockpit.socket
+# DIST-039: management on the server's own screen (the owner, 2026-12-23).
+enable kinolune-console@.service tty1
 disable bootc-fetch-apply-updates.timer

@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex};
 use pa_catalog::Catalog;
 use pa_ffi::{
     CoreLibraryBrowser, PlatformSecretStore, PlayCheck, SecretStoreError, secret_get, secrets_open,
-    stream_is_local, stream_open,
+    select_apple_engines, stream_is_local, stream_open,
 };
+use pa_playback::{AppleDevice, EngineKind, SourceKind};
 use pa_scanner::CancelToken;
 
 /// The Keychain of the TV, in memory.
@@ -281,15 +282,31 @@ fn network_files_go_through_the_stream_proxy_in_process() {
     assert!(matches!(missing, PlayCheck::NotFound { .. }), "{missing:?}");
 }
 
-/// PLAY-APL-002: HDR in MP4 goes to the system player, which shows it as it
-/// is; SDR, an unknown file and one with subtitles only libmpv draws do not.
+/// PLAY-APL-002, PLAY-APL-011: HDR in MP4 goes to the system player, which
+/// shows it as it is; SDR and an unknown file do not. The facts of the probe
+/// reach the choice.
 #[test]
 fn hdr_in_mp4_is_for_the_system_player() {
     let l = library();
     let lib = CoreLibraryBrowser::open(l.path.clone()).unwrap();
     let eps = episodes(&lib);
-    let system = |i: usize| lib.play_target(eps[i].clone()).unwrap().system_player;
+    let media = |i: usize| lib.play_target(eps[i].clone()).unwrap().media;
+    let device = AppleDevice {
+        engines: vec![
+            EngineKind::AvFoundation,
+            EngineKind::VideoToolbox,
+            EngineKind::Mpv,
+        ],
+        hardware_av1: false,
+    };
+    let system = |i: usize| {
+        let choice = select_apple_engines(media(i), device.clone(), false);
+        assert_eq!(choice.engines.last(), Some(&EngineKind::Mpv));
+        choice.engines[0] == EngineKind::AvFoundation
+    };
     assert!(!system(0), "not probed");
+    assert_eq!(media(0).container, None);
+    assert!(media(0).file_name.is_some());
 
     // What the probe would write for HEVC Dolby Vision with Atmos.
     let probed = |hdr: &str| {
@@ -298,7 +315,8 @@ fn hdr_in_mp4_is_for_the_system_player() {
             "UPDATE files SET container = 'mov,mp4,m4a,3gp,3g2,mj2', probed_at_ms = 1,
                  audio_formats = '[\"eac3\",\"atmos\"]', video_json = ?1",
             [format!(
-                r#"{{"codec":"hevc","width":3840,"height":2160,"hdr":{hdr}}}"#
+                r#"{{"codec":"hevc","profile":"Main 10","bit_depth":10,"width":3840,
+                    "height":2160,"hdr":{hdr},"dolby_vision":{{"profile":8}}}}"#
             )],
         )
         .unwrap();
@@ -306,6 +324,12 @@ fn hdr_in_mp4_is_for_the_system_player() {
     probed(r#"["dolby_vision","hdr10"]"#);
     assert!(system(0));
     assert!(system(1), "its subtitle file is SRT");
+    assert_eq!(media(1).subtitles, ["srt"]);
+    let facts = media(0);
+    assert_eq!(facts.video_profile.as_deref(), Some("Main 10"));
+    assert_eq!((facts.bit_depth, facts.dv_profile), (Some(10), Some(8)));
+    assert_eq!(facts.source, Some(SourceKind::Local));
+    assert!(!facts.split);
     probed("[]");
     assert!(!system(0), "SDR stays with libmpv");
 }

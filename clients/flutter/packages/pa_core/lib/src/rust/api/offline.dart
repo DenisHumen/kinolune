@@ -39,9 +39,9 @@ abstract class CoreOffline implements RustOpaqueInterface {
   /// The copy or download of one item, if any.
   Future<CoreOfflineDownload?> itemState({required String itemId});
 
-  /// Opens offline copies on `library`'s database with copies in
-  /// `folder` (created if needed; kept when copies exist in another
-  /// one). Downloads left unfinished resume.
+  /// Opens offline copies on `library`'s database. `folder` is where
+  /// they go (created if needed) until the user chooses another one: a
+  /// saved folder stays (BUG-262). Downloads left unfinished resume.
   static Future<CoreOffline> open({
     required CoreLibrary library_,
     required String folder,
@@ -232,6 +232,11 @@ class CoreOfflineSettings {
   final PlatformInt64? availableBytes;
   final PlatformInt64? totalBytes;
 
+  /// Free space downloads leave to the system and other apps (BUG-357):
+  /// 5 % of the volume, at most 10 GB. A download that would take from
+  /// it waits (`disk_reserve`).
+  final PlatformInt64? reserveBytes;
+
   const CoreOfflineSettings({
     this.folder,
     required this.wifiOnly,
@@ -239,6 +244,7 @@ class CoreOfflineSettings {
     required this.usedBytes,
     this.availableBytes,
     this.totalBytes,
+    this.reserveBytes,
   });
 
   @override
@@ -248,7 +254,8 @@ class CoreOfflineSettings {
       deleteWatchedAfterDays.hashCode ^
       usedBytes.hashCode ^
       availableBytes.hashCode ^
-      totalBytes.hashCode;
+      totalBytes.hashCode ^
+      reserveBytes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -260,7 +267,8 @@ class CoreOfflineSettings {
           deleteWatchedAfterDays == other.deleteWatchedAfterDays &&
           usedBytes == other.usedBytes &&
           availableBytes == other.availableBytes &&
-          totalBytes == other.totalBytes;
+          totalBytes == other.totalBytes &&
+          reserveBytes == other.reserveBytes;
 }
 
 /// What to download: `item` (a movie, an episode or a track; a show means

@@ -20,6 +20,8 @@ import 'package:pa_library/pa_library.dart'
     show FileEntry, FileOutcome, FilesError, FilesException, NameConflict;
 
 import '../l10n/l10n.dart';
+import '../notices/notice_room.dart';
+import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../platform/form_factor.dart';
 import '../shell/above_tab_bar.dart';
 import '../services/app_services.dart';
@@ -66,7 +68,8 @@ Future<List<UploadRequest>> systemPickUploads({
 PickUploads pickUploads = systemPickUploads;
 
 /// Opens the file view of [sourceId] at [dir]. [root] is the top the view
-/// may go up to (a personal library's folder); [title] names it.
+/// may go up to (a personal library's folder); [title] names it. With
+/// [personalLibrary] the view closes when that library locks (BUG-267).
 Future<void> openFiles(
   BuildContext context, {
   required int sourceId,
@@ -74,14 +77,18 @@ Future<void> openFiles(
   String dir = '',
   String root = '',
   String? title,
+  int? personalLibrary,
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
-    builder: (_) => FilesScreen(
-      sourceId: sourceId,
-      sourceName: sourceName,
-      dir: dir,
-      root: root,
-      title: title,
+    builder: (_) => PersonalLockGuard.around(
+      personalLibrary,
+      FilesScreen(
+        sourceId: sourceId,
+        sourceName: sourceName,
+        dir: dir,
+        root: root,
+        title: title,
+      ),
     ),
   ),
 );
@@ -107,7 +114,7 @@ class FilesScreen extends StatefulWidget {
   State<FilesScreen> createState() => _FilesScreenState();
 }
 
-class _FilesScreenState extends State<FilesScreen> {
+class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
   late String _dir = widget.dir;
   List<FileEntry>? _entries;
   Object? _error;
@@ -209,7 +216,25 @@ class _FilesScreenState extends State<FilesScreen> {
 
   // --- actions -----------------------------------------------------------
 
-  Future<void> _upload({required bool media}) async {
+  void _openTrash() {
+    final personal = PersonalLockGuard.libraryOf(context);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PersonalLockGuard.around(
+          personal,
+          FilesTrashScreen(
+            sourceId: widget.sourceId,
+            sourceName: widget.sourceName,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _upload({required bool media}) =>
+      PersonalLockGuard.hold(() => _pickAndUpload(media: media));
+
+  Future<void> _pickAndUpload({required bool media}) async {
     final List<UploadRequest> picked;
     try {
       picked = await pickUploads(media: media, title: context.l10n.filesUpload);
@@ -332,29 +357,43 @@ class _FilesScreenState extends State<FilesScreen> {
     final progress = ValueNotifier<double?>(null);
     final task = 'tr-${DateTime.now().microsecondsSinceEpoch}';
     final l = context.l10n;
+    final personal = PersonalLockGuard.libraryOf(context);
+    final root = Navigator.of(context, rootNavigator: true);
     final dialog = showKDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        key: const ValueKey('files-transfer'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(move ? l.filesMoving(e.name) : l.filesCopying(e.name)),
-            const SizedBox(height: 16),
-            ValueListenableBuilder<double?>(
-              valueListenable: progress,
-              builder: (_, v, _) => LinearProgressIndicator(value: v),
+      // Back is its only button: the window goes when the work has stopped,
+      // never while it goes on unseen (BUG-257). A personal library that
+      // locks takes it away (BUG-267).
+      builder: (c) => PersonalLockGuard.around(
+        personal,
+        PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) files.files.cancel(task);
+          },
+          child: AlertDialog(
+            key: const ValueKey('files-transfer'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(move ? l.filesMoving(e.name) : l.filesCopying(e.name)),
+                const SizedBox(height: 16),
+                ValueListenableBuilder<double?>(
+                  valueListenable: progress,
+                  builder: (_, v, _) => LinearProgressIndicator(value: v),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => files.files.cancel(task),
-            child: Text(l.commonCancel),
+            actions: [
+              TextButton(
+                onPressed: () => files.files.cancel(task),
+                child: Text(l.commonCancel),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
     var closed = false;
@@ -377,9 +416,8 @@ class _FilesScreenState extends State<FilesScreen> {
           fromSource: toSource == widget.sourceId ? null : widget.sourceId,
         );
       } finally {
-        if (!closed && mounted) {
-          Navigator.of(context, rootNavigator: true).pop();
-        }
+        // The page may be gone: its personal library has locked (BUG-267).
+        if (!closed && root.mounted) root.pop();
         progress.dispose();
       }
     });
@@ -466,7 +504,7 @@ class _FilesScreenState extends State<FilesScreen> {
           d.pageInsets.left - 8,
           0,
           d.pageInsets.right - 8,
-          96,
+          96 + MediaQuery.paddingOf(context).bottom + noticeRoom,
         ),
         itemCount: entries.length,
         itemBuilder: (_, i) => _row(entries[i], desktop),
@@ -496,16 +534,7 @@ class _FilesScreenState extends State<FilesScreen> {
             key: const ValueKey('files-open-trash'),
             tooltip: l.filesTrash,
             icon: const Icon(Icons.delete_outline),
-            onPressed: _files == null
-                ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => FilesTrashScreen(
-                        sourceId: widget.sourceId,
-                        sourceName: widget.sourceName,
-                      ),
-                    ),
-                  ),
+            onPressed: _files == null ? null : _openTrash,
           ),
         ],
       ),
@@ -534,10 +563,14 @@ class _FilesScreenState extends State<FilesScreen> {
       // Below the button, so «Загрузить» never covers the queue.
       extendBody: true,
       bottomNavigationBar: AboveTabBar(
-        child: switch (_files) {
-          final f? => UploadsPanel(controller: f, sourceId: widget.sourceId),
-          null => null,
-        },
+        // The button and the queue stand above the notice card (BUG-355).
+        child: Padding(
+          padding: EdgeInsets.only(bottom: noticeRoom),
+          child: switch (_files) {
+            final f? => UploadsPanel(controller: f, sourceId: widget.sourceId),
+            null => null,
+          },
+        ),
       ),
     );
   }

@@ -13,13 +13,13 @@
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
+app-pages  # BUG-275: slot of the pages under the banners
 art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
 availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
-backdrop-wash  # colour of the artwork behind a detail page (UI-073)
 banner-art-*  # BUG-203: picture of the banner per title (crossfade key), cited as LIB-66
 book-backdrop  # blurred cover under the audiobook player (DSN-030), not interactive
 book-chapter-list  # chapter sheet list view container
@@ -38,6 +38,7 @@ connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
 connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
 connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
+demo-banner  # PKG-013: the line «Demo library»; its button is demo-leave (ONB-38)
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 downloads-page  # page scaffold of the Downloads screen
@@ -93,7 +94,8 @@ media-delete-size  # LIB-029: total size line in the delete confirmation (text, 
 music-header-details  # album/artist header text line (MusicBrainz details)
 nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
 nav-tabs-lens  # decoration: the mark under the current tab
-nav-top-tabs  # container of the tablet layout; its tabs are cited as NAV-02
+nav-tabs-shade  # decoration: the page fades out under the tabs of a phone (DSN-053)
+nav-top-lens  # decoration: the lens under the chosen section (DSN-053)
 network-icon-*  # the icon glyph inside the network button (HOME-15)
 network-message  # outcome text of the network panel
 network-panel  # container of the Wi-Fi and network panel (DIST-032); its controls cited as HOME-15 – HOME-24
@@ -131,6 +133,15 @@ profile-section-pin  # section container in the profile editor
 remote-title  # UI-050: title of what plays elsewhere (text)
 review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+row-day-*-*-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-failed  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-kept  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-kept-more  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-line-*-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-people  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-person-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-recent  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+row-sync  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
 scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
 season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
 server-already-added  # SRV-026: snack bar text «Этот сервер уже подключён», cited as SRC-717
@@ -187,10 +198,13 @@ smb-location  # status text: current server path in the SMB browser
 smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
+source-form-waits  # spinner until the source's client is open (UI-076), cited as ONB-42
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
+title-*  # rebuilds a title page whose title was corrected, not interactive
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
+title-frame-box-*  # container of the file's frame in place of a poster (META-043), cited as REV-216
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
@@ -211,6 +225,23 @@ twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is 
 twitch-downloads-later  # placeholder info text, no action
 twitch-downloads-page  # downloads page scaffold
 twitch-embed-surface-*  # embed WebView subtree container
+twitch-history-big  # «Переписка занимает много места» text of the history settings (TWI-826)
+twitch-history-empty  # empty state of the history (TWI-828); its button is twitch-history-sign-in
+twitch-history-error  # error state (TWI-828); its button is twitch-history-retry
+twitch-history-forget-dialog  # question before deleting (TWI-825); its buttons are cited there
+twitch-history-keep-off-dialog  # dialog after switching the history off (TWI-827); its buttons are cited there
+twitch-history-line-sheet  # container of the actions of a message (TWI-823, TWI-824)
+twitch-history-list  # list container of the history (TWI-820)
+twitch-history-loading  # loading spinner (TWI-828)
+twitch-history-note  # one-time note in the chat (TWI-829); its buttons are cited there
+twitch-history-nothing  # «Ничего не нашлось» state (TWI-828)
+twitch-history-off  # «Переписка не сохраняется» state (TWI-828); its button is twitch-history-open-settings
+twitch-history-only-here  # text: older messages are only on the devices (TWI-826)
+twitch-history-page  # history page scaffold
+twitch-history-record-error  # text: the last messages were not saved (TWI-826)
+twitch-history-settings-page  # history settings page scaffold
+twitch-history-size  # sizes of the history, read only (TWI-826)
+twitch-history-sync-question  # question about sync (TWI-830); its buttons are cited there
 twitch-panel-grid  # columns of the channel's panels (DSN-047)
 twitch-player  # native player page scaffold
 twitch-player-loading  # loading spinner
@@ -222,6 +253,10 @@ twitch-replay-loading  # spinner of the VOD chat replay until the first lines (T
 twitch-rule-page-*  # record rule page scaffold
 twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the tappable bubble is cited as TWI-165
 twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is cited as TWI-197
+twitch-talk-empty  # empty state of a conversation (TWI-828)
+twitch-talk-list  # list container of a conversation (TWI-820)
+twitch-talk-page  # conversation page scaffold
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
+video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40

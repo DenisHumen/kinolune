@@ -106,10 +106,25 @@ class FakeAccountServer {
   final eventStreams = <HttpResponse>[];
   int writes = 0;
 
-  Future<void> wake() async {
-    writes++;
+  /// The stream is refused with 429 and this `Retry-After`.
+  String? eventsBusy;
+
+  /// How often it was.
+  int eventsRefused = 0;
+
+  /// [files] (SYNC-025): sizes by path, named in the line before the number.
+  Future<void> wake({Map<String, int>? files}) async {
+    final since = writes++;
+    final changed = files == null
+        ? ''
+        : 'changed: ${jsonEncode({
+            'since': since,
+            'files': [
+              for (final f in files.entries) {'path': f.key, 'size': f.value, 'updated_ms': 1000 + writes},
+            ],
+          })}\n';
     for (final s in eventStreams) {
-      s.write('data: $writes\n\n');
+      s.write('${changed}data: $writes\n\n');
       await s.flush();
     }
   }
@@ -236,12 +251,17 @@ class FakeAccountServer {
       return;
     }
     switch ((req.method, path)) {
-      case ('POST', 'v1/push/targets') when authed:
+      case ('POST' || 'DELETE', 'v1/push/targets') when authed:
         if (deviceError() case final error?) {
           json(401, {'error': error});
         } else {
           final t = jsonDecode(body) as Map;
-          pushTargets.add('${t['platform']} ${t['token']}');
+          final target = '${t['platform']} ${t['token']}';
+          if (req.method == 'POST') {
+            pushTargets.add(target);
+          } else {
+            pushTargets.remove(target);
+          }
           res.statusCode = 204;
         }
       case ('GET', 'v1/sync/events'):
@@ -249,6 +269,10 @@ class FakeAccountServer {
           json(401, {'error': 'invalid_token'});
         } else if (deviceError() case final error?) {
           json(401, {'error': error});
+        } else if (eventsBusy case final after?) {
+          eventsRefused++;
+          res.headers.set(HttpHeaders.retryAfterHeader, after);
+          json(429, {'error': 'rate_limited'});
         } else {
           res.headers.contentType = ContentType('text', 'event-stream');
           res.bufferOutput = false;

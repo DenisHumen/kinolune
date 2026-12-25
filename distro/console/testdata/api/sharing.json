@@ -1,0 +1,24 @@
+{
+  "media_guest_read": false,
+  "shares": [
+    {
+      "comment": "Media library",
+      "guest": false,
+      "name": "Media",
+      "path": "/var/srv/media"
+    },
+    {
+      "comment": "Personal folders",
+      "guest": false,
+      "name": "Users",
+      "path": "/var/srv/users"
+    },
+    {
+      "comment": "Time Machine",
+      "guest": false,
+      "name": "TimeMachine",
+      "path": "/var/srv/timemachine"
+    }
+  ],
+  "time_machine": true
+}

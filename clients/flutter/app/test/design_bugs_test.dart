@@ -39,7 +39,7 @@ void main() {
       // UI-073: told by the accent of the icon, not by a pill.
       expect(
         _iconColour(t, CupertinoIcons.play_rectangle_fill),
-        KColors.accentSoft,
+        KColors.textPrimary,
       );
     });
 
@@ -65,7 +65,7 @@ void main() {
       await settle(t);
       expect(shell.section, Section.home);
       expect(find.byIcon(CupertinoIcons.house_fill), findsOneWidget);
-      expect(_iconColour(t, CupertinoIcons.house_fill), KColors.accentSoft);
+      expect(_iconColour(t, CupertinoIcons.house_fill), KColors.textPrimary);
     });
   });
 
@@ -78,12 +78,12 @@ void main() {
     final l = lookupAppLocalizations(const Locale('en'));
     // DSN-029: in the «about» group of Settings.
     await openSettingsGroup(t, 'about');
-    await t.ensureVisible(find.text(l.settingsAboutApp('Kinolune')));
+    await showClear(t, find.text(l.settingsAboutApp('Kinolune')));
     await settle(t, 4);
     await t.tap(find.text(l.settingsAboutApp('Kinolune')));
     await settle(t);
     // PKG-018: the Updates section above pushes the button down.
-    await t.ensureVisible(find.text(l.aboutLicenses));
+    await showClear(t, find.text(l.aboutLicenses));
     await settle(t, 4);
     await t.tap(find.text(l.aboutLicenses));
     // LicensePage collects entries asynchronously.

@@ -51,6 +51,31 @@ cd clients/flutter/app && flutter build ios --simulator --debug
 после первой сборки, выполните `flutter clean` или удалите `ios/Pods`, чтобы CocoaPods пересобрал
 `media_kit_video` уже с libmpv.
 
+## Приложение для Apple Watch (EXT-002, EXT-005, EXT-003)
+
+Обычная сборка iOS приложения для часов не содержит: цель watchOS в `Runner.xcodeproj` ломает
+`flutter build ios --simulator` (ADR-NNNN `docs/adr/NNNN-watch-remote-through-the-phone.md`).
+Его кладёт отдельный шаг после сборки и до подписи:
+
+```sh
+packaging/app/ios/embed-watch.sh <…>/Runner.app <…>/WatchApp.app   # в Runner.app/Watch
+```
+
+Скрипт проверяет, что приложения парные и собраны под одну среду (устройство или симулятор),
+и ставит часам и их виджету версию iPhone-приложения. Подписывать изнутри наружу:
+`WatchApp.app/PlugIns/WatchNow.appex`, `WatchApp.app`, `Runner.app`. Часам и виджету нужна
+общая App Group `group.app.kinolune.watch`: без неё виджет показывает только «Пульт».
+Сборка часов — [`clients/apple/WatchApp`](../../../clients/apple/WatchApp/README.md).
+
+## Манифест приватности и демо (PKG-013)
+
+`smb-framework.sh` кладёт в `smb2.framework` манифест `packaging/app/apple/smb2.xcprivacy`. Перед сборкой для App Store подготовьте ролик демо, иначе проверяющему нечего будет смотреть:
+
+```sh
+python3 tools/demo/clips.py fetch            # сеть и ffmpeg
+python3 tools/demo/clips.py check --require
+```
+
 ## Проверки
 
 - CI `flutter.yml` → `ios` (оба флейвора): `Mpv` и шесть фреймворков FFmpeg в `Runner.app/Frameworks`,
@@ -58,3 +83,18 @@ cd clients/flutter/app && flutter build ios --simulator --debug
   `clients/apple/AlphaPlayerKit/scripts/check-license.sh binary --store`.
 - Скрипт падает, если артефакт не LGPL (`BUILDINFO.txt`) или в libmpv остались неразрешённые
   `dynamic_lookup`-символы.
+
+## Свой движок Apple (PLAY-APL-014)
+
+После шагов 2 и 3 и перед сборкой:
+
+```sh
+PA_FLAVOR=full tools/bindings/build-xcframework.sh ios ios-sim
+clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks \
+  /tmp/libmpv-ios-arm64 /tmp/libmpv-ios-sim-arm64
+packaging/app/apple-engine.sh on ios && (cd clients/flutter/app && flutter pub get)
+```
+
+В настройках появится «Новый движок плеера». libmpv и FFmpeg приходят вместе с движком, а
+`Mpv.xcframework` только переотдаёт их media_kit. Изменения в `pubspec.lock` и `ios/` после скрипта не
+коммитить. Вернуть как было: `packaging/app/apple-engine.sh off`, шаг 2 и `flutter pub get`.

@@ -12,6 +12,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCrescent;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -23,12 +24,14 @@ import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_models.dart' show TwitchChannel;
 import '../widgets/cards.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/watched_dim.dart' show WatchedEpisodeBuilder;
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import '../widgets/glass_pill.dart' show GlassPillSurface;
 import '../widgets/named_field.dart';
+import '../widgets/type_to_search.dart';
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -75,6 +78,12 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _shown = false;
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_typeToSearch);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The shell keeps Search alive while hidden, so `autofocus` fired once,
@@ -114,6 +123,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_typeToSearch);
     _focusRequests?.removeListener(_onFocusRequest);
     _search?.dispose();
     _history?.dispose();
@@ -128,6 +138,27 @@ class _SearchScreenState extends State<SearchScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _field.requestFocus();
     });
+  }
+
+  /// BUG-343: typing with the focus on a result or a recent query goes on in
+  /// the field, as on the tabs of the library.
+  bool _typeToSearch(KeyEvent e) {
+    if (!mounted || _field.hasFocus) return false;
+    final ch = typedForSearch(context, e);
+    if (ch == null) return false;
+    _setText(_text.text + ch);
+    // On a computer a field selects its text when it gets the focus: the
+    // next letter would replace this one (BUG-332).
+    void caretToEnd() {
+      _field.removeListener(caretToEnd);
+      if (_field.hasFocus) _setText(_text.text);
+    }
+
+    _field
+      ..addListener(caretToEnd)
+      ..requestFocus();
+    _search!.update(_text.text);
+    return true;
   }
 
   void _setText(String q) {
@@ -164,6 +195,12 @@ class _SearchScreenState extends State<SearchScreen> {
   /// way back from the page that opens. A computer keeps both.
   void _putKeyboardAway() {
     if (KDensity.of(context).isPhone) _field.unfocus();
+  }
+
+  /// The list with the focus is gone. On a phone the field would bring the
+  /// keyboard.
+  void _toField() {
+    if (!KDensity.of(context).isPhone) _field.requestFocus();
   }
 
   /// Voice search on the TV: the system listening screen, then the text
@@ -267,7 +304,13 @@ class _SearchScreenState extends State<SearchScreen> {
               focusedBorder: capsule(
                 BorderSide(color: KColors.accentSoft, width: 2),
               ),
-              contentPadding: EdgeInsets.symmetric(vertical: d.isTv ? 18 : 16),
+              contentPadding: EdgeInsetsDirectional.fromSTEB(
+                0,
+                d.isTv ? 18 : 16,
+                // Clear of the round end.
+                24,
+                d.isTv ? 18 : 16,
+              ),
               prefixIcon: Padding(
                 padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
                 child: Icon(Icons.search, color: KColors.textSecondary),
@@ -304,33 +347,44 @@ class _SearchScreenState extends State<SearchScreen> {
             d.pageInsets.right,
             24,
           ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: d.isTv ? 960 : 760),
-            child: !(_voice && d.isTv) && !phone
-                ? field
-                : Row(
-                    children: [
-                      Expanded(child: field),
-                      if (_voice && d.isTv) ...[
-                        const SizedBox(width: 12),
-                        KButton(
-                          key: const ValueKey('search-voice'),
-                          label: l.searchVoice,
-                          icon: Icons.mic,
-                          onPressed: _listen,
-                        ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                // A line to read on a computer; a touch screen has the width
+                // of its page.
+                maxWidth: d.isTv
+                    ? 960
+                    : d.isDesktop
+                    ? _fieldWidth
+                    : double.infinity,
+              ),
+              child: !(_voice && d.isTv) && !phone
+                  ? field
+                  : Row(
+                      children: [
+                        Expanded(child: field),
+                        if (_voice && d.isTv) ...[
+                          const SizedBox(width: 12),
+                          KButton(
+                            key: const ValueKey('search-voice'),
+                            label: l.searchVoice,
+                            icon: Icons.mic,
+                            onPressed: _listen,
+                          ),
+                        ],
+                        if (phone) ...[
+                          const SizedBox(width: 12),
+                          KButton(
+                            key: const ValueKey('search-phone'),
+                            label: l.searchFromPhone,
+                            icon: Icons.smartphone,
+                            onPressed: _fromPhone,
+                          ),
+                        ],
                       ],
-                      if (phone) ...[
-                        const SizedBox(width: 12),
-                        KButton(
-                          key: const ValueKey('search-phone'),
-                          label: l.searchFromPhone,
-                          icon: Icons.smartphone,
-                          onPressed: _fromPhone,
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+            ),
           ),
         ),
         ListenableBuilder(
@@ -341,17 +395,35 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  /// What the page says while there are no results stands under the middle of
+  /// the field: on a computer the field is a line at the start of the page,
+  /// and the middle of the window would be a second axis (DSN-053).
+  Widget _underField({required double height, required Widget child}) {
+    final d = KDensity.of(context);
+    final box = SizedBox(height: height, child: child);
+    if (!d.isDesktop) return box;
+    return Padding(
+      padding: d.pageSides,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SizedBox(width: _fieldWidth, child: box),
+      ),
+    );
+  }
+
+  /// A line to read on a computer.
+  static const _fieldWidth = 720.0;
+
   Widget _body(BuildContext context, UnifiedSearch search) {
     final l = context.l10n;
     if (_text.text.trim().isEmpty) {
       final history = _history!.value;
       if (history.isEmpty) {
-        return SizedBox(
-          height: 260,
+        return _underField(
+          height: 320,
           child: EmptyState(
             icon: Icons.search,
-            art: EmptyArt.search,
-            artHeight: 96,
+            picture: const PaCrescent(size: 132),
             title: l.searchPromptTitle,
             message: l.searchPromptMessage,
           ),
@@ -361,17 +433,21 @@ class _SearchScreenState extends State<SearchScreen> {
         entries: history,
         onPick: _fromHistory,
         onRemove: _history!.remove,
-        onClear: _history!.clear,
+        onClear: () {
+          _history!.clear();
+          _toField();
+        },
+        onEmpty: _toField,
       );
     }
     if (search.error != null) {
-      return SizedBox(
+      return _underField(
         height: 260,
         child: EmptyState(icon: Icons.error_outline, title: l.searchFailed),
       );
     }
     if (search.isEmptyResult) {
-      return SizedBox(
+      return _underField(
         height: 260,
         child: EmptyState(
           icon: Icons.search_off,
@@ -451,7 +527,7 @@ Widget _card(
         builder: (context, watched) => LandscapeCard(
           width: width ?? d.landscapeWidth,
           seed: e.id,
-          imageUrl: e.backdropUrl ?? e.posterUrl,
+          imageUrl: e.backdropUrl ?? posterOf(context, e),
           title: e.title,
           subtitle: episodeCode(l, e),
           watched: watched,
@@ -472,7 +548,7 @@ Widget _card(
         key: key,
         width: width ?? d.albumWidth,
         seed: a.artSeed,
-        artUrl: a.artUrl,
+        artUrl: coverOf(context, a.artItem, a.artUrl),
         title: albumTitle(l, a),
         subtitle: albumArtist(l, a),
         onTap: () => remember(() => openAlbum(context, h.music!, a)),
@@ -596,11 +672,15 @@ class SearchGroupView extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge,
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 ),
               ),
               if (onSeeAll != null && !d.isTv)
@@ -615,9 +695,7 @@ class SearchGroupView extends StatelessWidget {
               for (var i = 0; i < hits.items.length; i++)
                 hits.section == SearchSection.tracks
                     ? Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: d.pageInsets.left,
-                        ),
+                        padding: d.pageSides,
                         child: _tile(context, hits, i, remember),
                       )
                     : _tile(context, hits, i, remember),
@@ -657,9 +735,11 @@ class _PersonalTile extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: d.pageInsets.left - 8,
-        vertical: 2,
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left - 8,
+        2,
+        d.pageInsets.right - 8,
+        2,
       ),
       child: KFocusable(
         onActivate: onTap,
@@ -768,7 +848,7 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
             body = SearchGroupView(hits: hits, remember: remember);
           } else {
             body = Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: FocusTraversalGroup(
                 child: Wrap(
                   spacing: d.gap,
@@ -793,12 +873,13 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
 }
 
 /// Recent searches under the empty field.
-class _HistoryList extends StatelessWidget {
+class _HistoryList extends StatefulWidget {
   const _HistoryList({
     required this.entries,
     required this.onPick,
     required this.onRemove,
     required this.onClear,
+    required this.onEmpty,
   });
 
   final List<String> entries;
@@ -806,13 +887,50 @@ class _HistoryList extends StatelessWidget {
   final ValueChanged<String> onRemove;
   final VoidCallback onClear;
 
+  /// The last entry was removed.
+  final VoidCallback onEmpty;
+
+  @override
+  State<_HistoryList> createState() => _HistoryListState();
+}
+
+class _HistoryListState extends State<_HistoryList> {
+  final _removeNodes = <String, FocusNode>{};
+
+  FocusNode _nodeOf(String q) =>
+      _removeNodes[q] ??= FocusNode(debugLabel: 'search-history-remove');
+
+  @override
+  void dispose() {
+    for (final n in _removeNodes.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  /// BUG-343: the focus goes to the «×» that takes the place of this one.
+  /// Left alone it went up to «Очистить историю», and the next Enter
+  /// removed everything.
+  void _remove(String q) {
+    final entries = widget.entries;
+    final i = entries.indexOf(q);
+    final next = i + 1 < entries.length ? i + 1 : i - 1;
+    if (next < 0) {
+      widget.onEmpty();
+    } else {
+      _nodeOf(entries[next]).requestFocus();
+    }
+    widget.onRemove(q);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final entries = widget.entries;
     final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: FocusTraversalGroup(
@@ -830,7 +948,7 @@ class _HistoryList extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: onClear,
+                    onPressed: widget.onClear,
                     child: Text(l.searchHistoryClear),
                   ),
                 ],
@@ -844,8 +962,9 @@ class _HistoryList extends StatelessWidget {
                 _HistoryChip(
                   key: ValueKey('search-history-$q'),
                   query: q,
-                  onPick: () => onPick(q),
-                  onRemove: () => onRemove(q),
+                  onPick: () => widget.onPick(q),
+                  onRemove: () => _remove(q),
+                  removeNode: _nodeOf(q),
                 ),
               ],
             ],
@@ -864,11 +983,13 @@ class _HistoryChip extends StatelessWidget {
     required this.query,
     required this.onPick,
     required this.onRemove,
+    required this.removeNode,
   });
 
   final String query;
   final VoidCallback onPick;
   final VoidCallback onRemove;
+  final FocusNode removeNode;
 
   @override
   Widget build(BuildContext context) {
@@ -931,6 +1052,7 @@ class _HistoryChip extends StatelessWidget {
             message: l.searchHistoryRemove(query),
             child: KFocusable(
               onActivate: onRemove,
+              focusNode: removeNode,
               radius: 999,
               light: false,
               focusScale: d.focusScaleButton,

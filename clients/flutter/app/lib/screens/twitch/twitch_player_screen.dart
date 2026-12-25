@@ -57,6 +57,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaFold;
 import 'package:pa_library/pa_library.dart' show RustLibrary;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
@@ -85,10 +86,12 @@ import '../../twitch/twitch_skip_chatting.dart';
 import '../../twitch/twitch_watch_host.dart'
     show twitchPlayLinkKind, twitchReplyLinkKind;
 import '../../twitch/twitch_watch_remote.dart';
+import '../../widgets/dialog_option.dart';
 import '../../widgets/error_boundary.dart';
 import '../../widgets/k_slider.dart';
 import 'channel/channel_links.dart'
     show ChannelLinksData, channelLinkToPhone, loadChannelPanels;
+import '../video_opening.dart';
 import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
@@ -189,6 +192,7 @@ Future<void> openTwitchNative(
   TwitchReplayFactory? replay,
 }) {
   Services.read(context).music.pause();
+  VideoOpening.drop(forVideo: true);
   // TWI-051: a live stream can go into the shell's mini window.
   final mini = TwitchMiniPlayerController.maybeOf(context);
   if (target.isLive &&
@@ -512,7 +516,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     if (login == null || login.isEmpty) return;
     try {
       final channel = _services.twitch.channelOf(login);
-      final panels = await loadChannelPanels(channel.userId);
+      final panels = await loadChannelPanels(
+        channel.userId ?? await channelIdFromChat(() => mounted ? _chat : null),
+      );
       if (!mounted) return;
       final data = ChannelLinksData.of(channel.description, panels);
       if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
@@ -671,6 +677,12 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       return;
     }
     setState(() => _chat = feed);
+    // Now the chat can tell whose channel it is.
+    if (feed != null &&
+        _links == null &&
+        _services.twitch.channelOf(login).userId == null) {
+      unawaited(_loadLinks());
+    }
   }
 
   /// After a sign-in from the chat: open it again, now signed in. The old
@@ -1386,13 +1398,13 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         builder: (context) => SimpleDialog(
           title: Text(l.twitchDownload),
           children: [
-            SimpleDialogOption(
+            DialogOption(
               key: const ValueKey('twitch-download-whole'),
               onPressed: () => Navigator.pop(context, (null,)),
               child: Text(l.twitchDownloadWhole),
             ),
             for (final (i, c) in chapters.indexed)
-              SimpleDialogOption(
+              DialogOption(
                 key: ValueKey('twitch-download-chapter-$i'),
                 onPressed: () => Navigator.pop(context, (c,)),
                 child: Text(c.gameName ?? c.gameId),
@@ -1435,7 +1447,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         title: Text(l.twitchPlayerQuality),
         children: [
           for (final q in stream.qualities)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('twitch-quality-${q.id}'),
               onPressed: () => Navigator.pop(context, q),
               child: Row(
@@ -1521,7 +1533,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         title: Text(l.twitchPlayerLatencyMode),
         children: [
           for (final m in LiveLatencyMode.values)
-            SimpleDialogOption(
+            DialogOption(
               key: ValueKey('twitch-mode-${m.name}'),
               onPressed: () => Navigator.pop(context, m),
               child: Row(
@@ -1614,6 +1626,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
             theater: _theater,
             pip: videoOnly,
           );
+          // UI-080: half open, the film and the chat lie on two sides of the
+          // fold.
+          final fold = twitchFold(context, c.biggest);
           switch (layout) {
             case TwitchChatLayout.none:
               // Hidden, not removed: it keeps its lines and its listener.
@@ -1652,13 +1667,18 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     // 16:9, but tall enough for the player's controls
                     // (a phone's 16:9 strip is ~200 dp).
                     child: SizedBox(
-                      height: math.max(
-                        c.maxWidth * 9 / 16,
-                        math.min(c.maxHeight * 0.45, 340.0),
-                      ),
+                      height: fold != null && fold.horizontal
+                          ? fold.first.height -
+                                MediaQuery.paddingOf(context).top
+                          : math.max(
+                              c.maxWidth * 9 / 16,
+                              math.min(c.maxHeight * 0.45, 340.0),
+                            ),
                       child: video,
                     ),
                   ),
+                  if (fold != null && fold.horizontal)
+                    SizedBox(height: fold.bounds.height),
                   Expanded(
                     child: ColoredBox(color: KColorsChat.bg, child: chat),
                   ),
@@ -1666,15 +1686,20 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
               );
             case TwitchChatLayout.side:
               final tv = f == FormFactor.tv;
+              final book = fold != null && !fold.horizontal;
               final width = tv
                   ? c.maxWidth * 0.28
+                  : book
+                  ? fold.second.width
                   : twitchSideChatWidth(_chatWidth, c.maxWidth);
               return Row(
                 children: [
                   Expanded(child: video),
                   // TWI-016: drag to resize (a pointer device; TV and
                   // touch keep the default width).
-                  if (!tv)
+                  if (book)
+                    SizedBox(width: fold.bounds.width)
+                  else if (!tv)
                     TwitchChatResizeHandle(
                       // From the state, not this build: several drag
                       // events may come before the next frame.
@@ -1703,7 +1728,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 ],
               );
             case TwitchChatLayout.overlay:
-              final width = f == FormFactor.phone
+              final width = fold != null && !fold.horizontal
+                  ? fold.second.width
+                  : f == FormFactor.phone
                   ? c.maxWidth * 0.38
                   : (c.maxWidth * 0.3).clamp(300.0, 420.0);
               return Stack(
@@ -1740,6 +1767,11 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     );
   }
 }
+
+/// UI-080: the fold that divides [room]; null when the player does not have
+/// the whole window.
+PaFold? twitchFold(BuildContext context, Size room) =>
+    room == MediaQuery.sizeOf(context) ? PaFold.of(context) : null;
 
 /// The strip between the video and the chat: dragging it changes the chat
 /// width (TWI-016).

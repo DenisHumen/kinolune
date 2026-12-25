@@ -8,7 +8,15 @@ export 'package:pa_player/pa_player.dart'
         PlayRequest,
         PlaybackChapter,
         PlayerScreen,
+        PlayerScreenState,
         MusicPlayerController,
+        // MUS-011 the own music engine and what is behind it
+        ApplePcmOutput,
+        MediaKitEngine,
+        MusicCore,
+        MusicEngineSwitch,
+        PaAudioEngine,
+        PcmSource,
         // MUS-018 audiobooks
         AudiobookRequest,
         BookPart,
@@ -20,6 +28,7 @@ export 'package:pa_player/pa_player.dart'
         // DSN-030: the round focus buttons of the player (book player)
         FocusIconButton,
         // DSN-047 the player bar, also for casting and the update card
+        PlayerBarHeight,
         PlayerBarLayout,
         PlayerBarRow,
         PlayerBarSurface,
@@ -37,6 +46,8 @@ export 'package:pa_player/pa_player.dart'
         PaPlayerStrings,
         PlayerEngine,
         PlayerEngineFactory,
+        // PLAY-APL-014 films on our own Apple engine
+        AppleEngine,
         UpNextItem,
         ensurePaPlayerInitialized,
         // SUB-023 the sound of an achievement
@@ -77,8 +88,10 @@ export 'package:pa_player/pa_player.dart'
         SkipKind,
         SkipMode,
         SkipSegment,
-        // UI-022 the macOS Playback menu
+        // UI-022 the Playback menu of macOS, UI-081 of iPadOS
         MediaSessionCommand,
+        MediaSessionControls,
+        MediaSessionKind,
         SystemMediaSession,
         // PLAY-DSK-005 the mini window and the other monitors
         SystemPip,

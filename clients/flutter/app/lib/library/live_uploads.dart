@@ -24,6 +24,7 @@ import 'package:pa_library/pa_library.dart' show RustLibrary;
 
 import '../files/files_controller.dart';
 import '../integration/library.dart' show ItemKind, Library, LibraryItem;
+import '../start/late_device_sync.dart';
 import '../sync/device_sync.dart';
 
 /// What a card's file is, and so on which library page it shows.
@@ -413,11 +414,16 @@ class CoreLiveUploadLink implements LiveUploadLink {
   }
 
   final RustLibrary library;
-  final CoreDeviceSync? sync;
+  final DeviceSync? sync;
   final _signals = StreamController<LiveUploadSignal>.broadcast();
   StreamSubscription<SyncEvent>? _sub;
 
-  core.CoreSync? get _core => sync?.core;
+  // UI-076: the core's sync may still be opening.
+  core.CoreSync? get _core => switch (sync) {
+    final CoreDeviceSync s => s.core,
+    LateDeviceSync(opened: final CoreDeviceSync s) => s.core,
+    _ => null,
+  };
 
   @override
   String get deviceId {

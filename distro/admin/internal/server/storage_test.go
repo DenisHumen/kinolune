@@ -9,7 +9,6 @@ import (
 
 	"github.com/DenisHumen/kinolune/distro/admin/internal/auth"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
-	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 )
 
@@ -19,9 +18,10 @@ func TestStorageCandidates(t *testing.T) {
 	const gib = 1 << 30
 	rep := system.DiskReport{Drives: []system.Drive{
 		{ID: "nvme-system", Devices: []string{"/dev/nvme0n1"}, Size: 64 * gib, System: true},
-		{ID: "ata-empty", Devices: []string{"/dev/sdb"}, Size: 8 * gib},
-		{ID: "ata-old-data", Devices: []string{"/dev/sdc"}, Size: 8 * gib,
-			Blocks: []system.Block{{Device: "/dev/sdc1", FSType: "ext4"}}},
+		{ID: "ata-empty", Devices: []string{"/dev/sdb"}, Size: 8 * gib,
+			Blocks: []system.Block{{Device: "/dev/sdb"}}}, // UDisks lists the disk itself too
+		{ID: "ata-old-data", Devices: []string{"/dev/sdc", "/dev/sdc1"}, Size: 8 * gib,
+			Blocks: []system.Block{{Device: "/dev/sdc"}, {Device: "/dev/sdc1", FSType: "ext4"}}},
 		{ID: "ata-mounted", Devices: []string{"/dev/sdd"}, Size: 8 * gib,
 			Blocks: []system.Block{{Device: "/dev/sdd1", MountPoints: []string{"/run/media/x"}}}},
 		{ID: "ata-in-array", Devices: []string{"/dev/sde"}, Size: 8 * gib,
@@ -32,7 +32,7 @@ func TestStorageCandidates(t *testing.T) {
 		{ID: "ata-mirror-2", Devices: []string{"/dev/sdh"}, Size: 8 * gib,
 			Blocks: []system.Block{{Device: "/dev/sdh", FSType: "btrfs", UUID: "pool-uuid"}}},
 	}}
-	got := candidates(rep, []storage.Pool{{Name: "mirror", UUID: "pool-uuid"}})
+	got := candidates(rep, map[string]bool{"pool-uuid": true})
 	var ids []string
 	for _, c := range got {
 		ids = append(ids, c.ID)
