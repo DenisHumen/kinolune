@@ -112,6 +112,40 @@ final class WatchLibraryTests: XCTestCase {
         phone.limits = []
     }
 
+    // MARK: The watch face (EXT-003)
+
+    func testTheFaceHearsEveryWayAndGoesWithTheLock() async throws {
+        // Not where the cache is: a wipe removes that.
+        let group = FileManager.default.temporaryDirectory
+            .appendingPathComponent("group-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: group) }
+        let face = WatchNowStore(directory: group)
+        let library = WatchLibrary(link: phone, remote: remote, cache: WatchCache(directory: folder), face: face) {
+            [unowned self] in clock
+        }
+        func shown() -> String? { WatchNowStore.read(group)?.now?.title }
+        let open = WatchPrivacy(scope: "aa", keep: true, locked: false)
+        func plays(_ title: String) -> WatchState {
+            WatchState(player: WatchPlayer(device: "ktv", name: "Big TV", title: title), privacy: open, at: clock)
+        }
+        library.activated(plays("Salt Wind"))
+        XCTAssertEqual(shown(), "Salt Wind")
+        clock += 60
+        library.received(plays("Night Express"))
+        XCTAssertEqual(shown(), "Night Express")
+        clock += 60
+        let answer = plays("Quiet Forest")
+        phone.answer = { _ in .reply(WatchReply(ok: true, state: answer)) }
+        await remote.refresh()
+        XCTAssertEqual(shown(), "Quiet Forest")
+        clock += 60
+        phone.answer = { _ in .reply(WatchReply(ok: false, no: .locked)) }
+        _ = await library.title("m1")
+        XCTAssertNil(shown())
+        XCTAssertNotNil(WatchNowStore.read(group), "the time stays")
+    }
+
     // MARK: What is kept
 
     func testTheCopyIsShownAtOnceAndStaysWithoutTheIPhone() async {

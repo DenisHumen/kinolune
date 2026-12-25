@@ -279,6 +279,29 @@ void main() {
       }
     });
     expect(links.whereType<SearchLink>().single.query, 'orbit');
+
+    // BUG-272: "just watch" takes only the links, and it starts before the
+    // shell of the profile before it is disposed.
+    final before = calls.length;
+    final next = <AppLink>[];
+    final justWatch = AndroidTvLauncher(
+      services: services,
+      onLink: (l) async => next.add(l),
+      publish: false,
+    );
+    await t.runAsync(justWatch.start);
     tv.dispose();
+    expect(calls.skip(before), ['takeLink']);
+    await t.runAsync(
+      () => t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'app.kinolune/tv',
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('link', 'kinolune://search?q=harbor'),
+        ),
+        (_) {},
+      ),
+    );
+    expect(next.whereType<SearchLink>().single.query, 'harbor');
+    justWatch.dispose();
   });
 }

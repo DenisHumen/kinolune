@@ -955,6 +955,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | MUS-96 | Настройки → «Скробблинг» → Last.fm «Подключить» (`scrobble-lastfm`) → в браузере страница Last.fm, после разрешения «Готово» (`scrobble-lastfm-done`) → «Подключено: <имя>»; в сборке без ключа сначала «Ключ API Last.fm» (`scrobble-lastfm-key`: поля `scrobble-lastfm-api-key` и `scrobble-lastfm-secret`, «Сохранить»); не разрешили → «Сервис отказал…»; на ТВ — адрес страницы в диалоге | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | MUS-97 | ListenBrainz «Подключить» (`scrobble-listenbrainz`) → токен (`scrobble-listenbrainz-token`) → «Подключено: <имя>»; неверный токен → «Сервис отказал…»; «Отключить» → аккаунт и очередь забыты | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | MUS-98 | С подключённым аккаунтом: трек начал играть → в профиле Last.fm/ListenBrainz «Сейчас играет»; прослушана половина (или 4 мин) → скроббл; трек короче 30 с и перемотка вперёд не считаются; без сети → «ждут N скробблов», с сетью уходят сами (в течение минуты) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
+| MUS-111 | Настройки → «О приложении» → расширенные → «Экспериментальные функции» → «Свой движок музыки» (`settings-experimental-own-audio`, MUS-011): сначала выкл.; включить и выключить во время музыки → она идёт с того же места; на других системах строки нет | — | — | 🤖 | 🤖 | — | 🤖 | — | — |
+
+Автотесты: MUS-111 — `test/own_music_engine_test.dart` (выбор хранится), `packages/pa_player/test/own_music_engine_test.dart` (переход между движками). Звук — вручную, `docs/checks/ios/MUS-011.md` и `docs/checks/macos/MUS-011.md`.
 
 Логика (без интерфейса) покрыта тестами: MUS-91, MUS-92, MUS-93 — `test/music_handoff_test.dart`, `core/crates/pa-sync/tests/service.rs`; MUS-94 — `packages/pa_player/test/equalizer_test.dart`; MUS-96, MUS-97, MUS-98 — `test/scrobbling_test.dart`, `core/crates/pa-scrobble/tests/recorded.rs`.
 
@@ -2738,6 +2741,20 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | SYNC-72 | Без iPhone рядом главный экран часов остаётся (без App Lock и PIN), запуск → «iPhone не рядом»; VoiceOver читает название на каждом постере | — | — | ⬜ | — | — | — | — | — |
 
 Автотесты (логика; экраны и настоящая пара — вручную, `docs/checks/ios/EXT-005.md`): SYNC-66, SYNC-67, SYNC-71 — `app/test/watch_library_test.dart`, `WatchApp/WatchRemoteKit/Tests`, `WatchApp/Tests`; SYNC-68, SYNC-69, SYNC-70 — `app/test/watch_remote_test.dart`, `app/test/remote_control_test.dart`, `core/crates/pa-ffi/src/family_tests.rs`, на Apple TV — `TVApp/Tests/RemoteLinkTests.swift`, `TopShelfTests.swift`, `PlayerModelTests.swift`, `SetupModelTests.swift`; картинки для часов — `ios/RunnerTests/WatchArtTests.swift`.
+
+### Apple Watch — уведомления и «сейчас играет» (EXT-003)
+
+Колонка iOS — часы вместе с iPhone; остальные — телевизор, на котором фильм включают из уведомления.
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SYNC-73 | iPhone заблокирован, загрузка готова или вышла следующая серия начатого сериала → уведомление на часах с кнопками; вторая загрузка заменяет первую; импорт папки серий — не больше одного на сериал | — | — | ⬜ | — | — | — | — | — |
+| SYNC-74 | «На телевизоре» → фильм открылся на телевизоре, тишина; телевизора нет, он отказал или не успел → то же уведомление с одной строкой причины | — | ⬜ | ⬜ | — | ⬜ | — | — | — |
+| SYNC-75 | «Через час» возвращает уведомление через час; «Не уведомлять о канале» выключает колокольчик; касание открывает тайтл на iPhone и на часах | — | — | ⬜ | — | — | — | — | — |
+| SYNC-76 | App Lock или свой PIN: в уведомлениях и на циферблате нет названий; замок и смена профиля убирают показанные и отложенные уведомления; детский профиль не получает уведомлений о сериях | — | — | ⬜ | — | — | — | — | — |
+| SYNC-77 | Виджет часов: играет с прогрессом, пауза, «Пульт»; через 15 минут без вестей — только название, после конца — «Пульт»; касание открывает пульт | — | — | ⬜ | — | — | — | — | — |
+
+Автотесты (логика; система, часы и виджет — вручную, `docs/checks/ios/EXT-003.md`): SYNC-73, SYNC-76 — `app/test/title_notices_test.dart`, `app/test/notifier_test.dart`; SYNC-74, SYNC-75 — `app/test/watch_remote_test.dart`, `ios/RunnerTests/NoticeActionsTests.swift`, `WatchApp/Tests/RouterTests.swift`; SYNC-77 — `WatchRemoteKit/Tests/…/WatchNowTests.swift`, `WatchWireTests.swift`.
 
 ### Пульт на Mac (UI-051)
 

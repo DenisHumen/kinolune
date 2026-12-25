@@ -258,12 +258,15 @@
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
 | [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Принят | EXT-001, EXT-002 |
 | [NNNN](NNNN-watch-library.md) | Медиатека на Apple Watch — страницами с iPhone; фильм на другом устройстве открывается по ключу тайтла (`open`, `answer`); с App Lock или PIN часы ничего не хранят | Предложен | EXT-005 |
+| [NNNN](NNNN-watch-notices.md) | Уведомления на Apple Watch — локальные, кнопки выполняет iPhone в работающем движке; виджет «сейчас играет» читает запись приложения часов и стареет сам | Предложен | EXT-003 |
 | [NNNN](NNNN-rare-titles-open-sources.md) | Редкое кино: Wikidata, Википедия, Commons и TVmaze без ключей; поле карточки — по согласию источников, у каждого поля помнится источник; без постера — кадр из файла | Принят | META-043 |
 | [NNNN](NNNN-family-notice-app-closed.md) | «Найдено ваше устройство» с закрытым приложением (агент Linux, проверка Android, `sync/alone.json`); семья отвечает одинокому устройству только общими метками источников | Принят | BUG-072, SRV-023, SYNC-015 |
 | [NNNN](NNNN-apple-auto-engine.md) | Порядок движков на Apple (AVPlayer, свой, libmpv) выбирает одна функция ядра по матрице, с причиной; свой движок остаётся бетой | Предложен | PLAY-APL-011 |
 | [NNNN](NNNN-cluster-compaction-and-catch-up.md) | Кластер сжимает журналы, отставший сервер догоняет по кадру `base`; «забыть» сервер — не отзыв доступа | Предложен | SYNC-019 |
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
+| [NNNN](NNNN-own-audio-engine-on-apple.md) | Музыка на iPhone, iPad и Mac через `pa-audio`: одно ядро, C-интерфейс в `pa_frb`, `AVAudioSourceNode` тянет кадры; при сбое — libmpv | Предложен | MUS-011 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
+| [NNNN](NNNN-carplay-lists-from-dart.md) | CarPlay: списки из Dart по каналу, один движок на экран телефона и машины | Предложен | MUS-014 |
 | [NNNN](NNNN-film-haptics-from-mpv-levels.md) | Вибрация в такт звуку: уровни меряет фильтр libmpv и отдаёт через канал, анализ и план — в Dart, играет Core Haptics | Предложен | PLAY-023 |
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |

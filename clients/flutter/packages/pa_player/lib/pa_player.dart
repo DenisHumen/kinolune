@@ -19,6 +19,8 @@ export 'src/engine/media_kit_engine.dart'
         ensurePaPlayerInitialized,
         paPlayerAvailable,
         paPlayerInitError;
+export 'src/engine/music_engine_switch.dart';
+export 'src/engine/pa_audio_engine.dart';
 export 'src/engine/parts.dart'
     show partsUri, partsOf, edlScheme, partLengths, partSubtitlesUri;
 export 'src/engine/playback_activity.dart';
@@ -51,6 +53,7 @@ export 'src/system/audio_passthrough.dart';
 export 'src/system/display_match.dart';
 export 'src/system/media_session.dart';
 export 'src/system/music_session.dart';
+export 'src/system/pcm_output.dart';
 export 'src/system/pip.dart';
 export 'src/system/window_fullscreen.dart';
 export 'src/tracks/track_policy.dart';

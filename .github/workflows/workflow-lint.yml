@@ -43,6 +43,8 @@ on:
       - "tools/ci/test_flutter_drive_watchdog.py"
       - "tools/ci/land.py"
       - "tools/ci/test_land.py"
+      - "tools/ci/enable-kvm.sh"
+      - "tools/ci/test_enable_kvm.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
   push:
@@ -80,6 +82,8 @@ on:
       - "tools/ci/test_flutter_drive_watchdog.py"
       - "tools/ci/land.py"
       - "tools/ci/test_land.py"
+      - "tools/ci/enable-kvm.sh"
+      - "tools/ci/test_enable_kvm.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
 
@@ -120,6 +124,10 @@ jobs:
       - name: Landing without a second CI run (CI-021)
         if: ${{ !cancelled() }}
         run: python3 -B -m unittest tools/ci/test_land.py
+      # Runs in heavy nightly jobs only: test it on the PRs that change it.
+      - name: /dev/kvm of the heavy jobs (CI-020)
+        if: ${{ !cancelled() }}
+        run: python3 -B -m unittest tools/ci/test_enable_kvm.py
       - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
         if: ${{ !cancelled() }}
         run: python3 tools/ci/affected.py sync-paths --check
