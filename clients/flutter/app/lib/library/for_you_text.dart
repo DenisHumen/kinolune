@@ -76,8 +76,24 @@ String _time(
 };
 
 /// The genre as the object of «watch»; null for one without a word.
-String? _genre(AppLocalizations l, String? code) {
-  if (code == null) return null;
-  final word = l.forYouGenre(code);
-  return word.isEmpty ? null : word;
-}
+String? _genre(AppLocalizations l, String? code) => switch (code) {
+  'comedy' => l.forYouGenreComedy,
+  'drama' => l.forYouGenreDrama,
+  'action' => l.forYouGenreAction,
+  'thriller' => l.forYouGenreThriller,
+  'mystery' => l.forYouGenreMystery,
+  'crime' => l.forYouGenreCrime,
+  'science_fiction' => l.forYouGenreScienceFiction,
+  'fantasy' => l.forYouGenreFantasy,
+  'horror' => l.forYouGenreHorror,
+  'romance' => l.forYouGenreRomance,
+  'animation' => l.forYouGenreAnimation,
+  'family' => l.forYouGenreFamily,
+  'documentary' => l.forYouGenreDocumentary,
+  'history' => l.forYouGenreHistory,
+  'war' => l.forYouGenreWar,
+  'western' => l.forYouGenreWestern,
+  'adventure' => l.forYouGenreAdventure,
+  'music' => l.forYouGenreMusic,
+  _ => null,
+};

@@ -677,7 +677,11 @@ class MediaRow extends StatelessWidget {
           padding: EdgeInsets.only(
             left: d.pageInsets.left,
             right: d.pageInsets.right,
-            bottom: d.isTv ? 6 : 10,
+            bottom: note != null
+                ? 2
+                : d.isTv
+                ? 6
+                : 10,
           ),
           child: Row(
             children: [
@@ -736,8 +740,11 @@ class _RowNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final style = Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(color: KColors.textSecondary);
+    // A phone's body text is as large as the heading.
+    final text = Theme.of(context).textTheme;
+    final style = (d.isPhone ? text.bodySmall : text.bodyMedium)?.copyWith(
+      color: KColors.textSecondary,
+    );
     return ValueListenableBuilder<String?>(
       valueListenable: note,
       builder: (context, text, _) => text == null && d.isPhone
@@ -746,7 +753,7 @@ class _RowNote extends StatelessWidget {
               padding: EdgeInsets.only(
                 left: d.pageInsets.left,
                 right: d.pageInsets.right,
-                bottom: d.isTv ? 6 : 10,
+                bottom: 10,
               ),
               child: AnimatedSwitcher(
                 duration: PaMotion.of(context).fast,

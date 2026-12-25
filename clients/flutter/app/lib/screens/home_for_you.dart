@@ -425,34 +425,35 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
             semanticLabel: '${l.forYouNotInterestedDone}. ${l.commonUndo}',
             light: false,
             focusScale: 1,
-            builder: (context, focused) {
-              final ink = focused ? KColors.focusLabel : KColors.textPrimary;
-              return AspectRatio(
-                aspectRatio: 2 / 3,
-                child: ColoredBox(
-                  color: focused ? KColors.focusFill : KColors.hover,
-                  child: ExcludeSemantics(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.undo_rounded, color: ink, size: 32),
-                        const SizedBox(height: 8),
-                        Text(
-                          l.commonUndo,
-                          style: theme.titleMedium?.copyWith(color: ink),
-                        ),
-                      ],
-                    ),
+            // Quiet even in focus, its frame says it: a white poster in a
+            // dark room is a lamp.
+            builder: (context, _) => AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ColoredBox(
+                color: KColors.hover,
+                child: ExcludeSemantics(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.undo_rounded,
+                        color: KColors.textPrimary,
+                        size: 32,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(l.commonUndo, style: theme.titleMedium),
+                    ],
                   ),
                 ),
-              );
-            },
+              ),
+            ),
           ),
           const SizedBox(height: 10),
           ExcludeSemantics(
             child: Text(
               l.forYouNotInterestedDone,
-              maxLines: 1,
+              // The title and the year of a card.
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: theme.titleSmall,
             ),

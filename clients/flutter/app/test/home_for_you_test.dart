@@ -237,6 +237,31 @@ void main() {
     await _end(t);
   });
 
+  for (final (ff, size) in [
+    (FormFactor.phone, const Size(360, 740)),
+    (FormFactor.tv, const Size(960, 540)),
+  ]) {
+    testWidgets('${ff.name}: the largest text fits', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pump(
+        t,
+        ff: ff,
+        size: size,
+        prepare: (l) => l.common = const ForYouReason(
+          ForYouReasonKind.time,
+          genre: 'documentary',
+          dayPart: ForYouDayPart.evening,
+          days: ForYouDays.weekends,
+        ),
+      );
+      await _show(t);
+      expect(_in(find.textContaining('документальные')), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await _end(t);
+    });
+  }
+
   testWidgets('what was on the screen for a second is counted once', (t) async {
     final (_, library) = await _pump(t);
     await _show(t);
