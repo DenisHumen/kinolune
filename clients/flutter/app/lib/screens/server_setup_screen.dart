@@ -167,7 +167,7 @@ String serverFolderProblem(AppLocalizations l, String raw) {
     'os error 5)',
     'not permitted',
   ])) {
-    return l.serverFolderDenied;
+    return l.serverManageFolderDenied;
   }
   if (any(const [
     'no such file',
@@ -177,7 +177,7 @@ String serverFolderProblem(AppLocalizations l, String raw) {
     'os error 3)',
     'does not exist',
   ])) {
-    return l.serverFolderMissing;
+    return l.serverManageFolderMissing;
   }
   if (any(const [
     'timed out',
@@ -187,9 +187,9 @@ String serverFolderProblem(AppLocalizations l, String raw) {
     'stale file handle',
     'connection reset',
   ])) {
-    return l.serverFolderSlow;
+    return l.serverManageFolderSlow;
   }
-  return l.serverFolderUnread(raw);
+  return l.serverManageFolderUnread(raw);
 }
 
 /// The label of a folder type.

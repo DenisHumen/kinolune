@@ -792,7 +792,7 @@ void main() {
     await _tap(tester, 'server-manage-retry');
     expect(phrase(), en.serverManageStatusFolders(1));
     // In the words of a person, not of the system.
-    expect(find.text(en.serverFolderDenied), findsOneWidget);
+    expect(find.text(en.serverManageFolderDenied), findsOneWidget);
     expect(find.textContaining('os error'), findsNothing);
 
     session.libs[1] = const ServerLibrary(
@@ -815,11 +815,11 @@ void main() {
   test('the reasons of a folder in words', () {
     final en = lookupAppLocalizations(const Locale('en'));
     for (final (raw, words) in [
-      ('Permission denied (os error 13)', en.serverFolderDenied),
-      ('No such file or directory (os error 2)', en.serverFolderMissing),
-      ('Access is denied. (os error 5)', en.serverFolderDenied),
-      ('connection timed out', en.serverFolderSlow),
-      ('disk quota', en.serverFolderUnread('disk quota')),
+      ('Permission denied (os error 13)', en.serverManageFolderDenied),
+      ('No such file or directory (os error 2)', en.serverManageFolderMissing),
+      ('Access is denied. (os error 5)', en.serverManageFolderDenied),
+      ('connection timed out', en.serverManageFolderSlow),
+      ('disk quota', en.serverManageFolderUnread('disk quota')),
     ]) {
       expect(serverFolderProblem(en, raw), words, reason: raw);
     }

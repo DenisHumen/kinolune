@@ -6753,27 +6753,6 @@
   "@serverCompatUpdateServer": {
     "description": "Server screen (PKG-001): the server is too old for this app."
   },
-  "serverFolderDenied": "The server isn’t allowed to read this folder. Give it access and scan again.",
-  "@serverFolderDenied": {
-    "description": "Under a folder of the server: the system does not let the server read it."
-  },
-  "serverFolderMissing": "The folder isn’t there. The disk may be off, or the folder was moved.",
-  "@serverFolderMissing": {
-    "description": "Under a folder of the server: it is not there any more."
-  },
-  "serverFolderSlow": "The folder didn’t answer in time. Check the disk or the network and scan again.",
-  "@serverFolderSlow": {
-    "description": "Under a folder of the server: its disk or network share did not answer in time."
-  },
-  "serverFolderUnread": "The folder couldn’t be read ({detail}). Scan it again.",
-  "@serverFolderUnread": {
-    "description": "Under a folder of the server: another reason, as the server names it.",
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
     "description": "Adds a folder to the server."
@@ -6781,6 +6760,27 @@
   "serverManageConfigLibrary": "From the server's config file",
   "@serverManageConfigLibrary": {
     "description": "A library that only the server's config changes."
+  },
+  "serverManageFolderDenied": "The server isn’t allowed to read this folder. Give it access and scan again.",
+  "@serverManageFolderDenied": {
+    "description": "Under a folder of the server: the system does not let the server read it."
+  },
+  "serverManageFolderMissing": "The folder isn’t there. The disk may be off, or the folder was moved.",
+  "@serverManageFolderMissing": {
+    "description": "Under a folder of the server: it is not there any more."
+  },
+  "serverManageFolderSlow": "The folder didn’t answer in time. Check the disk or the network and scan again.",
+  "@serverManageFolderSlow": {
+    "description": "Under a folder of the server: its disk or network share did not answer in time."
+  },
+  "serverManageFolderUnread": "The folder couldn’t be read ({detail}). Scan it again.",
+  "@serverManageFolderUnread": {
+    "description": "Under a folder of the server: another reason, as the server names it.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
   },
   "serverManageLibraries": "Folders on the server",
   "@serverManageLibraries": {
