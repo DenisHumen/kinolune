@@ -157,7 +157,14 @@ def film(path: str, target: str, seconds: float, folder: str) -> None:
         if head[3] != last:
             last, name = head[3], f"{now:07.2f}.png"
             write_png(os.path.join(target, name), width, height, last)
-            seen.append({"t": round(now, 2), "kind": kind(width, height, last), "size": f"{width}x{height}"})
+            seen.append(
+                {
+                    "t": round(now, 2),
+                    "kind": kind(width, height, last),
+                    "bar": has_bar(width, height, last),
+                    "size": f"{width}x{height}",
+                }
+            )
         time.sleep(max(0.0, 0.25 - (time.monotonic() - start - now)))
     with open(os.path.join(target, "film.json"), "w") as f:
         json.dump(seen, f)

@@ -77,21 +77,21 @@ power_on() { # power_on SCREEN FILM SECONDS
     [[ -S "${WORK_DIR}/qmp.sock" ]] || wait_for 10 "the screen of the VM" test -S "${WORK_DIR}/qmp.sock"
     scr film "${FILMS}/$2" "$3" | tee "${FILMS}/$2.txt" >&2
 }
-# quiet FILM [RUNS]: the moon is seen RUNS times (1) in one piece each: with text between two of
-# its pictures it would be more. The logo of the firmware is no moon: it stands still.
+# quiet FILM [BARS]: the moon with a bar is seen BARS times (1), each time in one piece: a line of
+# text between two pictures of it would make two. At a restart the moon of the shutdown has none.
 quiet() {
     python3 - "${FILMS}/$1/film.json" "${2:-1}" <<'EOF' || bad "$1: see ${FILMS}/$1"
 import json, sys
-seen, runs = json.load(open(sys.argv[1])), []
-for s in seen:
+seen, pieces, piece = json.load(open(sys.argv[1])), [], []
+for s in [*seen, {"kind": "other"}]:
     if s["kind"] == "other":
-        runs.append([])
-    elif s["kind"] == "splash":
-        runs = runs or [[]]
-        runs[-1].append(s["t"])
-runs = [r for r in runs if len(r) >= 5]
-print("the moon: " + ", ".join(f"{r[0]}-{r[-1]} s, {len(r)} pictures" for r in runs))
-sys.exit(len(runs) != int(sys.argv[2]))
+        if any(p["bar"] for p in piece):
+            pieces.append([p["t"] for p in piece if p["kind"] == "splash"])
+        piece = []
+    else:
+        piece.append(s)
+print("the moon with a bar: " + ", ".join(f"{p[0]}-{p[-1]} s, {len(p)} pictures" for p in pieces))
+sys.exit(len(pieces) != int(sys.argv[2]))
 EOF
 }
 reboot_film() { # reboot_film FILM SECONDS [COMMAND]
