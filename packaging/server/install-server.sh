@@ -134,7 +134,7 @@ die() {
 
 usage() {
     if [ -f "$0" ]; then
-        sed -n '4,/^set -eu$/p' "$0" | sed -e '/^set -eu$/d' -e 's/^# \{0,1\}//'
+        sed -n '4,/^set -eu$/p' "$0" | sed -e '/^set -eu$/d' -e '/^#\( shellcheck.*\)\{0,1\}$/{/shellcheck/d;}' -e 's/^# \{0,1\}//'
     else
         echo "Options: --media PATH, --port N, --docker, --service, --version X.Y.Z, --from-file PATH, --from-image REF, --with-vaapi, --no-firewall, --no-open, --uninstall [--purge], --yes."
         echo "Details: https://github.com/$REPO/blob/main/packaging/server/install-server.sh"
