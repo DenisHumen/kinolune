@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.1.0-alpha.3](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.2...server-v0.1.0-alpha.3) (2026-12-25)
+
+
+### Новое · Features
+
+* **dsn:** Onyx is the default palette everywhere [DSN-036] ([#1049](https://github.com/DenisHumen/kinolune/issues/1049)) ([7a0f773](https://github.com/DenisHumen/kinolune/commit/7a0f773f841e514ec9484246a084383722884b19))
+* **dsn:** the glass moon is the logo everywhere [DSN-058] ([#1201](https://github.com/DenisHumen/kinolune/issues/1201)) ([ee8722c](https://github.com/DenisHumen/kinolune/commit/ee8722c39d6a5c500e13992f01d4b5aca1192c9b))
+* **lib:** repair notice on Apple TV and server, rollbacks keep marks [LIB-030] ([#1051](https://github.com/DenisHumen/kinolune/issues/1051)) ([47aa07b](https://github.com/DenisHumen/kinolune/commit/47aa07b09605fd6a50470a8242e97f2080c4b4c5))
+* **meta:** titles nobody knows are translated on the device for the search [META-041] ([#1131](https://github.com/DenisHumen/kinolune/issues/1131)) ([7ce6ceb](https://github.com/DenisHumen/kinolune/commit/7ce6ceb43bf297a71280ea0893f158669487906a))
+* **remote:** our relay for Kinolune+ outside the home [SUB-011] ([#926](https://github.com/DenisHumen/kinolune/issues/926)) ([549c912](https://github.com/DenisHumen/kinolune/commit/549c912bbe87344369510b1fe8bdfa9f1342ad80))
+* **srv:** one-command server install and web setup wizard [SRV-026] ([#960](https://github.com/DenisHumen/kinolune/issues/960)) ([28ae48c](https://github.com/DenisHumen/kinolune/commit/28ae48c3a0564b7cebbcdd6ca613fe6f5cfe2ae4))
+* **srv:** the server's anonymous daily install count [SUB-030] ([#1098](https://github.com/DenisHumen/kinolune/issues/1098)) ([dc614f9](https://github.com/DenisHumen/kinolune/commit/dc614f9da40885e77e79bb41fb195d9cf2d8f799))
+* **srv:** Twitch recordings on your own server from the app and the browser [SRV-016] ([#1115](https://github.com/DenisHumen/kinolune/issues/1115)) ([9dcdff7](https://github.com/DenisHumen/kinolune/commit/9dcdff7466847ba3e895636e6025f88bc5457794))
+* **srv:** updates of Kinolune OS from the app [DIST-035] ([#1018](https://github.com/DenisHumen/kinolune/issues/1018)) ([eeb6f8a](https://github.com/DenisHumen/kinolune/commit/eeb6f8a316fd2cc3029df7a23276145d5676f629))
+* **sync:** app runs no longer grow the version vector [SYNC-024] ([#1132](https://github.com/DenisHumen/kinolune/issues/1132)) ([535138b](https://github.com/DenisHumen/kinolune/commit/535138b1a374ad8020e3fdec6ee3b7e6a112c86a))
+* **sync:** random failures of a server cluster, and what they broke [SYNC-020] ([#1133](https://github.com/DenisHumen/kinolune/issues/1133)) ([9329dae](https://github.com/DenisHumen/kinolune/commit/9329dae8c60991fc8b852dea28942317eeaa589c))
+* **sync:** servers compact their journals and catch up from the base [SYNC-019] ([#1128](https://github.com/DenisHumen/kinolune/issues/1128)) ([929f9dc](https://github.com/DenisHumen/kinolune/commit/929f9dcc66222eacf9e5f6e3c0b5423344721cc5))
+* **sync:** what a rolled back library lost comes back from the family [LIB-030] ([#1001](https://github.com/DenisHumen/kinolune/issues/1001)) ([e5e94ba](https://github.com/DenisHumen/kinolune/commit/e5e94baf54c76f03d4703e3dd11a183c758353fa))
+* **sync:** your own server takes part in live sync, progress moves while another device plays [SYNC-023] ([#1179](https://github.com/DenisHumen/kinolune/issues/1179)) ([152382f](https://github.com/DenisHumen/kinolune/commit/152382fb0ed8792071d2a89e590b9b8562915b41))
+* **twi:** chat on the phone while the stream plays on the TV [TWI-038] ([#811](https://github.com/DenisHumen/kinolune/issues/811)) ([47969df](https://github.com/DenisHumen/kinolune/commit/47969df220a605bcae07f8f8086d0b4b426936c5))
+* **twi:** Twitch chat history is kept, searchable, and encrypted in the cloud [TWI-053] ([#1171](https://github.com/DenisHumen/kinolune/issues/1171)) ([1f0b998](https://github.com/DenisHumen/kinolune/commit/1f0b99877cb65e58ef0e465775cb9998e7cad5ad))
+* **ui:** the phone is a remote of the TV, also in the Dynamic Island [UI-050] ([#987](https://github.com/DenisHumen/kinolune/issues/987)) ([c2214dd](https://github.com/DenisHumen/kinolune/commit/c2214dde53a3f0ee2ead6cffff6796eb6dfe1352))
+
+
+### Исправления · Bug Fixes
+
+* **app:** own server session and 5 more bugs from the Windows run [BUG-196] [BUG-197] [BUG-198] [BUG-199] [BUG-200] [BUG-201] [QA-017] ([#1015](https://github.com/DenisHumen/kinolune/issues/1015)) ([2bcb68a](https://github.com/DenisHumen/kinolune/commit/2bcb68ae5870ab6afb9f6f5c194c436459f2b152))
+* **core:** one TLS provider helper, rustls and ureq current [BUG-116] ([#898](https://github.com/DenisHumen/kinolune/issues/898)) ([7082052](https://github.com/DenisHumen/kinolune/commit/708205288de415909e2de8a9cb880dc4d4a50a0c))
+* **lib:** extras and later episodes get their duration everywhere [BUG-152] ([#997](https://github.com/DenisHumen/kinolune/issues/997)) ([e64a0d9](https://github.com/DenisHumen/kinolune/commit/e64a0d9b1c4c20811ae718d680fa6a8a2ed1ceb5))
+* **net:** say when our relay is used up and until when [BUG-349] ([#1355](https://github.com/DenisHumen/kinolune/issues/1355)) ([9350de2](https://github.com/DenisHumen/kinolune/commit/9350de2fee1f87a365f2e5bb586cb9c050dfe70e))
+* **srv:** a library added while scans finish is scanned; macOS tests pass [BUG-089] ([#1027](https://github.com/DenisHumen/kinolune/issues/1027)) ([9bd164f](https://github.com/DenisHumen/kinolune/commit/9bd164f5ba4c9b12f4a5677242fd8008b3638d06))
+* **srv:** Matroska cue reader never overflows on hostile offsets [BUG-117] ([#890](https://github.com/DenisHumen/kinolune/issues/890)) ([d9137ab](https://github.com/DenisHumen/kinolune/commit/d9137abc3011d027387bf6cca672d2a6dad0c885))
+* **srv:** take the default relay address from pa-endpoints [SUB-011] ([#931](https://github.com/DenisHumen/kinolune/issues/931)) ([046f207](https://github.com/DenisHumen/kinolune/commit/046f20705392badd48ac9ad27d2568277802e397))
+
 ## [0.1.0-alpha.2](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.1...server-v0.1.0-alpha.2) (2026-12-04)
 
 
