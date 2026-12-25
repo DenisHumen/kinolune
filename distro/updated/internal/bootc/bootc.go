@@ -186,6 +186,12 @@ func (h *Host) Available() *ImageStatus {
 		from = h.Status.Staged
 	}
 	c := from.CachedUpdate
+	// Back from an update that did not hold: the image pulled last is the
+	// one behind the running system, and what came out after it is recorded
+	// there. The running one still names the version that failed (BUG-392).
+	if r := h.Status.Rollback; from == b && c != nil && r != nil && c.ImageDigest == r.Digest() && r.CachedUpdate != nil {
+		c = r.CachedUpdate
+	}
 	if c == nil || c.ImageDigest == "" || c.ImageDigest == b.Digest() || c.ImageDigest == h.Status.Staged.Digest() {
 		return nil
 	}

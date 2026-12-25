@@ -225,7 +225,7 @@ func TestApplyNowFromAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.a.Wait()
-	if !e.called("upgrade --check") || !e.called("upgrade") || e.called("upgrade --from-downloaded") {
+	if !e.called("upgrade --check") || !e.called("upgrade --download-only") || !e.called("upgrade --from-downloaded") || e.called("upgrade") {
 		t.Fatalf("calls %v", e.fb.CallList())
 	}
 	if e.reboots.Load() != 1 || e.fb.Booted() != v2.Digest {
@@ -446,7 +446,7 @@ func TestSchedulerNeverRebootsDuringPlayback(t *testing.T) {
 		e.clk.Set(day(3, m))
 		e.a.Tick(ctx, e.clk.Now())
 	}
-	if e.reboots.Load() != 0 || e.called("upgrade --from-downloaded") {
+	if e.reboots.Load() != 0 || e.called("upgrade") {
 		t.Fatalf("rebooted during playback: reboots %d calls %v", e.reboots.Load(), e.fb.CallList())
 	}
 	if got := e.state(); got != PhaseDownloaded {
