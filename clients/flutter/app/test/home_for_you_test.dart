@@ -16,7 +16,6 @@ import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
 

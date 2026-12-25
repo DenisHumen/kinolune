@@ -1696,16 +1696,18 @@ class AppServices extends ChangeNotifier {
     } catch (e) {
       debugPrint('Profiles not loaded: $e');
     }
-    // DSN-018: the core records nothing until it is told so. Before the
-    // playback cut off with the app, which may belong to the journal.
-    await forYou.load();
     // PLAY-AND-003: a Media3 playback cut off with the app keeps its place,
     // with the profile that watched: before another one can be picked.
     final watched = profileControl.active?.id;
-    final cutOff = restoreMedia3Progress(
-      library,
-      since: clock(),
-      stillWanted: () => profileControl.active?.id == watched,
+    // DSN-018: the core records nothing until it is told so, and the end of
+    // that playback may belong to the journal. The screen waits for neither.
+    final since = clock();
+    final cutOff = forYou.load().then(
+      (_) => restoreMedia3Progress(
+        library,
+        since: since,
+        stillWanted: () => profileControl.active?.id == watched,
+      ),
     );
     // Folder sync may change the library before [startSync].
     _syncSub ??= sync.events.listen(_onSyncEvent);
