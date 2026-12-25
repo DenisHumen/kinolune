@@ -816,18 +816,30 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 			return nil // staged and unlocked; the next tick in the window reboots
 		}
 	}
-	snap, err := a.snapshotVar(ctx, h)
-	if err != nil {
-		return err // staged stays; nothing reboots without the snapshot
-	}
-	rec := &ApplyRecord{Digest: h.Status.Staged.Digest(), From: h.Status.Booted.Digest(), At: a.cfg.Now(), Result: "pending", VarSnapshot: snap}
+	rec := &ApplyRecord{Digest: h.Status.Staged.Digest(), From: h.Status.Booted.Digest(), At: a.cfg.Now(), Result: "pending"}
 	if h.Status.Staged.Image != nil {
 		rec.Version = h.Status.Staged.Image.Version
 	}
+	// Written before the snapshot, so that it is in it. When the update does
+	// not hold, /var goes back to that snapshot and state.json with it: a
+	// note made later would be gone, and the same version, or a request «in
+	// the window», would be installed again and again (BUG-392).
 	a.mu.Lock()
+	before := a.st
 	a.st.PendingApply, a.st.PendingDigest = false, ""
 	a.st.Downloaded = ""
 	a.st.LastApply = rec
+	a.saveState()
+	a.mu.Unlock()
+	snap, err := a.snapshotVar(ctx, h)
+	a.mu.Lock()
+	if err != nil {
+		a.st.PendingApply, a.st.PendingDigest, a.st.LastApply = before.PendingApply, before.PendingDigest, before.LastApply
+		a.saveState()
+		a.mu.Unlock()
+		return err // staged stays; nothing reboots without the snapshot
+	}
+	rec.VarSnapshot = snap
 	a.saveState()
 	a.mu.Unlock()
 	a.log.Info("rebooting into the update", "digest", rec.Digest, "version", rec.Version, "auto", auto)

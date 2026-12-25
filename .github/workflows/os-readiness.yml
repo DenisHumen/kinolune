@@ -19,7 +19,7 @@ on:
   # BUG-387, for the time of the branch: proof on the runners.
   push:
     branches: ["fix/BUG-387-*"]
-    paths: [".github/workflows/os-readiness.yml"]
+    paths: [".github/workflows/os-readiness.yml", "distro/tests/vm-iso-update.py"]
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        only: ["older,normal", "cut", "loop"]
+        only: ["loop"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

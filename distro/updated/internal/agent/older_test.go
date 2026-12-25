@@ -5,10 +5,14 @@ package agent
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/DenisHumen/kinolune/distro/updated/internal/fakebootc"
+	"github.com/DenisHumen/kinolune/distro/updated/internal/settings"
+	"github.com/DenisHumen/kinolune/distro/updated/internal/varsnap"
 )
 
 // BUG-387: the tag of the channel points to a build older than the running
@@ -178,6 +182,87 @@ func TestAVersionThatFailedIsNotInstalledAgainByItself(t *testing.T) {
 	e.nights(1)
 	if e.fb.Booted() != v3.Digest {
 		t.Fatalf("booted %s", e.fb.Booted())
+	}
+}
+
+// varGoesBack is a device with the @var layout: the snapshot of /var holds the
+// state of the agent as well, and a version that did not hold takes it back.
+type varGoesBack struct {
+	fakeVarSnap
+	e     *env
+	state []byte
+	back  bool // the next start of the machine finds the old /var
+}
+
+func (v *varGoesBack) Prepare(ctx context.Context, p varsnap.Pending) (varsnap.Pending, error) {
+	p, err := v.fakeVarSnap.Prepare(ctx, p)
+	if err == nil {
+		v.state, _ = os.ReadFile(filepath.Join(v.e.dir, "state.json"))
+	}
+	return p, err
+}
+
+// boot is alpha-var-restore.service: it runs before the new agent starts. Not
+// at the restart itself: the old agent still writes its state then.
+func (v *varGoesBack) boot() {
+	if !v.back {
+		return
+	}
+	v.back = false
+	if err := os.WriteFile(filepath.Join(v.e.dir, "state.json"), v.state, 0o600); err != nil {
+		v.e.t.Fatal(err)
+	}
+	last := v.prepared[len(v.prepared)-1]
+	v.st.Pending = nil
+	v.st.LastRestore = &varsnap.Restore{Snapshot: last.Snapshot, Version: last.ToVersion}
+}
+
+func varEnvThatGoesBack(t *testing.T) *env {
+	t.Helper()
+	e := newEnv(t, ref)
+	v := &varGoesBack{e: e}
+	e.cfgHook = func(c *Config) { v.boot(); c.VarSnap = v }
+	e.restart()
+	e.onReboot = func() { e.fb.GreenbootRollback(); v.back = true }
+	e.fb.Publish(ref, v2)
+	return e
+}
+
+func TestTheFailureIsRememberedAlthoughVarGoesBack(t *testing.T) {
+	e := varEnvThatGoesBack(t)
+	e.nights(3)
+	if n := e.reboots.Load(); n != 1 {
+		t.Fatalf("%d attempts of the broken version, want 1", n)
+	}
+	if st := e.status(); !st.Update.Failed || st.LastApply == nil || st.LastApply.Result != "not-booted" {
+		t.Fatalf("%+v %+v", st.Update, st.LastApply)
+	}
+}
+
+func TestARequestForTheWindowIsNotRepeatedAfterAFailure(t *testing.T) {
+	e := varEnvThatGoesBack(t)
+	e.settings(settings.Patch{Auto: ptr(settings.AutoOff)})
+	e.check()
+	if _, err := e.a.Apply("maintenance"); err != nil {
+		t.Fatal(err)
+	}
+	e.nights(3)
+	if n := e.reboots.Load(); n != 1 || e.status().Update.PendingApply {
+		t.Fatalf("%d attempts, want 1; pending %v", n, e.status().Update.PendingApply)
+	}
+}
+
+func TestNoSnapshotLeavesTheRequest(t *testing.T) {
+	e, vs, _ := newVarEnv(t)
+	vs.err = errors.New("no space")
+	e.fb.Publish(ref, v2)
+	e.check()
+	if _, err := e.a.Apply("maintenance"); err != nil {
+		t.Fatal(err)
+	}
+	e.nights(1)
+	if st := e.status(); e.reboots.Load() != 0 || !st.Update.PendingApply || st.LastApply != nil {
+		t.Fatalf("restarts %d, %+v, %+v", e.reboots.Load(), st.Update, st.LastApply)
 	}
 }
 
