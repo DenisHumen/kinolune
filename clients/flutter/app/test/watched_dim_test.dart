@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show ColorFilterLayer;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -332,6 +333,10 @@ void main() {
       );
       semantics.dispose();
 
+      // DSN-053: on a computer the focus shows once a key moved it.
+      if (ff != FormFactor.tv) {
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      }
       await _focus(t, alpha);
       expect(_dim(t, alpha), 0);
       await _focus(t, charlie);

@@ -224,9 +224,15 @@ void main() {
   testWidgets('the tabs and the buttons keep off the fold', (t) async {
     _screen(t, _inner.flipped, fold: _book);
     await _open(t, Section.movies);
-    final bar = t.getRect(find.byKey(const ValueKey('nav-top-glass')));
-    expect(bar.right, lessThanOrEqualTo(_book.left));
-    expect(bar.left, greaterThanOrEqualTo(0));
+    Rect at(String name) => t.getRect(find.byKey(ValueKey('nav-$name')));
+    for (final name in ['home', 'movies', 'shows', 'music']) {
+      expect(at(name).left, greaterThanOrEqualTo(0), reason: name);
+      expect(at(name).right, lessThanOrEqualTo(_book.left), reason: name);
+    }
+    for (final name in ['search', 'settings']) {
+      expect(at(name).left, greaterThanOrEqualTo(_book.right), reason: name);
+      expect(at(name).right, lessThanOrEqualTo(951), reason: name);
+    }
     await _leave(t);
   }, variant: _iOS);
 

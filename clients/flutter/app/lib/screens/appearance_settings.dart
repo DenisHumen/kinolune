@@ -20,6 +20,8 @@ import '../l10n/l10n.dart';
 import '../platform/system_transparency.dart';
 import '../services/app_services.dart';
 import '../services/settings_group.dart';
+import '../shell/breakpoints.dart';
+import '../theme/kinolune_theme.dart';
 import '../widgets/settings_tiles.dart';
 import 'palette_settings.dart';
 
@@ -58,6 +60,20 @@ class AppearanceSettingsSection extends StatelessWidget {
                     unawaited(services.setReduceTransparencyMode(m)),
               ),
         ),
+        // DSN-053: where a wide window keeps its sections.
+        if (!KDensity.of(context).isTv &&
+            WindowSize.of(context).index >= WindowSize.expanded.index)
+          ValueListenableBuilder<bool>(
+            valueListenable: services.navSidebar,
+            builder: (context, on, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-nav-sidebar'),
+              icon: Icons.view_sidebar_outlined,
+              title: l.settingsNavSidebar,
+              subtitle: l.settingsNavSidebarSubtitle,
+              value: on,
+              onChanged: services.setNavSidebar,
+            ),
+          ),
         ValueListenableBuilder<bool>(
           valueListenable: services.dimWatched,
           builder: (context, on, _) => SettingsSwitchTile(

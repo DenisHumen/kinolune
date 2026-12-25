@@ -95,6 +95,131 @@ components:
       properties:
         goal: {type: string, enum: [max_space, mirror, balanced, safe]}
         disks: {type: array, items: {type: string}, description: ids from GET /api/v1/storage}
+    SnapshotPolicy:
+      type: object
+      description: What is kept (DIST-027). Snapshots of the last `protect` days are never deleted automatically.
+      required: [enabled, hourly, daily, weekly, protect]
+      properties:
+        enabled: {type: boolean}
+        hourly: {type: integer, minimum: 0, maximum: 168, description: "0: one snapshot a day"}
+        daily: {type: integer, minimum: 1, maximum: 90}
+        weekly: {type: integer, minimum: 0, maximum: 104}
+        protect: {type: integer, minimum: 1, maximum: 30}
+    SnapshotSubvolume:
+      type: object
+      properties:
+        pool: {type: string}
+        subvolume: {type: string, enum: [media, photos]}
+        policy: {$ref: "#/components/schemas/SnapshotPolicy"}
+        default_policy: {$ref: "#/components/schemas/SnapshotPolicy"}
+        paused:
+          type: object
+          description: A mass change was seen; nothing is deleted until POST …/resume.
+          properties:
+            since: {type: string, format: date-time}
+            subvolume: {type: string}
+            percent: {type: integer}
+            files: {type: integer}
+        snapshots:
+          type: array
+          description: Newest first
+          items:
+            type: object
+            properties:
+              id: {type: string, example: 20261220T120000Z}
+              time: {type: string, format: date-time}
+              protected: {type: boolean}
+    SnapshotRef:
+      type: object
+      required: [pool, subvolume]
+      properties:
+        pool: {type: string}
+        subvolume: {type: string, enum: [media, photos]}
+        snapshot: {type: string}
+    BackupPlan:
+      type: object
+      required: [name, kind, sources, every, at, enabled]
+      properties:
+        name: {type: string, maxLength: 40}
+        kind: {type: string, enum: [usb, s3]}
+        disk: {type: string, description: "usb: filesystem UUID from GET /api/v1/backups/disks"}
+        folder: {type: string, description: "usb: the NAS's folder on the disk; the host name by default"}
+        endpoint: {type: string, example: "https://s3.eu-central-003.backblazeb2.com"}
+        bucket: {type: string}
+        prefix: {type: string, description: Folder in the bucket}
+        region: {type: string}
+        sources: {type: array, items: {type: string}, description: "`users`, `<pool>/photos`, `<pool>/media`"}
+        every: {type: string, enum: [daily, weekly]}
+        at: {type: string, example: "03:00"}
+        enabled: {type: boolean}
+    BackupRequest:
+      allOf:
+        - {$ref: "#/components/schemas/BackupPlan"}
+        - type: object
+          required: [admin_password]
+          properties:
+            access_key: {type: string, description: "s3; never returned"}
+            secret_key: {type: string, format: password}
+            admin_password: {type: string, format: password}
+    BackupCopy:
+      type: object
+      properties:
+        id: {type: string}
+        time: {type: string, format: date-time}
+        host: {type: string}
+        files: {type: integer}
+        bytes: {type: integer, format: int64}
+        sources: {type: array, items: {type: string}}
+    BackupTarget:
+      allOf:
+        - {$ref: "#/components/schemas/BackupPlan"}
+        - type: object
+          properties:
+            id: {type: string}
+            created: {type: string, format: date-time}
+            confirmed: {type: boolean, description: "false: the job waits until the end of the recovery key is typed back"}
+            pending_key:
+              type: object
+              description: A new recovery key that nobody has confirmed; the one before it works until then.
+              properties:
+                id: {type: string}
+                since: {type: string, format: date-time}
+            retired_keys: {type: array, items: {type: string}, description: Replaced keys that still work; removed with the next copy}
+            warnings: {type: array, items: {type: string, enum: [http, unversioned, can_delete_versions]}}
+            status:
+              type: object
+              properties:
+                running: {type: boolean}
+                phase: {type: string, enum: [backup, prune, check, trial]}
+                percent: {type: number}
+                started: {type: string, format: date-time}
+                success: {type: string, format: date-time, description: The last good copy}
+                error: {type: string, enum: [full, auth, network, disk, key, missing, partial, stopped, canceled, damaged, mismatch, other]}
+                details: {type: string}
+                checked: {type: string, format: date-time}
+                data_checked: {type: string, format: date-time}
+                trial: {type: string, format: date-time}
+                check_error: {type: string}
+                added: {type: integer, format: int64}
+                copies: {type: array, items: {$ref: "#/components/schemas/BackupCopy"}}
+    BackupRestore:
+      type: object
+      properties:
+        id: {type: string}
+        target: {type: string}
+        name: {type: string}
+        copy: {type: string}
+        source: {type: string}
+        pool: {type: string}
+        subvolume: {type: string}
+        state: {type: string, enum: [queued, running, done, failed]}
+        percent: {type: number}
+        started: {type: string, format: date-time}
+        finished: {type: string, format: date-time}
+        files: {type: integer}
+        where: {type: string}
+        error: {type: string}
+        details: {type: string}
     PoolPlan:
       type: object
       properties:
@@ -989,6 +1114,8 @@ paths:
                         model: {type: string}
                         size: {type: integer}
                         has_data: {type: boolean}
+                        labels: {type: array, items: {type: string}, description: Labels of its filesystems}
+                        copies: {type: boolean, description: "Formatted for backup copies: erasing needs erase_copies"}
   /api/v1/storage/pools/{name}/replace:
     post:
       security: [{session: [], csrf: []}]
@@ -1007,6 +1134,7 @@ paths:
               required: [disk, admin_password]
               properties:
                 disk: {type: string, description: a candidate id from GET /api/v1/storage}
+                erase_copies: {type: boolean, description: "The disk may hold backup copies of Kinolune (409 otherwise)"}
                 admin_password: {type: string, format: password}
       responses:
         "202": {description: Replacing started}
@@ -1054,6 +1182,7 @@ paths:
                   required: [name, admin_password]
                   properties:
                     name: {type: string, pattern: "^[a-z][a-z0-9]{0,15}$"}
+                    erase_copies: {type: boolean, description: "The disks may hold backup copies of Kinolune (409 otherwise)"}
                     admin_password: {type: string, format: password}
       responses:
         "201":
@@ -1067,6 +1196,382 @@ paths:
                   plan: {$ref: "#/components/schemas/PoolPlan"}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/snapshots:
+    get:
+      security: [{session: []}]
+      summary: "Versions of files in the pools (DIST-027)"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {subvolumes: {type: array, items: {$ref: "#/components/schemas/SnapshotSubvolume"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Make a snapshot now"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SnapshotRef"}
+      responses:
+        "201":
+          description: "Made"
+          content:
+            application/json:
+              schema: {type: object, properties: {id: {type: string}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/snapshots/{pool}/{subvolume}/policy:
+    put:
+      security: [{session: [], csrf: []}]
+      summary: "What is kept (administrator's password)"
+      parameters: [{name: pool, in: path, required: true, schema: {type: string}}, {name: subvolume, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: "#/components/schemas/SnapshotPolicy"}, {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}]}
+      responses:
+        "204": {description: "Saved"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/snapshots/{pool}/resume:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "The mass change was ours: go on cleaning (administrator's password)"
+      parameters: [{name: pool, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}
+      responses:
+        "204": {description: "Resumed"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/snapshots/{pool}/{subvolume}/{id}:
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: "Delete a snapshot (administrator's password)"
+      parameters: [{name: pool, in: path, required: true, schema: {type: string}}, {name: subvolume, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}
+      responses:
+        "204": {description: "Deleted"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/snapshots/{pool}/{subvolume}/{id}/files:
+    get:
+      security: [{session: []}]
+      summary: "A folder of a snapshot, compared with the pool today"
+      parameters: [{name: pool, in: path, required: true, schema: {type: string}}, {name: subvolume, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}, {name: path, in: query, schema: {type: string}}]
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {path: {type: string}, truncated: {type: boolean}, entries: {type: array, items: {type: object, properties: {name: {type: string}, dir: {type: boolean}, size: {type: integer, format: int64}, time: {type: string, format: date-time}, now: {type: string, enum: [same, changed, missing]}}}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/restore/file:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Bring back a file or a folder from a snapshot"
+      description: >-
+        Put beside what is there now as "name (2026-12-20 14-00).ext". With
+        `replace` it takes its place; the state before is a snapshot made just
+        before that, and what was written in between is put beside (`kept`).
+        That needs the administrator's password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: "#/components/schemas/SnapshotRef"}, {type: object, required: [snapshot, path], properties: {path: {type: string}, replace: {type: boolean}, admin_password: {type: string, format: password}}}]}
+      responses:
+        "200":
+          description: "Restored; where"
+          content:
+            application/json:
+              schema: {type: object, properties: {path: {type: string}, kept: {type: string, description: "with replace: what was written while the folder was being replaced is here"}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/restore/subvolume:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Put a whole folder of a pool back to a snapshot (administrator's password)"
+      description: >-
+        Samba and the media server stop for a moment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: "#/components/schemas/SnapshotRef"}, {type: object, required: [snapshot, admin_password], properties: {admin_password: {type: string, format: password}}}]}
+      responses:
+        "200":
+          description: "Done; saved is the snapshot of the state before"
+          content:
+            application/json:
+              schema: {type: object, properties: {saved: {type: string}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/restore/backup:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Restore a folder from a copy (administrator's password)"
+      description: >-
+        An empty folder is filled as it was; otherwise the files go to
+        `restored-<date>` in it. Owners are matched by name, so for `users`
+        the people must exist (409 names the missing ones).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [target, copy, source, admin_password], properties: {target: {type: string}, copy: {type: string}, source: {type: string}, pool: {type: string}, subvolume: {type: string}, admin_password: {type: string, format: password}}}
+      responses:
+        "202":
+          description: "Started; GET /api/v1/backups shows it"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BackupRestore"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups:
+    get:
+      security: [{session: []}]
+      summary: "Backups, restores and what can be copied (DIST-027)"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {targets: {type: array, items: {$ref: "#/components/schemas/BackupTarget"}}, restores: {type: array, items: {$ref: "#/components/schemas/BackupRestore"}}, sources: {type: array, items: {type: string}}, nas: {type: string}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "A new encrypted backup (administrator's password)"
+      description: >-
+        Runs after POST …/confirm.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BackupRequest"}
+      responses:
+        "201":
+          description: "Made. The recovery key is shown only here"
+          content:
+            application/json:
+              schema: {type: object, properties: {target: {$ref: "#/components/schemas/BackupTarget"}, recovery_key: {type: string}}}
+        "502": {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/disks:
+    get:
+      security: [{session: []}]
+      summary: "Disks for copies; free: whole disks that can be formatted"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {disks: {type: array, items: {type: object, properties: {uuid: {type: string}, device: {type: string}, model: {type: string}, label: {type: string}, fs_type: {type: string}, size: {type: integer, format: int64}, removable: {type: boolean}, mounted: {type: boolean}}}}, free: {type: array, items: {type: object}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/disks/format:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Erase a free disk for copies (administrator's password)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [disk, admin_password], properties: {disk: {type: string, description: "an id from free"}, erase_copies: {type: boolean, description: "the disk may hold backup copies of Kinolune (409 otherwise)"}, admin_password: {type: string, format: password}}}
+      responses:
+        "200":
+          description: "Formatted"
+          content:
+            application/json:
+              schema: {type: object, properties: {uuid: {type: string}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/disks/scan:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Which NAS have copies on the disk"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {disk: {type: string}}}
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {folders: {type: array, items: {type: string}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/connect:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Connect to existing copies with their recovery key (administrator's password)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: "#/components/schemas/BackupRequest"}, {type: object, required: [recovery_key], properties: {recovery_key: {type: string}}}]}
+      responses:
+        "201":
+          description: "Connected, switched off"
+          content:
+            application/json:
+              schema: {type: object, properties: {target: {$ref: "#/components/schemas/BackupTarget"}}}
+        "502": {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/{id}:
+    put:
+      security: [{session: [], csrf: []}]
+      summary: "What is copied and when (administrator's password)"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [sources, every, at, enabled, admin_password], properties: {sources: {type: array, items: {type: string}}, every: {type: string, enum: [daily, weekly]}, at: {type: string}, enabled: {type: boolean}, admin_password: {type: string, format: password}}}
+      responses:
+        "204": {description: "Saved"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      security: [{session: [], csrf: []}]
+      summary: "Forget a backup here; the copies stay (administrator's password)"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}
+      responses:
+        "204": {description: "Forgotten"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/{id}/confirm:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "The recovery key is written down: its last group"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {group: {type: string}}}
+      responses:
+        "204": {description: "Confirmed"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/{id}/run:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Make a copy now"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "202": {description: "Started"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/{id}/stop:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "Stop the copy that runs or waits for its turn; the next try is in three hours"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "202": {description: "Being stopped"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/{id}/recovery-key:
+    post:
+      security: [{session: [], csrf: []}]
+      summary: "A new recovery key; the old one stops working after POST …/confirm (administrator's password)"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [admin_password], properties: {admin_password: {type: string, format: password}}}
+      responses:
+        "200":
+          description: "The new key is shown only here"
+          content:
+            application/json:
+              schema: {type: object, properties: {recovery_key: {type: string}}}
+        "502": {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups/{id}/copies/{copy}:
+    get:
+      security: [{session: []}]
+      summary: "A copy before restoring from it"
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}, {name: copy, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: {type: object, properties: {copy: {$ref: "#/components/schemas/BackupCopy"}, missing_users: {type: array, items: {type: object, properties: {name: {type: string}, full_name: {type: string}}}}}}
+        "502": {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
   /api/v1/power:
     get:

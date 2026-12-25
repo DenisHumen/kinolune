@@ -17,7 +17,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/offline/offline_ui.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -119,6 +121,30 @@ Future<void> _close(WidgetTester t) async {
 }
 
 Finder _key(String k) => find.byKey(ValueKey(k));
+
+/// A 2 TB disk where a download waits for space (BUG-357).
+class _FullDisk extends FakeOfflineBackend {
+  int free = 9 * 1000 * 1000 * 1000;
+
+  @override
+  Future<List<OfflineDownload>> downloads() async => const [
+    OfflineDownload(
+      jobId: 7,
+      itemId: 'm1',
+      title: 'Arrival',
+      state: OfflineState.waiting,
+      waitingFor: 'disk_reserve',
+      bytesTotal: 72 * 1000 * 1000,
+    ),
+  ];
+
+  @override
+  Future<OfflineSettings> settings() async => OfflineSettings(
+    availableBytes: free,
+    totalBytes: 2000 * 1000 * 1000 * 1000,
+    reserveBytes: 10 * 1000 * 1000 * 1000,
+  );
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -355,10 +381,82 @@ void main() {
     expect(backend.items.map((d) => d.itemId), ['m1']);
   });
 
-  test('little space: under 2 GB or 5 % of the volume', () {
-    expect(DownloadsSpaceCard.lowSpace(1 << 30, 64 << 30), isTrue);
-    expect(DownloadsSpaceCard.lowSpace(4 << 30, 128 << 30), isTrue);
-    expect(DownloadsSpaceCard.lowSpace(45 << 30, 120 << 30), isFalse);
+  test('little space: under 2 GB or what is kept free', () {
+    const gb = 1000 * 1000 * 1000;
+    expect(DownloadsSpaceCard.lowSpace(1 * gb, null), isTrue);
+    expect(DownloadsSpaceCard.lowSpace(4 * gb, 6 * gb), isTrue);
+    expect(DownloadsSpaceCard.lowSpace(45 * gb, 6 * gb), isFalse);
+    // BUG-357: 87 GB free of 2 TB.
+    expect(DownloadsSpaceCard.lowSpace(87 * gb, 10 * gb), isFalse);
+  });
+
+  test('a waiting download says why (BUG-357)', () {
+    const kept = OfflineSettings(reserveBytes: 10 * 1000 * 1000 * 1000);
+    String text(
+      String lang,
+      String why, [
+      OfflineSettings s = kept,
+      OfflineState state = OfflineState.waiting,
+    ]) {
+      final locale = Locale(lang);
+      return offlineStateText(
+        lookupAppLocalizations(locale),
+        locale,
+        OfflineDownload(
+          itemId: 'm1',
+          title: 'Arrival',
+          state: state,
+          waitingFor: why,
+        ),
+        s,
+      );
+    }
+
+    expect(text('en', 'disk_reserve'), 'Waiting for space: 10 GB is kept free');
+    expect(text('ru', 'disk_reserve'), 'Ждёт места: 10 ГБ держим свободными');
+    expect(
+      text('uk', 'disk_reserve'),
+      'Чекає на місце: 10 ГБ тримаємо вільними',
+    );
+    expect(
+      text('en', 'disk_reserve', const OfflineSettings()),
+      'Not enough space',
+    );
+    expect(text('en', 'quota'), 'Not enough space');
+    expect(text('en', 'disk_unavailable'), 'The disk is not connected');
+    expect(text('en', 'limit'), 'Queued');
+    expect(text('en', 'network'), 'Waiting for Wi-Fi');
+    // What the core says once the user paused it, whatever it waited for.
+    expect(text('en', 'user', kept, OfflineState.paused), 'Paused');
+    expect(text('ru', 'user', kept, OfflineState.paused), 'Пауза');
+    expect(text('uk', 'user', kept, OfflineState.paused), 'Пауза');
+  });
+
+  testWidgets('the page tells what is kept free and asks while a download '
+      'waits (BUG-357)', (t) async {
+    final backend = _FullDisk();
+    final (s, _, _) = await _services(backend: backend);
+    setSurface(t, const Size(390, 844), dpr: 2);
+    await _open(t, s, formFactor: FormFactor.phone);
+    expect(
+      t.widget<Text>(_key('downloads-space-kept')).data,
+      startsWith('10 GB stays free'),
+    );
+    expect(_key('downloads-space-low'), findsOneWidget);
+    expect(
+      find.textContaining('Waiting for space: 10 GB is kept free'),
+      findsOneWidget,
+    );
+    expect(t.takeException(), isNull);
+    await capture(t, '03-waiting-for-space-phone');
+
+    // The disk gets space; no event of the core tells that.
+    backend.free = 87 * 1000 * 1000 * 1000;
+    await t.pump(const Duration(seconds: 10));
+    await settle(t, 4);
+    expect(_key('downloads-space-low'), findsNothing);
+    expect(find.text('Free · 87 GB'), findsOneWidget);
+    await _close(t);
   });
 
   testWidgets('a phone has one column', (t) async {
@@ -408,7 +506,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('the sidebar and the phone Home open Downloads', (t) async {
+  testWidgets('the bar and the phone Home open Downloads', (t) async {
     final (s, backend, _) = await _services();
     setSurface(t, const Size(1280, 800));
     await t.pumpWidget(testApp(s));
@@ -419,7 +517,8 @@ void main() {
     backend.advance(.5);
     await settle(t, 4);
     expect(_key('nav-downloads'), findsOneWidget);
-    expect(find.textContaining('50'), findsWidgets);
+    // A sign in the bar; its name says how far it is.
+    expect(find.bySemanticsLabel(RegExp('50')), findsOneWidget);
     await t.tap(_key('nav-downloads'));
     await settle(t, 6);
     expect(_key('downloads-page'), findsOneWidget);

@@ -119,6 +119,10 @@ abstract final class KColors {
   /// Darkest backdrop (behind video, under shadows of text over artwork).
   static Color get sunken => _c.bgSunken;
 
+  /// The body of dark glass (the lens of the main button): the deepest tone
+  /// of the dark scheme in both themes, so its light reads.
+  static Color get lens => _palette.dark.bgSunken;
+
   /// TV focused button: white fill, dark label (01 §4.5 focus/*).
   static Color get focusFill => _c.focusFill;
   static Color get focusLabel => _c.focusLabel;
@@ -191,6 +195,9 @@ class KDensity {
     double s(TextStyle t) => t.fontSize! * k;
     final tv = f == FormFactor.tv;
     final touch = f == FormFactor.phone;
+    // DSN-053: beside the large titles the 11 and 10 of macOS lists are lost
+    // on a computer: captions and facts are a step larger here.
+    final small = f == FormFactor.desktop ? 1.0 : 0.0;
     return KDensity(
       formFactor: f,
       pageInsets: EdgeInsets.fromLTRB(
@@ -219,8 +226,8 @@ class KDensity {
         headline: s(p.typeHeadline),
         body: s(p.typeBody),
         callout: s(p.typeCallout),
-        caption: s(p.typeCaption),
-        caption2: s(p.typeCaption2),
+        caption: s(p.typeCaption) + small,
+        caption2: s(p.typeCaption2) + small,
       ),
     );
   }
@@ -603,8 +610,9 @@ ThemeData buildKinoluneTheme(
       labelStyle: textTheme.bodyMedium?.copyWith(color: c.textSecondary),
       hintStyle: textTheme.bodyMedium?.copyWith(color: tertiary),
       // BUG-315: Material cuts both to one line, and what to do is at the end.
-      errorMaxLines: 3,
-      helperMaxLines: 3,
+      // Four, not three: the round field has wider margins (DSN-053).
+      errorMaxLines: 4,
+      helperMaxLines: 4,
     ),
     // BUG-147: the same pair as a selected chip. Material's default is the
     // `secondaryContainer` of its own dark scheme, a bright teal.

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.18"
+    "version": "1.19"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -9346,6 +9346,13 @@
           "relay_mode": {
             "type": "string",
             "description": "`relay` of `[remote]`: `none` (direct paths only), `builtin`,\n`custom` (the owner's own relay) or `kinolune-plus` (our relay)."
+          },
+          "relay_refused": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why our relay does not let the server in for now (API 1.19):\n`relay_limit_reached` (the traffic of the month is used up) or\n`relay_full` (that of all subscribers together). The server comes\nback by itself; the home network and direct connections work."
           },
           "relay_unavailable": {
             "type": [

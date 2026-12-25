@@ -84,6 +84,9 @@ abstract final class PaTokens {
   /// (`glass.thick.shadow-color`).
   static Color get shadow => scheme.glassThickShadowColor;
 
+  /// Black round the picture (`bg.sunken` of every palette is not as deep).
+  static const Color videoBlack = Color(0xFF000000);
+
   static const Duration osdFade = Duration(milliseconds: 250);
   static const Duration osdAutoHide = Duration(seconds: 4);
   static const double radius = 14;

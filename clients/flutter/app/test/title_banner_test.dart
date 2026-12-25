@@ -333,7 +333,7 @@ void main() {
 
   testWidgets('Space in the search field is a space', (t) async {
     final mouse = await _open(t);
-    await t.tap(find.byKey(const ValueKey('library-tab-search')));
+    await openLibrarySearch(t);
     await mouse.moveTo(t.getCenter(_poster(1)));
     await settle(t, 3);
     await t.sendKeyEvent(LogicalKeyboardKey.space);
@@ -360,7 +360,7 @@ void main() {
       // The search and the filters are under the banner, over the posters.
       final banner = t.getRect(find.byKey(_banner));
       final search = t.getRect(
-        find.byKey(const ValueKey('library-tab-search')),
+        find.byKey(const ValueKey('library-open-search')),
       );
       expect(search.top, greaterThan(banner.bottom));
       expect(search.bottom, lessThan(first.top));
@@ -392,9 +392,10 @@ void main() {
     await _open(t, size: const Size(960, 540), ff: FormFactor.tv);
     final before = t.getRect(find.byKey(_banner));
     await capture(t, 'tv_first');
-    await pressKey(t, LogicalKeyboardKey.arrowDown, times: 3);
-    // Down from the menu and the filters lands on the poster under them.
-    await pressKey(t, LogicalKeyboardKey.arrowLeft, times: 1);
+    // Down from the menu and the filters lands on a poster under them.
+    await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
+    await pressKey(t, LogicalKeyboardKey.arrowLeft, times: 8);
+    await pressKey(t, LogicalKeyboardKey.arrowRight, times: 2);
     await settle(t, 45);
     await capture(t, 'tv_focus');
     expect(_bannerOf(2), findsOneWidget);

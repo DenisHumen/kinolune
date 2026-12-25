@@ -34,6 +34,7 @@ import '../widgets/anchored_grid.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_scrim.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
@@ -121,6 +122,26 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   int _searchSeq = 0;
   Timer? _searchDebounce;
   bool _list = false;
+
+  /// The field stands open: the sign in the toolbar was pressed, a key was
+  /// typed, or there are words in it (DSN-053: folded it costs no line).
+  bool _searching = false;
+
+  void _openSearch() {
+    setState(() => _searching = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  /// Left empty it folds away again.
+  void _onSearchFocus() {
+    if (_searchFocus.hasFocus || !_searching || _searchCtl.text.isNotEmpty) {
+      return;
+    }
+    setState(() => _searching = false);
+  }
+
   PagedItems? _paged;
   int _pagedGeneration = -1;
   LibraryFacets? _facets;
@@ -151,6 +172,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _started = true;
     HardwareKeyboard.instance.addHandler(_typeToSearch);
     _scroll.addListener(_placeIndex);
+    _searchFocus.addListener(_onSearchFocus);
     _badgeSub = _queries
         .badges(widget.kind)
         .listen((b) => setState(() => _badges = b));
@@ -327,7 +349,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         unawaited(
           Scrollable.ensureVisible(
             tile,
-            alignment: .5,
+            // Clear of the banner by the lift; the chips over the first row
+            // are out of sight then, not cut in half.
+            alignment: .2,
             duration: PaMotion.of(context).fast,
             curve: Curves.easeOut,
           ),
@@ -343,7 +367,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     if (d.isPhone) return 0;
     final screen = MediaQuery.sizeOf(context).height;
     if (d.isTv) return (screen * .4).floorToDouble();
-    return screen < 600 ? 0 : (screen * .42).clamp(300.0, 460.0);
+    return screen < 600 ? 0 : (screen * .38).clamp(300.0, 460.0);
   }
 
   /// The banner with the chosen title, the first one until then.
@@ -470,6 +494,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   void _clearSearch() {
     _searchCtl.clear();
     _onSearch('');
+    // Cleared with the mouse from outside the field: nothing left to show.
+    if (!_searchFocus.hasFocus) setState(() => _searching = false);
   }
 
   /// UI-070: on a computer, typing on the tab starts its search: the first
@@ -482,7 +508,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _searchCtl.selection = TextSelection.collapsed(
       offset: _searchCtl.text.length,
     );
-    _searchFocus.requestFocus();
+    _openSearch();
     _onSearch(_searchCtl.text);
     return true;
   }
@@ -521,7 +547,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           selectAllOnFocus: false,
           onChanged: _onSearch,
           textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
+          decoration: searchDecoration(
             isDense: true,
             prefixIcon: const Icon(Icons.search),
             hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
@@ -600,18 +626,21 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         );
       }
       final item = hit as LibraryItem;
-      return LayoutBuilder(
-        builder: (tile, c) => PosterCard(
-          key: ValueKey(item.id),
-          item: item,
-          width: c.maxWidth,
-          onTap: () => openItem(context, item),
-          onContextMenu: (p) => _openMenu(item, p),
-          watched: _badges[item.id]?.state == WatchState.watched,
-          reviewMark: false,
-          preview: false,
-          titleLines: _titleLines(d),
-          onHighlight: (h) => _highlight(item, h, tile),
+      // [_showRow] scrolls to it.
+      return PlacedByPage(
+        child: LayoutBuilder(
+          builder: (tile, c) => PosterCard(
+            key: ValueKey(item.id),
+            item: item,
+            width: c.maxWidth,
+            onTap: () => openItem(context, item),
+            onContextMenu: (p) => _openMenu(item, p),
+            watched: _badges[item.id]?.state == WatchState.watched,
+            reviewMark: false,
+            preview: false,
+            titleLines: _titleLines(d),
+            onHighlight: (h) => _highlight(item, h, tile),
+          ),
         ),
       );
     }, childCount: found.length),
@@ -759,12 +788,14 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 filter: _filter,
                 facets: _facets,
                 onFilter: _setFilter,
+                onSearch: _searching ? null : _openSearch,
               ),
             ),
           ),
-        // The phone searches on the Search tab; the field is there once a
-        // keyboard has typed into the page (UI-070).
-        if (!d.isPhone || _searchCtl.text.isNotEmpty)
+        // Folded into a sign of the toolbar until it is asked for. The phone
+        // searches on the Search tab; the field is there once a keyboard has
+        // typed into the page (UI-070).
+        if (_searching || _searchCtl.text.isNotEmpty)
           SliverToBoxAdapter(
             child: _searchField(
               d,
@@ -840,7 +871,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 left,
                 d.isTv ? 6 : 0,
                 right,
-                d.bottomOf(context) + 24,
+                // On a TV the last row has to rise to its place under the
+                // banner, or the row above shows its last line there.
+                d.bottomOf(context) + (d.isTv ? 48 : 24),
               ),
               sliver: SliverLayoutBuilder(
                 builder: (context, c) {
@@ -905,25 +938,28 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             });
           }
           final badge = _badges[item.id];
-          return LayoutBuilder(
-            builder: (tile, c) => PosterCard(
-              key: ValueKey(item.id),
-              item: item,
-              width: c.maxWidth,
-              onTap: () => openItem(context, item),
-              onHighlight: (h) => _highlight(item, h, tile),
-              onContextMenu: (p) => _openMenu(item, p),
-              // UI-068: muted when watched; the grid knows it already.
-              watched: badge?.state == WatchState.watched,
-              reviewMark: false,
-              // The banner says what the title is.
-              preview: false,
-              titleLines: _titleLines(d),
-              overlay: _PosterBadges(
+          // [_showRow] scrolls to it.
+          return PlacedByPage(
+            child: LayoutBuilder(
+              builder: (tile, c) => PosterCard(
+                key: ValueKey(item.id),
                 item: item,
-                library: _services.library,
-                badge: badge,
-                isNew: _isNew(item, badge),
+                width: c.maxWidth,
+                onTap: () => openItem(context, item),
+                onHighlight: (h) => _highlight(item, h, tile),
+                onContextMenu: (p) => _openMenu(item, p),
+                // UI-068: muted when watched; the grid knows it already.
+                watched: badge?.state == WatchState.watched,
+                reviewMark: false,
+                // The banner says what the title is.
+                preview: false,
+                titleLines: _titleLines(d),
+                overlay: _PosterBadges(
+                  item: item,
+                  library: _services.library,
+                  badge: badge,
+                  isNew: _isNew(item, badge),
+                ),
               ),
             ),
           );
@@ -961,7 +997,11 @@ class _Toolbar extends StatelessWidget {
     required this.filter,
     required this.facets,
     required this.onFilter,
+    this.onSearch,
   });
+
+  /// Opens the search field; null where it stands open or there is none.
+  final VoidCallback? onSearch;
 
   final LibrarySort sort;
   final ValueChanged<LibrarySort> onSort;
@@ -1106,44 +1146,51 @@ class _Toolbar extends StatelessWidget {
     ];
     // The row is wider than the page on desktop: fade its right edge so it
     // reads as scrollable instead of cut off.
-    // One backdrop capture for the whole row of frosted chips.
     return FocusTraversalGroup(
-      child: BackdropGroup(
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (r) => const LinearGradient(
-            colors: [KColors.onArt, KColors.onArt, Colors.transparent],
-            stops: [0, 0.94, 1],
-          ).createShader(r),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.hardEdge,
-            child: Row(
-              children: [
-                _IconPill(
-                  key: const ValueKey('layout-grid'),
-                  icon: Icons.grid_view_rounded,
-                  label: l.libraryViewGrid,
-                  selected: !list,
-                  onTap: () => onList(false),
-                ),
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => const LinearGradient(
+          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
+          stops: [0, 0.94, 1],
+        ).createShader(r),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.hardEdge,
+          child: Row(
+            children: [
+              _IconPill(
+                key: const ValueKey('layout-grid'),
+                icon: Icons.grid_view_rounded,
+                label: l.libraryViewGrid,
+                selected: !list,
+                onTap: () => onList(false),
+              ),
+              const SizedBox(width: 4),
+              _IconPill(
+                key: const ValueKey('layout-list'),
+                icon: Icons.view_list_rounded,
+                label: l.libraryViewList,
+                selected: list,
+                onTap: () => onList(true),
+              ),
+              if (onSearch case final search?) ...[
                 const SizedBox(width: 4),
                 _IconPill(
-                  key: const ValueKey('layout-list'),
-                  icon: Icons.view_list_rounded,
-                  label: l.libraryViewList,
-                  selected: list,
-                  onTap: () => onList(true),
+                  key: const ValueKey('library-open-search'),
+                  icon: Icons.search,
+                  label: l.navSearch,
+                  selected: false,
+                  onTap: search,
                 ),
-                const SizedBox(width: 12),
-                _SortButton(value: sort, onChanged: onSort),
-                if (filters && chips.isNotEmpty) ...[
-                  const SizedBox(width: 16),
-                  for (final c in chips) ...[c, const SizedBox(width: 8)],
-                  const SizedBox(width: 24),
-                ],
               ],
-            ),
+              const SizedBox(width: 12),
+              _SortButton(value: sort, onChanged: onSort),
+              if (filters && chips.isNotEmpty) ...[
+                const SizedBox(width: 16),
+                for (final c in chips) ...[c, const SizedBox(width: 8)],
+                const SizedBox(width: 24),
+              ],
+            ],
           ),
         ),
       ),
@@ -1346,11 +1393,15 @@ class _OptionsSheet extends StatelessWidget {
                 dense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                 selected: f == t.sort.field,
-                selectedColor: KColors.accentSoft,
+                selectedColor: KColors.textPrimary,
                 title: Text(
                   toBeginningOfSentenceCase(_sortLabel(l, f)),
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: f == t.sort.field ? KColors.accentSoft : null,
+                    // The chosen one is the brighter one.
+                    color: f == t.sort.field
+                        ? KColors.textPrimary
+                        : KColors.textSecondary,
+                    fontWeight: f == t.sort.field ? FontWeight.w600 : null,
                   ),
                 ),
                 // Picking the current field turns the order around.
@@ -1546,19 +1597,24 @@ class _NewLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
     decoration: BoxDecoration(
       // DSN-051: the accent means «act» or «selected»; «New» is news,
       // a quiet neutral tag (color.md).
-      color: KColors.textPrimary.withValues(alpha: .14),
-      borderRadius: BorderRadius.circular(4),
+      // On a dark veil it reads on a white poster too.
+      color: KColors.sunken.withValues(alpha: .62),
+      borderRadius: BorderRadius.circular(5),
     ),
     child: Text(
       context.l10n.libraryBadgeNew,
       // A tag on the art, not text to read: it must not cover the poster.
       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-      style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: KColors.textPrimary, fontWeight: FontWeight.w700),
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: KColors.onArt,
+        fontSize: KDensity.of(context).type.caption2 - 1,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
     ),
   );
 }
@@ -1792,6 +1848,7 @@ class _LibraryBanner extends StatelessWidget {
             label: show ? l.homeEpisodes : l.commonPlay,
             icon: show ? Icons.list : Icons.play_arrow_rounded,
             primary: true,
+            lens: true,
             onPressed: () =>
                 show ? openItem(context, item) : playVideo(context, item),
           ),
@@ -1800,6 +1857,7 @@ class _LibraryBanner extends StatelessWidget {
               key: const ValueKey('library-banner-details'),
               label: l.homeDetails,
               icon: Icons.info_outline,
+              tall: true,
               onPressed: () => openItem(context, item),
             ),
         ],
@@ -1822,7 +1880,7 @@ class _LibraryBanner extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: KColors.textSecondary),
+                      ?.copyWith(color: textOnHero),
                 ),
               ],
             ],

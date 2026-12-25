@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/DenisHumen/kinolune/distro/console/internal/client"
 	"github.com/DenisHumen/kinolune/distro/console/internal/fake"
 	"github.com/DenisHumen/kinolune/distro/console/kit/kittest"
 )
@@ -220,6 +221,74 @@ func TestReplaceDisk(t *testing.T) {
 	a.press1("go")
 	a.has("Хранилище / media")
 	a.sent(`POST /storage/pools/media/replace {"admin_password":"correct horse","disk":"WDC-WD-D9012"}`)
+}
+
+// keptCopies marks a free disk as formatted for backup copies.
+func keptCopies(a *app, id string) {
+	a.api.Edit("storage", func(d map[string]any) {
+		for _, x := range d["disks"].([]any) {
+			if c := x.(map[string]any); c["id"] == id {
+				c["copies"], c["has_data"] = true, true
+			}
+		}
+	})
+	a.keys("f5")
+}
+
+// A disk with backup copies is erased only after one more question; the
+// server refuses it without erase_copies.
+func TestEraseCopies(t *testing.T) {
+	a := wizardTo3(t)
+	keptCopies(a, "WDC-WD-D9012")
+	a.has("на диске резервные копии")
+	a.typed("name", "archive")
+	a.typed("disks", "sdc sdd")
+	a.typed("password", fake.Password)
+	a.press1("go")
+	a.has("На диске резервные копии", "sdd WD40EFRX", "копии пропадут навсегда")
+	a.hasNot("sdc WD40EFRX")
+	if a.page().focus == "ok" {
+		t.Error("the dangerous answer is chosen")
+	}
+	a.keys("enter") // Отмена
+	a.has("3 из 3")
+	a.sent()
+	a.press1("go")
+	a.press1("ok")
+	a.sent(`POST /storage/pools {"admin_password":"correct horse","disks":["WDC-WD-C5678","WDC-WD-D9012"],"erase_copies":true,"goal":"mirror","name":"archive"}`)
+	a.has("Хранилище archive")
+
+	a = home(t, fake.New(t).Home())
+	a.open(secStorage)
+	keptCopies(a, "WDC-WD-D9012")
+	a.press1("pool:media")
+	a.press1("replace")
+	a.choose("WDC-WD-D9012")
+	a.keys("space")
+	a.typed("disks", "sdd")
+	a.typed("password", fake.Password)
+	a.press1("go")
+	a.sent()
+	a.press1("ok")
+	a.sent(`POST /storage/pools/media/replace {"admin_password":"correct horse","disk":"WDC-WD-D9012","erase_copies":true}`)
+	a.has("Хранилище / media")
+}
+
+// Every notice about versions and backups has its words here too.
+func TestBackupNotices(t *testing.T) {
+	params := map[string]string{"pool": "media", "subvolume": "photos", "percent": "91", "count": "3", "files": "120", "now": "2029-12-24 10:00",
+		"last": "2026-12-24", "name": "Сейф", "where": "/var/srv/users", "id": "d1", "error": "restic: no space left"}
+	a := home(t, fake.New(t).Home())
+	for _, code := range []string{"snapshot_failed", "snapshots_pruned", "snapshots_floor", "mass_change", "pool_full_of_files", "clock_wrong",
+		"backup_key_waits", "backup_failed", "backup_stale", "backup_check_failed", "backup_disk_done", "restore_done", "restore_failed"} {
+		title, text := a.noticeWords(client.Notice{Code: code, Params: params})
+		if title == a.Text("node.n_other") || strings.ContainsAny(title+text, "{}—") || strings.Contains(title+text, "notice.") {
+			t.Errorf("%s: %q, %q", code, title, text)
+		}
+		if strings.HasSuffix(code, "_failed") && !strings.Contains(text, params["error"]) {
+			t.Errorf("%s does not name the cause: %q", code, text)
+		}
+	}
 }
 
 func TestMountAndUnmount(t *testing.T) {

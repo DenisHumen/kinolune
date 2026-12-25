@@ -741,7 +741,7 @@ class _Panel<T> extends StatelessWidget {
         // DSN-038: a small grey title over a section («Серии»).
         if (i < sectionTitles.length && sectionTitles[i] != null)
           Padding(
-            padding: EdgeInsets.fromLTRB(18, tv ? 8 : 6, 18, 2),
+            padding: EdgeInsets.fromLTRB(20, tv ? 8 : 6, 20, tv ? 6 : 4),
             child: Text(
               sectionTitles[i]!,
               key: ValueKey('long-press-menu-section-$i'),
@@ -768,7 +768,7 @@ class _Panel<T> extends StatelessWidget {
     return PaGlass(
       level: PaGlassLevel.regular,
       borderRadius: BorderRadius.circular(PaTokens.cardPreviewRadius),
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Material(
         type: MaterialType.transparency,
         child: Column(
@@ -819,12 +819,15 @@ class LongPressMenuEntry extends StatelessWidget {
     return KeyedSubtree(
       key: boxKey,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: quick ? 2 : 6, vertical: 1),
+        padding: EdgeInsets.symmetric(horizontal: quick ? 2 : 8, vertical: 1),
         child: Semantics(
           enabled: a.enabled,
           child: KFocusable(
             autofocus: autofocus,
             light: false,
+            // The white row is the focus; a line round it touched the edge
+            // of the glass (DSN-053).
+            frame: false,
             haptic: null,
             radius: 12,
             focusScale: 1,

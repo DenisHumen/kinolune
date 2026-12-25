@@ -196,7 +196,7 @@ class Artwork extends StatelessWidget {
 /// The main colour of the [GeneratedArt] of [seed] (DSN-030: a Detail page
 /// tints its ambient light with it, as with the colour of a real poster).
 Color generatedArtColour(String seed) =>
-    HSLColor.fromAHSL(1, (_hash(seed) % 360).toDouble(), .55, .34).toColor();
+    HSLColor.fromAHSL(1, (_hash(seed) % 360).toDouble(), .42, .33).toColor();
 
 /// Paints the [GeneratedArt] of [seed] (without its title) on [canvas]: the
 /// demo library's cards in the TV launcher (PLAY-AND-009).
@@ -232,20 +232,26 @@ class GeneratedArt extends StatelessWidget {
           builder: (context, c) {
             final w = c.maxWidth;
             return Padding(
-              padding: EdgeInsets.all(w * .08),
+              // On a poster clear of the bar that says how far it was watched.
+              padding: EdgeInsets.fromLTRB(
+                w * .08,
+                w * .08,
+                w * .08,
+                w * (style == ArtStyle.poster ? .17 : .08),
+              ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    t.toUpperCase(),
+                    _breakable(t.toUpperCase()),
                     // Drawn on the art, in its size (BUG-218).
                     textScaler: TextScaler.noScaling,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: KColors.onArt,
-                      fontSize: (w * .115).clamp(8.0, 40.0),
+                      fontSize: _wholeWords(t, w),
                       fontWeight: FontWeight.w800,
                       height: 1.05,
                       letterSpacing: w * .006,
@@ -278,6 +284,28 @@ class GeneratedArt extends StatelessWidget {
   }
 }
 
+/// [title] with a place to break after the dots and underscores of a file
+/// name.
+String _breakable(String title) =>
+    title.replaceAllMapped(RegExp(r'[._](?=\S)'), (m) => '${m[0]}\u200b');
+
+/// Where a line may end: spaces, the joints of a file name, and any
+/// character of a script written without spaces.
+final _joints = RegExp(
+  r'[\s._\-]+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}'
+  r'\p{Script=Hangul}\p{Script=Thai}ー]',
+  unicode: true,
+);
+
+/// The size of the title of a drawn poster [w] wide: no word of it is
+/// broken, unless that would make it too small to read.
+double _wholeWords(String title, double w) {
+  final size = (w * .115).clamp(8.0, 40.0);
+  final longest = title.split(_joints).fold(1, (n, x) => math.max(n, x.length));
+  // A capital of this weight with its spacing is about .8 of its size wide.
+  return (w * .84 / longest / .8).clamp(math.max(8.0, size * .5), size);
+}
+
 class _ArtPainter extends CustomPainter {
   _ArtPainter(this.h, this.style);
 
@@ -291,8 +319,9 @@ class _ArtPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final hue = (h % 360).toDouble();
     final hue2 = (hue + 25 + _r(1) * 70) % 360;
-    final c1 = HSLColor.fromAHSL(1, hue, .55, .34).toColor();
-    final c2 = HSLColor.fromAHSL(1, hue2, .6, .1).toColor();
+    // Quieter than a real picture (DSN-053): many of them fill a page.
+    final c1 = HSLColor.fromAHSL(1, hue, .42, .33).toColor();
+    final c2 = HSLColor.fromAHSL(1, hue2, .46, .1).toColor();
     canvas.drawRect(
       rect,
       Paint()
@@ -331,15 +360,18 @@ class _ArtPainter extends CustomPainter {
           ],
         ).createShader(Rect.fromCircle(center: orb, radius: rad * 2.6)),
     );
-    canvas.drawCircle(orb, rad, Paint()..color = orbColor);
+    Path disc(Offset c, double r) =>
+        Path()..addOval(Rect.fromCircle(center: c, radius: r));
+    var moon = disc(orb, rad);
     if (_r(5) > .45) {
-      // crescent
-      canvas.drawCircle(
-        orb + Offset(rad * .45, -rad * .2),
-        rad * .9,
-        Paint()..color = HSLColor.fromAHSL(1, hue, .5, .3).toColor(),
+      // A crescent is cut out, so its halo shows where the disc is dark.
+      moon = Path.combine(
+        PathOperation.difference,
+        moon,
+        disc(orb + Offset(rad * .45, -rad * .2), rad * .9),
       );
     }
+    canvas.drawPath(moon, Paint()..color = orbColor);
     // Layered hills.
     for (var layer = 0; layer < 3; layer++) {
       final base = hgt * (.55 + layer * .13);
@@ -347,7 +379,9 @@ class _ArtPainter extends CustomPainter {
       final freq = 1.2 + _r(20 + layer) * 2.2;
       final phase = _r(30 + layer) * math.pi * 2;
       final path = Path()..moveTo(0, hgt);
-      for (var x = 0.0; x <= w; x += w / 48) {
+      // Counted, not added up: the last point is the edge itself.
+      for (var i = 0; i <= 48; i++) {
+        final x = w * i / 48;
         final y =
             base -
             amp * math.sin(x / w * math.pi * freq + phase) -
@@ -364,7 +398,7 @@ class _ArtPainter extends CustomPainter {
           ..color = HSLColor.fromAHSL(
             1,
             (hue2 + layer * 8) % 360,
-            .45,
+            .36,
             light.clamp(.03, 1),
           ).toColor(),
       );

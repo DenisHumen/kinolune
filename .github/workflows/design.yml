@@ -81,3 +81,13 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
+      - name: Text on the real glass (Impeller on a software Vulkan)
+        # Without Impeller the lens is not drawn and there is nothing to
+        # measure (DSN-053); a skip counts as a failure here.
+        working-directory: design/flutter/pa_design
+        env:
+          KINOLUNE_IMPELLER: "1"
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mesa-vulkan-drivers
+          flutter test --enable-impeller test/glass_contrast_test.dart

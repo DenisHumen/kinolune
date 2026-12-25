@@ -15,7 +15,6 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../../l10n/l10n.dart';
 import '../../../services/app_services.dart';
@@ -31,6 +30,7 @@ import '../../../widgets/liquid_tabs.dart';
 import '../../twitch_screen.dart' show formatScheduleTime;
 import '../twitch_play.dart';
 import '../twitch_widgets.dart';
+import '../../../widgets/k_panel.dart';
 import 'channel_data.dart';
 import 'channel_links.dart';
 import 'channel_reminders.dart';
@@ -669,8 +669,7 @@ class ScheduleTile extends StatelessWidget {
       listenable: reminders,
       builder: (context, _) {
         final on = reminders.isSet(channel.login, s.id);
-        return PaGlass(
-          level: PaGlassLevel.thin,
+        return KPanel(
           padding: const EdgeInsets.all(12),
           borderRadius: BorderRadius.circular(12),
           child: Row(

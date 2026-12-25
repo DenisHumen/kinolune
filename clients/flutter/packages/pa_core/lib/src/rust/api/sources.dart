@@ -55,6 +55,10 @@ abstract class CoreSources implements RustOpaqueInterface {
   /// server nothing is sent. The app calls it at start, on coming to the
   /// front at most twice a day and after a server was checked; the
   /// server gets online at our relay within a minute of the grant.
+  ///
+  /// A relay that is used up is an answer ([`CorePlusRelayGrant::refused`],
+  /// BUG-349): it is left alone until the date the backend gave, only
+  /// direct ways are tried, and the next call asks again.
   Future<CorePlusRelayGrant> kinolunePlusRelayGrant({
     required String baseUrl,
     required String accountId,

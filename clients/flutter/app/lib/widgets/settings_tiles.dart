@@ -19,6 +19,12 @@ import 'dialog_option.dart';
 import 'focusable.dart';
 import 'k_overlays.dart';
 import 'k_panel.dart';
+import 'k_switch.dart';
+
+/// Space round the light plaque of a focused row on a TV. The plaque is the
+/// focus of a row in a panel, as in the navigation and in menus: no line
+/// round it (DSN-053); the ring is for what stands by itself.
+const tvPlaqueGap = 1.0;
 
 /// A titled panel of settings rows.
 class SettingsSection extends StatelessWidget {
@@ -167,6 +173,7 @@ class SettingsTile extends StatelessWidget {
         focusScale: 1.0,
         light: false,
         shadow: false,
+        frame: !d.isTv,
         radius: d.controlRadius,
         semanticLabel: title,
         toggled: toggled,
@@ -178,9 +185,10 @@ class SettingsTile extends StatelessWidget {
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
             duration: PaMotion.of(context).duration(KMotion.focus),
+            margin: EdgeInsets.all(d.isTv ? tvPlaqueGap : 0),
             padding: EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: d.isTv ? 12 : 10,
+              horizontal: d.isTv ? 12 - tvPlaqueGap : 12,
+              vertical: d.isTv ? 12 - tvPlaqueGap : 10,
             ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(d.controlRadius),
@@ -272,31 +280,13 @@ class SettingsSwitchTile extends StatelessWidget {
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch.adaptive(
-          value: value,
-          onChanged: _toggle,
-          // DSN-029 review: the off state stays readable on the glass
-          // (WCAG 1.4.11): a lighter thumb and outline; on is the theme's.
-          thumbColor: _offOnly(KColors.textSecondary),
-          trackOutlineColor: _offOnly(KColors.textTertiary),
-          trackColor: _offOnly(KColors.overlay(.06)),
-        ),
+        child: KSwitch(value: value, onChanged: _toggle),
       ),
     ),
     toggled: value,
     haptic: null,
   );
 }
-
-/// [color] for a switch that is off and enabled; the theme otherwise.
-WidgetStateProperty<Color?> _offOnly(Color color) =>
-    WidgetStateProperty.resolveWith(
-      (states) =>
-          states.contains(WidgetState.selected) ||
-              states.contains(WidgetState.disabled)
-          ? null
-          : color,
-    );
 
 /// A row that shows the current choice and opens a dialog to pick another.
 /// Options get the keys `<key>-<index>` when the tile has a [ValueKey].
@@ -339,11 +329,12 @@ class SettingsChoiceTile<T> extends StatelessWidget {
                 inMutuallyExclusiveGroup: true,
                 child: Row(
                   children: [
-                    Icon(
-                      o == value
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      size: 20,
+                    // DSN-053: the chosen one has a tick, the others nothing.
+                    SizedBox(
+                      width: 20,
+                      child: o == value
+                          ? const Icon(Icons.check_rounded, size: 20)
+                          : null,
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: Text(label(o))),

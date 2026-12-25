@@ -6,9 +6,9 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `install`, `plus_tunnel_for`, `plus_tunnel`
+// These functions are ignored because they are not marked as `pub`: `at`, `install`, `now_ms`, `pause`, `plus_tunnel_for`, `plus_tunnel`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AppEntitlements`, `LazyIroh`, `PlusTunnel`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `allows`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `open`, `open`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `allows`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `open`, `open`
 
 /// Remote access of one own server, for the settings.
 class CoreKinoluneRemote {
@@ -51,7 +51,8 @@ class CoreKinoluneRemote {
 
   /// What stands in the way outside the home: `off`, `not_learned`,
   /// `server_off`, `no_path`, `no_server_relay`, `plus_inactive`,
-  /// `no_tunnel`, `unreachable`.
+  /// `no_tunnel`, `relay_limit_reached`, `relay_full` (our relay is used
+  /// up for the month, BUG-349), `unreachable`.
   final String? problem;
 
   /// Details of `unreachable`, for the log.
@@ -154,16 +155,25 @@ class CorePlusRelayGrant {
   /// When the grant runs out, ms.
   final PlatformInt64? expiresMs;
 
+  /// Our relay is used up for now: nothing was granted anew, what was
+  /// granted before works again later by itself.
+  final CorePlusRelayRefusal? refused;
+
   const CorePlusRelayGrant({
     required this.device,
     required this.servers,
     this.url,
     this.expiresMs,
+    this.refused,
   });
 
   @override
   int get hashCode =>
-      device.hashCode ^ servers.hashCode ^ url.hashCode ^ expiresMs.hashCode;
+      device.hashCode ^
+      servers.hashCode ^
+      url.hashCode ^
+      expiresMs.hashCode ^
+      refused.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -173,7 +183,48 @@ class CorePlusRelayGrant {
           device == other.device &&
           servers == other.servers &&
           url == other.url &&
-          expiresMs == other.expiresMs;
+          expiresMs == other.expiresMs &&
+          refused == other.refused;
+}
+
+/// Our relay is used up for now (BUG-349).
+class CorePlusRelayRefusal {
+  /// `relay_limit_reached` (this account's traffic of the month) or
+  /// `relay_full` (that of all subscribers together).
+  final String reason;
+
+  /// What the account used this month, bytes.
+  final PlatformInt64? usedBytes;
+
+  /// Its limit, bytes; the backend decides it.
+  final PlatformInt64? limitBytes;
+
+  /// When the relay works again, ms since the epoch.
+  final PlatformInt64? resetsMs;
+
+  const CorePlusRelayRefusal({
+    required this.reason,
+    this.usedBytes,
+    this.limitBytes,
+    this.resetsMs,
+  });
+
+  @override
+  int get hashCode =>
+      reason.hashCode ^
+      usedBytes.hashCode ^
+      limitBytes.hashCode ^
+      resetsMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CorePlusRelayRefusal &&
+          runtimeType == other.runtimeType &&
+          reason == other.reason &&
+          usedBytes == other.usedBytes &&
+          limitBytes == other.limitBytes &&
+          resetsMs == other.resetsMs;
 }
 
 /// How the player plays a file of the own server.

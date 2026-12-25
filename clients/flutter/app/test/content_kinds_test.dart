@@ -33,7 +33,7 @@ Finder _key(String k) => find.byKey(ValueKey(k));
 
 Future<void> _tapKey(WidgetTester t, String key) async {
   final f = _key(key);
-  await t.ensureVisible(f);
+  await showClear(t, f);
   await t.pump();
   await t.tap(f);
   await settle(t, 6);
@@ -162,6 +162,8 @@ void main() {
       expect(find.text(ru.homeOwnVideosTitle), findsWidgets);
       expect(find.text('VID_20240612_183000'), findsOneWidget);
       await capture(t, '02-own-videos-home-$name');
+      await showClear(t, row);
+      await settle(t, 2);
       await t.tap(
         find.descendant(of: row, matching: find.text(ru.commonSeeAll)).first,
       );

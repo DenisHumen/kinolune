@@ -57,6 +57,7 @@ class FakeOfflineBackend implements OfflineBackend {
     usedBytes: 6442450944,
     availableBytes: 45000000000,
     totalBytes: 120000000000,
+    reserveBytes: 6000000000,
   );
   OfflineNetwork network = OfflineNetwork.unmetered;
   int _nextJob = 100;
@@ -225,6 +226,7 @@ class FakeOfflineBackend implements OfflineBackend {
       usedBytes: used,
       availableBytes: _settings.availableBytes,
       totalBytes: _settings.totalBytes,
+      reserveBytes: _settings.reserveBytes,
     );
   }
 
@@ -255,6 +257,7 @@ class FakeOfflineBackend implements OfflineBackend {
     usedBytes: _settings.usedBytes,
     availableBytes: _settings.availableBytes,
     totalBytes: _settings.totalBytes,
+    reserveBytes: _settings.reserveBytes,
   );
 
   /// Items whose source is gone: the next [cleanup] deletes their copies

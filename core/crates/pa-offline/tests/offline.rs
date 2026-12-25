@@ -536,6 +536,46 @@ fn a_season_queues_one_job_per_episode_and_retention_deletes_watched() {
     );
 }
 
+/// BUG-357: the page said "Queued" for a download the user had paused
+/// while it waited for others.
+#[test]
+fn a_waiting_download_paused_by_the_user_is_paused() {
+    let (_dir, env, _) = movie_env(200_000);
+    let job = env
+        .offline
+        .download(&Selection::Item(movie(&env)), &DownloadOptions::default())
+        .unwrap()[0];
+    let shown = || {
+        let d = env.offline.downloads().unwrap().remove(0);
+        (d.state, d.waiting_for)
+    };
+    let waits = |why: &str| (DownloadState::Waiting, Some(why.to_owned()));
+    let paused = (DownloadState::Paused, Some("user".to_owned()));
+
+    // Other downloads go first.
+    let kind = env.queue.get(job).unwrap().kind;
+    env.queue.set_limit(&kind, 0);
+    env.queue.tick().unwrap();
+    assert_eq!(shown(), waits("limit"));
+    env.offline.control(job, "pause").unwrap();
+    assert_eq!(shown(), paused);
+
+    // It waits for its disk, is paused, and the disk is back.
+    env.offline.control(job, "resume").unwrap();
+    env.queue.set_limit(&kind, 1);
+    env.fs.remove_volume(&env.offline_dir);
+    env.queue.tick().unwrap();
+    assert_eq!(shown(), waits("disk_unavailable"));
+    env.offline.control(job, "pause").unwrap();
+    assert_eq!(shown(), paused);
+    env.fs.add_volume(&env.offline_dir, 100 << 30);
+    env.queue.tick().unwrap();
+    assert_eq!(shown(), paused);
+
+    env.offline.control(job, "resume").unwrap();
+    wait_for(&env, job, JobState::Done);
+}
+
 #[test]
 fn wifi_only_waits_on_a_metered_network() {
     let (_dir, env, _) = movie_env(200_000);

@@ -388,7 +388,7 @@ void main() {
     await _pump(t, s, section: Section.home);
     final card = _key('continue-e-cosmos-2');
     expect(card, findsOneWidget);
-    await t.ensureVisible(card);
+    await showClear(t, card);
     await settle(t, 2);
     await t.longPress(
       find.descendant(of: card, matching: find.byType(KFocusable)).first,
@@ -450,7 +450,7 @@ void main() {
     final (s, _) = await _services();
     await _pump(t, s, section: Section.home);
     final card = _key('continue-e-cosmos-2');
-    await t.ensureVisible(card);
+    await showClear(t, card);
     await settle(t, 2);
     await t.longPress(
       find.descendant(of: card, matching: find.byType(KFocusable)).first,

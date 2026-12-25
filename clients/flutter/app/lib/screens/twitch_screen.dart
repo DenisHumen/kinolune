@@ -22,7 +22,6 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../flavor.dart';
@@ -38,6 +37,7 @@ import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
+import '../widgets/k_panel.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
 import 'twitch/twitch_channel_screen.dart';
@@ -402,24 +402,21 @@ class _Pills extends StatelessWidget {
     final d = KDensity.of(context);
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      // One backdrop capture for the whole row of frosted chips.
-      child: BackdropGroup(
-        child: FocusTraversalGroup(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: EdgeInsets.only(
-              left: d.pageInsets.left,
-              right: d.pageInsets.right,
-            ),
-            child: Row(
-              children: [
-                for (var i = 0; i < children.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  children[i],
-                ],
+      child: FocusTraversalGroup(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: EdgeInsets.only(
+            left: d.pageInsets.left,
+            right: d.pageInsets.right,
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                children[i],
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -743,21 +740,25 @@ class _FavoritesRow extends StatelessWidget {
         radius: size,
         light: false,
         semanticLabel: label,
-        builder: (context, focused) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            avatar,
-            const SizedBox(height: 6),
-            ExcludeSemantics(
+        // The ring goes round the picture; the name stands under it.
+        centred: true,
+        // «LIVE» hangs over the lower edge of the circle.
+        clip: false,
+        builder: (context, focused) => SizedBox(width: size, child: avatar),
+        below: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: SizedBox(
+            width: double.infinity,
+            child: ExcludeSemantics(
               child: Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.labelSmall,
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -765,13 +766,11 @@ class _FavoritesRow extends StatelessWidget {
       key: const ValueKey('twitch-row-favorites'),
       title: l.twitchFavorites,
       itemCount: entries.length + 1,
-      // The name line grows with the system text size (QA-009).
+      // The two lines of a name grow with the system text size (QA-009).
       height:
           size +
-          40 +
-          (MediaQuery.textScalerOf(context).scale(d.type.caption2) -
-                  d.type.caption2) *
-              1.5,
+          20 +
+          MediaQuery.textScalerOf(context).scale(d.type.caption2) * 3.2,
       itemBuilder: (context, i) {
         if (i == entries.length) {
           return tile(
@@ -847,8 +846,7 @@ class _UpcomingCard extends StatelessWidget {
         light: false,
         radius: 12,
         semanticLabel: upcoming.channel.displayName,
-        builder: (context, focused) => PaGlass(
-          level: PaGlassLevel.thin,
+        builder: (context, focused) => KPanel(
           padding: const EdgeInsets.all(10),
           borderRadius: BorderRadius.circular(12),
           child: Row(

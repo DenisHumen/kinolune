@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MPL-2.0
+# One request of the admin backend about backups (DIST-027), started per
+# connection by alpha-admin-backup.socket. Root because the keys of the
+# copies are root's; typed operations only, and what changes where copies go
+# needs an administrator's password checked with PAM. Disks are mounted by
+# systemd: this process sees them in /dev and may not open them.
+[Unit]
+Description=Kinolune OS backup helper
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/alpha/alpha-admin-priv -ops backup -timeout 150s
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=240
+NoNewPrivileges=yes
+ProtectSystem=yes
+ProtectHome=read-only
+PrivateTmp=yes
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
