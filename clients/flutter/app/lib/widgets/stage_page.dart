@@ -207,14 +207,13 @@ class StagePage extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, room) => SingleChildScrollView(
               key: scrollKey,
-              // The light of the devices goes on under the header.
-              clipBehavior: Clip.none,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minHeight: room.maxHeight),
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
                     side,
-                    16,
+                    // Room for the light of the devices.
+                    28,
                     side,
                     d.bottomOf(context) + 20,
                   ),

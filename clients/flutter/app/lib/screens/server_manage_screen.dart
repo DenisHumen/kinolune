@@ -35,7 +35,8 @@ import '../widgets/form_window.dart';
 import '../widgets/stage_page.dart';
 import '../widgets/thing_row.dart';
 import '../widgets/work_page.dart';
-import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/k_overlays.dart' show globalBoxOf;
+import '../widgets/long_press_menu.dart';
 
 /// The «Сервер» section of the settings: one row per own server.
 class ServerSettingsSection extends StatelessWidget {
@@ -597,6 +598,36 @@ class _LibraryRow extends StatelessWidget {
   /// Null for a library of the server's config file.
   final VoidCallback? onRemove;
 
+  Future<void> _menu(BuildContext at) async {
+    final l = at.l10n;
+    final act = await showLongPressMenu<VoidCallback>(
+      at,
+      label: library.name,
+      anchor: globalBoxOf(at),
+      sections: [
+        [
+          LongPressMenuAction(
+            value: onRescan,
+            key: ValueKey('server-library-rescan-${library.id}'),
+            icon: Icons.refresh_rounded,
+            label: l.serverManageRescan,
+          ),
+        ],
+        [
+          if (onRemove case final remove?)
+            LongPressMenuAction(
+              value: remove,
+              key: ValueKey('server-library-remove-${library.id}'),
+              icon: Icons.delete_outline_rounded,
+              label: l.serverManageRemove,
+              destructive: true,
+            ),
+        ],
+      ],
+    );
+    act?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -628,21 +659,16 @@ class _LibraryRow extends StatelessWidget {
                     ?.copyWith(color: KColors.textPrimary),
               ),
             ),
+      onMenu: (_) => unawaited(_menu(context)),
       actions: [
-        RowButton(
-          key: ValueKey('server-library-rescan-${library.id}'),
-          icon: Icons.refresh_rounded,
-          label: l.serverManageRescan,
-          onPressed: onRescan,
-        ),
-        if (onRemove != null)
-          RowButton(
-            key: ValueKey('server-library-remove-${library.id}'),
-            icon: Icons.delete_outline_rounded,
-            label: l.serverManageRemove,
-            destructive: true,
-            onPressed: onRemove,
+        Builder(
+          builder: (at) => RowButton(
+            key: ValueKey('server-library-more-${library.id}'),
+            icon: Icons.more_horiz_rounded,
+            label: '${l.commonMore}: ${library.name}',
+            onPressed: () => unawaited(_menu(at)),
           ),
+        ),
       ],
     );
   }

@@ -609,7 +609,7 @@ class _NoticeCardState extends State<_NoticeCard> {
             ? '${l.noticeNewInLibrary} · '
                   '${l.noticeMediaPosition(_mediaIndex + 1, media.length)}'
             : l.noticeNewInLibrary,
-        detailLines: film == null ? 2 : 1,
+        titleLines: film == null ? 2 : 1,
         open: open,
         // A film opens into its picture, words into their whole length.
         onTap: open ? null : () => setState(() => _touched = true),

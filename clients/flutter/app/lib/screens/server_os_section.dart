@@ -331,7 +331,6 @@ class _ServerOsSectionState extends State<ServerOsSection> {
                 if (waits)
                   KButton(
                     key: const ValueKey('server-os-install'),
-                    primary: true,
                     icon: Icons.system_update_alt_rounded,
                     label: l.serverOsInstall,
                     onPressed: idle

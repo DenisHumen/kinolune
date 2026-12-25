@@ -707,10 +707,12 @@ void main() {
       await settle(tester, 8);
       expect(find.byKey(const ValueKey('server-library-2')), findsOneWidget);
 
+      await _tap(tester, 'server-library-more-1');
       await _tap(tester, 'server-library-rescan-1');
       await _tap(tester, 'server-manage-rescan-all');
       expect(session.calls, containsAll(['rescan 1', 'rescan all']));
 
+      await _tap(tester, 'server-library-more-1');
       await _tap(tester, 'server-library-remove-1');
       expect(find.text(l.serverManageRemoveConfirm('Shows')), findsOneWidget);
       await _tap(tester, 'server-remove-confirm');
