@@ -955,6 +955,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | MUS-96 | Настройки → «Скробблинг» → Last.fm «Подключить» (`scrobble-lastfm`) → в браузере страница Last.fm, после разрешения «Готово» (`scrobble-lastfm-done`) → «Подключено: <имя>»; в сборке без ключа сначала «Ключ API Last.fm» (`scrobble-lastfm-key`: поля `scrobble-lastfm-api-key` и `scrobble-lastfm-secret`, «Сохранить»); не разрешили → «Сервис отказал…»; на ТВ — адрес страницы в диалоге | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | MUS-97 | ListenBrainz «Подключить» (`scrobble-listenbrainz`) → токен (`scrobble-listenbrainz-token`) → «Подключено: <имя>»; неверный токен → «Сервис отказал…»; «Отключить» → аккаунт и очередь забыты | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | MUS-98 | С подключённым аккаунтом: трек начал играть → в профиле Last.fm/ListenBrainz «Сейчас играет»; прослушана половина (или 4 мин) → скроббл; трек короче 30 с и перемотка вперёд не считаются; без сети → «ждут N скробблов», с сетью уходят сами (в течение минуты) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
+| MUS-111 | Настройки → «О приложении» → расширенные → «Экспериментальные функции» → «Свой движок музыки» (`settings-experimental-own-audio`, MUS-011): сначала выкл.; включить и выключить во время музыки → она идёт с того же места; на других системах строки нет | — | — | 🤖 | 🤖 | — | 🤖 | — | — |
+
+Автотесты: MUS-111 — `test/own_music_engine_test.dart` (выбор хранится), `packages/pa_player/test/own_music_engine_test.dart` (переход между движками). Звук — вручную, `docs/checks/ios/MUS-011.md` и `docs/checks/macos/MUS-011.md`.
 
 Логика (без интерфейса) покрыта тестами: MUS-91, MUS-92, MUS-93 — `test/music_handoff_test.dart`, `core/crates/pa-sync/tests/service.rs`; MUS-94 — `packages/pa_player/test/equalizer_test.dart`; MUS-96, MUS-97, MUS-98 — `test/scrobbling_test.dart`, `core/crates/pa-scrobble/tests/recorded.rs`.
 

@@ -31,6 +31,11 @@ use crate::sys::{
     Functions,
 };
 
+/// How far before the asked time [`AudioReader::seek_pcm`] starts decoding:
+/// Opus needs 80 ms to settle and an MP3 frame may lean on the ones before
+/// it. What is decoded there is dropped.
+const SEEK_PREROLL_MS: u64 = 100;
+
 /// AVIO buffer size.
 const AVIO_BUFFER: usize = 64 * 1024;
 
@@ -81,6 +86,8 @@ pub struct AudioReader<'a> {
     mono: Vec<f32>,
     /// The end-of-stream packet was sent: the decoder only drains now.
     draining: bool,
+    /// After [`AudioReader::seek_pcm`]: what still has to be dropped.
+    drop_until: Option<DropUntil>,
     // Dropped after `Drop::drop` closed `fmt`, which reads through it.
     io: AvioContext,
 }
@@ -173,6 +180,7 @@ impl<'a> AudioReader<'a> {
             opts,
             mono: Vec::new(),
             draining: false,
+            drop_until: None,
             io,
         };
         if this.fmt.is_null() || this.frame.is_null() || this.pkt.is_null() {
@@ -497,9 +505,11 @@ impl<'a> AudioReader<'a> {
                 let rate = self.decoder_rate().unwrap_or(self.sample_rate);
                 self.sample_rate = rate;
                 let channels = self.decoder_channels();
+                let start = out.len();
                 let n = interleave(self.frame, channels, out);
                 // SAFETY: release the frame's buffers.
                 unsafe { (self.d.av_frame_unref)(self.frame) };
+                let n = self.drop_before_target(out, start, n, rate, channels);
                 if n > 0 {
                     return Ok(Some(PcmFormat {
                         sample_rate: rate,
@@ -521,7 +531,12 @@ impl<'a> AudioReader<'a> {
                     // SAFETY: drain at the end of the file.
                     unsafe { (self.d.avcodec_send_packet)(self.dec, null()) };
                 }
-                Some(_) => {
+                Some(pts_ms) => {
+                    if let Some(d) = self.drop_until.as_mut()
+                        && d.base_ms.is_none()
+                    {
+                        d.base_ms = Some(pts_ms.unwrap_or(d.from_ms));
+                    }
                     // SAFETY: `dec` is open; `pkt` holds a packet of its stream.
                     // A damaged packet is skipped.
                     unsafe {
@@ -532,6 +547,54 @@ impl<'a> AudioReader<'a> {
             }
         }
         Ok(None)
+    }
+
+    /// Moves the reader: the next [`read_pcm`](Self::read_pcm) hands out
+    /// the samples from `at_ms` on, counted from the start of the stream
+    /// (within a millisecond: packet times are read in milliseconds, as in
+    /// [`decode_mono`](Self::decode_mono)). Past the end the next read is
+    /// the end of the stream.
+    ///
+    /// # Errors
+    ///
+    /// [`ProbeErrorKind::Source`] if reading fails,
+    /// [`ProbeErrorKind::InvalidData`] if the file cannot be sought.
+    pub fn seek_pcm(&mut self, at_ms: u64) -> Result<(), ProbeError> {
+        let from_ms = at_ms.saturating_sub(SEEK_PREROLL_MS);
+        self.seek(from_ms)?;
+        self.drop_until = Some(DropUntil {
+            at_ms,
+            from_ms,
+            base_ms: None,
+            frames: 0,
+        });
+        Ok(())
+    }
+
+    /// Drops the frames before the place [`seek_pcm`](Self::seek_pcm) went
+    /// to from the `n` frames appended to `out` at `start`; how many stay.
+    fn drop_before_target(
+        &mut self,
+        out: &mut Vec<f32>,
+        start: usize,
+        n: usize,
+        rate: u32,
+        channels: usize,
+    ) -> usize {
+        let Some(d) = self.drop_until.as_mut() else {
+            return n;
+        };
+        let base = d.base_ms.unwrap_or(d.from_ms);
+        let target = d.at_ms.saturating_sub(base) * u64::from(rate) / 1000;
+        let skip = usize::try_from(target.saturating_sub(d.frames))
+            .unwrap_or(n)
+            .min(n);
+        d.frames += n as u64;
+        if d.frames >= target {
+            self.drop_until = None;
+        }
+        out.drain(start..start + skip * channels);
+        n - skip
     }
 
     /// The decoder's current sample rate.
@@ -655,6 +718,7 @@ impl<'a> AudioReader<'a> {
             ret
         };
         self.draining = false;
+        self.drop_until = None;
         if ret < 0 {
             return Err(self.error(ret, "cannot seek"));
         }
@@ -719,6 +783,18 @@ fn samples_ms(n: u64, rate: u32) -> u64 {
     } else {
         n * 1000 / u64::from(rate)
     }
+}
+
+/// Where [`AudioReader::seek_pcm`] goes and how far decoding got there.
+#[derive(Debug, Clone, Copy)]
+struct DropUntil {
+    at_ms: u64,
+    /// The time asked of the demuxer.
+    from_ms: u64,
+    /// Time of the first packet after the seek.
+    base_ms: Option<u64>,
+    /// Frames decoded since then.
+    frames: u64,
 }
 
 /// Format of the samples [`AudioReader::read_pcm`] hands out.

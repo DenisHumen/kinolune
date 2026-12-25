@@ -2076,6 +2076,8 @@
   "settingsExperimentalAchievements": "Сторінка в профілі та вікно, коли відкривається нове",
   "settingsExperimentalAppleEngine": "Новий рушій плеєра",
   "settingsExperimentalAppleEngineHint": "Фільми йдуть через відеосистему Apple",
+  "settingsExperimentalOwnAudio": "Власний рушій музики",
+  "settingsExperimentalOwnAudioSubtitle": "Без пауз між треками; у разі збою грає звичайний",
   "settingsExperimentalSubtitle": "Ще не завершені й можуть змінитися. Вмикаються лише на цьому пристрої",
   "settingsExperimentalTitle": "Експериментальні функції",
   "settingsExtraKeysSaved": "Ключі збережено",

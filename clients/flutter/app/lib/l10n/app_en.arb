@@ -8085,6 +8085,14 @@
   "@settingsExperimentalAppleEngineHint": {
     "description": "Experimental features (PLAY-APL-014)"
   },
+  "settingsExperimentalOwnAudio": "Own music engine",
+  "@settingsExperimentalOwnAudio": {
+    "description": "Switch in the experimental features: music plays through the own engine (MUS-011)"
+  },
+  "settingsExperimentalOwnAudioSubtitle": "Gapless; if it fails, the usual player takes over",
+  "@settingsExperimentalOwnAudioSubtitle": {
+    "description": "One short line under the switch (MUS-011)"
+  },
   "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
   "@settingsExperimentalSubtitle": {
     "description": "Experimental features (SUB-023)"

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show MediaKitEngine;
 
 import '../integration/player.dart';
 import '../l10n/l10n.dart';

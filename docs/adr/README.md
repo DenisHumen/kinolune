@@ -264,6 +264,7 @@
 | [NNNN](NNNN-apple-auto-engine.md) | Порядок движков на Apple (AVPlayer, свой, libmpv) выбирает одна функция ядра по матрице, с причиной; свой движок остаётся бетой | Предложен | PLAY-APL-011 |
 | [NNNN](NNNN-cluster-compaction-and-catch-up.md) | Кластер сжимает журналы, отставший сервер догоняет по кадру `base`; «забыть» сервер — не отзыв доступа | Предложен | SYNC-019 |
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
+| [NNNN](NNNN-own-audio-engine-on-apple.md) | Музыка на iPhone, iPad и Mac через `pa-audio`: одно ядро, C-интерфейс в `pa_frb`, `AVAudioSourceNode` тянет кадры; при сбое — libmpv | Предложен | MUS-011 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
 | [NNNN](NNNN-carplay-lists-from-dart.md) | CarPlay: списки из Dart по каналу, один движок на экран телефона и машины | Предложен | MUS-014 |
 | [NNNN](NNNN-film-haptics-from-mpv-levels.md) | Вибрация в такт звуку: уровни меряет фильтр libmpv и отдаёт через канал, анализ и план — в Dart, играет Core Haptics | Предложен | PLAY-023 |

@@ -10,6 +10,13 @@ export 'package:pa_player/pa_player.dart'
         PlayerScreen,
         PlayerScreenState,
         MusicPlayerController,
+        // MUS-011 the own music engine and what is behind it
+        ApplePcmOutput,
+        MediaKitEngine,
+        MusicCore,
+        MusicEngineSwitch,
+        PaAudioEngine,
+        PcmSource,
         // MUS-018 audiobooks
         AudiobookRequest,
         BookPart,
