@@ -40,6 +40,11 @@ class ANGLESurfaceManager {
   const int32_t width() const { return width_; }
   const int32_t height() const { return height_; }
   const HANDLE handle() const { return handle_; }
+  // Kinolune (BUG-351): the texture behind |handle|. Whoever shows it after the
+  // next |SetSize| must hold it.
+  Microsoft::WRL::ComPtr<ID3D11Texture2D> texture() const {
+    return d3d_11_texture_2D_;
+  }
 
   ANGLESurfaceManager(int32_t width, int32_t height);
 
@@ -71,7 +76,7 @@ class ANGLESurfaceManager {
   HANDLE internal_handle_ = nullptr;
   HANDLE handle_ = nullptr;
 
-  // Sync |Draw| & |Read| calls.
+  // Sync |Draw|, |Read| & |SetSize| calls.
   HANDLE mutex_ = nullptr;
   // D3D 11
   ID3D11Device* d3d_11_device_ = nullptr;

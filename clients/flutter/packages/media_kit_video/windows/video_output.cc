@@ -14,8 +14,10 @@
 // This is for performance reasons & to avoid allocating too much memory.
 #define SW_RENDERING_MAX_WIDTH 1920
 #define SW_RENDERING_MAX_HEIGHT 1080
-#define SW_RENDERING_PIXEL_BUFFER_SIZE \
-  (SW_RENDERING_MAX_WIDTH) * (SW_RENDERING_MAX_HEIGHT) * (4)
+
+// More textures than this wait for the engine only when it draws much slower
+// than the size of the video changes.
+static constexpr size_t kMaxTextures = 8;
 
 VideoOutput::VideoOutput(int64_t handle,
                          VideoOutputConfiguration configuration,
@@ -82,9 +84,14 @@ VideoOutput::VideoOutput(int64_t handle,
     }
     if (!is_hardware_acceleration_enabled) {
       std::cout << "media_kit: VideoOutput: Using S/W rendering." << std::endl;
-      // Allocate a "large enough" buffer ahead of time.
-      pixel_buffer_ =
-          std::make_unique<uint8_t[]>(SW_RENDERING_PIXEL_BUFFER_SIZE);
+      // What is left of an attempt to use H/W rendering. Dart does not know
+      // these textures yet, so the engine never asks for them.
+      for (const auto& texture : textures_) {
+        Unregister(texture);
+      }
+      textures_.clear();
+      current_ = nullptr;
+      surface_manager_.reset(nullptr);
       Resize(width_.value_or(1), height_.value_or(1));
       mpv_render_param params[] = {
           {MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_API_TYPE_SW},
@@ -109,38 +116,37 @@ VideoOutput::VideoOutput(int64_t handle,
 
 VideoOutput::~VideoOutput() {
   destroyed_ = true;
-  auto promise = std::promise<void>();
-  if (texture_id_) {
-    registrar_->texture_registrar()->UnregisterTexture(
-        texture_id_, [&, texture_id = texture_id_]() {
-          // Add one more task into the thread pool queue & exit the destructor
-          // only when it gets executed. This will ensure that all the tasks
-          // posted to the thread pool i.e. render or resize before this are
-          // executed (and won't reference the dead object anymore), most
-          // notably |CheckAndResize| & |Render|.
-          auto future = thread_pool_ref_->Post([&, id = texture_id]() {
-            std::cout << "media_kit: VideoOutput: Free Texture: " << id
-                      << std::endl;
-            std::cout << "VideoOutput::~VideoOutput: "
-                      << reinterpret_cast<int64_t>(handle_) << std::endl;
-            std::lock_guard<std::mutex> lock(textures_mutex_);
-            texture_variants_.clear();
-            // H/W
-            textures_.clear();
-            // S/W
-            pixel_buffer_textures_.clear();
-            // Free (call destructor) |ANGLESurfaceManager| through the thread
-            // pool. This will ensure synchronized EGL or ANGLE usage & won't
-            // conflict with |Render| or |CheckAndResize| of other
-            // |VideoOutput|s.
-            surface_manager_.reset(nullptr);
-            promise.set_value();
-          });
-        });
+  // libmpv does not call back once this returns.
+  if (render_context_ != nullptr) {
+    mpv_render_context_set_update_callback(render_context_, nullptr, nullptr);
   }
-
-  promise.get_future().wait();
-  texture_id_ = 0;
+  // Kinolune (BUG-351): a |Resize| that runs right now registers one more
+  // texture. Wait for it; the tasks after it see |destroyed_|.
+  thread_pool_ref_->Post([]() {}).wait();
+  // Wait until the raster thread is done with every texture.
+  std::vector<std::future<void>> gone;
+  for (const auto& texture : textures_) {
+    auto promise = std::make_shared<std::promise<void>>();
+    gone.emplace_back(promise->get_future());
+    Unregister(texture, [promise]() { promise->set_value(); });
+  }
+  for (auto& future : gone) {
+    future.wait();
+  }
+  // One more task: the ones posted before it are over when it runs & won't
+  // reference the dead object anymore. Free (call destructor)
+  // |ANGLESurfaceManager| through the thread pool as well. This will ensure
+  // synchronized EGL or ANGLE usage & won't conflict with |Render| or
+  // |CheckAndResize| of other |VideoOutput|s.
+  thread_pool_ref_
+      ->Post([&]() {
+        std::cout << "VideoOutput::~VideoOutput: "
+                  << reinterpret_cast<int64_t>(handle_) << std::endl;
+        current_ = nullptr;
+        textures_.clear();
+        surface_manager_.reset(nullptr);
+      })
+      .wait();
 
   thread_pool_ref_->Post([render_context = render_context_]() {
     mpv_render_context_free(render_context);
@@ -156,64 +162,74 @@ void VideoOutput::NotifyRender() {
 }
 
 void VideoOutput::Render() {
-  if (texture_id_) {
+  if (destroyed_ || current_ == nullptr) {
+    return;
+  }
+  if (surface_manager_ != nullptr) {
     // H/W
-    if (surface_manager_ != nullptr) {
-      surface_manager_->Draw([&]() {
-        mpv_opengl_fbo fbo{
-            0,
-            surface_manager_->width(),
-            surface_manager_->height(),
-            0,
-        };
-        mpv_render_param params[]{
-            {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
-            {MPV_RENDER_PARAM_INVALID, nullptr},
-        };
-        mpv_render_context_render(render_context_, params);
-      });
-    }
-    // S/W
-    if (pixel_buffer_ != nullptr) {
-      int32_t size[]{
-          static_cast<int32_t>(pixel_buffer_textures_.at(texture_id_)->width),
-          static_cast<int32_t>(pixel_buffer_textures_.at(texture_id_)->height),
+    surface_manager_->Draw([&]() {
+      mpv_opengl_fbo fbo{
+          0,
+          surface_manager_->width(),
+          surface_manager_->height(),
+          0,
       };
-      auto pitch = 4 * size[0];
       mpv_render_param params[]{
-          {MPV_RENDER_PARAM_SW_SIZE, size},
-          {MPV_RENDER_PARAM_SW_FORMAT, "rgb0"},
-          {MPV_RENDER_PARAM_SW_STRIDE, &pitch},
-          {MPV_RENDER_PARAM_SW_POINTER, pixel_buffer_.get()},
+          {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
           {MPV_RENDER_PARAM_INVALID, nullptr},
       };
       mpv_render_context_render(render_context_, params);
-    }
-    try {
-      // Notify Flutter that a new frame is available.
-      registrar_->texture_registrar()->MarkTextureFrameAvailable(texture_id_);
-    } catch (...) {
-      // Prevent any redundant exceptions if the texture is unregistered etc.
-    }
+    });
+  } else {
+    // S/W
+    int32_t size[]{
+        static_cast<int32_t>(current_->width),
+        static_cast<int32_t>(current_->height),
+    };
+    size_t pitch = 4 * static_cast<size_t>(size[0]);
+    mpv_render_param params[]{
+        {MPV_RENDER_PARAM_SW_SIZE, size},
+        {MPV_RENDER_PARAM_SW_FORMAT, "rgb0"},
+        {MPV_RENDER_PARAM_SW_STRIDE, &pitch},
+        {MPV_RENDER_PARAM_SW_POINTER, current_->buffer.get()},
+        {MPV_RENDER_PARAM_INVALID, nullptr},
+    };
+    mpv_render_context_render(render_context_, params);
+  }
+  // Notify Flutter that a new frame is available.
+  registrar_->texture_registrar()->MarkTextureFrameAvailable(current_->id);
+  if (announce_) {
+    // Kinolune (BUG-351): only now, so that the first thing Dart shows with the
+    // new ID is a picture.
+    announce_ = false;
+    texture_update_callback_(current_->id, current_->width, current_->height);
   }
 }
 
 void VideoOutput::SetTextureUpdateCallback(
     std::function<void(int64_t, int64_t, int64_t)> callback) {
-  texture_update_callback_ = callback;
-  texture_update_callback_(texture_id_, GetVideoWidth(), GetVideoHeight());
+  thread_pool_ref_
+      ->Post([&]() {
+        texture_update_callback_ = callback;
+        announce_ = false;
+        texture_update_callback_(current_ != nullptr ? current_->id : 0,
+                                 GetVideoWidth(), GetVideoHeight());
+      })
+      .wait();
 }
 
 void VideoOutput::SetSize(std::optional<int64_t> width,
                           std::optional<int64_t> height) {
   thread_pool_ref_->Post([&, width, height]() {
+    if (destroyed_) {
+      return;
+    }
     if (width.has_value()) {
       // H/W
       if (surface_manager_ != nullptr) {
         width_ = width.value();
-      }
-      // S/W
-      if (pixel_buffer_ != nullptr) {
+      } else {
+        // S/W
         // Limit width if software rendering is being used.
         width_ = std::clamp(width.value(), static_cast<int64_t>(0),
                             static_cast<int64_t>(SW_RENDERING_MAX_WIDTH));
@@ -225,9 +241,8 @@ void VideoOutput::SetSize(std::optional<int64_t> width,
       // H/W
       if (surface_manager_ != nullptr) {
         height_ = height.value();
-      }
-      // S/W
-      if (pixel_buffer_ != nullptr) {
+      } else {
+        // S/W
         // Limit width if software rendering is being used.
         height_ = std::clamp(height.value(), static_cast<int64_t>(0),
                              static_cast<int64_t>(SW_RENDERING_MAX_HEIGHT));
@@ -237,7 +252,7 @@ void VideoOutput::SetSize(std::optional<int64_t> width,
     }
     // Kinolune (PLAY-DSK-010): a paused video gets its new size too, not only
     // with its next frame.
-    if (texture_id_ && surface_manager_ != nullptr &&
+    if (current_ != nullptr && surface_manager_ != nullptr &&
         surface_manager_->width() > 1) {
       NotifyRender();
     }
@@ -245,6 +260,9 @@ void VideoOutput::SetSize(std::optional<int64_t> width,
 }
 
 void VideoOutput::CheckAndResize() {
+  if (destroyed_) {
+    return;
+  }
   // Check if a new texture with different dimensions is needed.
   auto required_width = GetVideoWidth(), required_height = GetVideoHeight();
   if (required_width < 1 || required_height < 1) {
@@ -255,10 +273,9 @@ void VideoOutput::CheckAndResize() {
   if (surface_manager_ != nullptr) {
     current_width = surface_manager_->width();
     current_height = surface_manager_->height();
-  }
-  if (pixel_buffer_ != nullptr) {
-    current_width = pixel_buffer_textures_.at(texture_id_)->width;
-    current_height = pixel_buffer_textures_.at(texture_id_)->height;
+  } else if (current_ != nullptr) {
+    current_width = current_->width;
+    current_height = current_->height;
   }
   // Currently rendered video output dimensions.
   // Either H/W or S/W rendered.
@@ -273,100 +290,104 @@ void VideoOutput::CheckAndResize() {
 
 void VideoOutput::Resize(int64_t required_width, int64_t required_height) {
   std::cout << required_width << " " << required_height << std::endl;
-  // Unregister previously registered texture & delete underlying objects.
-  if (texture_id_) {
-    registrar_->texture_registrar()->UnregisterTexture(
-        texture_id_, [&, id = texture_id_]() {
-          if (id) {
-            std::cout << "media_kit: VideoOutput: Free Texture: " << id
-                      << std::endl;
-            std::lock_guard<std::mutex> lock(textures_mutex_);
-            if (destroyed_) {
-              return;
-            }
-            if (texture_variants_.find(id) != texture_variants_.end()) {
-              texture_variants_.erase(id);
-            }
-            // H/W
-            if (textures_.find(id) != textures_.end()) {
-              textures_.erase(id);
-            }
-            // S/W
-            if (pixel_buffer_textures_.find(id) !=
-                pixel_buffer_textures_.end()) {
-              pixel_buffer_textures_.erase(id);
-            }
-          }
-        });
-    texture_id_ = 0;
+  if (current_ != nullptr) {
+    if (surface_manager_ != nullptr) {
+      // The last frame may not have been asked for yet.
+      surface_manager_->Read();
+    }
+    current_->current = false;
+    current_ = nullptr;
   }
-  // H/W
+  auto texture = std::make_shared<VideoOutputTexture>();
+  // The engine calls back only while |texture| is registered.
+  auto* raw = texture.get();
+  texture->serial = ++next_serial_;
+  texture->width = required_width;
+  texture->height = required_height;
   if (surface_manager_ != nullptr) {
+    // H/W
     // Destroy internal ID3D11Texture2D & EGLSurface & create new with updated
     // dimensions while preserving previous EGLDisplay & EGLContext.
     surface_manager_->SetSize(static_cast<int32_t>(required_width),
                               static_cast<int32_t>(required_height));
-    auto texture = std::make_unique<FlutterDesktopGpuSurfaceDescriptor>();
-    texture->struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
-    texture->handle = surface_manager_->handle();
-    texture->width = texture->visible_width = surface_manager_->width();
-    texture->height = texture->visible_height = surface_manager_->height();
-    texture->release_context = nullptr;
-    texture->release_callback = [](void*) {};
-    texture->format = kFlutterDesktopPixelFormatBGRA8888;
-    auto texture_variant =
+    texture->d3d_texture = surface_manager_->texture();
+    auto& surface = texture->surface;
+    surface.struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
+    surface.handle = surface_manager_->handle();
+    surface.width = surface.visible_width = surface_manager_->width();
+    surface.height = surface.visible_height = surface_manager_->height();
+    surface.release_context = nullptr;
+    surface.release_callback = [](void*) {};
+    surface.format = kFlutterDesktopPixelFormatBGRA8888;
+    texture->variant =
         std::make_unique<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
-            kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle, [&](auto, auto) {
-              std::lock_guard<std::mutex> lock(textures_mutex_);
-              if (texture_id_) {
+            kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
+            [this, raw](auto, auto) {
+              if (raw->current) {
                 surface_manager_->Read();
-                return textures_.at(texture_id_).get();
-              } else {
-                return (FlutterDesktopGpuSurfaceDescriptor*)nullptr;
               }
+              OnTextureShown(raw);
+              return &raw->surface;
             }));
-    // Register new texture.
-    texture_id_ =
-        registrar_->texture_registrar()->RegisterTexture(texture_variant.get());
-    std::cout << "media_kit: VideoOutput: Create Texture: " << texture_id_
-              << std::endl;
-    std::lock_guard<std::mutex> lock(textures_mutex_);
-    textures_.emplace(std::make_pair(texture_id_, std::move(texture)));
-    texture_variants_.emplace(
-        std::make_pair(texture_id_, std::move(texture_variant)));
-    // Notify public texture update callback.
-    texture_update_callback_(texture_id_, required_width, required_height);
-  }
-  // S/W
-  if (pixel_buffer_ != nullptr) {
-    auto pixel_buffer_texture = std::make_unique<FlutterDesktopPixelBuffer>();
-    pixel_buffer_texture->buffer = pixel_buffer_.get();
-    pixel_buffer_texture->width = required_width;
-    pixel_buffer_texture->height = required_height;
-    pixel_buffer_texture->release_context = nullptr;
-    pixel_buffer_texture->release_callback = [](void*) {};
-    auto texture_variant = std::make_unique<flutter::TextureVariant>(
-        flutter::PixelBufferTexture([&](auto, auto) {
-          std::lock_guard<std::mutex> lock(textures_mutex_);
-          if (texture_id_) {
-            return pixel_buffer_textures_.at(texture_id_).get();
-          } else {
-            return (FlutterDesktopPixelBuffer*)nullptr;
-          }
+  } else {
+    // S/W
+    texture->buffer = std::make_unique<uint8_t[]>(
+        static_cast<size_t>(required_width * required_height * 4));
+    auto& pixels = texture->pixels;
+    pixels.buffer = texture->buffer.get();
+    pixels.width = static_cast<size_t>(required_width);
+    pixels.height = static_cast<size_t>(required_height);
+    pixels.release_context = nullptr;
+    pixels.release_callback = [](void*) {};
+    texture->variant = std::make_unique<flutter::TextureVariant>(
+        flutter::PixelBufferTexture([this, raw](auto, auto) {
+          OnTextureShown(raw);
+          return &raw->pixels;
         }));
-    // Register new texture.
-    texture_id_ =
-        registrar_->texture_registrar()->RegisterTexture(texture_variant.get());
-    std::cout << "media_kit: VideoOutput: Create Texture: " << texture_id_
-              << std::endl;
-    std::lock_guard<std::mutex> lock(textures_mutex_);
-    pixel_buffer_textures_.emplace(
-        std::make_pair(texture_id_, std::move(pixel_buffer_texture)));
-    texture_variants_.emplace(
-        std::make_pair(texture_id_, std::move(texture_variant)));
-    // Notify public texture update callback.
-    texture_update_callback_(texture_id_, required_width, required_height);
   }
+  // Register new texture.
+  texture->id = registrar_->texture_registrar()->RegisterTexture(
+      texture->variant.get());
+  std::cout << "media_kit: VideoOutput: Create Texture: " << texture->id
+            << std::endl;
+  textures_.push_back(texture);
+  current_ = std::move(texture);
+  announce_ = true;
+  // The first one is on the screen: let the next one go, not that.
+  while (textures_.size() > kMaxTextures) {
+    Unregister(textures_[1]);
+    textures_.erase(textures_.begin() + 1);
+  }
+}
+
+void VideoOutput::OnTextureShown(VideoOutputTexture* texture) {
+  if (!texture->shown.exchange(true)) {
+    thread_pool_ref_->Post(
+        [this, serial = texture->serial]() { DropTexturesBefore(serial); });
+  }
+}
+
+void VideoOutput::DropTexturesBefore(int64_t serial) {
+  if (destroyed_) {
+    return;
+  }
+  while (!textures_.empty() && textures_.front()->serial < serial) {
+    Unregister(textures_.front());
+    textures_.pop_front();
+  }
+}
+
+void VideoOutput::Unregister(std::shared_ptr<VideoOutputTexture> texture,
+                             std::function<void()> on_gone) {
+  // The callback may run after |this| is gone: it owns all that it needs.
+  registrar_->texture_registrar()->UnregisterTexture(
+      texture->id, [texture, on_gone]() {
+        std::cout << "media_kit: VideoOutput: Free Texture: " << texture->id
+                  << std::endl;
+        if (on_gone) {
+          on_gone();
+        }
+      });
 }
 
 int64_t VideoOutput::GetVideoWidth() {
@@ -378,7 +399,7 @@ int64_t VideoOutput::GetVideoWidth() {
   int64_t width = 0;
   int64_t height = 0;
 
-  mpv_node params;
+  mpv_node params{};
   mpv_get_property(handle_, "video-out-params", MPV_FORMAT_NODE, &params);
 
   int64_t dw = 0, dh = 0, rotate = 0;
@@ -404,7 +425,7 @@ int64_t VideoOutput::GetVideoWidth() {
   width = rotate == 0 || rotate == 180 ? dw : dh;
   height = rotate == 0 || rotate == 180 ? dh : dw;
 
-  if (pixel_buffer_ != nullptr) {
+  if (surface_manager_ == nullptr) {
     // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
     // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect-ratio.
     if (width >= SW_RENDERING_MAX_WIDTH) {
@@ -427,7 +448,7 @@ int64_t VideoOutput::GetVideoHeight() {
   int64_t width = 0;
   int64_t height = 0;
 
-  mpv_node params;
+  mpv_node params{};
   mpv_get_property(handle_, "video-out-params", MPV_FORMAT_NODE, &params);
 
   int64_t dw = 0, dh = 0, rotate = 0;
@@ -453,7 +474,7 @@ int64_t VideoOutput::GetVideoHeight() {
   width = rotate == 0 || rotate == 180 ? dw : dh;
   height = rotate == 0 || rotate == 180 ? dh : dw;
 
-  if (pixel_buffer_ != NULL) {
+  if (surface_manager_ == nullptr) {
     // Make sure |width| & |height| fit between |SW_RENDERING_MAX_WIDTH| &
     // |SW_RENDERING_MAX_HEIGHT| while maintaining aspect-ratio.
     if (height >= SW_RENDERING_MAX_HEIGHT) {
