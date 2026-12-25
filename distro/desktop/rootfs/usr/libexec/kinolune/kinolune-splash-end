@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: waits for the first graphical session of seat0 (logind writes it down before the
+# compositor starts), then Plymouth leaves its last picture on the screen and lets the graphics
+# card go. kinolune-session starts its compositor only after that: two programs cannot draw.
+# Without a session in time the text console comes back, as without a start screen.
+set -u
+sessions="${KL_SESSIONS:-/run/systemd/sessions}"
+plymouth="${KL_PLYMOUTH:-/usr/bin/plymouth}"
+for ((i = 0; i < ${KL_SPLASH_WAIT:-300}; i++)); do
+    for s in "${sessions}"/*; do
+        [[ -f "${s}" ]] || continue
+        if grep -qx SEAT=seat0 "${s}" && grep -qx TYPE=wayland "${s}"; then
+            exec "${plymouth}" quit --retain-splash
+        fi
+    done
+    sleep 0.1
+done
+exec "${plymouth}" quit

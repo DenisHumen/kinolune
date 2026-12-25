@@ -45,7 +45,8 @@ for u in kinolune-boot-progress kinolune-update-screen; do
 done
 [ -x /usr/libexec/alpha/kinolune-update-screen ] || bad "no kinolune-update-screen"
 if [ -e /etc/systemd/system/display-manager.service ]; then
-    grep -rq -- '--retain-splash' /usr/lib/systemd/system/plymouth-quit.service.d || bad "the text console shows before the session"
+    [ "$(systemctl is-enabled kinolune-splash-end.service)" = enabled ] || bad "the moon does not stay until the session"
+    systemctl cat plymouth-quit.service | tail -1 | grep -qx 'ExecStart=/usr/bin/true' || bad "plymouth-quit ends the moon too early"
 fi
 rpm -q --qf 'ok: %{NAME} %{VERSION}, %{LICENSE}\n' plymouth plymouth-plugin-script plymouth-plugin-label || bad "packages"
 [ "${fail}" = 0 ] && echo "ok: start screen, initramfs ${size} MB, ${keys} pictures"

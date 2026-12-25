@@ -217,4 +217,21 @@ if [[ -r /proc/sys/kernel/random/boot_id ]]; then
     ! health || { echo "FAIL: a given up desktop is not healthy" >&2; exit 1; }
     echo "ok: the health check fails only when a session was given up in this boot"
 fi
+# --- from the start screen to the session (DIST-043) ---
+export KL_SESSIONS="${T}/sessions" KL_PLYMOUTH="${T}/bin/plymouth"
+stub plymouth 'echo "plymouth $*" >> "${LOG}"; rm -f "${T}/plymouth.pid"'
+export T
+end_splash() { : > "${LOG}"; KL_SPLASH_WAIT="${1:-20}" bash "${ROOT}/usr/libexec/kinolune/kinolune-splash-end"; }
+rm -rf "${KL_SESSIONS}"; mkdir -p "${KL_SESSIONS}"
+printf 'UID=0\nTYPE=tty\nREMOTE=1\n' > "${KL_SESSIONS}/1"
+end_splash 2
+expect "no session in time: the text console comes back" "plymouth quit"
+: > "${LOG}"
+end_splash 100 &
+sleep 0.3
+[[ ! -s "${LOG}" ]] || { echo "FAIL: the moon ended before the session" >&2; exit 1; }
+printf 'UID=1000\nSEAT=seat0\nTYPE=wayland\n' > "${KL_SESSIONS}/2"
+wait $!
+expect "the session is there: the last picture stays" "plymouth quit --retain-splash"
+
 echo "PASS: launcher session"
