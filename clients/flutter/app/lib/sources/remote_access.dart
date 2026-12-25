@@ -14,6 +14,8 @@ import 'plus_relay.dart';
 import 'relay_refusal.dart';
 import 'source_manager.dart';
 
+export 'relay_refusal.dart';
+
 /// Which relay the app uses outside the home.
 enum RemoteRelay {
   /// No relay: the home network and the direct address only.
