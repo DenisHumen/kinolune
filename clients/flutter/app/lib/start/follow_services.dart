@@ -17,6 +17,7 @@ import '../features/updates/update_setup.dart' show runningVersion;
 import '../notices/platform_push.dart';
 import '../notices/push_relay.dart';
 import '../offline/background_downloads.dart';
+import '../platform/carplay.dart';
 import '../platform/form_factor.dart';
 import '../plus/plus_availability.dart';
 import '../plus/plus_store.dart';
@@ -41,6 +42,17 @@ import '../twitch/webkit_codecs.dart';
 import '../widgets/kinolune_plus.dart';
 import 'app_start.dart';
 import 'join_services.dart';
+
+/// What the system may have started the app for: right after the first
+/// screen, it does not wait for the services.
+void followSystem(AppStart start) {
+  if (!Platform.isIOS) return;
+  // EXT-003: the buttons of notifications and the tap that started the app;
+  // the permission is not asked for here.
+  unawaited(start.liveNotifier.setUp());
+  // MUS-014: music in the car; iOS may have started the app for it alone.
+  unawaited((CarPlay.current = CarPlay(start.services)).start());
+}
 
 /// Follows the services of [start]; [twitch] is what the Twitch part of
 /// the start found.

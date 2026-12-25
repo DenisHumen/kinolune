@@ -206,7 +206,56 @@ void main() {
     expect(_player(t).request.startPositionMs, 1000000);
     // The other devices hear about the title only.
     expect(app.services.handoff.playingItemId, 'm1');
+    // BUG-272: and can control it.
+    expect(app.services.handoff.engine, same(app.films.single));
+    Navigator.of(t.element(find.byType(PlayerScreen))).pop();
+    await settle(t);
+    expect(app.services.handoff.playingItemId, isNull);
     await _close(t);
+  });
+
+  testWidgets('a title after a file outside the library has its engine again '
+      '(BUG-272)', (t) async {
+    final app = await _start(
+      t,
+      items: const [
+        _first,
+        LibraryItem(
+          id: 'm2',
+          kind: ItemKind.movie,
+          title: 'Third Film',
+          filePath: '/media/Films/Third.mkv',
+          durationMs: 6000000,
+        ),
+      ],
+    );
+    final handoff = app.services.handoff;
+    await _open(t, [
+      '/media/Films/First.mkv',
+      '/elsewhere/Second.mkv',
+      '/media/Films/Third.mkv',
+    ]);
+    expect(handoff.playingItemId, 'm1');
+    expect(handoff.engine, same(app.films.single));
+
+    Future<void> next(String title) async {
+      app.films.last.finish();
+      await settle(t, 3);
+      await t.tap(find.byKey(const ValueKey('up-next-play')));
+      await settle(t, 4);
+      expect(_player(t).request.title, title);
+    }
+
+    await next('Second.mkv');
+    expect(handoff.playingItemId, isNull);
+    expect(handoff.engine, isNull);
+    await next('Third Film');
+    expect(handoff.playingItemId, 'm2');
+    expect(handoff.engine, same(app.films.single));
+    // The player that began the first session ends the last one.
+    await _close(t);
+    expect(handoff.playingItemId, isNull);
+    expect(handoff.engine, isNull);
   });
 
   testWidgets('a new file replaces the film that plays', (t) async {

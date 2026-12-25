@@ -51,6 +51,7 @@ Future<void> main(List<String> args) async {
   // The services take the main thread too: they come after Home.
   await _show(services, device);
   if (start == null) return;
+  followSystem(start);
   final twitch = await joinServices(start, folders: folders);
   await followServices(start, twitch);
   StartTrace.instance

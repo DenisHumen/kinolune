@@ -301,6 +301,8 @@ void main() {
         'handoff',
         // PKG-013: the banner of the demo library.
         'demo',
+        // MUS-014: the music library in the car.
+        'carplay',
       ];
       for (final k in _keys(en)) {
         expect(

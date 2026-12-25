@@ -647,6 +647,29 @@ void main() {
 
     final offer = find.byKey(const ValueKey('music-resume-offer'));
 
+    testWidgets('a link that cannot play leaves the film its music', (t) async {
+      await open(t);
+      await t.pump(const Duration(seconds: 6));
+      await settle(t, 8);
+      expect(_players, findsOneWidget);
+      final film = (await s.library.movies().first).first;
+      var said = false, cleared = false;
+      await playVideo(
+        t.element(find.byType(AppShell)),
+        film.withFile(film.playbackUri, unplayable: Unplayable.protectedDisc),
+        clear: () async => cleared = true,
+        onUnplayable: (_) => said = true,
+      );
+      await settle(t, 4);
+      expect((said, cleared), (true, false));
+      expect(offer, findsNothing);
+      expect(s.music.interruptedByVideo, isTrue);
+      Navigator.of(t.element(_players)).pop();
+      await settle(t, 8);
+      expect(offer, findsOneWidget);
+      await _end(t);
+    });
+
     testWidgets('by another section: the music is offered back', (t) async {
       await open(t);
       t.state<AppShellState>(find.byType(AppShell)).select(Section.settings);

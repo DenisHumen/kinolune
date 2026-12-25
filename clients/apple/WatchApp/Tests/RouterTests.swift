@@ -111,6 +111,38 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(router.path.last, .devices(model))
     }
 
+    // MARK: EXT-003
+
+    func testTheWidgetOpensTheRemoteFromAnyPage() throws {
+        let router = Router(), url = try XCTUnwrap(URL(string: "kinolune://remote"))
+        router.path = [.list(.movies), .title(FixtureLibrary.dunes)]
+        router.open(url)
+        router.open(url)
+        XCTAssertEqual(router.path, [.list(.movies), .title(FixtureLibrary.dunes), .remote])
+        let other = Router()
+        other.open(try XCTUnwrap(URL(string: "kinolune://downloads")))
+        XCTAssertEqual(other.path, [])
+    }
+
+    func testANotificationOpensItsTitle() throws {
+        let film = try XCTUnwrap(NoticeTaps.card(payload: "kinolune://item/m1?s=aa", title: "Salt Wind"))
+        XCTAssertEqual(film, WatchCard(id: "m1", kind: .movie, title: "Salt Wind"))
+        XCTAssertEqual(NoticeTaps.card(payload: "kinolune://item/e40?s=aa", title: "Harbor Lights")?.kind, .episode)
+        let router = Router()
+        router.path = [.list(.shows)]
+        router.open(film)
+        XCTAssertEqual(router.path, [.title(film)])
+        router.look(at: playing)
+        XCTAssertEqual(router.path, [.title(film)], "the remote does not push it away")
+    }
+
+    func testOtherNotificationsOpenTheAppAsUsual() {
+        for payload in [nil, "", "kinolune://downloads", "kinolune://twitch/live/lunaforge", "kinolune://item/t1?s=aa",
+                        "kinolune://item/m1/x", "https://item/m1"] {
+            XCTAssertNil(NoticeTaps.card(payload: payload, title: "Salt Wind"), payload ?? "nil")
+        }
+    }
+
     static func library(_ fixture: Fixture) -> (WatchLibrary, WatchRemote) {
         let link = FixtureLink(fixture), remote = WatchRemote(link: link)
         let directory = FileManager.default.temporaryDirectory

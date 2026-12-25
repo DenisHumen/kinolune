@@ -49,6 +49,7 @@ import '../profiles/profile_picker.dart';
 import '../profiles/profiles_screen.dart';
 import '../services/app_services.dart';
 import '../services/image_cache_control.dart';
+import '../services/own_music_engine.dart';
 import '../services/secure_store.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../theme/kinolune_theme.dart';
@@ -1097,6 +1098,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.settingsExperimentalSubtitle,
           if (services.achievements.available) l.achievementsTitle,
           if (AppleEngine.available.value) l.settingsExperimentalAppleEngine,
+          if (OwnMusicEngine.available) l.settingsExperimentalOwnAudio,
         ],
       ),
     _Entry(

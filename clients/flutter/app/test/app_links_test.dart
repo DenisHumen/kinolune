@@ -7,7 +7,13 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart'
-    show Navigator, PageRouteBuilder, SizedBox, ValueKey;
+    show
+        BuildContext,
+        Navigator,
+        PageRouteBuilder,
+        RawDialogRoute,
+        SizedBox,
+        ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -16,8 +22,11 @@ import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
+import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'package:pa_player/pa_player.dart' show PlayerScreen, PlayerScreenState;
+import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
 
@@ -61,6 +70,13 @@ void main() {
       final vod = AppLink.parse(AppLink.twitchVod('42', 1500));
       expect((vod! as TwitchVodLink).videoId, '42');
       expect((vod as TwitchVodLink).startMs, 1500);
+    });
+
+    test('links of notifications about titles (EXT-003)', () {
+      final item = AppLink.parse('kinolune://item/e40?s=0123456789abcdef');
+      expect((item! as ItemLink).id, 'e40');
+      expect(AppLink.parse('kinolune://downloads'), isA<DownloadsLink>());
+      expect(AppLink.parse('kinolune://downloads/x'), isNull);
     });
 
     test('a live stream link names a checked login (BUG-028)', () {
@@ -391,6 +407,248 @@ void main() {
       openAppLink(_shell(t), const ChannelLink('somechannel')).ignore();
       await settle(t);
       expect(find.byType(TwitchChannelScreen), findsNothing);
+    });
+  });
+
+  group('a link while a film plays (BUG-272)', () {
+    LibraryItem item(String id, {ItemKind kind = ItemKind.movie}) =>
+        LibraryItem(
+          id: id,
+          kind: kind,
+          title: 'Title $id',
+          filePath: '/media/$id.mkv',
+          showId: kind == ItemKind.episode ? 's1' : null,
+          season: kind == ItemKind.episode ? 1 : null,
+          episode: kind == ItemKind.episode ? 1 : null,
+          durationMs: 6000000,
+          unplayable: id == 'broken' ? Unplayable.protectedDisc : null,
+        );
+
+    /// Every player, also one under another.
+    final players = find.byType(PlayerScreen, skipOffstage: false);
+
+    Future<(AppServices, List<FakePlayerEngine>)> app(WidgetTester t) async {
+      setSurface(t, const Size(1280, 800));
+      final engines = <FakePlayerEngine>[];
+      final services = await demoServices(
+        library: FakeLibrary.items(
+          [
+            item('m1'),
+            item('m2'),
+            item('broken'),
+            item('two').withFile('/media/two.mkv', versionCount: 2),
+            item('s1', kind: ItemKind.show),
+            item('e1', kind: ItemKind.episode),
+          ],
+          versions: const {
+            'two': [
+              MediaVersion(id: 'a', label: '4K', filePath: '/media/two.mkv'),
+              MediaVersion(id: 'b', label: 'SD', filePath: '/media/two.sd.mkv'),
+            ],
+          },
+        ),
+        engineFactory: ({bool video = true}) {
+          final engine = FakePlayerEngine(
+            loadedDuration: const Duration(minutes: 100),
+          );
+          if (video) engines.add(engine);
+          return engine;
+        },
+      );
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      return (services, engines);
+    }
+
+    Future<void> open(WidgetTester t, AppLink link) async {
+      openAppLink(_shell(t), link).ignore();
+      await settle(t, 30);
+    }
+
+    Future<void> close(WidgetTester t) async {
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    }
+
+    /// One player, of [title], and one engine that is not gone.
+    void onlyPlays(
+      WidgetTester t,
+      List<FakePlayerEngine> engines,
+      String title,
+    ) {
+      expect(players, findsOneWidget);
+      expect(t.state<PlayerScreenState>(players).request.title, title);
+      expect(engines.where((e) => !e.disposed), hasLength(1));
+    }
+
+    testWidgets('another title plays in its place', (t) async {
+      final (s, engines) = await app(t);
+      await open(t, const PlayLink('m1'));
+      onlyPlays(t, engines, 'Title m1');
+      await open(t, const PlayLink('m2'));
+      onlyPlays(t, engines, 'Title m2');
+      expect(engines.first.disposed, isTrue);
+      expect(s.handoff.playingItemId, 'm2');
+      await close(t);
+    });
+
+    testWidgets('continue takes the place of a file', (t) async {
+      final (s, engines) = await app(t);
+      await s.library.saveProgress(
+        Progress(
+          itemId: 'm1',
+          positionMs: 1800000,
+          durationMs: 6000000,
+          updatedAt: DateTime(2100),
+        ),
+      );
+      await open(t, const FileLink('/elsewhere/holiday.mkv'));
+      onlyPlays(t, engines, 'holiday.mkv');
+      await open(t, const ContinueLink());
+      onlyPlays(t, engines, 'Title m1');
+      await close(t);
+    });
+
+    testWidgets('the title that plays goes on', (t) async {
+      final (_, engines) = await app(t);
+      await open(t, const PlayLink('m1'));
+      await open(t, const PlayLink('m1'));
+      await open(t, const ContinueLink());
+      onlyPlays(t, engines, 'Title m1');
+      expect(engines, hasLength(1));
+      // An episode of the show.
+      await open(t, const PlayLink('e1'));
+      expect(engines, hasLength(2));
+      await open(t, const PlayLink('s1'));
+      expect(engines, hasLength(2));
+      expect(engines.last.disposed, isFalse);
+      await close(t);
+    });
+
+    testWidgets('a paused film plays on, its page leaves it paused', (t) async {
+      final (_, engines) = await app(t);
+      await open(t, const PlayLink('m1'));
+      for (final link in const [ContinueLink(), PlayLink('m1')]) {
+        await engines.single.pause();
+        await open(t, const ItemLink('m1'));
+        expect(engines.single.state.value.playing, isFalse);
+        await open(t, link);
+        expect(engines.single.state.value.playing, isTrue, reason: '$link');
+      }
+      onlyPlays(t, engines, 'Title m1');
+      await close(t);
+    });
+
+    testWidgets('a link that leads nowhere leaves the film alone', (t) async {
+      final (_, engines) = await app(t);
+      await open(t, const PlayLink('m1'));
+      await open(t, const PlayLink('gone'));
+      await open(t, const PlayLink('broken'));
+      onlyPlays(t, engines, 'Title m1');
+      expect(engines, hasLength(1));
+      await close(t);
+    });
+
+    testWidgets('continue with nothing started leaves a file alone', (t) async {
+      final (_, engines) = await app(t);
+      await open(t, const FileLink('/elsewhere/holiday.mkv'));
+      await open(t, const ContinueLink());
+      onlyPlays(t, engines, 'holiday.mkv');
+      expect(engines, hasLength(1));
+      await close(t);
+    });
+
+    testWidgets('of two at once the last one plays', (t) async {
+      final (_, engines) = await app(t);
+      openAppLink(_shell(t), const PlayLink('m1')).ignore();
+      openAppLink(_shell(t), const PlayLink('m2')).ignore();
+      // Newer, but it leads nowhere.
+      openAppLink(_shell(t), const PlayLink('gone')).ignore();
+      await settle(t, 40);
+      onlyPlays(t, engines, 'Title m2');
+      await close(t);
+    });
+
+    /// A dialog the user has open: what is typed in it must not be lost.
+    const dialog = ValueKey('typed');
+    void openDialog(WidgetTester t) =>
+        Navigator.of(_shell(t).context, rootNavigator: true)
+            .push(
+              RawDialogRoute<void>(
+                pageBuilder: (_, _, _) => const SizedBox.expand(key: dialog),
+              ),
+            )
+            .ignore();
+    final dialogs = find.byKey(dialog, skipOffstage: false);
+
+    testWidgets('a dialog of the user stays under the film', (t) async {
+      final (_, engines) = await app(t);
+      openDialog(t);
+      await settle(t);
+      await open(t, const PlayLink('m1'));
+      onlyPlays(t, engines, 'Title m1');
+      expect(dialogs, findsOneWidget);
+      await open(t, const FileLink('/elsewhere/holiday.mkv'));
+      onlyPlays(t, engines, 'holiday.mkv');
+      expect(dialogs, findsOneWidget);
+      Navigator.of(t.element(players)).pop();
+      await settle(t);
+      expect(find.byKey(dialog), findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('a newer link closes the question of the older one only', (
+      t,
+    ) async {
+      final (_, engines) = await app(t);
+      openDialog(t);
+      await settle(t);
+      for (final (link, title) in const [
+        (PlayLink('m1'), 'Title m1'),
+        (FileLink('/elsewhere/holiday.mkv'), 'holiday.mkv'),
+      ]) {
+        await open(t, const PlayLink('two'));
+        expect(find.byKey(const ValueKey('version-a')), findsOneWidget);
+        await open(t, link);
+        expect(
+          find.byKey(const ValueKey('version-a'), skipOffstage: false),
+          findsNothing,
+        );
+        expect(dialogs, findsOneWidget);
+        onlyPlays(t, engines, title);
+      }
+      await close(t);
+    });
+
+    testWidgets('a page does not open under the player', (t) async {
+      final (_, engines) = await app(t);
+      await open(t, const PlayLink('m1'));
+      // Its own page: it plays already.
+      await open(t, const ItemLink('m1'));
+      onlyPlays(t, engines, 'Title m1');
+      await open(t, const ItemLink('gone'));
+      onlyPlays(t, engines, 'Title m1');
+      await open(t, const ItemLink('m2'));
+      expect(players, findsNothing);
+      expect(engines.single.disposed, isTrue);
+      expect(find.byType(MovieDetailScreen), findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('a stream takes its place', (t) async {
+      final (s, engines) = await app(t);
+      final during = <int>[];
+      Future<void> player(BuildContext _, TwitchPlayTarget _) async =>
+          during.add(players.evaluate().length);
+      s.twitch
+        ..nativePlayer = player
+        ..embedPlayer = player;
+      await open(t, const PlayLink('m1'));
+      await open(t, const TwitchLiveLink('somechannel'));
+      expect(during, [0]);
+      expect(players, findsNothing);
+      expect(engines.single.disposed, isTrue);
+      await close(t);
     });
   });
 }

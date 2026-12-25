@@ -8,8 +8,9 @@
 #
 #   embed-watch.sh <Runner.app> <WatchApp.app>
 #
-# The watch app gets the version of the iPhone app (the App Store asks for
-# the same one). Sign WatchApp.app first, then Runner.app.
+# The watch app and its widget (EXT-003, PlugIns/WatchNow.appex) get the
+# version of the iPhone app: the App Store asks for the same one. Sign from
+# the inside out: WatchNow.appex, WatchApp.app, then Runner.app.
 set -euo pipefail
 
 die() { printf 'embed-watch.sh: error: %s\n' "$*" >&2; exit 1; }
@@ -34,8 +35,11 @@ out="$phone/Watch/$(basename "$watch")"
 rm -rf "$out"
 mkdir -p "$phone/Watch"
 ditto "$watch" "$out"
+[ -d "$out/PlugIns/WatchNow.appex" ] || die "no PlugIns/WatchNow.appex in $watch"
 for key in CFBundleShortVersionString CFBundleVersion; do
   version=$(plist "$phone" "$key") || die "no $key in $phone"
-  /usr/libexec/PlistBuddy -c "Set :$key $version" "$out/Info.plist"
+  for bundle in "$out" "$out"/PlugIns/*.appex; do
+    /usr/libexec/PlistBuddy -c "Set :$key $version" "$bundle/Info.plist"
+  done
 done
 printf 'embed-watch.sh: %s %s in %s\n' "$watch_id" "$(plist "$out" CFBundleShortVersionString)" "$out" >&2

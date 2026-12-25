@@ -29,12 +29,15 @@ class VideoOpening {
   OverlayEntry? _busy;
   Timer? _soon;
 
-  /// Null when [what] is being opened already; another film takes the place
-  /// of the first. [wanted]: false once whoever asked for it does not need it
+  /// Null when [what] is being opened already and is still wanted (a link
+  /// opened twice calls off its first turn, BUG-272); another film takes the
+  /// place of the first. [wanted]: false once whoever asked for it does not need it
   /// any more.
   static VideoOpening? of(Object what, {bool Function()? wanted}) {
     if (_now case final now?
-        when now._what == what && now._since.elapsed < _patience) {
+        when now._what == what &&
+            now.wanted &&
+            now._since.elapsed < _patience) {
       return null;
     }
     drop(forVideo: true);

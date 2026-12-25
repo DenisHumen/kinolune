@@ -45,9 +45,9 @@ class SceneDelegate: FlutterSceneDelegate {
   }
 }
 
-/// The screen of the app (Main.storyboard). NET-022: after a background launch
-/// Dart already runs in an engine without a screen, and this one shows it: an
-/// engine of its own would open the library and the download queue twice.
+/// The screen of the app (Main.storyboard). After a launch without a window
+/// (downloads, NET-022; the car, MUS-014) Dart already runs in an engine without
+/// a screen, and this one shows it: see AppEngine.
 final class MainViewController: FlutterViewController {
   // UI-081: the buttons of an iPad window over the corner.
   override func viewDidLayoutSubviews() {
@@ -56,10 +56,19 @@ final class MainViewController: FlutterViewController {
   }
 
   required init(coder: NSCoder) {
-    if let engine = BackgroundDownloads.shared.headlessEngine, engine.viewController == nil {
+    if let engine = AppEngine.shared.withoutScreen {
       super.init(engine: engine, nibName: nil, bundle: nil)
     } else {
       super.init(coder: coder)
     }
+  }
+
+  /// The engine of the storyboard may go on without this screen: in the car
+  /// the music plays on when iOS takes the window away (AppEngine keeps it).
+  override var engineAllowHeadlessExecution: Bool { true }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    AppEngine.shared.shown(engine)
   }
 }

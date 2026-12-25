@@ -37,6 +37,7 @@ import 'playback_activity.dart';
 import 'playback_error.dart';
 import 'playback_stats.dart';
 import 'player_engine.dart';
+import 'seek_guard.dart';
 
 /// Initialises libmpv bindings. Call once in `main()` before `runApp`.
 ///
@@ -251,6 +252,10 @@ class MediaKitEngine
   bool _wasBuffering = false;
   DateTime _lastSeek = DateTime.fromMillisecondsSinceEpoch(0);
   Duration _lastSeekTo = Duration.zero;
+  final SeekGuard _guard = SeekGuard();
+
+  /// The entry [open] starts with: it is not a move in the playlist.
+  int? _openIndex;
 
   /// False until the first buffer sample after open or a seek (QA-007).
   bool _speedWarm = false;
@@ -545,9 +550,13 @@ class MediaKitEngine
       ..add(s.rate.listen((v) => _set(_state.value.copyWith(rate: v))))
       ..add(s.volume.listen((v) => _set(_state.value.copyWith(volume: v))))
       ..add(
-        s.playlist.listen(
-          (v) => _set(_state.value.copyWith(playlistIndex: v.index)),
-        ),
+        s.playlist.listen((v) {
+          if (v.index != _state.value.playlistIndex) {
+            if (v.index != _openIndex) _guard.moved();
+            _openIndex = null;
+          }
+          _set(_state.value.copyWith(playlistIndex: v.index));
+        }),
       )
       ..add(s.width.listen((v) => _set(_state.value.copyWith(videoWidth: v))))
       ..add(s.height.listen((v) => _set(_state.value.copyWith(videoHeight: v))))
@@ -611,8 +620,9 @@ class MediaKitEngine
   static bool _isOutput(String prefix) =>
       prefix == 'ao' || prefix.startsWith('ao/');
 
-  void _onPosition(Duration v) {
+  void _onPosition(Duration reported) {
     final s = _state.value;
+    final v = _guard.reported(reported, s);
     // Playback moves on after an error: it is over (BUG-003). Only
     // forward: a stopped player may report the position back at zero.
     final recovered =
@@ -1035,7 +1045,13 @@ class MediaKitEngine
         ),
     ];
     _levels?.jumped();
-    await _player.open(mk.Playlist(medias, index: index), play: play);
+    _openIndex = index;
+    _guard.opening(start);
+    try {
+      await _player.open(mk.Playlist(medias, index: index), play: play);
+    } finally {
+      _guard.opened();
+    }
     unawaited(oldCopies.clear());
     _probe?.start();
   }
@@ -1061,7 +1077,11 @@ class MediaKitEngine
     _lastSeekTo = position;
     _speedWarm = false;
     _levels?.jumped();
-    final atEnd = _state.value.completed;
+    final s = _state.value;
+    final atEnd = s.completed;
+    // At once: the next step counts from here (BUG-354).
+    _guard.asked(position);
+    _set(s.copyWith(position: position, completed: false));
     await _player.seek(position);
     if (atEnd) await _playingAfterEnd();
   }
@@ -1184,6 +1204,7 @@ class MediaKitEngine
   @override
   Future<void> jump(int index) {
     _retryExclusive();
+    _guard.moved();
     _levels?.jumped();
     return _player.jump(index);
   }

@@ -263,6 +263,7 @@ class AndroidTvLauncher {
     required this.services,
     required this.onLink,
     this.channel = _tvChannel,
+    this.publish = true,
     Future<TvArtFiles> Function()? art,
     this.debounce = const Duration(milliseconds: 1500),
   }) : _art = art ?? TvArtFiles.open;
@@ -271,6 +272,9 @@ class AndroidTvLauncher {
   final Future<void> Function(AppLink link) onLink;
   final Duration debounce;
   final MethodChannel channel;
+
+  /// False: only the links, the row stays as it is ("just watch").
+  final bool publish;
   final Future<TvArtFiles> Function() _art;
 
   final _subs = <StreamSubscription<Object?>>[];
@@ -285,11 +289,17 @@ class AndroidTvLauncher {
   bool _publishing = false;
   bool _again = false;
 
+  /// Whose handler the channel has now. On a profile switch the new screen
+  /// starts before the old one is disposed (as in [LaunchLinks]).
+  static AndroidTvLauncher? _current;
+
   Future<void> start() async {
+    _current = this;
     channel.setMethodCallHandler(_onCall);
     try {
       final link = await channel.invokeMethod<String>('takeLink');
       if (link != null) _deliver(link);
+      if (!publish) return;
       final supported =
           await channel.invokeMethod<bool>('watchNextSupported') ?? false;
       if (!supported || _disposed) return;
@@ -329,6 +339,8 @@ class AndroidTvLauncher {
       unawaited(s.cancel());
     }
     services.profileControl.removeListener(_schedule);
+    if (!identical(_current, this)) return;
+    _current = null;
     channel.setMethodCallHandler(null);
   }
 

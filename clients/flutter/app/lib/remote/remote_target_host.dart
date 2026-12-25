@@ -10,10 +10,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/outside_start.dart';
 import '../screens/playback.dart' show playVideo;
 import '../services/app_services.dart';
 import '../widgets/format.dart';
 import '../integration/library.dart';
+import '../integration/player.dart' show PlayerScreen;
 import 'remote_island.dart';
 import 'remote_protocol.dart';
 import 'remote_target.dart';
@@ -125,8 +127,11 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     AppServices s,
     String id,
     int? positionMs,
-    bool Function() wanted,
+    bool Function() asked,
   ) async {
+    // A link or an opened file may come meanwhile, too (BUG-272).
+    final start = OutsideStart();
+    bool wanted() => asked() && start.wanted;
     if (_gate(s) case final closed?) return closed;
     final item = await s.library.item(id);
     if (item == null) return RemoteNo.notFound;
@@ -138,15 +143,16 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     if (_comesForward && !await _front()) return RemoteNo.background;
     if (_gate(s) case final closed?) return closed;
     if (!wanted()) return RemoteNo.failed;
-    if (s.handoff.playingItemId != null) {
-      widget.goHome();
-      // The closing player ends the session of the old title.
-      for (var i = 0; i < 20 && s.handoff.playingItemId != null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-      // Two players must not play at once.
-      if (s.handoff.playingItemId != null) return RemoteNo.failed;
-    }
+    // A file from outside the library has a player and no session.
+    bool plays() =>
+        PlayerScreen.anyOpen.value || s.handoff.playingItemId != null;
+    final played = plays();
+    final root = widget.navigatorKey.currentContext;
+    if (root == null || !root.mounted) return RemoteNo.failed;
+    if (!await start.clear(root) || !mounted) return RemoteNo.failed;
+    if (played) widget.goHome();
+    // Two players must not play at once.
+    if (plays()) return RemoteNo.failed;
     if (_gate(s) case final closed?) return closed;
     final context = widget.navigatorKey.currentContext;
     if (!wanted() || context == null || !context.mounted) {

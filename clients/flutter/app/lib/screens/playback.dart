@@ -85,6 +85,9 @@ import '../widgets/k_overlays.dart';
 /// [then]: what plays after it (a playlist, UI-083) instead of the next
 /// episode of the show.
 ///
+/// [clear] is asked once the title is known to play here, before anything
+/// starts (BUG-272): it closes what plays now. False: not wanted any more.
+///
 /// [opened] (UI-079): the files the user opened together, this item first;
 /// they play one after another instead of the next episode.
 ///
@@ -100,6 +103,7 @@ Future<void> playVideo(
   int? positionAtMs,
   ServerTranscode? transcode,
   bool askVersion = true,
+  Future<bool> Function()? clear,
   void Function(Unplayable reason)? onUnplayable,
   List<LibraryItem>? then,
 }) async {
@@ -126,7 +130,10 @@ Future<void> playVideo(
   // A film before this one may still be offering it: from here on this one
   // does, whatever becomes of it.
   _resumeOffer?.withdraw();
-  final video = claimPausedMusic();
+  // One that plays now goes on when this title cannot play (BUG-272), and
+  // answers for the music until it is closed.
+  Object? video;
+  if (clear == null || !PlayerScreen.anyOpen.value) video = claimPausedMusic();
   try {
     await _playVideo(
       context,
@@ -138,13 +145,19 @@ Future<void> playVideo(
       positionAtMs: positionAtMs,
       transcode: transcode,
       askVersion: askVersion,
+      clear: clear == null
+          ? null
+          : () {
+              video ??= claimPausedMusic();
+              return clear();
+            },
       onUnplayable: onUnplayable,
       then: then,
     );
   } finally {
     opening.end();
     // After the film, and when it was dropped or failed on the way (UI-076).
-    if (!opening.gaveWay) {
+    if (video case final video? when !opening.gaveWay) {
       offerMusicResume(services, messenger, l, video: video);
     }
   }
@@ -160,6 +173,7 @@ Future<void> _playVideo(
   required int? positionAtMs,
   required ServerTranscode? transcode,
   required bool askVersion,
+  required Future<bool> Function()? clear,
   required void Function(Unplayable reason)? onUnplayable,
   required List<LibraryItem>? then,
 }) async {
@@ -193,6 +207,8 @@ Future<void> _playVideo(
     onUnplayable(reason);
     return;
   }
+  if (clear != null && !await clear()) return;
+  if (!context.mounted || !opening.wanted) return;
   final l = context.l10n;
   pauseMusicForVideo(services.music);
   final handoff = services.handoff;
@@ -958,10 +974,10 @@ Future<UpNextItem?> Function()? _openedLoader(
   AppServices services,
   AppLocalizations l,
   List<OpenedFile> files,
-  JellyfinReporter reporter, [
-  _EngineRef? playing,
+  JellyfinReporter reporter,
+  _EngineRef playing,
   TraktScrobbler? trakt,
-]) {
+) {
   final at = files.indexWhere((f) => f.item?.unplayable == null);
   if (at < 0) return null;
   final next = files[at];
@@ -983,7 +999,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         // The other devices do not hear about this file.
         onStart: () {
           reporter.close();
-          handoff.end();
+          handoff.leave(player: playing.player);
         },
         loadNext: loadNext,
       );
@@ -996,7 +1012,12 @@ Future<UpNextItem?> Function()? _openedLoader(
       // After a file outside the library there is no session to go on with.
       onStart: () {
         if (handoff.playingItemId != null) return;
-        handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+        playing.player = handoff.begin(
+          item.id,
+          start,
+          durationMs: item.durationMs ?? 0,
+          player: playing.player,
+        );
       },
       loadNext: loadNext,
     );
@@ -1040,18 +1061,22 @@ Future<void> playLooseFile(
   final known = after.any((f) => f.item != null);
   final reporter = JellyfinReporter(services.jellyfin);
   final trakt = known ? TraktScrobbler(services.trakt) : null;
+  final handoff = services.handoff;
+  final player = Object();
+  final playing = _EngineRef()..player = player;
   await playOutsideLibrary(
     context,
     request,
+    // BUG-272: its session needs the engine, as in [playVideo].
     engineFactory: known
-        ? services.handoff.engineFactory(services.filmEngineFactory)
+        ? handoff.engineFactory(services.filmEngineFactory, player: player)
         : services.filmEngineFactory,
-    loadNext: _openedLoader(services, l, after, reporter, null, trakt),
+    loadNext: _openedLoader(services, l, after, reporter, playing, trakt),
   );
   if (known) {
     reporter.close();
     trakt?.close();
-    services.handoff.end();
+    handoff.end(player: player);
   }
 }
 

@@ -169,6 +169,26 @@ void main() {
     });
   });
 
+  testWidgets('a link opened twice before the services joined plays once', (
+    t,
+  ) async {
+    final start = _start();
+    await start.first(const []);
+    await _show(t, start.services);
+    final film = (await start.library.movies().first).first;
+    final context = t.element(_hero);
+    // The second one called off the turn of the first (BUG-272).
+    var second = false;
+    unawaited(playVideo(context, film, wanted: () => !second));
+    await t.pump(const Duration(seconds: 1));
+    second = true;
+    unawaited(playVideo(context, film, clear: () async => true));
+    await t.pump(const Duration(seconds: 6));
+    await settle(t, 8);
+    expect(_players, findsOneWidget);
+    await _end(t);
+  });
+
   testWidgets('a film asked for before App Lock does not open under it', (
     t,
   ) async {

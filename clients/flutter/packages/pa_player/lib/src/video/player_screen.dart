@@ -340,6 +340,9 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The volume the user set while the sleep timer fades it.
   double? _sleepVolume;
 
+  /// What the user set, also while the sleep timer fades it (BUG-272).
+  double get _userVolume => _sleepVolume ?? engine.state.value.volume;
+
   /// The timer paused this item at its end: no Up Next card for it.
   bool _sleepHeldEnd = false;
   ProgressReporter? _progress;
@@ -512,13 +515,22 @@ class PlayerScreenState extends State<PlayerScreen>
       _onSessionCommand,
       debugLabel: 'video',
       controls: MediaSessionControls(
-        seekBy: ({required forward}) =>
-            seekBy(forward ? widget.seekStep : -widget.seekStep),
+        // BUG-272: somebody is here, as with a key of the player.
+        seekBy: ({required forward}) {
+          sleepTimer.userInput();
+          seekBy(forward ? widget.seekStep : -widget.seekStep);
+        },
         canSeek: _menuCanSeek,
         openAudio: () => _menuPanel(OsdPanel.audio),
         openSubtitles: () => _menuPanel(OsdPanel.subtitles),
-        changeVolume: (by) => setVolume(engine.state.value.volume + by),
-        toggleMute: toggleMute,
+        changeVolume: (by) {
+          sleepTimer.userInput();
+          setVolume(_userVolume + by);
+        },
+        toggleMute: () {
+          sleepTimer.userInput();
+          toggleMute();
+        },
       ),
     );
     pip = widget.pip ?? SystemPip.instance;
@@ -599,6 +611,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Audio and Subtitles of the menu bar (UI-081): the panel opens, the
   /// same item closes it.
   Future<void> _menuPanel(OsdPanel panel) async {
+    sleepTimer.userInput();
     if (playbackError != null) return;
     if (osd.panel == panel) return closePanel();
     if (pip.window && pip.active.value) await leaveMiniWindow();
@@ -648,7 +661,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// A command from the notification, lock screen, headset or audio focus.
   void _onSessionCommand(MediaSessionCommand command, Duration? position) {
-    if (!mounted || _closing) return;
+    if (!mounted || _closing || _echoesCardKey(command)) return;
     final s = engine.state.value;
     if (command != MediaSessionCommand.duck &&
         command != MediaSessionCommand.unduck) {
@@ -682,6 +695,26 @@ class PlayerScreenState extends State<PlayerScreen>
         _duckedFrom = null;
         if (v != null) engine.setVolume(v * sleepTimer.volume);
     }
+  }
+
+  /// When a key was pressed on the Up Next card.
+  DateTime? _cardKeyAt;
+
+  /// Windows gives a media key to the window and to its media panel. The
+  /// card has taken the key: the panel's «pause» would stop the next episode,
+  /// its «next» would skip it (BUG-353).
+  bool _echoesCardKey(MediaSessionCommand command) {
+    final at = _cardKeyAt;
+    return at != null &&
+        DateTime.now().difference(at) < const Duration(milliseconds: 500) &&
+        switch (command) {
+          MediaSessionCommand.play ||
+          MediaSessionCommand.pause ||
+          MediaSessionCommand.stop ||
+          MediaSessionCommand.next ||
+          MediaSessionCommand.previous => true,
+          _ => false,
+        };
   }
 
   /// The user closed the window with the video: it stops, as in other apps.
@@ -1923,7 +1956,7 @@ class PlayerScreenState extends State<PlayerScreen>
   double _unmuted = 100;
 
   void toggleMute() {
-    final v = engine.state.value.volume;
+    final v = _userVolume;
     if (v > 0) _unmuted = v;
     setVolume(v > 0 ? 0 : _unmuted);
   }
@@ -2095,8 +2128,20 @@ class PlayerScreenState extends State<PlayerScreen>
           k == LogicalKeyboardKey.numpadEnter ||
           k == LogicalKeyboardKey.gameButtonA ||
           k == LogicalKeyboardKey.mediaPlay ||
-          k == LogicalKeyboardKey.mediaPlayPause) {
-        if (!repeat) upNext.playNow();
+          k == LogicalKeyboardKey.mediaPlayPause ||
+          // BUG-353: as in the media panel of the system.
+          k == LogicalKeyboardKey.mediaTrackNext) {
+        if (!repeat) {
+          _cardKeyAt = DateTime.now();
+          upNext.playNow();
+        }
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.mediaTrackPrevious) {
+        if (!repeat) {
+          _cardKeyAt = DateTime.now();
+          previous();
+        }
         return KeyEventResult.handled;
       }
     }
@@ -2553,7 +2598,7 @@ class PlayerScreenState extends State<PlayerScreen>
           _gestureFrom = brightness.value;
         } else {
           _gesture = _Gesture.volume;
-          _gestureFrom = engine.state.value.volume / 100;
+          _gestureFrom = _userVolume / 100;
         }
         _gestureStart = d.localFocalPoint;
         return;
@@ -3449,7 +3494,8 @@ class _BottomBar extends StatelessWidget {
                 layout: layout,
                 volume: desktop
                     ? PlayerVolume(
-                        volume: s.volume,
+                        // The fade of the sleep timer is not the user's.
+                        volume: state._userVolume,
                         onChanged: (v) => state.setVolume(v),
                         onMute: state.toggleMute,
                       )

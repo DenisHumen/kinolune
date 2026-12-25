@@ -45,6 +45,8 @@ on LibraryError catch (e) { text(e.code); } // у каждой ошибки яд
 
 `parseFilename` — замена Dart-парсера v0 из `pa_library` (релиз 0.2): путь передаётся относительно корня источника, папки дают контекст (сезон, название сериала).
 
+`package:pa_core/music_engine.dart` — свой движок музыки (`pa-audio`, MUS-011) через C-интерфейс той же библиотеки, без flutter_rust_bridge: Swift нужны адреса функций.
+
 ## Команды
 
 ```bash

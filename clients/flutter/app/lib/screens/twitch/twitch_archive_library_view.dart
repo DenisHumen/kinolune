@@ -1086,10 +1086,11 @@ Future<void> playArchiveFile(
   BuildContext context,
   TwitchSavedFile file, {
   Progress? progress,
+  Future<bool> Function()? clear,
 }) async {
   final services = Services.read(context);
   final p = await _resume(services, file.progressKey, progress);
-  if (!context.mounted) return;
+  if (clear != null && !await clear() || !context.mounted) return;
   return _openPlayer(
     context,
     services,

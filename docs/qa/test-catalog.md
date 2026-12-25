@@ -963,6 +963,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | MUS-96 | Настройки → «Скробблинг» → Last.fm «Подключить» (`scrobble-lastfm`) → в браузере страница Last.fm, после разрешения «Готово» (`scrobble-lastfm-done`) → «Подключено: <имя>»; в сборке без ключа сначала «Ключ API Last.fm» (`scrobble-lastfm-key`: поля `scrobble-lastfm-api-key` и `scrobble-lastfm-secret`, «Сохранить»); не разрешили → «Сервис отказал…»; на ТВ — адрес страницы в диалоге | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | MUS-97 | ListenBrainz «Подключить» (`scrobble-listenbrainz`) → токен (`scrobble-listenbrainz-token`) → «Подключено: <имя>»; неверный токен → «Сервис отказал…»; «Отключить» → аккаунт и очередь забыты | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | MUS-98 | С подключённым аккаунтом: трек начал играть → в профиле Last.fm/ListenBrainz «Сейчас играет»; прослушана половина (или 4 мин) → скроббл; трек короче 30 с и перемотка вперёд не считаются; без сети → «ждут N скробблов», с сетью уходят сами (в течение минуты) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
+| MUS-111 | Настройки → «О приложении» → расширенные → «Экспериментальные функции» → «Свой движок музыки» (`settings-experimental-own-audio`, MUS-011): сначала выкл.; включить и выключить во время музыки → она идёт с того же места; на других системах строки нет | — | — | 🤖 | 🤖 | — | 🤖 | — | — |
+
+Автотесты: MUS-111 — `test/own_music_engine_test.dart` (выбор хранится), `packages/pa_player/test/own_music_engine_test.dart` (переход между движками). Звук — вручную, `docs/checks/ios/MUS-011.md` и `docs/checks/macos/MUS-011.md`.
 
 Логика (без интерфейса) покрыта тестами: MUS-91, MUS-92, MUS-93 — `test/music_handoff_test.dart`, `core/crates/pa-sync/tests/service.rs`; MUS-94 — `packages/pa_player/test/equalizer_test.dart`; MUS-96, MUS-97, MUS-98 — `test/scrobbling_test.dart`, `core/crates/pa-scrobble/tests/recorded.rs`.
 
@@ -2458,8 +2461,9 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | PLUS-13 | (SUB-035) Тестовая сборка (KINOLUNE_PLUS_MODE не задан или «sandbox») — под кнопками «Тестовый режим: деньги не списываются.» (`kinolune-plus-sandbox`); живая («live») — без надписи; живая сборка с тестовым бэкендом или ключом Test Store RevenueCat не показывает Kinolune+ вовсе | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PLUS-14 | (SUB-035, проверяет владелец) Живая покупка на минимальную сумму в каждом канале (App Store, Google Play, Paddle на сайте) → Kinolune+ включился на всех устройствах аккаунта → отмена/возврат выключили его ([kinolune-plus-go-live.md](../dev/kinolune-plus-go-live.md) §10) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | PLUS-15 | (SUB-035, store-сборка с бэкендом) Продажа остановлена («plus.enabled» → «false»), на устройстве нет подписки: строка аккаунта есть, кнопки покупки нет, есть «Восстановить покупки» (`kinolune-plus-restore`) → восстановление через стор, сообщение «Покупки восстановлены» или «Нечего восстанавливать»; в full-сборке кнопки нет | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | 🤖 | — | — |
+| PLUS-16 | (BUG-345) Kinolune+ есть только у аккаунта (подарок, сайт, другое устройство), в магазине этого устройства покупки нет: «Ретранслятор Kinolune+» в «Удалённом доступе» и достижения открыты сразу после входа и без сети до известного конца подписки; конец подписки, бан и выход закрывают их без перезапуска | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: PLUS-11 … PLUS-13, PLUS-15 — `app/test/plus_availability_test.dart` (телефон, десктоп, ТВ); режимы сайта — `docs/site/scripts/plus.test.mjs` (`npm test`). PLUS-01 … PLUS-10 — `app/test/plus_paywall_test.dart` (оба флейвора, поддельный стор), `packages/pa_purchases/test/`, `packages/pa_store_billing*/test/` (перевод моделей и ошибок RevenueCat).
+Автотесты: PLUS-11 … PLUS-13, PLUS-15 — `app/test/plus_availability_test.dart` (телефон, десктоп, ТВ); режимы сайта — `docs/site/scripts/plus.test.mjs` (`npm test`). PLUS-16 — `app/test/plus_of_account_test.dart`. PLUS-01 … PLUS-10 — `app/test/plus_paywall_test.dart` (оба флейвора, поддельный стор), `packages/pa_purchases/test/`, `packages/pa_store_billing*/test/` (перевод моделей и ошибок RevenueCat).
 
 ### Аккаунт Kinolune+ (SUB-010, скрыт до запуска M13)
 
@@ -2746,6 +2750,20 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | SYNC-72 | Без iPhone рядом главный экран часов остаётся (без App Lock и PIN), запуск → «iPhone не рядом»; VoiceOver читает название на каждом постере | — | — | ⬜ | — | — | — | — | — |
 
 Автотесты (логика; экраны и настоящая пара — вручную, `docs/checks/ios/EXT-005.md`): SYNC-66, SYNC-67, SYNC-71 — `app/test/watch_library_test.dart`, `WatchApp/WatchRemoteKit/Tests`, `WatchApp/Tests`; SYNC-68, SYNC-69, SYNC-70 — `app/test/watch_remote_test.dart`, `app/test/remote_control_test.dart`, `core/crates/pa-ffi/src/family_tests.rs`, на Apple TV — `TVApp/Tests/RemoteLinkTests.swift`, `TopShelfTests.swift`, `PlayerModelTests.swift`, `SetupModelTests.swift`; картинки для часов — `ios/RunnerTests/WatchArtTests.swift`.
+
+### Apple Watch — уведомления и «сейчас играет» (EXT-003)
+
+Колонка iOS — часы вместе с iPhone; остальные — телевизор, на котором фильм включают из уведомления.
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SYNC-73 | iPhone заблокирован, загрузка готова или вышла следующая серия начатого сериала → уведомление на часах с кнопками; вторая загрузка заменяет первую; импорт папки серий — не больше одного на сериал | — | — | ⬜ | — | — | — | — | — |
+| SYNC-74 | «На телевизоре» → фильм открылся на телевизоре, тишина; телевизора нет, он отказал или не успел → то же уведомление с одной строкой причины | — | ⬜ | ⬜ | — | ⬜ | — | — | — |
+| SYNC-75 | «Через час» возвращает уведомление через час; «Не уведомлять о канале» выключает колокольчик; касание открывает тайтл на iPhone и на часах | — | — | ⬜ | — | — | — | — | — |
+| SYNC-76 | App Lock или свой PIN: в уведомлениях и на циферблате нет названий; замок и смена профиля убирают показанные и отложенные уведомления; детский профиль не получает уведомлений о сериях | — | — | ⬜ | — | — | — | — | — |
+| SYNC-77 | Виджет часов: играет с прогрессом, пауза, «Пульт»; через 15 минут без вестей — только название, после конца — «Пульт»; касание открывает пульт | — | — | ⬜ | — | — | — | — | — |
+
+Автотесты (логика; система, часы и виджет — вручную, `docs/checks/ios/EXT-003.md`): SYNC-73, SYNC-76 — `app/test/title_notices_test.dart`, `app/test/notifier_test.dart`; SYNC-74, SYNC-75 — `app/test/watch_remote_test.dart`, `ios/RunnerTests/NoticeActionsTests.swift`, `WatchApp/Tests/RouterTests.swift`; SYNC-77 — `WatchRemoteKit/Tests/…/WatchNowTests.swift`, `WatchWireTests.swift`.
 
 ### Пульт на Mac (UI-051)
 

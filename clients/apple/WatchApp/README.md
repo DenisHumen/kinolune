@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# WatchApp — Kinolune на Apple Watch (EXT-002, EXT-005)
+# WatchApp — Kinolune на Apple Watch (EXT-002, EXT-005, EXT-003)
 
 Показывает медиатеку iPhone и включает фильм на любом устройстве семьи: телевизоре, компьютере, планшете или самом iPhone. Пока фильм идёт, часы — его пульт. Сами часы ничего не играют и в сеть не ходят, единственный источник — iPhone рядом.
 
@@ -11,10 +11,11 @@
 ```
 
 - `WatchRemoteKit/` — SwiftPM-пакет без экранов: `WatchWire.swift` и `WatchLibraryWire.swift` (слова между часами и iPhone; компилируются и в iPhone-приложение, поэтому стороны не расходятся), `WatchRemote.swift` (пульт), `WatchLibrary.swift` (медиатека и запуск), `WatchCache.swift` (что остаётся на часах).
-- `Sources/` — экраны SwiftUI. `RootScreen` держит навигацию и опрос, `Router` — где находится человек и когда пульт открывается сам, `TitleModel` — тайтл, его серии и выбранное устройство, `WatchLink` — WCSession.
+- `Widget/` — «сейчас играет» на циферблате и в стопке (цель `WatchNow`). Только читает запись `now.json`, которую приложение кладёт в App Group (`WatchNow.swift`). В сборке без подписи App Group нет, и виджет показывает «Пульт».
+- `Sources/` — экраны SwiftUI. `NoticeTaps` открывает тайтл по касанию уведомления; кнопки уведомлений выполняет iPhone. `RootScreen` держит навигацию и опрос, `Router` — где находится человек и когда пульт открывается сам, `TitleModel` — тайтл, его серии и выбранное устройство, `WatchLink` — WCSession.
 - `Tests/` — XCTest внутри приложения: строки трёх языков, навигация, страницы списков, выдуманный iPhone.
 - `Resources/` — строки en, ru, uk, иконка (копия из `design/brand/export`, `npm run brand:apply`) и `PrivacyInfo.xcprivacy`. Манифест говорит, что приложение ничего не собирает и не читает `UserDefaults` и даты файлов: добавили такой вызов — добавьте причину.
-- `project.yml` — проект для XcodeGen; `WatchApp.xcodeproj` и `Info.plist` не коммитятся.
+- `project.yml` — проект для XcodeGen; `WatchApp.xcodeproj`, `Info.plist` и `*.entitlements` не коммитятся.
 
 ## Правила экранов
 
