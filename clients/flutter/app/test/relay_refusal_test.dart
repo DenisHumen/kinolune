@@ -11,7 +11,6 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/screens/server_remote_section.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/plus_relay.dart';
-import 'package:kinolune/sources/relay_refusal.dart';
 import 'package:kinolune/sources/remote_access.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/source_text.dart';
@@ -95,7 +94,7 @@ void main() {
         for (final r in [_limit, _full]) {
           final text = relayRefusalText(l, r);
           expect(text, contains('Kinolune+'));
-          expect(text, endsWith(l.relayRefusedStillWorks));
+          expect(text, endsWith(l.serverRemoteRelayRefusedStillWorks));
           expect(text, isNot(contains('relay_')));
         }
         expect(relayRefusalText(l, _full), isNot(relayRefusalText(l, _limit)));
@@ -104,11 +103,11 @@ void main() {
             l,
             const RelayRefusal(RelayRefusalReason.limitReached),
           ),
-          '${l.relayUsedUp} ${l.relayRefusedStillWorks}',
+          '${l.serverRemoteRelayUsedUp} ${l.serverRemoteRelayRefusedStillWorks}',
         );
         expect(
           relayRefusalText(l, const RelayRefusal(RelayRefusalReason.full)),
-          '${l.relayFull} ${l.relayRefusedStillWorks}',
+          '${l.serverRemoteRelayFull} ${l.serverRemoteRelayRefusedStillWorks}',
         );
       });
 
@@ -141,7 +140,7 @@ void main() {
         expect(full, SourceErrorCode.relayFull);
         expect(
           sourceErrorText(l, full),
-          '${l.relayFull} ${l.relayRefusedStillWorks}',
+          '${l.serverRemoteRelayFull} ${l.serverRemoteRelayRefusedStillWorks}',
         );
       });
     }
@@ -327,7 +326,10 @@ void main() {
             problem: RemoteProblem.relayLimitReached,
           ),
         );
-        expect(status(t), '${l.relayUsedUp} ${l.relayRefusedStillWorks}');
+        expect(
+          status(t),
+          '${l.serverRemoteRelayUsedUp} ${l.serverRemoteRelayRefusedStillWorks}',
+        );
         // The backend answers after the check: the date appears by itself.
         relayRefusal.value = _limit;
         await settle(t);

@@ -74,15 +74,19 @@ String relayRefusalText(AppLocalizations l, RelayRefusal r) {
   return [
     switch (r.reason) {
       RelayRefusalReason.limitReached =>
-        until == null ? l.relayUsedUp : l.relayUsedUpUntil(until),
+        until == null
+            ? l.serverRemoteRelayUsedUp
+            : l.serverRemoteRelayUsedUpUntil(until),
       RelayRefusalReason.full =>
-        until == null ? l.relayFull : l.relayFullUntil(until),
+        until == null
+            ? l.serverRemoteRelayFull
+            : l.serverRemoteRelayFullUntil(until),
     },
     if (r.reason == RelayRefusalReason.limitReached &&
         used != null &&
         limit != null)
-      l.relayUsage(size(used), size(limit)),
-    l.relayRefusedStillWorks,
+      l.serverRemoteRelayUsage(size(used), size(limit)),
+    l.serverRemoteRelayRefusedStillWorks,
   ].join(' ');
 }
 
