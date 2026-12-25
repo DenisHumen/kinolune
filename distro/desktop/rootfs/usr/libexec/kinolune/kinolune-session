@@ -90,6 +90,13 @@ next() {
     exit 0
 }
 
+# After power on the start screen still has the graphics card; kinolune-splash-end takes it away
+# as soon as this session is there (DIST-043). Never wait for long.
+for ((i = 0; i < 60; i++)); do
+    [[ -e "${KL_SPLASH:-/run/plymouth/pid}" && ! -e "${KL_SPLASH_FREE:-/run/kinolune/splash-free}" ]] || break
+    sleep 0.05
+done
+
 # No password, so a locked screen could not be opened: kinolune-session-user
 # left a setting for such a user that turns locking off.
 nolock="${KL_NOLOCK:-/run/kinolune/nolock}/${UID}"

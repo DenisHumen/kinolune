@@ -748,6 +748,7 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
   'beta_channel' => l.accountFeatureBetaChannel,
   'cosmetics' => l.accountFeatureCosmetics,
   'achievements' => l.accountFeatureAchievements,
+  'remote_control' => l.accountFeatureRemoteControl,
   _ => feature,
 };
 

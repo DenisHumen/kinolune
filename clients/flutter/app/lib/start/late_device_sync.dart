@@ -298,4 +298,11 @@ class LateDeviceSync implements DeviceSync {
     String body, {
     String? to,
   }) async => (await _late.future).sendRemote(kind, body, to: to);
+
+  /// Nobody is known to be away before the sync is there: nothing to keep.
+  @override
+  void remoteHere(List<String> devices) => _late.value?.remoteHere(devices);
+
+  @override
+  void remoteFrame(String json) => _late.value?.remoteFrame(json);
 }

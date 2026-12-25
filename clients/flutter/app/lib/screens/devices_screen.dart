@@ -395,7 +395,10 @@ class _DeviceTile extends StatelessWidget {
     final d = KDensity.of(context);
     final base = device.thisDevice
         ? l.devicesThisDeviceTag
-        : (device.online ? l.devicesOnline : l.devicesOffline);
+        : device.online
+        ? l.devicesOnline
+        // SUB-039: the remote reaches it all the same.
+        : (device.away ? l.devicesAway : l.devicesOffline);
     // SYNC-018: a clock far off the family's time.
     final status = device.clockDiverged
         ? '$base · ${l.devicesClockDiverged}'
@@ -411,7 +414,7 @@ class _DeviceTile extends StatelessWidget {
       art: (context, focus) => DeviceArt(
         kind: device.kind,
         height: d.isTv ? 84 : (d.isCompact(context) ? 76 : 100),
-        lit: device.online || device.thisDevice,
+        lit: device.reachable || device.thisDevice,
         focus: focus,
       ),
     );

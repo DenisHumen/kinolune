@@ -289,6 +289,10 @@
   "@accountFeaturePush": {
     "description": "Feature name in the list of included features."
   },
+  "accountFeatureRemoteControl": "remote control outside home",
+  "@accountFeatureRemoteControl": {
+    "description": "Feature name in the list of included features."
+  },
   "accountFeatureRemoteRelay": "access outside home",
   "@accountFeatureRemoteRelay": {
     "description": "Feature name in the list of included features."
@@ -1786,6 +1790,10 @@
     "description": "Window «Add a device», over the ways to do it."
   },
   "devicesAddTitle": "Add a device",
+  "devicesAway": "Away from home",
+  "@devicesAway": {
+    "description": "State of a device in the list: not on the home network, but the remote reaches it over the internet."
+  },
   "devicesClockDiverged": "Clock is off",
   "@devicesClockDiverged": {
     "description": "SYNC-018: next to a device whose clock is more than 10 minutes off the family's time."

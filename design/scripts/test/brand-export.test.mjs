@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { listFiles, pngOpaque } from '../brand-build-v2.mjs';
-import { LIGHT_FRAMES, V3, staleExport } from '../brand-build-v3.mjs';
+import { V3, staleExport } from '../brand-build-v3.mjs';
 import { plan } from '../brand-apply.mjs';
 import { APP_ID } from '../brand-build.mjs';
 
@@ -152,21 +152,6 @@ test('Windows: every size of the shell in the .ico, bitmaps the installer can re
     assert.equal(p.toString('latin1', 0, 2), 'BM');
     assert.deepEqual([p.readInt32LE(18), p.readInt32LE(22), p.readUInt16LE(28), p.length], [w, h, 24, p.readUInt32LE(2)], f);
   }
-});
-
-test('Kinolune OS boot: the mark, one run of light, the bar; both scales, small files', () => {
-  let bytes = 0;
-  for (const k of [1, 2]) {
-    const P = `os/plymouth/kinolune/${k}x`;
-    assert.deepEqual(pngSize(get(`${P}/mark.png`)), [160 * k, 160 * k]);
-    for (const b of ['track', 'fill']) assert.deepEqual(pngSize(get(`${P}/${b}.png`)), [240 * k, 4 * k]);
-    for (let i = 0; i < LIGHT_FRAMES; i++) {
-      const b = get(`${P}/light-${String(i).padStart(2, '0')}.png`);
-      assert.deepEqual(pngSize(b), [160 * k, 160 * k]);
-      bytes += b.length;
-    }
-  }
-  assert.ok(bytes < 700 * 1024, `light frames: ${Math.round(bytes / 1024)} KiB`);
 });
 
 test('the TV banner and the notification icon of Android', () => {

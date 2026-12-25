@@ -54,6 +54,23 @@ void main() {
     expect(find.text(_en.devicesThisDeviceTag), findsOneWidget);
   });
 
+  testWidgets('a device the remote reaches away from home says so', (t) async {
+    setSurface(t, const Size(1280, 900));
+    // SUB-039: only who is not at home; the TV is.
+    final sync = FakeDeviceSync.demo()..remoteHere(['kdemo-phone', 'kdemo-tv']);
+    final services = await demoServices(sync: sync);
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    await _openDevices(t);
+    expect(find.text(_en.devicesAway), findsOneWidget);
+    expect(find.text(_en.devicesOnline), findsOneWidget);
+    expect(find.text(_en.devicesOffline), findsNothing);
+    sync.remoteHere(const []);
+    await settle(t);
+    expect(find.text(_en.devicesAway), findsNothing);
+    expect(find.text(_en.devicesOffline), findsOneWidget);
+  });
+
   testWidgets('a device whose clock is off says so (SYNC-018)', (t) async {
     setSurface(t, const Size(1280, 900));
     final sync = FakeDeviceSync.demo()..markClockDiverged('kdemo-tv');
