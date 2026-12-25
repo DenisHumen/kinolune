@@ -502,7 +502,7 @@ class _PlaceChooserState extends State<_PlaceChooser> {
 
   @override
   Widget build(BuildContext context) {
-    final services = Services.read(context);
+    final services = Services.of(context);
     if (!services.discovery.supported) return _window(context, null);
     return StreamBuilder<List<DiscoveredSource>>(
       stream: _found ??= services.discovery.watch(),
