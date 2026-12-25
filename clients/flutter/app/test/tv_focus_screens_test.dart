@@ -306,7 +306,11 @@ void main() {
         if (step == 3) break;
         // «Next» is reached with the arrows and taken with OK.
         final next = find.byKey(const ValueKey('onboarding-next'));
-        final node = Focus.of(t.element(next));
+        // Its own node: the one above it is the page's, which gives the
+        // focus back to whatever had it last.
+        final node = Focus.of(
+          t.element(find.descendant(of: next, matching: find.byType(Text))),
+        );
         node.requestFocus();
         await settle(t, 2);
         await pressKey(t, LogicalKeyboardKey.select);

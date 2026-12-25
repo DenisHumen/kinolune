@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -24,6 +25,7 @@ import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/offline/offline_downloads.dart' show OfflineController;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/system_transparency.dart';
+import 'package:kinolune/screens/add_source_dialog.dart' show SourcePlace;
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart' show SettingsGroup;
 import 'package:kinolune/services/app_services.dart';
@@ -302,6 +304,24 @@ Future<void> openSettingsGroup(WidgetTester tester, String group) async {
   await settle(tester, 8);
 }
 
+/// DSN-054: the page where the user's own keys and accounts are, opened from
+/// the library group of Settings.
+Future<void> openSettingsKeys(WidgetTester tester) async {
+  await openSettingsGroup(tester, 'library');
+  final row = find.byKey(const ValueKey('settings-keys-open'));
+  if (row.evaluate().isEmpty) await openAdvancedSettings(tester);
+  await tester.ensureVisible(row);
+  await settle(tester, 3);
+  await tester.tap(row);
+  await settle(tester, 8);
+}
+
+/// Leaves the field that is typed in: what is in it is kept (DSN-054).
+Future<void> leaveField(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await settle(tester, 3);
+}
+
 /// DSN-029: the scrolling content of the open Settings group (the right
 /// pane, or the group's own page).
 Finder settingsContent() => find
@@ -338,7 +358,12 @@ Future<bool> revealInSettings(WidgetTester tester, Finder f) async {
 /// UI-041, DSN-029: turns «Дополнительно» on in the open Settings group
 /// (remembered for every group).
 Future<void> openAdvancedSettings(WidgetTester tester) async {
-  final toggle = find.byKey(const ValueKey('settings-advanced'));
+  // DSN-054: a computer shows the groups one after another; the open one is
+  // the first with a switch in sight.
+  final toggle = find.byWidgetPredicate((w) {
+    final k = w.key;
+    return k is ValueKey<String> && k.value.startsWith('settings-advanced-');
+  }).first;
   await tester.ensureVisible(toggle);
   await settle(tester, 3);
   await tester.tap(toggle);
@@ -419,6 +444,14 @@ void setSurface(WidgetTester tester, Size logical, {double dpr = 1}) {
   tester.view.devicePixelRatio = dpr;
   tester.view.physicalSize = logical * dpr;
   addTearDown(tester.view.reset);
+}
+
+/// Opens the second level of the menu of a card (DSN-054): «More actions».
+Future<void> openMenuMore(WidgetTester tester) async {
+  final more = find.byKey(const ValueKey('item-menu-more'));
+  await tester.ensureVisible(more);
+  await tester.tap(more);
+  await settle(tester, 4);
 }
 
 /// Pumps a few frames without waiting for repeating animations to settle.
@@ -544,16 +577,21 @@ Future<void> precacheScreen(WidgetTester tester) async {
           (image, e),
     ];
     if (pending.isEmpty) return;
-    await tester.runAsync(() async {
-      for (final (image, e) in pending) {
-        // An image that never loads (a network URL) must not hang the shot.
-        await precacheImage(
-          image,
-          e,
-          onError: (_, _) {},
-        ).timeout(const Duration(seconds: 3), onTimeout: () {});
-      }
-    });
+    var left = pending.length;
+    for (final (image, e) in pending) {
+      unawaited(
+        precacheImage(image, e, onError: (_, _) {}).whenComplete(() => left--),
+      );
+    }
+    // The disk and the decoder answer in real time, what waits for them goes
+    // on with a pump: a picture read from a file takes a few turns. One that
+    // never loads (a network URL) must not hang the shot: 3 s for all.
+    for (var i = 0; i < 100 && left > 0; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump();
+    }
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
@@ -612,6 +650,34 @@ Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
   await settle(tester, 2);
   await tester.tap(more);
   await settle(tester, 8);
+}
+
+/// Picks a kind in the open «Add a source» window (DSN-054): first the place
+/// it lies in (a computer, a media server, a cloud), then the kind.
+Future<void> pickSourceKind(WidgetTester tester, SourceType type) async {
+  Future<void> press(String key) async {
+    final f = find.byKey(ValueKey(key));
+    await tester.ensureVisible(f);
+    await settle(tester, 3);
+    await tester.tap(f);
+    await settle(tester, 6);
+  }
+
+  final place = SourcePlace.values
+      .where((p) => p.types.contains(type))
+      .firstOrNull;
+  if (place == null) return press('source-place-${type.name}');
+  await press('source-place-${place.name}');
+  await press('source-kind-${type.name}');
+}
+
+/// Opens the closed «Name and options» of a source's form.
+Future<void> openSourceOptions(WidgetTester tester) async {
+  final f = find.byKey(const ValueKey('source-options'));
+  await tester.ensureVisible(f);
+  await settle(tester, 3);
+  await tester.tap(f);
+  await settle(tester, 6);
 }
 
 /// Scrolls [f] to the middle of the page: at its very top it would lie

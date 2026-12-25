@@ -77,16 +77,13 @@ void main() {
       await settle(tester);
       await tester.tap(find.text(en.addSourceTitle).first);
       await settle(tester, 4);
-      final tile = tester.widget<ListTile>(
-        find.ancestor(
-          of: find.text('Nextcloud'),
-          matching: find.byType(ListTile),
-        ),
+      // Without the core it is not there at all (DSN-054).
+      expect(
+        find.byKey(const ValueKey('source-place-cloud')),
+        link == null ? findsNothing : findsOneWidget,
       );
-      expect(tile.enabled, link != null);
       if (link != null) {
-        await tester.tap(find.text('Nextcloud'));
-        await settle(tester, 4);
+        await pickSourceKind(tester, SourceType.nextcloud);
         expect(find.byType(NextcloudSourceForm), findsOneWidget);
         expect(find.text(en.nextcloudIntro), findsOneWidget);
       }

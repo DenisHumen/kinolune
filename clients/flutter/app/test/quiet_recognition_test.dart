@@ -191,7 +191,7 @@ void main() {
     await t.tap(_key('home-review-banner'));
     await settle(t, 6);
     expect(find.byType(ReviewInboxScreen), findsOneWidget);
-    await t.pageBack();
+    Navigator.of(t.element(find.byType(ReviewInboxScreen))).pop();
     await settle(t, 6);
 
     await _open(t, s, Section.movies);

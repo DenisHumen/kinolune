@@ -48,31 +48,41 @@ const _rare = {
   'about': ['storage'],
 };
 
-/// Every `settings-section-*` on the page, built or not yet scrolled to.
-Set<String> _sections() => {
-  for (final e
-      in find
-          .byWidgetPredicate(
-            (w) =>
-                w.key is ValueKey<String> &&
-                (w.key! as ValueKey<String>).value.startsWith(
-                  'settings-section-',
-                ),
-            skipOffstage: false,
-          )
-          .evaluate())
-    (e.widget.key! as ValueKey<String>).value.substring(
-      'settings-section-'.length,
-    ),
-};
+/// Every `settings-section-*` of group [g] (the page of a computer shows the
+/// next groups under it), or of the whole page.
+Set<String> _sections([String? g]) {
+  final sections = find.byWidgetPredicate(
+    (w) =>
+        w.key is ValueKey<String> &&
+        (w.key! as ValueKey<String>).value.startsWith('settings-section-'),
+    skipOffstage: false,
+  );
+  return {
+    for (final e
+        in (g == null
+                ? sections
+                : find.descendant(
+                    of: find.byKey(
+                      ValueKey('settings-body-$g'),
+                      skipOffstage: false,
+                    ),
+                    matching: sections,
+                    skipOffstage: false,
+                  ))
+            .evaluate())
+      (e.widget.key! as ValueKey<String>).value.substring(
+        'settings-section-'.length,
+      ),
+  };
+}
 
 Finder _section(String name) =>
     find.byKey(ValueKey('settings-section-$name'), skipOffstage: false);
 
 Finder _group(String name) => find.byKey(ValueKey('settings-group-$name'));
 
-Finder get _switch =>
-    find.byKey(const ValueKey('settings-advanced'), skipOffstage: false);
+Finder _switch(String g) =>
+    find.byKey(ValueKey('settings-advanced-$g'), skipOffstage: false);
 
 Future<void> _open(
   WidgetTester t,
@@ -91,10 +101,10 @@ Future<void> _close(WidgetTester t) async {
   await settle(t, 2);
 }
 
-Future<void> _tapSwitch(WidgetTester t) async {
-  await t.ensureVisible(_switch);
+Future<void> _tapSwitch(WidgetTester t, String g) async {
+  await t.ensureVisible(_switch(g));
   await settle(t, 3);
-  await t.tap(_switch);
+  await t.tap(_switch(g));
   await settle(t, 6);
 }
 
@@ -113,9 +123,9 @@ void main() {
     expect(groups, _simple.keys.toList());
     expect(groups.length, lessThanOrEqualTo(8));
     // Library & sources first and open: the main thing to set up.
-    expect(_sections(), {'library'});
-    expect(find.byKey(const ValueKey('settings-group-title')), findsOneWidget);
-    expect(_switch, findsOneWidget);
+    expect(_sections('library'), {'library'});
+    expect(find.byKey(const ValueKey('settings-group-title')), findsWidgets);
+    expect(_switch('library'), findsOneWidget);
     expect(s.advancedSettingsGroups.value, isEmpty);
     await _close(t);
   });
@@ -130,35 +140,35 @@ void main() {
     for (final g in _simple.keys) {
       await t.tap(_group(g));
       await settle(t, 6);
-      expect(_sections(), _simple[g]!.toSet(), reason: g);
-      seen.addAll(_sections());
-      expect(_switch, _rare.containsKey(g) ? findsOneWidget : findsNothing);
+      expect(_sections(g), _simple[g]!.toSet(), reason: g);
+      seen.addAll(_sections(g));
+      expect(_switch(g), _rare.containsKey(g) ? findsOneWidget : findsNothing);
     }
     // The switch of one group opens the rare sections of that group only.
     await t.tap(_group('about'));
     await settle(t, 6);
-    await _tapSwitch(t);
+    await _tapSwitch(t, 'about');
     expect(s.advancedSettingsGroups.value, {SettingsGroup.about});
     expect(await prefs.read(Preferences.settingsAdvancedGroups), 'about');
-    expect(_sections(), {..._simple['about']!, ..._rare['about']!});
+    expect(_sections('about'), {..._simple['about']!, ..._rare['about']!});
     for (final g in _simple.keys) {
       if (g == 'about') continue;
       await t.tap(_group(g));
       await settle(t, 6);
-      expect(_sections(), _simple[g]!.toSet(), reason: '$g stays closed');
+      expect(_sections(g), _simple[g]!.toSet(), reason: '$g stays closed');
       if (_rare.containsKey(g)) {
-        expect(t.widget<SettingsSwitchTile>(_switch).value, isFalse);
+        expect(t.widget<SettingsSwitchTile>(_switch(g)).value, isFalse);
       }
     }
     // Each group's own switch opens its rare sections, after the switch.
     for (final g in _rare.keys) {
       await t.tap(_group(g));
       await settle(t, 6);
-      if (g != 'about') await _tapSwitch(t);
+      if (g != 'about') await _tapSwitch(t, g);
       final all = {..._simple[g]!, ..._rare[g]!};
-      expect(_sections(), all, reason: g);
-      seen.addAll(_sections());
-      final switchY = t.getTopLeft(_switch).dy;
+      expect(_sections(g), all, reason: g);
+      seen.addAll(_sections(g));
+      final switchY = t.getTopLeft(_switch(g)).dy;
       for (final r in _rare[g]!) {
         expect(t.getTopLeft(_section(r)).dy, greaterThan(switchY), reason: r);
       }
@@ -184,7 +194,7 @@ void main() {
     });
     await _open(t, again);
     expect(_section('metadata'), findsOneWidget);
-    await _tapSwitch(t);
+    await _tapSwitch(t, 'library');
     expect(_section('metadata'), findsNothing);
     expect(again.advancedSettingsGroups.value, {
       SettingsGroup.playback,
@@ -215,12 +225,12 @@ void main() {
     for (final g in _rare.keys) {
       await t.tap(_group(g));
       await settle(t, 6);
-      expect(_sections(), {..._simple[g]!, ..._rare[g]!}, reason: g);
+      expect(_sections(g), {..._simple[g]!, ..._rare[g]!}, reason: g);
     }
     // Moved once: closing one group now stays closed after a restart.
     await t.tap(_group('library'));
     await settle(t, 6);
-    await _tapSwitch(t);
+    await _tapSwitch(t, 'library');
     await _close(t);
     final again = await demoServices(preferences: on);
     expect(
@@ -245,6 +255,96 @@ void main() {
     expect(s3.advancedSettingsGroups.value, {SettingsGroup.playback});
   });
 
+  testWidgets('desktop: one page of all groups, the lens goes along', (
+    t,
+  ) async {
+    final s = await demoServices(preferences: MemoryPreferences());
+    await _open(t, s);
+    bool lit(String g) =>
+        t
+            .widget<Semantics>(
+              find
+                  .ancestor(of: _group(g), matching: find.byType(Semantics))
+                  .first,
+            )
+            .properties
+            .selected ??
+        false;
+    expect(lit('library'), isTrue);
+    // The next group follows on the same page: no empty half.
+    final page = find.byKey(const ValueKey('settings-content'));
+    expect(
+      find.descendant(of: page, matching: find.text(_en.settingsGroupPlayback)),
+      findsWidgets,
+    );
+    // Opened in the middle, the groups before it are above.
+    await t.tap(_group('interface'));
+    await settle(t, 8);
+    expect(lit('interface'), isTrue);
+    final position = t.state<ScrollableState>(settingsContent()).position;
+    expect(position.pixels, 0);
+    expect(position.minScrollExtent, lessThan(0));
+    position.jumpTo(-240);
+    await settle(t, 6);
+    expect(lit('playback'), isTrue);
+    expect(lit('interface'), isFalse);
+    // Tab goes into the page where it is, not back to its start.
+    await t.tap(_group('interface'));
+    await settle(t, 8);
+    for (var i = 0; i < 5; i++) {
+      await pressKey(t, LogicalKeyboardKey.tab);
+    }
+    expect(position.pixels, greaterThan(-120));
+    await _close(t);
+  });
+
+  testWidgets('search shows the rows found, not whole sections', (t) async {
+    final s = await demoServices(preferences: MemoryPreferences());
+    await _open(t, s);
+    final field = find.byKey(const ValueKey('settings-search'));
+    await t.enterText(field, _en.settingsSkipInterval.toLowerCase());
+    await settle(t, 4);
+    expect(
+      find.byKey(const ValueKey('settings-skip-interval')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.text(_en.settingsContinuousPlayback), findsNothing);
+    // Where it is without the search.
+    expect(find.text(_en.settingsGroupPlayback), findsWidgets);
+    // The name of a section brings all of it.
+    await t.enterText(field, _en.settingsMusicTitle);
+    await settle(t, 4);
+    expect(find.text(_en.settingsMusicGapless), findsOneWidget);
+    expect(find.text(_en.settingsMusicReplayGain), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('a choice opens out of its row, one of them ticked', (t) async {
+    final s = await demoServices(preferences: MemoryPreferences());
+    await _open(t, s);
+    await t.tap(_group('playback'));
+    await settle(t, 6);
+    final row = find.byKey(const ValueKey('settings-skip-interval'));
+    // The answer stands at the row.
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(_en.settingsSkipSeconds(10)),
+      ),
+      findsOneWidget,
+    );
+    await t.ensureVisible(row);
+    await settle(t, 3);
+    await t.tap(row);
+    await settle(t, 6);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(find.text(_en.settingsSkipIntervalSubtitle), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('settings-skip-interval-3')));
+    await settle(t, 6);
+    expect(s.skipSeconds.value, 30);
+    await _close(t);
+  });
+
   testWidgets('search finds a rare setting with the switch off', (t) async {
     final s = await demoServices(preferences: MemoryPreferences());
     await _open(t, s);
@@ -253,7 +353,7 @@ void main() {
     await settle(t, 4);
     expect(_section('storage'), findsOneWidget);
     expect(_section('library'), findsNothing);
-    expect(_switch, findsNothing);
+    expect(_switch('about'), findsNothing);
     expect(s.advancedSettingsGroups.value, isEmpty);
 
     // Another rare row, by a word of its title.
@@ -280,7 +380,7 @@ void main() {
     await settle(t, 4);
     expect(_section('library'), findsOneWidget);
     expect(_section('storage'), findsNothing);
-    expect(_switch, findsOneWidget);
+    expect(_switch('library'), findsOneWidget);
     await _close(t);
   });
 
@@ -294,7 +394,7 @@ void main() {
     expect(find.byType(SettingsGroupScreen), findsOneWidget);
     expect(_section('playback'), findsOneWidget);
     // «Дополнительно» here opens Playback's rare sections only.
-    await _tapSwitch(t);
+    await _tapSwitch(t, 'playback');
     expect(_section('music'), findsOneWidget);
     expect(s.advancedSettingsGroups.value, {SettingsGroup.playback});
     // The bar scrolled away with the switch: back to the top first.
@@ -308,7 +408,7 @@ void main() {
     await settle(t, 10);
     expect(_section('library'), findsOneWidget);
     expect(_section('metadata'), findsNothing);
-    expect(t.widget<SettingsSwitchTile>(_switch).value, isFalse);
+    expect(t.widget<SettingsSwitchTile>(_switch('library')).value, isFalse);
     await _close(t);
   });
 
@@ -336,10 +436,14 @@ void main() {
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t, 10);
     expect(find.byType(SettingsGroupScreen), findsOneWidget);
-    for (var i = 0; i < 60 && !on(_switch); i++) {
+    for (var i = 0; i < 60 && !on(_switch('playback')); i++) {
       await pressKey(t, LogicalKeyboardKey.arrowDown);
     }
-    expect(on(_switch), isTrue, reason: 'focus never reached the switch');
+    expect(
+      on(_switch('playback')),
+      isTrue,
+      reason: 'focus never reached the switch',
+    );
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t, 6);
     expect(s.advancedSettingsGroups.value, {SettingsGroup.playback});
@@ -376,16 +480,16 @@ void main() {
     expect(ownClient, findsNothing);
     // The group has no rare section of its own, yet the switch is here and
     // names what it opens.
-    expect(_switch, findsOneWidget);
+    expect(_switch('devices'), findsOneWidget);
     expect(
       find.textContaining(_en.traktOwnClientTitle, skipOffstage: false),
       findsOneWidget,
     );
-    await _tapSwitch(t);
+    await _tapSwitch(t, 'devices');
     expect(ownClient, findsOneWidget);
     expect(s.advancedSettingsGroups.value, {SettingsGroup.devices});
     // Closed again, the search still finds the own app's rows.
-    await _tapSwitch(t);
+    await _tapSwitch(t, 'devices');
     expect(ownClient, findsNothing);
     await t.enterText(
       find.byKey(const ValueKey('settings-search')),
@@ -473,7 +577,7 @@ void main() {
       await t.tap(_group('about'));
       await settle(t, 10);
       await capture(t, '02-group-$name');
-      await _tapSwitch(t);
+      await _tapSwitch(t, 'about');
       await capture(t, '03-more-$name');
       await _close(t);
     });

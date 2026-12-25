@@ -74,7 +74,8 @@ void main() {
     await t.tap(field);
     await settle(t, 2);
     expect(typing(), isTrue);
-    await t.tap(find.byType(PosterCard).first);
+    // One film answers: it is the banner (DSN-054).
+    await t.tap(find.byKey(const ValueKey('search-best-open')));
     await settle(t, 6);
     t.state<NavigatorState>(find.byType(Navigator).last).pop();
     await settle(t, 6);

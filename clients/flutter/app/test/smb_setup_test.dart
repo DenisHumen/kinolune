@@ -19,6 +19,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_address.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -105,7 +106,7 @@ Future<void> _startSmb(WidgetTester t, AppLocalizations l) async {
   await t.ensureVisible(find.text(l.addSourceTitle).first);
   await t.tap(find.text(l.addSourceTitle).first);
   await settle(t, 6);
-  await t.tap(find.text(l.sourcesTypeSmb));
+  await pickSourceKind(t, SourceType.smb);
   await settle(t, 6);
 }
 
@@ -260,11 +261,8 @@ void main() {
       for (final s in ['Media', 'smb_shared', 'public']) {
         expect(find.byKey(ValueKey('smb-share-$s')), findsOneWidget);
       }
-      final use = t.widget<ButtonStyleButton>(
-        find.byKey(const ValueKey('smb-use-folder')),
-      );
-      expect(use.onPressed, isNull, reason: 'a share must be opened first');
-      expect(find.text(en.sourcesSmbSetupPickShareFirst), findsOneWidget);
+      // Among the shared folders there is nothing to take yet.
+      expect(find.byKey(const ValueKey('smb-use-folder')), findsNothing);
       await _tapKey(t, 'smb-share-Media');
       // BUG-179: not the app's own folders.
       expect(find.textContaining('.kinolune'), findsNothing);
@@ -323,7 +321,7 @@ void main() {
       await _tapKey(t, 'smb-next');
       await _signIn(t);
       expect(find.text(en.sourcesSmbErrorUnreachable), findsOneWidget);
-      await t.tap(find.byTooltip(en.commonBack).last);
+      await t.tap(find.byKey(const ValueKey('form-back')));
       await settle(t, 4);
       await _enter(t, 'smb-server', '192.168.1.10');
       await _tapKey(t, 'smb-next');
@@ -338,7 +336,7 @@ void main() {
       _fake(services).smbServers = [
         FakeSmbServer(address: '192.168.1.10', guestShares: const {}),
       ];
-      await t.tap(find.byTooltip(en.commonBack).last);
+      await t.tap(find.byKey(const ValueKey('form-back')));
       await settle(t, 4);
       await _tapKey(t, 'smb-guest');
       _fake(services).nextError = const SourceException(
@@ -398,7 +396,7 @@ void main() {
       );
       await _tapKey(t, 'smb-use-folder');
       expect(find.text(en.sourcesErrorSecretTimeout), findsOneWidget);
-      final use = t.widget<ButtonStyleButton>(
+      final use = t.widget<FormAction>(
         find.byKey(const ValueKey('smb-use-folder')),
       );
       expect(use.onPressed, isNotNull);
@@ -586,7 +584,7 @@ void main() {
         expect(find.byKey(const ValueKey('smb-folder-films')), findsOne);
         expect(t.takeException(), isNull);
         _fake(services).smbServers = [hiding(owners)];
-        await t.tap(find.byTooltip(ru.commonBack).last);
+        await t.tap(find.byKey(const ValueKey('form-back')));
         await settle(t, 6);
         await _tapKey(t, 'smb-connect');
         await capture(t, 'ui-031/03-usual-name-found-$name');
@@ -673,6 +671,19 @@ void main() {
       expect(_fake(services).drafts.single.address, 'smb://192.168.1.10/Media');
     });
 
+    testWidgets('TV: the remote stands on the address while searching', (
+      t,
+    ) async {
+      await _open(
+        t,
+        size: const Size(1920, 1080),
+        formFactor: FormFactor.tv,
+        discovery: const _SilentDiscovery(),
+      );
+      await _startSmb(t, en);
+      expect(_focused(find.byKey(const ValueKey('smb-server'))), isTrue);
+    });
+
     testWidgets('TV: the remote picks a server and a folder', (t) async {
       final services = await _open(
         t,
@@ -723,7 +734,7 @@ void main() {
           dpr: dpr,
         );
         Future<void> back() async {
-          await t.tap(find.byTooltip(en.commonBack).last);
+          await t.tap(find.byKey(const ValueKey('form-back')));
           await settle(t, 6);
           expect(t.takeException(), isNull);
           expect(find.byType(ErrorWidget), findsNothing);
@@ -792,9 +803,70 @@ void main() {
           )
           .data!;
       expect(text, contains(en.sourcesSmbSetupDiscoveryFailed));
-      expect(text, contains(en.sourcesSmbSetupNotListed));
       expect(text, isNot(contains(en.sourcesSmbSetupSearching)));
-      expect(text, isNot(contains(en.sourcesSmbSetupWindowsFirewall)));
+      // How to go on is one press away (DSN-054).
+      expect(find.text(en.sourcesSmbSetupNotListed), findsNothing);
+      await _tapKey(t, 'smb-discovery-help');
+      expect(find.text(en.sourcesSmbSetupNotListed), findsOneWidget);
+      expect(find.text(en.sourcesSmbSetupWindowsFirewall), findsNothing);
+    });
+
+    testWidgets('nobody answers: the ring stops, the advice opens', (t) async {
+      await _open(t, discovery: const _SilentDiscovery());
+      await _startSmb(t, en);
+      expect(find.text(en.sourcesSmbSetupSearching), findsOneWidget);
+      expect(find.text(en.sourcesSmbSetupNotListed), findsNothing);
+      await t.pump(kSearchPatience);
+      await settle(t, 6);
+      expect(find.text(en.sourcesSmbSetupSearching), findsNothing);
+      expect(find.text(en.sourcesSmbSetupNobody), findsOneWidget);
+      expect(find.text(en.sourcesSmbSetupNotListed), findsOneWidget);
+    });
+
+    testWidgets('«Back» of the device goes one step back', (t) async {
+      await _open(t, discovery: _nas);
+      await _startSmb(t, en);
+      await _enter(t, 'smb-server', '192.168.1.10');
+      await _tapKey(t, 'smb-next');
+      await _signIn(t);
+      await _tapKey(t, 'smb-share-Media');
+      expect(find.text(en.sourcesSmbSetupStep(3, 3)), findsOneWidget);
+      expect(find.byKey(const ValueKey('smb-use-folder')), findsOneWidget);
+      Future<void> back() async {
+        await t.binding.handlePopRoute();
+        await settle(t, 6);
+      }
+
+      // Out of the folder, to the sign-in with its answers, to the address.
+      await back();
+      expect(find.byKey(const ValueKey('smb-share-Media')), findsOneWidget);
+      await back();
+      expect(find.text(en.sourcesSmbSetupStep(2, 3)), findsOneWidget);
+      String text(String key) => t
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
+          .text;
+      expect(text('smb-user'), isNotEmpty);
+      expect(text('smb-password'), isNotEmpty);
+      await back();
+      expect(find.text(en.sourcesSmbSetupStep(1, 3)), findsOneWidget);
+      expect(text('smb-server'), '192.168.1.10');
+      // The kinds, the places, and only then the window closes.
+      await back();
+      expect(find.byKey(const ValueKey('source-kind-smb')), findsOneWidget);
+      await back();
+      expect(
+        find.byKey(const ValueKey('source-place-network')),
+        findsOneWidget,
+      );
+      await back();
+      expect(find.byKey(const ValueKey('source-place-network')), findsNothing);
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('Windows names the firewall', (t) async {
@@ -811,7 +883,8 @@ void main() {
             )
             .data!;
         expect(text, contains(en.sourcesSmbSetupSearching));
-        expect(text, contains(en.sourcesSmbSetupWindowsFirewall));
+        await _tapKey(t, 'smb-discovery-help');
+        expect(find.text(en.sourcesSmbSetupWindowsFirewall), findsOneWidget);
         await capture(t, 'ui-029/02-search-hint-windows');
       } finally {
         debugDefaultTargetPlatformOverride = null;

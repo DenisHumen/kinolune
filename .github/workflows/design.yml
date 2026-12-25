@@ -18,12 +18,14 @@ on:
     types: [opened, reopened, ready_for_review, synchronize]
     paths:
       - "design/**"
+      - "distro/branding/plymouth/**"
       - "distro/admin/internal/webui/static/tokens.css"
       - ".github/workflows/design.yml"
   push:
     branches: [main]
     paths:
       - "design/**"
+      - "distro/branding/plymouth/**"
       - "distro/admin/internal/webui/static/tokens.css"
   workflow_dispatch:
 

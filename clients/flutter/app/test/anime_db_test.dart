@@ -269,7 +269,7 @@ void main() {
         alignment: name == 'phone' ? 0.15 : 0.3,
       );
       await settle(t, 4);
-      expect(find.text(ru.settingsAnimeDbCheckNow), findsOneWidget);
+      expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
       await capture(t, '0${name == 'desktop' ? 1 : 2}-settings-$name');
 
       if (name == 'desktop') {
@@ -280,6 +280,8 @@ void main() {
         await t.ensureVisible(about);
         await settle(t, 2);
         await t.tap(about);
+        await settle(t, 8);
+        await t.tap(find.byKey(const ValueKey('about-attribution')));
         await settle(t, 8);
         final notice = find.text(ru.aboutAnimeDbHeading);
         await t.ensureVisible(notice);

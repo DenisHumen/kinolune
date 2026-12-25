@@ -12,8 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/devices_screen.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
+import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
@@ -50,17 +52,21 @@ Future<void> _tapText(WidgetTester tester, String text) async {
   await settle(tester, 10);
 }
 
-/// Settings → Devices: the section title and the tile both say "Devices";
-/// the tile is the last one once scrolled into view.
+/// Settings → Devices. On a phone and a TV the group with nothing but the
+/// devices opens them at once (DSN-054); elsewhere the tile does, the last
+/// "Devices" once scrolled into view.
 Future<void> _openDevices(WidgetTester tester) async {
-  for (var i = 0; i < 2; i++) {
-    // DSN-029: in the «devices» group of Settings.
-    await openSettingsGroup(tester, 'devices');
-    await tester.ensureVisible(find.text('Devices').last);
-    await settle(tester, 4);
+  // DSN-029: in the «devices» group of Settings.
+  await openSettingsGroup(tester, 'devices');
+  if (find.byType(DevicesScreen).evaluate().isEmpty) {
+    for (var i = 0; i < 2; i++) {
+      await tester.ensureVisible(find.text('Devices').last);
+      await settle(tester, 4);
+    }
+    await tester.tap(find.text('Devices').last);
+    await settle(tester, 10);
   }
-  await tester.tap(find.text('Devices').last);
-  await settle(tester, 10);
+  expect(find.byType(DevicesScreen), findsOneWidget);
 }
 
 /// Settings → About, the last section.
@@ -116,8 +122,12 @@ final _twitchShots = <_Shot>[
   }),
   _Shot('twitch-channel', Section.home, (t, s) async {
     await _openStreams(t, s);
-    await t.tap(find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+    final channel = find.byKey(const ValueKey('twitch-favorite-pixelheron'));
+    await bringIntoView(t, channel);
+    await settle(t, 3);
+    await t.tap(channel);
     await settle(t, 10);
+    expect(find.byType(TwitchChannelScreen), findsOneWidget);
   }),
 ];
 
@@ -206,11 +216,11 @@ final _desktopShots = <_Shot>[
   }),
   // MUS-004: the music Library, an artist page.
   _Shot('music-library', Section.music, (t, _) async {
-    await t.tap(find.byKey(const ValueKey('music-tab-library')));
+    await t.tap(find.byKey(const ValueKey('music-section-albums')));
     await settle(t, 6);
   }),
   _Shot('music-artist', Section.music, (t, _) async {
-    await t.tap(find.byKey(const ValueKey('music-tab-library')));
+    await t.tap(find.byKey(const ValueKey('music-section-albums')));
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('music-section-artists')));
     await settle(t, 6);
@@ -233,7 +243,11 @@ final _desktopShots = <_Shot>[
   _Shot('add-source', Section.settings, (t, _) async {
     await openSettingsGroup(t, 'library');
     await _tapText(t, 'Add source');
-    await _tapText(t, 'SMB share (Windows, NAS)');
+    // DSN-054: the place first, then what stands there.
+    await t.tap(find.byKey(const ValueKey('source-place-network')));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('source-kind-smb')));
+    await settle(t, 6);
     // UI-028: server first, then sign in, then pick the folder.
     await t.enterText(find.byKey(const ValueKey('smb-server')), 'nas.local');
     await t.tap(find.byKey(const ValueKey('smb-next')));
@@ -251,6 +265,12 @@ final _desktopShots = <_Shot>[
   }),
   _Shot('about-licences', Section.settings, (t, _) async {
     await _openAbout(t);
+    // DSN-054: on a page of their own.
+    final licences = find.byKey(const ValueKey('about-licences'));
+    await t.ensureVisible(licences);
+    await settle(t, 4);
+    await t.tap(licences);
+    await settle(t, 8);
     await t.ensureVisible(find.text('Libraries under the LGPL'));
     await settle(t, 4);
   }),

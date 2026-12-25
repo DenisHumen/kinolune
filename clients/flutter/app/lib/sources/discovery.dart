@@ -87,6 +87,10 @@ class DiscoveredServer {
       : address == other.address;
 }
 
+/// How long a page shows that it looks around before it says that nobody has
+/// answered; the search itself goes on for as long as the page is open.
+const kSearchPatience = Duration(seconds: 6);
+
 /// LAN discovery of shares (SMB, WebDAV, NFS) for the add flow.
 ///
 /// `pa-discovery` (NET-009, mDNS/DNS-SD) through pa_core is

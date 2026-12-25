@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: Plymouth looks for the times of the last start (/var/lib/plymouth/boot-duration)
+# when it moves from the initramfs into the system. On an image-based system /var is mounted
+# only after that, so the bar would never know how far the start is. Telling Plymouth once more
+# where the root is makes it read them. A new computer has no last start: it gets the times of a
+# typical one, or Plymouth would count on a minute and the bar would stay near its beginning.
+[Unit]
+Description=Times of the last start for the start screen
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/plymouth
+After=plymouth-start.service local-fs.target
+Before=sysinit.target
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/bin/sh -c 'test -s /var/lib/plymouth/boot-duration || install -D -m 0644 /usr/share/kinolune-os/boot-duration /var/lib/plymouth/boot-duration'
+ExecStart=-/usr/bin/plymouth update-root-fs --new-root-dir=/
+
+[Install]
+WantedBy=sysinit.target

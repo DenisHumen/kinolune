@@ -22,7 +22,6 @@ class RecommendationsSettingsSection extends StatelessWidget {
       key: const ValueKey('settings-section-recommendations'),
       icon: Icons.auto_awesome_outlined,
       title: l.settingsRecommendationsTitle,
-      subtitle: l.settingsRecommendationsSubtitle,
       children: [
         ValueListenableBuilder<bool>(
           valueListenable: services.recommendationsEnabled,

@@ -4,6 +4,9 @@
 // core's panels turned into the app's model (links checked again).
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/features/twitch/chat/chat_model.dart';
+import 'package:kinolune/features/twitch/chat/chat_panel.dart';
+import 'package:kinolune/features/twitch/chat/chat_view.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/channel/channel_links.dart';
@@ -24,8 +27,6 @@ Widget _harness(Widget child) => FormFactorScope(
     home: Scaffold(body: SizedBox(width: 360, height: 600, child: child)),
   ),
 );
-
-const _chat = Text('chat lines', key: ValueKey('fake-chat'));
 
 core.CoreTwitchPanelRun _text(String t, {bool bold = false}) =>
     core.CoreTwitchPanelRun(text: t, bold: bold, linkUrl: null, isBreak: false);
@@ -99,97 +100,70 @@ void main() {
     expect(p.links.length, 1);
   });
 
-  testWidgets('no links: the side panel is the chat alone', (t) async {
-    await t.pumpWidget(
-      _harness(
-        TwitchChatWithLinks(
-          chat: _chat,
-          links: ChannelLinksData.of('Just a description', null),
-          channelUrl: 'https://www.twitch.tv/cozy',
-        ),
-      ),
-    );
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('fake-chat')), findsOneWidget);
-    expect(find.byKey(const ValueKey('twitch-side-tab-links')), findsNothing);
+  testWidgets('no links: nothing beside the chat', (t) async {
+    final data = ChannelLinksData.of('Just a description', null);
+    expect(twitchHasLinks(data), isFalse);
+    expect(twitchChatLinks(data, 'https://www.twitch.tv/cozy'), isNull);
+    expect(twitchChatLinks(null, 'https://www.twitch.tv/cozy'), isNull);
   });
 
-  testWidgets('links: «Чат | Ссылки канала», the chat stays mounted', (
-    t,
-  ) async {
+  testWidgets('links: the last of the lists over the chat, which stays '
+      'mounted under it', (t) async {
+    final data = ChannelLinksData.of(
+      'Shop: https://shop.example.com/cozy',
+      channelPanelsFromCore(_panels),
+    );
     await t.pumpWidget(
       _harness(
-        TwitchChatWithLinks(
-          chat: _chat,
-          links: ChannelLinksData.of(
-            'Shop: https://shop.example.com/cozy',
-            channelPanelsFromCore(_panels),
-          ),
-          channelUrl: 'https://www.twitch.tv/cozy',
+        TwitchChatPanel(
+          feed: ManualChatFeed(channel: 'cozy'),
+          links: twitchChatLinks(data, 'https://www.twitch.tv/cozy'),
+          linkCount: data.links.length,
         ),
       ),
     );
-    await t.pumpAndSettle();
-    final l = t.element(find.byType(TwitchChatWithLinks)).l10n;
-    expect(find.text(l.twitchChatUxTabChat), findsOneWidget);
-    expect(find.byType(ChannelLinksTabLabel), findsOneWidget);
-    expect(find.byKey(const ValueKey('fake-chat')), findsOneWidget);
+    await t.pump();
+    final tab = find.byKey(const ValueKey('twitch-side-tab-links'));
+    expect(find.byKey(const ValueKey('twitch-chat-tab-all')), findsOneWidget);
+    expect(tab, findsOneWidget);
+    // Nobody can be named yet: no «Mentions».
+    expect(
+      find.byKey(const ValueKey('twitch-chat-tab-mentions')),
+      findsNothing,
+    );
 
-    await t.tap(find.byKey(const ValueKey('twitch-side-tab-links')));
-    await t.pumpAndSettle();
+    await t.tap(tab);
+    await t.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('twitch-panel-901')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('twitch-channel-extensions')),
       findsOneWidget,
     );
-    // Hidden by the IndexedStack, not removed.
-    expect(
-      find.byKey(const ValueKey('fake-chat'), skipOffstage: false),
-      findsOneWidget,
-    );
-
-    await t.tap(find.byKey(const ValueKey('twitch-side-tab-chat')));
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('fake-chat')), findsOneWidget);
+    // Hidden, not removed: the chat keeps its lines and its listener.
+    expect(find.byType(TwitchChatView), findsNothing);
+    expect(find.byType(TwitchChatView, skipOffstage: false), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('links that come later do not start the chat over', (t) async {
-    final built = <int>[];
-    Widget side(ChannelLinksData? links) => _harness(
-      TwitchChatWithLinks(
-        chat: _CountingChat(built),
-        links: links,
-        channelUrl: 'https://www.twitch.tv/cozy',
+    final feed = ManualChatFeed(channel: 'cozy');
+    Widget side(ChannelLinksData? data) => _harness(
+      TwitchChatPanel(
+        feed: feed,
+        links: twitchChatLinks(data, 'https://www.twitch.tv/cozy'),
+        linkCount: data?.links.length ?? 0,
       ),
     );
     await t.pumpWidget(side(null));
-    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('twitch-side-tab-links')), findsNothing);
+    final before = t.state(find.byType(TwitchChatView));
     await t.pumpWidget(
       side(ChannelLinksData.of('https://shop.example.com/cozy', null)),
     );
-    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('twitch-side-tab-links')), findsOneWidget);
-    expect(built, [1]);
+    expect(t.state(find.byType(TwitchChatView)), same(before));
+    await t.pumpWidget(const SizedBox());
   });
-}
-
-/// Notes each time its state starts.
-class _CountingChat extends StatefulWidget {
-  const _CountingChat(this.started);
-
-  final List<int> started;
-
-  @override
-  State<_CountingChat> createState() => _CountingChatState();
-}
-
-class _CountingChatState extends State<_CountingChat> {
-  @override
-  void initState() {
-    super.initState();
-    widget.started.add(1);
-  }
-
-  @override
-  Widget build(BuildContext context) => const Text('chat lines');
 }

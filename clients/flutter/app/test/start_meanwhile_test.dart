@@ -45,6 +45,7 @@ import 'package:kinolune/start/late_sources.dart';
 import 'package:kinolune/start/late_twitch_backend.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/twitch/live_notifications.dart';
+import 'package:kinolune/widgets/focusable.dart' show KButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart'
     show
@@ -954,16 +955,21 @@ void main() {
       ),
     );
     await t.pump();
-    final save = find.byKey(const ValueKey('settings-ai-save'));
+    // The fields save themselves (DSN-054): there are none before that.
+    final mode = find.byKey(const ValueKey('settings-ai-mode'));
+    final model = find.byKey(const ValueKey('settings-ai-model'));
     expect(find.byKey(const ValueKey('settings-ai-waits')), findsOneWidget);
-    expect(save, findsNothing);
+    expect(mode, findsNothing);
+    expect(model, findsNothing);
     (s.sourceManager as LateSourceManager).attach(FakeSourceManager(s.library));
     store.answered.complete();
     unawaited(s.initRest());
     await settle(t, 6);
     expect(find.text('https://ai.test/v1'), findsOneWidget);
-    await t.tap(save);
+    await t.enterText(model, 'model-y');
+    await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t, 4);
+    expect(prefs.values[Preferences.aiModel], 'model-y');
     expect(prefs.values[Preferences.aiEndpoint], 'https://ai.test/v1');
     expect(store.values[SecureStore.aiKey], 'made-up');
     await _end(t);
@@ -990,8 +996,9 @@ void main() {
     );
     unawaited(s.scrobbling.load());
     await settle(t, 2);
-    Iterable<bool> enabled() =>
-        t.widgetList<TextButton>(find.byType(TextButton)).map((b) => b.enabled);
+    Iterable<bool> enabled() => t
+        .widgetList<KButton>(find.byType(KButton))
+        .map((b) => b.onPressed != null);
     expect(enabled(), [false, false]);
     expect(find.text(l.scrobbleNotConnected), findsNothing);
     final before = t.getSize(find.byType(ScrobbleSettingsSection));

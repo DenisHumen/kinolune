@@ -59,7 +59,7 @@ void main() {
       ),
     );
     await settle(t);
-    await openSettingsGroup(t, 'library');
+    await openSettingsKeys(t);
     final form = find.byKey(const ValueKey('settings-ai-fallback'));
     await t.ensureVisible(form);
     await settle(t, 2);
@@ -76,10 +76,8 @@ void main() {
       'http://localhost:11434/v1',
     );
     await t.enterText(find.byKey(const ValueKey('settings-ai-model')), 'qwen');
-    final save = find.byKey(const ValueKey('settings-ai-save'));
-    await t.ensureVisible(save);
-    await t.tap(save);
-    await settle(t, 2);
+    // Nothing to press: the field is left.
+    await leaveField(t);
     var s = services.aiFallback.value;
     expect(s.mode, AiFallbackMode.local);
     expect(s.shareNames, isFalse);
@@ -96,9 +94,7 @@ void main() {
       find.byKey(const ValueKey('settings-ai-key')),
       'sk-test-not-a-real-key', // gitleaks:allow
     );
-    await t.ensureVisible(save);
-    await t.tap(save);
-    await settle(t, 2);
+    await leaveField(t);
     s = services.aiFallback.value;
     expect(s.active, isTrue);
     expect(s.apiKey, 'sk-test-not-a-real-key'); // gitleaks:allow
@@ -127,9 +123,6 @@ void main() {
     await t.tap(mode);
     await settle(t, 2);
     await t.tap(find.byKey(const ValueKey('settings-ai-mode-0')));
-    await settle(t, 2);
-    await t.ensureVisible(save);
-    await t.tap(save);
     await settle(t, 2);
     expect(services.aiFallback.value, AiFallbackSettings.off);
     expect(await services.secureStore.read(SecureStore.aiKey), isNull);

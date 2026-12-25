@@ -497,7 +497,10 @@ void main() {
       tester,
     ) async {
       final c = await pumpPanel(tester, ManualChatFeed());
-      c.apply([LineAdded(line('spam', user: 'noisy_otter'))]);
+      c.apply([
+        const ConnectionChanged(ChatConnection.connected),
+        LineAdded(line('spam', user: 'noisy_otter')),
+      ]);
       await tester.pump();
       await tester.tap(find.textContaining('spam'));
       await tester.pumpAndSettle();

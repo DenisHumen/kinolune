@@ -18,6 +18,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_archive.dart';
 import 'package:kinolune/twitch/twitch_downloads.dart';
+import 'package:kinolune/widgets/glass_pill.dart' show FilterPill;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -55,12 +56,11 @@ void main() {
       find.byKey(const ValueKey('twitch-recording-40-paused')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('twitch-recording-40-gaps')), findsOne);
-    expect(find.text('1 gap'), findsOneWidget);
+    expect(find.textContaining('1 gap'), findsOneWidget);
     // The finished job is in the saved list, not in "In progress".
     expect(find.byKey(const ValueKey('twitch-recording-38')), findsNothing);
     expect(find.byKey(const ValueKey('twitch-saved-3')), findsOneWidget);
-    expect(find.text('Ads marked'), findsOneWidget);
+    expect(find.textContaining('Ads marked'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('twitch-recording-41-pause')));
     await t.tap(find.byKey(const ValueKey('twitch-recording-40-resume')));
@@ -74,7 +74,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('twitch-archive-tab-downloads')));
     await settle(t);
     expect(find.text('Any% practice — Neon Drift'), findsOneWidget);
-    expect(find.text('3 chapters'), findsOneWidget);
+    expect(find.textContaining('3 chapters'), findsOneWidget);
     expect(find.textContaining('Imported'), findsOneWidget);
     await capture(t, 'twi-019/03-downloads-desktop');
     await t.pumpWidget(const SizedBox());
@@ -129,10 +129,11 @@ void main() {
     await settle(t);
     await t.tap(find.byKey(const ValueKey('twitch-rule-chat')));
     await settle(t);
+    await t.tap(find.byKey(const ValueKey('twitch-rule-chat-off')));
+    await settle(t);
     await t.tap(find.byKey(const ValueKey('twitch-rule-keep-last')));
     await settle(t);
-    await t.enterText(find.byKey(const ValueKey('twitch-rule-number')), '5');
-    await t.tap(find.byKey(const ValueKey('twitch-rule-number-ok')));
+    await t.tap(find.text('the last 5'));
     await settle(t);
     rule = (await archive.rules(services.archiveProfileId)).single;
     expect(rule.categories, {'504'});
@@ -168,7 +169,11 @@ void main() {
         categories: [('501', 'Starfall Tactics'), ('503', 'Talk & Tea')],
       ),
     );
-    expect(find.text('Only 1 category'), findsOneWidget);
+    FilterPill pill(String id) =>
+        t.widget<FilterPill>(find.byKey(ValueKey('twitch-rule-category-$id')));
+    expect(pill('501').selected, isTrue);
+    expect(pill('503').selected, isFalse);
+    expect(pill('all').selected, isFalse);
     await capture(t, 'twi-019/04-record-rule-phone');
     await t.pumpWidget(const SizedBox());
   });
@@ -187,7 +192,9 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('2026-11-12 Elden Ring, Hades II — Title here'),
+      find.textContaining(
+        '2026-11-12 Starfall Tactics, Neon Drift — Title here',
+      ),
       findsWidgets,
     );
     await capture(t, 'twi-019/05-storage-settings-desktop');
@@ -245,7 +252,7 @@ void main() {
     await services.setShowTwitch(true);
     await t.pumpWidget(testApp(services, section: Section.twitch));
     await settle(t);
-    final entry = find.byKey(const ValueKey('twitch-archive-card'));
+    final entry = find.byKey(const ValueKey('twitch-archive-open'));
     if (!AppFlavor.twitchArchive) {
       expect(entry, findsNothing);
       expect(find.byKey(const ValueKey('twitch-archive')), findsNothing);

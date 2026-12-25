@@ -73,6 +73,9 @@ class AchievementsController extends ChangeNotifier
 
   /// The next check tells nobody: it finds what was done while they were off.
   bool _quiet = false;
+
+  /// Counts the profile switches: a check tells only the profile it began in.
+  int _profile = 0;
   bool _disposed = false;
 
   LibraryAchievements? get _core => switch (library) {
@@ -163,6 +166,7 @@ class AchievementsController extends ChangeNotifier
 
   /// Another profile: what waited in the queue was about the previous one.
   void profileChanged() {
+    _profile++;
     _queue.clear();
     if (!_disposed) notifyListeners();
     due();
@@ -181,6 +185,7 @@ class AchievementsController extends ChangeNotifier
   Future<void> _check() async {
     _checking = true;
     _again = false;
+    final profile = _profile;
     var fresh = const <Achievement>[];
     try {
       fresh = await _core!.checkAchievements(language());
@@ -190,7 +195,10 @@ class AchievementsController extends ChangeNotifier
     }
     _checking = false;
     if (!_started || !enabled.value) return;
-    if (_quiet) {
+    if (profile != _profile) {
+      // The previous profile's: the check asked for since is the new one's.
+      fresh = const [];
+    } else if (_quiet) {
       _quiet = false;
       fresh = const [];
     }

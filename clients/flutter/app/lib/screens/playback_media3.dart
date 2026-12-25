@@ -204,6 +204,8 @@ Future<Map<String, Object?>?> _open(
   tag: tag,
 );
 
+const kAndroidPlayerWords = ['Media3', 'ExoPlayer', 'mpv'];
+
 /// The «Плеер» tile of the playback section, on Android.
 List<Widget> androidPlayerTiles(BuildContext context) {
   if (!androidPlayerChoiceAvailable) return const [];
@@ -216,6 +218,7 @@ List<Widget> androidPlayerTiles(BuildContext context) {
         key: const ValueKey('settings-android-player'),
         icon: Icons.smart_display_outlined,
         title: l.settingsAndroidPlayer,
+        also: kAndroidPlayerWords,
         hint: l.settingsAndroidPlayerHint,
         value: player,
         options: AndroidPlayer.values,
