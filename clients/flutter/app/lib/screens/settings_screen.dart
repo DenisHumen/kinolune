@@ -46,6 +46,7 @@ import '../platform/form_factor.dart';
 import '../integration/library.dart';
 import '../integration/player.dart' show AppleEngine, FrameRateMatch;
 import '../l10n/l10n.dart';
+import '../plus/provider_proxy_tile.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_flows.dart';
 import '../profiles/profile_picker.dart';
@@ -2356,6 +2357,8 @@ class _MetadataSection extends StatelessWidget {
             onChanged: services.setMetadataLanguage,
           ),
         ),
+        // SUB-014: posters and subtitles without keys, for Kinolune+.
+        const ProviderProxyTile(),
         // DSN-054: TMDB, TheTVDB, Fanart.tv, AniDB, OpenSubtitles, the AI.
         SettingsTile(
           key: const ValueKey('settings-keys-open'),

@@ -34,6 +34,18 @@ class FakeAccountServer {
   /// `token` and `exp_ms`.
   Map<String, Object?> entitlement = {'plan': 'free'};
 
+  /// What the backend's services give a subscriber (`services`).
+  List<String> services = const [
+    'remote_relay',
+    'cloud_sync',
+    'push',
+    'provider_quota',
+    'ai',
+  ];
+
+  List<String> get _services =>
+      entitlement['plan'] == 'plus' ? services : const [];
+
   /// `DELETE v1/account` reports a store subscription that keeps running.
   bool storeSubscriptionContinues = false;
 
@@ -388,6 +400,7 @@ class FakeAccountServer {
             'token': 'kl2.fake-bound-entitlement', // gitleaks:allow
             'until_ms': null,
             'exp_ms': 4102444800000,
+            'services': _services,
             ...entitlement,
           });
         }
@@ -425,6 +438,7 @@ class FakeAccountServer {
           'token': 'kl1.fake-entitlement', // gitleaks:allow
           'until_ms': null,
           'exp_ms': 4102444800000,
+          'services': _services,
           ...entitlement,
         });
       case ('GET', 'v1/account/export') when authed:

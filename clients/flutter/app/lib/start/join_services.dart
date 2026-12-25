@@ -34,6 +34,7 @@ import '../offline/offline_downloads.dart';
 import '../platform/folder_access.dart';
 import '../platform/form_factor.dart';
 import '../platform/notice_agent.dart';
+import '../plus/provider_proxy.dart';
 import '../screens/twitch/channel/channel_links.dart' show channelPanelsLoader;
 import '../screens/twitch/twitch_player_screen.dart' show TwitchReplayFactory;
 import '../services/secret_storage.dart';
@@ -99,6 +100,11 @@ Future<TwitchStart> joinServices(
     await _group('family', _family(start, library));
     await _group('twitch', _twitch(start, library, twitch));
     await _group('device', _device(start, library));
+    // SUB-014: before the scan of [AppServices.initRest], which asks for the
+    // metadata of new titles.
+    if (AppConfig.accountBackendUrl.isNotEmpty) {
+      await openStep('metadata.plus', () => startProviderProxy(services));
+    }
   }
   start.settle();
   // It has a deadline of its own, and starts the scan whatever happens.

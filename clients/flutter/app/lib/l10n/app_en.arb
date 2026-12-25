@@ -8828,6 +8828,50 @@
     }
   },
   "settingsPrivacyTitle": "Privacy",
+  "settingsProviderProxyDown": "Kinolune+ is not answering now, or there is no internet: your own key or the usual way is used meanwhile.",
+  "@settingsProviderProxyDown": {
+    "description": "Under the switch when the service does not answer."
+  },
+  "settingsProviderProxyDownloads": "Today’s Kinolune+ subtitle downloads are used up until {time}: your own key or the usual way is used until then, everything else works.",
+  "@settingsProviderProxyDownloads": {
+    "description": "Under the switch when only the daily subtitle downloads of the service are used up.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "3:00 AM"
+      }
+    }
+  },
+  "settingsProviderProxyNone": "Kinolune+ does not give metadata now: your own key or the usual way is used.",
+  "@settingsProviderProxyNone": {
+    "description": "SUB-014: under the switch the user turned on, when our service has stopped giving metadata to anyone"
+  },
+  "settingsProviderProxyOff": "Posters, descriptions and subtitles without your own keys. Titles pass through our server; we do not record who looked for what.",
+  "@settingsProviderProxyOff": {
+    "description": "Under the switch while it is off: what it does and what is sent."
+  },
+  "settingsProviderProxyOn": "On. A key of your own, if you have entered one, always comes first.",
+  "@settingsProviderProxyOn": {
+    "description": "Under the switch while it works."
+  },
+  "settingsProviderProxyPartly": "Kinolune+ does not give some of the data now: your own key or the usual way is used for it.",
+  "@settingsProviderProxyPartly": {
+    "description": "Under the switch when the service works, but not for one of the providers."
+  },
+  "settingsProviderProxyQuota": "Today’s Kinolune+ limit is used up until {time}: your own key or the usual way is used until then.",
+  "@settingsProviderProxyQuota": {
+    "description": "Under the switch when the daily limit of the service is used up.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "3:00 AM"
+      }
+    }
+  },
+  "settingsProviderProxyTitle": "Metadata through Kinolune+",
+  "@settingsProviderProxyTitle": {
+    "description": "Settings switch: posters, descriptions and subtitles through the paid service."
+  },
   "settingsRecognitionDone": "Everything is recognised",
   "settingsRecognitionRetry": "{count, plural, one{{count} title could not be loaded, will try again} other{{count} titles could not be loaded, will try again}}",
   "@settingsRecognitionRetry": {
@@ -10768,6 +10812,7 @@
   "subtitlesOnlineNoAccount": "Not signed in: the download limit is per network address",
   "subtitlesOnlineNoKeyHint": "This build has no OpenSubtitles key. Get a free key at opensubtitles.com (Profile → API consumers) and paste it here.",
   "subtitlesOnlinePassword": "Password",
+  "subtitlesOnlinePlusKeyHint": "Subtitles come through Kinolune+: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineQuota": "Signed in. Downloads left today: {left} of {allowed}",
   "@subtitlesOnlineQuota": {
     "description": "Settings, OpenSubtitles account check: downloads left of the daily limit.",

@@ -110,7 +110,7 @@ impl AiGate {
     /// The key to send, chosen by [`ApiKeySource`]: the user's (a build
     /// never has an AI key).
     fn user_key(&self) -> Option<ApiKey> {
-        match self.key_source.choose(&self.keys) {
+        match self.key_source.choose(Provider::Ai, &self.keys) {
             KeyChoice::Key(key, _) => Some(key),
             KeyChoice::Proxy | KeyChoice::NoKey => None,
         }
