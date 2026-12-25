@@ -1418,7 +1418,7 @@ void main() {
           final engine = FakePlayerEngine(
             loadedDuration: const Duration(minutes: 100),
           );
-          engines.add(engine);
+          if (video) engines.add(engine);
           return engine;
         },
         sync: tv,
@@ -1465,6 +1465,25 @@ void main() {
         (f) => f.kind == RemoteFrameKind.state,
       );
       expect(RemoteState.decode(told.body)!.title, 'Harbor Lights');
+      await _close(t, s);
+    });
+
+    testWidgets('it takes the place of a file (BUG-272)', (t) async {
+      final (s, tv, engines) = await app(t);
+      addTearDown(AppLinkQueue.instance.reset);
+      AppLinkQueue.instance.add(const FileLink('/elsewhere/holiday.mkv'));
+      await settle(t, 20);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      // The family hears nothing about it.
+      expect(s.handoff.playingItemId, isNull);
+
+      _askFor(tv, _Discs.film.id, id: 'q1');
+      await settle(t, 30);
+      expect(find.byType(PlayerScreen, skipOffstage: false), findsOneWidget);
+      expect(engines.where((e) => !e.disposed), hasLength(1));
+      expect(engines.first.disposed, isTrue);
+      expect(s.handoff.playingItemId, _Discs.film.id);
+      expect(_answers(tv).last.$2, RemoteAnswerAt.playing);
       await _close(t, s);
     });
 

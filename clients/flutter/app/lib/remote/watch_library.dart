@@ -125,11 +125,14 @@ class WatchLibrary {
     }
   }
 
-  /// The film or episode [id] when this mode lets the watch start it.
-  Future<LibraryItem?> startable(String id) async {
+  /// The film or episode [id] when this mode lets the watch start it; with
+  /// [shows] a show, too (a link on this device, BUG-272).
+  Future<LibraryItem?> startable(String id, {bool shows = false}) async {
     final item = await _library.item(id);
     final plays =
-        item?.kind == ItemKind.movie || item?.kind == ItemKind.episode;
+        item?.kind == ItemKind.movie ||
+        item?.kind == ItemKind.episode ||
+        shows && item?.kind == ItemKind.show;
     return plays && await _allowed(id) ? item : null;
   }
 
