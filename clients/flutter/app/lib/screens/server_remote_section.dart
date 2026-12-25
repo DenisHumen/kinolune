@@ -21,7 +21,6 @@ import '../sync/device_sync.dart' show SyncDeviceKind;
 import '../widgets/device_art.dart';
 import '../widgets/form_window.dart';
 import '../widgets/settings_tiles.dart';
-import '../widgets/thing_row.dart';
 import '../widgets/calm_error.dart';
 
 /// The status line of [s].
@@ -176,10 +175,18 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
       key: const ValueKey('server-remote'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RowsHeading(l.serverRemoteTitle),
+        const SizedBox(height: 22),
+        SettingsSwitchTile(
+          key: const ValueKey('server-remote-switch'),
+          icon: Icons.public_rounded,
+          title: l.serverRemoteTitle,
+          subtitle: l.serverRemoteSubtitle,
+          value: s.enabled,
+          onChanged: (on) => _save(enabled: on),
+        ),
         // Home, and this device far from it: does the way work?
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: ConstrainedBox(
@@ -221,14 +228,6 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
               ),
             ),
           ),
-        ),
-        SettingsSwitchTile(
-          key: const ValueKey('server-remote-switch'),
-          icon: Icons.public_rounded,
-          title: l.serverRemoteTitle,
-          subtitle: l.serverRemoteSubtitle,
-          value: s.enabled,
-          onChanged: (on) => _save(enabled: on),
         ),
         if (s.enabled) ...[
           SettingsChoiceTile<RemoteRelay>(

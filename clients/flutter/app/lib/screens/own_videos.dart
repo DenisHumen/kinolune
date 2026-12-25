@@ -323,7 +323,8 @@ class OwnVideosScreen extends StatelessWidget {
                           context,
                           videos,
                         ).indexed) ...[
-                          SliverToBoxAdapter(child: RowsHeading(month)),
+                          if (month != null)
+                            SliverToBoxAdapter(child: RowsHeading(month)),
                           SliverPadding(
                             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                             sliver: _grid(context, kinds, clips, first: i == 0),
@@ -336,7 +337,7 @@ class OwnVideosScreen extends StatelessWidget {
   }
 
   /// The clips as a line of time: a heading for each month.
-  static List<(String, List<OwnVideo>)> _byMonth(
+  static List<(String?, List<OwnVideo>)> _byMonth(
     BuildContext context,
     List<OwnVideo> videos,
   ) {
@@ -344,6 +345,8 @@ class OwnVideosScreen extends StatelessWidget {
     for (final v in videos) {
       (months[(v.takenAt.year, v.takenAt.month)] ??= []).add(v);
     }
+    // Months of one clip each would leave the page full of holes.
+    if (videos.length < months.length * 2) return [(null, videos)];
     return [
       for (final clips in months.values)
         (monthName(context, clips.first.takenAt), clips),

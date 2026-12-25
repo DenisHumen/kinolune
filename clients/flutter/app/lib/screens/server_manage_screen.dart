@@ -376,7 +376,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       place: 'sign-in',
       name: widget.source.name,
       art: DevicePath(
-        maxWidth: 320,
+        maxWidth: 420,
         from: DeviceArt(kind: thisDeviceKind(context), height: height),
         to: DeviceArt(kind: SyncDeviceKind.server, height: height, busy: _busy),
         state: _busy

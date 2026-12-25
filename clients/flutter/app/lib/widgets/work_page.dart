@@ -134,10 +134,25 @@ class WorkPage extends StatelessWidget {
     // its own, the actions stand over it.
     final tight =
         actions.isNotEmpty &&
+        !(root && d.isCompact(context)) &&
         MediaQuery.sizeOf(context).width /
                 (MediaQuery.textScalerOf(context).scale(10) / 10) <
             640;
-    if (d.isCompact(context) || tight) {
+    if (root && !tight) {
+      // Nothing to go back to: the actions stand beside the name.
+      head = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, ?below],
+            ),
+          ),
+          for (final a in actions) ...[const SizedBox(width: 10), a],
+        ],
+      );
+    } else if (d.isCompact(context) || tight) {
       head = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

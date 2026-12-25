@@ -201,12 +201,20 @@ class _PersonalScreenState extends State<PersonalScreen> {
             : null,
         actions: [
           if (many)
-            KButton(
-              key: const ValueKey('personal-create'),
-              onPressed: _create,
-              icon: Icons.add_rounded,
-              label: l.personalCreate,
-            ),
+            d.isCompact(context)
+                ? RowButton(
+                    key: const ValueKey('personal-create'),
+                    onPressed: _create,
+                    icon: Icons.add_rounded,
+                    label: l.personalCreate,
+                    filled: true,
+                  )
+                : KButton(
+                    key: const ValueKey('personal-create'),
+                    onPressed: _create,
+                    icon: Icons.add_rounded,
+                    label: l.personalCreate,
+                  ),
         ],
         slivers: [body],
       ),
@@ -291,16 +299,19 @@ class _LibraryCoverState extends State<_LibraryCover> {
         ? l.personalLocked
         : l.personalVideoCount(count);
     final closed = library.locked;
-    return KFocusable(
-      autofocus: widget.autofocus,
-      onActivate: () => openPersonalLibrary(context, library),
-      radius: d.cardRadius,
-      semanticLabel: '${library.name}, $state',
-      builder: (context, active) => ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
+    void open() => openPersonalLibrary(context, library);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          // The line of the focus stands round the picture, the name
+          // under it as under every card.
+          child: KFocusable(
+            autofocus: widget.autofocus,
+            onActivate: open,
+            radius: d.cardRadius,
+            semanticLabel: '${library.name}, $state',
+            builder: (context, active) => ExcludeSemantics(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(d.cardRadius),
                 child: AnimatedSwitcher(
@@ -339,22 +350,34 @@ class _LibraryCoverState extends State<_LibraryCover> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              library.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.titleMedium,
-            ),
-            Text(
-              state,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: rowDetailStyle(context),
-            ),
-          ],
+          ),
         ),
-      ),
+        GestureDetector(
+          onTap: open,
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          child: ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 10),
+                Text(
+                  library.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleMedium,
+                ),
+                Text(
+                  state,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: rowDetailStyle(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1095,8 +1118,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           }
           months.last.$2.add(v);
         }
-        // One month says nothing.
-        if (months.length == 1) months[0] = (null, videos);
+        // One month says nothing, and months of one video each would leave
+        // the sheet full of holes.
+        if (months.length == 1 || videos.length < months.length * 3) {
+          months
+            ..clear()
+            ..add((null, videos));
+        }
       } else {
         months.add((null, videos));
       }
@@ -1135,7 +1163,11 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                       separatorBuilder: (_, _) => SizedBox(width: d.gap),
                       itemBuilder: (_, i) => SizedBox(
                         width: width,
-                        child: _tile(resume[i], prefix: 'personal-continue'),
+                        child: _tile(
+                          resume[i],
+                          prefix: 'personal-continue',
+                          autofocus: d.isTv && i == 0,
+                        ),
                       ),
                     ),
                   ),
@@ -1184,8 +1216,10 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                   childAspectRatio: compact ? 4 / 3 : 16 / 10,
                 ),
                 itemCount: part.length,
-                itemBuilder: (_, j) =>
-                    _tile(part[j], autofocus: d.isTv && i == 0 && j == 0),
+                itemBuilder: (_, j) => _tile(
+                  part[j],
+                  autofocus: d.isTv && resume.isEmpty && i == 0 && j == 0,
+                ),
               ),
             ),
           ],

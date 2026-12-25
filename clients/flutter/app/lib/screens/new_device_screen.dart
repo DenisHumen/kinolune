@@ -557,7 +557,7 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
     final height = d.isTv ? 104.0 : 124.0;
     // This device and the new one: what goes over is the light between them.
     final art = DevicePath(
-      maxWidth: 340,
+      maxWidth: 420,
       from: DeviceArt(kind: thisDeviceKind(context), height: height),
       to: DeviceArt(
         kind: d.isTv ? SyncDeviceKind.phone : SyncDeviceKind.tv,

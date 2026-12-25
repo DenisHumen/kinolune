@@ -31,6 +31,7 @@ import '../widgets/k_overlays.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/thing_row.dart';
+import '../widgets/whole_words.dart';
 import '../widgets/work_page.dart';
 import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
@@ -290,7 +291,10 @@ class _Stage extends StatelessWidget {
     );
     if (others.isEmpty) {
       return Padding(
-        padding: EdgeInsets.symmetric(vertical: d.isTv ? 6 : 24),
+        padding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: d.isTv ? 6 : 24,
+        ),
         child: Column(
           children: [
             DevicePath(
@@ -337,8 +341,11 @@ class _Stage extends StatelessWidget {
             builder: (context, box) {
               final large = MediaQuery.textScalerOf(context).scale(10) / 10;
               final wish = (d.isCompact(context) ? 148.0 : 172.0) * large;
-              // Never one lonely thing in a second row of a phone.
-              final width = wish > box.maxWidth / 2 ? box.maxWidth / 2 : wish;
+              // Never one lonely thing in a second row: three stand in one.
+              final row = all.length == 3 && large < 1.2
+                  ? box.maxWidth / 3
+                  : box.maxWidth / 2;
+              final width = wish > row ? row : wish;
               return Wrap(
                 alignment: WrapAlignment.center,
                 runSpacing: 14,
@@ -390,7 +397,7 @@ class _DeviceTile extends StatelessWidget {
       semanticLabel: '${device.name}, $status',
       builder: (context, active) => AnimatedContainer(
         duration: PaMotion.of(context).duration(KMotion.focus),
-        padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
+        padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
         decoration: BoxDecoration(
           color: KColors.overlay(active ? .07 : 0),
           borderRadius: BorderRadius.circular(d.cardRadius),
@@ -400,15 +407,13 @@ class _DeviceTile extends StatelessWidget {
             children: [
               DeviceArt(
                 kind: device.kind,
-                height: d.isTv ? 84 : 96,
+                height: d.isTv ? 84 : (d.isCompact(context) ? 76 : 100),
                 lit: device.online || device.thisDevice,
               ),
               const SizedBox(height: 14),
-              Text(
+              WholeWords(
                 device.name,
                 textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
                 style: theme.titleMedium,
               ),
               const SizedBox(height: 2),
@@ -481,6 +486,7 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
     // Leaving the window closes an open invitation.
     if (_invite != null) unawaited(_sync?.cancelInvite());
     _code.dispose();
+    _finish.dispose();
     super.dispose();
   }
 
@@ -498,7 +504,21 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
     }
   }
 
-  void _done(String name) => setState(() {
+  final _finish = FocusNode(debugLabel: 'devices-linked-done');
+
+  void _done(String name) {
+    _linkedTo(name);
+    // The field the remote was in is gone with its question.
+    if (!KDensity.of(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _finish.context != null) _finish.requestFocus();
+      }),
+    );
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _linkedTo(String name) => setState(() {
     _linked = name;
     _linkedKind = _sync
         ?.devices()
@@ -749,6 +769,7 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
       cancelLabel: l.commonDismiss,
       main: FormAction(
         key: const ValueKey('devices-linked-done'),
+        focusNode: _finish,
         autofocus: true,
         icon: Icons.check_rounded,
         label: l.newDeviceSendClose,

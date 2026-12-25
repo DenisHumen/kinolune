@@ -84,21 +84,26 @@ class _OsUpdateNoticeHostState extends State<OsUpdateNoticeHost> {
       children: [
         Positioned.fill(child: widget.child),
         Positioned(
-          right: 20,
+          left: 12,
+          right: KDensity.of(context).isCompact(context) ? 12 : 20,
           top: MediaQuery.paddingOf(context).top + 64,
-          child: AnimatedSwitcher(
-            duration: reduce ? Duration.zero : KMotion.page,
-            child: v == null
-                ? const SizedBox.shrink()
-                : _Notice(
-                    key: ValueKey('os-update-notice-$v'),
-                    version: v,
-                    onOpen: () {
-                      _hide?.cancel();
-                      setState(() => _shown = null);
-                      unawaited(showOsUpdateMenu(context, _c!));
-                    },
-                  ),
+          child: Align(
+            alignment: Alignment.topRight,
+            heightFactor: 1,
+            child: AnimatedSwitcher(
+              duration: reduce ? Duration.zero : KMotion.page,
+              child: v == null
+                  ? const SizedBox.shrink()
+                  : _Notice(
+                      key: ValueKey('os-update-notice-$v'),
+                      version: v,
+                      onOpen: () {
+                        _hide?.cancel();
+                        setState(() => _shown = null);
+                        unawaited(showOsUpdateMenu(context, _c!));
+                      },
+                    ),
+            ),
           ),
         ),
       ],

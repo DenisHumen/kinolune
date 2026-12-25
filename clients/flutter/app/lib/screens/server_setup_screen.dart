@@ -376,7 +376,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
   }) {
     final height = KDensity.of(context).isTv ? 100.0 : 112.0;
     return DevicePath(
-      maxWidth: 320,
+      maxWidth: 420,
       from: DeviceArt(kind: thisDeviceKind(context), height: height),
       to: DeviceArt(
         kind: SyncDeviceKind.server,
@@ -711,7 +711,6 @@ class _OwnerStepState extends State<_OwnerStep> {
             controller: _code,
             enabled: !_busy,
             autofocus: true,
-            mono: true,
             error: _error,
             help: _plainHttp ? null : l.sourcesFirstConnectCodeProves,
             gap: 4,

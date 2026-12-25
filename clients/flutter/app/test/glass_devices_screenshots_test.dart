@@ -61,6 +61,7 @@ import 'package:kinolune/sync/handoff_ui.dart';
 import 'package:kinolune/twitch/twitch_archive.dart' show TwitchRecordRule;
 import 'package:kinolune/widgets/artwork_image.dart' show kAssetArtScheme;
 import 'package:kinolune/widgets/long_press_menu.dart';
+import 'package:kinolune/widgets/popup_route_watch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show
@@ -453,6 +454,8 @@ void main() {
   setUp(() {
     PaAmbientLight.forceMode = PaAmbientMode.still;
     resetImageCache();
+    // A scene that ends with a window open leaves it counted.
+    PopupRouteWatch.reset();
   });
   tearDown(() => PaAmbientLight.forceMode = PaAmbientMode.off);
 
@@ -797,7 +800,7 @@ void main() {
     ),
     (t, s, d) async {
       s.serverSessions.keep(_Session('Alex'));
-      await _push(t, ServerManageScreen(source: s.managedSources.first));
+      await _push(t, ServerManageScreen(source: _own(s).first));
       await _frame(t, 'server-page-$d');
       for (var i = 2; i < 5; i++) {
         await _scroll(t, d == 'tv' ? 400 : 640);
@@ -810,7 +813,7 @@ void main() {
     s,
     d,
   ) async {
-    await _push(t, ServerManageScreen(source: s.managedSources.first));
+    await _push(t, ServerManageScreen(source: _own(s).first));
     await _frame(t, 'server-sign-in-$d');
   });
   scene(
@@ -834,8 +837,8 @@ void main() {
           );
       final family = ServerFamily(
         FakeServerFamilyLink([
-          one(1, 'srv-nas', 'Гостиная', '192.168.1.50'),
-          one(2, 'srv-pc', 'Дача', '192.168.1.60'),
+          one(2, 'srv-nas', 'Гостиная', '192.168.1.50'),
+          one(3, 'srv-pc', 'Дача', '192.168.1.60'),
         ]),
       );
       final s = await _serverServices(
@@ -850,7 +853,7 @@ void main() {
     (t, s, d) async {
       await _push(t, const ServerFamilyScreen());
       await _frame(t, 'servers-$d');
-      final picks = s.managedSources.map((m) => 'family-pick-${m.id}').toList();
+      final picks = _own(s).map((m) => 'family-pick-${m.id}').toList();
       for (final p in picks) {
         await _tap(t, p);
       }
@@ -1160,6 +1163,12 @@ void main() {
     quiet: true,
   );
 }
+
+/// The own servers among the sources.
+List<ManagedSource> _own(AppServices s) => [
+  for (final m in s.managedSources)
+    if (m.type == SourceType.kinolune) m,
+];
 
 FakeDeviceSync? _stripTv, _askTv, _askPhone;
 String _linkCode = '';

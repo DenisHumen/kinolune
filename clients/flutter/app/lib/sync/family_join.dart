@@ -252,7 +252,7 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
     return FormWindow(
       key: const ValueKey('family-join-dialog'),
       title: l.familyJoinRequestTitle(r.name),
-      lead: '${familyJoinKindName(l, r.kind)} · ${l.familyJoinRequestBody}',
+      lead: l.familyJoinRequestBody,
       locked: _busy,
       // A sheet has a cross that only closes; the answer «no» is a button
       // everywhere, and the remote starts there.
@@ -278,6 +278,7 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
       children: [
         DevicePath(
           maxWidth: 300,
+          semanticLabel: familyJoinKindName(l, r.kind),
           from: DeviceArt(kind: r.kind, height: 76, lit: _busy),
           to: DeviceArt(kind: thisDeviceKind(context), height: 76),
           state: _busy ? PathState.busy : PathState.idle,
