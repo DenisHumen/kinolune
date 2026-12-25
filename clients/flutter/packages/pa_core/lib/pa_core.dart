@@ -71,6 +71,7 @@ export 'src/rust/api/twitch.dart';
 export 'src/rust/api/twitch_archive.dart';
 export 'src/rust/api/twitch_auth_sync.dart';
 export 'src/rust/api/twitch_chat.dart';
+export 'src/rust/api/twitch_chat_history.dart';
 export 'src/rust/api/twitch_chat_replay.dart';
 export 'src/rust/api/twitch_live.dart';
 export 'src/rust/api/twitch_panels.dart';

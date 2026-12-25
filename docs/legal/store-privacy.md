@@ -16,6 +16,7 @@
 | Приложение само (своим кодом, не через SDK) обращается к TMDB, AniList, Shikimori, OpenSubtitles, SubDL, MusicBrainz, LRCLIB, Twitch и др.; Trakt и AcoustID — только по opt-in; trace.moe (кадры нераспознанного аниме и похожего на аниме, META-031, META-042) — включено по умолчанию, но первые кадры уходят только после одноразового уведомления в приложении, выключается в настройках | privacy-policy §4 |
 | Приложение на Apple Watch получает медиатеку только от iPhone пользователя (WatchConnectivity) и само в сеть не ходит; копия на часах — кэш, без App Lock и PIN. На ответы анкеты не влияет: разработчик ничего не получает | privacy-policy §3, EXT-005 |
 | Синхронизация — LAN, папка пользователя или сервер пользователя; iroh шифрует соединение от устройства до сервера | S §2 |
+| Переписка из чата Twitch (сообщения пользователя, ответы и упоминания) хранится на устройстве без срока, остальной увиденный чат — не дольше суток и только здесь. На другие устройства, в папку пользователя или в облако Kinolune+ она уходит **только после включения** и только зашифрованной ключом семьи: сервер хранит шифротекст, видит учётную запись, размер и время (TWI-053; проверено на стенде — `tools/qa/cloud`, сценарии `chat` и `ciphertext`) | privacy-policy §3, [ADR](../adr/NNNN-chat-history.md) |
 
 ## 1. App Store — App Privacy («nutrition label»)
 
@@ -71,6 +72,8 @@ Apple относит запуски приложения к *Product Interaction
 - Для аккаунтов Apple требует удаление аккаунта из приложения.
 - `NSPrivacyCollectedDataTypes` в манифестах сейчас пуст. Для вариантов Б и В его надо заполнить теми же строками **до** сборки.
 
+**Синхронизация переписки через облако Kinolune+** (TWI-053, только сборки с `KINOLUNE_ACCOUNT_URL`): содержимое не декларируем — оно зашифровано ключом, которого у нас нет, то есть доступа к нему в смысле определения Apple мы не получаем. Учётная запись Kinolune+ — отдельный вопрос анкеты, эта строка его не решает **[проверить]**.
+
 **Консервативный вариант** — если ревьюер Apple считает провайдеров метаданных «партнёрами» **[проверить]**:
 
 | Категория → тип | Связано с пользователем | Трекинг | Цель |
@@ -119,6 +122,7 @@ Apple относит запуски приложения к *Product Interaction
 - *Location*: геолокация не запрашивается. IP-адрес виден сервисам, но не используется для определения местоположения.
 - *Device or other IDs*: рекламный ID и Android ID не используются.
 - *Financial info*: IAP-«чаевые» обрабатывает Google Play Billing, приложение платёжных данных не видит.
+- *Messages* в облачной синхронизации (TWI-053): переписка из чата Twitch уходит в облако Kinolune+ только по выбору пользователя и только сквозным шифрованием, прочитать её могут лишь устройства его семьи — исключение end-to-end **[проверить]**. Строка «Other in-app messages» выше — про отправку сообщений в Twitch, она остаётся.
 - Синхронизация через iroh: шифрование от устройства до сервера (исключение end-to-end). LAN и папки пользователя — собственная инфраструктура пользователя.
 
 ### 2.3. Альтернатива «No data collected»
@@ -146,4 +150,5 @@ Draft answers for the App Store "App Privacy" label and the Google Play Data saf
 - **App Store:** **"Data Not Collected"** holds only for builds without `KINOLUNE_ACCOUNT_URL`, accounts and RevenueCat (all builds as of 2026-12-23). There the developer receives no data; there are no third-party SDKs ("third-party partners" in Apple's definition means code you add to the app); crash reports are exported manually by the user; data collected by Apple itself is not the developer's to disclose. Conservative alternative: *Search History — not linked to user, no tracking, App Functionality*. Tracking: No. Also ship a `PrivacyInfo.xcprivacy` with no tracking and correct Required Reason API entries.
 - **Builds with the install count** (`KINOLUNE_ACCOUNT_URL` is set, SUB-030): "Data Not Collected" no longer holds; declare *Usage Data — Product Interaction, not linked to the user, no tracking, Analytics* (App Store) and *Other app performance data, optional, Analytics* (Google Play).
 - **Builds with accounts and Kinolune+** additionally declare, linked to the user and without tracking: Email Address, User ID, Device ID, Purchase History (RevenueCat), Product Interaction (achievements) and Customer Support. The privacy manifests must then list the same types.
+- **Twitch conversations** (TWI-053) stay on the device; they reach the Kinolune+ cloud only if the user turns that on, and only end-to-end encrypted with the family's key, so their content is not declared as collected in either store (**[проверить]**). The Kinolune+ account itself is a separate question.
 - **Google Play:** Google defines "collect" as any transmission off the device, so the recommended conservative answer declares: In-app search history (metadata lookups), Other actions (Trakt, opt-in), Other in-app messages (Twitch chat), User IDs (sign-in to Twitch/Trakt/OpenSubtitles/AniDB), and possibly the AcoustID fingerprint (opt-in). All are for App functionality, none are shared (user-initiated), and all are encrypted in transit. Crash logs, location, device IDs and financial info are not declared. "No data collected" is a possible but riskier alternative.

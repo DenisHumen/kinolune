@@ -205,6 +205,7 @@ class TwitchPlayTarget {
     : videoId = null,
       startAt = null,
       title = null,
+      exact = false,
       chapters = const [];
   const TwitchPlayTarget.vod(
     String this.videoId, {
@@ -212,11 +213,16 @@ class TwitchPlayTarget {
     this.startAt,
     this.title,
     this.chapters = const [],
+    this.exact = false,
   });
 
   final String? login;
   final String? videoId;
   final Duration? startAt;
+
+  /// [startAt] wins over the saved position: the moment of a chat message
+  /// (TWI-053).
+  final bool exact;
 
   /// VOD title, when the caller knows it (the player's title line).
   final String? title;

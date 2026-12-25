@@ -12,6 +12,7 @@ import '../fakes/fake_personal_media.dart';
 import '../fakes/fake_review_inbox.dart';
 import '../fakes/fake_source_manager.dart';
 import '../fakes/fake_twitch.dart';
+import '../fakes/fake_twitch_history.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../network/network_setup.dart';
@@ -48,6 +49,7 @@ Future<AppServices> openDemo(StartDevice device, List<String> arguments) async {
     sync: FakeDeviceSync.demo(),
     imageCache: demoImageCache(),
     twitchBackend: FakeTwitchBackend.demo(now: DateTime.now()),
+    twitchHistory: FakeTwitchHistory.demo(now: DateTime.now()),
     offline: OfflineController(FakeOfflineBackend.demo()),
     // UI-025: the demo's personal libraries (PIN 2468).
     personal: FakePersonalMedia.demo(),

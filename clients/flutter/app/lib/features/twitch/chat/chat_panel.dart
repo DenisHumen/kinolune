@@ -22,6 +22,7 @@ import '../../../platform/form_factor.dart';
 import '../../../screens/twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import '../../../services/app_services.dart';
 import '../../../theme/kinolune_theme.dart';
+import '../history/history_talk.dart' show TalkWith;
 import 'chat_controller.dart';
 import 'chat_host.dart';
 import 'chat_input.dart';
@@ -89,9 +90,32 @@ class TwitchChatPanel extends StatefulWidget {
     this.avatarLookup,
     this.missedMentions,
     this.onAddressed,
+    this.onHistory,
+    this.hasHistory,
+    this.accountLogin,
+    this.onHistorySettings,
+    this.notice,
   });
 
   final ChatFeed feed;
+
+  /// Opens the whole conversation with somebody (TWI-053); null: no
+  /// history.
+  final ValueChanged<TalkWith>? onHistory;
+
+  /// Whether there is a conversation with somebody: [onHistory] is offered
+  /// only then. Null: always.
+  final Future<bool> Function(TalkWith who)? hasHistory;
+
+  /// The signed-in user, for a feed that does not know them (the chat of a
+  /// recording).
+  final String? accountLogin;
+
+  /// Opens the settings of the history from the chat settings.
+  final VoidCallback? onHistorySettings;
+
+  /// Under the header (the note of the history, TWI-053).
+  final Widget? notice;
 
   /// Avatar url of a viewer for the viewer card (TWI-049); null: the
   /// app's Twitch service when signed in, else the initial letter.
@@ -209,11 +233,14 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
   }
 
   Future<void> _lineTap(ChatLine line) async {
+    final who = await _talkOf(line);
+    if (!mounted) return;
     final picked = await showChatViewerCard(
       context,
       controller: _controller!,
       line: line,
       canSend: _canMention,
+      canHistory: who != null,
       avatar: _avatarLookup,
     );
     if (!mounted) return;
@@ -226,14 +253,46 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         _mention(line);
       case ChatViewerAction.thread:
         await _thread(line);
+      case ChatViewerAction.history:
+        _history(line);
       case ChatViewerAction.hide:
         _hide(line);
       case null:
     }
   }
 
+  /// The other side of [line]: its author; of an own line, whom it answers.
+  TalkWith? _talkWith(ChatLine line) {
+    final own = (widget.feed.ownLogin ?? widget.accountLogin)?.toLowerCase();
+    if (line.login.isNotEmpty && line.login.toLowerCase() != own) {
+      return (
+        userId: line.userId,
+        login: line.login,
+        name: line.displayName.isEmpty ? line.login : line.displayName,
+      );
+    }
+    final parent = line.replyParentLogin;
+    if (parent == null || parent.isEmpty || parent.toLowerCase() == own) {
+      return null;
+    }
+    return (userId: '', login: parent, name: line.replyTo ?? parent);
+  }
+
+  /// [_talkWith] when there is something to open.
+  Future<TalkWith?> _talkOf(ChatLine line) async {
+    final who = widget.onHistory == null ? null : _talkWith(line);
+    if (who == null) return null;
+    return await widget.hasHistory?.call(who) ?? true ? who : null;
+  }
+
+  void _history(ChatLine line) {
+    if (_talkWith(line) case final who?) widget.onHistory?.call(who);
+  }
+
   /// The thread of [line]; "Reply" there answers its first line.
   Future<void> _thread(ChatLine line) async {
+    final who = await _talkOf(line);
+    if (!mounted) return;
     final answer = await showChatThread(
       context,
       controller: _controller!,
@@ -241,6 +300,12 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       canSend: _canMention,
       pauseAnimations:
           widget.pauseAnimations ?? MediaQuery.disableAnimationsOf(context),
+      historyName: who?.name,
+      onHistory: who == null
+          ? null
+          : () {
+              if (mounted) widget.onHistory?.call(who);
+            },
     );
     if (answer == null || !mounted) return;
     _setTab(0);
@@ -363,6 +428,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
           onChanged: _save,
           checkRule: widget.checkRule,
           skippedRules: c.filterErrors.length,
+          onHistory: widget.onHistorySettings,
         ),
       ),
     );
@@ -373,7 +439,9 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     final canBlock = widget.onSettingsChanged != null;
     final canMention = _canMention;
     final hasThread = _controller!.threadOf(line).length > 1;
-    if (!canBlock && !canMention && !hasThread) return;
+    final who = await _talkOf(line);
+    if (!mounted) return;
+    if (!canBlock && !canMention && !hasThread && who == null) return;
     final name = line.displayName.isEmpty ? line.login : line.displayName;
     final picked = await showKSheet<String>(
       context: context,
@@ -401,6 +469,13 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                 title: Text(l.twitchChatThreadOpen),
                 onTap: () => Navigator.of(context).pop('thread'),
               ),
+            if (who != null)
+              ListTile(
+                key: const ValueKey('twitch-chat-action-history'),
+                leading: const Icon(Icons.history_rounded),
+                title: Text(l.twitchHistoryWith(who.name)),
+                onTap: () => Navigator.of(context).pop('history'),
+              ),
             if (canBlock)
               ListTile(
                 leading: const Icon(Icons.block_rounded),
@@ -421,6 +496,8 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         _mention(line);
       case 'thread':
         await _thread(line);
+      case 'history':
+        _history(line);
       case 'block':
         _save(_controller!.settings.block(line.login));
     }
@@ -504,6 +581,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
+        ?widget.notice,
         // The tabs appear once mentions are possible: signed in, a
         // highlight word, or a mention already came.
         ListenableBuilder(

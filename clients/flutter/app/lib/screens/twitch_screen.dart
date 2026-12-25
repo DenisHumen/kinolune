@@ -24,6 +24,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
+import '../features/twitch/history/history_forget.dart';
+import '../features/twitch/history/history_page.dart';
 import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
@@ -286,34 +288,41 @@ class _TwitchScreenState extends State<TwitchScreen> {
         SliverToBoxAdapter(
           child: PageTitle(
             l.navTwitch,
-            trailing:
-                AppFlavor.twitchArchive &&
-                    Services.of(context).twitchDownloads != null
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        key: const ValueKey('twitch-downloads'),
-                        tooltip: l.twitchDownloads,
-                        icon: const Icon(Icons.download_rounded),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const TwitchDownloadsScreen(),
-                          ),
-                        ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // TWI-053: the conversations in the chats.
+                if (Services.of(context).visibleHistory != null)
+                  IconButton(
+                    key: const ValueKey('twitch-history'),
+                    tooltip: l.twitchHistoryTitle,
+                    icon: const Icon(Icons.forum_outlined),
+                    onPressed: () => openTwitchHistory(context),
+                  ),
+                if (AppFlavor.twitchArchive &&
+                    Services.of(context).twitchDownloads != null) ...[
+                  IconButton(
+                    key: const ValueKey('twitch-downloads'),
+                    tooltip: l.twitchDownloads,
+                    icon: const Icon(Icons.download_rounded),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TwitchDownloadsScreen(),
                       ),
-                      // TWI-019: recordings and saved files.
-                      if (Services.of(context).visibleArchive != null)
-                        IconButton(
-                          key: const ValueKey('twitch-archive'),
-                          tooltip: l.twitchArchiveTitle,
-                          icon: const Icon(Icons.video_library_outlined),
-                          onPressed: () => openTwitchArchive(context),
-                        ),
-                      _AccountButton(twitch),
-                    ],
-                  )
-                : _AccountButton(twitch),
+                    ),
+                  ),
+                  // TWI-019: recordings and saved files.
+                  if (Services.of(context).visibleArchive != null)
+                    IconButton(
+                      key: const ValueKey('twitch-archive'),
+                      tooltip: l.twitchArchiveTitle,
+                      icon: const Icon(Icons.video_library_outlined),
+                      onPressed: () => openTwitchArchive(context),
+                    ),
+                ],
+                _AccountButton(twitch),
+              ],
+            ),
           ),
         ),
         SliverToBoxAdapter(
@@ -448,7 +457,8 @@ class _AccountButton extends StatelessWidget {
               child: Text(l.twitchAccountRefresh),
             ),
             PopupMenuItem(
-              onTap: () => unawaited(twitch.signOut()),
+              key: const ValueKey('twitch-account-sign-out'),
+              onTap: () => unawaited(signOutOfTwitch(context)),
               child: Text(l.twitchSignOut),
             ),
           ],

@@ -74,6 +74,9 @@ class CoreTwitchSharedState {
   /// Login of the shared account, if any device is signed in.
   final String? login;
 
+  /// Twitch id of the same account.
+  final String? userId;
+
   /// This device is signed in (its own copy).
   final bool signedInHere;
 
@@ -99,6 +102,7 @@ class CoreTwitchSharedState {
 
   const CoreTwitchSharedState({
     this.login,
+    this.userId,
     required this.signedInHere,
     required this.offHere,
     required this.shared,
@@ -110,6 +114,7 @@ class CoreTwitchSharedState {
   @override
   int get hashCode =>
       login.hashCode ^
+      userId.hashCode ^
       signedInHere.hashCode ^
       offHere.hashCode ^
       shared.hashCode ^
@@ -123,6 +128,7 @@ class CoreTwitchSharedState {
       other is CoreTwitchSharedState &&
           runtimeType == other.runtimeType &&
           login == other.login &&
+          userId == other.userId &&
           signedInHere == other.signedInHere &&
           offHere == other.offHere &&
           shared == other.shared &&

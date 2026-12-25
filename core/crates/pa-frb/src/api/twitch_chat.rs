@@ -39,6 +39,7 @@ use pa_twitch_chat as tc;
 use crate::frb_generated::StreamSink;
 
 use super::twitch::CoreTwitch;
+use super::twitch_chat_history::{CoreChatHistory, Recording, tap};
 
 /// `User-Agent` of chat image downloads.
 pub(crate) const USER_AGENT: &str = concat!(
@@ -377,6 +378,8 @@ pub struct CoreTwitchChat {
     /// (sent on join) or the first message in the anonymous chat.
     channel_id: Shared<String>,
     third_party: Mutex<bool>,
+    /// Where the chat is recorded (TWI-053).
+    recording: Shared<Recording>,
 }
 
 type Shared<T> = Arc<Mutex<Option<T>>>;
@@ -477,6 +480,17 @@ impl CoreTwitchChat {
             watcher: shared(),
             channel_id,
             third_party: Mutex::new(third_party),
+            recording: shared(),
+        }
+    }
+
+    /// Keeps this chat in `history` (TWI-053) from the next
+    /// [`events`](Self::events) on: conversations of the signed-in user, the
+    /// rest for a day. The made-up chat of the demo is never kept.
+    #[frb(sync)]
+    pub fn record(&self, history: &CoreChatHistory) {
+        if !matches!(self.mode, Mode::Demo(_)) {
+            *lock(&self.recording) = Some(history.recording());
         }
     }
 
@@ -709,13 +723,20 @@ impl CoreTwitchChat {
         let filters = Arc::clone(&lock(&self.filters));
         // A second call replaces the first stream and its watcher.
         lock(&self.watcher).take();
+        // Owned by the session's thread: it writes what is left at its end.
+        let me = match &self.mode {
+            Mode::Signed(s) => Some((s.access.user_id.clone(), s.access.login.clone())),
+            _ => None,
+        };
+        let recording = lock(&self.recording).clone();
+        let heard = recording.and_then(|r| r.start(me)).map(tap);
         let session = match &self.mode {
             Mode::Anonymous(login) => {
                 let login = login.clone();
                 let assets = Arc::new(tc::ChannelAssets::cdn_only());
                 *lock(&self.base) = Some(Arc::clone(&assets));
                 *lock(&self.assets) = Some(Arc::clone(&assets));
-                tc::ChatSession::start_filtered(
+                tc::ChatSession::start_tapped(
                     move || {
                         let s = tc::IrcChatSource::connect(tc::IrcConfig::new([login]))?;
                         Ok(Box::new(s) as Box<dyn tc::ChatSource>)
@@ -724,6 +745,7 @@ impl CoreTwitchChat {
                     Some(images),
                     config,
                     filters,
+                    heard,
                     emit,
                 )
                 .map_err(io)?
@@ -760,7 +782,7 @@ impl CoreTwitchChat {
                 }
                 let api = Arc::clone(&signed.access.chat);
                 let connector = signed.connector.clone();
-                tc::ChatSession::start_filtered(
+                tc::ChatSession::start_tapped(
                     move || {
                         let s = match connector {
                             Some(c) => tc::EventSubChatSource::spawn(
@@ -777,6 +799,7 @@ impl CoreTwitchChat {
                     Some(images),
                     config,
                     filters,
+                    heard,
                     emit,
                 )
                 .map_err(io)?

@@ -58,6 +58,15 @@ abstract class Preferences {
   /// whatever the answer.
   static const twitchChatUpgradeOffered = 'twitch_chat_upgrade_offered';
 
+  /// 'true' once [profile] was told that its conversations in the Twitch
+  /// chat are kept (TWI-053).
+  static String twitchHistoryNote(String profile) =>
+      'twitch_history_note_$profile';
+
+  /// Deletions from the chat history that waited for «Undo» when the app
+  /// was closed (TWI-053), JSON; carried out by the next start.
+  static const twitchHistoryPending = 'twitch_history_pending';
+
   /// Chat filters and highlights of a profile (TWI-024), JSON of
   /// `ChatSettings`; [profile] is the profile's `syncId` (`default` for the first one).
   static String twitchChatSettings(String profile) =>

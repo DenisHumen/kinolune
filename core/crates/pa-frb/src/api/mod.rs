@@ -62,6 +62,7 @@ pub mod twitch;
 pub mod twitch_archive;
 pub mod twitch_auth_sync;
 pub mod twitch_chat;
+pub mod twitch_chat_history;
 pub mod twitch_chat_replay;
 pub mod twitch_live;
 pub mod twitch_panels;

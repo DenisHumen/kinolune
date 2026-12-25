@@ -31,6 +31,7 @@ import '../sync/remote_input_platform.dart';
 import '../twitch/core_twitch_backend.dart';
 import '../twitch/live_notifications.dart' show LivePower;
 import '../twitch/live_notifications_platform.dart';
+import '../twitch/twitch_history.dart';
 import '../widgets/artwork_image.dart' show loopbackArtReady;
 import 'late_device_sync.dart';
 import 'late_sources.dart';
@@ -69,6 +70,15 @@ class AppStart {
       sync: onRustCore ? sync : const NoDeviceSync(),
       availability: onRustCore ? availability : null,
       twitchBackend: onRustCore ? twitch : null,
+      // TWI-053: the history of the chat, over the same library; it opens
+      // with the first page or line that needs it.
+      twitchHistory: switch (library) {
+        final RustLibrary l => CoreTwitchHistory(
+          l.core,
+          smallDevice: device.formFactor != FormFactor.desktop,
+        ),
+        _ => null,
+      },
       serverFamily: onRustCore ? ServerFamily(servers) : null,
       // TWI-009: "X is live": the core's watcher for the signed-in account
       // (EventSub + polling).

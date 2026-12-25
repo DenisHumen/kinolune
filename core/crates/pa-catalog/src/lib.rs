@@ -116,6 +116,7 @@ pub mod anime_signals;
 mod audiobooks;
 pub mod book_metadata;
 mod book_names;
+pub mod chat_history;
 pub mod cloud_rounds;
 mod cloud_state;
 mod cloud_sync;
@@ -300,6 +301,8 @@ pub struct Catalog {
     sync: Mutex<Option<pa_sync::Replica>>,
     /// Who hears of every op recorded here ([`Catalog::set_on_record`]).
     on_record: Mutex<Option<pa_sync::OnRecord>>,
+    /// The history of Twitch chat (TWI-053), shared with its recorders.
+    chat: Arc<chat_history::ChatShared>,
     /// Secret store and family seal key for the source list sync
     /// (SYNC-010). Locked after `sync`, never before.
     source_sync: Mutex<sync::SourceSyncCtx>,
@@ -361,6 +364,8 @@ impl Catalog {
             log_repair(r, "on open");
             mark_loss(&path, r);
         }
+        let chat = Arc::default();
+        chat_history::on_open(&conn, &path, &chat);
         Ok(Self {
             restored_at: AtomicI64::new(pa_library::backups::restored_at(&path)),
             path,
@@ -370,6 +375,7 @@ impl Catalog {
             index: Mutex::new(None),
             sync: Mutex::new(None),
             on_record: Mutex::new(None),
+            chat,
             source_sync: Mutex::new(sync::SourceSyncCtx::default()),
             parent: Mutex::new(profiles::ParentSession::default()),
             personal: Mutex::new(personal::PersonalSession::default()),
@@ -482,6 +488,8 @@ impl Catalog {
     /// connection holding the log only makes it partial: `true` if the whole
     /// log was moved.
     pub fn checkpoint(&self) -> Result<bool, Error> {
+        // What a chat has just handed over is in the log then.
+        self.chat_settle(Duration::from_secs(2));
         let conn = self.lock();
         let busy: i64 = conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))

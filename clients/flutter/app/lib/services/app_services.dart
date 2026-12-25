@@ -77,10 +77,12 @@ import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
 import '../sync/remote_input.dart' show RemoteInputNotifier;
+import '../twitch/history_pending.dart';
 import '../twitch/live_notifications.dart';
 import '../twitch/twitch_archive.dart';
 import '../twitch/twitch_backend.dart';
 import '../twitch/twitch_downloads.dart';
+import '../twitch/twitch_history.dart';
 import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
 import '../twitch/twitch_watch_remote.dart';
@@ -137,6 +139,7 @@ class AppServices extends ChangeNotifier {
     bool twitchNativeKilled = false,
     this.twitchDownloads,
     this.twitchArchive,
+    this.twitchHistory,
     this.offline,
     this.secretStorage = const SecretStorageInfo.unknown(),
     bool? twitchFullBuild,
@@ -333,6 +336,14 @@ class AppServices extends ChangeNotifier {
       profileControl.restricted || profileControl.twitchHidden
       ? null
       : twitchArchive;
+
+  /// TWI-053: the history of the Twitch chat; null without the Rust core.
+  final TwitchHistory? twitchHistory;
+
+  /// [twitchHistory] for the UI and for recording: it belongs to the
+  /// active profile, one that hides the Streams section has none.
+  TwitchHistory? get visibleHistory =>
+      profileControl.twitchHidden ? null : twitchHistory;
 
   /// Offline copies of network items (NET-019) on the Rust core; null
   /// without it.
@@ -1730,6 +1741,8 @@ class AppServices extends ChangeNotifier {
     } finally {
       // Nobody waits for what failed.
       if (!joined) _joining!.complete();
+      // TWI-053: what was being deleted when the app was closed.
+      unawaited(_finishForgets());
       notifyListeners();
       _startWork();
       if (_changedWhileJoining) unawaited(_refreshSourcesOnce());
@@ -3177,6 +3190,18 @@ class AppServices extends ChangeNotifier {
     if (filesAppFolder) unawaited(linkFilesAppFolder());
   }
 
+  /// TWI-053: what was being deleted from the chat history when the app was
+  /// closed.
+  Future<void> _finishForgets() async {
+    final history = twitchHistory;
+    if (history == null) return;
+    try {
+      await PendingForgets(preferences).finish(history);
+    } catch (e) {
+      debugPrint('Chat history: pending deletions: $e');
+    }
+  }
+
   /// The active profile's name and avatar. A profile the UI-004 setup kept
   /// in Preferences ([stored]) names the default core profile once, if it
   /// has no name yet, and leaves Preferences.
@@ -3332,6 +3357,7 @@ class AppServices extends ChangeNotifier {
     twitch.dispose();
     twitchChatPauseAnimations.dispose();
     twitchChatSettings.dispose();
+    twitchHistory?.dispose();
     musicQueue.dispose();
     scrobbling.dispose();
     smartPlaylists.dispose();

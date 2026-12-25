@@ -17,7 +17,7 @@ import 'name_color.dart';
 import '../../../widgets/k_overlays.dart';
 
 /// What the viewer picked on the card.
-enum ChatViewerAction { reply, mention, thread, hide }
+enum ChatViewerAction { reply, mention, thread, history, hide }
 
 /// Finds the avatar url of a Twitch user id; null when unknown.
 typedef ChatAvatarLookup = Future<String?> Function(String userId);
@@ -28,6 +28,7 @@ Future<ChatViewerAction?> showChatViewerCard(
   required ChatController controller,
   required ChatLine line,
   required bool canSend,
+  bool canHistory = false,
   ChatAvatarLookup? avatar,
 }) => showKSheet<ChatViewerAction>(
   context: context,
@@ -36,6 +37,7 @@ Future<ChatViewerAction?> showChatViewerCard(
     controller: controller,
     line: line,
     canSend: canSend,
+    canHistory: canHistory,
     avatar: avatar,
   ),
 );
@@ -46,6 +48,7 @@ class ChatViewerCard extends StatefulWidget {
     required this.controller,
     required this.line,
     required this.canSend,
+    this.canHistory = false,
     this.avatar,
   });
 
@@ -56,6 +59,9 @@ class ChatViewerCard extends StatefulWidget {
 
   /// "Reply" and "Mention" need the input.
   final bool canSend;
+
+  /// «The whole conversation» is kept (TWI-053).
+  final bool canHistory;
   final ChatAvatarLookup? avatar;
 
   @override
@@ -160,6 +166,14 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
             onPressed: () => Navigator.of(context).pop(ChatViewerAction.thread),
             icon: const Icon(Icons.forum_outlined),
             label: Text(l.twitchChatThreadOpen),
+          ),
+        if (widget.canHistory)
+          TextButton.icon(
+            key: const ValueKey('twitch-viewer-history'),
+            onPressed: () =>
+                Navigator.of(context).pop(ChatViewerAction.history),
+            icon: const Icon(Icons.history_rounded),
+            label: Text(l.twitchHistoryWhole),
           ),
         TextButton.icon(
           key: const ValueKey('twitch-viewer-hide'),

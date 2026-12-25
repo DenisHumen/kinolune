@@ -5,6 +5,8 @@
 // warning when Twitch kept a removed device's refresh token.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_twitch.dart';
+import 'package:kinolune/fakes/fake_twitch_history.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -28,6 +30,7 @@ Future<FakeTwitchAuthSync> _pump(
   WidgetTester t, {
   bool twitch = true,
   bool removedDeviceMaySignIn = false,
+  FakeTwitchHistory? history,
   Map<String, bool> devices = const {
     'kdemo-desktop': true,
     'kdemo-tv': true,
@@ -35,7 +38,10 @@ Future<FakeTwitchAuthSync> _pump(
   },
 }) async {
   setSurface(t, const Size(1280, 1400));
-  final services = await demoServices();
+  final services = await demoServices(
+    twitch: history == null ? null : FakeTwitchBackend.demo(now: demoNow),
+    twitchHistory: history,
+  );
   if (twitch) {
     await services.preferences.write(Preferences.showTwitch, 'true');
     await services.init();
@@ -157,6 +163,58 @@ void main() {
     await settle(t, 4);
     expect(auth.actions, ['everywhere']);
     expect(find.text(_en.devicesTwitchTitle), findsNothing);
+  });
+
+  // TWI-053: the account's conversations go with an explicit sign-out
+  // everywhere, said beforehand and with a way back.
+  for (final undo in [false, true]) {
+    testWidgets('signing out everywhere and the conversations, undo: $undo', (
+      t,
+    ) async {
+      // Synced: gone everywhere; not synced: other devices keep theirs.
+      final history = FakeTwitchHistory.demo(now: demoNow)..sync = !undo;
+      final auth = await _pump(t, history: history);
+      final all = find.byKey(const ValueKey('devices-twitch-signout-all'));
+      await t.ensureVisible(all);
+      await t.tap(all);
+      await settle(t, 4);
+      expect(
+        find.textContaining(_en.twitchHistorySignOutWarning),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          undo
+              ? _en.twitchHistoryDeleteWhereHere
+              : _en.twitchHistoryDeleteWhereSynced,
+        ),
+        findsOneWidget,
+      );
+      await t.tap(
+        find.byKey(const ValueKey('devices-twitch-signout-all-confirm')),
+      );
+      await settle(t, 6);
+      expect(auth.actions, ['everywhere']);
+      expect(history.forgotten, isEmpty);
+      if (undo) await t.tap(find.text(_en.commonUndo));
+      await t.pump(const Duration(seconds: 12));
+      await settle(t);
+      expect(history.forgotten.length, undo ? 0 : 1);
+      if (!undo) expect(history.forgotten.single, startsWith('account:'));
+    });
+  }
+
+  testWidgets('signing out of one device keeps the conversations', (t) async {
+    final history = FakeTwitchHistory.demo(now: demoNow);
+    await _pump(t, history: history);
+    final button = find.byKey(
+      const ValueKey('devices-twitch-signout-kdemo-desktop'),
+    );
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pump(const Duration(seconds: 12));
+    await settle(t);
+    expect(history.forgotten, isEmpty);
   });
 
   testWidgets('warns when a removed device may still sign in', (t) async {
