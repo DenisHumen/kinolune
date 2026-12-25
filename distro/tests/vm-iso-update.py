@@ -512,7 +512,7 @@ def cut():
     v, h = up()
     record("power cut in the middle of the download: the old version starts", v == old and h and shas() == KEEP, v)
     update_to(want, "the same update after that power cut")
-    for delay in (0.5, 1, 1.5, 2, 2.5, 3, 4, 6, 9, 13):
+    for delay in (0.5, 2, 6, 9, 11, 13, 16, 20):
         old, want = version(), publish()
         agent("/v1/update/check"), idle()
         agent("/v1/update/download"), idle()
@@ -539,8 +539,10 @@ def stuck(delay, old, want):
     b = boot_id()
     ssh("systemctl reboot", check=False)
     v, h = wait_reboot(b)
-    record(f"a plain restart after the cut at {delay} s", h and v in (old, want) and shas() == KEEP and "ok" in ssh("test -s /var/srv/written-after-the-cut && echo ok", check=False),
+    record(f"a plain restart after the cut at {delay} s boots the current or the new version", h and v in (old, want),
            f"{old} -> {want}: booted {v}, healthy {h}, still queued {idle().get('rollback_queued')}")
+    late = ssh("test -s /var/srv/written-after-the-cut && echo ok; rm -f /var/srv/written-after-the-cut", check=False)
+    record(f"after the cut at {delay} s and a restart all files are there, the late ones too", shas() == KEEP and late == "ok", f"late file: {late or 'gone'}")
 
 
 def net():
