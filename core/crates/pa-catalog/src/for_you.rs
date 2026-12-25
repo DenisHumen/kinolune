@@ -154,31 +154,49 @@ struct Title {
 }
 
 /// Movies and shows the active profile may see (one of them with `only`),
-/// with features and without what it watched.
+/// with features but without people ([`add_people`]) and without what it
+/// watched.
 fn titles(conn: &Connection, only: Option<i64>) -> Result<Vec<Title>, Error> {
     // A number, not a parameter: SQLite plans the two cases differently.
     let one = |column: &str| only.map_or(String::new(), |w| format!(" AND {column} = {w}"));
     let mut out: Vec<Title> = Vec::new();
     let mut at: HashMap<i64, usize> = HashMap::new();
     let mut keys: Vec<Keys> = Vec::new();
+    // Few files have a role; asking for each of them costs more.
+    let mut parts: HashSet<i64> = HashSet::new();
+    let mut extras: HashSet<i64> = HashSet::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT file_id, role FROM file_group_members
+         WHERE role IN ('part', 'extra', 'sample', 'ignore')",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        let role = if r.get_ref(1)?.as_str() == Ok("part") {
+            &mut parts
+        } else {
+            &mut extras
+        };
+        role.insert(r.get(0)?);
+    }
+    drop(rows);
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT m.work_id, w.kind, w.title, w.year, w.runtime_ms, f.fingerprint, {duration}
+        "SELECT m.work_id, w.kind, w.title, w.year, w.runtime_ms, f.fingerprint, f.duration_ms, f.id
          FROM matches m
          JOIN files f ON f.id = m.file_id AND f.missing_since_ms IS NULL
          JOIN works w ON w.id = m.work_id
          WHERE m.state <> 'rejected'{one}
-           AND NOT EXISTS (SELECT 1 FROM file_group_members gm
-                           WHERE gm.file_id = f.id AND gm.role IN ('extra', 'sample', 'ignore'))
            AND {visible} AND {allowed}
          ORDER BY m.work_id, f.id",
-        duration = items::play_duration!(),
         one = one("m.work_id"),
         visible = pa_library::file_visible!("f"),
         allowed = pa_library::work_allowed!("w.id"),
     ))?;
     let mut rows = stmt.query([])?;
     while let Some(r) = rows.next()? {
-        let work: i64 = r.get(0)?;
+        let (work, file): (i64, i64) = (r.get(0)?, r.get(7)?);
+        if extras.contains(&file) {
+            continue;
+        }
         if out.last().is_none_or(|t| t.work != work) {
             let kind: String = r.get(1)?;
             let (title, year): (String, Option<i64>) = (r.get(2)?, r.get(3)?);
@@ -213,7 +231,10 @@ fn titles(conn: &Connection, only: Option<i64>) -> Result<Vec<Title>, Error> {
         }
         if let (Some(k), Some(ms)) = (keys.last_mut(), r.get::<_, Option<i64>>(6)?) {
             k.length += ms;
-            k.files += 1;
+            // The parts of a split film are one film together.
+            if k.files == 0 || !parts.contains(&file) {
+                k.files += 1;
+            }
         }
     }
     drop(rows);
@@ -283,42 +304,6 @@ fn titles(conn: &Connection, only: Option<i64>) -> Result<Vec<Title>, Error> {
     }
     drop(rows);
 
-    // People of one provider per title: two would count one person twice.
-    let mut stmt = conn.prepare_cached(&format!(
-        "SELECT work_id, provider, role, person_ref FROM work_credits
-         WHERE person_ref IS NOT NULL
-           AND ((role = 'cast' AND position < {ACTORS}) OR (role = 'crew' AND job = 'Director')){}",
-        one("work_id")
-    ))?;
-    let mut rows = stmt.query([])?;
-    let mut people: HashMap<usize, (String, Vec<String>)> = HashMap::new();
-    while let Some(r) = rows.next()? {
-        let Some(&i) = at.get(&r.get(0)?) else {
-            continue;
-        };
-        let provider = r.get_ref(1)?.as_str().unwrap_or_default();
-        let role = match r.get_ref(2)?.as_str() {
-            Ok("cast") => "actor",
-            _ => "director",
-        };
-        let person = r.get_ref(3)?.as_str().unwrap_or_default();
-        let of = people.entry(i).or_default();
-        if of.0 != provider {
-            if !of.0.is_empty() && provider_rank(&of.0) <= provider_rank(provider) {
-                continue;
-            }
-            *of = (provider.to_owned(), Vec::new());
-        }
-        let f = format!("{role}:{provider}:{}", person.to_lowercase());
-        if !of.1.contains(&f) {
-            of.1.push(f);
-        }
-    }
-    drop(rows);
-    for (i, (_, of)) in people {
-        out[i].card.features.extend(of);
-    }
-
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT work_id, provider, value, votes FROM work_ratings WHERE 1{}
          ORDER BY work_id, provider = 'tmdb' DESC, provider",
@@ -351,6 +336,65 @@ fn titles(conn: &Connection, only: Option<i64>) -> Result<Vec<Title>, Error> {
         }
     }
     Ok(out)
+}
+
+/// Which people of the library to read.
+enum People {
+    /// Everybody of these works.
+    Of(Vec<i64>),
+    /// These people (`person_ref`) in any work. Tens of thousands of works
+    /// have half a million credits; only who was watched says anything.
+    Named(Vec<String>),
+}
+
+/// Adds directors and the first actors to the features of `titles`: those
+/// of one provider per title, two would count one person twice.
+fn add_people(
+    conn: &Connection,
+    which: &People,
+    titles: &mut [Title],
+    at: &HashMap<i64, usize>,
+) -> Result<(), Error> {
+    let (list, column) = match which {
+        People::Of(works) => (serde_json::to_string(works), "work_id"),
+        People::Named(people) => (serde_json::to_string(people), "person_ref"),
+    };
+    let list = list.map_err(|e| Error::Invalid(e.to_string()))?;
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT work_id, provider, role, person_ref FROM work_credits
+         WHERE {column} IN (SELECT value FROM json_each(?1)) AND person_ref IS NOT NULL
+           AND ((role = 'cast' AND position < {ACTORS}) OR (role = 'crew' AND job = 'Director'))"
+    ))?;
+    let mut rows = stmt.query([list])?;
+    let mut people: HashMap<usize, (String, Vec<String>)> = HashMap::new();
+    while let Some(r) = rows.next()? {
+        let Some(&i) = at.get(&r.get(0)?) else {
+            continue;
+        };
+        let provider = r.get_ref(1)?.as_str().unwrap_or_default();
+        let role = match r.get_ref(2)?.as_str() {
+            Ok("cast") => "actor",
+            _ => "director",
+        };
+        let of = people.entry(i).or_default();
+        if of.0 != provider {
+            if !of.0.is_empty() && provider_rank(&of.0) <= provider_rank(provider) {
+                continue;
+            }
+            *of = (provider.to_owned(), Vec::new());
+        }
+        let person = r.get_ref(3)?.as_str().unwrap_or_default();
+        of.1.push(format!("{role}:{provider}:{person}"));
+    }
+    for (i, (_, of)) in people {
+        let features = &mut titles[i].card.features;
+        for f in of {
+            if !features.contains(&f) {
+                features.push(f);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What becomes the key and the length of a title.
@@ -499,7 +543,7 @@ fn named(
     conn: &Connection,
     reason: Reason,
     card: Option<&Title>,
-    titles: &HashMap<&str, &Title>,
+    title_of: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<Why>, Error> {
     let name = match &reason {
         Reason::Person { role, person, .. } => {
@@ -509,7 +553,7 @@ fn named(
             let name: Option<String> = conn
                 .prepare_cached(
                     "SELECT name FROM work_credits
-                     WHERE work_id = ?1 AND provider = ?2 AND lower(person_ref) = ?3
+                     WHERE work_id = ?1 AND provider = ?2 AND person_ref = ?3
                        AND role = ?4 ORDER BY position LIMIT 1",
                 )?
                 .query_row(
@@ -532,10 +576,10 @@ fn named(
         }
         Reason::BecauseOf { work_key } => {
             // Not in the library, or not for this profile: not named.
-            let Some(t) = titles.get(work_key.as_str()) else {
+            let Some(title) = title_of(work_key) else {
                 return Ok(None);
             };
-            Some(t.title.clone())
+            Some(title)
         }
         _ => None,
     };
@@ -693,11 +737,10 @@ impl Catalog {
         let Some(played) = items::item(&conn, item)? else {
             return Ok(None);
         };
-        let (Some((key, _)), Some(title)) =
-            (key_of(&conn, item)?, titles(&conn, Some(work))?.pop())
-        else {
+        let Some((key, _)) = key_of(&conn, item)? else {
             return Ok(None);
         };
+        let title = Self::title_of(&conn, work)?;
         let position_ms = position_ms.max(0);
         let mut play = Play {
             id: 0,
@@ -850,6 +893,7 @@ impl Catalog {
             (id, me, old.unwrap_or_default())
         };
         let (mut plays, feedback, shown, cleared_at) = old;
+        let start = std::time::Instant::now();
         let now = moment.now(&me);
 
         // A connection of its own: the queries of Home go on meanwhile.
@@ -881,6 +925,26 @@ impl Catalog {
             works.insert(key, i);
             Ok(i)
         };
+        let mut told: HashSet<usize> = (0..titles.len()).filter(|i| titles[*i].watched).collect();
+        for p in &plays {
+            told.extend(here(&p.work_key, &p.media_key)?);
+        }
+        for f in &feedback {
+            told.extend(here(&f.work_key, "")?);
+        }
+        let told = told.iter().map(|i| titles[*i].work).collect();
+        add_people(conn, &People::Of(told), &mut titles, &at)?;
+        let people: HashSet<String> = titles
+            .iter()
+            .flat_map(|t| &t.card.features)
+            .chain(plays.iter().flat_map(|p| &p.features))
+            .filter(|f| f.starts_with("director:") || f.starts_with("actor:"))
+            .filter_map(|f| Some(f.splitn(3, ':').nth(2)?.to_owned()))
+            .collect();
+        if !people.is_empty() {
+            let named = People::Named(people.into_iter().collect());
+            add_people(conn, &named, &mut titles, &at)?;
+        }
         for p in &mut plays {
             if let Some(i) = here(&p.work_key, &p.media_key)? {
                 p.work_key.clone_from(&titles[i].card.work_key);
@@ -924,49 +988,58 @@ impl Catalog {
             shown,
         };
 
-        let library: Vec<Candidate> = titles.iter().map(|t| t.card.clone()).collect();
+        // The cards move out: tens of thousands of them are not copied.
+        let mut library: Vec<Candidate> = titles
+            .iter_mut()
+            .map(|t| std::mem::take(&mut t.card))
+            .collect();
+        let read = start.elapsed();
         let taste = TasteRecommender::new(&library, &evidence, &now);
-        let mut places = Vec::new();
         let mut offered = Vec::new();
         for (i, t) in titles.iter().enumerate() {
             if t.watched || busy.contains(&t.work) || unwanted.contains(&i) {
                 continue;
             }
-            places.push(i);
-            offered.push(Candidate {
-                started: begun.contains(&t.work),
-                ..t.card.clone()
-            });
+            library[i].started = begun.contains(&t.work);
+            offered.push(i);
         }
-        let row = taste.choose(&offered, &now, limit);
+        let row = taste.choose(&library, &offered, &now, limit);
+        tracing::debug!(
+            target: "pa_catalog::for_you",
+            titles = titles.len(),
+            read_ms = read.as_millis(),
+            score_ms = (start.elapsed() - read).as_millis(),
+            "row"
+        );
         if row.len() < MIN_CARDS.min(limit) {
             return Ok(ForYou::default());
         }
 
         let watched_shows: HashSet<String> = titles
             .iter()
-            .filter(|t| t.watched && matches!(t.item, ItemRef::Show(_)))
-            .map(|t| t.card.work_key.clone())
+            .zip(&library)
+            .filter(|(t, _)| t.watched && matches!(t.item, ItemRef::Show(_)))
+            .map(|(_, c)| c.work_key.clone())
             .collect();
-        let franchises: HashMap<String, i64> = titles
+        let franchises: HashMap<String, i64> = library
             .iter()
-            .filter_map(|t| Some((t.card.work_key.clone(), t.card.franchise?)))
+            .filter_map(|c| Some((c.work_key.clone(), c.franchise?)))
             .collect();
         let facts = Facts::new(&evidence.viewings, &watched_shows, &franchises, &now);
-        let by_key: HashMap<&str, &Title> = titles
-            .iter()
-            .map(|t| (t.card.work_key.as_str(), t))
-            .collect();
-        let cards: Vec<&Candidate> = row.iter().map(|p| &offered[p.index]).collect();
+        let title_of = |key: &str| {
+            let i = library.iter().position(|c| c.work_key == key)?;
+            Some(titles[i].title.clone())
+        };
+        let cards: Vec<&Candidate> = row.iter().map(|p| &library[p.index]).collect();
         let why = match facts.common(&cards, &taste) {
-            Some(r) => named(conn, r, None, &by_key)?,
+            Some(r) => named(conn, r, None, &title_of)?,
             None => None,
         };
         let mut items: HashMap<ItemRef, Item> = HashMap::new();
         for kind in [ItemKind::Movie, ItemKind::Show] {
             let ids: Vec<i64> = row
                 .iter()
-                .map(|p| &titles[places[p.index]])
+                .map(|p| &titles[p.index])
                 .filter(|t| matches!(t.item, ItemRef::Movie(_)) == (kind == ItemKind::Movie))
                 .map(|t| t.work)
                 .collect();
@@ -978,12 +1051,12 @@ impl Catalog {
         }
         let mut out = Vec::with_capacity(row.len());
         for p in &row {
-            let title = &titles[places[p.index]];
+            let title = &titles[p.index];
             let Some(item) = items.remove(&title.item) else {
                 continue;
             };
-            let why = match facts.why(&offered[p.index], &taste) {
-                Some(r) => named(conn, r, Some(title), &by_key)?,
+            let why = match facts.why(&library[p.index], &taste) {
+                Some(r) => named(conn, r, Some(title), &title_of)?,
                 None => None,
             };
             out.push(ForYouItem { item, why });
@@ -991,14 +1064,27 @@ impl Catalog {
         Ok(ForYou { why, items: out })
     }
 
-    /// The movie or show `item` belongs to, for the active profile.
-    fn title_of(conn: &Connection, item: ItemRef) -> Result<Title, Error> {
-        let unknown = || Error::NotFound(format!("item {item}"));
-        let work = match item {
-            ItemRef::Movie(w) | ItemRef::Show(w) => w,
-            _ => return Err(Error::Invalid(format!("not a title: {item}"))),
-        };
-        titles(conn, Some(work))?.pop().ok_or_else(unknown)
+    /// The movie or show `work` with all its features, if the active
+    /// profile may see it.
+    fn title_of(conn: &Connection, work: i64) -> Result<Title, Error> {
+        let mut found = titles(conn, Some(work))?;
+        add_people(
+            conn,
+            &People::Of(vec![work]),
+            &mut found,
+            &HashMap::from([(work, 0)]),
+        )?;
+        found
+            .pop()
+            .ok_or_else(|| Error::NotFound(format!("work {work}")))
+    }
+
+    /// [`title_of`](Self::title_of) of a card.
+    fn title_of_card(conn: &Connection, item: ItemRef) -> Result<Title, Error> {
+        match item {
+            ItemRef::Movie(w) | ItemRef::Show(w) => Self::title_of(conn, w),
+            _ => Err(Error::Invalid(format!("not a title: {item}"))),
+        }
     }
 
     /// These cards were on the screen at `moment`: a title shown for days
@@ -1012,7 +1098,7 @@ impl Catalog {
         let mut keys = Vec::with_capacity(items.len());
         for item in items {
             // Gone meanwhile: nothing to count.
-            if let Ok(t) = Self::title_of(&conn, *item) {
+            if let Ok(t) = Self::title_of_card(&conn, *item) {
                 keys.push(t.card.work_key);
             }
         }
@@ -1028,7 +1114,7 @@ impl Catalog {
         if self.taste().on.as_ref() != Some(&me) {
             return Ok(false);
         }
-        let title = Self::title_of(&conn, item)?;
+        let title = Self::title_of_card(&conn, item)?;
         let mark = Feedback {
             work_key: title.card.work_key,
             similar,
@@ -1044,7 +1130,7 @@ impl Catalog {
     pub fn interested_again(&self, item: ItemRef) -> Result<bool, Error> {
         let conn = self.lock();
         let (_, me) = who(&conn)?;
-        let work = Self::title_of(&conn, item)?.work;
+        let work = Self::title_of_card(&conn, item)?.work;
         let mut state = self.taste();
         let Some(feedback) = self.with_old_store(&conn, &mut state, |s| s.feedback(&me))? else {
             return Ok(false);

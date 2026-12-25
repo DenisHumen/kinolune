@@ -80,12 +80,7 @@ fn in_the_app(person: &Person, library: &[Title]) -> Vec<Vec<usize>> {
     }
     let plays = store.plays("somebody").unwrap();
     let seen = person.seen();
-    let (places, offered): (Vec<usize>, Vec<Candidate>) = all
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| !seen.contains(i))
-        .map(|(i, t)| (i, t.clone()))
-        .unzip();
+    let offered: Vec<usize> = (0..all.len()).filter(|i| !seen.contains(i)).collect();
     let row = |m: &histories::Moment| {
         let now = Now::new(m.at_ms, 0, Region::Uk, "somebody");
         assert_eq!(now.context, m.context);
@@ -94,9 +89,9 @@ fn in_the_app(person: &Person, library: &[Title]) -> Vec<Vec<usize>> {
             ..Evidence::default()
         };
         TasteRecommender::new(&all, &evidence, &now)
-            .choose(&offered, &now, 12)
+            .choose(&all, &offered, &now, 12)
             .iter()
-            .map(|p| places[p.index])
+            .map(|p| p.index)
             .collect()
     };
     person.moments.iter().map(row).collect()

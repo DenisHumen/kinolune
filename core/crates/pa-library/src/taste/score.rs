@@ -400,19 +400,24 @@ impl TasteRecommender {
         )
     }
 
-    /// The row: up to `limit` of `candidates`, not all alike, with places
-    /// for something new.
-    pub fn choose(&self, candidates: &[Candidate], now: &Now, limit: usize) -> Vec<Pick> {
-        let ranked = self.rank(candidates, now);
+    /// The row: up to `limit` of `candidates`, of those at `offered` only,
+    /// not all alike, with places for something new.
+    pub fn choose(
+        &self,
+        candidates: &[Candidate],
+        offered: &[usize],
+        now: &Now,
+        limit: usize,
+    ) -> Vec<Pick> {
+        let ranked = self.rank_of(candidates, offered.iter().copied(), now);
         let mut row: Vec<Pick> = Vec::with_capacity(limit);
         let mut taken: HashSet<usize> = HashSet::new();
         let mut by_genre: HashMap<&str, usize> = HashMap::new();
         let mut by_franchise: HashMap<i64, usize> = HashMap::new();
         let mut started = false;
-        let mut novel: Vec<(f64, usize)> = candidates
+        let mut novel: Vec<(f64, usize)> = offered
             .iter()
-            .enumerate()
-            .filter_map(|(i, t)| Some((self.novelty(t, now)?, i)))
+            .filter_map(|&i| Some((self.novelty(&candidates[i], now)?, i)))
             .collect();
         novel.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         while row.len() < limit {
@@ -477,33 +482,46 @@ fn popularity(votes: u32, many: f64) -> f64 {
 
 /// `0..1`: common genres and people of two titles.
 fn alike(a: &Candidate, b: &Candidate) -> f64 {
-    let of = |t: &Candidate| -> HashSet<String> {
-        t.features
-            .iter()
-            .filter(|f| f.starts_with("genre:") || is_person(f))
-            .cloned()
-            .collect()
-    };
-    let (a, b) = (of(a), of(b));
-    let all = a.union(&b).count();
+    // A dozen features each: walking them is faster than a set.
+    let counts = |f: &&String| f.starts_with("genre:") || is_person(f);
+    let of = |t: &Candidate| t.features.iter().filter(counts).count();
+    let common = a
+        .features
+        .iter()
+        .filter(counts)
+        .filter(|f| b.features.contains(f))
+        .count();
+    let all = of(a) + of(b) - common;
     if all == 0 {
         return 0.0;
     }
-    a.intersection(&b).count() as f64 / all as f64
+    common as f64 / all as f64
+}
+
+impl TasteRecommender {
+    fn rank_of(
+        &self,
+        candidates: &[Candidate],
+        offered: impl Iterator<Item = usize>,
+        now: &Now,
+    ) -> Vec<Pick> {
+        let mut scores: Vec<(f64, usize)> = offered
+            .map(|i| (self.score(&candidates[i], now), i))
+            .collect();
+        scores.sort_by(|a, b| b.0.total_cmp(&a.0));
+        scores
+            .into_iter()
+            .map(|(score, index)| Pick {
+                index,
+                work_key: candidates[index].work_key.clone(),
+                score,
+            })
+            .collect()
+    }
 }
 
 impl Recommender for TasteRecommender {
     fn rank(&self, candidates: &[Candidate], now: &Now) -> Vec<Pick> {
-        let mut picks: Vec<Pick> = candidates
-            .iter()
-            .enumerate()
-            .map(|(index, t)| Pick {
-                index,
-                work_key: t.work_key.clone(),
-                score: self.score(t, now),
-            })
-            .collect();
-        picks.sort_by(|a, b| b.score.total_cmp(&a.score));
-        picks
+        self.rank_of(candidates, 0..candidates.len(), now)
     }
 }

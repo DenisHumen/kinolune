@@ -62,12 +62,10 @@ fn of(viewings: Vec<Viewing>) -> Evidence {
 
 fn row(library: &[Candidate], e: &Evidence, now: &Now) -> Vec<Pick> {
     let watched: HashSet<&str> = e.viewings.iter().map(|v| v.work_key.as_str()).collect();
-    let left: Vec<Candidate> = library
-        .iter()
-        .filter(|t| !watched.contains(t.work_key.as_str()))
-        .cloned()
+    let left: Vec<usize> = (0..library.len())
+        .filter(|i| !watched.contains(library[*i].work_key.as_str()))
         .collect();
-    TasteRecommender::new(library, e, now).choose(&left, now, 12)
+    TasteRecommender::new(library, e, now).choose(library, &left, now, 12)
 }
 
 fn count(row: &[Pick], genre: &str) -> usize {
@@ -245,7 +243,8 @@ fn a_holiday_lifts_what_suits_it() {
     let halloween = Now::new(START + 60 * DAY + 20 * HOUR, 0, Region::Uk, "me");
     assert_eq!(halloween.context.holiday, Some(Holiday::Halloween));
     let taste = TasteRecommender::new(&lib, &Evidence::default(), &halloween);
-    let r = taste.choose(&lib, &halloween, 12);
+    let all: Vec<usize> = (0..lib.len()).collect();
+    let r = taste.choose(&lib, &all, &halloween, 12);
     assert!(count(&r, "horror") >= 5, "{r:?}");
     let franchises = HashMap::new();
     let facts = Facts::new(&[], &HashSet::new(), &franchises, &halloween);

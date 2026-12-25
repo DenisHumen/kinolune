@@ -714,6 +714,9 @@ fn a_broken_file_does_not_break_the_player() {
 #[test]
 #[ignore = "a measurement"]
 fn twenty_thousand_titles() {
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .init();
     for size in [5_000_i64, 20_000] {
         let mut lib = Lib::new();
         lib.db.execute_batch("BEGIN").unwrap();
@@ -757,12 +760,23 @@ fn twenty_thousand_titles() {
         lib.db.execute_batch("COMMIT").unwrap();
         lib.cat.set_recommendations(true).unwrap();
         let t = tuesday();
+        // The works are numbered from 1.
         for i in 0..300 {
-            lib.watch(lib.named(&format!("t{}", i * 13)), t - i * 7 * HOUR);
+            let (item, at_ms) = (ItemRef::Movie(i * 13 + 1), t - i * 7 * HOUR);
+            let id = lib.cat.watch_begin(item, 0, &at(at_ms)).unwrap().unwrap();
+            lib.cat.watch_end(id, FILM, FILM, at_ms + FILM).unwrap();
         }
         let mut times = Vec::new();
         let mut waits = Vec::new();
-        let (cat, item) = (&lib.cat, lib.named("t1"));
+        let (cat, item) = (&lib.cat, ItemRef::Movie(2));
+        let query = || {
+            let start = std::time::Instant::now();
+            cat.progress(item).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            start.elapsed()
+        };
+        let mut alone: Vec<_> = (0..200).map(|_| query()).collect();
+        alone.sort();
         for i in 0..5 {
             std::thread::scope(|s| {
                 let row = s.spawn(move || {
@@ -772,19 +786,22 @@ fn twenty_thousand_titles() {
                     start.elapsed()
                 });
                 while !row.is_finished() {
-                    let start = std::time::Instant::now();
-                    cat.progress(item).unwrap();
-                    waits.push(start.elapsed());
-                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    waits.push(query());
                 }
                 times.push(row.join().unwrap());
             });
         }
         times.sort();
+        waits.sort();
         println!(
-            "{size} titles: row {:?} (median of 5), a query meanwhile at most {:?}",
+            "{size} titles: row {:?} at best, {:?} median; a query alone {:?} median, \
+             {:?} at most; meanwhile {:?} and {:?}",
+            times[0],
             times[2],
-            waits.iter().max().unwrap()
+            alone[100],
+            alone[199],
+            waits[waits.len() / 2],
+            waits[waits.len() - 1],
         );
         assert!(lib.dir.path().exists());
     }
