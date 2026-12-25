@@ -37,6 +37,7 @@ import '../shell/glass_nav_bar.dart' show BelowBar;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
@@ -405,7 +406,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     s.kind == HomeShelfKind.genre)
                   _PosterShelf(
                     key: ValueKey('home-shelf-${s.key}'),
-                    title: s.name ?? '',
+                    title: s.kind == HomeShelfKind.genre
+                        ? genreName(l, s.name ?? '')
+                        : s.name ?? '',
                     items: s.items,
                     onFocus: _featureItem,
                   ),

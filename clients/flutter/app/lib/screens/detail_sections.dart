@@ -21,7 +21,7 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../shell/film_route.dart' show FilmWords;
-import '../shell/glass_nav_bar.dart' show BarBack, BarBackPages;
+import '../shell/glass_nav_bar.dart' show BarBack, PageTopShade, WantsBarBack;
 import '../shell/shell_bleed.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
@@ -320,6 +320,7 @@ class DetailHero extends StatefulWidget {
     this.trailer,
     this.poster = true,
     this.art,
+    this.strip = false,
   });
 
   final LibraryItem item;
@@ -328,8 +329,15 @@ class DetailHero extends StatefulWidget {
   /// trailer on the banner always plays over the item's own backdrop.
   final DetailArt? art;
 
-  /// The poster beside [child] on tablets and desktops (DSN-030).
+  /// The poster beside [child] on tablets and desktops (DSN-030), where the
+  /// page has no wide picture.
   final bool poster;
+
+  /// A row of episodes follows (DSN-054): the words stand higher, over the
+  /// middle of the picture, and the row lies on its lower part, so the
+  /// episodes are on the first screen. The page paints its slivers in order
+  /// ([SliverPaintOrder.lastIsTop]): the picture reaches under them.
+  final bool strip;
 
   /// Title, metadata and actions at the bottom left of the backdrop.
   final Widget child;
@@ -445,6 +453,13 @@ class _DetailHeroState extends State<DetailHero> {
                     : (d.isPhone ? .7 : (d.isTv ? .9 : .84))))
             .floorToDouble();
     _heroHeight = heroHeight;
+    final wordsHeight = widget.strip
+        ? (screen.height *
+                  (d.isCompact(context)
+                      ? .5
+                      : (d.isTv || d.isPhone ? .56 : .6)))
+              .floorToDouble()
+        : heroHeight;
     // BUG-095: below the notch and the status bar (the back button sits in
     // a SafeArea), plus room for that button: a tall title column on a
     // narrow phone grows upward and must stop under it.
@@ -456,7 +471,7 @@ class _DetailHeroState extends State<DetailHero> {
       d.safeTop(context) +
           (d.isTv || BarBack.maybeOf(context) != null ? 0 : 56),
       d.isCompact(context) && screen.height > screen.width
-          ? screen.height * .36
+          ? screen.height * (widget.strip ? .28 : .36)
           : 0.0,
     );
     final trailer = _trailer;
@@ -474,7 +489,19 @@ class _DetailHeroState extends State<DetailHero> {
       final maxW = d.isPhone
           ? page - d.pageInsets.left - d.pageInsets.right
           : page * .5;
-      final w = room <= 0 ? 0.0 : (room * 16 / 9).clamp(0.0, maxW);
+      final above = room <= 0 ? 0.0 : (room * 16 / 9).clamp(0.0, maxW);
+      // DSN-054: the words of a show stand higher; there the frame goes
+      // beside them, over the row of episodes.
+      final beside = d.isPhone
+          ? 0.0
+          : math.max(
+              0.0,
+              math.min(
+                page - d.pageInsets.horizontal - detailColumnWidth(d) - 24,
+                (wordsHeight - top - 16) * 16 / 9,
+              ),
+            );
+      final w = math.max(above, beside);
       final h = w * 9 / 16;
       final fits = h >= trailerFrameMinHeight;
       WidgetsBinding.instance.addPostFrameCallback(
@@ -507,8 +534,13 @@ class _DetailHeroState extends State<DetailHero> {
                       item: widget.item,
                       art: widget.art,
                       still: true,
+                      high: widget.strip,
                     ),
-                    child: DetailBackdrop(item: widget.item, art: widget.art),
+                    child: DetailBackdrop(
+                      item: widget.item,
+                      art: widget.art,
+                      high: widget.strip,
+                    ),
                   )
                 : ListenableBuilder(
                     listenable: trailer,
@@ -525,6 +557,7 @@ class _DetailHeroState extends State<DetailHero> {
                       final backdrop = DetailBackdrop(
                         item: widget.item,
                         art: art,
+                        high: widget.strip,
                         moving: trailer.backdropMoves,
                         video: mode == TrailerBannerMode.fullBleed && s != null
                             ? s
@@ -549,6 +582,7 @@ class _DetailHeroState extends State<DetailHero> {
                           item: widget.item,
                           art: art,
                           still: true,
+                          high: widget.strip,
                         ),
                         child: banner,
                       );
@@ -567,7 +601,7 @@ class _DetailHeroState extends State<DetailHero> {
                 : const SizedBox.shrink(),
           ),
         ConstrainedBox(
-          constraints: BoxConstraints(minHeight: heroHeight),
+          constraints: BoxConstraints(minHeight: wordsHeight),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
@@ -598,10 +632,7 @@ class _DetailHeroState extends State<DetailHero> {
                         d.isCompact(context) ||
                             d.isTv ||
                             !widget.poster ||
-                            // A show keeps it: it is the poster of the
-                            // chosen season (UI-066).
-                            (widget.item.kind == ItemKind.movie &&
-                                (widget.item.backdropUrl ?? '').isNotEmpty)
+                            (widget.item.backdropUrl ?? '').isNotEmpty
                         ? widget.child
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -638,9 +669,13 @@ class DetailBackdrop extends StatelessWidget {
     this.moving = false,
     this.video,
     this.still = false,
+    this.high = false,
     this.art,
   });
   final LibraryItem item;
+
+  /// The words stand over its middle ([HeroScrim.high]).
+  final bool high;
   final bool moving;
   final TrailerSurface? video;
 
@@ -686,7 +721,7 @@ class DetailBackdrop extends StatelessWidget {
               ),
               child: v.build(context),
             ),
-          HeroScrim(words: detailWordsWidth(context, item)),
+          HeroScrim(words: detailWordsWidth(context, item), high: high),
         ],
       ),
     );
@@ -751,25 +786,21 @@ class DetailPageBody extends StatefulWidget {
   State<DetailPageBody> createState() => _DetailPageBodyState();
 }
 
-class _DetailPageBodyState extends State<DetailPageBody> {
-  BarBackPages? _bar;
-  ModalRoute<Object?>? _route;
+class _DetailPageBodyState extends State<DetailPageBody> with WantsBarBack {
+  /// How dark the page is behind «Назад»: it follows the finger, from the
+  /// picture at rest to the words that would run through the button.
+  final _shade = ValueNotifier<double>(0);
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // DSN-053: under the floating bar the button stands in its row.
-    final bar = BarBack.maybeOf(context), route = ModalRoute.of(context);
-    if (bar == _bar && route == _route) return;
-    _bar?.remove(_route);
-    _bar = bar;
-    _route = route;
-    if (route != null) bar?.add(route);
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis == Axis.vertical && n.depth == 0) {
+      _shade.value = ((n.metrics.pixels - 40) / 120).clamp(0.0, 1.0);
+    }
+    return false;
   }
 
   @override
   void dispose() {
-    _bar?.remove(_route);
+    _shade.dispose();
     super.dispose();
   }
 
@@ -808,7 +839,10 @@ class _DetailPageBodyState extends State<DetailPageBody> {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    if (d.isTv || _bar != null || !Navigator.of(context).canPop()) {
+    // DSN-053: under the floating bar the button stands in its row.
+    if (d.isTv ||
+        BarBack.maybeOf(context) != null ||
+        !Navigator.of(context).canPop()) {
       return widget.child;
     }
     return Stack(
@@ -818,7 +852,23 @@ class _DetailPageBodyState extends State<DetailPageBody> {
           canRequestFocus: false,
           skipTraversal: true,
           onKeyEvent: _up,
-          child: widget.child,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: widget.child,
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: MediaQuery.paddingOf(context).top + 108,
+          child: IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: _shade,
+              builder: (context, t, child) => Opacity(opacity: t, child: child),
+              child: const PageTopShade(key: ValueKey('detail-top-shade')),
+            ),
+          ),
         ),
         Positioned(
           left: d.pageInsets.left - 8,
@@ -870,11 +920,12 @@ class GlassBackButton extends StatelessWidget {
 /// The widest column of words on the page of a title.
 double detailColumnWidth(KDensity d) => d.isTv ? 640 : 700;
 
-/// How far that column reaches from the start edge of the page: a show has
-/// its poster before it.
+/// How far that column reaches from the start edge of the page: a title
+/// without a wide picture has its poster before it.
 double detailWordsWidth(BuildContext context, LibraryItem item) {
   final d = KDensity.of(context);
-  final poster = item.kind != ItemKind.movie && !d.isTv && !d.isPhone;
+  final poster =
+      (item.backdropUrl ?? '').isEmpty && !d.isTv && !d.isCompact(context);
   return d.pageInsets.left + detailColumnWidth(d) + (poster ? 232 : 0);
 }
 
@@ -973,7 +1024,7 @@ class DetailSection extends StatelessWidget {
               child: Text(
                 title,
                 style: Theme.of(context).textTheme.titleLarge,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -1007,13 +1058,17 @@ class CreditsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final size = d.isTv ? 96.0 : (d.isPhone ? 76.0 : 92.0);
-    final width = size + 28;
+    // The words stand under the face from its start edge, the first name over
+    // the last one: nothing hangs over the margin of the page, and a long
+    // name is whole. Large text gets a wider place.
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final width = size + 28 + (scale - 1).clamp(0.0, 1.0) * size;
     return SizedBox(
-      // Two caption lines grow with the system text size (QA-009).
+      // Three lines grow with the system text size (QA-009).
       height:
           size +
           (d.isTv ? 20 : 14) +
-          MediaQuery.textScalerOf(context).scale(d.type.caption) * 3.2 +
+          MediaQuery.textScalerOf(context).scale(d.type.caption) * 4.7 +
           8,
       // DSN-030: a card row (the focused photo is drawn over its
       // neighbours).
@@ -1043,6 +1098,7 @@ class CreditsRow extends StatelessWidget {
     return SizedBox(
       width: width,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
             onActivate: onPerson == null ? null : () => onPerson!(p),
@@ -1057,17 +1113,15 @@ class CreditsRow extends StatelessWidget {
           SizedBox(height: d.isTv ? 10 : 8),
           Text(
             p.name,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleSmall,
+            style: theme.textTheme.titleSmall?.copyWith(height: 1.2),
           ),
           if (role.isNotEmpty)
             Text(
               role,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
               style: theme.textTheme.labelSmall,
             ),
         ],
@@ -1092,13 +1146,25 @@ class _Avatar extends StatelessWidget {
         .take(2)
         .map((w) => w.characters.first.toUpperCase())
         .join();
-    return ColoredBox(
-      color: KColors.overlay(.1),
+    // Lit from above like a matte panel, so a row of people without photos
+    // is quiet and still made of round things.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [KColors.overlay(.14), KColors.overlay(.04)],
+        ),
+        border: Border.all(color: KColors.overlay(.08)),
+      ),
       child: Center(
         child: Text(
           initials,
-          style: Theme.of(context).textTheme.titleLarge
-              ?.copyWith(color: KColors.textSecondary),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: KColors.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
     );
@@ -1261,15 +1327,18 @@ String _languages(AppLocalizations l, List<String> codes) => codes.isEmpty
     : codes.map((c) => c.toUpperCase()).join(', ');
 
 /// Container, size, duration, video, audio and subtitle tracks of the file
-/// the item plays, and its path.
-class TechInfoSection extends StatelessWidget {
+/// the item plays, and its path. [folded]: one line with the main facts, the
+/// rest opens in its place (DSN-054): few people need it.
+class TechInfoSection extends StatefulWidget {
   const TechInfoSection({
     super.key,
     required this.item,
     this.tech,
     this.version,
     this.notProbedHint = false,
+    this.folded = false,
   });
+  final bool folded;
   final LibraryItem item;
   final TechInfo? tech;
   final MediaVersion? version;
@@ -1278,14 +1347,38 @@ class TechInfoSection extends StatelessWidget {
   final bool notProbedHint;
 
   @override
+  State<TechInfoSection> createState() => _TechInfoSectionState();
+}
+
+class _TechInfoSectionState extends State<TechInfoSection> {
+  late bool _open = !widget.folded;
+
+  /// «MKV · 9,8 ГБ · 1080p · HEVC»: what tells one file from another.
+  String _summary(AppLocalizations l, Locale locale) {
+    final t = widget.tech;
+    final version = widget.version;
+    final path = t?.filePath ?? version?.filePath ?? widget.item.filePath;
+    final size = t?.sizeBytes ?? version?.sizeBytes ?? 0;
+    final res = resolutionLabel(t?.width, t?.height) ?? version?.resolution;
+    return [
+      if (t?.container case final c?) (containerOf(c, path) ?? c).toUpperCase(),
+      if (size > 0) formatSize(l, locale, size),
+      ?res,
+      if (t?.videoCodec case final c?) c.toUpperCase(),
+    ].where((s) => s.isNotEmpty).join('  ·  ');
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final version = widget.version;
     final d = KDensity.of(context);
     final l = context.l10n;
     final locale = Localizations.localeOf(context);
-    final t = tech;
+    final t = widget.tech;
     final rows = <(String, String)>[
       if (version != null && item.versionCount > 1)
-        (l.detailTechVersion, version!.label),
+        (l.detailTechVersion, version.label),
       (
         l.detailTechFile,
         displayFilePath(l, t?.filePath ?? version?.filePath ?? item.filePath),
@@ -1321,6 +1414,18 @@ class TechInfoSection extends StatelessWidget {
         (l.detailTechSubtitles, _languages(l, t.subtitleLanguages)),
     ];
     final labelW = d.isPhone ? 96.0 : 150.0;
+    final inset = d.isPhone ? 16.0 : 20.0;
+    final table = Padding(
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        // The line above is a white slab under the focus of a remote.
+        widget.folded ? (d.isTv ? 12 : 4) : (d.isPhone ? 14 : 18),
+        inset,
+        d.isPhone ? 8 : 12,
+      ),
+      child: _techRows(context, rows, labelW, t),
+    );
+    final summary = _summary(l, locale);
     return Padding(
       key: const ValueKey('detail-tech'),
       padding: EdgeInsets.only(
@@ -1334,13 +1439,29 @@ class TechInfoSection extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 920),
           child: KPanel(
             borderRadius: BorderRadius.circular(d.panelRadius),
-            padding: EdgeInsets.fromLTRB(
-              d.isPhone ? 16 : 20,
-              d.isPhone ? 14 : 18,
-              d.isPhone ? 16 : 20,
-              d.isPhone ? 8 : 12,
-            ),
-            child: _techRows(context, rows, labelW, t),
+            child: !widget.folded
+                ? table
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _TechFold(
+                        open: _open,
+                        summary: summary.isEmpty ? l.detailTechFile : summary,
+                        inset: inset,
+                        onTap: () => setState(() => _open = !_open),
+                      ),
+                      AnimatedSize(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: _open
+                            ? table
+                            : const SizedBox(width: double.infinity),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -1362,7 +1483,8 @@ class TechInfoSection extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
                 SizedBox(
                   width: labelW,
@@ -1385,7 +1507,7 @@ class TechInfoSection extends StatelessWidget {
               ],
             ),
           ),
-        if (t == null && notProbedHint)
+        if (t == null && widget.notProbedHint)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Text(
@@ -1396,6 +1518,75 @@ class TechInfoSection extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The line a folded [TechInfoSection] is: its main facts and an arrow that
+/// turns when the rest is open.
+class _TechFold extends StatelessWidget {
+  const _TechFold({
+    required this.open,
+    required this.summary,
+    required this.inset,
+    required this.onTap,
+  });
+
+  final bool open;
+  final String summary;
+  final double inset;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return Semantics(
+      expanded: open,
+      child: KFocusable(
+        key: const ValueKey('detail-tech-fold'),
+        onActivate: onTap,
+        light: false,
+        // The white row is the focus: a line round it would touch the edge.
+        frame: false,
+        focusScale: 1,
+        radius: d.panelRadius,
+        semanticLabel: summary,
+        builder: (context, focused) {
+          final fg = focused ? KColors.focusLabel : KColors.textPrimary;
+          return AnimatedContainer(
+            duration: KMotion.focus,
+            color: focused ? KColors.focusFill : Colors.transparent,
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: EdgeInsets.fromLTRB(inset, 10, inset - 4, 10),
+            child: ExcludeSemantics(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: fg,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  AnimatedRotation(
+                    turns: open ? .5 : 0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(Icons.expand_more_rounded, color: fg),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

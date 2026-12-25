@@ -665,7 +665,8 @@ class AppShellState extends State<AppShell> {
             Section.home ||
             Section.movies ||
             Section.shows ||
-            Section.twitch => _rootFor(s),
+            Section.twitch ||
+            Section.search => _rootFor(s),
             _ => BelowBar(child: _rootFor(s)),
           },
         ),
@@ -2020,7 +2021,9 @@ class _BarLayout extends StatelessWidget {
               // A page opened from another has «Back» in this place.
               child: _StepAside(
                 away: shell._nestedCanPop,
-                child: const Center(child: KinoluneLogo(size: 22)),
+                child: const Center(
+                  child: KinoluneLogo(size: 22, onPicture: true),
+                ),
               ),
             ),
           Positioned(
@@ -2195,22 +2198,7 @@ class _BarShade extends StatelessWidget {
           duration: PaMotion.of(context).normal,
           child: child,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              // Eased by hand: a straight ramp shows where it ends.
-              // Behind the logo and the sections solid: words of the
-              // page never mix with theirs.
-              colors: [
-                for (final a in const [1.0, 1.0, .9, .64, .34, .1, 0.0])
-                  KColors.bgBase.withValues(alpha: a),
-              ],
-              stops: const [0, .54, .64, .74, .84, .94, 1],
-            ),
-          ),
-        ),
+        child: const PageTopShade(),
       ),
     ),
   );
@@ -2514,7 +2502,7 @@ class _TvLayout extends StatelessWidget {
                       child: GlassNavBar(
                         back: shell.barsBack,
                         lead: 130,
-                        logo: const KinoluneLogo(size: 22),
+                        logo: const KinoluneLogo(size: 22, onPicture: true),
                         tabs: [for (final s in tabs) item(s)],
                         tools: [for (final s in tools) item(s)],
                         selectedTab: at < 0 ? null : at,

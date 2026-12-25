@@ -2,15 +2,17 @@
 //
 // UI-014: the track panels. Audio · Subtitles · Video are tabs of one
 // panel that opens beside the picture on a desktop, as a bottom sheet on a
-// phone and across the top on a TV; a remote moves through it without
+// phone and low above the bar on a TV; a remote moves through it without
 // getting stuck, Back leaves a subtitle page for its tab, the video tab
 // switches video streams, the subtitles tab changes the subtitle style,
 // and the tracks picked in the tabs carry over to the next episode.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass;
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/src/video/osd_panels.dart' show localFolderOf;
 import 'package:pa_player/testing.dart';
@@ -63,6 +65,15 @@ class _Harness {
 
   PlayerScreenState state(WidgetTester t) =>
       t.state<PlayerScreenState>(find.byType(PlayerScreen));
+}
+
+/// Previews that are still being made.
+class _Frames implements TrickplaySource {
+  @override
+  Future<TrickplayFrame?> frameAt(Duration position) async => null;
+
+  @override
+  void dispose() {}
 }
 
 void _surface(WidgetTester t, Size size) {
@@ -132,6 +143,168 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a panel is as tall as its rows, up to the room there is', (
+    t,
+  ) async {
+    _surface(t, const Size(1280, 800));
+    final h = await _open(t, _Harness());
+    Rect glass() => t.getRect(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('osd-panel')),
+            matching: find.byType(PaGlass),
+          )
+          .first,
+    );
+    h.state(t).osd.openPanel(OsdPanel.info);
+    await t.pumpAndSettle();
+    final info = glass();
+    h.state(t).osd.openPanel(OsdPanel.subtitles);
+    await t.pumpAndSettle();
+    final subtitles = glass();
+    expect(info.height, lessThan(subtitles.height));
+    // Both stand on the same line, over the bar.
+    expect(info.bottom, subtitles.bottom);
+    expect(subtitles.top, greaterThanOrEqualTo(24));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the white row is the focus of the keys: a click shows only the '
+      'tick', (t) async {
+    _surface(t, const Size(1280, 800));
+    final h = await _open(t, _Harness());
+    Color? fill() {
+      final box = t.widget<AnimatedContainer>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('sub-off')),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      return (box.decoration as BoxDecoration?)?.color;
+    }
+
+    await t.tapAt(const Offset(640, 200));
+    await t.pump(const Duration(milliseconds: 400));
+    h.state(t).osd.openPanel(OsdPanel.subtitles);
+    await t.pumpAndSettle();
+    expect(_focusedKey(), 'sub-off');
+    expect(fill(), isNot(PaTokens.focusRing));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('sub-off')),
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsOneWidget,
+    );
+    await _key(t, LogicalKeyboardKey.arrowDown);
+    await _key(t, LogicalKeyboardKey.arrowUp);
+    expect(_focusedKey(), 'sub-off');
+    expect(fill(), PaTokens.focusRing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a track is named by its language, once', (t) async {
+    const l = PaPlayerStrings.en;
+    String name(String? language, [String? title]) =>
+        l.trackLabel(MediaTrack(id: '1', language: language, title: title));
+    expect(name('ukr'), 'Українська');
+    expect(name('en-US'), 'English');
+    expect(name('eng', 'English SDH'), 'English SDH');
+    expect(name('rus', 'Дубляж'), 'Дубляж · Русский');
+    // A language nobody knows keeps its code.
+    expect(name('tlh'), 'tlh');
+  });
+
+  testWidgets('chapters show their frames when the file has previews', (
+    t,
+  ) async {
+    _surface(t, const Size(1280, 800));
+    for (final frames in [true, false]) {
+      final h = _Harness(
+        request: PlayRequest(
+          uri: '/tv/e1.mkv',
+          title: 'E1',
+          trickplay: frames ? _Frames() : null,
+        ),
+      );
+      h.engine.openChapters = const [
+        PlaybackChapter(start: Duration.zero, title: 'One'),
+        PlaybackChapter(start: Duration(minutes: 2), title: 'Two'),
+      ];
+      await _open(t, h);
+      h.state(t).osd.openPanel(OsdPanel.chapters);
+      await t.pumpAndSettle();
+      expect(find.text('Two'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('chapter-frame-1')),
+        frames ? findsOneWidget : findsNothing,
+      );
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('every tab is whole at 200 %, the lens under the open one', (
+    t,
+  ) async {
+    // The narrowest panel: beside the picture on a computer.
+    _surface(t, const Size(1280, 800));
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final h = await _open(t, _Harness());
+    h.state(t).osd.openPanel(OsdPanel.subtitles);
+    await t.pumpAndSettle();
+    final panel = t.getRect(find.byKey(const ValueKey('osd-panel')));
+    final close = t.getRect(find.byKey(const ValueKey('panel-close')));
+    var end = panel.left;
+    for (final tab in ['audio', 'subtitles', 'video']) {
+      final r = t.getRect(find.byKey(ValueKey('tab-$tab')));
+      expect(r.left, greaterThanOrEqualTo(end));
+      expect(r.right, lessThanOrEqualTo(close.left + 1));
+      end = r.right;
+      final words = t.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byKey(ValueKey('tab-$tab')),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(words.didExceedMaxLines, isFalse);
+      // Smaller than the rest, never smaller than at 100 %.
+      expect(words.textScaler.scale(10), greaterThanOrEqualTo(10));
+    }
+    await t.tap(find.byKey(const ValueKey('tab-video')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('panel-video')), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a TV: the statistics keep clear of the title and the bar', (
+    t,
+  ) async {
+    _surface(t, const Size(960, 540));
+    final h = await _open(t, _Harness(tv: true));
+    h.state(t).setStatsVisible(true);
+    await t.pump(const Duration(seconds: 1));
+    // The plate itself: its place on the screen reaches the top edge.
+    final stats = t.getRect(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('osd-stats')),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    expect(
+      stats.bottom,
+      lessThanOrEqualTo(
+        t.getRect(find.byKey(const ValueKey('osd-settings'))).top,
+      ),
+    );
+    expect(stats.top, greaterThanOrEqualTo(t.getRect(find.text('E1')).bottom));
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a phone: a bottom sheet that a swipe down closes', (t) async {
     _surface(t, const Size(390, 844));
     final h = await _open(t, _Harness());
@@ -140,7 +313,8 @@ void main() {
     final r = _panel(t);
     expect(r.bottom, 844);
     expect(r.width, 390);
-    expect(r.height, closeTo(844 * 0.6, 1));
+    // As tall as its rows, at most .6 of the screen.
+    expect(r.height, lessThanOrEqualTo(844 * 0.6 + 1));
     expect(find.byKey(const ValueKey('panel-subtitles')), findsOneWidget);
     // Every row of the subtitles tab is reachable.
     await t.scrollUntilVisible(
@@ -171,12 +345,12 @@ void main() {
     await t.pumpAndSettle();
     final r = _panel(t);
     expect(r.bottom, 390);
-    expect(r.height, closeTo(390 * 0.85, 1));
+    expect(r.height, lessThanOrEqualTo(390 * 0.85 + 1));
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a TV: tabs across the top, the remote never gets stuck', (
+  testWidgets('a TV: low above the bar, the remote never gets stuck', (
     t,
   ) async {
     _surface(t, const Size(1920, 1080));
@@ -185,10 +359,25 @@ void main() {
     s.osd.openPanel(OsdPanel.audio);
     await t.pumpAndSettle();
     final r = _panel(t);
-    // Across the top with 48 px TV margins at the sides.
-    expect(r.top, 0);
-    expect(r.width, 1920);
-    expect(r.height, closeTo(1080 * 0.55 + 24, 1));
+    // DSN-054: at the start side, over the buttons that open it; the middle
+    // of the picture stays free and nothing lies on the bar.
+    expect(r.left, 0);
+    expect(r.right, lessThan(1920 * .4));
+    expect(r.bottom, 1080);
+    final glass = t.getRect(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('osd-panel')),
+            matching: find.byType(PaGlass),
+          )
+          .first,
+    );
+    expect(
+      glass.bottom,
+      lessThanOrEqualTo(
+        t.getRect(find.byKey(const ValueKey('osd-settings'))).top,
+      ),
+    );
     // Focus starts on the track playing.
     expect(_focusedKey(), 'audio-1');
 

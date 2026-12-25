@@ -34,6 +34,7 @@ import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
 import '../ui/focus_button.dart';
+import '../ui/focus_look.dart';
 import '../ui/player_glyphs.dart';
 import '../ui/scrubber.dart';
 import '../ui/tokens.dart';
@@ -1015,7 +1016,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Where panels open on this screen (UI-014).
   OsdPanelPlacement panelPlacement(Size size) {
-    if (widget.tvLayout) return OsdPanelPlacement.top;
+    if (widget.tvLayout) return OsdPanelPlacement.corner;
     return size.shortestSide < 600
         ? OsdPanelPlacement.bottom
         : OsdPanelPlacement.side;
@@ -1606,7 +1607,6 @@ class PlayerScreenState extends State<PlayerScreen>
   /// field beside it (the Twitch chat input), so the player's keys work
   /// again (BUG-066).
   void _onPointerDown(PointerDownEvent _) {
-    _byKeys.value = false;
     sleepTimer.userInput();
     if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
   }
@@ -1627,7 +1627,6 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
-    _byKeys.dispose();
     _playFocus.dispose();
     super.dispose();
   }
@@ -1687,7 +1686,6 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
-    _byKeys.dispose();
     _playFocus.dispose();
     unawaited(_hdr.dispose());
     engine.dispose();
@@ -2200,12 +2198,7 @@ class PlayerScreenState extends State<PlayerScreen>
     return !osd.visible || p == _rootFocus || p == _scrubberFocus;
   }
 
-  /// Whether a key was the last to lead, or a remote: the focus is drawn
-  /// then (DSN-053). The controls the mouse brought up show no frame.
-  late final ValueNotifier<bool> _byKeys = ValueNotifier(widget.tvLayout);
-
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is KeyDownEvent) _byKeys.value = true;
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     // BUG-066: a text field's keys are text; Esc still closes and goes back.
     if (_typing() && e.logicalKey != LogicalKeyboardKey.escape) {
@@ -2562,6 +2555,8 @@ class PlayerScreenState extends State<PlayerScreen>
         reduceTransparency: glass?.reduceTransparency ?? false,
         child: Theme(
           data: PaTokens.theme,
+          child: PlayerFocusLook(
+            always: widget.tvLayout,
           child: Focus(
             focusNode: _rootFocus,
             autofocus: true,
@@ -2578,10 +2573,7 @@ class PlayerScreenState extends State<PlayerScreen>
                   listenable: osd,
                   builder: (context, child) => MouseRegion(
                     key: const ValueKey('player-cursor'),
-                    onHover: (_) {
-                      _byKeys.value = false;
-                      osd.show();
-                    },
+                    onHover: (_) => osd.show(),
                     cursor: osd.visible
                         ? SystemMouseCursors.basic
                         : SystemMouseCursors.none,
@@ -2640,12 +2632,6 @@ class PlayerScreenState extends State<PlayerScreen>
                         _BufferingIndicator(engine: engine),
                         // In a PiP window: the picture and subtitles only.
                         if (!inPip || pip.overApp) ...[
-                          ValueListenableBuilder<bool>(
-                            valueListenable: statsVisible,
-                            builder: (context, on, _) => on
-                                ? StatsOverlay(engine: engine, zoom: zoom)
-                                : const SizedBox.shrink(),
-                          ),
                           OsdFeedbackPill(feedback: feedback),
                           HoldSpeedBadge(holding: holding),
                           // DSN-054: nothing of the controls stands under
@@ -2653,11 +2639,12 @@ class PlayerScreenState extends State<PlayerScreen>
                           _WhenFailed(
                             state: this,
                             builder: (context, failed) => ListenableBuilder(
-                              listenable: osd,
+                              listenable: Listenable.merge([osd, statsVisible]),
                               builder: (context, _) => _Osd(
                                 state: this,
                                 visible: osd.visible && !failed,
                                 panel: failed ? OsdPanel.none : osd.panel,
+                                statsOn: statsVisible.value,
                               ),
                             ),
                           ),
@@ -2680,6 +2667,7 @@ class PlayerScreenState extends State<PlayerScreen>
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -3260,11 +3248,19 @@ class _BufferingIndicator extends StatelessWidget {
 }
 
 class _Osd extends StatelessWidget {
-  const _Osd({required this.state, required this.visible, required this.panel});
+  const _Osd({
+    required this.state,
+    required this.visible,
+    required this.panel,
+    required this.statsOn,
+  });
 
   final PlayerScreenState state;
   final bool visible;
   final OsdPanel panel;
+
+  /// The live statistics are shown.
+  final bool statsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -3342,8 +3338,13 @@ class _Osd extends StatelessWidget {
             ),
           ),
         ),
-        // A TV panel across the top covers the title bar.
-        if (placement != OsdPanelPlacement.top || panel == OsdPanel.none)
+        // Over the shade, under the controls: their first lines were dimmed
+        // together with the picture. A panel of a TV stands in their place.
+        if (statsOn &&
+            (placement != OsdPanelPlacement.corner || panel == OsdPanel.none))
+          StatsOverlay(engine: engine, zoom: state.zoom),
+        // A tall TV panel reaches the title bar.
+        if (placement != OsdPanelPlacement.corner || panel == OsdPanel.none)
           Positioned(
             left: compact ? 12 : 24,
             right: compact ? 12 : 24,
@@ -3477,7 +3478,7 @@ class _Osd extends StatelessWidget {
                 alignment: switch (placement) {
                   OsdPanelPlacement.side => Alignment.bottomRight,
                   OsdPanelPlacement.bottom => Alignment.bottomCenter,
-                  OsdPanelPlacement.top => Alignment.topCenter,
+                  OsdPanelPlacement.corner => Alignment.bottomLeft,
                 },
                 child: OsdSidePanel(
                   panel: panel,
@@ -3798,10 +3799,7 @@ class _BottomBar extends StatelessWidget {
                           horizontal: phone ? 8 : 4,
                         ),
                         child: ListenableBuilder(
-                          listenable: Listenable.merge([
-                            state.barHeight,
-                            state._byKeys,
-                          ]),
+                          listenable: state.barHeight,
                           builder: (context, _) => Scrubber(
                             key: const ValueKey('osd-scrubber'),
                             inline: true,
@@ -3815,7 +3813,7 @@ class _BottomBar extends StatelessWidget {
                                           .bottom +
                                       8,
                             focusNode: state._scrubberFocus,
-                            showFocus: state._byKeys.value,
+                            showFocus: PlayerFocusLook.of(context),
                             position: s.position,
                             duration: s.duration,
                             buffer: s.buffer,

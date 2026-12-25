@@ -23,6 +23,7 @@
 // computer (a popover), in the middle of the screen on a TV (a glass
 // sheet); sections may carry a small grey title («Серии», «Медиатека»).
 
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
@@ -64,10 +65,23 @@ class LongPressMenuAction<T> {
     this.note,
     this.destructive = false,
     this.selected,
+    this.more = const [],
+    this.ring = false,
+    this.progress,
   });
 
+  /// The second level (DSN-054): picking this entry shows these in its place,
+  /// under a row that leads back. [showLongPressMenu] completes with the
+  /// value of one of them, never with this one's.
+  final List<LongPressMenuAction<T>> more;
+
+  /// The main action of the menu: the ring of light round its sign, lit as
+  /// far as [progress] (0..1).
+  final bool ring;
+  final double? progress;
+
   /// One of several to choose from (DSN-054): the chosen one has a tick,
-  /// the others nothing, and the focus starts at it. Null: an action.
+  /// the others nothing, and the focus starts at it. Null: a plain action.
   final bool? selected;
 
   /// What [showLongPressMenu] completes with when this entry is picked.
@@ -308,6 +322,26 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
 
   final _scroll = ScrollController();
 
+  /// The entry whose second level is shown.
+  LongPressMenuAction<T>? _open;
+
+  /// The one the way back came from: it takes the focus again.
+  LongPressMenuAction<T>? _left;
+
+  void _goBack() => setState(() {
+    _left = _open;
+    _open = null;
+    _entryKeys.clear();
+  });
+
+  void _slideTo(Offset position) {
+    final a = _entryAt(position);
+    final target = a != null && a.enabled ? a : null;
+    if (target == _slide) return;
+    if (target != null) Haptics.play(HapticEvent.selection);
+    setState(() => _slide = target);
+  }
+
   /// A menu taller than the screen: there a moving finger scrolls it, it
   /// does not pick (BUG-243).
   bool get _scrolls =>
@@ -330,6 +364,14 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
 
   void _pick(LongPressMenuAction<T> a) {
     if (!a.enabled || _closing) return;
+    if (a.more.isNotEmpty) {
+      Haptics.play(HapticEvent.selection);
+      setState(() {
+        _open = a;
+        _entryKeys.clear();
+      });
+      return;
+    }
     _closing = true;
     // UI-062: a tap for a pick, the warning pattern for a removal.
     if (a.selected == null) {
@@ -360,12 +402,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
     if (down == null || _scrolls) return;
     if (!_dragged && (e.position - down).distance < kTouchSlop) return;
     _dragged = true;
-    final a = _entryAt(e.position);
-    final target = a != null && a.enabled ? a : null;
-    if (target != _slide) {
-      if (target != null) Haptics.play(HapticEvent.selection);
-      setState(() => _slide = target);
-    }
+    _slideTo(e.position);
   }
 
   void _onPointerUp(PointerUpEvent e) {
@@ -462,11 +499,14 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
         onPointerUp: _onPointerUp,
         onPointerCancel: _onPointerCancel,
         child: _Panel<T>(
-          quick: widget.quick,
-          sections: widget.sections,
-          sectionTitles: widget.sectionTitles,
-          footer: widget.footer,
+          quick: _open == null ? widget.quick : const [],
+          sections: _open == null ? widget.sections : [_open!.more],
+          sectionTitles: _open == null ? widget.sectionTitles : const [],
+          footer: _open == null ? widget.footer : null,
           slide: _slide,
+          first: _open == null ? _left : null,
+          backLabel: _open?.label,
+          onBack: _goBack,
           keyOf: _keyOf,
           onPick: _pick,
         ),
@@ -607,49 +647,56 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
         actions: {
           DismissIntent: CallbackAction<DismissIntent>(
             onInvoke: (_) {
-              _close();
+              _open == null ? _close() : _goBack();
               return null;
             },
           ),
         },
-        child: Semantics(
-          scopesRoute: true,
-          namesRoute: true,
-          explicitChildNodes: true,
-          label: widget.label,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // The screen behind: blurred and darkened (palette-v2).
-              AnimatedBuilder(
-                animation: a,
-                builder: (context, child) {
-                  final t = a.value.clamp(0.0, 1.0);
-                  final dim = ColoredBox(
-                    color: KColors.sunken.withValues(
-                      alpha:
-                          (opaque
-                              ? kLongPressMenuDimOpaque
-                              : kLongPressMenuDim) *
-                          t,
-                    ),
-                  );
-                  // The answers of a row stay beside it: the page is not
-                  // left, so it is not blurred away (DSN-054).
-                  if (opaque || t == 0 || _choiceBeside) return dim;
-                  final sigma = PaGlass.sigmaOf(kLongPressMenuBlur * t);
-                  return BackdropFilter(
-                    filter: ImageFilter.blur(
-                      sigmaX: sigma,
-                      sigmaY: sigma,
-                      tileMode: TileMode.clamp,
-                    ),
-                    child: dim,
-                  );
-                },
-              ),
-              child,
-            ],
+        // «Back» of the system: a level up first.
+        child: PopScope(
+          canPop: _open == null,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped && _open != null) _goBack();
+          },
+          child: Semantics(
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: widget.label,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // The screen behind: blurred and darkened (palette-v2).
+                AnimatedBuilder(
+                  animation: a,
+                  builder: (context, child) {
+                    final t = a.value.clamp(0.0, 1.0);
+                    final dim = ColoredBox(
+                      color: KColors.sunken.withValues(
+                        alpha:
+                            (opaque
+                                ? kLongPressMenuDimOpaque
+                                : kLongPressMenuDim) *
+                            t,
+                      ),
+                    );
+                    // The answers of a row stay beside it: the page is not
+                    // left, so it is not blurred away (DSN-054).
+                    if (opaque || t == 0 || _choiceBeside) return dim;
+                    final sigma = PaGlass.sigmaOf(kLongPressMenuBlur * t);
+                    return BackdropFilter(
+                      filter: ImageFilter.blur(
+                        sigmaX: sigma,
+                        sigmaY: sigma,
+                        tileMode: TileMode.clamp,
+                      ),
+                      child: dim,
+                    );
+                  },
+                ),
+                child,
+              ],
+            ),
           ),
         ),
       ),
@@ -721,7 +768,18 @@ class _Panel<T> extends StatelessWidget {
     required this.slide,
     required this.keyOf,
     required this.onPick,
+    this.first,
+    this.backLabel,
+    required this.onBack,
   });
+
+  /// Takes the first focus instead of the first entry.
+  final LongPressMenuAction<T>? first;
+
+  /// The second level is shown: the name of the entry it belongs to, on the
+  /// row that leads back.
+  final String? backLabel;
+  final VoidCallback onBack;
 
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
@@ -735,16 +793,51 @@ class _Panel<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tv = KDensity.of(context).isTv;
-    // Of several to choose from the remote starts at the chosen one.
-    var first = !sections.any((s) => s.any((a) => a.selected ?? false));
-    bool takeFirst() {
+    // The chosen one of a choice, else the first.
+    final chosen =
+        this.first ??
+        [
+          ...quick,
+          ...sections.expand((s) => s),
+        ].where((a) => a.selected ?? false).firstOrNull;
+    var first = true;
+    bool takeFirst([LongPressMenuAction<T>? a]) {
+      if (chosen != null) return identical(a, chosen);
       final f = first;
       first = false;
       return f;
     }
 
+    final back = backLabel;
+    // Large text breaks the words under the four signs: then they are rows
+    // like the others.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
     final children = <Widget>[
-      if (quick.isNotEmpty)
+      if (back != null) ...[
+        LongPressMenuEntry(
+          key: const ValueKey('long-press-menu-back'),
+          action: LongPressMenuAction<T?>(
+            value: null,
+            key: const ValueKey('long-press-menu-back'),
+            icon: null,
+            label: back,
+          ),
+          back: true,
+          onPick: onBack,
+        ),
+        Divider(height: 9, thickness: 1, color: KColors.stroke),
+      ],
+      if (large)
+        for (final a in quick)
+          LongPressMenuEntry(
+            key: a.key,
+            boxKey: keyOf(a),
+            action: a,
+            autofocus: takeFirst(a) && a.enabled,
+            highlighted: identical(slide, a),
+            onPick: () => onPick(a),
+          )
+      else if (quick.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
           child: Row(
@@ -788,7 +881,7 @@ class _Panel<T> extends StatelessWidget {
             key: a.key,
             boxKey: keyOf(a),
             action: a,
-            autofocus: (a.selected ?? false) || takeFirst() && a.enabled,
+            autofocus: takeFirst(a) && a.enabled,
             highlighted: identical(slide, a),
             onPick: () => onPick(a),
           ),
@@ -811,10 +904,22 @@ class _Panel<T> extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Material(
         type: MaterialType.transparency,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
+        child: AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          // A scope for each level: its own entry takes the focus.
+          child: FocusScope(
+            key: ValueKey(back),
+            autofocus: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
         ),
       ),
     );
@@ -831,7 +936,11 @@ class LongPressMenuEntry extends StatelessWidget {
     this.quick = false,
     this.autofocus = false,
     this.highlighted = false,
+    this.back = false,
   });
+
+  /// The row that leads back from the second level.
+  final bool back;
 
   final LongPressMenuAction<Object?> action;
   final VoidCallback onPick;
@@ -874,34 +983,49 @@ class LongPressMenuEntry extends StatelessWidget {
             radius: 12,
             focusScale: 1,
             semanticLabel: semantics,
+            selected: a.selected,
             onActivate: a.enabled ? onPick : null,
             builder: (context, focused) {
+              // The quick row shows the focus on the sign alone: a white
+              // disc, not a slab under four words (DSN-054).
               final fill = focused
-                  ? KColors.focusFill
+                  ? (quick ? null : KColors.focusFill)
                   : highlighted
                   ? KColors.hover
                   : null;
               final fg = focused ? KColors.focusLabel : color;
+              final sign = d.isTv ? 48.0 : 40.0;
+              final glyph = quick
+                  ? _Disc(
+                      on: focused,
+                      child: Icon(a.icon, size: d.isTv ? 28 : 23, color: fg),
+                    )
+                  : null;
               final row = quick
                   ? Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 4,
-                        vertical: 10,
+                        vertical: 8,
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(a.icon, size: d.isTv ? 30 : 24, color: fg),
-                          const SizedBox(height: 6),
-                          Text(
-                            a.label,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: fg,
-                            ),
+                          SizedBox.square(
+                            dimension: sign,
+                            child: a.ring
+                                ? PaMoonRing(
+                                    progress: a.progress,
+                                    active: highlighted || focused,
+                                    inset: 2,
+                                    child: Padding(
+                                      padding: EdgeInsets.all(focused ? 5 : 0),
+                                      child: glyph,
+                                    ),
+                                  )
+                                : glyph,
                           ),
+                          const SizedBox(height: 4),
+                          _QuickLabel(a.label, color: color, strong: focused),
                         ],
                       ),
                     )
@@ -912,6 +1036,14 @@ class LongPressMenuEntry extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
+                          if (back) ...[
+                            Icon(
+                              Icons.chevron_left_rounded,
+                              size: 22,
+                              color: fg,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
                           Expanded(
                             child: Text(
                               a.label,
@@ -935,7 +1067,13 @@ class LongPressMenuEntry extends StatelessWidget {
                           ],
                           const SizedBox(width: 12),
                           if (a.selected ?? true)
-                            Icon(a.icon, size: 20, color: fg)
+                            Icon(
+                              a.more.isEmpty
+                                  ? a.icon
+                                  : Icons.chevron_right_rounded,
+                              size: 20,
+                              color: fg,
+                            )
                           else
                             const SizedBox.square(dimension: 20),
                         ],
@@ -955,6 +1093,67 @@ class LongPressMenuEntry extends StatelessWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The round place of a sign in the quick row: white under the focus.
+class _Disc extends StatelessWidget {
+  const _Disc({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: on ? KColors.focusFill : null,
+    ),
+    child: Center(child: child),
+  );
+}
+
+/// The words under a sign of the quick row: two lines at most, and a long
+/// word is a little smaller rather than broken («Продовжити» on a phone 360
+/// points wide).
+class _QuickLabel extends StatelessWidget {
+  const _QuickLabel(this.text, {required this.color, this.strong = false});
+
+  /// The entry has the focus.
+  final bool strong;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelSmall!
+        .copyWith(color: color, fontWeight: strong ? FontWeight.w700 : null);
+    var longest = 0.0;
+    for (final word in text.split(' ')) {
+      final p = TextPainter(
+        text: TextSpan(text: word, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      longest = math.max(longest, p.width.ceilToDouble() + 1);
+      p.dispose();
+    }
+    return LayoutBuilder(
+      builder: (context, box) => Text(
+        text,
+        maxLines: 2,
+        textAlign: TextAlign.center,
+        overflow: TextOverflow.ellipsis,
+        style: longest <= box.maxWidth
+            ? style
+            : style.copyWith(
+                fontSize:
+                    style.fontSize! * math.max(.72, box.maxWidth / longest),
+                letterSpacing: 0,
+              ),
       ),
     );
   }

@@ -28,9 +28,10 @@ import '../widgets/watched_dim.dart' show WatchedEpisodeBuilder;
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
-import '../widgets/glass_pill.dart' show GlassPillSurface;
+import '../widgets/glass_pill.dart' show GlassPillSurface, MatteSurface;
 import '../widgets/named_field.dart';
 import '../widgets/type_to_search.dart';
+import '../widgets/waiting.dart';
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -39,6 +40,8 @@ import 'routes.dart';
 import 'search_model.dart';
 import 'search_seasons.dart';
 import 'search_sources.dart';
+import 'search_start.dart';
+import 'titled_page.dart';
 import 'twitch_screen.dart' show ChannelTile;
 
 /// The title of a result group.
@@ -76,9 +79,27 @@ class _SearchScreenState extends State<SearchScreen> {
 
   bool _shown = false;
 
+  /// The title and the field, and the room they take over the banner.
+  final _head = GlobalKey();
+  final _bestPlay = FocusNode(debugLabel: 'search-best-play');
+  double _headHeight = 130;
+
+  void _measureHead(Duration _) {
+    if (!mounted) return;
+    final box = _head.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final h = box.size.height;
+    if ((h - _headHeight).abs() > .5) setState(() => _headHeight = h);
+  }
+
+  /// The title the results are about, once something is typed.
+  LibraryItem? _best(UnifiedSearch search) =>
+      _text.text.trim().isEmpty ? null : bestMatch(search.groups, search.query);
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(_measureHead);
     HardwareKeyboard.instance.addHandler(_typeToSearch);
   }
 
@@ -129,6 +150,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _music?.dispose();
     _text.dispose();
     _field.dispose();
+    _bestPlay.dispose();
     super.dispose();
   }
 
@@ -246,8 +268,14 @@ class _SearchScreenState extends State<SearchScreen> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowDown) {
-      // The field would move the caret; leave it for the first result.
-      _field.focusInDirection(TraversalDirection.down);
+      // The field would move the caret; leave it for the first result: the
+      // main button of the best match, not whatever is under the middle of
+      // the field.
+      if (_bestPlay.context?.mounted ?? false) {
+        _bestPlay.requestFocus();
+      } else {
+        _field.focusInDirection(TraversalDirection.down);
+      }
       return KeyEventResult.handled;
     }
     final sel = _text.selection;
@@ -282,7 +310,7 @@ class _SearchScreenState extends State<SearchScreen> {
       skipTraversal: true,
       onKeyEvent: _fieldKey,
       child: ListenableBuilder(
-        listenable: _text,
+        listenable: Listenable.merge([_text, search]),
         // DSN-030: a big capsule; the theme's translucent fill and the
         // light-accent focus rim (UI-021) keep the text legible on the
         // page light.
@@ -298,6 +326,11 @@ class _SearchScreenState extends State<SearchScreen> {
             textInputAction: TextInputAction.search,
             style: Theme.of(context).textTheme.bodyLarge,
             decoration: InputDecoration(
+              // Over the picture of the best match: dark enough for the words
+              // on a white sky.
+              fillColor: _best(search) == null
+                  ? null
+                  : KColors.bgBase.withValues(alpha: .66),
               border: capsule(BorderSide.none),
               enabledBorder: capsule(BorderSide.none),
               focusedBorder: capsule(
@@ -314,7 +347,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
                 child: Icon(Icons.search, color: KColors.textSecondary),
               ),
-              hintText: l.searchHint,
+              // A phone has no room for the whole list of kinds.
+              hintText: d.isCompact(context) ? l.searchHintShort : l.searchHint,
               suffixIcon: _text.text.isEmpty
                   ? null
                   : Padding(
@@ -338,53 +372,89 @@ class _SearchScreenState extends State<SearchScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
       children: [
-        PageTitle(l.navSearch),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            d.pageInsets.left,
-            0,
-            d.pageInsets.right,
-            24,
-          ),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                // A line to read on a computer; a touch screen has the width
-                // of its page.
-                maxWidth: d.isTv
-                    ? 960
-                    : d.isDesktop
-                    ? _fieldWidth
-                    : double.infinity,
-              ),
-              child: !(_voice && d.isTv) && !phone
-                  ? field
-                  : Row(
-                      children: [
-                        Expanded(child: field),
-                        if (_voice && d.isTv) ...[
-                          const SizedBox(width: 12),
-                          KButton(
-                            key: const ValueKey('search-voice'),
-                            label: l.searchVoice,
-                            icon: Icons.mic,
-                            onPressed: _listen,
-                          ),
-                        ],
-                        if (phone) ...[
-                          const SizedBox(width: 12),
-                          KButton(
-                            key: const ValueKey('search-phone'),
-                            label: l.searchFromPhone,
-                            icon: Icons.smartphone,
-                            onPressed: _fromPhone,
-                          ),
-                        ],
-                      ],
-                    ),
+        // The picture of the best match runs from the top of the page, behind
+        // the title and the field, which stay where they are (DSN-054).
+        Stack(
+          clipBehavior: Clip.none,
+          // As wide as the page, whatever is in it.
+          fit: StackFit.passthrough,
+          children: [
+            ListenableBuilder(
+              listenable: search,
+              builder: (context, _) => switch (_best(search)) {
+                null => const SizedBox(width: double.infinity),
+                final best => BestMatchBanner(
+                  item: best,
+                  top: _headHeight,
+                  remember: _open,
+                  playFocus: _bestPlay,
+                ),
+              },
             ),
-          ),
+            NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) {
+                WidgetsBinding.instance.addPostFrameCallback(_measureHead);
+                return true;
+              },
+              child: SizeChangedLayoutNotifier(
+                child: Column(
+                  key: _head,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PageTitle(l.navSearch, onPicture: true),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        d.pageInsets.left,
+                        0,
+                        d.pageInsets.right,
+                        24,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            // A line to read on a computer; a touch screen has the width
+                            // of its page.
+                            maxWidth: d.isTv
+                                ? 960
+                                : d.isDesktop
+                                ? _fieldWidth
+                                : double.infinity,
+                          ),
+                          child: !(_voice && d.isTv) && !phone
+                              ? field
+                              : Row(
+                                  children: [
+                                    Expanded(child: field),
+                                    if (_voice && d.isTv) ...[
+                                      const SizedBox(width: 12),
+                                      KButton(
+                                        key: const ValueKey('search-voice'),
+                                        label: l.searchVoice,
+                                        icon: Icons.mic,
+                                        onPressed: _listen,
+                                      ),
+                                    ],
+                                    if (phone) ...[
+                                      const SizedBox(width: 12),
+                                      KButton(
+                                        key: const ValueKey('search-phone'),
+                                        label: l.searchFromPhone,
+                                        icon: Icons.smartphone,
+                                        onPressed: _fromPhone,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
         ListenableBuilder(
           listenable: Listenable.merge([search, _history!]),
@@ -417,8 +487,20 @@ class _SearchScreenState extends State<SearchScreen> {
     final l = context.l10n;
     if (_text.text.trim().isEmpty) {
       final history = _history!.value;
-      if (history.isEmpty) {
-        return _underField(
+      return SearchStart(
+        history: history.isEmpty
+            ? null
+            : _HistoryList(
+                entries: history,
+                onPick: _fromHistory,
+                onRemove: _history!.remove,
+                onClear: () {
+                  _history!.clear();
+                  _toField();
+                },
+                onEmpty: _toField,
+              ),
+        empty: _underField(
           height: 320,
           child: EmptyState(
             icon: Icons.search,
@@ -426,50 +508,51 @@ class _SearchScreenState extends State<SearchScreen> {
             title: l.searchPromptTitle,
             message: l.searchPromptMessage,
           ),
-        );
-      }
-      return _HistoryList(
-        entries: history,
-        onPick: _fromHistory,
-        onRemove: _history!.remove,
-        onClear: () {
-          _history!.clear();
-          _toField();
-        },
-        onEmpty: _toField,
-      );
-    }
-    if (search.error != null) {
-      return _underField(
-        height: 260,
-        child: EmptyState(icon: Icons.error_outline, title: l.searchFailed),
-      );
-    }
-    if (search.isEmptyResult) {
-      return _underField(
-        height: 260,
-        child: EmptyState(
-          icon: Icons.search_off,
-          art: EmptyArt.search,
-          artHeight: 96,
-          title: l.searchNoResults(search.query),
         ),
       );
     }
+    // A library on a slow disk or a server far away.
+    if (search.busy && search.groups.isEmpty) {
+      return const WaitingRows(key: ValueKey('search-waiting'));
+    }
+    if (search.error != null) {
+      return _underField(
+        height: 300,
+        child: EmptyState(
+          key: const ValueKey('search-error'),
+          icon: Icons.error_outline,
+          title: l.searchFailed,
+          action: KButton(
+            key: const ValueKey('search-retry'),
+            icon: Icons.refresh_rounded,
+            label: l.commonScreenErrorRetry,
+            onPressed: () => search.update(_text.text),
+          ),
+        ),
+      );
+    }
+    if (search.isEmptyResult) {
+      return NothingFound(query: search.query);
+    }
     final d = KDensity.of(context);
+    final best = _best(search);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final g in search.groups)
-          Padding(
-            key: ValueKey('search-${g.section.name}'),
-            padding: EdgeInsets.only(bottom: d.rowGap),
-            child: SearchGroupView(
-              hits: g,
-              remember: _open,
-              onSeeAll: g.more ? () => _seeAll(g.section) : null,
+          // One film found is the banner itself, not a row of one under it.
+          if (best == null || g.items.length > 1 || g.items.first != best)
+            Arriving(
+              key: ValueKey('search-${g.section.name}'),
+              child: Padding(
+                padding: EdgeInsets.only(bottom: d.rowGap),
+                child: SearchGroupView(
+                  hits: g,
+                  remember: _open,
+                  onSeeAll: g.more ? () => _seeAll(g.section) : null,
+                ),
+              ),
             ),
-          ),
       ],
     );
   }
@@ -813,26 +896,16 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
       widget.query,
     );
     void remember(VoidCallback open) => open();
-    return Scaffold(
+    return TitledPage(
       key: ValueKey('search-all-${widget.section.name}'),
-      appBar: AppBar(
-        title: Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-      ),
+      title: title,
       body: FutureBuilder<SearchHits?>(
         future: _hits,
         builder: (context, snap) {
           final hits = snap.data;
           final Widget body;
           if (snap.connectionState != ConnectionState.done) {
-            body = const SizedBox(
-              height: 200,
-              child: Center(child: CircularProgressIndicator()),
-            );
+            body = const WaitingRows();
           } else if (hits == null || hits.items.isEmpty) {
             body = SizedBox(
               height: 260,
@@ -871,7 +944,8 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
   }
 }
 
-/// Recent searches under the empty field.
+/// Recent searches under the empty field: chips, so ten of them take two
+/// lines and the library stays in sight (DSN-054).
 class _HistoryList extends StatefulWidget {
   const _HistoryList({
     required this.entries,
@@ -927,55 +1001,48 @@ class _HistoryListState extends State<_HistoryList> {
     final entries = widget.entries;
     final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: FocusTraversalGroup(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l.searchHistoryTitle,
-                      style: theme.textTheme.titleLarge,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+      child: FocusTraversalGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l.searchHistoryTitle,
+              style: Theme.of(context).textTheme.titleLarge,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            SizedBox(height: d.isTv ? 10 : 12),
+            Wrap(
+              spacing: d.isTv ? 12 : 8,
+              runSpacing: d.isTv ? 12 : 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final q in entries)
+                  _HistoryChip(
+                    key: ValueKey('search-history-$q'),
+                    query: q,
+                    onPick: () => widget.onPick(q),
+                    onRemove: () => _remove(q),
+                    removeNode: _nodeOf(q),
                   ),
-                  TextButton(
-                    onPressed: widget.onClear,
-                    child: Text(l.searchHistoryClear),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              // DSN-051: recent searches are rows of a list, as in Apple's
-              // apps (searching.md): the query fills the row, its «×» sits
-              // at the end. Content, not controls, so no glass.
-              for (final (i, q) in entries.indexed) ...[
-                if (i > 0) const Divider(height: 1, thickness: .5),
-                _HistoryChip(
-                  key: ValueKey('search-history-$q'),
-                  query: q,
-                  onPick: () => widget.onPick(q),
-                  onRemove: () => _remove(q),
-                  removeNode: _nodeOf(q),
+                TextButton(
+                  onPressed: widget.onClear,
+                  child: Text(l.searchHistoryClear),
                 ),
               ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// A recent search as a row: the query (tap to search again) and its «×».
-/// Both are focusable on their own (the remote reaches the «×» with Right).
+/// A recent search: the query (tap to search again) and its «×» on one matte
+/// capsule. Both are focusable on their own (the remote reaches the «×» with
+/// Right).
 class _HistoryChip extends StatelessWidget {
   const _HistoryChip({
     super.key,
@@ -994,57 +1061,46 @@ class _HistoryChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return SizedBox(
-      height: 48,
+    const shape = BorderRadius.all(Radius.circular(999));
+    Color fg(bool focused) =>
+        GlassPillSurface.foreground(focused: focused, selected: false);
+    BoxDecoration fill(bool focused) => BoxDecoration(
+      color: focused ? KColors.focusFill : Colors.transparent,
+      borderRadius: shape,
+    );
+    return MatteSurface(
+      borderRadius: shape,
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
+          Flexible(
             child: KFocusable(
               onActivate: onPick,
-              radius: 10,
+              radius: 999,
               light: false,
               focusScale: 1,
               semanticLabel: query,
-              builder: (context, focused) {
-                final fg = GlassPillSurface.foreground(
-                  focused: focused,
-                  selected: false,
-                );
-                return AnimatedContainer(
-                  duration: KMotion.focus,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: focused ? KColors.focusFill : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.history,
-                        size: 18,
-                        color: KColors.textSecondary,
+              builder: (context, focused) => AnimatedContainer(
+                duration: KMotion.focus,
+                constraints: const BoxConstraints(minHeight: 40),
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 10, 8),
+                decoration: fill(focused),
+                child: ExcludeSemantics(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Text(
+                      query,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: fg(focused),
+                        fontWeight: FontWeight.w500,
+                        height: 24 / (d.type.callout),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: ExcludeSemantics(
-                          child: Text(
-                            query,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: fg,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
           Tooltip(
@@ -1054,24 +1110,18 @@ class _HistoryChip extends StatelessWidget {
               focusNode: removeNode,
               radius: 999,
               light: false,
-              focusScale: d.focusScaleButton,
+              focusScale: 1,
               semanticLabel: l.searchHistoryRemove(query),
               builder: (context, focused) => AnimatedContainer(
                 duration: KMotion.focus,
                 // 40 px: a comfortable target for a finger or a pointer.
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(
-                  color: focused ? KColors.focusFill : Colors.transparent,
-                  shape: BoxShape.circle,
-                ),
+                decoration: fill(focused),
                 child: Icon(
                   Icons.close,
                   size: 16,
-                  color: GlassPillSurface.foreground(
-                    focused: focused,
-                    selected: false,
-                  ),
+                  color: focused ? fg(true) : KColors.textSecondary,
                 ),
               ),
             ),

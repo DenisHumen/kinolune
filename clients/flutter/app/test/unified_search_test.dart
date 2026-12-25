@@ -128,10 +128,11 @@ void main() {
       }
     });
 
-    testWidgets('an error only when every source failed', (t) async {
+    testWidgets('an error only when the library failed and nothing was '
+        'found', (t) async {
       final ok = UnifiedSearch([
-        _source(SearchSection.movies, (q) => throw StateError('core')),
-        _source(SearchSection.personal, (q) => const []),
+        _source(SearchSection.movies, (q) => const []),
+        _source(SearchSection.personal, (q) => throw StateError('disk')),
       ]);
       addTearDown(ok.dispose);
       await ok.submit('zzz');
@@ -140,6 +141,7 @@ void main() {
 
       final failed = UnifiedSearch([
         _source(SearchSection.movies, (q) => throw StateError('core')),
+        _source(SearchSection.personal, (q) => const []),
       ]);
       addTearDown(failed.dispose);
       await failed.submit('zzz');
@@ -332,11 +334,7 @@ void main() {
       expect(_field(t).focusNode!.hasFocus, isFalse);
       expect(_focusIn(mic), isFalse);
       expect(_focusIn(phone), isFalse);
-      expect(
-        _focusIn(find.byKey(const ValueKey('search-movies'))) ||
-            _focusIn(find.byKey(const ValueKey('search-shows'))),
-        isTrue,
-      );
+      expect(_focusIn(find.byKey(const ValueKey('search-best-play'))), isTrue);
     });
 
     testWidgets('no voice button off the TV', (t) async {

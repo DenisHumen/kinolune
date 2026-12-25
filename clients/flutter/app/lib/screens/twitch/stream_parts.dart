@@ -33,7 +33,7 @@ import 'package:pa_design/pa_design.dart'
 
 import '../../l10n/l10n.dart';
 import '../../shell/film_route.dart' show FilmWords;
-import '../../shell/glass_nav_bar.dart' show BarBack;
+import '../../shell/glass_nav_bar.dart' show BarBack, PageTopShade;
 import '../../shell/shell_bleed.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/art_room.dart';
@@ -1106,7 +1106,7 @@ class _UnderBackState extends State<UnderBack> {
             left: 0,
             right: 0,
             top: 0,
-            height: MediaQuery.paddingOf(context).top + 80,
+            height: MediaQuery.paddingOf(context).top + 92,
             child: IgnorePointer(
               child: ValueListenableBuilder<bool>(
                 valueListenable: _over,
@@ -1115,20 +1115,7 @@ class _UnderBackState extends State<UnderBack> {
                   duration: PaMotion.of(context).normal,
                   child: child,
                 ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      // Eased by hand, as under the bar.
-                      colors: [
-                        for (final a in const [1.0, .96, .82, .5, .2, .0])
-                          KColors.bgBase.withValues(alpha: a),
-                      ],
-                      stops: const [0, .45, .62, .78, .9, 1],
-                    ),
-                  ),
-                ),
+                child: const PageTopShade(),
               ),
             ),
           ),

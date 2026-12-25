@@ -49,8 +49,12 @@ class TitleBanner extends StatefulWidget {
     required this.child,
     this.actions = const [],
     this.trailer = false,
+    this.beyond = 0,
     this.onTap,
   });
+
+  /// How far the picture runs on under what follows, logical px (DSN-054).
+  final double beyond;
 
   final LibraryItem item;
 
@@ -253,7 +257,7 @@ class _TitleBannerState extends State<TitleBanner> {
             start: -bleed,
             top: 0,
             end: 0,
-            bottom: 0,
+            bottom: -widget.beyond,
             // Drawn again by the shell in the strip under the panel: the
             // still picture there while a trailer moves here.
             child: ArtRoomSource(

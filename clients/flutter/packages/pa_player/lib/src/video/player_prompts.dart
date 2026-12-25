@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:pa_design/pa_design.dart'
     show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
 
+import '../ui/focus_look.dart';
 import '../ui/min_tap_target.dart';
 import '../ui/tokens.dart';
 
@@ -74,7 +75,9 @@ class _PromptButtonState extends State<PromptButton> {
   @override
   Widget build(BuildContext context) {
     final motion = PaMotion.of(context);
-    final white = widget.primary || _focused;
+    // Drawn while keys or a remote lead, not after a tap.
+    final focused = _focused && PlayerFocusLook.of(context);
+    final white = widget.primary || focused;
     final ink = white ? PaTokens.focusLabel : PaTokens.text;
     final lens = widget.primary && widget.icon != null;
     return MinTapTarget(
@@ -103,7 +106,7 @@ class _PromptButtonState extends State<PromptButton> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onPressed,
             child: AnimatedScale(
-              scale: _focused ? motion.scale(1.05) : 1,
+              scale: focused ? motion.scale(1.05) : 1,
               duration: motion.fast,
               child: AnimatedContainer(
                 duration: motion.fast,
@@ -112,7 +115,7 @@ class _PromptButtonState extends State<PromptButton> {
                 // white would not be seen.
                 foregroundDecoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(99),
-                  border: widget.primary && _focused
+                  border: widget.primary && focused
                       ? Border.all(color: PaTokens.sunken, width: 2)
                       : null,
                 ),
@@ -121,7 +124,7 @@ class _PromptButtonState extends State<PromptButton> {
                       ? PaTokens.focusRing
                       : PaTokens.text.withValues(alpha: _hovered ? .2 : .12),
                   borderRadius: BorderRadius.circular(99),
-                  boxShadow: widget.primary && _focused
+                  boxShadow: widget.primary && focused
                       ? [
                           BoxShadow(
                             color: PaTokens.focusRing,
@@ -148,7 +151,7 @@ class _PromptButtonState extends State<PromptButton> {
                             color: PaTokens.sunken,
                           ),
                           child: PaMoonRing(
-                            active: _hovered || _focused,
+                            active: _hovered || focused,
                             progress: widget.progress,
                             inset: 2.5,
                             scale: .8,

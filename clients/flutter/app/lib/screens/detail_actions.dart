@@ -71,12 +71,14 @@ class DetailMenuEntry {
     this.selected,
   });
 
-  /// One of several to choose from: the chosen one has the tick. Null: an
-  /// action.
-  final bool? selected;
-
   final Key key;
-  final IconData icon;
+
+  /// None: only the words (an order that is not the chosen one).
+  final IconData? icon;
+
+  /// One of several to choose from: the chosen one has the tick and the first
+  /// focus. Null: an action.
+  final bool? selected;
   final String label;
 
   /// A short grey mark after the label (the current episode order).

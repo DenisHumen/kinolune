@@ -4,6 +4,8 @@
 // (volume, brightness, double-tap seek, zoom), the "2×" badge while the
 // video is held and the live statistics panel; the names of what is skipped.
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -202,9 +204,9 @@ class StatsOverlay extends StatelessWidget {
     // Phones in landscape are short: smaller rows, and what does not fit is
     // cut off at the bottom rather than overflowing.
     final short = size.height < 500;
-    // Short and wide (a phone in landscape): two columns, so the rows end
-    // above the OSD controls.
-    final twoColumns = short && size.width >= 600;
+    // Low and wide (a phone in landscape, a TV): two columns, so the rows
+    // end above the OSD controls.
+    final twoColumns = size.height < 620 && size.width >= 600;
     return IgnorePointer(
       child: Align(
         alignment: Alignment.topLeft,
@@ -223,8 +225,9 @@ class StatsOverlay extends StatelessWidget {
             ),
             clipBehavior: Clip.hardEdge,
             decoration: BoxDecoration(
-              color: const Color(0xCC000000),
-              borderRadius: BorderRadius.circular(10),
+              // Matte: a blur over the film would count in what is measured.
+              color: PaTokens.sunken.withValues(alpha: .84),
+              borderRadius: BorderRadius.circular(PaTokens.radius),
             ),
             child: ValueListenableBuilder<EngineState>(
               valueListenable: engine.state,
@@ -251,36 +254,77 @@ class StatsOverlay extends StatelessWidget {
                 // like a traffic light.
                 final versus = l.engineInfoKey(networkVersusBitrateRow);
                 final fit = model?.networkFit;
-                Widget row(String k, String v) => Padding(
+                final size = short ? 10.5 : 12.0;
+                final words = TextStyle(
+                  color: PaTokens.text,
+                  fontSize: size,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                );
+                // The values stand in a column of their own, after the
+                // longest name.
+                double names(List<(String, String)> rows) {
+                  final p = TextPainter(
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  );
+                  var w = 0.0;
+                  for (final (k, _) in rows) {
+                    p
+                      ..text = TextSpan(
+                        text: k,
+                        style: DefaultTextStyle.of(context).style.merge(words),
+                      )
+                      ..layout();
+                    w = math.max(w, p.width);
+                  }
+                  p.dispose();
+                  return w.ceilToDouble() + 1;
+                }
+
+                Widget row(String k, String v, double names) => Padding(
                   key: fit != null && k == versus
                       ? const ValueKey('osd-stats-network-fit')
                       : null,
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Text.rich(
-                    TextSpan(
+                  padding: EdgeInsets.symmetric(vertical: twoColumns ? .5 : 1),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextSpan(
-                          text: '$k  ',
-                          style: TextStyle(color: PaTokens.textSecondary),
+                        SizedBox(
+                          width: math.min(names, box.maxWidth * .5),
+                          child: Text(
+                            k,
+                            style: words.copyWith(
+                              color: PaTokens.textSecondary,
                         ),
-                        TextSpan(
-                          text: v,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            v,
                           style: fit != null && k == versus
-                              ? TextStyle(
+                                ? words.copyWith(
                                   color: networkFitColor(fit),
                                   fontWeight: FontWeight.w600,
                                 )
-                              : null,
+                                : words,
+                          ),
                         ),
                       ],
                     ),
-                    style: TextStyle(
-                      color: PaTokens.text,
-                      fontSize: short ? 10.5 : 12,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
                   ),
                 );
+
+                Widget column(List<(String, String)> rows) {
+                  final w = names(rows);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final (k, v) in rows) row(k, v, w)],
+                  );
+                }
 
                 return SingleChildScrollView(
                   physics: const NeverScrollableScrollPhysics(),
@@ -314,22 +358,21 @@ class StatsOverlay extends StatelessWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final half in [
-                              rows.sublist(0, (rows.length + 1) ~/ 2),
-                              rows.sublist((rows.length + 1) ~/ 2),
-                            ])
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    for (final (k, v) in half) row(k, v),
-                                  ],
+                              child: column(
+                                rows.sublist(0, (rows.length + 1) ~/ 2),
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(
+                              child: column(
+                                rows.sublist((rows.length + 1) ~/ 2),
                                 ),
                               ),
                           ],
                         )
                       else
-                        for (final (k, v) in rows) row(k, v),
+                        column(rows),
                     ],
                   ),
                 );

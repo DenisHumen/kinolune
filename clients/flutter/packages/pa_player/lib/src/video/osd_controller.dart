@@ -26,9 +26,9 @@ enum OsdPanel {
 }
 
 /// Where an OSD panel opens (UI-014): next to the picture on a desktop or
-/// tablet, as a bottom sheet on a phone, across the top on a TV (tabs a
-/// remote reaches with Up and Left/Right).
-enum OsdPanelPlacement { side, bottom, top }
+/// tablet, as a bottom sheet on a phone, low above the bar on a TV, over the
+/// buttons that open it (tabs a remote reaches with Up and Left/Right).
+enum OsdPanelPlacement { side, bottom, corner }
 
 extension OsdPanelTabs on OsdPanel {
   /// One of the Audio · Subtitles · Video tabs.

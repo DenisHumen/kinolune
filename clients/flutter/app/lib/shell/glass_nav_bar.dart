@@ -22,6 +22,30 @@ import '../widgets/sliding_lens.dart' show KLens;
 import 'breakpoints.dart';
 import 'liquid_span.dart';
 
+/// The dark under what floats at the top of a scrolled page: the bar, and on
+/// a phone «Назад» of a title (DSN-054). Words of the page never mix with
+/// them.
+class PageTopShade extends StatelessWidget {
+  const PageTopShade({super.key});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        // Eased by hand: a straight ramp shows where it ends. Behind the
+        // logo and the sections solid.
+        colors: [
+          for (final a in const [1.0, 1.0, .9, .64, .34, .1, 0.0])
+            KColors.bgBase.withValues(alpha: a),
+        ],
+        stops: const [0, .54, .64, .74, .84, .94, 1],
+      ),
+    ),
+  );
+}
+
 /// One place of the bar: a word (a section) or a sign (a tool).
 class GlassNavItem {
   const GlassNavItem({
@@ -114,6 +138,29 @@ class BelowBar extends StatelessWidget {
         child: child,
       ),
     );
+  }
+}
+
+/// A page that wants «Back» in the bar while it is on screen.
+mixin WantsBarBack<T extends StatefulWidget> on State<T> {
+  BarBackPages? _bar;
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bar = BarBack.maybeOf(context), route = ModalRoute.of(context);
+    if (bar == _bar && route == _route) return;
+    _bar?.remove(_route);
+    _bar = bar;
+    _route = route;
+    if (route != null) bar?.add(route);
+  }
+
+  @override
+  void dispose() {
+    _bar?.remove(_route);
+    super.dispose();
   }
 }
 

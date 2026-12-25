@@ -21,7 +21,6 @@ import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_downloads.dart';
 import '../../widgets/cards.dart';
-import '../../widgets/dialog_option.dart';
 import '../../widgets/settings_tiles.dart';
 import '../../widgets/undo_snack.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;

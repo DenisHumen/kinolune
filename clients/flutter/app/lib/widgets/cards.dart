@@ -725,7 +725,7 @@ class MediaRow extends StatelessWidget {
                   child: Text(
                     title,
                     style: theme.textTheme.titleLarge,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -823,7 +823,17 @@ class _SeeAllTile extends StatelessWidget {
 
 /// Screen title used at the top of root screens.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.text, {super.key, this.trailing, this.top});
+  const PageTitle(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.top,
+    this.onPicture = false,
+  });
+
+  /// A picture may lie under it (Search): the words stand on a soft dark of
+  /// their own shape, unseen on the page itself.
+  final bool onPicture;
 
   final String text;
   final Widget? trailing;
@@ -844,7 +854,20 @@ class PageTitle extends StatelessWidget {
       // The actions move under the title when both do not fit in a line
       // (large text, QA-009).
       child: trailing == null
-          ? WholeWords(text, style: Theme.of(context).textTheme.headlineLarge)
+          ? WholeWords(
+              text,
+              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                shadows: onPicture
+                    ? [
+                        Shadow(color: KColors.bgBase, blurRadius: 18),
+                        Shadow(
+                          color: KColors.bgBase.withValues(alpha: .6),
+                          blurRadius: 4,
+                        ),
+                      ]
+                    : null,
+              ),
+            )
           : OverflowBar(
               alignment: MainAxisAlignment.spaceBetween,
               overflowSpacing: 8,
