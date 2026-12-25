@@ -13,6 +13,9 @@ import UserNotifications
     BackgroundDownloads.shared.start()
     // EXT-002: a key of the watch may be what started the app.
     WatchBridge.shared.start()
+    // EXT-003: taps and buttons of notifications come here. Before the end
+    // of the launch: one of them may be what started the app.
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -110,10 +113,13 @@ import UserNotifications
       completionHandler([])
       return
     }
-    super.userNotificationCenter(center, willPresent: notification, withCompletionHandler: completionHandler)
+    super.userNotificationCenter(center, willPresent: notification) { options in
+      // EXT-003: only for the list, the app shows its own banner: no sound.
+      completionHandler(options.contains(.banner) ? options : options.subtracting(.sound))
+    }
   }
 
-  // SUB-013: a tap on a push of ours.
+  // SUB-013: a tap on a push of ours. EXT-003: the buttons.
   override func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     didReceive response: UNNotificationResponse,
@@ -121,7 +127,11 @@ import UserNotifications
   ) {
     if let k = PushBridge.sealed(response.notification.request.content.userInfo) {
       PushBridge.shared.received(k)
+      // The plugin says nothing about a notification that is not its own.
+      completionHandler()
+      return
     }
+    if NoticeActions.shared.take(response, done: completionHandler) { return }
     super.userNotificationCenter(center, didReceive: response, withCompletionHandler: completionHandler)
   }
 }
