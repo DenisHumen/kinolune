@@ -14,6 +14,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
+import 'package:material_ui/material_ui.dart' show DateUtils;
 import 'package:pa_player/testing.dart';
 
 import 'support/native_library.dart';
@@ -24,8 +25,11 @@ void main() {
   late RustLibrary lib;
   late AppServices s;
   late List<LibraryItem> movies;
-  // The journal forgets by the real clock.
-  var now = DateTime.now().subtract(const Duration(days: 10));
+  // The journal forgets by the real clock. At noon: ten minutes late in the
+  // evening are somebody who fell asleep.
+  var now = DateUtils.dateOnly(
+    DateTime.now(),
+  ).subtract(const Duration(days: 10)).add(const Duration(hours: 12));
 
   setUpAll(
     () =>
