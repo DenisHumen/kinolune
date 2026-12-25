@@ -191,6 +191,7 @@ path = [
   # generated fastfetch logo.
   "distro/rootfs/usr/share/icons/hicolor/**",
   "distro/rootfs/usr/share/kinolune-os/**",
+  # DIST-045: start-sound.wav is our own synthesis, distro/desktop/sound/generate.py.
   "distro/desktop/rootfs/usr/share/kinolune-os/**",
   "distro/branding/plymouth/**/*.png",
 ]

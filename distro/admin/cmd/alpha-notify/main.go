@@ -205,13 +205,6 @@ func health(ctx context.Context, store *notify.Store) error {
 			_ = store.Resolve(key)
 			continue
 		}
-		if h.OneCopy {
-			// No disk to replace: the system makes the second copy itself.
-			if h.State == storage.HealthDegraded {
-				mirror(ctx, p.Name)
-			}
-			continue
-		}
 		missing := ""
 		for _, m := range h.Members {
 			if m.State != storage.MemberOK && m.Device != "" {
@@ -228,22 +221,6 @@ func health(ctx context.Context, store *notify.Store) error {
 		}
 	}
 	return nil
-}
-
-// mirror starts the second copy (BUG-396), at most once an hour: when it
-// fails, say on a full pool, it fails again at once.
-func mirror(ctx context.Context, pool string) {
-	stamp := "/run/kinolune-mirror-" + pool
-	if fi, err := os.Stat(stamp); err == nil && time.Since(fi.ModTime()) < time.Hour {
-		return
-	}
-	_ = os.Remove(stamp)
-	_ = os.WriteFile(stamp, nil, 0o600)
-	if err := storage.Mirror(ctx, privhelper.ExecRunner{}, storage.DefaultPaths, pool); err != nil {
-		log.Error("second copy", "pool", pool, "err", err)
-		return
-	}
-	log.Info("part of the pool lies on one disk only, making the second copy", "pool", pool)
 }
 
 var statRE = regexp.MustCompile(`(?m)^\s*(\w+_errors):\s*(\d+)`)

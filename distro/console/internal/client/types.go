@@ -76,10 +76,6 @@ type PoolHealth struct {
 	State   string   `json:"state"`
 	Rebuild float64  `json:"rebuild"`
 	Members []Member `json:"members"`
-	// Interrupted: the last replacement of a disk was cut off (BUG-396).
-	Interrupted bool `json:"interrupted"`
-	// OneCopy: part of the pool lies on one disk only (BUG-396).
-	OneCopy bool `json:"one_copy"`
 }
 
 // Member is a disk of a pool.
