@@ -253,6 +253,7 @@
 | [0260](0260-nfs-own-client.md) | NFS-бэкенд: свой клиент NFSv3 и v4.0 на Rust вместо libnfs | Предложен | NET-005 |
 | [0261](0261-ios-background-downloads.md) | Фоновые загрузки на iOS: процесс держит `BGContinuedProcessingTask` (iOS 26), остаток докачивает `BGProcessingTask`; фонового `URLSession` нет | Предложен | NET-022 |
 | [NNNN](NNNN-kinolune-os-desktop-edition.md) | Издание Desktop: общая база с Server, один сеанс-пусковик, KWin в режиме ТВ с запасным cage; уточняет ADR-0178 и ADR-0258 | Предложен | DIST-042, DIST-028 |
+| [NNNN](NNNN-os-recovery-login.md) | В режим восстановления Kinolune OS входит администратор своим паролем: без пароля по умолчанию, проверяет `su`; запасной путь — флешка | Предложен | BUG-381 |
 | [NNNN](NNNN-store-demo-library.md) | Демо-медиатека играет встроенный ролик CC BY, который `tools/demo/clips.py` готовит перед сборкой для стора | Предложен | PKG-013 |
 | [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
