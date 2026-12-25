@@ -217,8 +217,12 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     s._playable?.miniChanged(true);
     _systemBars(immersive: false);
     if (route != null && route.isActive) {
-      // At once: the window shrinks from the size of the page in its place.
-      route.navigator?.removeRoute(route);
+      // Without its transition: the window shrinks from the size of the page
+      // in its place. One frame later: the player has left the route by then,
+      // or the tree for screen readers would look for it in both places.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
     }
   }
 
