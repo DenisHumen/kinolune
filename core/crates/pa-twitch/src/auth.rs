@@ -796,6 +796,22 @@ impl TwitchAuth {
         }
     }
 
+    /// Spends a pair this device no longer uses but a removed device may
+    /// know (BUG-045): the family's pair took its place, and nobody else
+    /// may have refreshed it. Best effort; nothing is kept. A pair in use
+    /// here is left alone.
+    pub async fn retire(&self, old: &SharedTokens) {
+        let _guard = self.refresh_lock.lock().await;
+        let in_use = self
+            .lock()
+            .tokens
+            .as_ref()
+            .is_some_and(|t| t.refresh.expose() == old.tokens.refresh.expose());
+        if !in_use {
+            self.check_spent(&old.tokens).await;
+        }
+    }
+
     /// Asks Twitch to refresh `old` once more, without keeping anything.
     async fn check_spent(&self, old: &Tokens) -> OldRefresh {
         let request = self.form(

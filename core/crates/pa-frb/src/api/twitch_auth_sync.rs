@@ -342,6 +342,8 @@ impl CoreTwitchAuthSync {
             Ok(Action::Adopt { tokens, .. }) => {
                 let shared = tw::SharedTokens::from_payload(&tokens)?;
                 let user = shared.user_id().to_owned();
+                let shared_under = self.pair_key();
+                let known_outside = outside.then(|| auth.export()).flatten();
                 let adoption = self.rt.block_on(auth.adopt(shared))?;
                 match adoption {
                     tw::Adoption::Taken => notes.push("adopted"),
@@ -355,10 +357,18 @@ impl CoreTwitchAuthSync {
                 if outside && adoption != tw::Adoption::Taken {
                     // Our own pair, which a removed device has opened too,
                     // under the new key: no other device rotated it.
+                    // Handing it out has noted the new key: undone, so that
+                    // a rotation that fails now is not forgotten.
+                    self.write_file(PAIR_KEY_FILE, shared_under.as_ref().map(String::as_bytes));
                     self.rotate(&key)?;
                     notes.push("rotated");
                 } else {
                     self.write_file(PAIR_KEY_FILE, Some(key.as_bytes()));
+                    if let Some(old) = known_outside {
+                        // Mostly spent by the device that rotated; not if it
+                        // was made here meanwhile, by a new sign-in.
+                        self.rt.block_on(auth.retire(&old));
+                    }
                 }
             }
             Ok(Action::Forget { everywhere }) => {
@@ -743,8 +753,7 @@ mod tests {
         fn start(&mut self) {
             self.sync = None;
             let catalog = Arc::new(Catalog::open(self.dir.path().join("library.db")).unwrap());
-            let mut config =
-                tw::AuthConfig::new(tw::ClientId::new("kinolunetest").unwrap());
+            let mut config = tw::AuthConfig::new(tw::ClientId::new("kinolunetest").unwrap());
             config.id_base_url = "https://id.example.test/oauth2".to_owned();
             let auth = Arc::new(tw::TwitchAuth::with_clock(
                 config,
@@ -933,8 +942,32 @@ mod tests {
         laptop.reconcile().unwrap();
         tv.family(2);
         laptop.send_to(&tv);
-        tv.reconcile().unwrap();
+        let state = tv.reconcile().unwrap();
         assert!(!twitch.accepts(&made));
+        assert!(state.signed_in_here);
+        let family = laptop.refresh_token().unwrap();
+        assert_eq!(tv.refresh_token().as_ref(), Some(&family));
+        assert!(twitch.accepts(&family), "the family's own pair is alive");
+    }
+
+    #[test]
+    fn a_newer_pair_known_outside_is_rotated_before_it_stays() {
+        let (twitch, clock) = world();
+        let (laptop, tv, _) = laptop_and_phone(&twitch, &clock);
+        laptop.family(2);
+        laptop.reconcile().unwrap();
+        // Signed in on the TV long after that, still under the old key.
+        clock.advance(Duration::from_secs(60 * 60));
+        tv.sign_in();
+        let made = tv.refresh_token().unwrap();
+        tv.family(2);
+        laptop.send_to(&tv);
+        twitch.set_down(true);
+        assert_eq!(tv.reconcile().unwrap_err().code, "network");
+        twitch.set_down(false);
+        assert!(tv.reconcile().unwrap().signed_in_here);
+        assert!(!twitch.accepts(&made));
+        assert!(twitch.accepts(&tv.refresh_token().unwrap()));
     }
 
     #[test]

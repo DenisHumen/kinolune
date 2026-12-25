@@ -98,8 +98,10 @@ impl Catalog {
 
     /// The shared sign-in is dealt with: [`Self::twitch_left`] is `None`.
     pub fn twitch_left_done(&self) -> Result<(), Error> {
-        self.lock()
-            .execute("DELETE FROM twitch_auth_last WHERE profile = ?1", [LEFT_ROW])?;
+        self.lock().execute(
+            "DELETE FROM twitch_auth_last WHERE profile = ?1",
+            [LEFT_ROW],
+        )?;
         Ok(())
     }
 }
