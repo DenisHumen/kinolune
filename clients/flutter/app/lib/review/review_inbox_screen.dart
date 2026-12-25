@@ -5,12 +5,22 @@
 // fitted. Each entry shows its candidates with posters and a short
 // «почему» line from the match explanation; the user answers «Верно»,
 // picks another candidate, searches by title and year, or says it is not
-// a movie. Kept simple on purpose: the redesign comes later (DSN).
+// a movie.
+//
+// DSN-054: one question on the page, «Это оно?», with the poster as its
+// lamp. The other candidates stand beside each other as posters; touching
+// one makes it the question and changes the light. Search, a pasted link,
+// the numbering and the files are behind «Не нашлось?» and closed rows. The
+// list can be gone through one by one ([ReviewRunScreen]), every answer can
+// be taken back from the header ([ReviewPending]).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
@@ -18,15 +28,18 @@ import '../l10n/l10n.dart';
 import '../screens/followed_item.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/artwork_image.dart';
+import '../widgets/art_room.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'field_sources.dart';
 import 'folder_rules_section.dart';
 import 'knowledge_section.dart';
-import '../widgets/empty_art.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/k_panel.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/undo_snack.dart' show kUndoSnackDuration;
+import '../widgets/work_page.dart';
 
 /// Sites an id can come from (UI-012); brand names, not translated.
 const reviewSourceNames = {
@@ -329,10 +342,51 @@ class ReviewInboxScreen extends StatefulWidget {
 class _ReviewInboxScreenState extends State<ReviewInboxScreen> {
   List<ReviewEntry>? _entries;
 
+  /// An answer may be told after its page has closed.
+  late final StreamSubscription<void> _sub;
+
+  /// The last answer of «One by one»; left with the list, it is told.
+  final _pending = ReviewPending();
+
   @override
   void initState() {
     super.initState();
+    _sub = widget.inbox.changes.listen((_) => _load());
+    _pending
+      ..addListener(_changed)
+      ..onFailed = _notKept
+      ..onTold = _load;
     _load();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_sub.cancel());
+    _pending
+      ..removeListener(_changed)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  ScaffoldMessengerState? _messenger;
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _notKept(Object e) {
+    final m = _messenger;
+    if (m == null || !m.mounted) return;
+    final l = lookupAppLocalizations(Localizations.localeOf(m.context));
+    m.showSnackBar(
+      SnackBar(content: Text(l.reviewFolderFailed(errorTextOf(l, e)))),
+    );
   }
 
   Future<void> _load() async {
@@ -340,199 +394,413 @@ class _ReviewInboxScreenState extends State<ReviewInboxScreen> {
     if (mounted) setState(() => _entries = e);
   }
 
+  Future<void> _openEntry(ReviewEntry entry) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewEntryScreen(inbox: widget.inbox, entry: entry),
+      ),
+    );
+    await _load();
+  }
+
+  /// One after the other, from the first.
+  Future<void> _run(List<ReviewEntry> entries) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewRunScreen(
+          inbox: widget.inbox,
+          entries: entries,
+          pending: _pending,
+        ),
+      ),
+    );
+    await _load();
+    // The button that opened the run may be gone with the entries: the
+    // remote starts at the head of the list, where «Отменить» is.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      final scope = FocusScope.of(context);
+      if (scope.focusedChild == null) scope.nextFocus();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final entries = _entries;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l.reviewInboxTitle,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-      ),
-      body: entries == null
-          ? const Center(child: CircularProgressIndicator())
-          : entries.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text(
-                  l.reviewInboxEmpty,
-                  key: const ValueKey('review-inbox-empty'),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: entries.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, i) => _EntryRow(
-                entry: entries[i],
-                onTap: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ReviewEntryScreen(
-                        inbox: widget.inbox,
-                        entry: entries[i],
-                      ),
-                    ),
-                  );
-                  _load();
-                },
+    final d = KDensity.of(context);
+    final entries = _entries?.where((e) => !_pending.holds(e.workId)).toList();
+    final many = (entries?.length ?? 0) > 1;
+    final said = _pending.said;
+    return WorkPage(
+      title: l.reviewInboxTitle,
+      measure: 860,
+      under: said == null
+          ? null
+          : Semantics(
+              liveRegion: true,
+              child: Text(
+                said,
+                key: const ValueKey('review-said'),
+                style: rowDetailStyle(context),
               ),
             ),
+      actions: [
+        if (said != null) _UndoButton(pending: _pending, onUndo: _pending.undo),
+        if (many)
+          KButton(
+            key: const ValueKey('review-run'),
+            icon: Icons.play_arrow_rounded,
+            primary: !d.isTv,
+            label: l.reviewRunStart,
+            onPressed: () => _run(entries!),
+          ),
+      ],
+      slivers: [
+        if (entries == null)
+          const SliverToBoxAdapter(child: WorkWaiting())
+        else if (entries.isEmpty)
+          SliverToBoxAdapter(
+            child: WorkEmpty(
+              icon: Icons.check_rounded,
+              title: l.reviewInboxSubtitleEmpty,
+              message: l.reviewInboxEmpty,
+              messageKey: const ValueKey('review-inbox-empty'),
+              action: said == null ? workWayOut(context) : null,
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: entries.length,
+            itemBuilder: (context, i) => _EntryRow(
+              entry: entries[i],
+              // Not while a question is on top: a row that becomes the first
+              // one would take the remote from it.
+              autofocus:
+                  d.isTv && i == 0 && (ModalRoute.isCurrentOf(context) ?? true),
+              onTap: () => _openEntry(entries[i]),
+            ),
+          ),
+      ],
     );
   }
 }
+
+/// How sure the app is, in words; the percent is under «Why?».
+String reviewSureWord(AppLocalizations l, double score) => score >= .9
+    ? l.reviewSureAlmost
+    : score >= .72
+    ? l.reviewSureLikely
+    : score >= .45
+    ? l.reviewSureMaybe
+    : l.reviewSureHardly;
 
 class _EntryRow extends StatelessWidget {
-  const _EntryRow({required this.entry, required this.onTap});
+  const _EntryRow({
+    required this.entry,
+    required this.onTap,
+    this.autofocus = false,
+  });
   final ReviewEntry entry;
   final VoidCallback onTap;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final shown = entry.current;
-    final why = switch (entry.signals ?? shown?.signals) {
-      final s? => reviewWhy(l, s),
-      null => '',
-    };
     final check = entry.state == ReviewState.check;
-    return KFocusable(
+    return ThingRow(
       key: ValueKey('review-entry-${entry.workId}'),
-      onActivate: onTap,
-      focusScale: 1.0,
-      light: false,
-      radius: KDensity.of(context).panelRadius * .75,
+      autofocus: autofocus,
       semanticLabel: entry.title,
-      // DSN-030: a row of glass, the poster with the card radius.
-      builder: (context, focused) => KPanel(
-        padding: const EdgeInsets.all(10),
-        borderRadius: BorderRadius.circular(
-          KDensity.of(context).panelRadius * .75,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _Poster(url: entry.posterUrl ?? shown?.posterUrl, width: 56),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: ExcludeSemantics(
-                          child: Text(
-                            entry.title,
-                            style: theme.textTheme.titleMedium,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _StateChip(check: check),
-                    ],
+      picture: _Poster(
+        url: entry.posterUrl ?? shown?.posterUrl,
+        seed: entry.title,
+        height: d.isTv ? 84 : 76,
+      ),
+      title: entry.title,
+      detail: [
+        check ? l.reviewStateCheck : l.reviewStateManual,
+        if (entry.confidence case final c? when check) reviewSureWord(l, c),
+        l.reviewFiles(entry.files),
+      ].join(' · '),
+      below: entry.samplePath.isEmpty && entry.localTitle == entry.title
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Builder(
+                builder: (context) => Text(
+                  entry.samplePath.isEmpty
+                      ? entry.localTitle
+                      : entry.samplePath,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: rowDetailStyle(context)?.copyWith(
+                    color: RowInk.of(context) ?? KColors.textTertiary,
                   ),
-                  if (entry.localTitle != entry.title ||
-                      entry.samplePath.isNotEmpty)
-                    Text(
-                      entry.samplePath.isEmpty
-                          ? entry.localTitle
-                          : entry.samplePath,
-                      style: theme.textTheme.labelSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  Text(
-                    [
-                      l.reviewFiles(entry.files),
-                      if (entry.confidence case final c? when check)
-                        l.reviewConfidence((c * 100).round()),
-                    ].join(' · '),
-                    style: theme.textTheme.labelSmall,
-                  ),
-                  if (why.isNotEmpty)
-                    Text(
-                      why,
-                      style: theme.textTheme.bodySmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                ],
+                ),
               ),
             ),
-            Icon(Icons.chevron_right, color: KColors.textTertiary),
-          ],
-        ),
-      ),
+      trailing: const RowChevron(),
+      onTap: onTap,
     );
   }
 }
 
-class _StateChip extends StatelessWidget {
-  const _StateChip({required this.check});
-  final bool check;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    // DSN-030: a v2 capsule, tinted by the state.
-    final color = check ? KColors.statusWarning : KColors.textTertiary;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .16),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        check ? l.reviewStateCheck : l.reviewStateManual,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: KColors.textPrimary),
-      ),
-    );
-  }
-}
-
+/// The poster of a title; without one a quiet place of the same shape.
 class _Poster extends StatelessWidget {
-  const _Poster({required this.url, required this.width});
+  const _Poster({
+    super.key,
+    required this.url,
+    required this.seed,
+    required this.height,
+  });
   final String? url;
-  final double width;
+  final String seed;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final u = url;
-    final radius = BorderRadius.circular(KDensity.of(context).cardRadius / 2);
-    final placeholder = ClipRRect(
-      borderRadius: radius,
-      child: SizedBox(
-        width: width,
-        height: width * 1.5,
-        child: const EmptyArtImage(EmptyArt.library, height: 48),
+    final radius = BorderRadius.circular(KDensity.of(context).cardRadius * .5);
+    if (u != null && u.isNotEmpty) {
+      return ThingPicture(url: u, seed: seed, aspect: 2 / 3, size: height);
+    }
+    return Container(
+      width: height * 2 / 3,
+      height: height,
+      decoration: BoxDecoration(
+        color: KColors.overlay(.08),
+        borderRadius: radius,
       ),
-    );
-    if (u == null) return placeholder;
-    return ClipRRect(
-      borderRadius: radius,
-      child: Image(
-        image: artworkProvider(u, width: decodeWidth(context, width)),
-        width: width,
-        height: width * 1.5,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => placeholder,
+      child: Icon(
+        Icons.movie_outlined,
+        size: height * .3,
+        color: RowInk.of(context) ?? KColors.textTertiary,
       ),
     );
   }
 }
 
-/// One work: its candidates, manual search and the answers. Also the
-/// «Исправить распознавание» page of an item ([showReviewForItem]).
+/// An answer to «Это оно?»: what to tell the library, and what is said of it.
+typedef ReviewAnswer = ({
+  Future<FixReport?> Function() apply,
+
+  // Once it is told; while it still can be taken back.
+  String done,
+  String said,
+});
+
+/// The last answer, given and not told to the library yet (DSN-054): for a
+/// few seconds «Отменить» in the header of the list or of the next question
+/// takes it back. It is told when its time is over, when the next one is
+/// given, or when the list is left.
+class ReviewPending extends ChangeNotifier {
+  Timer? _timer;
+  int? _work, _telling;
+  ReviewAnswer? _answer;
+  bool _gone = false;
+
+  /// The remote or the keyboard stands on «Отменить»: time does not run out
+  /// under it.
+  bool held = false;
+
+  /// What is said of it while it can be taken back.
+  String? get said => _answer?.said;
+
+  /// Whether [workId] is answered already: the list leaves it out.
+  bool holds(int workId) => workId == _work || workId == _telling;
+
+  /// What went wrong when an answer was told; its question stays in the list.
+  void Function(Object error)? onFailed;
+
+  /// Told: the list reads itself anew before the entry is let go.
+  Future<void> Function()? onTold;
+
+  Future<void> give(int workId, ReviewAnswer answer) async {
+    await tell();
+    if (_gone) {
+      await answer.apply();
+      return;
+    }
+    // UI-062: something is done, «Отменить» is there.
+    Haptics.play(HapticEvent.warning);
+    _answer = answer;
+    _work = workId;
+    _wait(kUndoSnackDuration);
+    notifyListeners();
+  }
+
+  void _wait(Duration time) {
+    _timer?.cancel();
+    _timer = Timer(time, () {
+      if (held) {
+        _wait(const Duration(seconds: 2));
+      } else {
+        unawaited(tell());
+      }
+    });
+  }
+
+  /// Taken back; the work it was about.
+  int? undo() {
+    final work = _work;
+    _timer?.cancel();
+    _answer = null;
+    _work = null;
+    notifyListeners();
+    return work;
+  }
+
+  Future<void> tell() async {
+    final a = _answer;
+    if (a == null) return;
+    _timer?.cancel();
+    _telling = _work;
+    _answer = null;
+    _work = null;
+    if (!_gone) notifyListeners();
+    try {
+      await a.apply();
+    } catch (e) {
+      debugPrint('Review answer not kept: $e');
+      onFailed?.call(e);
+    }
+    if (!_gone) await onTold?.call();
+    _telling = null;
+    if (!_gone) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    // Nothing is lost with the page.
+    _gone = true;
+    unawaited(tell());
+    super.dispose();
+  }
+}
+
+/// The whole list, one question after the other (DSN-054). What was answered
+/// last stays in [pending] for a while, on the list too.
+class ReviewRunScreen extends StatefulWidget {
+  const ReviewRunScreen({
+    super.key,
+    required this.inbox,
+    required this.entries,
+    required this.pending,
+  });
+
+  final ReviewInbox inbox;
+  final List<ReviewEntry> entries;
+  final ReviewPending pending;
+
+  @override
+  State<ReviewRunScreen> createState() => _ReviewRunScreenState();
+}
+
+class _ReviewRunScreenState extends State<ReviewRunScreen> {
+  int _at = 0;
+
+  void _next() {
+    // Past the last one: the list shows what was answered.
+    if (_at + 1 >= widget.entries.length) {
+      Navigator.of(context).pop();
+    } else {
+      _show(_at + 1);
+    }
+  }
+
+  /// Another question. The remote leaves the one before, so it starts at the
+  /// «Yes» of the new one and not nowhere.
+  void _show(int at) {
+    FocusScope.of(context).focusedChild?.unfocus();
+    setState(() => _at = at);
+  }
+
+  Future<void> _answer(ReviewAnswer a) async {
+    await widget.pending.give(widget.entries[_at].workId, a);
+    if (mounted) _next();
+  }
+
+  void _undo() {
+    final work = widget.pending.undo();
+    final at = widget.entries.indexWhere((e) => e.workId == work);
+    if (at >= 0) _show(at);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entries[_at];
+    final motion = PaMotion.of(context);
+    return AnimatedSwitcher(
+      duration: motion.page.duration,
+      switchInCurve: motion.emphasized,
+      child: ReviewQuestion(
+        key: ValueKey('review-question-${entry.workId}'),
+        inbox: widget.inbox,
+        entry: entry,
+        step: context.l10n.reviewRunOf(_at + 1, widget.entries.length),
+        pending: widget.pending,
+        onUndo: _undo,
+        onSkip: _next,
+        onAnswer: _answer,
+        onKindChanged: _next,
+      ),
+    );
+  }
+}
+
+/// What the last answer was and its «Отменить», in a header: in reach of the
+/// finger, the mouse and the remote alike (one press up from «Да»).
+class _UndoButton extends StatefulWidget {
+  const _UndoButton({required this.pending, required this.onUndo});
+
+  final ReviewPending pending;
+  final VoidCallback onUndo;
+
+  @override
+  State<_UndoButton> createState() => _UndoButtonState();
+}
+
+class _UndoButtonState extends State<_UndoButton> {
+  late final FocusNode _node = FocusNode(debugLabel: 'review-undo')
+    ..addListener(() => widget.pending.held = _node.hasFocus);
+
+  @override
+  void dispose() {
+    if (_node.hasFocus) widget.pending.held = false;
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    // Large text on a phone leaves no room for the word.
+    if (KDensity.of(context).isCompact(context) &&
+        MediaQuery.textScalerOf(context).scale(10) > 13) {
+      return RowButton(
+        key: const ValueKey('review-undo'),
+        focusNode: _node,
+        icon: Icons.undo_rounded,
+        label: l.commonUndo,
+        filled: true,
+        onPressed: widget.onUndo,
+      );
+    }
+    return KButton(
+      key: const ValueKey('review-undo'),
+      focusNode: _node,
+      icon: Icons.undo_rounded,
+      label: l.commonUndo,
+      onPressed: widget.onUndo,
+    );
+  }
+}
+
+/// One work and its question. Also the «Исправить распознавание» page of an
+/// item ([showReviewForItem]).
 class ReviewEntryScreen extends StatefulWidget {
   const ReviewEntryScreen({
     super.key,
@@ -547,50 +815,130 @@ class ReviewEntryScreen extends StatefulWidget {
 }
 
 class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
-  late final _title = TextEditingController(text: widget.entry.localTitle);
-  late final _year = TextEditingController(
-    text: widget.entry.year?.toString() ?? '',
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _answer(ReviewAnswer a) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final nav = Navigator.of(context);
+    try {
+      final report = await a.apply();
+      messenger?.showSnackBar(
+        SnackBar(
+          key: const ValueKey('review-done'),
+          content: Text(reviewDoneText(l, a.done, report)),
+        ),
+      );
+      nav.pop(report);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = l.reviewFolderFailed(errorTextOf(l, e)));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ReviewQuestion(
+    inbox: widget.inbox,
+    entry: widget.entry,
+    busy: _busy,
+    error: _error,
+    onAnswer: _answer,
+    onKindChanged: () {
+      if (mounted) Navigator.of(context).pop();
+    },
   );
+}
+
+/// Short: how many files were corrected; a confirmed one just says so.
+String reviewDoneText(AppLocalizations l, String done, FixReport? r) =>
+    r != null && r.files > 0 ? l.reviewDoneFiles(r.files) : done;
+
+/// «Это оно?»
+class ReviewQuestion extends StatefulWidget {
+  const ReviewQuestion({
+    super.key,
+    required this.inbox,
+    required this.entry,
+    required this.onAnswer,
+    this.busy = false,
+    this.error,
+    this.step,
+    this.pending,
+    this.onUndo,
+    this.onSkip,
+    this.onKindChanged,
+  });
+
+  final ReviewInbox inbox;
+  final ReviewEntry entry;
+  final ValueChanged<ReviewAnswer> onAnswer;
+  final bool busy;
+
+  /// The answer was not kept.
+  final String? error;
+
+  /// «2 of 9».
+  final String? step;
+
+  /// The answer before, while it can be taken back with [onUndo].
+  final ReviewPending? pending;
+  final VoidCallback? onUndo;
+
+  /// To the next one without an answer.
+  final VoidCallback? onSkip;
+
+  /// The type of the work changed: it is looked up anew.
+  final VoidCallback? onKindChanged;
+
+  @override
+  State<ReviewQuestion> createState() => _ReviewQuestionState();
+}
+
+class _ReviewQuestionState extends State<ReviewQuestion> {
+  late final _title = TextEditingController(text: _e.localTitle);
+  late final _year = TextEditingController(text: _e.year?.toString() ?? '');
   final _paste = TextEditingController();
+  final _scroll = ScrollController();
+  final _yes = FocusNode(debugLabel: 'review-yes');
+
+  /// The one the question is about.
+  late MatchCandidate? _picked = _e.current ?? _e.candidates.firstOrNull;
   List<MatchCandidate>? _found;
   IdLookup? _pasted;
-  String? _error;
+  String? _searchError;
   String? _pasteError;
-  bool _busy = false;
+  bool _looking = false;
+
+  /// On a TV every question starts at its «Yes», or at «Not found?» when
+  /// there is nothing to say yes to, wherever the remote or a pointer was.
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && KDensity.of(context).isTv) _yes.requestFocus();
+    });
+  }
 
   ReviewEntry get _e => widget.entry;
+  bool get _busy => widget.busy || _looking;
 
   @override
   void dispose() {
     _title.dispose();
     _year.dispose();
     _paste.dispose();
+    _scroll.dispose();
+    _yes.dispose();
     super.dispose();
-  }
-
-  Future<void> _act(Future<FixReport?> Function() action, String done) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    final l = context.l10n;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final nav = Navigator.of(context);
-    try {
-      final report = await action();
-      final text = report == null
-          ? done
-          : [done, reviewReportText(l, report)].join('\n');
-      messenger?.showSnackBar(
-        SnackBar(
-          key: const ValueKey('review-done'),
-          content: Text(text.trim()),
-        ),
-      );
-      nav.pop(report);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   /// UI-012: what a pasted id or link names.
@@ -598,12 +946,15 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
     final text = _paste.text.trim();
     if (text.isEmpty || _busy) return;
     setState(() {
-      _busy = true;
+      _looking = true;
       _pasteError = null;
     });
     try {
       final r = await widget.inbox.lookup(_e.workId, text);
-      if (mounted) setState(() => _pasted = r);
+      if (!mounted) return;
+      setState(() => _pasted = r);
+      // One title behind the link: that is the question now.
+      if (r.candidates.length == 1) _pick(r.candidates.single);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -614,7 +965,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _looking = false);
     }
   }
 
@@ -630,8 +981,8 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
     final title = _title.text.trim();
     if (title.isEmpty || _busy) return;
     setState(() {
-      _busy = true;
-      _error = null;
+      _looking = true;
+      _searchError = null;
     });
     try {
       final r = await widget.inbox.search(
@@ -643,425 +994,705 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = context.l10n.reviewSearchFailed(
+          () => _searchError = context.l10n.reviewSearchFailed(
             errorTextOf(context.l10n, e),
           ),
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _looking = false);
     }
   }
 
-  void _choose(MatchCandidate c) {
-    final l = context.l10n;
-    if (c.current) {
-      _act(() => widget.inbox.confirm(_e.workId), l.reviewDoneConfirmed);
-    } else {
-      _act(
-        () => widget.inbox.choose(_e.workId, c),
-        l.reviewDoneChosen(c.title),
-      );
+  /// Another one becomes the question: back to it, the remote on «Yes».
+  void _pick(MatchCandidate c) {
+    setState(() => _picked = c);
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      final motion = PaMotion.of(context);
+      if (motion.reduceMotion) {
+        _scroll.jumpTo(0);
+      } else {
+        unawaited(
+          _scroll.animateTo(
+            0,
+            duration: motion.normal,
+            curve: motion.emphasized,
+          ),
+        );
+      }
     }
+    _yes.requestFocus();
   }
+
+  void _sayYes() {
+    final c = _picked;
+    if (c == null) return;
+    final l = context.l10n;
+    widget.onAnswer(
+      c.current
+          ? (
+              apply: () => widget.inbox.confirm(_e.workId),
+              done: l.reviewDoneConfirmed,
+              said: l.reviewRunKept(c.title),
+            )
+          : (
+              apply: () => widget.inbox.choose(_e.workId, c),
+              done: l.reviewDoneChosen(c.title),
+              said: l.reviewRunChosen(c.title),
+            ),
+    );
+  }
+
+  void _notMedia() => widget.onAnswer((
+    apply: () async {
+      await widget.inbox.notMedia(_e.workId);
+      return null;
+    },
+    done: context.l10n.reviewDoneNotMedia,
+    said: context.l10n.reviewRunNotMedia,
+  ));
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final shown = _e.current;
-    final found = _found;
+    final d = KDensity.of(context);
+    final picked = _picked;
+    final others = [
+      for (final c in _e.candidates)
+        if (picked == null || !c.sameAs(picked)) c,
+    ];
+    final compact = d.isCompact(context);
     return Scaffold(
-      appBar: AppBar(title: Text(_e.title, style: theme.textTheme.titleLarge)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = math.max(
+              d.pageInsets.left,
+              (box.maxWidth - kWorkMeasure) / 2,
+            );
+            return SingleChildScrollView(
+              controller: _scroll,
+              padding: EdgeInsets.fromLTRB(
+                side,
+                d.isTv ? d.safeTop(context) : d.pageInsets.top,
+                side,
+                d.bottomOf(context) + 40,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(context),
+                  if (picked == null)
+                    _nothing(context)
+                  else
+                    _question(context, picked, compact: compact, box: box),
+                  if (widget.error case final e?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: CalmErrorText(
+                        e,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  if (others.isNotEmpty) ...[
+                    _heading(context, l.reviewCandidates),
+                    _PosterRow(
+                      candidates: others,
+                      keyOf: (c) => ValueKey('review-choose-${c.extId}'),
+                      onPick: _pick,
+                    ),
+                  ],
+                  SizedBox(height: d.isTv ? 18 : 26),
+                  // META-043: which source gave which field of the card.
+                  FieldSourcesSection(itemId: _e.itemId),
+                  _notFound(context, open: picked == null),
+                  FolderRulesSection(
+                    inbox: widget.inbox,
+                    itemId: _e.itemId,
+                    onKindChanged: widget.onKindChanged,
+                  ),
+                  KnowledgeSection(inbox: widget.inbox, itemId: _e.itemId),
+                  FormOutset(
+                    child: ThingRow(
+                      key: const ValueKey('review-not-media'),
+                      title: l.reviewNotMedia,
+                      titleStyle: Theme.of(context).textTheme.titleSmall,
+                      detail: l.reviewNotMediaHint,
+                      enabled: !_busy,
+                      trailing: Builder(
+                        builder: (context) => Icon(
+                          Icons.block_rounded,
+                          color: RowInk.of(context) ?? KColors.textSecondary,
+                        ),
+                      ),
+                      onTap: _notMedia,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _heading(BuildContext context, String text) => Padding(
+    padding: EdgeInsets.fromLTRB(0, KDensity.of(context).isTv ? 20 : 30, 0, 12),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    ),
+  );
+
+  /// The way back, where one is in the list, the way past.
+  Widget _header(BuildContext context) {
+    final pending = widget.pending;
+    if (pending == null) return _headerWith(context, null);
+    return ListenableBuilder(
+      listenable: pending,
+      builder: (context, _) => _headerWith(context, pending.said),
+    );
+  }
+
+  /// [said]: of the answer before, which can be taken back.
+  Widget _headerWith(BuildContext context, String? said) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final skip = widget.onSkip;
+    final compact = d.isCompact(context);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    if (d.isTv && widget.step == null) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(bottom: d.isTv ? 8 : 14),
+      child: Row(
         children: [
-          if (_e.samplePath.isNotEmpty)
-            Text(
-              _e.samplePath,
-              key: const ValueKey('review-sample-path'),
-              style: theme.textTheme.labelSmall,
+          if (!d.isTv)
+            Transform.translate(
+              offset: const Offset(-10, 0),
+              child: RowButton(
+                key: const ValueKey('review-back'),
+                icon: Icons.arrow_back_rounded,
+                label: l.commonBack,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
             ),
-          Text(l.reviewFiles(_e.files), style: theme.textTheme.labelSmall),
-          const SizedBox(height: 4),
-          // UI-012: a choice covers the whole group and teaches its folder.
-          Text(
-            l.reviewApplyHint(_e.files),
-            key: const ValueKey('review-apply-hint'),
-            style: theme.textTheme.bodySmall,
+          Expanded(
+            child: widget.step == null
+                ? const SizedBox.shrink()
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.step!,
+                        key: const ValueKey('review-step'),
+                        style: rowDetailStyle(context),
+                      ),
+                      if (said != null)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            said,
+                            key: const ValueKey('review-said'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: rowDetailStyle(context)
+                                ?.copyWith(color: KColors.textPrimary),
+                          ),
+                        ),
+                    ],
+                  ),
           ),
-          const SizedBox(height: 12),
-          if (shown != null) ...[
-            Text(l.reviewShownNow, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 6),
-            _CandidateCard(
-              candidate: shown,
-              action: l.reviewConfirm,
-              actionKey: const ValueKey('review-confirm'),
-              primary: true,
-              onAction: _busy ? null : () => _choose(shown),
-            ),
-            const SizedBox(height: 16),
+          if (said != null) ...[
+            const SizedBox(width: 10),
+            _UndoButton(pending: widget.pending!, onUndo: widget.onUndo!),
           ],
-          // META-043: which source gave which field of the card.
-          FieldSourcesSection(itemId: _e.itemId),
-          Text(l.reviewCandidates, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 6),
-          if (_e.candidates.where((c) => !c.current).isEmpty)
-            Text(l.reviewNoCandidates, style: theme.textTheme.bodySmall),
-          for (final c in _e.candidates.where((c) => !c.current))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _CandidateCard(
-                candidate: c,
-                workKind: _e.kind,
-                action: l.reviewChoose,
-                actionKey: ValueKey('review-choose-${c.extId}'),
-                onAction: _busy ? null : () => _choose(c),
-              ),
+          if (skip != null) SizedBox(width: d.isTv ? 16 : 10),
+          if (skip != null && compact && (said != null || large))
+            RowButton(
+              key: const ValueKey('review-skip'),
+              label: l.reviewRunLater,
+              icon: Icons.arrow_forward_rounded,
+              filled: true,
+              onPressed: _busy ? null : skip,
+            )
+          else if (skip != null)
+            KButton(
+              key: const ValueKey('review-skip'),
+              label: l.reviewRunLater,
+              icon: Icons.arrow_forward_rounded,
+              onPressed: _busy ? null : skip,
             ),
-          // UI-012: a TMDB, TheTVDB, AniDB, MyAnimeList or Shikimori link
-          // or id.
-          const SizedBox(height: 16),
-          Text(l.reviewPasteTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('review-paste-field'),
-                  controller: _paste,
-                  keyboardType: TextInputType.url,
-                  decoration: InputDecoration(labelText: l.reviewPasteField),
-                  onSubmitted: (_) => _lookup(),
-                ),
-              ),
-              const SizedBox(width: 4),
-              IconButton(
-                key: const ValueKey('review-paste-clipboard'),
-                tooltip: l.reviewPasteFromClipboard,
-                icon: const Icon(Icons.content_paste),
-                onPressed: _busy ? null : _pasteClipboard,
-              ),
-              const SizedBox(width: 4),
-              KButton(
-                key: const ValueKey('review-paste-find'),
-                label: l.reviewPasteButton,
-                icon: Icons.link,
-                onPressed: _busy ? null : _lookup,
-              ),
-            ],
-          ),
-          if (_pasteError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: CalmErrorText(
-                _pasteError!,
-                textKey: const ValueKey('review-paste-error'),
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          if (_pasted case final p?) ...[
-            const SizedBox(height: 8),
-            if (!p.understood)
-              Text(
-                l.reviewPasteUnknown,
-                key: const ValueKey('review-paste-unknown'),
-                style: theme.textTheme.bodySmall,
-              )
-            else if (p.candidates.isEmpty)
-              Text(
-                l.reviewPasteNothing(_sourceName(p.source!)),
-                key: const ValueKey('review-paste-nothing'),
-                style: theme.textTheme.bodySmall,
-              ),
-            for (final c in p.candidates)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _CandidateCard(
-                  candidate: c,
-                  workKind: _e.kind,
-                  action: l.reviewChoose,
-                  actionKey: ValueKey('review-pasted-${c.provider}-${c.extId}'),
-                  onAction: _busy ? null : () => _choose(c),
-                ),
-              ),
-          ],
-          const SizedBox(height: 16),
-          Text(l.reviewSearchTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('review-search-title'),
-                  controller: _title,
-                  decoration: InputDecoration(labelText: l.reviewSearchField),
-                  onSubmitted: (_) => _search(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 90,
-                child: TextField(
-                  key: const ValueKey('review-search-year'),
-                  controller: _year,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: l.reviewSearchYear),
-                  onSubmitted: (_) => _search(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              KButton(
-                key: const ValueKey('review-search'),
-                label: l.reviewSearchButton,
-                icon: Icons.search,
-                onPressed: _busy ? null : _search,
-              ),
-            ],
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: CalmErrorText(_error!, style: theme.textTheme.bodySmall),
-            ),
-          if (found != null) ...[
-            const SizedBox(height: 8),
-            if (found.isEmpty)
-              Text(
-                l.reviewSearchNothing,
-                key: const ValueKey('review-search-nothing'),
-                style: theme.textTheme.bodySmall,
-              ),
-            for (final c in found)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _CandidateCard(
-                  candidate: c,
-                  workKind: _e.kind,
-                  action: l.reviewChoose,
-                  actionKey: ValueKey('review-found-${c.extId}'),
-                  onAction: _busy ? null : () => _choose(c),
-                ),
-              ),
-          ],
-          // META-035: type, numbering and the folder rule.
-          const SizedBox(height: 24),
-          FolderRulesSection(
-            inbox: widget.inbox,
-            itemId: _e.itemId,
-            onKindChanged: () {
-              if (mounted) Navigator.of(context).pop(true);
-            },
-          ),
-          // LIB-014: NFO and the id in the folder name.
-          const SizedBox(height: 24),
-          KnowledgeSection(inbox: widget.inbox, itemId: _e.itemId),
-          const SizedBox(height: 24),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: KButton(
-              key: const ValueKey('review-not-media'),
-              label: l.reviewNotMedia,
-              icon: Icons.block,
-              onPressed: _busy
-                  ? null
-                  : () => _act(() async {
-                      await widget.inbox.notMedia(_e.workId);
-                      return null;
-                    }, l.reviewDoneNotMedia),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(l.reviewNotMediaHint, style: theme.textTheme.bodySmall),
         ],
       ),
     );
   }
+
+  /// The file this is about, and how many go with it.
+  Widget _file(BuildContext context, {bool centred = false}) {
+    final l = context.l10n;
+    final align = centred ? TextAlign.center : TextAlign.start;
+    return Column(
+      crossAxisAlignment: centred
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        if (_e.samplePath.isNotEmpty)
+          Text(
+            _e.samplePath,
+            key: const ValueKey('review-sample-path'),
+            textAlign: align,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: rowDetailStyle(context)
+                ?.copyWith(color: KColors.textPrimary),
+          ),
+        const SizedBox(height: 3),
+        // UI-012: a choice covers the whole group and teaches its folder.
+        Text(
+          l.reviewApplyHint(_e.files),
+          key: const ValueKey('review-apply-hint'),
+          textAlign: align,
+          style: rowDetailStyle(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _nothing(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(l.reviewNothingTitle, style: theme.headlineLarge),
+        ),
+        const SizedBox(height: 10),
+        _file(context),
+        const SizedBox(height: 6),
+        Text(
+          l.reviewNoCandidates,
+          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  Widget _question(
+    BuildContext context,
+    MatchCandidate c, {
+    required bool compact,
+    required BoxConstraints box,
+  }) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final motion = PaMotion.of(context);
+    final wide = !compact && box.maxWidth >= 640;
+    final scored = c.score > 0 && c.signals.tier != 'id';
+    final switchTo = reviewKindAfter(_e.kind, c);
+    final height = d.isTv
+        ? 270.0
+        : wide
+        ? 384.0
+        : math.min(300.0, math.max(150.0, box.maxHeight * .36));
+    final poster = ArtRoomSource(
+      backdropUrl: null,
+      posterUrl: c.posterUrl,
+      seed: c.title,
+      child: AnimatedSwitcher(
+        duration: motion.duration(KMotion.crossfadeArt),
+        child: _Poster(
+          key: ValueKey('review-poster-${c.provider}-${c.extId}'),
+          url: c.posterUrl,
+          seed: c.title,
+          height: height,
+        ),
+      ),
+    );
+    final align = wide ? TextAlign.start : TextAlign.center;
+    final words = Column(
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        Text(
+          scored
+              ? '${l.reviewIsItThis} ${reviewSureWord(l, c.score)}.'
+              : l.reviewIsItThis,
+          key: const ValueKey('review-question'),
+          textAlign: align,
+          style: theme.titleMedium?.copyWith(color: KColors.textSecondary),
+        ),
+        const SizedBox(height: 4),
+        Semantics(
+          header: true,
+          child: Text(
+            c.title,
+            textAlign: align,
+            style: wide ? theme.headlineLarge : theme.headlineMedium,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          [
+            if (c.year != null) '${c.year}',
+            c.extKind == 'movie' ? l.reviewWhyMovie : l.reviewWhySeries,
+            if (c.originalTitle case final o? when o != c.title) o,
+          ].join(' · '),
+          textAlign: align,
+          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+        ),
+        if (c.overview case final o? when wide)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              o,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.bodyMedium,
+            ),
+          ),
+        const SizedBox(height: 12),
+        _file(context, centred: !wide),
+        if (switchTo != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              l.reviewSwitchKind(_kindLabel(l, switchTo)),
+              key: ValueKey('review-switch-kind-${c.extId}'),
+              textAlign: align,
+              style: rowDetailStyle(context)
+                  ?.copyWith(color: KColors.statusWarning),
+            ),
+          ),
+        SizedBox(height: d.isTv ? 16 : 20),
+        KButton(
+          key: const ValueKey('review-confirm'),
+          focusNode: _yes,
+          autofocus: d.isTv,
+          lens: true,
+          expand: compact,
+          busy: widget.busy,
+          icon: Icons.check_rounded,
+          label: l.reviewYes,
+          onPressed: _busy ? null : _sayYes,
+        ),
+        const SizedBox(height: 10),
+        _Why(
+          whyKey: ValueKey('review-why-${c.extId}'),
+          signals: reviewSignals(l, c.signals),
+        ),
+      ],
+    );
+    if (!wide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: poster),
+          const SizedBox(height: 18),
+          words,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        poster,
+        SizedBox(width: d.isTv ? 28 : 36),
+        Expanded(child: words),
+      ],
+    );
+  }
+
+  /// Search by words and by a link: closed while there is something to say
+  /// yes to.
+  Widget _notFound(BuildContext context, {required bool open}) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final compact = d.isCompact(context);
+    final found = _found;
+    final pasted = _pasted;
+    Widget quiet(String text, Key key) => Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Text(text, key: key, style: rowDetailStyle(context)),
+    );
+    final year = SizedBox(
+      width: 96,
+      child: KField(
+        fieldKey: const ValueKey('review-search-year'),
+        label: l.reviewSearchYear,
+        controller: _year,
+        keyboardType: TextInputType.number,
+        onSubmitted: (_) => _search(),
+        gap: 12,
+      ),
+    );
+    final go = KButton(
+      key: const ValueKey('review-search'),
+      label: l.reviewSearchButton,
+      icon: Icons.search_rounded,
+      onPressed: _busy ? null : _search,
+    );
+    final name = KField(
+      fieldKey: const ValueKey('review-search-title'),
+      label: l.reviewSearchField,
+      controller: _title,
+      onSubmitted: (_) => _search(),
+      gap: 12,
+    );
+    return FormMore(
+      rowKey: const ValueKey('review-not-found'),
+      title: l.reviewNotFound,
+      detail: l.reviewNotFoundHint,
+      open: open,
+      // Nothing to say yes to: the remote starts here.
+      autofocus: open && KDensity.of(context).isTv,
+      focusNode: open ? _yes : null,
+      children: [
+        // The title keeps the whole width of a phone.
+        if (compact) ...[
+          name,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              year,
+              const SizedBox(width: 12),
+              Padding(padding: const EdgeInsets.only(bottom: 14), child: go),
+            ],
+          ),
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(child: name),
+              const SizedBox(width: 12),
+              year,
+              const SizedBox(width: 12),
+              Padding(padding: const EdgeInsets.only(bottom: 14), child: go),
+            ],
+          ),
+        if (_searchError case final e?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: CalmErrorText(e, style: rowDetailStyle(context)),
+          ),
+        if (found != null && found.isEmpty)
+          quiet(l.reviewSearchNothing, const ValueKey('review-search-nothing')),
+        if (found != null && found.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: _PosterRow(
+              candidates: found,
+              keyOf: (c) => ValueKey('review-found-${c.extId}'),
+              onPick: _pick,
+            ),
+          ),
+        // UI-012: a TMDB, TheTVDB, AniDB, MyAnimeList or Shikimori link or
+        // id.
+        KField(
+          fieldKey: const ValueKey('review-paste-field'),
+          label: l.reviewPasteTitle,
+          hint: l.reviewPasteField,
+          controller: _paste,
+          keyboardType: TextInputType.url,
+          onSubmitted: (_) => _lookup(),
+          error: null,
+          gap: 12,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RowButton(
+                key: const ValueKey('review-paste-clipboard'),
+                label: l.reviewPasteFromClipboard,
+                icon: Icons.content_paste_rounded,
+                onPressed: _busy ? null : _pasteClipboard,
+              ),
+              const SizedBox(width: 6),
+              if (compact)
+                RowButton(
+                  key: const ValueKey('review-paste-find'),
+                  label: l.reviewPasteButton,
+                  icon: Icons.search_rounded,
+                  filled: true,
+                  onPressed: _busy ? null : _lookup,
+                )
+              else
+                KButton(
+                  key: const ValueKey('review-paste-find'),
+                  label: l.reviewPasteButton,
+                  icon: Icons.link_rounded,
+                  onPressed: _busy ? null : _lookup,
+                ),
+            ],
+          ),
+        ),
+        if (_pasteError case final e?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: CalmErrorText(
+              e,
+              textKey: const ValueKey('review-paste-error'),
+              style: rowDetailStyle(context),
+            ),
+          ),
+        if (pasted != null && !pasted.understood)
+          quiet(l.reviewPasteUnknown, const ValueKey('review-paste-unknown'))
+        else if (pasted != null && pasted.candidates.isEmpty)
+          quiet(
+            l.reviewPasteNothing(_sourceName(pasted.source!)),
+            const ValueKey('review-paste-nothing'),
+          )
+        else if (pasted != null && pasted.candidates.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: _PosterRow(
+              candidates: pasted.candidates,
+              keyOf: (c) => ValueKey('review-pasted-${c.provider}-${c.extId}'),
+              onPick: _pick,
+            ),
+          ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
 }
 
-class _CandidateCard extends StatelessWidget {
-  const _CandidateCard({
-    required this.candidate,
-    required this.action,
-    required this.actionKey,
-    required this.onAction,
-    this.workKind,
-    this.primary = false,
+/// Candidates beside each other: the poster, the title, the year.
+class _PosterRow extends StatelessWidget {
+  const _PosterRow({
+    required this.candidates,
+    required this.keyOf,
+    required this.onPick,
   });
 
-  final MatchCandidate candidate;
-  final String action;
-  final Key actionKey;
-  final VoidCallback? onAction;
-
-  /// The work's type: a candidate of another one says what it becomes.
-  final String? workKind;
-  final bool primary;
+  final List<MatchCandidate> candidates;
+  final Key Function(MatchCandidate c) keyOf;
+  final ValueChanged<MatchCandidate> onPick;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final c = candidate;
-    final why = reviewWhy(l, c.signals);
-    final signals = reviewSignals(l, c.signals);
-    final scored = c.score > 0 && c.signals.tier != 'id';
-    final switchTo = switch (workKind) {
-      final k? => reviewKindAfter(k, c),
-      null => null,
-    };
-    final meta = [
-      if (scored) l.reviewConfidence((c.score * 100).round()),
-      if (c.year != null) '${c.year}',
-      c.extKind == 'movie' ? l.reviewWhyMovie : l.reviewWhySeries,
-      if (c.originalTitle != null && c.originalTitle != c.title)
-        c.originalTitle!,
-    ].join(' · ');
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: KColors.overlay(.05),
-        borderRadius: BorderRadius.circular(
-          KDensity.of(context).panelRadius * .75,
-        ),
-        border: primary ? Border.all(color: theme.colorScheme.primary) : null,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Poster(url: c.posterUrl, width: 64),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(c.title, style: theme.textTheme.titleMedium),
-                Text(meta, style: theme.textTheme.labelSmall),
-                if (why.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(why, style: theme.textTheme.bodySmall),
-                  ),
-                if (c.overview != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      c.overview!,
-                      style: theme.textTheme.bodySmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                if (switchTo != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      l.reviewSwitchKind(_kindLabel(l, switchTo)),
-                      key: ValueKey('review-switch-kind-${c.extId}'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: KColors.statusWarning,
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final width = d.isTv ? 104.0 : (d.isCompact(context) ? 104.0 : 124.0);
+    return FocusTraversalGroup(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, c) in candidates.indexed)
+              Padding(
+                padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : d.gap),
+                child: KFocusable(
+                  key: keyOf(c),
+                  semanticLabel: l.reviewStripChoose(c.title),
+                  lift: true,
+                  radius: d.cardRadius * .5,
+                  focusScale: d.focusScalePoster,
+                  onActivate: () => onPick(c),
+                  below: SizedBox(
+                    width: width,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 9),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            c.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.titleSmall,
+                          ),
+                          Text(
+                            [
+                              if (c.year != null) '${c.year}',
+                              if (c.score > 0 && c.signals.tier != 'id')
+                                reviewSureWord(l, c.score),
+                            ].join(' · '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: rowDetailStyle(context),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                const SizedBox(height: 8),
-                _ActionsWithWhy(
-                  whyKey: ValueKey('review-why-${c.extId}'),
-                  signals: signals,
-                  action: KButton(
-                    key: actionKey,
-                    label: action,
-                    icon: primary ? Icons.check : null,
-                    primary: primary,
-                    onPressed: onAction,
+                  builder: (context, _) => _Poster(
+                    url: c.posterUrl,
+                    seed: c.title,
+                    height: width * 1.5,
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// The action of a candidate and «Почему?» (UI-012): the signals behind
-/// its score, each marked for or against it.
-class _ActionsWithWhy extends StatefulWidget {
-  const _ActionsWithWhy({
-    required this.action,
-    required this.signals,
-    required this.whyKey,
-  });
+/// «Почему?» (UI-012): the signals behind the guess, each marked for or
+/// against it, with the percent for the one who asks.
+class _Why extends StatelessWidget {
+  const _Why({required this.signals, required this.whyKey});
 
-  final Widget action;
   final List<ReviewSignal> signals;
   final Key whyKey;
 
   @override
-  State<_ActionsWithWhy> createState() => _ActionsWithWhyState();
-}
-
-class _ActionsWithWhyState extends State<_ActionsWithWhy> {
-  bool _open = false;
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            widget.action,
-            if (widget.signals.isNotEmpty)
-              KButton(
-                key: widget.whyKey,
-                label: context.l10n.reviewWhyButton,
-                icon: _open ? Icons.expand_less : Icons.help_outline,
-                onPressed: () => setState(() => _open = !_open),
-              ),
-          ],
-        ),
-        if (_open)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Column(
-              key: const ValueKey('review-why-signals'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final s in widget.signals)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          switch (s.good) {
-                            true => Icons.check_circle_outline,
-                            false => Icons.error_outline,
-                            null => Icons.info_outline,
-                          },
-                          size: 16,
-                          color: switch (s.good) {
-                            true => KColors.statusOk,
-                            false => KColors.statusWarning,
-                            null => KColors.textTertiary,
-                          },
+    if (signals.isEmpty) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: FormMore(
+        key: ValueKey(('why', whyKey)),
+        rowKey: whyKey,
+        title: context.l10n.reviewWhyButton,
+        children: [
+          Column(
+            key: const ValueKey('review-why-signals'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final s in signals)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 7),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        switch (s.good) {
+                          true => Icons.check_rounded,
+                          false => Icons.close_rounded,
+                          null => Icons.info_outline_rounded,
+                        },
+                        size: 18,
+                        color: switch (s.good) {
+                          true => KColors.statusOk,
+                          false => KColors.statusWarning,
+                          null => KColors.textSecondary,
+                        },
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          s.text,
+                          style: rowDetailStyle(context)
+                              ?.copyWith(color: KColors.textPrimary),
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(s.text, style: theme.textTheme.bodySmall),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1156,7 +1787,7 @@ class _ReviewStripState extends State<ReviewStrip> {
       messenger?.showSnackBar(
         SnackBar(
           key: const ValueKey('review-done'),
-          content: Text('$done\n${reviewReportText(l, report)}'.trim()),
+          content: Text(reviewDoneText(l, done, report)),
         ),
       );
       if (!mounted) return;
@@ -1175,123 +1806,79 @@ class _ReviewStripState extends State<ReviewStrip> {
     final e = _entry;
     if (inbox == null || e == null) return const SizedBox.shrink();
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final others = e.candidates.where((c) => !c.current).take(5).toList();
-    return Container(
-      key: const ValueKey('review-strip'),
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: KColors.overlay(.05),
-        borderRadius: BorderRadius.circular(
-          KDensity.of(context).panelRadius * .75,
-        ),
-        border: Border.all(color: KColors.statusWarning.withValues(alpha: .6)),
-      ),
-      child: FocusTraversalGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.help_outline,
-                  size: 18,
-                  color: KColors.statusWarning,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    e.state == ReviewState.check
-                        ? l.reviewStripCheck
-                        : l.reviewStripManual,
-                    style: theme.textTheme.titleSmall,
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: KPanel(
+        key: const ValueKey('review-strip'),
+        padding: const EdgeInsets.all(16),
+        borderRadius: BorderRadius.circular(d.panelRadius * .75),
+        child: FocusTraversalGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                e.state == ReviewState.check
+                    ? l.reviewStripCheck
+                    : l.reviewStripManual,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (others.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _PosterRow(
+                  candidates: others,
+                  keyOf: (c) => ValueKey('review-strip-candidate-${c.extId}'),
+                  onPick: (c) => _act(
+                    () => inbox.choose(e.workId, c),
+                    l.reviewDoneChosen(c.title),
                   ),
                 ),
               ],
-            ),
-            if (others.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 150,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  itemCount: others.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (context, i) {
-                    final c = others[i];
-                    return KFocusable(
-                      key: ValueKey('review-strip-candidate-${c.extId}'),
-                      semanticLabel: l.reviewStripChoose(c.title),
-                      onActivate: _busy
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  if (e.state == ReviewState.check)
+                    KButton(
+                      key: const ValueKey('review-strip-confirm'),
+                      label: l.reviewConfirm,
+                      icon: Icons.check_rounded,
+                      onPressed: _busy
                           ? null
                           : () => _act(
-                              () => inbox.choose(e.workId, c),
-                              l.reviewDoneChosen(c.title),
+                              () => inbox.confirm(e.workId),
+                              l.reviewDoneConfirmed,
                             ),
-                      builder: (context, focused) => SizedBox(
-                        width: 84,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _Poster(url: c.posterUrl, width: 72),
-                            const SizedBox(height: 4),
-                            Text(
-                              c.year == null
-                                  ? c.title
-                                  : '${c.title} (${c.year})',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                if (e.state == ReviewState.check)
+                    ),
                   KButton(
-                    key: const ValueKey('review-strip-confirm'),
-                    label: l.reviewConfirm,
-                    icon: Icons.check,
+                    key: const ValueKey('review-strip-more'),
+                    label: l.reviewStripMore,
+                    icon: Icons.search_rounded,
                     onPressed: _busy
                         ? null
-                        : () => _act(
-                            () => inbox.confirm(e.workId),
-                            l.reviewDoneConfirmed,
-                          ),
+                        : () async {
+                            final report = await Navigator.of(context).push(
+                              MaterialPageRoute<FixReport>(
+                                builder: (_) =>
+                                    ReviewEntryScreen(inbox: inbox, entry: e),
+                              ),
+                            );
+                            if (report != null && context.mounted) {
+                              FollowedItem.fixed(
+                                context,
+                                widget.itemId,
+                                report,
+                              );
+                            }
+                            _load();
+                          },
                   ),
-                KButton(
-                  key: const ValueKey('review-strip-more'),
-                  label: l.reviewStripMore,
-                  icon: Icons.search,
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final report = await Navigator.of(context).push(
-                            MaterialPageRoute<FixReport>(
-                              builder: (_) =>
-                                  ReviewEntryScreen(inbox: inbox, entry: e),
-                            ),
-                          );
-                          if (report != null && context.mounted) {
-                            FollowedItem.fixed(context, widget.itemId, report);
-                          }
-                          _load();
-                        },
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -124,6 +124,22 @@ abstract final class KColors {
   /// TV focused button: white fill, dark label (01 §4.5 focus/*).
   static Color get focusFill => _c.focusFill;
   static Color get focusLabel => _c.focusLabel;
+
+  /// [statusProblem] as the ink of the white plate of the focus (DSN-054):
+  /// the same red, as dark as 5:1 on the plate needs, so that what takes
+  /// something away for good stays red when it is chosen.
+  static Color get focusProblem {
+    final plate = focusFill.computeLuminance();
+    var red = HSLColor.fromColor(statusProblem);
+    double contrast(double a, double b) =>
+        a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+    while (red.lightness > .02 &&
+        contrast(red.toColor().computeLuminance(), plate) < 5) {
+      red = red.withLightness(red.lightness - .02);
+    }
+    return red.toColor();
+  }
+
   static Color get focusGlow => _c.focusRing.withValues(alpha: .45);
 
   /// TV focus ring (`focus.ring`, BUG-063): forms and sheets on TV.

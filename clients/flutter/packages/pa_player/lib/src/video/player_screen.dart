@@ -3028,7 +3028,8 @@ class _UpNextCard extends StatelessWidget {
     final picture = item.picture;
     return _PromptPlace(
       state: state,
-      stays: true,
+      // A TV has no pointer on its way to it.
+      stays: !state.widget.tvLayout,
       child: SizedBox(
         key: const ValueKey('up-next'),
         width: math.min(

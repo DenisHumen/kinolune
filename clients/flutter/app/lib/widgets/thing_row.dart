@@ -18,6 +18,7 @@ import 'package:pa_haptics/pa_haptics.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
 import 'focusable.dart';
+import 'tv_form_focus.dart';
 
 /// The ink of what stands in a [ThingRow]: dark on the white plate of a TV,
 /// null elsewhere.
@@ -107,6 +108,8 @@ class ThingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
+    // Large text gets its lines instead of an early end.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final row = Semantics(
       selected: selected,
       enabled: enabled,
@@ -134,7 +137,7 @@ class ThingRow extends StatelessWidget {
             constraints: BoxConstraints(minHeight: d.isPhone ? 56 : 48),
             padding: EdgeInsets.symmetric(
               horizontal: d.isTv ? 14 : 12,
-              vertical: d.isTv ? 10 : 9,
+              vertical: d.isTv ? 7 : 9,
             ),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(d.controlRadius),
@@ -169,7 +172,7 @@ class ThingRow extends StatelessWidget {
                             ExcludeSemantics(
                               child: Text(
                                 title,
-                                maxLines: 2,
+                                maxLines: large ? 5 : 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: (titleStyle ?? theme.titleMedium)
                                     ?.copyWith(color: ink),
@@ -181,7 +184,9 @@ class ThingRow extends StatelessWidget {
                                 child: Text(
                                   words,
                                   key: detailKey,
-                                  maxLines: detailLines,
+                                  maxLines: large
+                                      ? detailLines + 4
+                                      : detailLines,
                                   overflow: TextOverflow.ellipsis,
                                   style: rowDetailStyle(context)
                                       ?.copyWith(color: quiet),
@@ -230,6 +235,8 @@ class ThingRow extends StatelessWidget {
       children: [
         Expanded(child: row),
         for (final a in actions) ...[SizedBox(width: d.isTv ? 10 : 4), a],
+        // The whole target of a finger (48) stays inside the list.
+        if (d.isPhone) const SizedBox(width: 3),
       ],
     );
   }
@@ -327,7 +334,7 @@ class ThingPicture extends StatelessWidget {
 
   static double heightOf(BuildContext context) {
     final d = KDensity.of(context);
-    return d.isTv ? 52 : (d.isPhone ? 48 : 44);
+    return d.isTv ? 46 : (d.isPhone ? 48 : 44);
   }
 
   @override
@@ -439,47 +446,52 @@ class RowButton extends StatelessWidget {
     final d = KDensity.of(context);
     final side = d.isPhone ? 44.0 : 40.0;
     final on = onPressed != null;
-    return Tooltip(
-      message: label,
-      excludeFromSemantics: true,
-      child: Semantics(
-        enabled: on,
-        child: KFocusable(
-          autofocus: autofocus,
-          focusNode: focusNode,
-          focusable: on,
-          onActivate: onPressed,
-          focusScale: d.focusScaleButton,
-          radius: 999,
-          light: false,
-          semanticLabel: label,
-          builder: (context, active) {
-            final white = active && on && d.isTv;
-            return AnimatedContainer(
-              duration: PaMotion.of(context).duration(KMotion.focus),
-              width: side,
-              height: side,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: white
-                    ? KColors.focusFill
-                    : active && on
-                    ? KColors.overlay(.16)
-                    : KColors.overlay(filled ? .09 : 0),
-              ),
-              child: Icon(
-                icon,
-                size: 22,
-                color:
-                    (white
-                            ? KColors.focusLabel
-                            : destructive
-                            ? KColors.statusProblem
-                            : KColors.textPrimary)
-                        .withValues(alpha: on ? 1 : .35),
-              ),
-            );
-          },
+    return TvFocusPlace(
+      TvFocusRank.aside,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Semantics(
+          enabled: on,
+          child: KFocusable(
+            autofocus: autofocus,
+            focusNode: focusNode,
+            focusable: on,
+            onActivate: onPressed,
+            focusScale: d.focusScaleButton,
+            radius: 999,
+            light: false,
+            semanticLabel: label,
+            builder: (context, active) {
+              final white = active && on && d.isTv;
+              return AnimatedContainer(
+                duration: PaMotion.of(context).duration(KMotion.focus),
+                width: side,
+                height: side,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: white
+                      ? KColors.focusFill
+                      : active && on
+                      ? KColors.overlay(.16)
+                      : KColors.overlay(filled ? .09 : 0),
+                ),
+                child: Icon(
+                  icon,
+                  size: 22,
+                  color:
+                      (white
+                              ? destructive
+                                    ? KColors.focusProblem
+                                    : KColors.focusLabel
+                              : destructive
+                              ? KColors.statusProblem
+                              : KColors.textPrimary)
+                          .withValues(alpha: on ? 1 : .35),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -498,28 +510,33 @@ class RowsHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
+    final words = Wrap(
+      spacing: 10,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Semantics(header: true, child: Text(text, style: theme.titleLarge)),
+        if (count case final c?) Text(c, style: rowDetailStyle(context)),
+      ],
+    );
+    final action = trailing;
     return Padding(
       padding: EdgeInsets.fromLTRB(12, d.isTv ? 14 : 20, 12, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
+      // Large text: the action takes a line of its own.
+      child:
+          action != null &&
+              d.isCompact(context) &&
+              MediaQuery.textScalerOf(context).scale(10) > 13
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [words, const SizedBox(height: 10), action],
+            )
+          : Row(
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(text, style: theme.titleLarge),
-                ),
-                if (count case final c?)
-                  Text(c, style: rowDetailStyle(context)),
+                Expanded(child: words),
+                if (action != null) ...[const SizedBox(width: 12), action],
               ],
             ),
-          ),
-          if (trailing case final t?) ...[const SizedBox(width: 12), t],
-        ],
-      ),
     );
   }
 }

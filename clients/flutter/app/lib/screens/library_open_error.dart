@@ -10,15 +10,21 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaCrescent, PaGlassSettings, PaLightScope;
 
 import '../errors/error_view.dart';
-import '../errors/friendly_errors.dart' show ErrorFix;
+import '../errors/friendly_errors.dart' show ErrorFix, errorFixLabel;
 import '../integration/library.dart' show LibraryRepairMode, isLibraryInUse;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/focusable.dart';
+import '../widgets/k_window.dart';
+import '../widgets/form_window.dart';
 
 /// Repairs the library in the chosen way; throws when it could not.
 typedef LibraryRepair = Future<void> Function(LibraryRepairMode mode);
@@ -62,6 +68,14 @@ class LibraryOpenErrorApp extends StatelessWidget {
       // D-pad centre / remote OK.
       const SingleActivator(LogicalKeyboardKey.select): const ActivateIntent(),
     },
+    builder: (_, child) => FormFactorScope(
+      formFactor: formFactor,
+      // The glass of the palette, as in the app itself.
+      child: PaGlassSettings(
+        scheme: KColors.glass,
+        child: PaLightScope(child: child!),
+      ),
+    ),
     home: LibraryOpenErrorScreen(
       reason: reason,
       onRetry: onRetry,
@@ -130,63 +144,78 @@ class _LibraryOpenErrorScreenState extends State<LibraryOpenErrorScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
     final repairError = _repairError;
     final inUse = isLibraryInUse(widget.reason);
+    final low = MediaQuery.sizeOf(context).height < 560;
+    // Calm (DSN-054): nothing is lost, so nothing is red. The moon of the
+    // first run, one sentence, one action; the repair is the second step.
     return Scaffold(
+      backgroundColor: KColors.bgBase,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
+              constraints: const BoxConstraints(maxWidth: 480),
               child: FocusTraversalGroup(
                 child: Column(
                   key: const ValueKey('library-open-error'),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      l.libraryOpenFailedTitle,
-                      style: theme.textTheme.headlineSmall,
+                    PaCrescent(size: low ? 104 : 168),
+                    SizedBox(height: low ? 12 : 24),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l.libraryOpenFailedTitle,
+                        textAlign: TextAlign.center,
+                        style: theme.headlineMedium,
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    FriendlyErrorView(
-                      text: inUse
-                          ? l.libraryOpenInUseText
-                          : l.libraryOpenFailedText,
-                      fix: ErrorFix.retry,
-                      fixKey: const ValueKey('library-open-retry'),
-                      onFix: _busy ? null : _retry,
+                    const SizedBox(height: 10),
+                    Text(
+                      inUse ? l.libraryOpenInUseText : l.libraryOpenFailedText,
+                      textAlign: TextAlign.center,
+                      style: theme.bodyLarge?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                    if (repairError != null) ...[
+                      const SizedBox(height: 14),
+                      CalmErrorText(
+                        l.libraryRepairFailed,
+                        textKey: const ValueKey('library-repair-failed'),
+                        style: theme.bodyMedium,
+                      ),
+                    ],
+                    const SizedBox(height: 26),
+                    KButton(
+                      key: const ValueKey('library-open-retry'),
+                      autofocus: d.isTv,
+                      lens: true,
+                      busy: _busy,
+                      icon: Icons.refresh_rounded,
+                      label: errorFixLabel(l, ErrorFix.retry),
+                      onPressed: _busy ? null : _retry,
+                    ),
+                    // A repair under another running app would fight it.
+                    if (widget.onRepair != null && !_busy && !inUse) ...[
+                      const SizedBox(height: 12),
+                      KButton(
+                        key: const ValueKey('library-open-repair'),
+                        onPressed: _repair,
+                        icon: Icons.build_outlined,
+                        label: l.libraryRepair,
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    ErrorDetails(
                       details: repairError == null
                           ? '${widget.reason}'
                           : '${widget.reason}\n\n$repairError',
                     ),
-                    // A repair under another running app would fight it.
-                    if (widget.onRepair != null && !_busy && !inUse) ...[
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: OutlinedButton.icon(
-                          key: const ValueKey('library-open-repair'),
-                          onPressed: _repair,
-                          icon: const Icon(Icons.build_outlined),
-                          label: Text(l.libraryRepair),
-                        ),
-                      ),
-                    ],
-                    if (repairError != null) ...[
-                      const SizedBox(height: 12),
-                      CalmErrorText(
-                        l.libraryRepairFailed,
-                        textKey: const ValueKey('library-repair-failed'),
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ],
-                    if (_busy) ...[
-                      const SizedBox(height: 16),
-                      const LinearProgressIndicator(),
-                    ],
                   ],
                 ),
               ),
@@ -204,42 +233,38 @@ Future<LibraryRepairMode?> _confirmRepair(BuildContext context, bool rollback) {
   final l = context.l10n;
   return showKDialog<LibraryRepairMode>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => KWindow(
       key: const ValueKey('library-repair-confirm'),
-      title: Text(l.libraryRepairTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l.libraryRepairText),
-            if (rollback) ...[
-              const SizedBox(height: 12),
-              Text(l.libraryRepairRollbackText),
-            ],
-          ],
-        ),
-      ),
+      title: l.libraryRepairTitle,
+      message: l.libraryRepairText,
       actions: [
-        TextButton(
+        KButton(
           key: const ValueKey('library-repair-cancel'),
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
+          label: l.commonCancel,
         ),
-        if (rollback)
-          TextButton(
-            key: const ValueKey('library-repair-rollback'),
-            onPressed: () =>
-                Navigator.of(context).pop(LibraryRepairMode.preMigrationCopy),
-            child: Text(l.libraryRepairRollback),
-          ),
-        TextButton(
+        KButton(
           key: const ValueKey('library-repair-ok'),
           autofocus: true,
+          primary: true,
           onPressed: () => Navigator.of(context).pop(LibraryRepairMode.rebuild),
-          child: Text(l.libraryRepair),
+          label: l.libraryRepair,
         ),
       ],
+      child: rollback
+          ? FormOutset(
+              child: ThingRow(
+                key: const ValueKey('library-repair-rollback'),
+                title: l.libraryRepairRollback,
+                detail: l.libraryRepairRollbackText,
+                detailLines: 6,
+                trailing: const RowChevron(),
+                onTap: () =>
+                    Navigator.of(context)
+                        .pop(LibraryRepairMode.preMigrationCopy),
+              ),
+            )
+          : null,
     ),
   );
 }

@@ -30,14 +30,16 @@ import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/tv_form_focus.dart';
+import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/thing_row.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
 import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
 import 'smb_setup.dart';
-import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/shift_guard.dart';
 import '../platform/folder_access.dart';
@@ -53,7 +55,7 @@ Future<MediaSource?> showAddSourceDialog(
   DiscoveredSource? discovered,
 }) async {
   final services = Services.read(context);
-  final added = await showKDialog<ManagedSource>(
+  final added = await showKForm<ManagedSource>(
     context: context,
     builder: (_) => AddSourceDialog(
       initialType: type ?? discovered?.type,
@@ -162,21 +164,19 @@ Future<void> _checkQuietly(AppServices services, String id) async {
 Future<ManagedSource?> showEditSourceDialog(
   BuildContext context,
   ManagedSource source,
-) => showKDialog<ManagedSource>(
+) => showKForm<ManagedSource>(
   context: context,
-  builder: (_) => _FormDialog(
-    child: source.type.mediaServer
-        ? JellyfinSourceForm(server: source.type, initial: source)
-        : source.type.cloud
-        ? CloudSourceForm(type: source.type, initial: source)
-        : source.type.plexServer
-        ? PlexSourceForm(initial: source)
-        : source.type.nextcloudServer
-        ? NextcloudSourceForm(initial: source)
-        : source.type.ownServer
-        ? KinoluneSourceForm(initial: source)
-        : SourceForm(type: source.type, initial: source),
-  ),
+  builder: (_) => source.type.mediaServer
+      ? JellyfinSourceForm(server: source.type, initial: source)
+      : source.type.cloud
+      ? CloudSourceForm(type: source.type, initial: source)
+      : source.type.plexServer
+      ? PlexSourceForm(initial: source)
+      : source.type.nextcloudServer
+      ? NextcloudSourceForm(initial: source)
+      : source.type.ownServer
+      ? KinoluneSourceForm(initial: source)
+      : SourceForm(type: source.type, initial: source),
 );
 
 /// «Добавить этот сервер» for a Kinolune server on the network that is set
@@ -189,33 +189,16 @@ Future<MediaSource?> addFoundKinoluneServer(
   String? password,
 }) async {
   final services = Services.read(context);
-  final added = await showKDialog<ManagedSource>(
+  final added = await showKForm<ManagedSource>(
     context: context,
-    builder: (_) => _FormDialog(
-      child: KinoluneSourceForm(
-        found: server,
-        username: username,
-        password: password,
-      ),
+    builder: (_) => KinoluneSourceForm(
+      found: server,
+      username: username,
+      password: password,
     ),
   );
   if (added == null) return null;
   return _afterAdd(services, added);
-}
-
-class _FormDialog extends StatelessWidget {
-  const _FormDialog({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      // BUG-063: on TV the first field takes focus, focus is clearly seen.
-      child: TvFormFocus(child: child),
-    ),
-  );
 }
 
 /// Kind chooser, then the form of the chosen kind.
@@ -233,7 +216,11 @@ class AddSourceDialog extends StatefulWidget {
 
 class _AddSourceDialogState extends State<AddSourceDialog> {
   SourceType? _type;
+  SourcePlace? _place;
   DiscoveredSource? _found;
+
+  /// A found server that is being added in one tap.
+  String? _adding;
 
   @override
   void initState() {
@@ -242,77 +229,430 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
     _found = widget.initialDiscovered;
   }
 
+  /// A server without a login is added at once; anything else goes on to its
+  /// own question, filled in. An SMB server too: what it shows a guest may be
+  /// a part of it, and the rest would be missed without a word.
+  Future<void> _pickFound(DiscoveredSource d) async {
+    if (_adding != null) return;
+    if (!_oneTap(d)) {
+      setState(() {
+        _type = d.type;
+        _found = d;
+      });
+      return;
+    }
+    final services = Services.read(context);
+    setState(() => _adding = foundSourceId(d));
+    try {
+      final draft = await quickSourceDraft(services.sourceManager, d);
+      if (draft != null) {
+        final added = await services.createSource(draft);
+        if (mounted) Navigator.of(context).pop(added);
+        return;
+      }
+    } on SourceException {
+      // The form tells what is wrong, in its own words.
+    }
+    if (!mounted) return;
+    setState(() {
+      _adding = null;
+      _type = d.type;
+      _found = d;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final type = _type;
+    if (type == null) {
+      final place = _place;
+      return place == null
+          ? _PlaceChooser(
+              adding: _adding,
+              onFound: _pickFound,
+              onType: (t) => setState(() => _type = t),
+              onPlace: (p) => setState(() => _place = p),
+            )
+          : _KindChooser(
+              place: place,
+              onBack: () => setState(() => _place = null),
+              onPick: (t) => setState(() => _type = t),
+            );
+    }
     final back = widget.initialType == null
         ? () => setState(() {
             _type = null;
             _found = null;
           })
         : null;
-    return _FormDialog(
-      child: type == null
-          ? _KindChooser(
-              onPick: (t, [found]) => setState(() {
-                _type = t;
-                _found = found;
-              }),
-            )
-          : type.mediaServer
-          ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
-          : type.plexServer
-          ? PlexSourceForm(discovered: _found, onBack: back)
-          // NET-025: Nextcloud signs in in the browser.
-          : type.nextcloudServer
-          ? NextcloudSourceForm(onBack: back)
-          // SRV-006: the own server signs in with its certificate.
-          : type.ownServer
-          ? KinoluneSourceForm(onBack: back)
-          // NET-017: clouds sign in (browser or MEGA), no address form.
-          : type.cloud
-          ? CloudSourceForm(type: type, onBack: back)
-          // UI-028: SMB step by step (server, sign in, pick the folder).
-          : type == SourceType.smb &&
-                Services.read(context).sourceManager.canBrowseSmb
-          // It focuses the server found on the network itself (BUG-063).
-          ? TvFormFocusOptOut(
-              child: SmbSetupFlow(discovered: _found, onBack: back),
-            )
-          : SourceForm(type: type, discovered: _found, onBack: back),
+    return type.mediaServer
+        ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
+        : type.plexServer
+        ? PlexSourceForm(discovered: _found, onBack: back)
+        // NET-025: Nextcloud signs in in the browser.
+        : type.nextcloudServer
+        ? NextcloudSourceForm(onBack: back)
+        // SRV-006: the own server signs in with its certificate.
+        : type.ownServer
+        ? KinoluneSourceForm(onBack: back)
+        // NET-017: clouds sign in (browser or MEGA), no address form.
+        : type.cloud
+        ? CloudSourceForm(type: type, onBack: back)
+        // UI-028: SMB step by step (server, sign in, pick the folder).
+        : type == SourceType.smb &&
+              Services.read(context).sourceManager.canBrowseSmb
+        ? SmbSetupFlow(discovered: _found, onBack: back)
+        : SourceForm(type: type, discovered: _found, onBack: back);
+  }
+}
+
+/// Where files can lie, in the words of people and not of protocols
+/// (DSN-054). A playlist is none of them and has a row of its own.
+enum SourcePlace {
+  network([
+    SourceType.smb,
+    SourceType.webdav,
+    SourceType.nfs,
+    SourceType.sftp,
+    SourceType.ftp,
+  ]),
+  server([
+    SourceType.kinolune,
+    SourceType.plex,
+    SourceType.jellyfin,
+    SourceType.emby,
+    SourceType.subsonic,
+    SourceType.dlna,
+  ]),
+  cloud([
+    SourceType.gdrive,
+    SourceType.onedrive,
+    SourceType.dropbox,
+    SourceType.mega,
+    SourceType.nextcloud,
+  ]);
+
+  const SourcePlace(this.types);
+
+  final List<SourceType> types;
+
+  /// The kinds of it this build can add.
+  List<SourceType> open(AppLocalizations l, AppServices services) => [
+    for (final t in types)
+      if (sourceKindBadge(l, services, t) == null) t,
+  ];
+
+  String label(AppLocalizations l) => switch (this) {
+    network => l.sourcesPlaceNetwork,
+    server => l.sourcesPlaceServer,
+    cloud => l.sourcesPlaceCloud,
+  };
+
+  IconData get icon => switch (this) {
+    network => Icons.lan_outlined,
+    server => Icons.dns_outlined,
+    cloud => Icons.cloud_outlined,
+  };
+}
+
+/// Whether nothing has to be asked to add [d].
+bool _oneTap(DiscoveredSource d) => d.type == SourceType.dlna;
+
+/// One [d] among the found ones.
+String foundSourceId(DiscoveredSource d) =>
+    '${d.type.name}-${d.url ?? '${d.host}:${d.port ?? ''}'}';
+
+/// A name without the word «server»: a list of them reads «Plex, Emby».
+String _shortName(AppLocalizations l, SourceType t) => switch (t) {
+  SourceType.plex => 'Plex', // l10n-ignore
+  SourceType.jellyfin => 'Jellyfin', // l10n-ignore
+  SourceType.emby => 'Emby', // l10n-ignore
+  SourceType.subsonic => 'Subsonic', // l10n-ignore
+  SourceType.dlna => 'DLNA', // l10n-ignore
+  SourceType.kinolune => 'Kinolune', // l10n-ignore
+  _ => sourceTypeLabel(l, t),
+};
+
+/// What a kind is for, in a few words.
+String? sourceKindHint(AppLocalizations l, SourceType t) => switch (t) {
+  SourceType.smb => l.sourcesKindSmbHint,
+  SourceType.webdav => l.sourcesKindWebdavHint,
+  SourceType.nfs => l.sourcesKindNfsHint,
+  SourceType.sftp => l.sourcesKindSftpHint,
+  SourceType.ftp => l.sourcesKindFtpHint,
+  SourceType.nextcloud => l.sourcesKindNextcloudHint,
+  SourceType.subsonic => l.sourcesKindSubsonicHint,
+  SourceType.dlna => l.sourcesKindDlnaHint,
+  SourceType.kinolune => l.sourcesKindKinoluneHint,
+  SourceType.mega => l.sourcesKindMegaHint,
+  SourceType.gdrive ||
+  SourceType.onedrive ||
+  SourceType.dropbox => l.sourcesKindCloudHint,
+  SourceType.playlist => l.sourcesKindPlaylistHint,
+  _ => null,
+};
+
+/// The first question: what was found on the network, one tap each, then
+/// the places files can lie in. What this build cannot add is not offered.
+class _PlaceChooser extends StatefulWidget {
+  const _PlaceChooser({
+    required this.onFound,
+    required this.onType,
+    required this.onPlace,
+    required this.adding,
+  });
+
+  final ValueChanged<DiscoveredSource> onFound;
+  final ValueChanged<SourceType> onType;
+  final ValueChanged<SourcePlace> onPlace;
+
+  /// [foundSourceId] of the one on its way in.
+  final String? adding;
+
+  @override
+  State<_PlaceChooser> createState() => _PlaceChooserState();
+}
+
+class _PlaceChooserState extends State<_PlaceChooser> {
+  /// One subscription while the list is shown: LAN browsing runs as long
+  /// as someone listens (NET-020), so rebuilds must not restart it.
+  Stream<List<DiscoveredSource>>? _found;
+
+  /// Searched long enough to say that nothing answered.
+  bool _quiet = false;
+  Timer? _patience;
+
+  /// The first found server: on a TV the remote goes to it when it comes, if
+  /// it has not been moved yet.
+  final _first = FocusNode(debugLabel: 'source-found-first');
+  final _start = FocusNode(debugLabel: 'source-place-first');
+  bool _met = false;
+
+  void _meet() {
+    if (_met) return;
+    _met = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !KDensity.of(context).isTv) return;
+      if (_start.hasFocus || FocusScope.of(context).focusedChild == null) {
+        _first.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _patience = Timer(kSearchPatience, () {
+      if (mounted) setState(() => _quiet = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _patience?.cancel();
+    _first.dispose();
+    _start.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final services = Services.read(context);
+    if (!services.discovery.supported) return _window(context, null);
+    return StreamBuilder<List<DiscoveredSource>>(
+      stream: _found ??= services.discovery.watch(),
+      builder: (context, snap) => _window(
+        context,
+        [
+          // Kinds this build cannot add are hidden.
+          for (final d in snap.data ?? const <DiscoveredSource>[])
+            if (sourceKindBadge(context.l10n, services, d.type) == null) d,
+        ],
+        searching:
+            !_quiet &&
+            !snap.hasError &&
+            snap.connectionState != ConnectionState.done,
+      ),
+    );
+  }
+
+  /// [found]: null where the network cannot be searched.
+  Widget _window(
+    BuildContext context,
+    List<DiscoveredSource>? found, {
+    bool searching = false,
+  }) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final services = Services.read(context);
+    final local = sourceKindBadge(l, services, SourceType.local) == null;
+    final playlist = sourceKindBadge(l, services, SourceType.playlist) == null;
+    final any = found?.isNotEmpty ?? false;
+    if (any) _meet();
+    // BUG-157: found servers push the rows down under the finger.
+    return ShiftGuard(
+      revision: found?.length ?? 0,
+      child: FormWindow(
+        title: l.addSourceTitle,
+        padded: false,
+        children: [
+          if (found != null) ...[
+            if (any) ...[
+              FormHeading(l.sourcesAddDiscovered),
+              for (final (i, f) in found.indexed)
+                ThingRow(
+                  key: ValueKey('source-found-${foundSourceId(f)}'),
+                  focusNode: i == 0 ? _first : null,
+                  picture: ThingPicture(
+                    sign: SourceTypeIcon(f.type),
+                    busy: widget.adding == foundSourceId(f),
+                  ),
+                  title: f.name,
+                  detail: '${_shortFound(l, f.type)} · ${f.host}',
+                  enabled:
+                      widget.adding == null ||
+                      widget.adding == foundSourceId(f),
+                  onTap: () => widget.onFound(f),
+                  trailing: _oneTap(f)
+                      ? _AddMark(l.sourcesFoundAdd)
+                      : const RowChevron(),
+                ),
+            ] else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                child: searching
+                    ? Row(
+                        key: const ValueKey('sources-searching'),
+                        children: [
+                          const KWaiting(size: 20),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              l.sourcesFoundSearching,
+                              style: rowDetailStyle(context),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        l.sourcesAddDiscoveredEmpty,
+                        style: rowDetailStyle(context),
+                      ),
+              ),
+            FormHeading(l.sourcesPlaceWhere),
+          ],
+          if (local)
+            ThingRow(
+              key: const ValueKey('source-place-local'),
+              focusNode: _start,
+              autofocus: d.isTv && !any,
+              picture: const ThingPicture(icon: Icons.folder_open_rounded),
+              title: sourceTypeLabel(l, SourceType.local),
+              detail: l.sourcesPlaceDeviceHint,
+              onTap: () => widget.onType(SourceType.local),
+              trailing: const RowChevron(),
+            ),
+          for (final p in SourcePlace.values)
+            if (p.open(l, services) case final kinds when kinds.isNotEmpty)
+              ThingRow(
+                key: ValueKey('source-place-${p.name}'),
+                autofocus: d.isTv && !any && !local,
+                picture: ThingPicture(icon: p.icon),
+                title: p.label(l),
+                detail: p == SourcePlace.network
+                    ? l.sourcesPlaceNetworkHint
+                    : [for (final t in kinds) _shortName(l, t)].join(', '),
+                onTap: () => widget.onPlace(p),
+                trailing: const RowChevron(),
+              ),
+          if (playlist)
+            ThingRow(
+              key: const ValueKey('source-place-playlist'),
+              picture: const ThingPicture(
+                sign: SourceTypeIcon(SourceType.playlist),
+              ),
+              title: sourceTypeLabel(l, SourceType.playlist),
+              detail: l.sourcesKindPlaylistHint,
+              onTap: () => widget.onType(SourceType.playlist),
+              trailing: const RowChevron(),
+            ),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+
+  static String _shortFound(AppLocalizations l, SourceType t) =>
+      t == SourceType.smb ? 'SMB' : _shortName(l, t); // l10n-ignore
+}
+
+/// «Add» at the end of a found row: words of the row, not a button of its
+/// own, the whole row does it.
+class _AddMark extends StatelessWidget {
+  const _AddMark(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = RowInk.of(context);
+    // Large text leaves the room to the name.
+    if (MediaQuery.textScalerOf(context).scale(10) > 13) {
+      return Icon(Icons.add_rounded, color: ink ?? KColors.textPrimary);
+    }
+    return ExcludeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: ink == null
+              ? KColors.overlay(.14)
+              : ink.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(color: ink ?? KColors.textPrimary),
+        ),
+      ),
     );
   }
 }
 
+/// The second question: which of the kinds of [place].
 class _KindChooser extends StatelessWidget {
-  const _KindChooser({required this.onPick});
+  const _KindChooser({
+    required this.place,
+    required this.onBack,
+    required this.onPick,
+  });
 
-  final void Function(SourceType type, [DiscoveredSource? found]) onPick;
+  final SourcePlace place;
+  final VoidCallback onBack;
+  final ValueChanged<SourceType> onPick;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final d = KDensity.of(context);
+    final kinds = place.open(l, Services.read(context));
+    return FormWindow(
+      title: place.label(l),
+      onBack: onBack,
+      place: place,
+      padded: false,
       children: [
-        _DialogTitle(l.addSourceTitle),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: SourceKindList(onPick: onPick),
+        for (final (i, t) in kinds.indexed)
+          ThingRow(
+            key: ValueKey('source-kind-${t.name}'),
+            autofocus: d.isTv && i == 0,
+            picture: ThingPicture(sign: SourceTypeIcon(t)),
+            title: sourceTypeLabel(l, t),
+            detail: sourceKindHint(l, t),
+            onTap: () => onPick(t),
+            trailing: const RowChevron(),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l.commonCancel),
-            ),
-          ),
-        ),
+        const SizedBox(height: 4),
       ],
     );
   }
@@ -354,201 +694,6 @@ String? sourceKindBadge(
   return null;
 }
 
-/// Sources found on the network ("On this network", NET-020), then every
-/// kind that can be added by hand; the add dialog and the first-run setup
-/// (UI-004) show it. Not scrollable itself.
-class SourceKindList extends StatefulWidget {
-  const SourceKindList({super.key, required this.onPick});
-
-  final void Function(SourceType type, [DiscoveredSource? found]) onPick;
-
-  @override
-  State<SourceKindList> createState() => _SourceKindListState();
-}
-
-class _SourceKindListState extends State<SourceKindList> {
-  /// One subscription while the list is shown: LAN browsing runs as long
-  /// as someone listens (NET-020), so rebuilds must not restart it.
-  Stream<List<DiscoveredSource>>? _found;
-
-  /// How many sources are found: the rows below them move with it.
-  final _shown = ValueNotifier(0);
-
-  @override
-  void dispose() {
-    _shown.dispose();
-    super.dispose();
-  }
-
-  void onPick(SourceType type, [DiscoveredSource? found]) =>
-      widget.onPick(type, found);
-
-  @override
-  Widget build(BuildContext context) {
-    final services = Services.read(context);
-    final discovered = _found ??= services.discovery.watch();
-    final l = context.l10n;
-    final theme = Theme.of(context);
-    String? badge(SourceType t) => sourceKindBadge(l, services, t);
-
-    final rows = Material(
-      type: MaterialType.transparency,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (services.discovery.supported) ...[
-            _Header(l.sourcesAddDiscovered),
-            StreamBuilder<List<DiscoveredSource>>(
-              stream: discovered,
-              builder: (context, snap) {
-                // Kinds this build cannot add are hidden.
-                final found = [
-                  for (final d in snap.data ?? const <DiscoveredSource>[])
-                    if (badge(d.type) == null) d,
-                ];
-                if (_shown.value != found.length) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _shown.value = found.length;
-                  });
-                }
-                if (found.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
-                    child: Text(
-                      l.sourcesAddDiscoveredEmpty,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  );
-                }
-                return Column(
-                  children: [
-                    for (final d in found)
-                      Builder(
-                        builder: (context) {
-                          final b = badge(d.type);
-                          return TvFocusRing(
-                            child: ListTile(
-                              enabled: b == null,
-                              leading: SourceTypeIcon(d.type),
-                              title: Text(d.name),
-                              subtitle: Text(
-                                '${sourceTypeLabel(l, d.type)} · ${d.host}',
-                              ),
-                              trailing: b == null ? null : SourceBadge(b),
-                              onTap: b == null ? () => onPick(d.type, d) : null,
-                            ),
-                          );
-                        },
-                      ),
-                  ],
-                );
-              },
-            ),
-            _Header(l.sourcesAddManual),
-          ],
-          for (final t in SourceType.values) ...[
-            // NET-017: clouds under a header of their own.
-            if (t == SourceType.mega) _Header(l.sourcesAddClouds),
-            Builder(
-              builder: (context) {
-                final b = badge(t);
-                // BUG-063: the row in focus has the TV focus ring.
-                return TvFocusRing(
-                  child: ListTile(
-                    enabled: b == null,
-                    leading: SourceTypeIcon(t),
-                    title: Text(sourceTypeLabel(l, t)),
-                    // DSN-030: why it is unavailable under the name, so a
-                    // long name keeps its width on a phone.
-                    subtitle: b == null ? null : Text(b),
-                    trailing: b == null
-                        ? const Icon(Icons.chevron_right)
-                        : null,
-                    onTap: b == null ? () => onPick(t) : null,
-                  ),
-                );
-              },
-            ),
-          ],
-        ],
-      ),
-    );
-    // BUG-157: found sources push the rows down under the finger.
-    return ValueListenableBuilder(
-      valueListenable: _shown,
-      builder: (context, count, child) =>
-          ShiftGuard(revision: count, child: child!),
-      child: rows,
-    );
-  }
-}
-
-class _DialogTitle extends StatelessWidget {
-  const _DialogTitle(this.text, {this.onBack});
-
-  final String text;
-  final VoidCallback? onBack;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(onBack == null ? 24 : 8, 20, 24, 8),
-    child: Row(
-      children: [
-        if (onBack != null)
-          IconButton(
-            tooltip: context.l10n.commonBack,
-            onPressed: onBack,
-            icon: const BackButtonIcon(),
-          ),
-        Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.headlineSmall),
-        ),
-      ],
-    ),
-  );
-}
-
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
-    child: Text(text, style: Theme.of(context).textTheme.labelLarge),
-  );
-}
-
-class SourceBadge extends StatelessWidget {
-  const SourceBadge(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 140),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          color: KColors.overlay(.08),
-        ),
-        child: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.labelSmall,
-        ),
-      ),
-    );
-  }
-}
-
 /// Readable error with the technical message under "Details".
 class SourceErrorView extends StatelessWidget {
   const SourceErrorView({
@@ -558,7 +703,11 @@ class SourceErrorView extends StatelessWidget {
     this.onFix,
     this.fix,
     this.fixKey,
+    this.fixLabel,
   });
+
+  /// The words of the action when it is a special one.
+  final String? fixLabel;
 
   final SourceErrorCode code;
 
@@ -576,6 +725,7 @@ class SourceErrorView extends StatelessWidget {
     fix: fix ?? sourceErrorFix(code),
     onFix: onFix,
     fixKey: fixKey,
+    fixLabel: fixLabel,
     details: detail,
     compact: true,
   );
@@ -970,108 +1120,143 @@ class _SourceFormState extends State<SourceForm> {
     }
   }
 
+  /// The options as they stand, for the closed row: what is sent to the
+  /// other devices is never hidden without a word.
+  String _optionsLine(AppLocalizations l, {required bool syncs}) {
+    final line = _options(l, syncs: syncs);
+    return line.isEmpty ? line : '${line[0].toUpperCase()}${line.substring(1)}';
+  }
+
+  String _options(AppLocalizations l, {required bool syncs}) => [
+    if (widget.type.indexable)
+      _scanIntoLibrary ? l.sourcesOptionInLibrary : l.sourcesOptionBrowseOnly,
+    if (widget.type.indexable && _scanIntoLibrary && _autoScan)
+      l.sourcesOptionAuto,
+    if (syncs)
+      switch (_sync) {
+        SourceSyncMode.off => l.sourcesOptionHere,
+        SourceSyncMode.settings => l.sourcesOptionSyncNoPassword,
+        SourceSyncMode.password => l.sourcesOptionSync,
+      },
+  ].join(' · ');
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final address = _address();
     final addrError = address.error;
     final type = widget.type;
-    final title = _editing
-        ? l.sourcesEditTitle
-        : '${l.addSourceTitle}: ${sourceTypeLabel(l, type)}';
     final submitLabel = _editing
         ? l.commonSave
         : (type.indexable && _scanIntoLibrary
               ? l.addSourceSubmit
               : l.sourcesFormAdd);
-    const gap = SizedBox(height: 12);
+    final secret =
+        type != SourceType.local && type != SourceType.nfs && !type.openSource;
+    // SYNC-010: network sources can follow the user to paired devices.
+    // UI-034, ADR-0099: no content type here — personal media is a place
+    // (the folder action in the source browser), and the core never syncs a
+    // personal source.
+    final syncs =
+        type != SourceType.local &&
+        !type.openSource &&
+        !_personal &&
+        Services.read(context).sourceManager.canSync;
+    final options = _optionsLine(l, syncs: syncs);
 
-    final fields = <Widget>[
-      if (type == SourceType.local) ...[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey('source-folder'),
-                controller: _folder,
-                decoration: InputDecoration(
-                  labelText: l.addSourceFolder,
-                  hintText: folderExample(),
-                  errorText: _fieldError(addrError, {
-                    SourceFormError.folderEmpty,
-                    SourceFormError.folderNotAbsolute,
-                  }),
-                  errorMaxLines: 3,
-                ),
-              ),
+    Widget pick(Key? key, String label, VoidCallback onPressed) =>
+        d.isCompact(context)
+        ? RowButton(
+            key: key,
+            icon: Icons.folder_open_rounded,
+            label: label,
+            filled: true,
+            onPressed: _busy ? null : onPressed,
+          )
+        : KButton(
+            key: key,
+            icon: Icons.folder_open_rounded,
+            label: label,
+            onPressed: _busy ? null : onPressed,
+          );
+
+    return FormWindow(
+      title: _editing ? l.sourcesEditTitle : sourceTypeLabel(l, type),
+      lead: switch (type) {
+        SourceType.dlna => l.sourcesDlnaNote,
+        SourceType.playlist => l.sourcesPlaylistNote,
+        _ => null,
+      },
+      onBack: widget.onBack,
+      locked: _busy,
+      main: FormAction(
+        key: const ValueKey('source-submit'),
+        icon: _editing ? Icons.check_rounded : Icons.add_rounded,
+        label: submitLabel,
+        busy: _busy,
+        onPressed: _submit,
+      ),
+      children: [
+        if (type == SourceType.local)
+          KField(
+            fieldKey: const ValueKey('source-folder'),
+            label: l.addSourceFolder,
+            controller: _folder,
+            enabled: !_busy,
+            hint: folderExample(),
+            error:
+                _pickerError ??
+                _fieldError(addrError, {
+                  SourceFormError.folderEmpty,
+                  SourceFormError.folderNotAbsolute,
+                }),
+            onSubmitted: (_) => _submit(),
+            trailing: pick(
+              const ValueKey('source-folder-pick'),
+              l.addSourceBrowse,
+              _browse,
             ),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: IconButton.filledTonal(
-                tooltip: l.addSourceBrowse,
-                onPressed: _busy ? null : _browse,
-                icon: const Icon(Icons.folder_open),
-              ),
-            ),
-          ],
-        ),
-        if (_pickerError != null) ...[
-          const SizedBox(height: 8),
-          CalmErrorText(_pickerError!, style: theme.textTheme.bodySmall),
-        ],
-      ],
-      if (type == SourceType.smb) ...[
-        TextField(
-          key: const ValueKey('source-host'),
-          controller: _host,
-          keyboardType: TextInputType.url,
-          decoration: InputDecoration(
-            labelText: l.sourcesFormHost,
-            hintText: l.sourcesFormHostHint,
-            errorText: _fieldError(addrError, {
+          ),
+        if (type == SourceType.smb) ...[
+          KField(
+            fieldKey: const ValueKey('source-host'),
+            label: l.sourcesFormHost,
+            controller: _host,
+            enabled: !_busy,
+            keyboardType: TextInputType.url,
+            hint: l.sourcesFormHostHint,
+            error: _fieldError(addrError, {
               SourceFormError.hostEmpty,
               SourceFormError.credentialsInAddress,
             }),
-            errorMaxLines: 3,
           ),
-        ),
-        if (_browseSmb) ...[
-          gap,
-          _SmbFolderRow(
-            share: _share.text.trim(),
-            folder: _subfolder.text.trim(),
-            error: _fieldError(addrError, {SourceFormError.shareEmpty}),
-            onChoose: _busy ? null : _chooseSmbFolder,
-          ),
-        ] else
-          ..._smbNameFields(l, addrError),
-        if (address.address != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            l.sourcesFormAddress(address.address!),
-            style: theme.textTheme.labelSmall,
-          ),
+          if (_browseSmb)
+            _SmbFolderRow(
+              share: _share.text.trim(),
+              folder: _subfolder.text.trim(),
+              error: _fieldError(addrError, {SourceFormError.shareEmpty}),
+              onChoose: _busy ? null : _chooseSmbFolder,
+            )
+          else
+            ..._smbNameFields(l, addrError),
+          if (address.address case final a?) FormNote(l.sourcesFormAddress(a)),
         ],
-      ],
-      if (type == SourceType.webdav ||
-          type == SourceType.sftp ||
-          type == SourceType.ftp ||
-          type == SourceType.nfs ||
-          type == SourceType.subsonic ||
-          type.openSource)
-        TextField(
-          key: const ValueKey('source-url'),
-          controller: _url,
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          decoration: InputDecoration(
-            labelText: type == SourceType.playlist
+        if (type == SourceType.webdav ||
+            type == SourceType.sftp ||
+            type == SourceType.ftp ||
+            type == SourceType.nfs ||
+            type == SourceType.subsonic ||
+            type.openSource)
+          KField(
+            fieldKey: const ValueKey('source-url'),
+            label: type == SourceType.playlist
                 ? l.sourcesPlaylistAddress
                 : l.sourcesFormUrl,
-            hintText: switch (type) {
+            controller: _url,
+            enabled: !_busy,
+            keyboardType: TextInputType.url,
+            hint: switch (type) {
               SourceType.sftp => l.sourcesFormSftpUrlHint,
               SourceType.ftp => l.sourcesFormFtpUrlHint,
               SourceType.nfs => l.sourcesFormNfsUrlHint,
@@ -1080,225 +1265,153 @@ class _SourceFormState extends State<SourceForm> {
               SourceType.playlist => l.sourcesPlaylistHint,
               _ => l.sourcesFormUrlHint,
             },
-            helperText: switch (type) {
+            help: switch (type) {
               SourceType.sftp => l.sourcesFormSftpUrlHelper,
               SourceType.ftp => l.sourcesFormFtpUrlHelper,
               SourceType.nfs => l.sourcesFormNfsUrlHelper,
               _ => null,
             },
-            helperMaxLines: 3,
-            errorText: _fieldError(addrError, {
-              SourceFormError.urlEmpty,
-              SourceFormError.urlScheme,
-              SourceFormError.serverScheme,
-              SourceFormError.credentialsInAddress,
-              SourceFormError.playlistAddress,
-            }),
-            errorMaxLines: 3,
-          ),
-        ),
-      if (type == SourceType.playlist) ...[
-        const SizedBox(height: 4),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('source-playlist-pick'),
-            onPressed: _busy ? null : _pickPlaylist,
-            icon: const Icon(Icons.folder_open),
-            label: Text(l.sourcesPlaylistPick),
-          ),
-        ),
-        if (_pickerError != null)
-          CalmErrorText(_pickerError!, style: theme.textTheme.bodySmall),
-      ],
-      if (type.openSource) ...[
-        gap,
-        Text(
-          type == SourceType.dlna ? l.sourcesDlnaNote : l.sourcesPlaylistNote,
-          key: const ValueKey('open-source-note'),
-          style: theme.textTheme.bodySmall,
-        ),
-      ],
-      if (type == SourceType.subsonic)
-        SwitchListTile.adaptive(
-          key: const ValueKey('source-subsonic-api-key'),
-          contentPadding: EdgeInsets.zero,
-          value: _apiKey,
-          title: Text(l.sourcesSubsonicApiKey),
-          subtitle: Text(l.sourcesSubsonicApiKeyHint),
-          onChanged: (v) => setState(() => _apiKey = v),
-        ),
-      if (type != SourceType.local && !type.openSource) ...[
-        if (!(type == SourceType.subsonic && _apiKey)) ...[
-          gap,
-          TextField(
-            key: const ValueKey('source-user'),
-            controller: _user,
-            autocorrect: false,
-            decoration: type == SourceType.nfs
-                ? InputDecoration(
-                    labelText: l.sourcesFormNfsUser,
-                    helperText: l.sourcesFormNfsUserHelper,
-                    helperMaxLines: 6,
-                    errorText: _fieldError(
-                      _badNfsUser ? SourceFormError.nfsUser : null,
-                      {SourceFormError.nfsUser},
-                    ),
-                    errorMaxLines: 3,
+            error:
+                _pickerError ??
+                _fieldError(addrError, {
+                  SourceFormError.urlEmpty,
+                  SourceFormError.urlScheme,
+                  SourceFormError.serverScheme,
+                  SourceFormError.credentialsInAddress,
+                  SourceFormError.playlistAddress,
+                }),
+            trailing: type == SourceType.playlist
+                ? pick(
+                    const ValueKey('source-playlist-pick'),
+                    l.sourcesPlaylistPick,
+                    _pickPlaylist,
                   )
-                : InputDecoration(labelText: l.addSourceUsername),
+                : null,
           ),
-        ],
-      ],
-      if (type != SourceType.local &&
-          type != SourceType.nfs &&
-          !type.openSource) ...[
-        gap,
-        TextField(
-          key: const ValueKey('source-password'),
-          controller: _password,
-          obscureText: true,
-          enabled: !_forgetPassword,
-          decoration: InputDecoration(
-            labelText: type == SourceType.subsonic && _apiKey
+        if (type != SourceType.local &&
+            !type.openSource &&
+            !(type == SourceType.subsonic && _apiKey))
+          KField(
+            fieldKey: const ValueKey('source-user'),
+            label: type == SourceType.nfs
+                ? l.sourcesFormNfsUser
+                : l.addSourceUsername,
+            controller: _user,
+            enabled: !_busy,
+            help: type == SourceType.nfs ? l.sourcesFormNfsUserHelper : null,
+            error: type == SourceType.nfs
+                ? _fieldError(_badNfsUser ? SourceFormError.nfsUser : null, {
+                    SourceFormError.nfsUser,
+                  })
+                : null,
+          ),
+        if (secret) ...[
+          KField(
+            fieldKey: const ValueKey('source-password'),
+            label: type == SourceType.subsonic && _apiKey
                 ? l.sourcesSubsonicKeyField
                 : l.addSourcePassword,
-            helperText: _editing && widget.initial!.hasPassword
+            controller: _password,
+            secret: true,
+            enabled: !_forgetPassword && !_busy,
+            help: _editing && widget.initial!.hasPassword
                 ? l.sourcesFormPasswordKeep
                 : l.addSourcePasswordHelper,
-            helperMaxLines: 3,
+            onSubmitted: (_) => _submit(),
           ),
-        ),
-        if (_editing && widget.initial!.hasPassword)
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: _forgetPassword,
-            title: Text(l.sourcesFormForgetPassword),
-            onChanged: (v) => setState(() => _forgetPassword = v),
-          ),
-        if (type != SourceType.subsonic)
-          Theme(
-            data: theme.copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              key: const ValueKey('source-advanced'),
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 8),
-              title: Text(l.sourcesFormAdvanced),
-              expandedCrossAxisAlignment: CrossAxisAlignment.start,
-              children: switch (type) {
-                SourceType.smb => _smbAdvanced(l),
-                SourceType.sftp => _sftpAdvanced(l),
-                _ => _webdavAdvanced(l),
-              },
+          if (type == SourceType.subsonic)
+            FormSwitch(
+              key: const ValueKey('source-subsonic-api-key'),
+              title: l.sourcesSubsonicApiKey,
+              detail: l.sourcesSubsonicApiKeyHint,
+              value: _apiKey,
+              onChanged: (v) => setState(() => _apiKey = v),
             ),
-          ),
-      ],
-      if (type == SourceType.subsonic) ...[
-        gap,
-        Text(
-          l.sourcesSubsonicNote,
-          key: const ValueKey('subsonic-note'),
-          style: theme.textTheme.bodySmall,
-        ),
-      ],
-      gap,
-      TextField(
-        key: const ValueKey('source-name'),
-        controller: _name,
-        decoration: InputDecoration(labelText: l.addSourceDisplayName),
-      ),
-      if (type.indexable)
-        SwitchListTile.adaptive(
-          key: const ValueKey('source-scan-into-library'),
-          contentPadding: EdgeInsets.zero,
-          value: _scanIntoLibrary,
-          title: Text(l.sourcesFormScanIntoLibrary),
-          onChanged: (v) => setState(() => _scanIntoLibrary = v),
-        ),
-      // LIB-005 watcher: events for local folders, a timer for the rest.
-      if (type.indexable && _scanIntoLibrary)
-        SwitchListTile.adaptive(
-          key: const ValueKey('source-auto-scan'),
-          contentPadding: EdgeInsets.zero,
-          value: _autoScan,
-          title: Text(l.sourcesFormAutoScan),
-          onChanged: (v) => setState(() => _autoScan = v),
-        ),
-      // SYNC-010: network sources can follow the user to paired devices.
-      // UI-034, ADR-0099: no content type here — personal media is a place
-      // (the folder action in the source browser), and the core never
-      // syncs a personal source.
-      if (type != SourceType.local &&
-          !type.openSource &&
-          !_personal &&
-          Services.read(context).sourceManager.canSync) ...[
-        SwitchListTile.adaptive(
-          key: const ValueKey('source-sync'),
-          contentPadding: EdgeInsets.zero,
-          value: _sync != SourceSyncMode.off,
-          title: Text(l.sourcesFormSync),
-          subtitle: Text(l.sourcesFormSyncHint),
-          onChanged: (v) => setState(
-            () => _sync = v ? SourceSyncMode.password : SourceSyncMode.off,
-          ),
-        ),
-        if (_sync != SourceSyncMode.off)
-          SwitchListTile.adaptive(
-            key: const ValueKey('source-sync-password'),
-            contentPadding: EdgeInsets.zero,
-            value: _sync == SourceSyncMode.password,
-            title: Text(l.sourcesFormSyncPassword),
-            subtitle: Text(l.sourcesFormSyncPasswordHint),
-            onChanged: (v) => setState(
-              () =>
-                  _sync = v ? SourceSyncMode.password : SourceSyncMode.settings,
+          if (_editing && widget.initial!.hasPassword)
+            FormSwitch(
+              title: l.sourcesFormForgetPassword,
+              value: _forgetPassword,
+              onChanged: (v) => setState(() => _forgetPassword = v),
             ),
+        ],
+        // What went wrong, beside the answers it is about.
+        if (_error case final e?)
+          FormTrouble(
+            child: SourceErrorView(code: e.code, detail: e.detail),
           ),
-      ],
-      if (!type.indexable) ...[
-        gap,
-        Text(l.sourcesNotIndexable, style: theme.textTheme.bodySmall),
-      ],
-      if (_error != null) ...[
-        gap,
-        SourceErrorView(code: _error!.code, detail: _error!.detail),
-      ],
-    ];
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DialogTitle(title, onBack: _busy ? null : widget.onBack),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: fields,
+        if (!type.indexable) FormNote(l.sourcesNotIndexable),
+        if (type == SourceType.subsonic)
+          FormNote(l.sourcesSubsonicNote, key: const ValueKey('subsonic-note')),
+        FormMore(
+          rowKey: const ValueKey('source-options'),
+          title: l.sourcesMoreOptions,
+          detail: options.isEmpty ? null : options,
+          open: _editing,
+          children: [
+            KField(
+              fieldKey: const ValueKey('source-name'),
+              label: l.addSourceDisplayName,
+              controller: _name,
+              enabled: !_busy,
+              gap: 10,
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              TextButton(
-                onPressed: _busy ? null : () => Navigator.pop(context),
-                child: Text(l.commonCancel),
+            if (type.indexable)
+              FormSwitch(
+                key: const ValueKey('source-scan-into-library'),
+                title: l.sourcesFormScanIntoLibrary,
+                value: _scanIntoLibrary,
+                onChanged: (v) => setState(() => _scanIntoLibrary = v),
               ),
-              FilledButton(
-                key: const ValueKey('source-submit'),
-                onPressed: _busy ? null : _submit,
-                child: Text(submitLabel),
+            // LIB-005 watcher: events for local folders, a timer for the
+            // rest.
+            if (type.indexable && _scanIntoLibrary)
+              FormSwitch(
+                key: const ValueKey('source-auto-scan'),
+                title: l.sourcesFormAutoScan,
+                value: _autoScan,
+                onChanged: (v) => setState(() => _autoScan = v),
               ),
+            if (syncs) ...[
+              FormSwitch(
+                key: const ValueKey('source-sync'),
+                title: l.sourcesFormSync,
+                detail: l.sourcesFormSyncHint,
+                value: _sync != SourceSyncMode.off,
+                onChanged: (v) => setState(
+                  () =>
+                      _sync = v ? SourceSyncMode.password : SourceSyncMode.off,
+                ),
+              ),
+              if (_sync != SourceSyncMode.off)
+                FormSwitch(
+                  key: const ValueKey('source-sync-password'),
+                  title: l.sourcesFormSyncPassword,
+                  detail: l.sourcesFormSyncPasswordHint,
+                  value: _sync == SourceSyncMode.password,
+                  onChanged: (v) => setState(
+                    () => _sync = v
+                        ? SourceSyncMode.password
+                        : SourceSyncMode.settings,
+                  ),
+                ),
             ],
-          ),
+          ],
         ),
+        if (secret && type != SourceType.subsonic)
+          FormMore(
+            rowKey: const ValueKey('source-advanced'),
+            title: l.sourcesFormAdvanced,
+            detail: switch (type) {
+              SourceType.smb => l.sourcesMoreSmb,
+              SourceType.sftp => l.sourcesMoreSftp,
+              _ => l.sourcesMorePin,
+            },
+            children: switch (type) {
+              SourceType.smb => _smbAdvanced(l),
+              SourceType.sftp => _sftpAdvanced(l),
+              _ => _webdavAdvanced(l),
+            },
+          ),
       ],
     );
   }
@@ -1307,145 +1420,74 @@ class _SourceFormState extends State<SourceForm> {
   /// when the folder can be picked from the server (UI-028).
   List<Widget> _smbNameFields(AppLocalizations l, SourceFormError? addrError) =>
       [
-        const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('source-share'),
+        KField(
+          fieldKey: const ValueKey('source-share'),
+          label: l.sourcesFormShare,
           controller: _share,
-          decoration: InputDecoration(
-            labelText: l.sourcesFormShare,
-            hintText: l.sourcesFormShareHint,
-            errorText: _fieldError(addrError, {SourceFormError.shareEmpty}),
-            errorMaxLines: 3,
-          ),
+          enabled: !_busy,
+          hint: l.sourcesFormShareHint,
+          error: _fieldError(addrError, {SourceFormError.shareEmpty}),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('source-subfolder'),
+        KField(
+          fieldKey: const ValueKey('source-subfolder'),
+          label: l.sourcesFormSubfolder,
           controller: _subfolder,
-          decoration: InputDecoration(
-            labelText: l.sourcesFormSubfolder,
-            hintText: l.sourcesFormSubfolderHint,
-          ),
+          enabled: !_busy,
+          hint: l.sourcesFormSubfolderHint,
         ),
       ];
 
   List<Widget> _smbAdvanced(AppLocalizations l) => [
-    if (_browseSmb) ...[..._smbNameFields(l, null), const SizedBox(height: 12)],
-    TextField(
-      key: const ValueKey('source-domain'),
-      controller: _domain,
-      decoration: InputDecoration(labelText: l.sourcesFormDomain),
-    ),
-    const SizedBox(height: 12),
-    Text(l.sourcesFormSmbVersion),
-    _Choices(
-      value: _smbVersion,
-      options: {
-        'any': l.sourcesFormSmbVersionAny, // l10n-ignore
-        'smb2': l.sourcesFormSmbVersionSmb2, // l10n-ignore
-        'smb3': l.sourcesFormSmbVersionSmb3, // l10n-ignore
-      },
-      onChanged: (v) => setState(() => _smbVersion = v),
-    ),
-    const SizedBox(height: 8),
-    Text(l.sourcesFormEncryption),
-    _Choices(
-      value: _smbEncryption,
-      options: {
-        'auto': l.sourcesFormEncryptionAuto, // l10n-ignore
-        'required': l.sourcesFormEncryptionRequired, // l10n-ignore
-        'off': l.sourcesFormEncryptionOff, // l10n-ignore
-      },
-      onChanged: (v) => setState(() => _smbEncryption = v),
-    ),
-    SwitchListTile.adaptive(
-      contentPadding: EdgeInsets.zero,
-      value: _signing,
-      title: Text(l.sourcesFormSigning),
-      onChanged: (v) => setState(() => _signing = v),
+    if (_browseSmb) ..._smbNameFields(l, null),
+    SmbAdvancedFields(
+      domain: _domain,
+      settings: SmbSettings(
+        version: _smbVersion,
+        encryption: _smbEncryption,
+        signingRequired: _signing,
+      ),
+      onChanged: (s) => setState(() {
+        _smbVersion = s.version;
+        _smbEncryption = s.encryption;
+        _signing = s.signingRequired;
+      }),
     ),
   ];
 
   /// SFTP (NET-006): key login and the stored host key.
   List<Widget> _sftpAdvanced(AppLocalizations l) => [
-    TextField(
-      key: const ValueKey('source-ssh-key'),
+    KField(
+      fieldKey: const ValueKey('source-ssh-key'),
+      label: l.sourcesFormSshKey,
       controller: _sshKey,
-      autocorrect: false,
-      enableSuggestions: false,
       minLines: 2,
       maxLines: 4,
-      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-      decoration: InputDecoration(
-        labelText: l.sourcesFormSshKey,
-        helperText: l.sourcesFormSshKeyHelper,
-        helperMaxLines: 3,
-      ),
+      mono: true,
+      help: l.sourcesFormSshKeyHelper,
     ),
-    const SizedBox(height: 12),
-    TextField(
-      key: const ValueKey('source-ssh-host-key'),
+    KField(
+      fieldKey: const ValueKey('source-ssh-host-key'),
+      label: l.sourcesFormSshHostKey,
       controller: _hostKey,
-      autocorrect: false,
-      enableSuggestions: false,
-      decoration: InputDecoration(
-        labelText: l.sourcesFormSshHostKey,
-        helperText: l.sourcesFormSshHostKeyHelper,
-        helperMaxLines: 3,
-      ),
+      mono: true,
+      help: l.sourcesFormSshHostKeyHelper,
     ),
   ];
 
-  List<Widget> _webdavAdvanced(AppLocalizations l) {
-    final pin = _pinResult();
-    return [
-      TextField(
-        key: const ValueKey('source-tls-pin'),
-        controller: _pin,
-        autocorrect: false,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          labelText: l.sourcesFormTlsPin,
-          helperText: l.sourcesFormTlsPinHelper,
-          helperMaxLines: 3,
-          errorText: _fieldError(pin?.error, {SourceFormError.tlsPin}),
-          errorMaxLines: 3,
-        ),
-      ),
-    ];
-  }
-}
-
-class _Choices extends StatelessWidget {
-  const _Choices({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String value;
-  final Map<String, String> options;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 6,
-      children: [
-        for (final MapEntry(:key, value: label) in options.entries)
-          ChoiceChip(
-            label: Text(label),
-            selected: key == value,
-            onSelected: (_) => onChanged(key),
-          ),
-      ],
+  List<Widget> _webdavAdvanced(AppLocalizations l) => [
+    KField(
+      fieldKey: const ValueKey('source-tls-pin'),
+      label: l.sourcesFormTlsPin,
+      controller: _pin,
+      mono: true,
+      onChanged: (_) => setState(() {}),
+      help: l.sourcesFormTlsPinHelper,
+      error: _fieldError(_pinResult()?.error, {SourceFormError.tlsPin}),
     ),
-  );
+  ];
 }
 
-/// The chosen SMB folder with "Choose folder" (UI-028).
+/// The chosen SMB folder; a press picks another (UI-028).
 class _SmbFolderRow extends StatelessWidget {
   const _SmbFolderRow({
     required this.share,
@@ -1462,41 +1504,44 @@ class _SmbFolderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final theme = Theme.of(context).textTheme;
     final where = share.isEmpty
         ? l.sourcesSmbSetupFolderNone
         : [share, ...folder.split('/').where((s) => s.isNotEmpty)].join(' › ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(l.sourcesSmbSetupFolderLabel, style: theme.textTheme.labelMedium),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            const Icon(Icons.folder_outlined),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                where,
-                key: const ValueKey('source-smb-folder'),
-                style: theme.textTheme.bodyLarge,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l.sourcesSmbSetupFolderLabel, style: theme.titleSmall),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Icon(Icons.folder_outlined, color: KColors.textSecondary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  where,
+                  key: const ValueKey('source-smb-folder'),
+                  style: theme.bodyLarge,
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              key: const ValueKey('source-choose-folder'),
-              onPressed: onChoose,
-              icon: const Icon(Icons.folder_open),
-              label: Text(l.sourcesSmbSetupChooseFolder),
-            ),
-          ],
-        ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: CalmErrorText(error!, style: theme.textTheme.bodySmall),
+              const SizedBox(width: 10),
+              KButton(
+                key: const ValueKey('source-choose-folder'),
+                onPressed: onChoose,
+                icon: Icons.folder_open_rounded,
+                label: l.sourcesSmbSetupChooseFolder,
+              ),
+            ],
           ),
-      ],
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: CalmErrorText(error!, style: rowDetailStyle(context)),
+            ),
+        ],
+      ),
     );
   }
 }

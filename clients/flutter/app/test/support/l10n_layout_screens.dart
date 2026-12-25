@@ -18,6 +18,7 @@ import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
@@ -271,7 +272,7 @@ final _flows = <String, (Section, _Step?)>{
     (t, l) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, l.addSourceTitle);
-      await _tap(t, l.sourcesTypeSmb);
+      await pickSourceKind(t, SourceType.smb);
     },
   ),
   'sources': (
@@ -304,6 +305,8 @@ final _flows = <String, (Section, _Step?)>{
     (t, l) async {
       await _openFileBrowser(t, l);
       await t.tap(find.byKey(const ValueKey('browser-entry-Home Videos')));
+      await settle(t, 6);
+      await t.tap(find.byKey(const ValueKey('browser-sort')));
       await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('browser-file-names')));
       await settle(t, 6);

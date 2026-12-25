@@ -24,6 +24,7 @@ import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/offline/offline_downloads.dart' show OfflineController;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/system_transparency.dart';
+import 'package:kinolune/screens/add_source_dialog.dart' show SourcePlace;
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart' show SettingsGroup;
 import 'package:kinolune/services/app_services.dart';
@@ -639,6 +640,34 @@ Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
   await settle(tester, 2);
   await tester.tap(more);
   await settle(tester, 8);
+}
+
+/// Picks a kind in the open «Add a source» window (DSN-054): first the place
+/// it lies in (a computer, a media server, a cloud), then the kind.
+Future<void> pickSourceKind(WidgetTester tester, SourceType type) async {
+  Future<void> press(String key) async {
+    final f = find.byKey(ValueKey(key));
+    await tester.ensureVisible(f);
+    await settle(tester, 3);
+    await tester.tap(f);
+    await settle(tester, 6);
+  }
+
+  final place = SourcePlace.values
+      .where((p) => p.types.contains(type))
+      .firstOrNull;
+  if (place == null) return press('source-place-${type.name}');
+  await press('source-place-${place.name}');
+  await press('source-kind-${type.name}');
+}
+
+/// Opens the closed «Name and options» of a source's form.
+Future<void> openSourceOptions(WidgetTester tester) async {
+  final f = find.byKey(const ValueKey('source-options'));
+  await tester.ensureVisible(f);
+  await settle(tester, 3);
+  await tester.tap(f);
+  await settle(tester, 6);
 }
 
 /// Scrolls [f] to the middle of the page: at its very top it would lie

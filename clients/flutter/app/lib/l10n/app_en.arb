@@ -1277,6 +1277,10 @@
   "@browserKindVideo": {
     "description": "What a folder holds, as the core decided (LIB-025)"
   },
+  "browserManage": "Manage files",
+  "@browserManage": {
+    "description": "A button of the file browser of a source one may write to: upload, folders, move, trash."
+  },
   "browserNotRecognized": "Not in the library",
   "@browserNotRecognized": {
     "description": "File browser row subtitle: the file was not recognized as a movie, episode or track; it opens straight in the player."
@@ -1308,6 +1312,10 @@
   "@browserShowFileNames": {
     "description": "Toggle of the file browser: show file names instead of the recognized titles."
   },
+  "browserSortBy": "Sort by",
+  "@browserSortBy": {
+    "description": "The menu of the file browser: the heading over name, date, length."
+  },
   "browserSortDate": "Date",
   "@browserSortDate": {
     "description": "Sort field of the file browser: newest files first."
@@ -1325,6 +1333,10 @@
   "browserUp": "Up one folder",
   "@browserUp": {
     "description": "Tooltip of the back button of the file browser inside a folder."
+  },
+  "browserView": "View",
+  "@browserView": {
+    "description": "The menu of the file browser: how the list is shown."
   },
   "carplayChooseProfile": "Choose a profile on iPhone",
   "@carplayChooseProfile": {
@@ -1518,6 +1530,10 @@
   },
   "commonClear": "Clear",
   "commonDismiss": "Dismiss",
+  "commonDone": "Done",
+  "@commonDone": {
+    "description": "Closes a window whose answers are kept at once."
+  },
   "commonFixMatch": "Fix match",
   "@commonFixMatch": {
     "description": "Action: correct the automatically recognised title of a movie or show."
@@ -1529,6 +1545,10 @@
   "commonLess": "Less",
   "@commonLess": {
     "description": "Button under an expanded overview: cut it back."
+  },
+  "commonLoading": "Loading",
+  "@commonLoading": {
+    "description": "Screen readers: the rows of a working page are being read."
   },
   "commonMore": "More",
   "@commonMore": {
@@ -2040,6 +2060,10 @@
       }
     }
   },
+  "downloadsOpenPage": "Go to its page",
+  "@downloadsOpenPage": {
+    "description": "Menu of a downloaded title: go to its page."
+  },
   "downloadsPauseAll": "Pause all",
   "@downloadsPauseAll": {
     "description": "Downloads screen: pauses every running or waiting download."
@@ -2048,9 +2072,17 @@
   "@downloadsQueueTitle": {
     "description": "Downloads screen (UI-018): header of the unfinished downloads."
   },
+  "downloadsReadyTitle": "Ready to watch",
+  "@downloadsReadyTitle": {
+    "description": "The heading over the copies that are on the device."
+  },
   "downloadsResumeAll": "Resume all",
   "@downloadsResumeAll": {
     "description": "Downloads screen: resumes every paused download."
+  },
+  "downloadsSettings": "Download settings",
+  "@downloadsSettings": {
+    "description": "A round button on Downloads: the folder, Wi-Fi only, when watched copies go."
   },
   "downloadsSpaceDownloads": "Downloads · {size}",
   "@downloadsSpaceDownloads": {
@@ -2682,6 +2714,10 @@
   "@filesEmptyFolderHint": {
     "description": "Empty state hint."
   },
+  "filesEmptyFolderTvHint": "Send files here from a phone or a computer.",
+  "@filesEmptyFolderTvHint": {
+    "description": "An empty folder of the user's files on a TV, which cannot pick files."
+  },
   "filesEmptyTrash": "Empty",
   "@filesEmptyTrash": {
     "description": "Empty the trash."
@@ -2751,6 +2787,10 @@
   "@filesKeepBoth": {
     "description": "Conflict: keep both (default)."
   },
+  "filesKeepBothHint": "The new one gets a number in its name",
+  "@filesKeepBothHint": {
+    "description": "Under «Keep both»."
+  },
   "filesMoveHere": "Move here",
   "@filesMoveHere": {
     "description": "Folder picker button."
@@ -2785,6 +2825,10 @@
   "@filesNewName": {
     "description": "Field label."
   },
+  "filesNoFolders": "No folders inside",
+  "@filesNoFolders": {
+    "description": "The window «Move to…»: the folder holds no folders."
+  },
   "filesNowhere": "There is nowhere to upload: add a source that can be written.",
   "@filesNowhere": {
     "description": "No personal storage."
@@ -2800,6 +2844,10 @@
   "filesReplace": "Replace",
   "@filesReplace": {
     "description": "Conflict: replace (the old one goes to the trash)."
+  },
+  "filesReplaceHint": "The old one goes to the trash",
+  "@filesReplaceHint": {
+    "description": "Under «Replace»."
   },
   "filesRestore": "Restore",
   "@filesRestore": {
@@ -2821,6 +2869,10 @@
   "filesSkip": "Skip",
   "@filesSkip": {
     "description": "Conflict: skip."
+  },
+  "filesSkipHint": "Everything stays as it is",
+  "@filesSkipHint": {
+    "description": "Under «Skip»."
   },
   "filesStorageAuto": "Automatically",
   "@filesStorageAuto": {
@@ -2920,6 +2972,15 @@
   "filesUploadsDone": "Uploads finished",
   "@filesUploadsDone": {
     "description": "Upload panel header."
+  },
+  "filesUploadsFailed": "{count, plural, one{{count} file not uploaded} other{{count} files not uploaded}}",
+  "@filesUploadsFailed": {
+    "description": "The capsule of the uploads: how many did not go through.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "filesUploadsLeft": "{count, plural, one{Uploading {count} file} other{Uploading {count} files}}",
   "@filesUploadsLeft": {
@@ -4014,7 +4075,7 @@
   "@liveUploadFailed": {
     "description": "LIB-028: the copy failed for good (no space …)."
   },
-  "liveUploadFrom": "Copying from {device} · {percent} %",
+  "liveUploadFrom": "Copying from {device} · {percent} %",
   "@liveUploadFrom": {
     "description": "LIB-028: status of a grey card of a file being copied into the library from another (or this) device.",
     "placeholders": {
@@ -5435,9 +5496,9 @@
       }
     }
   },
-  "offlineQualityNote": "The server first converts the film to a smaller MP4, then the phone downloads it.",
+  "offlineQualityNote": "The server first converts the film to a smaller MP4, then this device downloads it.",
   "@offlineQualityNote": {
-    "description": "Note under the options of the download sheet."
+    "description": "Note in the download quality choice: the server prepares the smaller file first, then this device (phone, computer or TV) downloads it."
   },
   "offlineQualityOptimized": "Optimized · {mbps} Mbit/s",
   "@offlineQualityOptimized": {
@@ -6524,6 +6585,10 @@
   },
   "reviewInboxSubtitleEmpty": "Nothing to check: every title is recognised or decided",
   "reviewInboxTitle": "To review",
+  "reviewIsItThis": "Is it this?",
+  "@reviewIsItThis": {
+    "description": "The one question of the page «Fix match»."
+  },
   "reviewKindAnime": "Anime",
   "reviewKindDone": "Type changed for the whole folder: {kind}",
   "@reviewKindDone": {
@@ -6555,6 +6620,10 @@
   "reviewKnowledgeSection": "Save to the files",
   "@reviewKnowledgeSection": {
     "description": "Fix recognition: heading of the section that writes NFO files and ids in folder names (LIB-014)."
+  },
+  "reviewKnowledgeShort": "NFO and the ID in the folder name",
+  "@reviewKnowledgeShort": {
+    "description": "What is inside «Save to the files»."
   },
   "reviewNfoDone": "NFO written next to the files",
   "@reviewNfoDone": {
@@ -6590,8 +6659,20 @@
     "description": "Fix recognition: title of the dialog before replacing an existing NFO."
   },
   "reviewNoCandidates": "No candidates were found. Search by title below.",
+  "reviewNotFound": "Not here?",
+  "@reviewNotFound": {
+    "description": "A closed row of the page «Fix match»: the title is not among the candidates."
+  },
+  "reviewNotFoundHint": "Search by title or paste a link",
+  "@reviewNotFoundHint": {
+    "description": "What is inside «Not here?»."
+  },
   "reviewNotMedia": "This is not a movie or series",
   "reviewNotMediaHint": "The files move to My videos and are never looked up again.",
+  "reviewNothingTitle": "What is this?",
+  "@reviewNothingTitle": {
+    "description": "The page «Fix match» of a file nothing was found for."
+  },
   "reviewNumberingAbsolute": "Running count (absolute number)",
   "reviewNumberingAbsoluteHint": "For anime numbered 1, 2 … 500 without seasons",
   "reviewNumberingApply": "Apply",
@@ -6699,6 +6780,48 @@
   },
   "reviewPasteTitle": "Paste an ID or link",
   "reviewPasteUnknown": "We can't read this. Paste a page link (themoviedb.org, thetvdb.com, anidb.net, myanimelist.net, shikimori.one) or an ID like «tvdb 81189».",
+  "reviewRunChosen": "Now it is “{title}”",
+  "@reviewRunChosen": {
+    "description": "Going through the list: what was answered, beside «Undo». Nothing is saved yet.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "reviewRunKept": "“{title}” stays",
+  "@reviewRunKept": {
+    "description": "Going through the list: the shown title was confirmed, beside «Undo». Nothing is saved yet.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "reviewRunLater": "Later",
+  "@reviewRunLater": {
+    "description": "Going through the list: to the next one without an answer."
+  },
+  "reviewRunNotMedia": "Goes to “My videos”",
+  "@reviewRunNotMedia": {
+    "description": "Going through the list: «Not a movie or show» was answered, beside «Undo». Nothing is saved yet."
+  },
+  "reviewRunOf": "{n} of {total}",
+  "@reviewRunOf": {
+    "description": "Where the user is in the list of recognitions checked one by one.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewRunStart": "One by one",
+  "@reviewRunStart": {
+    "description": "The list to check: goes through it one by one."
+  },
   "reviewSearchButton": "Search",
   "reviewSearchFailed": "Search failed: {error}",
   "@reviewSearchFailed": {
@@ -6726,6 +6849,22 @@
   },
   "reviewStripManual": "Not recognized: pick what this is",
   "reviewStripMore": "Something else…",
+  "reviewSureAlmost": "Almost certainly",
+  "@reviewSureAlmost": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
+  "reviewSureHardly": "Hardly",
+  "@reviewSureHardly": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
+  "reviewSureLikely": "It looks like it",
+  "@reviewSureLikely": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
+  "reviewSureMaybe": "Maybe",
+  "@reviewSureMaybe": {
+    "description": "How sure the app is that this is the title; stands after «Is it this?» and in lists."
+  },
   "reviewSwitchKind": "Type becomes: {kind}",
   "@reviewSwitchKind": {
     "placeholders": {
@@ -6885,6 +7024,10 @@
         "type": "int"
       }
     }
+  },
+  "reviewYes": "Yes, this is it",
+  "@reviewYes": {
+    "description": "The main action of the page «Fix match»."
   },
   "scrobbleConnect": "Connect",
   "@scrobbleConnect": {
@@ -9314,7 +9457,10 @@
   "@sourcesAddDiscovered": {
     "description": "Add flow: shares found on the LAN."
   },
-  "sourcesAddDiscoveredEmpty": "Looking for shares… nothing found yet.",
+  "sourcesAddDiscoveredEmpty": "Nothing on your network answered. Choose where your files are.",
+  "@sourcesAddDiscoveredEmpty": {
+    "description": "Adding a source: nobody on the network answered the search within a few seconds; the places are listed below."
+  },
   "sourcesAddManual": "Add manually",
   "sourcesAgoDays": "{count, plural, one{{count} day ago} other{{count} days ago}}",
   "@sourcesAgoDays": {
@@ -9344,6 +9490,10 @@
   "sourcesAutoScanOn": "Rescanned automatically",
   "sourcesBrowseOnly": "Not added to the library",
   "sourcesCheck": "Check connection",
+  "sourcesCheckFailed": "The source did not answer",
+  "@sourcesCheckFailed": {
+    "description": "Title of the window that tells why a source did not answer."
+  },
   "sourcesCheckOk": "“{name}” is reachable.",
   "@sourcesCheckOk": {
     "placeholders": {
@@ -9476,6 +9626,14 @@
   "@sourcesCloudWaiting": {
     "description": "While the user signs in in the browser."
   },
+  "sourcesCodeCopied": "Code copied",
+  "@sourcesCodeCopied": {
+    "description": "A press on the code of a sign-in copied it."
+  },
+  "sourcesDetails": "Details",
+  "@sourcesDetails": {
+    "description": "An entry of the menu of a source: where it is, who signs in, when it was looked through."
+  },
   "sourcesDlnaNote": "DLNA servers usually show up by themselves under “On this network”. By hand, enter the address of the device description (often rootDesc.xml or description.xml). No sign-in: DLNA is open to the whole home network.",
   "sourcesDlnaUrlHint": "http://192.168.1.10:8200/rootDesc.xml",
   "@sourcesDlnaUrlHint": {
@@ -9515,6 +9673,34 @@
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
   "sourcesErrorUnsupported": "This kind of source is not supported on this device (a system component may be missing).",
+  "sourcesFactDevices": "Your other devices",
+  "@sourcesFactDevices": {
+    "description": "A fact of a source: whether it follows to the paired devices."
+  },
+  "sourcesFactKind": "Kind",
+  "@sourcesFactKind": {
+    "description": "A fact of a source: its kind."
+  },
+  "sourcesFactLibrary": "Library",
+  "@sourcesFactLibrary": {
+    "description": "A fact of a source: whether its files go to the library."
+  },
+  "sourcesFactScan": "Last scan",
+  "@sourcesFactScan": {
+    "description": "A fact of a source: when it was last looked through."
+  },
+  "sourcesFactSpeed": "Speed",
+  "@sourcesFactSpeed": {
+    "description": "A fact of a source: the last speed test."
+  },
+  "sourcesFactUser": "Signed in as",
+  "@sourcesFactUser": {
+    "description": "A fact of a source: who signs in."
+  },
+  "sourcesFactWhere": "Address",
+  "@sourcesFactWhere": {
+    "description": "A fact of a source: its address."
+  },
   "sourcesFirstConnectCodeProves": "The code also checks that this is your server: Kinolune sends the code and the password only after the server proves it knows the code.",
   "@sourcesFirstConnectCodeProves": {
     "description": "BUG-046: appended to the setup code hint over HTTPS."
@@ -9638,6 +9824,32 @@
   "@sourcesFormUrlHint": {
     "description": "Example WebDAV URL in the empty field."
   },
+  "sourcesFoundAdd": "Add",
+  "@sourcesFoundAdd": {
+    "description": "On a found server: adds it in one tap."
+  },
+  "sourcesFoundSearching": "Looking around your network…",
+  "@sourcesFoundSearching": {
+    "description": "While the network is being searched."
+  },
+  "sourcesHoldsFilms": "{count, plural, one{{count} film} other{{count} films}}",
+  "@sourcesHoldsFilms": {
+    "description": "How many films a source holds, in its row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sourcesHoldsShows": "{count, plural, one{{count} show} other{{count} shows}}",
+  "@sourcesHoldsShows": {
+    "description": "How many shows a source holds, in its row.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sourcesJellyfinAddressHint": "http://192.168.1.10:8096",
   "@sourcesJellyfinAddressHint": {
     "description": "Example Jellyfin server address in the empty field."
@@ -9658,6 +9870,54 @@
   "sourcesJellyfinQuickConnectWaiting": "Waiting for approval…",
   "sourcesJellyfinSignIn": "Sign in",
   "sourcesJellyfinTokenNote": "Kinolune keeps only the server's access key, not your password.",
+  "sourcesKindCloudHint": "You sign in in the browser",
+  "@sourcesKindCloudHint": {
+    "description": "Under a cloud whose sign-in happens in the browser."
+  },
+  "sourcesKindDlnaHint": "Without a login, home network only",
+  "@sourcesKindDlnaHint": {
+    "description": "Under the DLNA kind."
+  },
+  "sourcesKindFtpHint": "Older routers and NAS",
+  "@sourcesKindFtpHint": {
+    "description": "Under the FTP kind."
+  },
+  "sourcesKindKinoluneHint": "Your own server for all devices",
+  "@sourcesKindKinoluneHint": {
+    "description": "Under the own server kind."
+  },
+  "sourcesKindMegaHint": "With an account or a link",
+  "@sourcesKindMegaHint": {
+    "description": "Under the MEGA kind."
+  },
+  "sourcesKindNextcloudHint": "Your own cloud, ownCloud too",
+  "@sourcesKindNextcloudHint": {
+    "description": "Under the Nextcloud kind."
+  },
+  "sourcesKindNfsHint": "Linux and NAS, without a password",
+  "@sourcesKindNfsHint": {
+    "description": "Under the NFS kind."
+  },
+  "sourcesKindPlaylistHint": "A link or a file, TV channels too",
+  "@sourcesKindPlaylistHint": {
+    "description": "Under the M3U playlist kind."
+  },
+  "sourcesKindSftpHint": "A server you reach over SSH",
+  "@sourcesKindSftpHint": {
+    "description": "Under the SFTP kind."
+  },
+  "sourcesKindSmbHint": "Windows, Mac or a NAS. Works for most homes",
+  "@sourcesKindSmbHint": {
+    "description": "Under the SMB kind."
+  },
+  "sourcesKindSubsonicHint": "Music only",
+  "@sourcesKindSubsonicHint": {
+    "description": "Under the Subsonic kind."
+  },
+  "sourcesKindWebdavHint": "An address that starts with https://",
+  "@sourcesKindWebdavHint": {
+    "description": "Under the WebDAV kind."
+  },
   "sourcesKinoluneAddressHint": "nas.local or 192.168.1.10",
   "@sourcesKinoluneAddressHint": {
     "description": "Hint of the address field of the own Kinolune server; the port 8487 is added when missing."
@@ -9710,11 +9970,87 @@
   },
   "sourcesManage": "Manage sources",
   "sourcesManageSubtitle": "Status, rescans, connection and speed checks",
+  "sourcesMoreCloud": "Your own app key",
+  "@sourcesMoreCloud": {
+    "description": "What is inside «Advanced» of a cloud: an own app key."
+  },
+  "sourcesMoreOptions": "Name and options",
+  "@sourcesMoreOptions": {
+    "description": "A closed row of the add form: the name and what happens to the files."
+  },
+  "sourcesMorePin": "Self-signed certificate",
+  "@sourcesMorePin": {
+    "description": "What is inside «Advanced» of a WebDAV or FTP source."
+  },
+  "sourcesMoreServer": "Name and other addresses",
+  "@sourcesMoreServer": {
+    "description": "A closed row of the media server form."
+  },
+  "sourcesMoreServerHint": "For example, one that works away from home",
+  "@sourcesMoreServerHint": {
+    "description": "What the other addresses of a media server are for."
+  },
+  "sourcesMoreSftp": "Private key, server key",
+  "@sourcesMoreSftp": {
+    "description": "What is inside «Advanced» of an SFTP source."
+  },
+  "sourcesMoreSmb": "Domain, SMB version, encryption",
+  "@sourcesMoreSmb": {
+    "description": "What is inside «Advanced» of an SMB source."
+  },
   "sourcesNeverScanned": "Not scanned yet",
   "sourcesNotIndexable": "Files from this kind of source cannot be added to the library yet.",
+  "sourcesOptionAuto": "updates by itself",
+  "@sourcesOptionAuto": {
+    "description": "Closed options of a source, a part of a list: new files are found by themselves."
+  },
+  "sourcesOptionBrowseOnly": "not in the library",
+  "@sourcesOptionBrowseOnly": {
+    "description": "Closed options of a source, a part of a list: its files stay out of the library."
+  },
+  "sourcesOptionHere": "only on this device",
+  "@sourcesOptionHere": {
+    "description": "Closed options of a source, a part of a list: only on this device."
+  },
+  "sourcesOptionInLibrary": "goes to the library",
+  "@sourcesOptionInLibrary": {
+    "description": "Closed options of a source, a part of a list: its files go to the library."
+  },
+  "sourcesOptionSync": "on your devices, with the password",
+  "@sourcesOptionSync": {
+    "description": "Closed options of a source, a part of a list: it appears on the paired devices, password included."
+  },
+  "sourcesOptionSyncNoPassword": "on your devices, without the password",
+  "@sourcesOptionSyncNoPassword": {
+    "description": "Closed options of a source, a part of a list: it appears on the paired devices, without the password."
+  },
   "sourcesParentPin": "Sources are changed by a grown-up",
   "@sourcesParentPin": {
     "description": "Subtitle of the parent PIN dialog before a source is changed in a kid profile"
+  },
+  "sourcesPlaceCloud": "Cloud",
+  "@sourcesPlaceCloud": {
+    "description": "Add a source: the place «cloud»."
+  },
+  "sourcesPlaceDeviceHint": "The disk of this device or one plugged into it",
+  "@sourcesPlaceDeviceHint": {
+    "description": "What the place «a folder on this device» covers."
+  },
+  "sourcesPlaceNetwork": "Computer or NAS",
+  "@sourcesPlaceNetwork": {
+    "description": "Add a source: the place «a computer or a NAS»."
+  },
+  "sourcesPlaceNetworkHint": "Shared folders in your network",
+  "@sourcesPlaceNetworkHint": {
+    "description": "What the place «computer or NAS» covers."
+  },
+  "sourcesPlaceServer": "Media server",
+  "@sourcesPlaceServer": {
+    "description": "Add a source: the place «media server»."
+  },
+  "sourcesPlaceWhere": "Where are your files?",
+  "@sourcesPlaceWhere": {
+    "description": "Heading over the places of the add window, under what was found on the network."
   },
   "sourcesPlaylistAddress": "Playlist link or file path",
   "@sourcesPlaylistAddress": {
@@ -9868,6 +10204,10 @@
   },
   "sourcesSmbSetupNext": "Next",
   "sourcesSmbSetupNoShares": "This user cannot see any shared folders on the server.",
+  "sourcesSmbSetupNobody": "No computer on your network answered. Type its address below.",
+  "@sourcesSmbSetupNobody": {
+    "description": "First step of adding a network folder: no computer on the network answered the search within a few seconds."
+  },
   "sourcesSmbSetupNotFound": "Could not find “{path}” on the server. Pick the folder in the list.",
   "@sourcesSmbSetupNotFound": {
     "placeholders": {
@@ -9876,7 +10216,10 @@
       }
     }
   },
-  "sourcesSmbSetupNotListed": "Not in the list? Type its address below: an IP such as 192.168.1.10, or the computer's name. The NAS or router settings show the IP.",
+  "sourcesSmbSetupNotListed": "An IP such as 192.168.1.10 or the name of the computer will do. The IP is shown in the settings of the NAS or the router.",
+  "@sourcesSmbSetupNotListed": {
+    "description": "Help of the first SMB step, under the address field: what to type and where to find it."
+  },
   "sourcesSmbSetupPassword": "Password",
   "sourcesSmbSetupPathField": "Folder path (if you know it)",
   "sourcesSmbSetupPathHelper": "Optional: you can pick the folder in the next steps.",
@@ -9884,7 +10227,6 @@
   "@sourcesSmbSetupPathHint": {
     "description": "Example folder path on the server."
   },
-  "sourcesSmbSetupPickShareFirst": "Open one of the folders first",
   "sourcesSmbSetupRetry": "Try again",
   "sourcesSmbSetupSearching": "Looking for computers and NAS boxes on your network…",
   "sourcesSmbSetupServerEmpty": "Type the address of the computer or pick it in the list above.",
@@ -9924,6 +10266,10 @@
   "sourcesSmbSetupUseFolder": "Use this folder",
   "sourcesSmbSetupUser": "User name",
   "sourcesSmbSetupUserHint": "The one you use to sign in on that computer.",
+  "sourcesSmbSetupWhereIp": "Where to find the address",
+  "@sourcesSmbSetupWhereIp": {
+    "description": "Closed row under the address: where the address is found and why nothing may be found."
+  },
   "sourcesSmbSetupWindowsFirewall": "On Windows the firewall can block the search: allow Kinolune on private networks (Windows Security › Firewall › Allow an app through firewall).",
   "@sourcesSmbSetupWindowsFirewall": {
     "description": "Shown on Windows under an empty list of servers found on the network."
@@ -9997,6 +10343,18 @@
   "sourcesSpeedRunning": "Measuring speed…",
   "sourcesSpeedSlow": "This may be too slow for 4K video; 1080p should play.",
   "sourcesSpeedTest": "Speed test",
+  "sourcesStateSince": "{state} since {time}",
+  "@sourcesStateSince": {
+    "description": "State of a source and since when: \"Unavailable since 14:05\".",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "sourcesStatusChecking": "Checking…",
   "@sourcesStatusChecking": {
     "description": "Source status chip."
@@ -13308,6 +13666,10 @@
   "webUploadSteps": "Open this address on a computer",
   "@webUploadSteps": {
     "description": "Instructions on the web upload screen."
+  },
+  "webUploadStopped": "The page closed: too many wrong addresses were tried. Start again for a new one.",
+  "@webUploadStopped": {
+    "description": "Upload from a computer: the page stopped after too many wrong addresses were tried."
   },
   "webUploadTitle": "Upload from a computer",
   "@webUploadTitle": {

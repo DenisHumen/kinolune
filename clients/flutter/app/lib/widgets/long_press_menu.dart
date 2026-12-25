@@ -173,30 +173,34 @@ Future<bool> confirmDestructive(
   required String confirmLabel,
   Key confirmKey = const ValueKey('long-press-menu-confirm-ok'),
   Key cancelKey = const ValueKey('long-press-menu-confirm-cancel'),
+  Widget Function(Widget window)? around,
 }) async {
   final l = context.l10n;
   final ok = await showKDialog<bool>(
     context: context,
-    builder: (context) => KWindow(
-      key: const ValueKey('long-press-menu-confirm'),
-      title: title,
-      message: message,
-      actions: [
-        KButton(
-          key: cancelKey,
-          // The remote starts at the way out.
-          autofocus: KDensity.of(context).isTv,
-          label: l.commonCancel,
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        KButton(
-          key: confirmKey,
-          destructive: true,
-          label: confirmLabel,
-          onPressed: () => Navigator.of(context).pop(true),
-        ),
-      ],
-    ),
+    builder: (context) {
+      final window = KWindow(
+        key: const ValueKey('long-press-menu-confirm'),
+        title: title,
+        message: message,
+        actions: [
+          KButton(
+            key: cancelKey,
+            // The remote starts at the way out.
+            autofocus: KDensity.of(context).isTv,
+            label: l.commonCancel,
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+          KButton(
+            key: confirmKey,
+            destructive: true,
+            label: confirmLabel,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      );
+      return around?.call(window) ?? window;
+    },
   );
   return ok ?? false;
 }
@@ -993,7 +997,11 @@ class LongPressMenuEntry extends StatelessWidget {
                   : highlighted
                   ? KColors.hover
                   : null;
-              final fg = focused ? KColors.focusLabel : color;
+              final fg = !focused
+                  ? color
+                  : a.destructive
+                  ? KColors.focusProblem
+                  : KColors.focusLabel;
               final sign = d.isTv ? 48.0 : 40.0;
               final glyph = quick
                   ? _Disc(

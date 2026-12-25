@@ -25,7 +25,8 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/widgets/cards.dart';
+import 'package:kinolune/widgets/thing_row.dart';
+import 'package:kinolune/widgets/k_switch.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -181,10 +182,10 @@ void main() {
 
     backend.advance(.25);
     await settle(t, 4);
-    final bar = t.widget<KProgressBar>(
+    final bar = t.widget<ThingPicture>(
       find.byKey(const ValueKey('download-j100-progress')),
     );
-    expect(bar.value, closeTo(.25, .01));
+    expect(bar.progress, closeTo(.25, .01));
     expect(find.textContaining('268 MB of 1.1 GB'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('download-j100-pause')));
@@ -196,18 +197,28 @@ void main() {
     backend.advance(1);
     await settle(t, 6);
     expect(find.textContaining('On this device'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('download-c100-delete')));
+    // What is ready is taken away from its menu (DSN-054).
+    await t.tap(find.byKey(const ValueKey('download-c100-more')));
+    await settle(t, 6);
+    await t.tap(find.byKey(const ValueKey('download-c100-menu-delete')));
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('offline-delete-confirm')));
     await settle(t, 6);
     expect(find.byKey(const ValueKey('downloads-empty')), findsOneWidget);
 
-    // Settings on the same screen: Wi-Fi only is kept in preferences.
+    // The note «downloaded» lies over the page until it is read.
+    if (find.text('Dismiss').evaluate().isNotEmpty) {
+      await t.tap(find.text('Dismiss'));
+      await settle(t, 6);
+    }
+    // Settings one press away: Wi-Fi only is kept in preferences.
+    await t.tap(find.byKey(const ValueKey('downloads-settings')));
+    await settle(t, 6);
     final wifi = find.byKey(const ValueKey('settings-downloads-wifi'));
     expect(
       t
-          .widget<Switch>(
-            find.descendant(of: wifi, matching: find.byType(Switch)),
+          .widget<KSwitch>(
+            find.descendant(of: wifi, matching: find.byType(KSwitch)),
           )
           .value,
       isTrue,

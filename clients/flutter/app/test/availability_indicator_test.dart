@@ -318,10 +318,16 @@ void main() {
     await t.pumpWidget(testApp(s));
     await settle(t, 4);
     await _push(t, const SourcesScreen(checkOnOpen: false));
-    expect(find.text(_en.sourcesStatusNoAccess), findsWidgets);
+    // Told once, with the hour, and why under it (DSN-054).
+    expect(find.textContaining(_en.sourcesStatusNoAccess), findsOneWidget);
+    expect(
+      find.textContaining(_en.sourcesStateSince(_en.sourcesStatusNoAccess, '')),
+      findsOneWidget,
+    );
+    expect(find.text(_en.availabilityReasonPassword), findsOneWidget);
     expect(
       find.textContaining(_en.availabilityLineNoAccess('Attic NAS')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text(_en.availabilityActionPassword), findsOneWidget);
   });

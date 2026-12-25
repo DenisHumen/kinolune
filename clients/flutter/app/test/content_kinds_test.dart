@@ -257,7 +257,9 @@ void main() {
     await capture(t, '04-browser-kinds-desktop');
 
     // «Кино» is the user's own footage: one tap, no form.
-    await _tapKey(t, 'browser-folder-not-this-Кино');
+    await _tapKey(t, 'browser-menu-Кино');
+    await t.tap(_key('browser-folder-not-this-Кино'));
+    await settle(t, 6);
     expect(library.notThisCalls, [(int.parse(source.id), 'Кино')]);
     expect(
       find.text(ru.browserNotThisDone(ru.browserKindOwnVideo)),

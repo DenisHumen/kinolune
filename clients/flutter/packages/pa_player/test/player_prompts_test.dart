@@ -122,10 +122,14 @@ void main() {
       expect(card.top, greaterThanOrEqualTo(0));
       expect(t.takeException(), isNull);
 
-      // Without the controls it comes down.
+      // Without the controls it comes down on a TV; elsewhere it must not
+      // jump from under the pointer that brings them back.
       state.osd.hide();
       await _wait(t);
-      expect(t.getRect(_key('up-next')).bottom, greaterThan(card.bottom));
+      expect(
+        t.getRect(_key('up-next')).bottom,
+        tv ? greaterThan(card.bottom) : card.bottom,
+      );
       await _close(t);
     });
   }

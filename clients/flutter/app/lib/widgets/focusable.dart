@@ -1179,7 +1179,8 @@ class _KButtonState extends State<KButton> {
         Color bg, fg;
         if (focused) {
           bg = KColors.focusFill;
-          fg = KColors.focusLabel;
+          // Chosen, it is as red as it was: on the white plate a darker one.
+          fg = widget.destructive ? KColors.focusProblem : KColors.focusLabel;
         } else if (widget.primary && !d.isTv) {
           // Like a [lens] button: on a TV white is only the focus.
           bg = KColors.accent;

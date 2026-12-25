@@ -8,10 +8,12 @@ import 'package:kinolune/fakes/fake_smb_server.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/logo.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,7 +80,7 @@ void main() {
       await tester.tap(find.text('Fix match'));
       await settle(tester, 4);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Title'),
+        find.widgetWithText(KField, 'Title'),
         'The Midnight Cartographer',
       );
       await tester.tap(find.text('Save'));
@@ -145,7 +147,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('onboarding-local')));
       await settle(tester, 4);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Folder'),
+        find.byKey(const ValueKey('source-folder')),
         '/srv/media',
       );
       await tester.tap(find.text('Add and scan'));
@@ -172,7 +174,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Add source'));
       await settle(tester, 4);
-      await tester.tap(find.text('SMB share (Windows, NAS)'));
+      await pickSourceKind(tester, SourceType.smb);
       await settle(tester, 3);
       // UI-028: server, sign in, pick the folder.
       final fake = services.sourceManager as FakeSourceManager;

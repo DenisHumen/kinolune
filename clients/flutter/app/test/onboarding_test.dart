@@ -351,7 +351,7 @@ void main() {
     await settle(tester, 4);
     // The kind chooser of «Добавить источник» (UI-005).
     expect(find.text(en.addSourceTitle), findsOneWidget);
-    expect(find.text(en.sourcesAddManual), findsOneWidget);
+    expect(find.text(en.sourcesPlaceWhere), findsOneWidget);
   });
 
   testWidgets('nothing found: a plain line, the other two ways stay', (
