@@ -16,6 +16,7 @@ import 'package:kinolune/profiles/pin_pad.dart';
 import 'package:kinolune/profiles/profile_controller.dart' show PinCheck;
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/k_switch.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -71,23 +72,27 @@ void main() {
       );
       await t.pump();
       await t.pump(const Duration(seconds: 1));
-      final s = t.widget<Switch>(find.byType(Switch));
-      final states = {if (on) WidgetState.selected};
-      double against(Color? c) {
+      double against(Color c) {
         final (a, b) = (
-          c!.computeLuminance(),
+          Color.alphaBlend(c, KColors.focusFill).computeLuminance(),
           KColors.focusFill.computeLuminance(),
         );
         return (a > b ? a + .05 : b + .05) / (a > b ? b + .05 : a + .05);
       }
 
-      final track = s.trackColor!.resolve(states)!;
-      expect(
-        against(on ? track : s.trackOutlineColor!.resolve(states)),
-        greaterThan(3),
-      );
-      expect(track == KColors.focusLabel, on, reason: 'on and off differ');
-      expect(s.thumbColor!.resolve(states), isNot(track));
+      // The capsule and the lens in it, as KSwitch draws them.
+      final [track, thumb] = [
+        for (final box in t.widgetList<AnimatedContainer>(
+          find.descendant(
+            of: find.byType(KSwitch),
+            matching: find.byType(AnimatedContainer),
+          ),
+        ))
+          box.decoration! as BoxDecoration,
+      ];
+      expect(against((track.border! as Border).top.color), greaterThan(3));
+      expect(against(track.color!), on ? greaterThan(3) : lessThan(1.2));
+      expect(against(thumb.color!), on ? lessThan(1.2) : greaterThan(3));
     });
   }
 
