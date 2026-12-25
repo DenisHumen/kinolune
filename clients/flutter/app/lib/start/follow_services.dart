@@ -100,7 +100,11 @@ void followOffline(AppServices services) {
   final offline = services.offline;
   if (offline == null || !(Platform.isAndroid || Platform.isIOS)) return;
   unawaited(
-    BackgroundDownloads(offline, preferences: services.preferences).start(),
+    BackgroundDownloads(
+      offline,
+      preferences: services.preferences,
+      profiles: services.profileControl,
+    ).start(),
   );
 }
 
