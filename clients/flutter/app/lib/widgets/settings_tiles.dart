@@ -137,9 +137,13 @@ class SettingsTile extends StatelessWidget {
     this.toggled,
     this.haptic = HapticEvent.tap,
     this.leading,
+    this.autofocus = false,
   });
 
   final IconData icon;
+
+  /// Takes the focus when the page opens (the first row on a TV).
+  final bool autofocus;
 
   /// Drawn instead of [icon] (an avatar in the list of profiles).
   final Widget? leading;
@@ -170,6 +174,7 @@ class SettingsTile extends StatelessWidget {
         // A row without its own action around its own buttons (a source
         // with Rescan and Remove) is no Tab stop itself (UI-021).
         focusable: onTap != null || trailing == null,
+        autofocus: autofocus,
         focusScale: 1.0,
         light: false,
         shadow: false,
@@ -230,13 +235,10 @@ class SettingsTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                trailing ??
-                    (onTap != null
-                        ? Icon(
-                            Icons.chevron_right,
-                            color: ink ?? KColors.textTertiary,
-                          )
-                        : const SizedBox.shrink()),
+                if (trailing case final trailing?)
+                  _OnPlaque(plaque: plaque, child: trailing)
+                else if (onTap != null)
+                  Icon(Icons.chevron_right, color: ink ?? KColors.textTertiary),
               ],
             ),
           );
@@ -255,11 +257,17 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
+    this.subtitleLines = 2,
+    this.autofocus = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+
+  /// More where the text must be read to its end.
+  final int subtitleLines;
+  final bool autofocus;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -276,16 +284,37 @@ class SettingsSwitchTile extends StatelessWidget {
     icon: icon,
     title: title,
     subtitle: subtitle,
-    subtitleLines: 2,
+    subtitleLines: subtitleLines,
+    autofocus: autofocus,
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: KSwitch(value: value, onChanged: _toggle),
+        child: Builder(
+          builder: (context) => KSwitch(
+            value: value,
+            onChanged: _toggle,
+            onPlaque: _OnPlaque.of(context),
+          ),
+        ),
       ),
     ),
     toggled: value,
     haptic: null,
   );
+}
+
+/// Whether the row around is the light plaque of the remote's focus: what is
+/// light on the glass cannot be seen on it.
+class _OnPlaque extends InheritedWidget {
+  const _OnPlaque({required this.plaque, required super.child});
+
+  final bool plaque;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OnPlaque>()?.plaque ?? false;
+
+  @override
+  bool updateShouldNotify(_OnPlaque old) => old.plaque != plaque;
 }
 
 /// A row that shows the current choice and opens a dialog to pick another.

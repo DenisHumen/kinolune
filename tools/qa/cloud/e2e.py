@@ -9,7 +9,8 @@ cut the network and keeps what went over the wire, so the run also proves
 that no title, profile name, login or token leaves a device in clear.
 
     tools/qa/cloud/e2e.py --stand <stand.sh of the backend> [--work DIR]
-                          [--server <alpha-media>] [--only NAME,…] [--keep]
+                          [--server <alpha-media>] [--say <chat_say>]
+                          [--only NAME,…] [--keep]
 
 The backend comes from its own (private) repository: a test stand with a
 fake sign-in on 127.0.0.1 and throwaway keys. `stand.sh` is asked for gift
@@ -17,6 +18,7 @@ codes and bans. See README.md.
 """
 
 import argparse
+import base64
 import http.client
 import http.server
 import json
@@ -326,6 +328,7 @@ class Run:
         self.push = a.push
         self.relay = a.relay
         self.server = a.server
+        self.say = a.say
         self.home: HomeServer | None = None
         self.work = Path(a.work)
         self.login = f"e2e-{int(time.time())}"
@@ -468,6 +471,169 @@ def three(r: Run) -> None:
     until("all three have everything", same, 20)
     for d in devices:
         check(f"{d.name} knows the family", sorted(d("family")) == ["New", "Phone", "TV"], d("family"))
+
+
+ME = ("700900100", "e2e_streamfan")
+CHAT = [  # as it is synced: id, channel, author, name, text; all made up
+    {"i": "e2emsg-0001-asked", "ci": "700900200", "c": "e2e_channel", "ui": "700900301", "u": "e2e_viewer_kestrel",
+     "n": "E2E_Viewer_Kestrel", "m": "секретная фраза пустельга which game is it"},
+    {"i": "e2emsg-0002-answer", "ci": "700900200", "c": "e2e_channel", "ui": ME[0], "u": ME[1], "n": ME[1],
+     "m": "ответ про зимородка kingfisher", "r": "e2emsg-0001-asked", "ri": "700900301", "ru": "e2e_viewer_kestrel",
+     "rn": "E2E_Viewer_Kestrel", "rm": "секретная фраза пустельга which game is it"},
+    {"i": "e2emsg-0003-other", "ci": "700900200", "c": "e2e_channel", "ui": "700900302", "u": "e2e_viewer_osprey",
+     "n": "E2E_Viewer_Osprey", "m": f"@{ME[1]} скопа osprey says hello"},
+]
+CHAT_SECRETS = [
+    "e2emsg-", ME[0], "7009002", "7009003", "e2e_channel", "e2e_viewer", "E2E_Viewer", "пустельга", "which game", "зимородка",
+    "kingfisher", "скопа", "says hello",
+]
+STATE = ".kinolune/state"
+
+
+def cloud_files(d: Device) -> dict[str, dict]:
+    """The files of the account that [d] is signed in to, by name."""
+    got = d("cloud_get", path=f"v1/sync/files?dir={urllib.parse.quote(STATE, safe='')}")
+    if got.get("status") != 200:
+        raise RuntimeError(f"files: {got}")
+    return {f["path"].rsplit("/", 1)[-1]: f for f in json.loads(base64.b64decode(got["body"]))["files"]}
+
+
+def cloud_read(d: Device, name: str) -> tuple[int, bytes]:
+    path = urllib.parse.quote(f"{STATE}/{name}", safe="")
+    got = d("cloud_get", path=f"v1/sync/file?path={path}&start=0&len=262144")
+    return got.get("status", 0), base64.b64decode(got.get("body", ""))
+
+
+def say(r: Run, d: Device, lines: list[dict]) -> None:
+    """The stopped device [d] saw [lines] in a chat a minute ago."""
+    began = int(time.time() * 1000) - 60_000
+    text = "".join(json.dumps(dict(l, t=began + n)) + "\n" for n, l in enumerate(lines))
+    subprocess.run([r.say, str(d.dir / "library.db"), *ME], input=text.encode(), check=True, timeout=60)
+
+
+def pages(d: Device) -> dict[str, dict]:
+    return {n: f for n, f in cloud_files(d).items() if n.endswith(".pages")}
+
+
+def chat(r: Run) -> None:
+    """TWI-053: conversations of Twitch chat in the cloud, and out of it."""
+    if not r.say:
+        print("  skip  no --say (cargo build -p pa-catalog --example chat_say)")
+        return
+    phone, tv = r.device("Phone"), r.device("TV")
+    phone("chat_sync", on=True)
+    tv("chat_sync", on=True)
+    tv.stop()
+    phone.stop()
+    say(r, phone, CHAT)
+    local = b"".join(f.read_bytes() for f in phone.dir.glob("library.db*"))
+    seen = readable(local, CHAT_SECRETS)
+    check("on the phone itself the search for readable text finds it", len(seen) == len(CHAT_SECRETS), seen)
+    phone = r.device("Phone")
+    people = ["e2e_viewer_kestrel", "e2e_viewer_osprey"]
+    got = phone("chat", query="зимородка")
+    check("the phone has the conversation", got["lines"] == 3 and got["found"] == ["e2emsg-0002-answer"], got)
+    phone("round")
+    files = pages(phone)
+    check("the backend takes the file of the phone", len(files) == 1, files)
+    phone.stop()
+
+    tv = r.device("TV")
+    tv("round")
+    got = tv("chat", query="пустельга")
+    check("it comes to the TV through the cloud alone", got["lines"] == 3 and sorted(got["people"]) == people, got)
+    # The answer quotes the words that are looked for.
+    check("and is found there by a word", "e2emsg-0001-asked" in got["found"], got)
+    # Its own file is for what no other file has: random text, so that its
+    # size tells whether it is there.
+    tv.stop()
+    long = f"@{ME[1]} walrus-e2e " + os.urandom(700).hex()
+    say(r, tv, [dict(CHAT[0], i="e2emsg-0004-tv", m=long)])
+    tv = r.device("TV")
+    tv("round")
+    check("the TV saw one more line", tv("chat")["lines"] == 4, tv("chat"))
+    files = pages(tv)
+    check("the TV has a file of its own", len(files) == 2, files)
+    tvs = max(files, key=lambda n: files[n]["updated_ms"])
+    for name in files:
+        status, body = cloud_read(tv, name)
+        sealed = [json.loads(l) for l in body.splitlines()[1:]]
+        check(f"{len(body)} bytes: sealed pages only", status == 200 and sealed and all(
+            list(p) == ["sealed"] and p["sealed"].startswith("sb1.") for p in sealed), (status, body[:200]))
+
+    # The same account without the key of the family: the browser's sign-in
+    # is not enough.
+    bare = r.device("Keyless")
+    bare.sign_in(r.login)
+    bare("chat_sync", on=True)
+    bare("cloud", on=True)
+    bare("round")
+    got = bare("chat", query="пустельга")
+    check("the account without the family key has nothing", got["lines"] == 0 and not got["people"], got)
+    seen = b"".join(cloud_read(bare, n)[1] for n in files)
+    check("and what it can load is not readable", seen and not readable(seen, CHAT_SECRETS), readable(seen, CHAT_SECRETS))
+    bare.stop()
+
+    # Another account, with Kinolune+ and a family of its own.
+    other = r.device("Stranger")
+    other.sign_in(f"{r.login}-other")
+    other("redeem", code=r.stand("gift", "1"))
+    other("chat_sync", on=True)
+    other("cloud", on=True)
+    other("round")
+    check("another account sees no files", cloud_files(other) == {}, cloud_files(other))
+    for name in files:
+        status, body = cloud_read(other, name)
+        check("nor reads one by its name", status == 404, (status, body[:80]))
+    got = other("chat", query="пустельга")
+    check("and has no conversations", got["lines"] == 0, got)
+    other.stop()
+
+    # One conversation is deleted while the TV is off.
+    tv.stop()
+    phone = r.device("Phone")
+    before = pages(phone)
+    phone("chat_forget", scope="person", login="e2e_viewer_kestrel")
+    phone("round")
+    got = phone("chat")
+    check("deleted on the phone and in the cloud", got["people"] == ["e2e_viewer_osprey"] and not got["deleting"], got)
+    after = pages(phone)
+    check("the line is out of the file of the TV, which is off", before[tvs]["size"] - after[tvs]["size"] >= 700
+          and after[tvs]["updated_ms"] > before[tvs]["updated_ms"], (before, after))
+    phone.stop()
+    tv = r.device("TV")
+    tv("round")
+    got = tv("chat", query="пустельга")
+    check("the TV deletes it when it is back", got["people"] == ["e2e_viewer_osprey"] and not got["found"], got)
+    tv.stop()
+    phone = r.device("Phone")
+    phone("round")
+    check("and does not bring it back", phone("chat")["people"] == ["e2e_viewer_osprey"], phone("chat"))
+
+    # Everything, as the button in the settings does, with both open: the TV
+    # hears of it by itself.
+    tv = r.device("TV")
+    time.sleep(3)
+    check("the TV still has the other conversation", tv("chat")["people"] == ["e2e_viewer_osprey"], tv("chat"))
+    phone("chat_forget", scope="all")
+    until("the whole history is gone on the open TV", lambda: tv("chat")["lines"] == 0, 30)
+    phone("round")
+    tv("round")
+    for d in (phone, tv):
+        got = d("chat")
+        check(f"{d.name}: nothing is left, here or in the cloud", got["lines"] == 0 and not got["deleting"], got)
+    left = [f["size"] for f in pages(phone).values()]
+    check(f"in the cloud only sealed notes of the deletion are left: {left} bytes", max(left) <= 1024, left)
+    phone.stop()
+    fresh = r.device("Fresh")
+    fresh.sign_in(r.login)
+    fresh("chat_sync", on=True)
+    fresh("join", qr=tv("invite")["qr"])
+    fresh("cloud", on=True)
+    fresh("round")
+    got = fresh("chat")
+    check("a new device of the family gets none of it", got["lines"] == 0 and not got["people"], got)
+    fresh.stop()
 
 
 def live(r: Run) -> None:
@@ -634,10 +800,27 @@ def patched(r: Run) -> None:
     check("the forged token opens nothing", got["forged"] == 401, got["forged"])
 
 
+def readable(data: bytes, secrets: list[str]) -> list[str]:
+    """Those of [secrets] that [data] holds: as they are, in JSON, in base64."""
+
+    def forms(s: str):
+        raw = s.encode()
+        yield raw
+        yield json.dumps(s)[1:-1].encode()
+        for skip in range(3):  # wherever it begins in a group of three
+            whole = base64.b64encode(b"\0" * skip + raw)
+            inner = whole[4 if skip else 0 : len(whole) - 4]
+            if len(inner) >= 8:
+                yield inner
+                yield inner.replace(b"+", b"-").replace(b"/", b"_")
+
+    return [s for s in secrets if any(f in data for f in forms(s))]
+
+
 def ciphertext(r: Run) -> None:
     """Nothing readable went over the wire or into the server's database."""
     secrets = ["Анна", "First Film", "Second Film", "First", PAIR["login"], PAIR["access_token"],
-               PAIR["refresh_token"], "Секретный"]
+               PAIR["refresh_token"], "Секретный", *CHAT_SECRETS, "walrus-e2e"]
     dump = r.work / "server"
     shutil.rmtree(dump, ignore_errors=True)
     dump.mkdir()
@@ -645,7 +828,7 @@ def ciphertext(r: Run) -> None:
     places = {f"wire of {d.name}": bytes(d.proxy.wire) for d in r.devices.values()}
     places |= {f"server {f.name}": f.read_bytes() for f in dump.iterdir()}
     for where, data in places.items():
-        hits = [s for s in secrets if s.encode() in data or json.dumps(s)[1:-1].encode() in data]
+        hits = readable(data, secrets)
         check(f"{where}: {len(data)} bytes, nothing readable", data and not hits, hits)
     check("the server does hold journals", any(b'{"sealed":"sb1.' in d for w, d in places.items() if w.startswith("server")))
 
@@ -665,7 +848,7 @@ def rates(r: Run) -> None:
 
 
 SCENARIOS = [
-    accounts, family, sync_both_ways, twitch, restore, three, live, polling, offline, push, relay, ban, removed,
+    accounts, family, sync_both_ways, twitch, restore, three, chat, live, polling, offline, push, relay, ban, removed,
     no_plus, patched, ciphertext, rates,
 ]
 
@@ -677,6 +860,7 @@ def main() -> int:
     p.add_argument("--push", default="http://127.0.0.1:8662", help="where the fake push server is read")
     p.add_argument("--relay", default="http://127.0.0.1:8661", help="the stand's relay")
     p.add_argument("--server", help="alpha-media binary for the relay scenario (cargo build -p pa-server)")
+    p.add_argument("--say", help="chat_say for the chat scenario (cargo build -p pa-catalog --example chat_say)")
     p.add_argument("--work", default=str(ROOT / "build/cloud-e2e"))
     p.add_argument("--only", help="comma-separated scenarios")
     p.add_argument("--keep", action="store_true", help="keep the devices' data")

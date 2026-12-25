@@ -29,6 +29,7 @@ import 'fakes/fake_personal_media.dart';
 import 'fakes/fake_review_inbox.dart';
 import 'fakes/fake_source_manager.dart';
 import 'fakes/fake_twitch.dart';
+import 'fakes/fake_twitch_history.dart';
 import 'flavor.dart';
 import 'integration/library.dart';
 import 'integration/player.dart';
@@ -102,6 +103,7 @@ import 'twitch/twitch_auth_sync.dart';
 import 'twitch/twitch_backend.dart';
 import 'twitch/twitch_clip_native.dart';
 import 'twitch/twitch_downloads.dart';
+import 'twitch/twitch_history.dart';
 import 'twitch/twitch_native.dart';
 import 'twitch/twitch_service.dart';
 import 'twitch/webkit_codecs.dart';
@@ -552,6 +554,15 @@ Future<void> main(List<String> args) async {
     twitchNativeKilled: twitchNativeKilled,
     twitchDownloads: twitchDownloads,
     twitchArchive: twitchArchive,
+    // TWI-053: the history of the chat, over the same library.
+    twitchHistory: AppConfig.demo
+        ? FakeTwitchHistory.demo(now: DateTime.now())
+        : library is RustLibrary
+        ? CoreTwitchHistory(
+            library.core,
+            smallDevice: formFactor != FormFactor.desktop,
+          )
+        : null,
     offline: offline,
     secretStorage: secretStorage,
     // PKG-018: full builds only; the daily check starts in the background.

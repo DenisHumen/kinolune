@@ -13,10 +13,19 @@ import 'package:pa_design/pa_design.dart'
 import '../theme/kinolune_theme.dart';
 
 class KSwitch extends StatefulWidget {
-  const KSwitch({super.key, required this.value, required this.onChanged});
+  const KSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.onPlaque = false,
+  });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
+
+  /// Stands on the light plaque of the remote's focus: what is light on the
+  /// glass cannot be seen there, so dark and light change places.
+  final bool onPlaque;
 
   static const size = Size(52, 32);
 
@@ -34,6 +43,10 @@ class _KSwitchState extends State<KSwitch> {
     final motion = PaMotion.of(context);
     final hot = _hot && works;
     final lens = hot ? 27.0 : 24.0;
+    final (track, thumb, empty) = widget.onPlaque
+        ? (KColors.focusLabel, KColors.focusFill, KColors.focusLabel)
+        : (KColors.accent, KColors.lens, KColors.textSecondary);
+    final outline = widget.onPlaque ? KColors.focusLabel : KColors.textTertiary;
     return MouseRegion(
       onEnter: (_) => setState(() => _hot = true),
       onExit: (_) => setState(() => _hot = false),
@@ -54,13 +67,12 @@ class _KSwitchState extends State<KSwitch> {
                 AnimatedContainer(
                   duration: motion.fast,
                   decoration: BoxDecoration(
-                    color: on ? KColors.accent : KColors.overlay(.08),
+                    color: on
+                        ? track
+                        : KColors.overlay(widget.onPlaque ? 0 : .08),
                     borderRadius: BorderRadius.circular(999),
                     // WCAG 1.4.11: the empty switch is seen by its outline.
-                    border: Border.all(
-                      color: on ? KColors.accent : KColors.textTertiary,
-                      width: 1.5,
-                    ),
+                    border: Border.all(color: on ? track : outline, width: 1.5),
                   ),
                 ),
                 AnimatedAlign(
@@ -76,7 +88,7 @@ class _KSwitchState extends State<KSwitch> {
                       width: lens,
                       height: lens,
                       decoration: BoxDecoration(
-                        color: on ? KColors.lens : KColors.textSecondary,
+                        color: on ? thumb : empty,
                         shape: BoxShape.circle,
                       ),
                       child: PaSpectralEdge(

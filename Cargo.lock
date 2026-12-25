@@ -4281,6 +4281,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
  "url",
 ]
 
@@ -4795,6 +4796,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "crypto_secretbox",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "hkdf",
@@ -4873,6 +4875,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.4",
+ "httpdate",
  "pa-flavor",
  "pa-library",
  "pa-model",

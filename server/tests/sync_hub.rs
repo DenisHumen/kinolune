@@ -459,6 +459,51 @@ async fn upload_progress_is_relayed_but_not_replayed() {
     hub.stop().await;
 }
 
+/// TWI-053: conversations of chat pass through the hub sealed; it neither
+/// opens nor keeps them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_history_of_chat_is_relayed_and_never_stored() {
+    use pa_sync::chat::{ChatFrame, open_body, seal_body};
+    use pa_sync::seal::SealKey;
+    let tmp = tempfile::tempdir().unwrap();
+    let hub = Running::start(tmp.path()).await;
+    let (mut pc, _) = connect(hub.addr, "pc", None).await;
+    let (mut tv, _) = connect(hub.addr, "tv", None).await;
+    let key = SealKey::new("fam1", 1, &[7; 32]);
+    let frame = ChatFrame {
+        hlc: hlc("pc", 1_763_000_000_000),
+        to: Some("tv".into()),
+        sealed: seal_body(&key, "pc", "hello walrus").unwrap(),
+    };
+    send(&mut pc, &Message::Chat(frame.clone())).await;
+    let Some(Message::Chat(got)) = recv(&mut tv).await else {
+        panic!("no chat frame");
+    };
+    assert_eq!(got, frame);
+    assert_eq!(&*open_body(&key, &got).unwrap(), "hello walrus");
+    silent(&mut pc).await;
+
+    // Not for a device that comes later.
+    let (mut phone, _) = connect(hub.addr, "phone", None).await;
+    silent(&mut phone).await;
+    hub.stop().await;
+    let mut folders = vec![tmp.path().to_path_buf()];
+    while let Some(dir) = folders.pop() {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let data = std::fs::read(&path).unwrap();
+            for text in ["walrus", frame.sealed.as_str()] {
+                let found = data.windows(text.len()).any(|w| w == text.as_bytes());
+                assert!(!found, "{text} in {}", path.display());
+            }
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn journal_and_progress_survive_restart() {
     let tmp = tempfile::tempdir().unwrap();

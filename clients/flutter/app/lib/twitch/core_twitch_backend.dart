@@ -44,8 +44,9 @@ class CoreTwitchBackend implements TwitchBackend {
   /// chat.
   Future<ChatFeed?> signedInChat(
     String login,
-    core.CoreChatOptions options,
-  ) async {
+    core.CoreChatOptions options, {
+    core.CoreChatHistory? history,
+  }) async {
     if (_core.account() == null) return null;
     try {
       final users = await _core.users(ids: const [], logins: [login]);
@@ -55,6 +56,7 @@ class CoreTwitchBackend implements TwitchBackend {
         channel: login,
         broadcasterId: users.first.userId,
         options: options,
+        history: history,
       );
     } on core.TwitchApiError catch (e) {
       debugPrint('Twitch chat: signed-in chat of $login: ${e.message}');

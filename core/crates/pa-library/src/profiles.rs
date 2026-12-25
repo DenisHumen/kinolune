@@ -303,7 +303,11 @@ pub fn delete(conn: &Connection, id: i64) -> Result<(), Error> {
     if count <= 1 {
         return Err(Error::Invalid("last profile"));
     }
-    conn.execute("DELETE FROM profiles WHERE id = ?1", [id])?;
+    crate::twitch_chat::atomically(conn, |conn| {
+        crate::twitch_chat::before_profile_delete(conn, id)?;
+        conn.execute("DELETE FROM profiles WHERE id = ?1", [id])?;
+        Ok(())
+    })?;
     if active(conn)? == Some(id) {
         let next: i64 = conn.query_row(
             "SELECT id FROM profiles ORDER BY id <> ?1, position, id LIMIT 1",

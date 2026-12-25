@@ -64,6 +64,7 @@ import 'api/twitch.dart';
 import 'api/twitch_archive.dart';
 import 'api/twitch_auth_sync.dart';
 import 'api/twitch_chat.dart';
+import 'api/twitch_chat_history.dart';
 import 'api/twitch_chat_replay.dart';
 import 'api/twitch_live.dart';
 import 'api/twitch_panels.dart';
@@ -93,6 +94,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreCastStreamPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStreamPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_CoreChatHistoryPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistoryPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreChatReplayPtr => wire
@@ -218,6 +223,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCastStream
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream(
+    dynamic raw,
+  );
+
+  @protected
+  CoreChatHistory
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
     dynamic raw,
   );
 
@@ -398,6 +409,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCastStream
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream(
+    dynamic raw,
+  );
+
+  @protected
+  CoreChatHistory
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
     dynamic raw,
   );
 
@@ -594,6 +611,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCastStream
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream(
+    dynamic raw,
+  );
+
+  @protected
+  CoreChatHistory
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
     dynamic raw,
   );
 
@@ -910,6 +933,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFranchiseNext dco_decode_box_autoadd_core_franchise_next(dynamic raw);
+
+  @protected
+  CoreHistoryFilter dco_decode_box_autoadd_core_history_filter(dynamic raw);
+
+  @protected
+  CoreHistoryPerson dco_decode_box_autoadd_core_history_person(dynamic raw);
 
   @protected
   CoreInputField dco_decode_box_autoadd_core_input_field(dynamic raw);
@@ -1389,6 +1418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFolderSync dco_decode_core_folder_sync(dynamic raw);
 
   @protected
+  CoreForgetScope dco_decode_core_forget_scope(dynamic raw);
+
+  @protected
   CoreFranchiseNext dco_decode_core_franchise_next(dynamic raw);
 
   @protected
@@ -1402,6 +1434,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreHdrFilter dco_decode_core_hdr_filter(dynamic raw);
+
+  @protected
+  CoreHistoryFilter dco_decode_core_history_filter(dynamic raw);
+
+  @protected
+  CoreHistoryLine dco_decode_core_history_line(dynamic raw);
+
+  @protected
+  CoreHistoryPerson dco_decode_core_history_person(dynamic raw);
+
+  @protected
+  CoreHistoryStatus dco_decode_core_history_status(dynamic raw);
+
+  @protected
+  CoreHistorySync dco_decode_core_history_sync(dynamic raw);
 
   @protected
   CoreIdLookup dco_decode_core_id_lookup(dynamic raw);
@@ -2331,6 +2378,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreHdrFilter> dco_decode_list_core_hdr_filter(dynamic raw);
 
   @protected
+  List<CoreHistoryLine> dco_decode_list_core_history_line(dynamic raw);
+
+  @protected
+  List<CoreHistoryPerson> dco_decode_list_core_history_person(dynamic raw);
+
+  @protected
   List<CoreItem> dco_decode_list_core_item(dynamic raw);
 
   @protected
@@ -2729,6 +2782,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreHistoryPerson? dco_decode_opt_box_autoadd_core_history_person(
+    dynamic raw,
+  );
+
+  @protected
   CoreInputField? dco_decode_opt_box_autoadd_core_input_field(dynamic raw);
 
   @protected
@@ -3047,6 +3105,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreChatHistory
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreChatReplay
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
     SseDeserializer deserializer,
@@ -3223,6 +3287,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCastStream
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreChatHistory
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
     SseDeserializer deserializer,
   );
 
@@ -3411,6 +3481,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreCastStream
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreChatHistory
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
     SseDeserializer deserializer,
   );
 
@@ -3777,6 +3853,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFranchiseNext sse_decode_box_autoadd_core_franchise_next(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreHistoryFilter sse_decode_box_autoadd_core_history_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreHistoryPerson sse_decode_box_autoadd_core_history_person(
     SseDeserializer deserializer,
   );
 
@@ -4396,6 +4482,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFolderSync sse_decode_core_folder_sync(SseDeserializer deserializer);
 
   @protected
+  CoreForgetScope sse_decode_core_forget_scope(SseDeserializer deserializer);
+
+  @protected
   CoreFranchiseNext sse_decode_core_franchise_next(
     SseDeserializer deserializer,
   );
@@ -4411,6 +4500,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreHdrFilter sse_decode_core_hdr_filter(SseDeserializer deserializer);
+
+  @protected
+  CoreHistoryFilter sse_decode_core_history_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreHistoryLine sse_decode_core_history_line(SseDeserializer deserializer);
+
+  @protected
+  CoreHistoryPerson sse_decode_core_history_person(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreHistoryStatus sse_decode_core_history_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreHistorySync sse_decode_core_history_sync(SseDeserializer deserializer);
 
   @protected
   CoreIdLookup sse_decode_core_id_lookup(SseDeserializer deserializer);
@@ -5614,6 +5724,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreHistoryLine> sse_decode_list_core_history_line(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreHistoryPerson> sse_decode_list_core_history_person(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreItem> sse_decode_list_core_item(SseDeserializer deserializer);
 
   @protected
@@ -6220,6 +6340,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreHistoryPerson? sse_decode_opt_box_autoadd_core_history_person(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreInputField? sse_decode_opt_box_autoadd_core_input_field(
     SseDeserializer deserializer,
   );
@@ -6618,6 +6743,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+    CoreChatHistory self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
     CoreChatReplay self,
     SseSerializer serializer,
@@ -6823,6 +6955,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream(
     CoreCastStream self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+    CoreChatHistory self,
     SseSerializer serializer,
   );
 
@@ -7055,6 +7194,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream(
     CoreCastStream self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+    CoreChatHistory self,
     SseSerializer serializer,
   );
 
@@ -7488,6 +7634,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_franchise_next(
     CoreFranchiseNext self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_history_filter(
+    CoreHistoryFilter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_history_person(
+    CoreHistoryPerson self,
     SseSerializer serializer,
   );
 
@@ -8323,6 +8481,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_forget_scope(
+    CoreForgetScope self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_franchise_next(
     CoreFranchiseNext self,
     SseSerializer serializer,
@@ -8345,6 +8509,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_core_hdr_filter(CoreHdrFilter self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_history_filter(
+    CoreHistoryFilter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_history_line(
+    CoreHistoryLine self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_history_person(
+    CoreHistoryPerson self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_history_status(
+    CoreHistoryStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_history_sync(
+    CoreHistorySync self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_core_id_lookup(CoreIdLookup self, SseSerializer serializer);
@@ -9976,6 +10170,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_history_line(
+    List<CoreHistoryLine> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_history_person(
+    List<CoreHistoryPerson> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_item(List<CoreItem> self, SseSerializer serializer);
 
   @protected
@@ -10720,6 +10926,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_core_history_person(
+    CoreHistoryPerson? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_core_input_field(
     CoreInputField? self,
     SseSerializer serializer,
@@ -11262,6 +11474,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStream =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCastStreamPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistoryPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistoryPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistoryPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistory =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatHistoryPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

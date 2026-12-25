@@ -256,6 +256,10 @@ impl Catalog {
             })?;
         }
         tx.commit()?;
+        if applied == pa_sync::profiles::Applied::Deleted {
+            // Its recent chat too (TWI-053).
+            self.chat_drop_strangers(&conn);
+        }
         Ok(matches!(
             applied,
             pa_sync::profiles::Applied::Changed | pa_sync::profiles::Applied::Deleted
@@ -328,6 +332,7 @@ impl Catalog {
     /// `call` hears of every change of this device that syncs, from now on
     /// ([`pa_sync::OnRecord`]).
     pub fn set_on_record(&self, call: pa_sync::OnRecord) {
+        self.chat.set_ask(call.clone());
         let mut sync = self.sync_lock();
         if let Some(replica) = sync.as_mut() {
             replica.set_on_record(Some(call.clone()));

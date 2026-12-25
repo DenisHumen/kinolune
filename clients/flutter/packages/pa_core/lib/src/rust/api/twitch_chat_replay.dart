@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'remote_config.dart';
 import 'twitch.dart';
 import 'twitch_chat.dart';
+import 'twitch_chat_history.dart';
 
 // These functions are ignored because they are not marked as `pub`: `store`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
@@ -77,6 +78,14 @@ abstract class CoreChatReplay implements RustOpaqueInterface {
     path: path,
     options: options,
   );
+
+  /// Keeps the conversations of the signed-in user in this replay in
+  /// `history` (TWI-053), with their place in the recording. Does nothing
+  /// signed out.
+  Future<void> record({
+    required CoreChatHistory history,
+    required CoreTwitch twitch,
+  });
 
   /// Viewer filters (TWI-024) for lines rendered from now on. Returns
   /// the problems of word rules that were skipped.
