@@ -21,6 +21,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/anchored_grid.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
@@ -403,8 +404,9 @@ class _MusicScreenState extends State<MusicScreen> {
         onOpen: (a) => openAlbum(context, all, a),
         onMenu: (a, at) => showAlbumMenu(context, all, a, position: at),
       ),
-      MusicSection.artists => SliverGrid(
+      MusicSection.artists => AnchoredSliverGrid(
         gridDelegate: CardGridDelegate(
+          foldGutter: d.foldGutter,
           minItemWidth: d.albumWidth,
           mainSpacing: 18,
           crossSpacing: d.gap,

@@ -150,7 +150,7 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final pad = d.pageSides;
     final lib = _lib;
     final f = _filter;
     if (widget.loaded && lib.streamers.isEmpty) {
@@ -295,10 +295,9 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
     if (r.parts.isEmpty && r.other.isEmpty) {
       return [
         Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: KDensity.of(context).pageInsets.left,
-            vertical: 16,
-          ),
+          padding:
+              KDensity.of(context).pageSides +
+              const EdgeInsets.symmetric(vertical: 16),
           child: Text(
             l.twitchArchiveNoMatches,
             key: const ValueKey('twitch-archive-no-matches'),

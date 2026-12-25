@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:pa_design/pa_design.dart'
     show
         PaDrop,
+        PaFoldPane,
+        PaFoldSide,
         PaGlass,
         PaGlassDrops,
         PaGlassLevel,
@@ -2418,6 +2420,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // the palette even under a light app; blur and transparency settings
     // come from the app's PaGlassSettings.
     final glass = PaGlassSettings.maybeOf(context);
+    final window = MediaQuery.sizeOf(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -2481,58 +2484,86 @@ class PlayerScreenState extends State<PlayerScreen>
                             onScaleStart: _onScaleStart,
                             onScaleUpdate: _onScaleUpdate,
                             onScaleEnd: _onScaleEnd,
-                            child: _ZoomedVideo(state: this),
+                            // UI-080: on a half-open iPhone Duo the
+                            // picture is above the fold (left of it), the
+                            // controls are below (right).
+                            child: PaFoldPane(
+                              side: PaFoldSide.first,
+                              child: _ZoomedVideo(state: this),
+                            ),
                           ),
                         ),
                         _DimLayer(state: this),
-                        ValueListenableBuilder<EngineState>(
-                          valueListenable: engine.state,
-                          builder: (context, s, _) => _AboveBar(
-                            state: this,
-                            enabled: !inPip,
-                            builder: (clear) => SubtitleOverlay(
-                              // Styled ASS and bitmaps are in the video
-                              // (PLAY-006).
-                              lines:
-                                  s.subtitleTrack?.isOff == true ||
-                                      s.subtitleRenderer ==
-                                          SubtitleRenderer.engine
-                                  ? const []
-                                  : s.subtitleLines,
-                              appearance: subtitleAppearance,
-                              clearBottom: clear,
-                            ),
+                        PaFoldPane(
+                          side: PaFoldSide.first,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ValueListenableBuilder<EngineState>(
+                                valueListenable: engine.state,
+                                builder: (context, s, _) => _AboveBar(
+                                  state: this,
+                                  window: window,
+                                  enabled: !inPip,
+                                  builder: (clear) => SubtitleOverlay(
+                                    // Styled ASS and bitmaps are in the video
+                                    // (PLAY-006).
+                                    lines:
+                                        s.subtitleTrack?.isOff == true ||
+                                            s.subtitleRenderer ==
+                                                SubtitleRenderer.engine
+                                        ? const []
+                                        : s.subtitleLines,
+                                    appearance: subtitleAppearance,
+                                    clearBottom: clear,
+                                  ),
+                                ),
+                              ),
+                              _BufferingIndicator(engine: engine),
+                              // In a PiP window: the picture and subtitles only.
+                              if (!inPip || pip.overApp) ...[
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: statsVisible,
+                                  builder: (context, on, _) => on
+                                      ? StatsOverlay(engine: engine, zoom: zoom)
+                                      : const SizedBox.shrink(),
+                                ),
+                                OsdFeedbackPill(feedback: feedback),
+                                HoldSpeedBadge(holding: holding),
+                              ],
+                            ],
                           ),
                         ),
-                        _BufferingIndicator(engine: engine),
-                        // In a PiP window: the picture and subtitles only.
-                        if (!inPip || pip.overApp) ...[
-                          ValueListenableBuilder<bool>(
-                            valueListenable: statsVisible,
-                            builder: (context, on, _) => on
-                                ? StatsOverlay(engine: engine, zoom: zoom)
-                                : const SizedBox.shrink(),
-                          ),
-                          OsdFeedbackPill(feedback: feedback),
-                          HoldSpeedBadge(holding: holding),
-                          ListenableBuilder(
-                            listenable: osd,
-                            builder: (context, _) => _Osd(
-                              state: this,
-                              visible: osd.visible,
-                              panel: osd.panel,
+                        if (!inPip || pip.overApp)
+                          PaFoldPane(
+                            side: PaFoldSide.second,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                ListenableBuilder(
+                                  listenable: osd,
+                                  builder: (context, _) => _Osd(
+                                    state: this,
+                                    visible: osd.visible,
+                                    panel: osd.panel,
+                                  ),
+                                ),
+                                _SkipButtonLayer(state: this),
+                                ListenableBuilder(
+                                  listenable: Listenable.merge([
+                                    upNext,
+                                    barHeight,
+                                  ]),
+                                  builder: (context, _) => upNext.visible
+                                      ? _UpNextCard(state: this)
+                                      : const SizedBox.shrink(),
+                                ),
+                                _SleepTimerLayer(state: this),
+                                _PlaybackErrorLayer(state: this),
+                              ],
                             ),
-                          ),
-                          _SkipButtonLayer(state: this),
-                          ListenableBuilder(
-                            listenable: Listenable.merge([upNext, barHeight]),
-                            builder: (context, _) => upNext.visible
-                                ? _UpNextCard(state: this)
-                                : const SizedBox.shrink(),
-                          ),
-                          _SleepTimerLayer(state: this),
-                          _PlaybackErrorLayer(state: this),
-                        ] else if (pip.window)
+                          )
+                        else if (pip.window)
                           _MiniWindowControls(state: this),
                       ],
                     ),
@@ -2715,11 +2746,16 @@ class _DimLayer extends StatelessWidget {
 class _AboveBar extends StatelessWidget {
   const _AboveBar({
     required this.state,
+    required this.window,
     required this.enabled,
     required this.builder,
   });
 
   final PlayerScreenState state;
+
+  /// The size of the player's window. The pane of the picture is smaller when
+  /// the bar is on the other side of a fold and covers nothing (UI-080).
+  final Size window;
   final bool enabled;
   final Widget Function(double clear) builder;
 
@@ -2727,7 +2763,9 @@ class _AboveBar extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([state.osd, state.barHeight]),
     builder: (context, _) {
-      final bar = state.barHeight.value;
+      final bar = MediaQuery.sizeOf(context) == window
+          ? state.barHeight.value
+          : null;
       return TweenAnimationBuilder<double>(
         tween: Tween(
           end: enabled && state.osd.visible && bar != null ? bar + 8 : 0,

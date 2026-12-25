@@ -11,6 +11,7 @@ import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../widgets/anchored_grid.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
@@ -313,8 +314,9 @@ class AlbumGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    return SliverGrid(
+    return AnchoredSliverGrid(
       gridDelegate: CardGridDelegate(
+        foldGutter: d.foldGutter,
         minItemWidth: d.albumWidth,
         mainSpacing: 18,
         crossSpacing: d.gap,
@@ -444,6 +446,9 @@ class MusicPage extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: CustomScrollView(
           clipBehavior: Clip.none,
           slivers: [

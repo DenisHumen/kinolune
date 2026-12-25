@@ -49,6 +49,12 @@ class SceneDelegate: FlutterSceneDelegate {
 /// (downloads, NET-022; the car, MUS-014) Dart already runs in an engine without
 /// a screen, and this one shows it: see AppEngine.
 final class MainViewController: FlutterViewController {
+  // UI-080: the fold of a half-open iPhone Duo.
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    DeviceFold.shared.watch(view)
+  }
+
   // UI-081: the buttons of an iPad window over the corner.
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()

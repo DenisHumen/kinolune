@@ -402,7 +402,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final box = SizedBox(height: height, child: child);
     if (!d.isDesktop) return box;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: SizedBox(width: _fieldWidth, child: box),
@@ -694,9 +694,7 @@ class SearchGroupView extends StatelessWidget {
               for (var i = 0; i < hits.items.length; i++)
                 hits.section == SearchSection.tracks
                     ? Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: d.pageInsets.left,
-                        ),
+                        padding: d.pageSides,
                         child: _tile(context, hits, i, remember),
                       )
                     : _tile(context, hits, i, remember),
@@ -736,9 +734,11 @@ class _PersonalTile extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: d.pageInsets.left - 8,
-        vertical: 2,
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left - 8,
+        2,
+        d.pageInsets.right - 8,
+        2,
       ),
       child: KFocusable(
         onActivate: onTap,
@@ -847,7 +847,7 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
             body = SearchGroupView(hits: hits, remember: remember);
           } else {
             body = Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: FocusTraversalGroup(
                 child: Wrap(
                   spacing: d.gap,
@@ -929,7 +929,7 @@ class _HistoryListState extends State<_HistoryList> {
     final l = context.l10n;
     final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: FocusTraversalGroup(

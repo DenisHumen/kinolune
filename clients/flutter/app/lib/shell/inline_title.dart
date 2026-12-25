@@ -168,7 +168,8 @@ class InlineTitleBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
+    final inset = MediaQuery.paddingOf(context);
+    final top = inset.top;
     final still = PaMotion.of(context).reduceMotion;
     return Positioned(
       left: 0,
@@ -187,12 +188,17 @@ class InlineTitleBar extends StatelessWidget {
                     duration: Duration(milliseconds: still ? 0 : 180),
                     child: shown == null
                         ? const SizedBox.expand()
-                        : _bar(context, top, shown.title),
+                        : _bar(context, inset, shown.title),
                   ),
                 ),
               ),
               if (shown?.action case final action?)
-                Positioned(right: 12, bottom: 0, top: top, child: action),
+                Positioned(
+                  right: 12 + inset.right,
+                  bottom: 0,
+                  top: top,
+                  child: action,
+                ),
             ],
           );
         },
@@ -200,13 +206,17 @@ class InlineTitleBar extends StatelessWidget {
     );
   }
 
-  Widget _bar(BuildContext context, double top, String title) {
+  Widget _bar(BuildContext context, EdgeInsets inset, String title) {
     final solid = PaGlassSettings.modeOf(context) == PaGlassMode.opaque;
     final bar = ColoredBox(
       key: const ValueKey('inline-title'),
       color: KColors.bgBase.withValues(alpha: solid ? 1 : .78),
       child: Padding(
-        padding: EdgeInsets.only(top: top, left: 72, right: 72),
+        padding: EdgeInsets.only(
+          top: inset.top,
+          left: 72 + inset.left,
+          right: 72 + inset.right,
+        ),
         child: Center(
           child: ExcludeSemantics(
             child: Text(

@@ -155,7 +155,7 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
         .where((f) => f.kind != TwitchSavedKind.recording)
         .toList();
     final loaded = _saved != null;
-    final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final pad = d.pageSides;
     return Scaffold(
       key: const ValueKey('twitch-archive-page'),
       body: ListView(
@@ -261,9 +261,11 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: d.pageInsets.left,
-        vertical: 24,
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left,
+        24,
+        d.pageInsets.right,
+        24,
       ),
       child: Text(text),
     );
@@ -765,7 +767,7 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
           PageTitle(l.twitchRuleTitle(widget.displayName)),
           if (rule != null) ...[
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: SettingsSection(
                 icon: Icons.radio_button_checked,
                 title: l.twitchRuleAuto,
@@ -802,7 +804,7 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: SettingsSection(
                 icon: Icons.auto_delete_outlined,
                 title: l.twitchRuleRetention,
@@ -842,7 +844,7 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: SettingsSection(
                 icon: Icons.category_outlined,
                 title: l.twitchRuleCategories,
@@ -894,9 +896,11 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
             ),
             if (_saved)
               Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: d.pageInsets.left,
-                  vertical: 8,
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  8,
+                  d.pageInsets.right,
+                  8,
                 ),
                 child: Align(
                   alignment: Alignment.centerLeft,
@@ -1082,7 +1086,7 @@ class _TwitchArchiveSettingsScreenState
     final l = context.l10n;
     final s = _s;
     final theme = Theme.of(context);
-    final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final pad = d.pageSides;
     return Scaffold(
       key: const ValueKey('twitch-archive-settings-page'),
       body: ListView(
