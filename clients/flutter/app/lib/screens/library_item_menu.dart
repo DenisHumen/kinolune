@@ -877,12 +877,24 @@ String _label(
 
 /// Plays a movie from its saved position; a show from its episode in
 /// progress, else its first unwatched episode, else the first one.
-Future<void> playLibraryItem(BuildContext context, LibraryItem item) async {
+/// [wanted] and [clear]: as in [playVideo].
+Future<void> playLibraryItem(
+  BuildContext context,
+  LibraryItem item, {
+  bool Function()? wanted,
+  Future<bool> Function()? clear,
+}) async {
   final library = Services.read(context).library;
   if (item.kind != ItemKind.show) {
     final start = resumePositionMs(await library.progress(item.id));
     if (context.mounted) {
-      await playVideo(context, item, startPositionMs: start);
+      await playVideo(
+        context,
+        item,
+        startPositionMs: start,
+        wanted: wanted,
+        clear: clear,
+      );
     }
     return;
   }
@@ -907,7 +919,13 @@ Future<void> playLibraryItem(BuildContext context, LibraryItem item) async {
   }
   next ??= episodes.first;
   if (context.mounted) {
-    await playVideo(context, next, startPositionMs: start);
+    await playVideo(
+      context,
+      next,
+      startPositionMs: start,
+      wanted: wanted,
+      clear: clear,
+    );
   }
 }
 

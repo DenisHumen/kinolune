@@ -84,6 +84,9 @@ import '../widgets/k_overlays.dart';
 /// [then]: what plays after it (a playlist, UI-083) instead of the next
 /// episode of the show.
 ///
+/// [clear] is asked once the title is known to play here, before anything
+/// starts (BUG-272): it closes what plays now. False: not wanted any more.
+///
 /// [opened] (UI-079): the files the user opened together, this item first;
 /// they play one after another instead of the next episode.
 ///
@@ -99,6 +102,7 @@ Future<void> playVideo(
   int? positionAtMs,
   ServerTranscode? transcode,
   bool askVersion = true,
+  Future<bool> Function()? clear,
   void Function(Unplayable reason)? onUnplayable,
   List<LibraryItem>? then,
 }) async {
@@ -125,6 +129,8 @@ Future<void> playVideo(
     onUnplayable(reason);
     return;
   }
+  if (clear != null && !await clear()) return;
+  if (!context.mounted || dropped()) return;
   final l = context.l10n;
   // MUS-003: music is global state; a video pauses it and offers it back.
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -818,10 +824,10 @@ Future<UpNextItem?> Function()? _openedLoader(
   AppServices services,
   AppLocalizations l,
   List<OpenedFile> files,
-  JellyfinReporter reporter, [
-  _EngineRef? playing,
+  JellyfinReporter reporter,
+  _EngineRef playing,
   TraktScrobbler? trakt,
-]) {
+) {
   final at = files.indexWhere((f) => f.item?.unplayable == null);
   if (at < 0) return null;
   final next = files[at];
@@ -843,7 +849,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         // The other devices do not hear about this file.
         onStart: () {
           reporter.close();
-          handoff.end();
+          handoff.leave(player: playing.player);
         },
         loadNext: loadNext,
       );
@@ -856,7 +862,12 @@ Future<UpNextItem?> Function()? _openedLoader(
       // After a file outside the library there is no session to go on with.
       onStart: () {
         if (handoff.playingItemId != null) return;
-        handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+        playing.player = handoff.begin(
+          item.id,
+          start,
+          durationMs: item.durationMs ?? 0,
+          player: playing.player,
+        );
       },
       loadNext: loadNext,
     );
@@ -900,18 +911,22 @@ Future<void> playLooseFile(
   final known = after.any((f) => f.item != null);
   final reporter = JellyfinReporter(services.jellyfin);
   final trakt = known ? TraktScrobbler(services.trakt) : null;
+  final handoff = services.handoff;
+  final player = Object();
+  final playing = _EngineRef()..player = player;
   await playOutsideLibrary(
     context,
     request,
+    // BUG-272: its session needs the engine, as in [playVideo].
     engineFactory: known
-        ? services.handoff.engineFactory(services.filmEngineFactory)
+        ? handoff.engineFactory(services.filmEngineFactory, player: player)
         : services.filmEngineFactory,
-    loadNext: _openedLoader(services, l, after, reporter, null, trakt),
+    loadNext: _openedLoader(services, l, after, reporter, playing, trakt),
   );
   if (!known) return;
   reporter.close();
   trakt?.close();
-  services.handoff.end();
+  handoff.end(player: player);
 }
 
 void openNowPlaying(BuildContext context) {
