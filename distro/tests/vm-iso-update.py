@@ -511,7 +511,7 @@ def cut():
     v, h = up()
     record("power cut in the middle of the download: the old version starts", v == old and h and shas() == KEEP, v)
     update_to(want, "the same update after that power cut")
-    for delay in (0.5, 2, 4, 6, 8, 10, 13, 17):
+    for delay in (0.5, 1, 1.5, 2, 2.5, 3, 4, 6, 9, 13):
         old, want = version(), publish()
         agent("/v1/update/check"), idle()
         agent("/v1/update/download"), idle()
@@ -519,14 +519,27 @@ def cut():
         time.sleep(delay)
         V.power_cut()
         V.start()
-        try:
-            v, h = up()
-        except RuntimeError as e:
-            record(f"power cut {delay} s into applying: the system starts", False, e)
-            raise
+        v, h = up()  # no SSH in ten minutes: the exception ends the scenario as failed
         record(f"power cut {delay} s into applying: the system starts", v in (old, want) and h and shas() == KEEP, f"{old} -> {want}: booted {v}, healthy {h}")
-        if v != want:
+        if idle().get("rollback_queued"):
+            stuck(delay, old, want)
+        if version() != want:
             update_to(want, f"the update again after the cut at {delay} s")
+
+
+def stuck(delay, old, want):
+    """The cut hit the switch of the boot entries: the agent takes it for a queued rollback."""
+    r = agent("/v1/update/apply", {"when": "now"})
+    st = idle()
+    record(f"fact: boot entries after the cut at {delay} s", None, ssh("ostree admin status; ls -l /boot/ /boot/loader/entries; grep -H ostree= /boot/loader/entries/*", check=False))
+    record(f"after the cut at {delay} s the update can be asked for again", "rollback-queued" not in json.dumps(st.get("update", {}).get("last_error")),
+           f"{json.dumps(r)[:200]} {json.dumps(st.get('update', {}).get('last_error'))}")
+    ssh("head -c 1M /dev/urandom > /var/srv/written-after-the-cut; sync")
+    b = boot_id()
+    ssh("systemctl reboot", check=False)
+    v, h = wait_reboot(b)
+    record(f"a plain restart after the cut at {delay} s", h and v in (old, want) and shas() == KEEP and "ok" in ssh("test -s /var/srv/written-after-the-cut && echo ok", check=False),
+           f"{old} -> {want}: booted {v}, healthy {h}, still queued {idle().get('rollback_queued')}")
 
 
 def net():
