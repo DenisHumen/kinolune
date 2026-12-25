@@ -259,6 +259,7 @@ impl Catalog {
         if applied == pa_sync::profiles::Applied::Deleted {
             // Its recent chat too (TWI-053).
             self.chat_drop_strangers(&conn);
+            self.taste_drop_strangers(&conn);
         }
         Ok(matches!(
             applied,

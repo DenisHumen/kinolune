@@ -80,7 +80,10 @@
 //!   (LIB-018): local folders by default, SMB and WebDAV through the
 //!   source manager ([`SourcesConnector`], `pa-sources`), without mounting
 //!   anything; [`SourceOpener`] serves them to the loopback HTTP proxy
-//!   (`pa-proxy`) for playback.
+//!   (`pa-proxy`) for playback;
+//! - «Для вас сейчас» (DSN-018, [`for_you`]): what the profile watches on
+//!   this device and the row made from it, in a file of its own that never
+//!   leaves the device.
 //!
 //! Discs (LIB-017): a Blu-ray folder (`BDMV/`), a DVD folder (`VIDEO_TS/`)
 //! and a disc image (`.iso`) are one movie each, named by the disc folder or
@@ -138,6 +141,7 @@ mod folder_pace;
 mod folder_probe;
 pub mod folder_rules;
 mod folder_sync;
+pub mod for_you;
 pub mod frame_search;
 pub mod franchise;
 mod guard;
@@ -219,6 +223,7 @@ pub use external_titles::{ExternalTitle, TitleKind};
 pub use folder_probe::FolderJournal;
 pub use folder_rules::{FolderRuleInfo, ReleaseTemplate};
 pub use folder_sync::{FOLDER_UNPAIRED, FolderSyncMode, FolderSyncRun, FolderSyncStatus};
+pub use for_you::{ForYou, ForYouItem, Moment, RecommendationsState, Why};
 pub use frame_search::{
     FfmpegFrames, FrameReader, FrameSearchOptions, FrameSearchProgress, FrameSearchReport,
     FrameSource,
@@ -323,6 +328,9 @@ pub struct Catalog {
     integrity: Mutex<Integrity>,
     /// The definitions of achievements in use (SUB-020).
     achievement_defs: RwLock<achievements::Definitions>,
+    /// Recording for «Для вас сейчас» (DSN-018). Locked after `conn`, never
+    /// before.
+    taste: Mutex<for_you::TasteState>,
     /// [`Catalog::set_utc_offset`].
     utc_offset_min: AtomicI32,
 }
@@ -382,6 +390,7 @@ impl Catalog {
             folder_sync: Mutex::new(()),
             folder_vfs: Mutex::new(folder_probe::FolderVfs::default()),
             achievement_defs: RwLock::default(),
+            taste: Mutex::default(),
             utc_offset_min: AtomicI32::new(0),
             // `open_repairing` has just checked it.
             integrity: Mutex::new(Integrity {

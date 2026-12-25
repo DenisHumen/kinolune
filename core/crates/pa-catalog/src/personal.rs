@@ -39,6 +39,7 @@ use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_model::MediaKey;
 use pa_scanner::MediaKind;
 
+use crate::for_you::Hidden;
 use crate::items::{self, ItemRef, relative};
 use crate::labels::{LabelSpace, Labels};
 use crate::profiles::PinVerdict;
@@ -453,6 +454,9 @@ impl Catalog {
             };
             self.require_unlocked(&conn, id)?;
         }
+        if content == ContentType::Personal {
+            self.taste_will_forget();
+        }
         let tx = conn.transaction()?;
         lib::set_content_type(&tx, source_id, content).map_err(invalid)?;
         if let Some(h) = holder {
@@ -466,6 +470,9 @@ impl Catalog {
             }
         }
         tx.commit()?;
+        if content == ContentType::Personal {
+            self.taste_forgets_hidden(&conn, Hidden::AnyOrLost);
+        }
         pa_library::search::sync(&conn)?;
         drop(conn);
         // UI-034: a source other devices know leaves them now that it is
@@ -485,9 +492,11 @@ impl Catalog {
         if lib::content_type(&conn, source_id)?.is_none() {
             return Err(Error::NotFound(format!("source {source_id}")));
         }
+        self.taste_will_forget();
         let tx = conn.transaction()?;
         lib::add_folder(&tx, id, source_id, path, now_ms()).map_err(invalid)?;
         tx.commit()?;
+        self.taste_forgets_hidden(&conn, Hidden::AnyOrLost);
         pa_library::search::sync(&conn)?;
         Ok(())
     }
@@ -520,6 +529,9 @@ impl Catalog {
         let tx = conn.transaction()?;
         lib::move_files(&tx, id, &files, now_ms())?;
         tx.commit()?;
+        if let Some(work) = crate::for_you::work_of_item(&conn, item)? {
+            self.taste_forgets_hidden(&conn, Hidden::Work(work));
+        }
         pa_library::search::sync(&conn)?;
         Ok(files.len())
     }

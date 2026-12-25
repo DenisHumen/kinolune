@@ -3091,6 +3091,301 @@
   "fixMatchFieldYear": "Year",
   "fixMatchTmdbHelper": "From the address of the title on themoviedb.org",
   "fixMatchUpdated": "Match updated",
+  "forYouGenreAction": "action",
+  "@forYouGenreAction": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreAdventure": "adventures",
+  "@forYouGenreAdventure": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreAnimation": "animation",
+  "@forYouGenreAnimation": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreComedy": "comedies",
+  "@forYouGenreComedy": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreCrime": "crime",
+  "@forYouGenreCrime": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreDocumentary": "documentaries",
+  "@forYouGenreDocumentary": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreDrama": "dramas",
+  "@forYouGenreDrama": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreFamily": "family titles",
+  "@forYouGenreFamily": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreFantasy": "fantasy",
+  "@forYouGenreFantasy": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreHistory": "historical titles",
+  "@forYouGenreHistory": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreHorror": "horror",
+  "@forYouGenreHorror": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreMusic": "titles about music",
+  "@forYouGenreMusic": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreMystery": "mysteries",
+  "@forYouGenreMystery": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreRomance": "romances",
+  "@forYouGenreRomance": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreScienceFiction": "science fiction",
+  "@forYouGenreScienceFiction": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreThriller": "thrillers",
+  "@forYouGenreThriller": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreWar": "titles about war",
+  "@forYouGenreWar": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouGenreWestern": "westerns",
+  "@forYouGenreWestern": {
+    "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
+  },
+  "forYouLessLikeThis": "Fewer like this",
+  "@forYouLessLikeThis": {
+    "description": "Menu of a card in «For you now»: do not offer it, and fewer titles like it."
+  },
+  "forYouLessLikeThisDone": "You’ll see fewer like this",
+  "@forYouLessLikeThisDone": {
+    "description": "After «Fewer like this», with Undo."
+  },
+  "forYouNotInterested": "Not interested",
+  "@forYouNotInterested": {
+    "description": "Menu of a card in «For you now»: do not offer this title again."
+  },
+  "forYouNotInterestedDone": "Won’t be suggested again",
+  "@forYouNotInterestedDone": {
+    "description": "After «Not interested», with Undo."
+  },
+  "forYouReasonActor": "You finished {count, plural, one{{count} film} other{{count} films}} with {name}",
+  "@forYouReasonActor": {
+    "description": "Why a title is offered. The name is not declined.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String",
+        "example": "Agnes Varda"
+      }
+    }
+  },
+  "forYouReasonActorTitles": "You finished {count, plural, one{{count} title} other{{count} titles}} with {name}",
+  "@forYouReasonActorTitles": {
+    "description": "The same when there is a show among them.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String",
+        "example": "Agnes Varda"
+      }
+    }
+  },
+  "forYouReasonBecauseOf": "You finished “{title}”",
+  "@forYouReasonBecauseOf": {
+    "description": "Why a title is offered: the same franchise or director.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "forYouReasonDay": "You often watch {genre} in the afternoon",
+  "@forYouReasonDay": {
+    "description": "Why titles are offered in «For you now».",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonDayWeekdays": "You often watch {genre} on weekday afternoons",
+  "@forYouReasonDayWeekdays": {
+    "description": "Why titles are offered: only on working days.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonDayWeekends": "You often watch {genre} on weekend afternoons",
+  "@forYouReasonDayWeekends": {
+    "description": "Why titles are offered: only at weekends.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonDirector": "You finished {count, plural, one{{count} film} other{{count} films}} directed by {name}",
+  "@forYouReasonDirector": {
+    "description": "Why a title is offered. The name is not declined.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String",
+        "example": "Agnes Varda"
+      }
+    }
+  },
+  "forYouReasonDirectorTitles": "You finished {count, plural, one{{count} title} other{{count} titles}} directed by {name}",
+  "@forYouReasonDirectorTitles": {
+    "description": "The same when there is a show among them.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String",
+        "example": "Agnes Varda"
+      }
+    }
+  },
+  "forYouReasonEvening": "You often watch {genre} in the evening",
+  "@forYouReasonEvening": {
+    "description": "Why titles are offered in «For you now».",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonEveningWeekdays": "You often watch {genre} on weekday evenings",
+  "@forYouReasonEveningWeekdays": {
+    "description": "Why titles are offered: only on working days.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonEveningWeekends": "You often watch {genre} on weekend evenings",
+  "@forYouReasonEveningWeekends": {
+    "description": "Why titles are offered: only at weekends.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonGenre": "You often watch {genre}",
+  "@forYouReasonGenre": {
+    "description": "Why titles are offered.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonHalloween": "For Halloween",
+  "@forYouReasonHalloween": {
+    "description": "Why a horror film is offered on 31 October."
+  },
+  "forYouReasonLongAgo": "You started this and did not finish",
+  "@forYouReasonLongAgo": {
+    "description": "Why a title is offered."
+  },
+  "forYouReasonMorning": "You often watch {genre} in the morning",
+  "@forYouReasonMorning": {
+    "description": "Why titles are offered in «For you now».",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonMorningWeekdays": "You often watch {genre} on weekday mornings",
+  "@forYouReasonMorningWeekdays": {
+    "description": "Why titles are offered: only on working days.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonMorningWeekends": "You often watch {genre} on weekend mornings",
+  "@forYouReasonMorningWeekends": {
+    "description": "Why titles are offered: only at weekends.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonNight": "You often watch {genre} at night",
+  "@forYouReasonNight": {
+    "description": "Why titles are offered in «For you now».",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonNightWeekdays": "You often watch {genre} on weekday nights",
+  "@forYouReasonNightWeekdays": {
+    "description": "Why titles are offered: only on working days.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonNightWeekends": "You often watch {genre} on weekend nights",
+  "@forYouReasonNightWeekends": {
+    "description": "Why titles are offered: only at weekends.",
+    "placeholders": {
+      "genre": {
+        "type": "String",
+        "example": "comedies"
+      }
+    }
+  },
+  "forYouReasonValentine": "For Valentine’s Day",
+  "@forYouReasonValentine": {
+    "description": "Why a romance is offered on 14 February."
+  },
+  "forYouTitle": "For you now",
+  "@forYouTitle": {
+    "description": "A row of Home: titles for this profile at this time of the day."
+  },
   "formatAllWatched": "watched",
   "@formatAllWatched": {
     "description": "UI-056: instead of the time left when every episode is watched."
@@ -8890,17 +9185,85 @@
       }
     }
   },
-  "settingsRecommendationsSubtitle": "Picks follow what and when you watch",
+  "settingsRecommendationsClear": "Clear the picks history",
+  "@settingsRecommendationsClear": {
+    "description": "A row of settings and the title of its question."
+  },
+  "settingsRecommendationsClearBody": "Kinolune will forget what and when you watched, and what you marked “Not interested”. Watched marks and saved positions stay. This cannot be undone.",
+  "@settingsRecommendationsClearBody": {
+    "description": "The question before clearing."
+  },
+  "settingsRecommendationsClearDone": "The picks history is cleared",
+  "@settingsRecommendationsClearDone": {
+    "description": "After clearing."
+  },
+  "settingsRecommendationsFailed": "That did not work. Try again.",
+  "@settingsRecommendationsFailed": {
+    "description": "Clearing or bringing back failed."
+  },
+  "settingsRecommendationsHidden": "Hidden from picks",
+  "@settingsRecommendationsHidden": {
+    "description": "Titles marked «Not interested»."
+  },
+  "settingsRecommendationsHiddenBack": "Bring all back",
+  "@settingsRecommendationsHiddenBack": {
+    "description": "Button: every title marked «Not interested» may be offered again."
+  },
+  "settingsRecommendationsHiddenBackDone": "They may be suggested again",
+  "@settingsRecommendationsHiddenBackDone": {
+    "description": "After «Bring all back»."
+  },
+  "settingsRecommendationsHiddenCount": "{count, plural, one{{count} title} other{{count} titles}}",
+  "@settingsRecommendationsHiddenCount": {
+    "description": "How many titles are hidden from picks.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRecommendationsKept": "Remembered",
+  "@settingsRecommendationsKept": {
+    "description": "How much is in the journal."
+  },
+  "settingsRecommendationsKeptNothing": "Nothing yet",
+  "@settingsRecommendationsKeptNothing": {
+    "description": "The journal is empty."
+  },
+  "settingsRecommendationsKeptOff": "{kept} · nothing new is remembered",
+  "@settingsRecommendationsKeptOff": {
+    "description": "How much is in the journal while the switch is off.",
+    "placeholders": {
+      "kept": {
+        "type": "String",
+        "example": "42 viewings since October 3, 2026"
+      }
+    }
+  },
+  "settingsRecommendationsKeptSince": "{count, plural, one{{count} viewing} other{{count} viewings}} since {date}",
+  "@settingsRecommendationsKeptSince": {
+    "description": "How much is in the journal and since when.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String",
+        "example": "October 3, 2026"
+      }
+    }
+  },
+  "settingsRecommendationsSubtitle": "The “For you now” row on Home follows what and when you watch",
   "@settingsRecommendationsSubtitle": {
-    "description": "LIB-032: Settings section and switch for on-device personal picks."
+    "description": "Under the title of the section."
   },
   "settingsRecommendationsSwitch": "Use my viewing",
   "@settingsRecommendationsSwitch": {
     "description": "LIB-032: Settings section and switch for on-device personal picks."
   },
-  "settingsRecommendationsSwitchSubtitle": "History and taste stay on this device and are never sent anywhere. Off: picks ignore what you watch.",
+  "settingsRecommendationsSwitchSubtitle": "The “For you now” row on Home comes from this. Kept on this device only.",
   "@settingsRecommendationsSwitchSubtitle": {
-    "description": "LIB-032: Settings section and switch for on-device personal picks."
+    "description": "Under the switch."
   },
   "settingsRecommendationsTitle": "Personal picks",
   "@settingsRecommendationsTitle": {

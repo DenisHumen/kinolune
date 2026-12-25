@@ -1605,6 +1605,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
       words: [
         l.settingsRecommendationsSubtitle,
         l.settingsRecommendationsSwitchSubtitle,
+        if (services.forYou.available) ...[
+          l.settingsRecommendationsHidden,
+          l.settingsRecommendationsClear,
+        ],
       ],
     ),
     _Entry(

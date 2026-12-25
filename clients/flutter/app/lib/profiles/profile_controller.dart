@@ -110,6 +110,10 @@ class ProfileController extends ChangeNotifier {
   /// is (UI-076: the place of a film cut off with the app).
   Future<void> Function()? beforeSwitch;
 
+  /// The core has another profile now; nothing of it is on the screen yet.
+  /// Not called for a wrong PIN: then nothing changed (DSN-018).
+  void Function()? onLeft;
+
   bool get available => store != null;
 
   List<LibraryProfile> _all = const [];
@@ -459,6 +463,7 @@ class ProfileController extends ChangeNotifier {
       }
       return PinCheck.wrong;
     }
+    onLeft?.call();
     _settingsUnlocked = false;
     _searchUnlocked = false;
     _pickerPending = false;
@@ -637,6 +642,7 @@ class ProfileController extends ChangeNotifier {
     if (self != null) {
       await _prefs.write(Preferences.profileHideTwitch(self.syncId), null);
       await _prefs.write(Preferences.profileJustWatch(self.syncId), null);
+      await _prefs.write(Preferences.profileRecommendations(self.syncId), null);
       _justWatch.remove(self.syncId);
     }
     await _reload();
