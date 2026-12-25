@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:pa_core/pa_core.dart' as core;
+import 'package:pa_library/pa_library.dart' show RustLibrary;
 
 import '../account/account_backend.dart';
 import '../account/account_controller.dart';
@@ -111,14 +112,16 @@ class ProviderProxyController extends ChangeNotifier {
     required this.allowed,
     required this.plus,
     this.account,
+    this.onTurnedOn,
   });
 
   /// With the app's account.
   factory ProviderProxyController.forAccount(
     ProviderProxyLink link,
     Preferences preferences,
-    AccountController account,
-  ) => ProviderProxyController(
+    AccountController account, {
+    VoidCallback? onTurnedOn,
+  }) => ProviderProxyController(
     link: link,
     preferences: preferences,
     accountId: () => account.account?.id,
@@ -131,6 +134,7 @@ class ProviderProxyController extends ChangeNotifier {
     allowed: () => account.allowedFeatures.contains('provider_quota'),
     plus: () => account.allowedFeatures.isNotEmpty,
     account: account,
+    onTurnedOn: onTurnedOn,
   );
 
   final ProviderProxyLink link;
@@ -139,7 +143,8 @@ class ProviderProxyController extends ChangeNotifier {
   /// The signed-in account, null when signed out.
   final String? Function() accountId;
 
-  /// A fresh `proxy` service token; throws [AccountException].
+  /// A fresh `proxy` service token; throws [AccountException], or what the
+  /// device key says.
   final Future<String> Function() token;
 
   /// The service refused the token.
@@ -158,6 +163,11 @@ class ProviderProxyController extends ChangeNotifier {
   /// Tells that the account changed.
   final Listenable? account;
 
+  /// The core may ask our service from now on: the user turned it on, or the
+  /// account came. Not called by [start], the app asks for metadata itself
+  /// then.
+  final VoidCallback? onTurnedOn;
+
   bool _enabled = false;
 
   /// The user's switch.
@@ -175,12 +185,13 @@ class ProviderProxyController extends ChangeNotifier {
   ProviderProxyStatus get status => link.status();
 
   (String?, bool)? _applied;
+  bool _on = false;
 
   Future<void> start() async {
     _enabled = await preferences.read(Preferences.providerProxy) == 'true';
     await link.connect(_access);
     account?.addListener(_apply);
-    _apply();
+    _apply(starting: true);
   }
 
   Future<void> setEnabled(bool value) async {
@@ -190,25 +201,34 @@ class ProviderProxyController extends ChangeNotifier {
     await preferences.write(Preferences.providerProxy, value ? 'true' : null);
   }
 
-  void _apply() {
+  void _apply({bool starting = false}) {
     final now = (accountId(), _enabled && offered);
     if (now != _applied) {
       _applied = now;
       link.set(enabled: now.$2);
     }
+    final turnedOn = now.$2 && !_on;
+    _on = now.$2;
     notifyListeners();
+    if (turnedOn && !starting) onTurnedOn?.call();
   }
 
+  /// Never throws: the core cannot take an error from here, and its run
+  /// would end with it.
   Future<ProviderProxyAccess?> _access(bool renew) async {
-    final id = accountId();
-    final url = baseUrl();
-    if (!_enabled || !offered || id == null || url == null) return null;
-    if (renew) dropToken();
     try {
+      final id = accountId();
+      final url = baseUrl();
+      if (!_enabled || !offered || id == null || url == null) return null;
+      if (renew) dropToken();
       final t = await token();
       // Another account meanwhile: the token is not of `id`.
       return accountId() == id ? (baseUrl: url, accountId: id, token: t) : null;
     } on AccountException {
+      return null;
+    } catch (e) {
+      // The device key or the secret store: locked, silent, unavailable.
+      debugPrint('No token for the metadata service: ${e.runtimeType}');
       return null;
     }
   }
@@ -230,6 +250,12 @@ Future<ProviderProxyController> startProviderProxy(AppServices services) async {
     const CoreProviderProxyLink(),
     services.preferences,
     sharedAccountController(services.secureStore),
+    // As with a new key of the user's own: what it can find is fetched
+    // without a rescan.
+    onTurnedOn: () {
+      final library = services.library;
+      if (library is RustLibrary) library.fetchPendingMetadata();
+    },
   );
   await c.start();
   return c;

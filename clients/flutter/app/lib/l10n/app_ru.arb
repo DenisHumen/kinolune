@@ -2855,6 +2855,7 @@
   "subtitlesOnlineNoAccount": "Без входа: лимит скачиваний — на адрес сети",
   "subtitlesOnlineNoKeyHint": "В этой сборке нет ключа OpenSubtitles. Получите бесплатный ключ на opensubtitles.com (Профиль → API consumers) и вставьте его сюда.",
   "subtitlesOnlinePassword": "Пароль",
+  "subtitlesOnlinePlusKeyHint": "Субтитры приходят через Kinolune+: свой ключ нужен, только если хотите пользоваться им.",
   "subtitlesOnlineQuota": "Вход выполнен. Осталось скачиваний сегодня: {left} из {allowed}",
   "subtitlesOnlineSaved": "Настройки OpenSubtitles сохранены",
   "subtitlesOnlineSignedIn": "Вход выполнен",

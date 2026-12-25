@@ -7,15 +7,20 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/device_keys.dart';
+import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/plus/provider_proxy.dart';
 import 'package:kinolune/plus/provider_proxy_tile.dart';
+import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/subtitles/opensubtitles_section.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_account_backend.dart';
 import 'support/fake_device_keys.dart';
+import 'support/test_app.dart';
 
 class _Core implements ProviderProxyLink {
   final sets = <bool>[];
@@ -34,6 +39,11 @@ class _Core implements ProviderProxyLink {
   ProviderProxyStatus status() => now;
 }
 
+class _NoKeys extends FakeLibrary {
+  @override
+  bool get openSubtitlesHasProjectKey => false;
+}
+
 class _Account extends ChangeNotifier {
   void changed() => notifyListeners();
 }
@@ -46,6 +56,7 @@ void main() {
   late bool plus;
   late bool given;
   late int dropped;
+  late int turnedOn;
   Object? fail;
 
   setUp(() {
@@ -56,6 +67,7 @@ void main() {
     plus = true;
     given = true;
     dropped = 0;
+    turnedOn = 0;
     fail = null;
   });
 
@@ -72,6 +84,7 @@ void main() {
     allowed: () => plus && given,
     plus: () => plus,
     account: account,
+    onTurnedOn: () => turnedOn++,
   );
 
   test('off until the user turns it on, and then remembered', () async {
@@ -132,6 +145,47 @@ void main() {
     expect(dropped, 1);
     fail = const AccountException('plus_required');
     expect(await core.access!(false), isNull);
+    // A locked phone, a silent key store (BUG-259), anything: an error here
+    // would end the metadata run of the core.
+    for (final e in [
+      const DeviceKeyException('locked'),
+      const DeviceKeyException('timeout'),
+      StateError('x'),
+    ]) {
+      fail = e;
+      expect(await core.access!(false), isNull);
+    }
+    fail = null;
+    expect(await core.access!(false), isNotNull);
+  });
+
+  test('what waits for metadata is asked for when it turns on', () async {
+    final c = controller();
+    await c.start();
+    expect(turnedOn, 0);
+    await c.setEnabled(true);
+    expect(turnedOn, 1);
+    account.changed();
+    expect(turnedOn, 1, reason: 'it was on');
+    await c.setEnabled(false);
+    expect(turnedOn, 1);
+    await c.setEnabled(true);
+    expect(turnedOn, 2);
+    c.dispose();
+
+    // The next start: the app asks by itself, unless the account comes
+    // later than that.
+    final next = controller();
+    await next.start();
+    expect(turnedOn, 2);
+    next.dispose();
+    id = null;
+    final late = controller();
+    await late.start();
+    expect(turnedOn, 2);
+    id = 'acc';
+    account.changed();
+    expect(turnedOn, 3);
   });
 
   // UI-076 opens the services after the first screen: ours must be there
@@ -342,6 +396,42 @@ void main() {
     await t.pump();
     expect(c.enabled, isFalse);
     expect(tile, findsNothing);
+  });
+
+  // A build without the OpenSubtitles key must not send a subscriber for one.
+  testWidgets('no key of OpenSubtitles is asked for while it is on', (t) async {
+    setSurface(t, const Size(900, 1400));
+    final services = AppServices(
+      library: _NoKeys(),
+      secureStore: MemorySecureStore(),
+    );
+    final c = controller();
+    await c.start();
+    providerProxy = c;
+    addTearDown(() => providerProxy = null);
+    await t.pumpWidget(
+      Services(
+        services: services,
+        child: MaterialApp(
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: kLocalizationsDelegates,
+          home: const Scaffold(
+            body: SingleChildScrollView(child: OpenSubtitlesSection()),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    final wanted = find.textContaining('This build has no OpenSubtitles key');
+    final optional = find.textContaining('Subtitles come through Kinolune+');
+    expect((wanted.evaluate().length, optional.evaluate().length), (1, 0));
+    await c.setEnabled(true);
+    await t.pump();
+    expect((wanted.evaluate().length, optional.evaluate().length), (0, 1));
+    given = false;
+    account.changed();
+    await t.pump();
+    expect((wanted.evaluate().length, optional.evaluate().length), (1, 0));
   });
 
   testWidgets('nothing is shown without Kinolune+', (t) async {

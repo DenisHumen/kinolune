@@ -11,6 +11,7 @@ import 'package:pa_library/pa_library.dart'
         OpenSubtitlesStatus;
 
 import '../l10n/l10n.dart';
+import '../plus/provider_proxy.dart';
 import '../services/app_services.dart';
 import '../services/secure_store.dart';
 import '../widgets/focusable.dart';
@@ -178,7 +179,17 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => switch (providerProxy) {
+    null => _section(context, throughPlus: false),
+    // SUB-014: with the switch on no key is needed.
+    final proxy => ListenableBuilder(
+      listenable: proxy,
+      builder: (context, _) =>
+          _section(context, throughPlus: proxy.enabled && proxy.offered),
+    ),
+  };
+
+  Widget _section(BuildContext context, {required bool throughPlus}) {
     final l = context.l10n;
     final theme = Theme.of(context);
     final library = Services.of(context).library;
@@ -210,10 +221,12 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
         ),
         SettingsField(
           fieldKey: const ValueKey('opensubtitles-key'),
-          label: hasProjectKey
+          label: hasProjectKey || throughPlus
               ? l.subtitlesOnlineApiKey
               : l.subtitlesOnlineApiKeyRequired,
-          hint: hasProjectKey
+          hint: throughPlus
+              ? l.subtitlesOnlinePlusKeyHint
+              : hasProjectKey
               ? l.subtitlesOnlineKeyHint
               : l.subtitlesOnlineNoKeyHint,
           controller: _key,
