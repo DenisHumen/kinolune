@@ -93,27 +93,6 @@ pub(crate) fn note_play(
     Ok(())
 }
 
-/// Genres come in the language of the descriptions; the conditions name
-/// them in English.
-fn genre_in_english(name: &str) -> String {
-    let name = name.to_lowercase();
-    match name.as_str() {
-        "ужасы" | "ужас" | "хоррор" | "жахи" | "горор" => "horror",
-        "комедия" | "комедія" => "comedy",
-        "фантастика"
-        | "научная фантастика"
-        | "нф и фэнтези"
-        | "наукова фантастика"
-        | "нф та фентезі"
-        | "sci-fi & fantasy" => "science fiction",
-        "документальный" | "документальное" | "документальний" => {
-            "documentary"
-        }
-        _ => return name,
-    }
-    .to_owned()
-}
-
 /// A movie or an episode: index of the work, season and number.
 type Item = (usize, Option<(u32, u32)>);
 
@@ -257,9 +236,10 @@ fn history(conn: &Connection, profile_id: i64) -> Result<History, Error> {
     let mut rows = stmt.query([])?;
     while let Some(r) = rows.next()? {
         if let Some(&i) = at.get(&r.get(0)?) {
-            let name = genre_in_english(&r.get::<_, String>(1)?);
-            if !works[i].genres.contains(&name) {
-                works[i].genres.push(name);
+            for name in pa_library::taste::genres::in_english(&r.get::<_, String>(1)?) {
+                if !works[i].genres.contains(&name) {
+                    works[i].genres.push(name);
+                }
             }
         }
     }

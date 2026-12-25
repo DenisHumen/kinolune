@@ -181,23 +181,23 @@ impl TasteStore {
         match Self::try_open(path) {
             Ok(store) => Ok(store),
             Err(e) if is_damaged(&e) => {
-                Self::remove(path)?;
+                Self::wipe(path)?;
                 Self::try_open(path)
             }
             Err(e) => Err(e),
         }
     }
 
-    /// Deletes the file.
-    pub fn remove(path: &Path) -> Result<(), Error> {
+    /// Empties the file, whatever is in it. It is not deleted: Windows would
+    /// refuse while something else has it open.
+    pub fn wipe(path: &Path) -> Result<(), Error> {
         let mut journal = path.as_os_str().to_owned();
         journal.push("-journal");
         for file in [path, Path::new(&journal)] {
-            match std::fs::remove_file(file) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(io(&e));
-                }
-                _ => {}
+            match std::fs::OpenOptions::new().write(true).open(file) {
+                Ok(f) => f.set_len(0).map_err(|e| io(&e))?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(io(&e)),
             }
         }
         Ok(())

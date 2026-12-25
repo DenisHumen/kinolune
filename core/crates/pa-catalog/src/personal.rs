@@ -453,19 +453,21 @@ impl Catalog {
             };
             self.require_unlocked(&conn, id)?;
         }
-        let tx = conn.transaction()?;
-        lib::set_content_type(&tx, source_id, content).map_err(invalid)?;
-        if let Some(h) = holder {
-            lib::remove_folder(&tx, h, source_id, "/")?;
-        }
-        if content == ContentType::Personal {
-            let id = library.unwrap_or_default();
-            lib::add_folder(&tx, id, source_id, "/", now_ms()).map_err(invalid)?;
-            if current != ContentType::Personal {
-                forget_recognition(&tx, source_id, None)?;
+        self.taste_forgets_personal(&mut conn, |conn| {
+            let tx = conn.transaction()?;
+            lib::set_content_type(&tx, source_id, content).map_err(invalid)?;
+            if let Some(h) = holder {
+                lib::remove_folder(&tx, h, source_id, "/")?;
             }
-        }
-        tx.commit()?;
+            if content == ContentType::Personal {
+                let id = library.unwrap_or_default();
+                lib::add_folder(&tx, id, source_id, "/", now_ms()).map_err(invalid)?;
+                if current != ContentType::Personal {
+                    forget_recognition(&tx, source_id, None)?;
+                }
+            }
+            Ok(tx.commit()?)
+        })?;
         pa_library::search::sync(&conn)?;
         drop(conn);
         // UI-034: a source other devices know leaves them now that it is
@@ -485,9 +487,11 @@ impl Catalog {
         if lib::content_type(&conn, source_id)?.is_none() {
             return Err(Error::NotFound(format!("source {source_id}")));
         }
-        let tx = conn.transaction()?;
-        lib::add_folder(&tx, id, source_id, path, now_ms()).map_err(invalid)?;
-        tx.commit()?;
+        self.taste_forgets_personal(&mut conn, |conn| {
+            let tx = conn.transaction()?;
+            lib::add_folder(&tx, id, source_id, path, now_ms()).map_err(invalid)?;
+            Ok(tx.commit()?)
+        })?;
         pa_library::search::sync(&conn)?;
         Ok(())
     }
@@ -517,9 +521,11 @@ impl Catalog {
         self.require_unlocked(&conn, id)?;
         crate::profiles::require_visible(&conn, item)?;
         let files = item_files(&conn, item)?;
-        let tx = conn.transaction()?;
-        lib::move_files(&tx, id, &files, now_ms())?;
-        tx.commit()?;
+        self.taste_forgets_personal(&mut conn, |conn| {
+            let tx = conn.transaction()?;
+            lib::move_files(&tx, id, &files, now_ms())?;
+            Ok(tx.commit()?)
+        })?;
         pa_library::search::sync(&conn)?;
         Ok(files.len())
     }
