@@ -154,6 +154,7 @@ in_ctr test -s /var/lib/kinolune-server/secrets.enc || fail "the old layout has 
 # Pretend an older server is installed: --version says 0.0.0-old.
 # shellcheck disable=SC2016 # expands inside the container
 in_ctr sh -c 'mv /usr/local/bin/alpha-media /usr/local/bin/alpha-media.real && printf "%s\n" "#!/bin/sh" "[ \"\$1\" = --version ] && { echo alpha-media 0.0.0-old; exit 0; }" "exec /usr/local/bin/alpha-media.real \"\$@\"" > /usr/local/bin/alpha-media && chmod 0755 /usr/local/bin/alpha-media'
+in_ctr sh -c 'echo install-server.sh 0.0.0-old > /etc/kinolune-server/installed-by'
 in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/4.log"
 grep -q 'updated: 0.0.0-old -> ' "$work/4.log" || fail "no update message"
 grep -q 'Setup code: ' "$work/4.log" || fail "the setup code was not printed again while the server is unclaimed"
@@ -175,6 +176,18 @@ done
 [[ -n $migrated ]] || { in_ctr journalctl -u kinolune-server --no-pager -n 40 >&2 || true; fail "no migration in the log"; }
 key_sum=$(in_ctr sha256sum /etc/kinolune-server/secrets.key)
 echo "OK: running again updated the server, kept the data and moved the key out of it"
+# A new version that ruins the databases and dies: the old program and the old
+# data come back (SRV-027).
+sums() { in_ctr sh -c 'sha256sum /usr/local/bin/alpha-media /var/lib/kinolune-server/secrets.enc /var/lib/kinolune-server/setup-code.txt /etc/kinolune-server/secrets.key'; }
+sums_before=$(sums)
+# shellcheck disable=SC2016 # expands inside the container
+in_ctr sh -c 'printf "%s\n" "#!/bin/sh" "[ \"\$1\" = --version ] && { echo alpha-media 9.9.9; exit 0; }" "cd /var/lib/kinolune-server" "for f in *.sqlite3 secrets.enc; do echo ruined > \$f; done" "exit 1" > /root/ruin && chmod 0755 /root/ruin'
+in_ctr sh /root/install-server.sh --from-file /root/ruin > "$work/4b.log" 2>&1 && fail "a broken update was called a success"
+grep -q 'the old one is back and works' "$work/4b.log" || { cat "$work/4b.log"; fail "the old server did not come back"; }
+health
+[[ $(sums) == "$sums_before" ]] || fail "the program or the data did not come back as they were"
+[[ -z $(in_ctr sh -c 'ls -d /usr/local/lib/kinolune-server.before-update /var/lib/kinolune-server/.before-update 2>/dev/null') ]] || fail "copies of the update are left"
+echo "OK: a broken update gives the old server back with its data"
 # The documented rotation of the token signing key (docs/user/*/13-server.md).
 in_ctr systemctl stop kinolune-server
 # (sudo -u in the docs; the stock images have no sudo, systemd-run is everywhere)

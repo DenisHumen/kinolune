@@ -293,6 +293,28 @@ jobs:
           DISTRO: ${{ matrix.distro }}
         run: packaging/server/test/install-smoke.sh "$DISTRO" dist/kinolune-server-*-x86_64-unknown-linux-musl.tar.gz
 
+  one-command:
+    # SRV-027: `install-server.sh --docker` on a computer without Docker.
+    name: --docker without Docker on ${{ matrix.distro }}
+    needs: meta
+    if: needs.meta.outputs.image != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [debian, ubuntu, fedora]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck packaging/server/install-server.sh packaging/server/test/*.sh
+      - name: From nothing to a server
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: packaging/server/test/one-command-smoke.sh "$DISTRO"
+
   image:
     name: image ${{ matrix.platform }}
     needs: meta
@@ -466,7 +488,7 @@ jobs:
 
   publish:
     name: GitHub Release
-    needs: [meta, binaries, install, manifest]
+    needs: [meta, binaries, install, one-command, manifest]
     if: needs.meta.outputs.release == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

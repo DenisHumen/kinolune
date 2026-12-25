@@ -10,7 +10,9 @@
 #      no write access; port 8487 taken by another program -> the next one;
 #   3. the computer reboots and the server comes back;
 #   4. the same line again updates it, keeps the data, port and folders;
-#      an image that does not start gives the old server back;
+#      an image that does not start gives the old server back, also after it
+#      ruined the database (SRV-027), and so does the next run after an
+#      update that was killed;
 #   5. --uninstall keeps the data, installing again brings it back, --purge
 #      deletes it;
 #   6. behind a bridge (as on Docker Desktop) the page gets the address;
@@ -93,12 +95,12 @@ docker save "$image" | docker exec -i "$ctr" docker load -q >/dev/null
 
 echo "--- 1. what is wrong, in words"
 root systemctl stop docker.socket docker
-line y > "$work/1a.log" 2>&1 && fail "installed without Docker running"
-grep -q 'sudo systemctl start docker' "$work/1a.log" || { cat "$work/1a.log"; fail "no word about a stopped Docker"; }
+line n > "$work/1a.log" 2>&1 && fail "went on with a stopped Docker after «no»"
+grep -q 'not running. Start it' "$work/1a.log" || { cat "$work/1a.log"; fail "no word about a stopped Docker"; }
 root systemctl start docker
 root rm /etc/sudoers.d/anna
 line y > "$work/1b.log" 2>&1 < /dev/null && fail "installed without the right to use Docker"
-grep -q 'usermod -aG docker' "$work/1b.log" || { cat "$work/1b.log"; fail "no word about the docker group"; }
+grep -q 'neither Docker nor sudo' "$work/1b.log" || { cat "$work/1b.log"; fail "no word about the missing rights"; }
 root sh -c 'echo "anna ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/anna'
 root usermod -aG docker anna
 line n > "$work/1c.log" && fail "went on after «no»"
@@ -149,7 +151,27 @@ docker save kinolune-docker-smoke-broken | docker exec -i "$ctr" docker load -q 
 use_image=kinolune-docker-smoke-broken use_timeout=5 line y > "$work/4b.log" && fail "a broken update was called a success"
 grep -q 'the old one is back' "$work/4b.log" || { cat "$work/4b.log"; fail "no word about the failed update"; }
 wait_health 8488
-echo "OK: updated with the same data, port and folders; a broken version gives the old one back"
+# A new version that got as far as the data: the old one must get them back
+# as they were (an older server cannot open a migrated database).
+sums() { root docker exec kinolune-server sh -c 'cd /var/lib/kinolune-server && sha256sum secrets.enc devices.json tls/server.crt setup-code.txt'; }
+sums_before=$(sums)
+printf 'FROM %s\nENTRYPOINT ["/bin/sh", "-c", "cd /var/lib/kinolune-server; for f in *.sqlite3 secrets.enc; do echo ruined > $f; done; sleep %s; exit 1"]\n' "$image" 1 | docker build -q -t kinolune-docker-smoke-ruin - >/dev/null
+printf 'FROM %s\nENTRYPOINT ["/bin/sh", "-c", "cd /var/lib/kinolune-server; for f in *.sqlite3 secrets.enc; do echo ruined > $f; done; sleep %s; exit 1"]\n' "$image" 600 | docker build -q -t kinolune-docker-smoke-hang - >/dev/null
+docker save kinolune-docker-smoke-ruin kinolune-docker-smoke-hang | docker exec -i "$ctr" docker load -q >/dev/null
+use_image=kinolune-docker-smoke-ruin line y > "$work/4c.log" && fail "an update that ruined the data was called a success"
+grep -q 'the old one is back and works' "$work/4c.log" || { cat "$work/4c.log"; fail "the old server did not come back after its data were ruined"; }
+[[ $(sums) == "$sums_before" ]] || fail "the data did not come back as they were"
+use_image=kinolune-docker-smoke-hang line y > "$work/4d.log" 2>&1 &
+for _ in $(seq 60); do root docker container inspect kinolune-server-previous >/dev/null 2>&1 && break; sleep 0.5; done
+sleep 3
+root pkill -9 -u anna -x sh || true
+wait $! || true
+line y > "$work/4e.log" || { cat "$work/4e.log"; fail "no update after an interrupted one"; }
+grep -q 'was interrupted' "$work/4e.log" || fail "no word about the interrupted update"
+wait_health 8488
+[[ $(sums) == "$sums_before" ]] || fail "the data did not survive an interrupted update"
+[[ $(root docker ps -aq | wc -l) == 1 ]] || fail "containers of the updates are left"
+echo "OK: updated with the same data, port and folders; a broken version, ruined data and a killed update give the old one back"
 if [[ -n ${KEEP:-} ]]; then
     kept=1
     echo "KEEP: container $ctr, http://$ip:8488, setup code $code"
