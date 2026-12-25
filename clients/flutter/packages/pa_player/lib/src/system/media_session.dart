@@ -131,10 +131,8 @@ class MediaSessionInfo {
 
 /// Handles a [MediaSessionCommand]; [position] is set for
 /// [MediaSessionCommand.seek].
-typedef MediaSessionHandler = void Function(
-  MediaSessionCommand command,
-  Duration? position,
-);
+typedef MediaSessionHandler =
+    void Function(MediaSessionCommand command, Duration? position);
 
 /// What a player gives the app's menu bar besides the system's commands
 /// (UI-081): its own jump, the track panels and the volume. A null member
