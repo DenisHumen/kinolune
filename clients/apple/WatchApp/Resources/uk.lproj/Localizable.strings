@@ -1,7 +1,56 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* EXT-002 */
+/* EXT-002, EXT-005: the words of docs/design/watch/contract.md. */
+
+/* The library */
+"Movies" = "Фільми";
+"Shows" = "Серіали";
+"New" = "Нове";
+"Favorites" = "Обране";
+"Playing now" = "Зараз грає";
+"Nothing here yet" = "Тут поки порожньо";
+"Search" = "Пошук";
+"Nothing found" = "Нічого не знайдено";
+"Movie" = "Фільм";
+"Show" = "Серіал";
+
+/* A title */
+"Watch" = "Дивитися";
+"Episodes" = "Серії";
+"Seasons" = "Сезони";
+"Season %lld" = "Сезон %lld";
+"Specials" = "Спецвипуски";
+"Episode %lld" = "%lld серія";
+"Season %lld, episode %lld" = "%1$lld сезон, %2$lld серія";
+"%@ left" = "залишилося %@";
+"Watched" = "переглянуто";
+
+/* Where to play */
+"Play on" = "Де грати";
+"Playing" = "Грає";
+"At home" = "Вдома";
+"Away" = "Не вдома";
+"No devices" = "Немає пристроїв";
+"Open Kinolune on the TV" = "Відкрийте Kinolune на телевізорі";
+
+/* The start */
+"Turning on" = "Вмикаю";
+"Close" = "Закрити";
+"Another device" = "Інший пристрій";
+"%@ does not have this file" = "На «%@» немає цього файлу";
+"%@ cannot open the file" = "«%@» не відкриває файл";
+"Open Kinolune on %@ and choose your profile" = "Відкрийте Kinolune на «%@» і виберіть профіль";
+"Control is turned off on %@" = "На «%@» вимкнено керування";
+"%@ does not answer" = "«%@» не відповідає";
+
+/* The iPhone */
 "iPhone is not nearby" = "iPhone не поруч";
+"Open Kinolune on iPhone" = "Відкрийте Kinolune на iPhone";
+"Update Kinolune on iPhone" = "Оновіть Kinolune на iPhone";
+"Add films in Kinolune on iPhone" = "Додайте фільми в Kinolune на iPhone";
+"The library is locked" = "Медіатека під замком";
 "Try again" = "Повторити";
+
+/* The remote */
 "Nothing is playing" = "Нічого не грає";
 "Back 10 seconds" = "Назад на 10 секунд";
 "Forward 10 seconds" = "Вперед на 10 секунд";
@@ -10,5 +59,6 @@
 "Next episode" = "Наступна серія";
 "Playing on %@" = "Грає на %@";
 "Volume" = "Гучність";
-"Play on" = "Де грати";
+"Louder" = "Гучніше";
+"Quieter" = "Тихіше";
 "Did not work" = "Не вийшло";

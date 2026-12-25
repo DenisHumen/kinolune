@@ -5,6 +5,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../l10n/l10n.dart';
@@ -13,6 +15,7 @@ import '../services/app_services.dart';
 import '../widgets/format.dart';
 import '../integration/library.dart';
 import 'remote_island.dart';
+import 'remote_protocol.dart';
 import 'remote_target.dart';
 
 class RemoteTargetHost extends StatefulWidget {
@@ -74,7 +77,9 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
       navigator: widget.navigatorKey,
       goHome: () => widget.goHome(),
       allowed: widget.enabled ? s.remoteAllowed : _always,
-      open: (id, positionMs) => _open(s, id, positionMs),
+      open: (id, {positionMs, required wanted}) =>
+          _open(s, id, positionMs, wanted),
+      gate: () => _gate(s),
       announce: widget.enabled,
     )..start();
     if (!widget.enabled) s.watchRemote.phone = target;
@@ -88,31 +93,132 @@ class _RemoteTargetHostState extends State<RemoteTargetHost> {
     _target = null;
   }
 
-  /// EXT-002: plays [id] here from [positionMs], where the other device is
-  /// ([playVideo] asks the family for a newer place). Nobody may be in front
-  /// of this screen, so it asks nothing.
-  Future<bool> _open(AppServices s, String id, int positionMs) async {
-    bool covered() =>
-        !s.loaded ||
-        s.onboardingPending ||
-        s.profileControl.locked ||
-        s.profileControl.pickerPending;
-    if (covered()) return false;
+  static const _window = MethodChannel('app.kinolune/window');
+
+  /// The window of a Mac comes to the front by itself ([_front]).
+  static bool get _comesForward =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+  /// Nobody sees the app: a film would play into the dark.
+  static bool get _hidden => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.paused ||
+    AppLifecycleState.hidden ||
+    AppLifecycleState.detached => true,
+    AppLifecycleState.resumed || AppLifecycleState.inactive || null => false,
+  };
+
+  /// Why no title may open here now. The choice of a profile comes first:
+  /// until it is made, the active one is only the last one.
+  static RemoteNo? _gate(AppServices s) {
+    if (!s.loaded || s.onboardingPending) return RemoteNo.notReady;
+    if (s.profileControl.pickerPending) return RemoteNo.picker;
+    if (_hidden && !_comesForward) return RemoteNo.background;
+    if (s.profileControl.locked) return RemoteNo.locked;
+    return null;
+  }
+
+  /// Plays [id] here: from [positionMs], where the other device is
+  /// (EXT-002), or without it from its saved place (EXT-005); [playVideo]
+  /// asks the family for a newer one. Nobody may be in front of this screen,
+  /// so it asks nothing. What plays goes on until the title is known to open.
+  Future<RemoteNo?> _open(
+    AppServices s,
+    String id,
+    int? positionMs,
+    bool Function() wanted,
+  ) async {
+    if (_gate(s) case final closed?) return closed;
     final item = await s.library.item(id);
-    if (item == null || item.unplayable != null) return false;
+    if (item == null) return RemoteNo.notFound;
+    if (item.unplayable != null) return RemoteNo.unplayable;
+    if (await _discTrouble(s.library, item) case final trouble?) return trouble;
+    final from =
+        positionMs ?? resumePositionMs(await s.library.progress(item.id));
+    if (!wanted()) return RemoteNo.failed;
+    if (_comesForward && !await _front()) return RemoteNo.background;
+    if (_gate(s) case final closed?) return closed;
+    if (!wanted()) return RemoteNo.failed;
     if (s.handoff.playingItemId != null) {
       widget.goHome();
       // The closing player ends the session of the old title.
       for (var i = 0; i < 20 && s.handoff.playingItemId != null; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
+      // Two players must not play at once.
+      if (s.handoff.playingItemId != null) return RemoteNo.failed;
     }
+    if (_gate(s) case final closed?) return closed;
     final context = widget.navigatorKey.currentContext;
-    if (context == null || !context.mounted || covered()) return false;
+    if (!wanted() || context == null || !context.mounted) {
+      return RemoteNo.failed;
+    }
+    // Its future ends with the player: before the session began, that means
+    // that there was no player at all.
+    final begun = Completer<RemoteNo?>();
+    void end(RemoteNo? no) {
+      if (!begun.isCompleted) begun.complete(no);
+    }
+
+    void onSession() {
+      if (s.handoff.playingItemId == item.id) end(null);
+    }
+
+    s.handoff.session.addListener(onSession);
     unawaited(
-      playVideo(context, item, startPositionMs: positionMs, askVersion: false),
+      playVideo(
+        context,
+        item,
+        startPositionMs: from,
+        askVersion: false,
+        wanted: wanted,
+        // A disc read anew may turn out protected only now.
+        onUnplayable: (_) => end(RemoteNo.unplayable),
+      ).then(
+        (_) => end(RemoteNo.failed),
+        onError: (Object e) {
+          debugPrint('Remote: player not opened: ${e.runtimeType}');
+          end(RemoteNo.failed);
+        },
+      ),
     );
-    return true;
+    final no = await begun.future;
+    s.handoff.session.removeListener(onSession);
+    return no;
+  }
+
+  /// A disc is read before the old player closes: a protected one has a
+  /// dialog, and nobody may be there to close it.
+  static Future<RemoteNo?> _discTrouble(
+    Library library,
+    LibraryItem item,
+  ) async {
+    if (library is! LibraryDisc) return null;
+    try {
+      final disc = await (library as LibraryDisc)
+          .discPlayback(item)
+          .timeout(const Duration(seconds: 20));
+      return disc?.protection == null ? null : RemoteNo.unplayable;
+    } catch (e) {
+      debugPrint('Remote: disc of ${item.id} not read: $e');
+      return RemoteNo.sourceOff;
+    }
+  }
+
+  /// Brings the window forward; false if nobody can see it a second later.
+  static Future<bool> _front() async {
+    try {
+      await _window
+          .invokeMethod<void>('front')
+          .timeout(const Duration(seconds: 1));
+    } on MissingPluginException {
+      // A test or an older runner.
+    } catch (e) {
+      debugPrint('Remote: window not in front: $e');
+    }
+    for (var i = 0; i < 10 && _hidden; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return !_hidden;
   }
 
   Future<RemoteTitle?> _describe(AppServices s, String id) async {

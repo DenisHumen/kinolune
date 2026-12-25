@@ -71,6 +71,7 @@ import '../start/start_trace.dart';
 import '../sync/device_sync.dart';
 import '../remote/remote_controller.dart';
 import '../remote/remote_island.dart';
+import '../remote/watch_library.dart';
 import '../remote/watch_remote.dart';
 import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
@@ -1698,6 +1699,10 @@ class AppServices extends ChangeNotifier {
 
   /// UI-076: the rest, after the first screen and after [join].
   Future<void> initRest() async {
+    // EXT-005: the watch reads the library without waiting for the family.
+    watchRemote
+      ..library = WatchLibrary(this)
+      ..start();
     final setUp = _setUpServices();
     try {
       await withinRunningTime(setUp, setUpWaitsAtMost);
@@ -1880,13 +1885,14 @@ class AppServices extends ChangeNotifier {
     remoteIsland.start();
     try {
       await sync.start();
+      remote.connected();
     } catch (e) {
       // Pairing still works from the Devices screen; sync retries there.
       debugPrint('Sync not started: $e');
     }
     // The family is known now: a key of the watch that started the app can
     // find its device.
-    watchRemote.start();
+    watchRemote.familyStarted();
   }
 
   /// Progress or lists changed behind the library's back (another device,

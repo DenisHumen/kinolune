@@ -77,14 +77,19 @@ import '../widgets/k_overlays.dart';
 /// handed it over (UI-082): anything saved later wins.
 ///
 /// Without [askVersion] a movie with several versions plays its default one:
-/// another device asked for it (EXT-002).
+/// another device asked for it (EXT-002). Media3 is not used then: it tells
+/// no state, so the remote could neither see nor control it (EXT-005). With
+/// [onUnplayable] a file that cannot be played opens no dialog: nobody may be
+/// there to close it, and who asked hears it instead.
 ///
 /// [then]: what plays after it (a playlist, UI-083) instead of the next
 /// episode of the show.
 ///
 /// [opened] (UI-079): the files the user opened together, this item first;
-/// they play one after another instead of the next episode. [wanted]: false
-/// once a newer file was opened while this one was being prepared.
+/// they play one after another instead of the next episode.
+///
+/// Once [wanted] says no (a newer file was opened, or another title was asked
+/// for), a player that is not open yet does not open.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
@@ -95,6 +100,7 @@ Future<void> playVideo(
   int? positionAtMs,
   ServerTranscode? transcode,
   bool askVersion = true,
+  void Function(Unplayable reason)? onUnplayable,
   List<LibraryItem>? then,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
@@ -132,6 +138,7 @@ Future<void> playVideo(
       positionAtMs: positionAtMs,
       transcode: transcode,
       askVersion: askVersion,
+      onUnplayable: onUnplayable,
       then: then,
     );
   } finally {
@@ -153,6 +160,7 @@ Future<void> _playVideo(
   required int? positionAtMs,
   required ServerTranscode? transcode,
   required bool askVersion,
+  required void Function(Unplayable reason)? onUnplayable,
   required List<LibraryItem>? then,
 }) async {
   // UI-076: pressed on the first screen: the server's reports, the place on
@@ -170,7 +178,9 @@ Future<void> _playVideo(
   if (item == null || !context.mounted || !opening.wanted) return;
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {
-    return showUnplayable(context, reason);
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
   final services = Services.read(context);
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
@@ -178,7 +188,10 @@ Future<void> _playVideo(
   final disc = await discOf(services.library, item);
   if (!context.mounted || !opening.wanted) return;
   if (disc?.protection != null) {
-    return showUnplayable(context, Unplayable.protectedDisc);
+    const reason = Unplayable.protectedDisc;
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
   final l = context.l10n;
   pauseMusicForVideo(services.music);
@@ -207,17 +220,24 @@ Future<void> _playVideo(
   final reporter = JellyfinReporter(services.jellyfin);
   // SYNC-011: start/pause/stop of what plays reach Trakt.
   final trakt = TraktScrobbler(services.trakt);
+  // PLAY-012: the OSD's cast button reads the engine's position.
+  final engineRef = _EngineRef()..item = item;
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
   // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
   // fallback (AVI, WMV…) goes there without starting Media3.
-  if (androidPlayerChoiceAvailable &&
+  if (askVersion &&
+      androidPlayerChoiceAvailable &&
       services.androidPlayer.value == AndroidPlayer.media3 &&
       media3Plays(request.uri) &&
       media3PlaysDisc(disc) &&
       await media3Chosen(services.library, item, request.uri) &&
       context.mounted) {
-    handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-    final saver = _saver(services, item, reporter, null, trakt);
+    engineRef.player = handoff.begin(
+      item.id,
+      start,
+      durationMs: item.durationMs ?? 0,
+    );
+    final saver = _saver(services, item, reporter, engineRef, trakt);
     opening.end();
     final last = await playInMedia3(
       request,
@@ -227,7 +247,7 @@ Future<void> _playVideo(
     );
     if (last != null) {
       saver(last.positionMs, last.durationMs);
-      handoff.end();
+      handoff.end(player: engineRef.player);
       reporter.close();
       trakt.close();
       return;
@@ -245,8 +265,6 @@ Future<void> _playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
-  // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
   final loadNext = opened.length > 1
       ? _openedLoader(
           services,
@@ -266,13 +284,18 @@ Future<void> _playVideo(
           then: then,
         );
   if (!context.mounted || !opening.wanted) return;
-  handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+  engineRef.player = handoff.begin(
+    item.id,
+    start,
+    durationMs: item.durationMs ?? 0,
+  );
   opening.end();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => HandoffScope(
         controller: handoff,
+        player: engineRef.player,
         child: PlayerScreen(
           filmHaptics: true,
           request: request,
@@ -607,6 +630,9 @@ class _EngineRef {
   /// The item playing now (Up Next moves it on).
   late LibraryItem item;
 
+  /// Its handoff session ([HandoffController.begin]).
+  Object? player;
+
   PlayerEngineFactory wrap(PlayerEngineFactory base) =>
       ({bool video = true}) => engine = base(video: video);
 }
@@ -789,7 +815,7 @@ void Function(int, int) _saver(
         updatedAt: DateTime.now(),
       ),
     );
-    services.handoff.report(item.id, pos, dur);
+    services.handoff.report(item.id, pos, dur, player: playing?.player);
     reporter.report(item.id, pos);
     trakt?.report(item.id, pos, dur);
   };

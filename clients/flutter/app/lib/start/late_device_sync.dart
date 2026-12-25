@@ -282,6 +282,17 @@ class LateDeviceSync implements DeviceSync {
   Future<String> syncProfile() async => (await _late.future).syncProfile();
 
   @override
+  Future<ItemKeys?> itemKeys(String itemId) async =>
+      (await _late.future).itemKeys(itemId);
+
+  @override
+  Future<String?> itemByKeys(String key, List<String> aliases) async =>
+      (await _late.future).itemByKeys(key, aliases);
+
+  @override
+  Future<String> libraryId() async => (await _late.future).libraryId();
+
+  @override
   Future<bool> sendRemote(
     RemoteFrameKind kind,
     String body, {
