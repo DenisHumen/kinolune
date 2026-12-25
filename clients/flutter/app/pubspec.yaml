@@ -148,3 +148,4 @@ flutter:
     - assets/empty-states/dark/
     - assets/empty-states/light/
     - assets/placeholders/
+    - assets/signin/

@@ -154,11 +154,10 @@ fn client(key: Option<&str>, cache_dir: &str) -> Option<m::tmdb::TmdbClient> {
     std::fs::create_dir_all(&cache_dir).ok()?;
     let cache = m::cache::SqliteCache::open(&cache_dir.join("provider-cache.sqlite")).ok()?;
     let key = key.map(str::trim).filter(|k| !k.is_empty());
-    Some(m::tmdb::TmdbClient::live(
-        m::tmdb::TmdbConfig::default(),
-        key,
-        Arc::new(cache),
-    ))
+    Some(
+        m::tmdb::TmdbClient::live(m::tmdb::TmdbConfig::default(), key, Arc::new(cache))
+            .with_source(super::provider_proxy::key_source().clone()),
+    )
 }
 
 /// Asks TMDB for the videos of a title, picks one and stores the pick. An

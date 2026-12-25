@@ -40,6 +40,7 @@ pub mod personal_media;
 pub mod plex;
 pub mod plus_token;
 pub mod profiles;
+pub mod provider_proxy;
 pub mod recognition;
 pub mod remote_access;
 pub mod remote_config;

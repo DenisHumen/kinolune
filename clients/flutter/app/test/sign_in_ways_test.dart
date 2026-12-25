@@ -114,7 +114,7 @@ void main() {
         expect(c.phase, AccountPhase.signedOut);
         expect(c.busy, isFalse);
         // What a free account gives; no subscription to dream about.
-        expect(find.text(l.accountFreeGives), findsOneWidget);
+        expect(find.text(l.accountPageForSoon), findsOneWidget);
         expect(find.byKey(const ValueKey('account-privacy')), findsOneWidget);
         expect(find.byKey(const ValueKey('account-subscribe')), findsNothing);
 

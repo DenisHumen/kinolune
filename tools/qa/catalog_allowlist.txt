@@ -51,9 +51,13 @@ demo-banner  # PKG-013: the line «Demo library»; its button is demo-leave (ONB
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 detail-top-shade  # DSN-054: shade under «Назад» of a phone, cited as CARD-69
+devices-folder-picked  # DSN-054: words «picked automatically / by you» under the folder
 downloads-page  # page scaffold of the Downloads screen
 downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
 equalizer-page  # DSN-054: scrolling content of the equalizer
+family-join-close  # DSN-054: cross of the sheet «wants to join», answers nothing
+family-joined  # heading «Одна медиатека на всех» (DSN-054, SRC-464)
+family-pick-hint  # heading over the servers to choose (DSN-054, SRC-464)
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
 files-page  # file view scaffold
@@ -66,6 +70,7 @@ folder-numbering-summary  # current numbering text; cited as REV-21
 folder-rule-*  # folder rule text line; cited as REV-28
 folder-rules  # container of the «Тип и нумерация» section
 found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; its buttons are cited as SRC-170, SRC-177
+frames  # DSN-054: the frames of a personal library cover
 handoff-*  # FutureBuilder container of the Home handoff banner; cited as handoff-banner
 handoff-banner-glass  # glass panel of the handoff banner (DSN-030); its buttons are cited
 health-list  # list of the health screen (UI-044)
@@ -137,7 +142,6 @@ own-video-frame-box-*  # frame container of an own clip
 own-videos-grid  # grid container of «Мои видео»
 own-videos-page  # «Мои видео» scaffold
 personal-filters  # horizontal list container of filter chips
-personal-folder-title  # title text of the folder picker
 personal-libraries  # list container of personal libraries
 personal-library-page-*  # personal library scaffold
 personal-page  # personal media section scaffold
@@ -174,6 +178,7 @@ server-folder-path  # path text of the open folder (SRV-021)
 server-kind-dialog  # container of the folder-type dialog; its options are cited as SRC-173
 server-library-*  # dynamic prefix; row of a server library; its buttons are cited as SRC-180, SRC-181
 server-manage  # page of Settings → Server (SRV-021)
+server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
 server-manage-empty  # no folders on the server text (SRV-021)
 server-manage-error  # error text of Settings → Server (SRV-021)
 server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)

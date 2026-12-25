@@ -16,6 +16,9 @@ default = ["http"]
 http = ["dep:ureq"]
 # The AniDB UDP server emulator (`anidb::emulator`) for tests of callers.
 anidb-emulator = []
+# `ApiKeySource::emulated`: a Kinolune+ that a test opens and closes. Callers
+# (pa-catalog) must not know the subscription themselves (ADR-0136 §2).
+plus-emulator = []
 
 [dependencies]
 # Raw deflate of subtitle ZIP archives (Subdl, PLAY-016); already in the tree.

@@ -479,6 +479,7 @@ void main() {
       await _shot(t, 'phone-personal-uploaded');
 
       // «Файлы» opens that folder; its root is the library.
+      await _tapKey(t, 'personal-menu', 6);
       await _tapKey(t, 'personal-files', 8);
       expect(_key('files-page'), findsOneWidget);
       expect(_key('files-entry-$dir/VID_1.mp4'), findsOneWidget);
@@ -492,6 +493,7 @@ void main() {
       final env = await _open(t, section: Section.personal);
       await env.personal.unlock(1, '2468');
       await _tapKey(t, 'personal-library-1', 8);
+      await _tapKey(t, 'personal-menu', 6);
       await _tapKey(t, 'personal-files', 8);
       expect(_key('files-page'), findsOneWidget);
 
@@ -509,6 +511,7 @@ void main() {
       await env.personal.unlock(1, '2468');
       await settle(t, 4);
       await _tapKey(t, 'personal-library-1', 8);
+      await _tapKey(t, 'personal-menu', 6);
       await _tapKey(t, 'personal-files', 8);
       await _menu(t, 'Kinolune/Семья/VID_1.mp4', 'rename');
       expect(_key('files-name'), findsOneWidget);

@@ -25,6 +25,7 @@ import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -165,7 +166,7 @@ void main() {
       await tv.joinAsk(phone.offeredFamilyId);
       await settle(t);
       final share = find.byKey(const ValueKey('family-share-sources'));
-      expect(t.widget<SwitchListTile>(share).value, isTrue);
+      expect(t.widget<FormSwitch>(share).value, isTrue);
       if (!keep) {
         await t.tap(share);
         await settle(t, 4);
@@ -261,7 +262,7 @@ void main() {
     await t.tap(join);
     await settle(t);
     final ask = tv.asking!;
-    expect(find.text(en.familyJoinCode(ask.shortCode!)), findsOneWidget);
+    expect(find.text(ask.shortCode!), findsOneWidget);
     expect(phone.requests.single.shortCode, ask.shortCode);
     await capture(t, 'sync-015-offer-waiting');
 
@@ -290,7 +291,7 @@ void main() {
     tv.answered = true;
     await settle(t);
     final code = phone.requests.single.shortCode;
-    expect(find.text(en.familyJoinCode(code)), findsOneWidget);
+    expect(find.text(code), findsOneWidget);
 
     await phone.joinAllow(phone.requests.single.id);
     await settle(t, 20);

@@ -17,7 +17,11 @@ import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'server_setup_screen.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkNotice;
 import '../widgets/calm_error.dart';
 
 /// `true` when [address] reaches the server over plain HTTP on another
@@ -139,25 +143,14 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
 
   Future<void> _signOut() async {
     final l = context.l10n;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        content: Text(l.ui064AnidbSignOutConfirm),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('server-anidb-sign-out-confirm'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l.ui064AnidbSignOut),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: l.ui064AnidbSignOut,
+      message: l.ui064AnidbSignOutConfirm,
+      confirmLabel: l.ui064AnidbSignOut,
+      confirmKey: const ValueKey('server-anidb-sign-out-confirm'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -184,9 +177,7 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
 
   List<Widget> _run(ServerAnidbRun r, ThemeData theme) {
     final l = context.l10n;
-    final small = theme.textTheme.bodySmall?.copyWith(
-      color: KColors.textSecondary,
-    );
+    final small = rowDetailStyle(context);
     return [
       Text(
         l.ui064AnidbRun(r.files, r.confirmed, r.corrected, r.unknown),
@@ -214,107 +205,106 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
     final theme = Theme.of(context);
     final a = _anidb;
     final https = !anidbNeedsHttps(widget.session.address);
+    Widget quiet(String text, {Key? key}) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Text(text, key: key, style: rowDetailStyle(context)),
+    );
     final children = <Widget>[
-      Text(l.ui064AnidbTitle, style: theme.textTheme.titleMedium),
-      const SizedBox(height: 4),
-      Text(
-        l.ui064AnidbBody,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: KColors.textSecondary,
-        ),
-      ),
-      const SizedBox(height: 12),
+      RowsHeading(l.ui064AnidbTitle),
+      quiet(l.ui064AnidbBody),
     ];
     if (!_loaded) {
-      children.add(const LinearProgressIndicator());
+      children.add(
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KWaiting(size: 32),
+          ),
+        ),
+      );
     } else if (_unsupported) {
       children.add(
-        Text(
-          l.ui064AnidbUnsupported,
-          key: const ValueKey('server-anidb-unsupported'),
-          style: theme.textTheme.bodyMedium,
+        WorkNotice(
+          icon: Icons.info_outline_rounded,
+          text: l.ui064AnidbUnsupported,
+          textKey: const ValueKey('server-anidb-unsupported'),
         ),
       );
     } else if (a != null && a.enabled) {
-      children.addAll([
-        Row(
-          children: [
-            const Icon(Icons.check_circle_outline),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                l.ui064AnidbSignedIn(a.username ?? ''),
-                key: const ValueKey('server-anidb-account'),
-                style: theme.textTheme.bodyLarge,
-              ),
+      children.add(
+        ThingRow(
+          picture: const ThingPicture(icon: Icons.person_outline_rounded),
+          title: l.ui064AnidbSignedIn(a.username ?? ''),
+          below: Column(
+            key: const ValueKey('server-anidb-account'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (a.lastRun case final r?)
+                ..._run(r, theme)
+              else
+                Text(
+                  l.ui064AnidbNoRun,
+                  key: const ValueKey('server-anidb-no-run'),
+                  style: rowDetailStyle(context),
+                ),
+              if (a.unseenNotices > 0)
+                Text(
+                  l.ui064AnidbNotices(a.unseenNotices),
+                  key: const ValueKey('server-anidb-notices'),
+                  style: rowDetailStyle(context),
+                ),
+            ],
+          ),
+          actions: [
+            RowButton(
+              key: const ValueKey('server-anidb-sign-out'),
+              icon: Icons.logout_rounded,
+              label: l.ui064AnidbSignOut,
+              onPressed: _busy ? null : _signOut,
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        if (a.lastRun case final r?)
-          ..._run(r, theme)
-        else
-          Text(
-            l.ui064AnidbNoRun,
-            key: const ValueKey('server-anidb-no-run'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: KColors.textSecondary,
-            ),
-          ),
-        if (a.unseenNotices > 0)
-          Text(
-            l.ui064AnidbNotices(a.unseenNotices),
-            key: const ValueKey('server-anidb-notices'),
-            style: theme.textTheme.bodySmall,
-          ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: KButton(
-            key: const ValueKey('server-anidb-sign-out'),
-            icon: Icons.logout,
-            label: l.ui064AnidbSignOut,
-            onPressed: _busy ? null : _signOut,
-          ),
-        ),
-      ]);
+      );
     } else {
       children.addAll([
         if (!https)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              l.ui064AnidbHttpsOnly,
-              key: const ValueKey('server-anidb-https-only'),
-              style: theme.textTheme.bodyMedium,
-            ),
+          WorkNotice(
+            icon: Icons.lock_open_rounded,
+            tone: KColors.statusWarning,
+            text: l.ui064AnidbHttpsOnly,
+            textKey: const ValueKey('server-anidb-https-only'),
           ),
-        TextField(
-          key: const ValueKey('server-anidb-user'),
-          controller: _user,
-          enabled: !_busy && https,
-          autocorrect: false,
-          decoration: InputDecoration(labelText: l.ui064AnidbUser),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('server-anidb-password'),
-          controller: _password,
-          enabled: !_busy && https,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(labelText: l.ui064AnidbPassword),
-          onSubmitted: (_) => _busy ? null : _signIn(),
-        ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: KButton(
-            key: const ValueKey('server-anidb-sign-in'),
-            icon: Icons.login,
-            label: l.ui064AnidbSignIn,
-            onPressed: _busy || !https ? null : _signIn,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              KField(
+                fieldKey: const ValueKey('server-anidb-user'),
+                label: l.ui064AnidbUser,
+                controller: _user,
+                enabled: !_busy && https,
+              ),
+              KField(
+                fieldKey: const ValueKey('server-anidb-password'),
+                label: l.ui064AnidbPassword,
+                controller: _password,
+                enabled: !_busy && https,
+                secret: true,
+                gap: 14,
+                onSubmitted: (_) => _busy ? null : _signIn(),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KButton(
+                  key: const ValueKey('server-anidb-sign-in'),
+                  icon: Icons.login_rounded,
+                  label: l.ui064AnidbSignIn,
+                  onPressed: _busy || !https ? null : _signIn,
+                ),
+              ),
+            ],
           ),
         ),
       ]);
@@ -322,7 +312,7 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
     if (_error case final e?) {
       children.add(
         Padding(
-          padding: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
           child: CalmErrorText(
             e,
             textKey: const ValueKey('server-anidb-error'),
@@ -331,13 +321,10 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
         ),
       );
     }
-    return Padding(
+    return Column(
       key: const ValueKey('server-anidb'),
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
     );
   }
 }

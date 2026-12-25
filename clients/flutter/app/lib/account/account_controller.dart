@@ -1093,7 +1093,13 @@ class AccountController extends ChangeNotifier {
     final s = _subscription;
     if (s.status.entitles) {
       _entitlements.grant(
-        s.features.isEmpty ? _entitlements.allFeatures() : s.features,
+        s.features.isNotEmpty
+            ? s.features
+            : [
+                for (final f in _entitlements.allFeatures())
+                  // SUB-014: promised only while the backend has it.
+                  if (f != 'provider_quota' || s.services.contains(f)) f,
+              ],
         s.expiresAtMs,
       );
     } else {
@@ -1153,6 +1159,10 @@ class AccountController extends ChangeNotifier {
 }
 
 AccountController? _shared;
+
+/// The account of [sharedAccountController] in tests.
+@visibleForTesting
+set debugSharedAccount(AccountController? c) => _shared = c;
 
 /// The account controller if the app has made one (the paywall ties store
 /// purchases to it); null before the account slot was first shown.

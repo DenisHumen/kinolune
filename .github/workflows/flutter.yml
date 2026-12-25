@@ -183,8 +183,8 @@ jobs:
           # Each shard builds the Rust core in the pa_core hook (1-6 min) before
           # its first test: a small selection runs in one or two shards.
           case $MODE in
-            full) n=3 ;;
-            some) if [ "$COUNT" -le 25 ]; then n=1; elif [ "$COUNT" -le 70 ]; then n=2; else n=3; fi ;;
+            full) n=4 ;;
+            some) if [ "$COUNT" -le 25 ]; then n=1; elif [ "$COUNT" -le 70 ]; then n=2; elif [ "$COUNT" -le 200 ]; then n=3; else n=4; fi ;;
             *) n=0 ;;
           esac
           {
@@ -378,8 +378,9 @@ jobs:
     # balanced by tools/ci/flutter-test-timings.tsv. One job per flavor took
     # 18-25 min and hit the 45-min timeout (2026-12-02). `--total-shards` is
     # not used: it splits tests inside every file, so every shard would still
-    # compile all ~180 files.
-    # On a PR only the impacted files (discover: app_mode/app_files), in 1-3 shards.
+    # compile all ~400 files. Four since 2026-12-25: with three the slowest
+    # shard took 28 of its 30 minutes.
+    # On a PR only the impacted files (discover: app_mode/app_files), in 1-4 shards.
     name: app tests (${{ matrix.flavor }} ${{ matrix.shard }}/${{ needs.discover.outputs.shard_count }})
     needs: discover
     if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.app_mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}

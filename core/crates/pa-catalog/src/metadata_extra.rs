@@ -34,6 +34,7 @@ use pa_library::rusqlite::{Transaction, params};
 use pa_metadata::cache::ProviderCache;
 use pa_metadata::fanart::{self, Art, FanartClient, Target};
 use pa_metadata::jikan::JikanClient;
+use pa_metadata::key_source::ApiKeySource;
 use pa_metadata::kitsu::KitsuClient;
 use pa_metadata::opensubtitles::{HashMatch, OpenSubtitlesClient};
 use pa_metadata::tmdb::{Details, MediaKind, Season, TmdbClient};
@@ -103,9 +104,22 @@ impl ExtraProviders {
         tvdb_pin: Option<&str>,
         fanart_personal_key: Option<&str>,
     ) -> Self {
+        let source = ApiKeySource::local_free();
+        Self::live_from(&source, cache, tvdb_key, tvdb_pin, fanart_personal_key)
+    }
+
+    /// [`live`](Self::live) with the app's key source (SUB-014).
+    pub fn live_from(
+        source: &ApiKeySource,
+        cache: Arc<dyn ProviderCache>,
+        tvdb_key: Option<&str>,
+        tvdb_pin: Option<&str>,
+        fanart_personal_key: Option<&str>,
+    ) -> Self {
         let tvdb = TvdbClient::live(Default::default(), tvdb_key, cache.clone()).with_pin(tvdb_pin);
-        let fanart = FanartClient::live(Default::default(), fanart_personal_key, cache.clone());
-        let opensubtitles = OpenSubtitlesClient::live(None, None);
+        let fanart = FanartClient::live(Default::default(), fanart_personal_key, cache.clone())
+            .with_source(source.clone());
+        let opensubtitles = OpenSubtitlesClient::live(None, None).with_source(source.clone());
         Self {
             kitsu: Some(Arc::new(KitsuClient::live(
                 Default::default(),
@@ -118,11 +132,8 @@ impl ExtraProviders {
             ))),
             tvmaze: Some(Arc::new(TvMazeClient::live(Default::default(), cache))),
             tvdb: tvdb.has_key().then(|| Arc::new(tvdb)),
-            fanart: fanart.key_source().is_some().then(|| Arc::new(fanart)),
-            opensubtitles: opensubtitles
-                .key_source()
-                .is_some()
-                .then(|| Arc::new(opensubtitles)),
+            fanart: fanart.usable().then(|| Arc::new(fanart)),
+            opensubtitles: opensubtitles.usable().then(|| Arc::new(opensubtitles)),
         }
     }
 

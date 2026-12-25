@@ -19,6 +19,9 @@ import '../sources/remote_access.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/kinolune_plus.dart';
+import '../sync/device_sync.dart' show SyncDeviceKind;
+import '../widgets/device_art.dart';
+import '../widgets/form_window.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/calm_error.dart';
 
@@ -45,12 +48,12 @@ String remoteAccessStatusText(AppLocalizations l, RemoteAccessState s) {
     RemoteProblem.noPath => l.serverRemoteProblemNoPath,
     RemoteProblem.noServerRelay => l.serverRemoteProblemNoServerRelay,
     RemoteProblem.plusInactive => l.serverRemoteProblemPlus,
-    RemoteProblem.noTunnel => l.serverRemoteProblemNoTunnel,
     RemoteProblem.relayLimitReached => relayReasonText(
       l,
       RelayRefusalReason.limitReached,
     ),
     RemoteProblem.relayFull => relayReasonText(l, RelayRefusalReason.full),
+    RemoteProblem.noTunnel => l.serverRemoteProblemNoTunnel,
     RemoteProblem.unreachable => l.serverRemoteProblemUnreachable,
   };
 }
@@ -164,6 +167,7 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
 
   Widget _build(BuildContext context) {
     final l = context.l10n;
+    final d = KDensity.of(context);
     final theme = Theme.of(context);
     final s = _state;
     if (s == null) return const SizedBox.shrink();
@@ -183,19 +187,68 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
       key: const ValueKey('server-remote'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
         SettingsSwitchTile(
           key: const ValueKey('server-remote-switch'),
-          icon: Icons.public,
+          icon: Icons.public_rounded,
           title: l.serverRemoteTitle,
           subtitle: l.serverRemoteSubtitle,
           value: s.enabled,
           onChanged: (on) => _save(enabled: on),
         ),
+        // Home, and this device far from it: does the way work?
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DevicePath(
+                    maxWidth: 520,
+                    from: DeviceArt(
+                      kind: SyncDeviceKind.server,
+                      height: d.isTv ? 72 : 80,
+                    ),
+                    to: DeviceArt(
+                      kind: SyncDeviceKind.phone,
+                      height: d.isTv ? 72 : 80,
+                      lit: s.enabled && s.route != null,
+                    ),
+                    state: !s.enabled
+                        ? PathState.idle
+                        : _checking
+                        ? PathState.busy
+                        : s.route != null
+                        ? PathState.open
+                        : s.problem == null || s.problem == RemoteProblem.off
+                        ? PathState.idle
+                        : PathState.broken,
+                  ),
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    // The refusal of our relay may come after the check.
+                    child: ValueListenableBuilder(
+                      valueListenable: relayRefusal,
+                      builder: (context, _, _) => Text(
+                        remoteAccessStatusText(l, s),
+                        key: const ValueKey('server-remote-status'),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         if (s.enabled) ...[
           SettingsChoiceTile<RemoteRelay>(
             key: const ValueKey('server-remote-relay'),
-            icon: Icons.alt_route,
+            icon: Icons.alt_route_rounded,
             title: l.serverRemoteRelay,
             hint: l.serverRemoteRelayHint,
             value: s.relay,
@@ -203,71 +256,66 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
             label: (r) => remoteRelayLabel(l, r),
             onChanged: (r) => _save(relay: r),
           ),
-          // Not twice: the status below may say the same.
-          if (s.relay == RemoteRelay.plus &&
-              (s.route != null || !_relayRefused.contains(s.problem)))
-            const _RelayRefusalLine(),
-          if (s.relay == RemoteRelay.custom) ...[
-            const SizedBox(height: 8),
-            TextField(
-              key: const ValueKey('server-remote-relay-url'),
-              controller: _relayUrl,
-              autocorrect: false,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(
-                labelText: l.serverRemoteRelayUrl,
-                hintText: 'https://relay.example.org', // l10n-ignore
-              ),
-              onSubmitted: (_) => _save(),
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('server-remote-direct'),
-            controller: _direct,
-            autocorrect: false,
-            keyboardType: TextInputType.url,
-            decoration: InputDecoration(
-              labelText: l.serverRemoteDirect,
-              helperText: l.serverRemoteDirectHint,
-            ),
-            onSubmitted: (_) => _save(),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              KButton(
-                key: const ValueKey('server-remote-save'),
-                icon: Icons.save_outlined,
-                label: l.commonSave,
-                onPressed: _save,
-              ),
-              KButton(
-                key: const ValueKey('server-remote-check'),
-                icon: Icons.network_check,
-                label: _checking ? l.serverRemoteChecking : l.serverRemoteCheck,
-                onPressed: _checking ? null : _check,
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 8),
-        // The refusal of our relay may come after the check.
-        ValueListenableBuilder(
-          valueListenable: relayRefusal,
-          builder: (context, _, _) => Text(
-            remoteAccessStatusText(l, s),
-            key: const ValueKey('server-remote-status'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: KColors.textSecondary,
-            ),
-          ),
-        ),
-        if (_error case final e?)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Not twice: the status above may say the same.
+                if (s.relay == RemoteRelay.plus &&
+                    (s.route != null || !_relayRefused.contains(s.problem)))
+                  const _RelayRefusalLine(),
+                if (s.relay == RemoteRelay.custom)
+                  KField(
+                    fieldKey: const ValueKey('server-remote-relay-url'),
+                    label: l.serverRemoteRelayUrl,
+                    hint: 'https://relay.example.org', // l10n-ignore
+                    controller: _relayUrl,
+                    keyboardType: TextInputType.url,
+                    onSubmitted: (_) => _save(),
+                  ),
+                KField(
+                  fieldKey: const ValueKey('server-remote-direct'),
+                  label: l.serverRemoteDirect,
+                  help: l.serverRemoteDirectHint,
+                  controller: _direct,
+                  keyboardType: TextInputType.url,
+                  onSubmitted: (_) => _save(),
+                ),
+                if (_error case final e?)
+                  FormTrouble(
+                    child: CalmErrorText(
+                      e,
+                      textKey: const ValueKey('server-remote-error'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    KButton(
+                      key: const ValueKey('server-remote-save'),
+                      icon: Icons.check_rounded,
+                      label: l.commonSave,
+                      onPressed: _save,
+                    ),
+                    KButton(
+                      key: const ValueKey('server-remote-check'),
+                      icon: Icons.network_check_rounded,
+                      label: _checking
+                          ? l.serverRemoteChecking
+                          : l.serverRemoteCheck,
+                      onPressed: _checking ? null : _check,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ] else if (_error case final e?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: CalmErrorText(
               e,
               textKey: const ValueKey('server-remote-error'),
@@ -295,7 +343,7 @@ class _RelayRefusalLine extends StatelessWidget {
     builder: (context, refusal, _) => refusal == null
         ? const SizedBox.shrink()
         : Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(bottom: 14),
             child: CalmErrorText(
               relayRefusalText(context.l10n, refusal),
               textKey: const ValueKey('server-remote-relay-refused'),

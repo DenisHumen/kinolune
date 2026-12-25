@@ -361,7 +361,10 @@ fn client_for(account: &CoreOpenSubtitlesAccount) -> Arc<OpenSubtitlesClient> {
         .as_deref()
         .map(str::trim)
         .filter(|k| !k.is_empty());
-    let client = Arc::new(OpenSubtitlesClient::live(key, account_of(account)));
+    let client = Arc::new(
+        OpenSubtitlesClient::live(key, account_of(account))
+            .with_source(super::provider_proxy::key_source().clone()),
+    );
     *slot = Some((account.clone(), Arc::clone(&client)));
     client
 }
