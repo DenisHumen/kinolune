@@ -1267,7 +1267,6 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsLanguageUkrainian,
         l.settingsLanguageEnglish,
       ],
-      words: [l.settingsLanguageBasicSubtitle],
     ),
     // DSN-030: «Уменьшить прозрачность» for the v2 glass.
     // TV-005: a computer as a TV.

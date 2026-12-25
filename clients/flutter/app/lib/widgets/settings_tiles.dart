@@ -41,7 +41,16 @@ TextStyle? settingsHintStyle(BuildContext context) {
   };
 }
 
-/// The words of a whole section or a page, never louder than its rows.
+/// The sentence of a page or a window under its title.
+TextStyle? settingsLeadStyle(BuildContext context) {
+  final d = KDensity.of(context);
+  return Theme.of(context).textTheme.bodyLarge?.copyWith(
+    color: KColors.textSecondary,
+    fontSize: d.isPhone ? d.type.callout : null,
+  );
+}
+
+/// The words of a whole section, never louder than its rows.
 TextStyle? settingsAboutStyle(BuildContext context) {
   final d = KDensity.of(context);
   return Theme.of(context).textTheme.bodySmall
@@ -464,10 +473,12 @@ class SettingsTile extends StatelessWidget {
                           style: settingsHintStyle(context)
                               ?.copyWith(color: ink),
                           // A phone has no width to cut from: the words that
-                          // matter stay (DSN-045).
-                          maxLines: KDensity.of(context).isPhone
-                              ? math.max(subtitleLines, 4)
-                              : subtitleLines,
+                          // matter stay (DSN-045); nor has half a TV.
+                          maxLines: switch (d.formFactor) {
+                            FormFactor.phone => math.max(subtitleLines, 4),
+                            FormFactor.tv => math.max(subtitleLines, 3),
+                            FormFactor.desktop => subtitleLines,
+                          },
                           overflow: TextOverflow.ellipsis,
                         ),
                     ],

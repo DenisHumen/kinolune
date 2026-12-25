@@ -192,9 +192,7 @@ class _ExportCard extends StatelessWidget {
         children: [
           Text(
             can ? l.statusExportBody : l.statusUnavailable,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: KColors.textSecondary,
-            ),
+            style: settingsLeadStyle(context),
           ),
           const SizedBox(height: 16),
           KButton(

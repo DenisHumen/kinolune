@@ -140,9 +140,9 @@ class _Masthead extends StatelessWidget {
             child: Text(
               l.aboutDescription(kAppName),
               textAlign: TextAlign.center,
-              style: (d.isTv ? theme.bodyMedium : theme.bodyLarge)?.copyWith(
-                color: KColors.textSecondary,
-              ),
+              style: d.isTv
+                  ? theme.bodyMedium?.copyWith(color: KColors.textSecondary)
+                  : settingsLeadStyle(context),
             ),
           ),
         ],

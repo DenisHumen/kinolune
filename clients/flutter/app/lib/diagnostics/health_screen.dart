@@ -657,7 +657,7 @@ class _Result extends StatelessWidget {
           Text(
             item.text ?? '${_areaOf(l, item)}: ${item.status}',
             key: const ValueKey('health-first'),
-            style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+            style: settingsLeadStyle(context),
           ),
         ],
         const SizedBox(height: 20),

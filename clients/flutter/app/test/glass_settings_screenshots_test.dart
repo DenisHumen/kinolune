@@ -37,7 +37,6 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
-import 'package:kinolune/widgets/tv_idle.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show
@@ -247,7 +246,9 @@ Future<void> _frame(WidgetTester t, String name) async {
   expect(t.takeException(), isNull, reason: name);
   if (dir.isEmpty) return;
   // The clock of a test runs fast: the screen is not left alone (TV-003).
-  TvIdle.reset();
+  if (name.contains('tv') && find.byType(PlayerScreen).evaluate().isEmpty) {
+    await t.sendKeyEvent(LogicalKeyboardKey.f13);
+  }
   await settle(t, 4);
   await precacheScreen(t);
   for (var i = 0; i < 4; i++) {
