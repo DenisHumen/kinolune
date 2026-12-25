@@ -316,6 +316,8 @@ final _flows = <String, (Section, _Step?)>{
       await settle(t, 4);
       await t.tap(find.text(l.devicesTitle).last);
       await settle(t, 10);
+      // DSN-054: one button, its window asks which way.
+      await _tap(t, l.devicesAddTitle);
       await _tap(t, l.devicesShowCode);
     },
   ),

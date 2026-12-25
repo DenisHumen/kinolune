@@ -204,16 +204,21 @@ Future<MediaSource?> addFoundKinoluneServer(
 }
 
 class _FormDialog extends StatelessWidget {
-  const _FormDialog({required this.child});
+  const _FormDialog({required this.child, this.placesFocus = false});
 
   final Widget child;
+
+  /// The form puts the focus of the TV itself (BUG-063).
+  final bool placesFocus;
 
   @override
   Widget build(BuildContext context) => Dialog(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
       // BUG-063: on TV the first field takes focus, focus is clearly seen.
-      child: TvFormFocus(child: child),
+      child: placesFocus && KDensity.of(context).isTv
+          ? Theme(data: tvFormTheme(Theme.of(context)), child: child)
+          : TvFormFocus(child: child),
     ),
   );
 }
@@ -252,6 +257,7 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
           })
         : null;
     return _FormDialog(
+      placesFocus: type == SourceType.smb || (type?.plexServer ?? false),
       child: type == null
           ? _KindChooser(
               onPick: (t, [found]) => setState(() {
