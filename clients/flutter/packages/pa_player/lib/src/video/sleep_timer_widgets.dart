@@ -200,9 +200,13 @@ class StillWatchingPrompt extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onPause,
+    this.takesFocus = false,
   });
 
   final SleepTimerController controller;
+
+  /// For a remote: the question is lit as soon as it stands there.
+  final bool takesFocus;
 
   /// «Пауза»: the host pauses now.
   final VoidCallback onPause;
@@ -254,6 +258,7 @@ class StillWatchingPrompt extends StatelessWidget {
                       primary: true,
                       icon: Icons.play_arrow_rounded,
                       autofocus: true,
+                      takesFocus: takesFocus,
                       label: l.keepWatching,
                       onPressed: controller.stillWatching,
                     ),
