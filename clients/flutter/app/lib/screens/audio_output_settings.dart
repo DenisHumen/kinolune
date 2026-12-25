@@ -24,6 +24,8 @@ bool get audioPassthroughAvailable =>
             LinuxExclusiveDevice.available);
 
 /// The «Звук» tile of the playback section.
+const kAudioOutputWords = ['passthrough', 'Dolby', 'DTS', 'HDMI'];
+
 List<Widget> audioOutputTiles(BuildContext context) {
   if (!audioPassthroughAvailable) return const [];
   final services = Services.of(context);
@@ -35,6 +37,7 @@ List<Widget> audioOutputTiles(BuildContext context) {
         key: const ValueKey('settings-audio-output'),
         icon: Icons.surround_sound_outlined,
         title: l.settingsAudioOutput,
+        also: kAudioOutputWords,
         hint: switch (defaultTargetPlatform) {
           TargetPlatform.android => l.settingsAudioOutputHint,
           TargetPlatform.macOS => l.settingsAudioOutputHintMac,

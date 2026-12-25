@@ -273,18 +273,6 @@ export async function exportAll() {
   // Start screen of the app: the mark and the line of light that runs along its edges once.
   for (const [i, n] of START.entries()) for (const what of ['start', 'line']) put(`app/${i ? `${i + 1}.0x/` : ''}${what}.png`, png(svg(n, n, part(`${what}-${n}-${Math.round(n * 1.05)}`)), n));
 
-  // Kinolune OS: the same mark and light for Plymouth (docs/design/os-v3/DECISION.md: mark
-  // 128 px, centre at y = 500 of 1080; bar 240 x 4 at y = 628). The picture is 160 px wide,
-  // the light around the mark needs the room. Scale 2 is for 4K.
-  for (const [k, n] of [[1, 160], [2, 320]]) {
-    const P = `os/plymouth/kinolune/${k}x`;
-    const t = Math.round(n * 1.05);
-    put(`${P}/mark.png`, png(svg(n, n, part(`start-${n}-${t}`)), n));
-    for (let i = 0; i < LIGHT_FRAMES; i++) put(`${P}/light-${String(i).padStart(2, '0')}.png`, png(svg(n, n, `<defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${n}" height="${n}">${beam(n, (i + 0.5) / LIGHT_FRAMES)}</mask></defs><g mask="url(#m)">${part(`line-${n}-${t}`)}</g>`), n));
-    put(`${P}/track.png`, png(svg(240 * k, 4 * k, `<rect width="${240 * k}" height="${4 * k}" rx="${2 * k}" fill="#3B3B3B"/>`), 240 * k));
-    put(`${P}/fill.png`, png(svg(240 * k, 4 * k, `<rect width="${240 * k}" height="${4 * k}" rx="${2 * k}" fill="#F4F4F5"/>`), 240 * k));
-  }
-
   // Empty states of the app.
   const drawMark = (scheme) => vector[scheme === 'dark' ? 'mark-silver.svg' : 'mark-ink.svg'];
   let sheet = '';
@@ -301,22 +289,6 @@ export async function exportAll() {
   const idle = Object.keys(PARTS).filter((n) => !used.has(n));
   if (idle.length) throw new Error(`parts nobody uses: ${idle.join(', ')}`);
   return out;
-}
-
-export const LIGHT_FRAMES = 24;
-/**
- * Mask of the running light at time `t` (0..1): a soft wedge that goes once around the mark,
- * from the upper horn over the back of the moon, and fades in and out at the ends.
- */
-export function beam(n, t) {
-  const head = -70 - 380 * t, level = Math.min(1, t / 0.12, (1 - t) / 0.2);
-  let s = '';
-  for (let a = 0; a < 90; a += 3) { // 0: head, then the tail
-    const g = level * (a < 12 ? (a + 3) / 15 : Math.exp(-(((a - 12) / 34) ** 2)));
-    const at = (d) => { const r = ((head + d) * Math.PI) / 180; return `${f(n / 2 + n * Math.cos(r))} ${f(n / 2 + n * Math.sin(r))}`; };
-    s += `<path shape-rendering="crispEdges" fill="#FFF" fill-opacity="${g.toFixed(3)}" d="M${n / 2} ${n / 2}L${at(a)}L${at(a + 3)}Z"/>`;
-  }
-  return s;
 }
 
 /** Stale files of an export directory. `built` null: compare fingerprints only. */

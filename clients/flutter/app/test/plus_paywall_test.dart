@@ -23,6 +23,7 @@ import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
@@ -96,17 +97,26 @@ void main() {
     expect(_key('plus-paywall-plan-monthly'), findsOneWidget);
     expect(_key('plus-paywall-plan-annual'), findsOneWidget);
     final month = ru.plusPaywallTrialMonths(1);
+    expect(find.text(ru.plusPaywallTrialFree(month)), findsNWidgets(2));
+    final prices = [
+      find.text(ru.plusPaywallPerMonth(r'$1.99')),
+      find.text(ru.plusPaywallPerYear(r'$19.99')),
+    ];
+    // A price is never broken from its period, and both plans have their
+    // lines at the same height (DSN-054).
+    for (final p in prices) {
+      expect(t.widget<Text>(p).data, isNot(contains(' ')));
+    }
     expect(
-      find.text(
+      t.getTopLeft(prices.first).dy,
+      moreOrLessEquals(t.getTopLeft(prices.last).dy, epsilon: 1),
+    );
+    // A screen reader hears the whole terms at once.
+    expect(
+      t.widget<KFocusable>(_key('plus-paywall-plan-monthly')).semanticLabel,
+      contains(
         ru.plusPaywallTrialThen(month, ru.plusPaywallPerMonth(r'$1.99')),
       ),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        ru.plusPaywallTrialThen(month, ru.plusPaywallPerYear(r'$19.99')),
-      ),
-      findsOneWidget,
     );
     expect(
       t.widget<KFocusable>(_key('plus-paywall-plan-annual')).selected,
@@ -169,7 +179,7 @@ void main() {
         }
 
         while (!onMonthly() && steps++ < 6) {
-          await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
           await settle(t);
         }
         expect(onMonthly(), isTrue);
@@ -213,11 +223,8 @@ void main() {
     await open(t);
     await t.tap(_key('plus-paywall-buy'));
     await t.pump();
-    expect(t.widget<FilledButton>(_key('plus-paywall-buy')).onPressed, isNull);
-    expect(
-      t.widget<TextButton>(_key('plus-paywall-restore')).onPressed,
-      isNull,
-    );
+    expect(t.widget<KButton>(_key('plus-paywall-buy')).onPressed, isNull);
+    expect(t.widget<FilterPill>(_key('plus-paywall-restore')).onTap, isNull);
     store.buyGate!.complete();
     await t.pumpAndSettle();
     expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPurchased);
@@ -317,7 +324,8 @@ void main() {
         ),
       ]);
     await open(t);
-    expect(find.text(ru.plusPaywallPerMonth('79,99 ₴')), findsOneWidget);
+    // One piece: the sign of the currency stays with its number.
+    expect(find.text(ru.plusPaywallPerMonth('79,99\u00A0₴')), findsOneWidget);
     expect(_text(t, 'plus-paywall-buy'), ru.plusPaywallSubscribe);
     expect(_text(t, 'plus-paywall-legal'), ru.plusPaywallLegalPlayStore);
   });

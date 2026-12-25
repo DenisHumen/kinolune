@@ -118,7 +118,8 @@ void main() {
     // The server, by its address.
     await tap(key('onboarding-next'));
     await tap(key('onboarding-address'));
-    await tap(find.text(l().sourcesTypeWebdav));
+    await tap(key('source-place-network'));
+    await tap(key('source-kind-webdav'));
     await see(key('source-url'));
     const form = {
       'source-url': _url,

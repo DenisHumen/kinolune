@@ -107,6 +107,9 @@ void main() {
       scrollable: _inDetail(find.byType(Scrollable)).first,
     );
     await settle(t, 4);
+    await showClearOfBar(t, find.byKey(const ValueKey('detail-tech-fold')));
+    await t.tap(find.byKey(const ValueKey('detail-tech-fold')));
+    await settle(t, 4);
     final tech = find.byKey(const ValueKey('detail-tech'));
     expect(
       find.descendant(of: tech, matching: find.text('Duration')),

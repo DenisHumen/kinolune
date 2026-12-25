@@ -71,8 +71,9 @@ class _Backend implements AccountBackend {
   Future<CloudAccount> account(String token) async => _account;
 
   @override
-  Stream<SyncSignal> syncEvents(
+  Stream<CloudEvent> syncEvents(
     String serviceToken, {
+    String? peer,
     required RequestProver prove,
   }) => const Stream.empty();
 
@@ -155,6 +156,14 @@ Widget _app(Widget child) => MaterialApp(
   home: child,
 );
 
+/// A press on [key], scrolled to like a finger would.
+Future<void> _press(WidgetTester t, String key) async {
+  final f = find.byKey(ValueKey(key));
+  await t.ensureVisible(f);
+  await t.pump(const Duration(milliseconds: 100));
+  await t.tap(f);
+}
+
 void main() {
   late _Backend backend;
   late MemoryEntitlements entitlements;
@@ -212,7 +221,7 @@ void main() {
       ..pending = true
       ..userCode = 'BCDF-GHJK';
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await _press(t, 'account-sign-in-google');
     await t.pump();
     await t.pump();
     expect(find.byKey(const ValueKey('account-waiting')), findsOneWidget);
@@ -236,7 +245,7 @@ void main() {
     expect(opened.single.host, 'accounts.example.org');
     expect(find.byKey(const ValueKey('account-open-browser')), findsOneWidget);
 
-    await t.tap(find.byKey(const ValueKey('account-cancel-sign-in')));
+    await _press(t, 'account-cancel-sign-in');
     await t.pump(const Duration(seconds: 1));
     expect(find.byKey(const ValueKey('account-sign-in-code')), findsNothing);
     expect(controller.pendingCode, isNull);
@@ -262,16 +271,16 @@ void main() {
     await t.pumpWidget(
       FormFactorScope(formFactor: FormFactor.phone, child: screen()),
     );
-    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await _press(t, 'account-sign-in-google');
     await t.pump();
     await t.pump();
     expect(find.byKey(const ValueKey('account-sign-in-code')), findsOneWidget);
     expect(opened, isEmpty);
-    await t.tap(find.byKey(const ValueKey('account-open-browser')));
+    await _press(t, 'account-open-browser');
     await t.pump();
     expect(copied, 'BCDF-GHJK');
     expect(opened.single.host, 'accounts.example.org');
-    await t.tap(find.byKey(const ValueKey('account-cancel-sign-in')));
+    await _press(t, 'account-cancel-sign-in');
     await t.pump(const Duration(seconds: 1));
   });
 
@@ -280,12 +289,12 @@ void main() {
   ) async {
     backend.pending = true;
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await _press(t, 'account-sign-in-apple');
     await t.pump();
     await t.pump();
     expect(find.byKey(const ValueKey('account-waiting')), findsOneWidget);
     expect(find.byKey(const ValueKey('account-sign-in-code')), findsNothing);
-    await t.tap(find.byKey(const ValueKey('account-cancel-sign-in')));
+    await _press(t, 'account-cancel-sign-in');
     await t.pump(const Duration(seconds: 1));
   });
 
@@ -311,7 +320,7 @@ void main() {
       willRenew: true,
     );
     await t.pumpWidget(screen(subscribe: () {}));
-    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await _press(t, 'account-sign-in-apple');
     await t.pumpAndSettle();
     expect(opened.single.host, 'accounts.example.org');
     expect(
@@ -334,17 +343,17 @@ void main() {
   testWidgets('no subscription: the purchase hook shows when given', (t) async {
     var asked = 0;
     await t.pumpWidget(screen(subscribe: () => asked++));
-    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     expect(find.text('No Kinolune+ subscription'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('account-subscribe')));
+    await _press(t, 'account-subscribe');
     expect(asked, 1);
   });
 
   testWidgets('a cancelled sign-in says so', (t) async {
     backend.deny = true;
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     expect(find.text('Sign-in was cancelled'), findsOneWidget);
     expect(
@@ -359,16 +368,16 @@ void main() {
       features: ['ai'],
     );
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     expect(find.text('Kinolune+ trial'), findsOneWidget);
 
-    await t.tap(find.byKey(const ValueKey('account-export')));
+    await _press(t, 'account-export');
     await t.pumpAndSettle();
     expect(utf8.decode(exported.single), '{"account":"acc-1"}');
     expect(find.text('Data saved'), findsOneWidget);
 
-    await t.tap(find.byKey(const ValueKey('account-sign-out')));
+    await _press(t, 'account-sign-out');
     await t.pumpAndSettle();
     expect(backend.calls, contains('signOut'));
     expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
@@ -377,19 +386,19 @@ void main() {
 
   testWidgets('delete asks first, then deletes', (t) async {
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
 
-    await t.tap(find.byKey(const ValueKey('account-delete')));
+    await _press(t, 'account-delete');
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('account-delete-cancel')));
+    await _press(t, 'account-delete-cancel');
     await t.pumpAndSettle();
     expect(backend.calls, isNot(contains('delete')));
     expect(find.byKey(const ValueKey('account-signed-in')), findsOneWidget);
 
-    await t.tap(find.byKey(const ValueKey('account-delete')));
+    await _press(t, 'account-delete');
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('account-delete-confirm')));
+    await _press(t, 'account-delete-confirm');
     await t.pumpAndSettle();
     expect(backend.calls, contains('delete'));
     expect(find.text('Account deleted'), findsOneWidget);
@@ -401,11 +410,11 @@ void main() {
   ) async {
     backend.storeContinues = true;
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('account-delete')));
+    await _press(t, 'account-delete');
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('account-delete-confirm')));
+    await _press(t, 'account-delete-confirm');
     await t.pumpAndSettle();
     expect(
       find.textContaining('Cancel the Kinolune+ subscription in the store'),
@@ -431,13 +440,13 @@ void main() {
     ).millisecondsSinceEpoch;
     backend.gifts['USED-USED-USED-USED'] = 'gift_code_used';
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await _press(t, 'account-sign-in-apple');
     await t.pumpAndSettle();
     Future<void> redeem(String code) async {
-      await t.tap(find.byKey(const ValueKey('account-gift')));
+      await _press(t, 'account-gift');
       await t.pumpAndSettle();
       await t.enterText(find.byKey(const ValueKey('account-gift-field')), code);
-      await t.tap(find.byKey(const ValueKey('account-gift-activate')));
+      await _press(t, 'account-gift-activate');
       await t.pumpAndSettle();
     }
 
@@ -458,7 +467,7 @@ void main() {
       ban: AccountBan(reason: 'chargeback fraud', cancelInStore: ['app_store']),
     );
     await t.pumpWidget(screen());
-    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await _press(t, 'account-sign-in-apple');
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('account-ban')), findsOneWidget);
     expect(find.text('Account blocked'), findsOneWidget);

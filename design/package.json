@@ -29,6 +29,7 @@
     "brand:v3:export": "node scripts/brand-build-v3.mjs --export",
     "brand:v3:check": "node scripts/brand-build-v3.mjs --check",
     "brand:v3:render": "node scripts/brand-render-v3.mjs",
+    "boot:moon": "node scripts/boot-moon-build.mjs",
     "brand:apply": "node scripts/brand-apply.mjs",
     "brand:apply:check": "node scripts/brand-apply.mjs --check",
     "check": "npm run tokens:validate && npm run tokens:check && npm run icons:lint && npm run icons:check && npm run brand:check && npm run brand:v2:check && npm run brand:v3:check && npm run brand:apply:check",

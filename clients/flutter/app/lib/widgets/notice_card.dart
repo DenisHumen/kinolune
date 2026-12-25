@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
+import 'k_panel.dart';
+import 'thing_row.dart';
 
 /// A Home card that tells once what leaves the device (trace.moe frames,
 /// the count of installs): the text, where to change it later, «Понятно»
@@ -51,79 +52,69 @@ class _NoticeCardState extends State<NoticeCard> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final quiet = theme.bodyMedium?.copyWith(color: KColors.textSecondary);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 620),
-      child: PaGlass(
-        level: PaGlassLevel.thick,
-        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(widget.icon, color: KColors.accentSoft, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        style: theme.textTheme.titleMedium,
+      // Content of the page, not a thing over it: matte (DSN-053).
+      child: KPanel(
+        borderRadius: BorderRadius.circular(d.panelRadius),
+        padding: const EdgeInsets.fromLTRB(18, 14, 14, 16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ThingPicture(icon: widget.icon, size: 40),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(widget.title, style: theme.titleMedium),
                       ),
-                    ),
-                    if (!_more)
-                      IconButton(
-                        key: widget.moreKey,
-                        tooltip: l.frameSearchNoticeMore,
-                        color: KColors.textSecondary,
-                        onPressed: () => setState(() => _more = true),
-                        icon: const Icon(Icons.info_outline, size: 20),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _more ? widget.body : widget.short!,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
+                      if (!_more)
+                        RowButton(
+                          key: widget.moreKey,
+                          icon: Icons.expand_more_rounded,
+                          label: l.frameSearchNoticeMore,
+                          onPressed: () => setState(() => _more = true),
+                        ),
+                    ],
                   ),
-                ),
-                if (_more) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    widget.where,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
+                  const SizedBox(height: 4),
+                  Text(_more ? widget.body : widget.short!, style: quiet),
+                  if (_more) ...[
+                    const SizedBox(height: 6),
+                    Text(widget.where, style: rowDetailStyle(context)),
+                  ],
+                  const SizedBox(height: 14),
+                  // Two equal answers: the white action of Home is the film.
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      KButton(
+                        key: widget.okKey,
+                        label: l.frameSearchNoticeOk,
+                        icon: Icons.check_rounded,
+                        onPressed: widget.onOk,
+                      ),
+                      KButton(
+                        key: widget.offKey,
+                        label: l.frameSearchNoticeTurnOff,
+                        icon: Icons.block_rounded,
+                        onPressed: widget.onTurnOff,
+                      ),
+                    ],
                   ),
                 ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    KButton(
-                      key: widget.okKey,
-                      label: l.frameSearchNoticeOk,
-                      icon: Icons.check,
-                      primary: true,
-                      onPressed: widget.onOk,
-                    ),
-                    KButton(
-                      key: widget.offKey,
-                      label: l.frameSearchNoticeTurnOff,
-                      icon: Icons.block,
-                      onPressed: widget.onTurnOff,
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

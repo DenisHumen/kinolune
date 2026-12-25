@@ -398,6 +398,8 @@ void main() {
         ),
       );
       await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.byKey(const ValueKey('np-show-queue')));
+      await t.pumpAndSettle();
     }
 
     testWidgets('sections: playing next and up next from the source', (
@@ -491,6 +493,8 @@ void main() {
         ),
       );
       await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.byKey(const ValueKey('np-show-queue')));
+      await t.pumpAndSettle();
       expect(find.text('Далее из: Альбом'), findsOneWidget);
       expect(find.text('История'), findsOneWidget);
       expect(t.takeException(), isNull);

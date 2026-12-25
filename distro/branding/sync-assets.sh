@@ -36,12 +36,6 @@ put "${SRC}/linux/icons/hicolor/symbolic/apps/app.kinolune-symbolic.svg" \
     "${DST}/icons/hicolor/symbolic/apps/kinolune-logo-icon-symbolic.svg"
 put "${SRC}/logo/lockup-dark.png" "${DST}/kinolune-os/logo-dark.png"
 
-# Boot pictures (DSN-058). Not in rootfs yet: the image has no plymouth, DIST-037 installs the
-# theme from here.
-for f in "${SRC}"/os/plymouth/kinolune/{1x,2x}/*.png; do
-    put "${f}" "distro/branding/plymouth/kinolune/${f#"${SRC}/os/plymouth/kinolune/"}"
-done
-
 tmp="$(mktemp)"
 trap 'rm -f "${tmp}"' EXIT
 python3 distro/branding/gen-fastfetch-logo.py 32 > "${tmp}"

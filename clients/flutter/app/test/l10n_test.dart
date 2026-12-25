@@ -202,6 +202,8 @@ void main() {
         'detail',
         'show',
         'format',
+        // DSN-054.
+        'genre',
         'fixMatch',
         'devices',
         'twitch',

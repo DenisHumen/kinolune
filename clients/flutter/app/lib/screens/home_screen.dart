@@ -35,11 +35,14 @@ import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
+import '../shell/glass_nav_bar.dart' show BelowBar;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
+import '../widgets/moon.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import 'file_browser_screen.dart';
@@ -49,7 +52,7 @@ import 'home_for_you.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
 import 'music/music_widgets.dart' show albumRowHeight;
-import 'onboarding_screen.dart' show FindSourcesButton;
+import 'onboarding_screen.dart' show FoundNearbyButton;
 import 'own_videos.dart';
 import 'playback.dart';
 import 'routes.dart';
@@ -271,14 +274,14 @@ class _HomeScreenState extends State<HomeScreen> {
       final restricted = Services.of(context).profileControl.restricted;
       // LIB-025: only the user's own clips — show them, not "empty".
       final empty = HomeOwnVideosOrEmpty(
-        empty: EmptyState(
-          icon: Icons.video_library_outlined,
-          art: EmptyArt.library,
+        // DSN-054: the glass moon is the lamp of a Home without films.
+        empty: MoonPage(
+          key: const ValueKey('home-empty'),
           title: l.homeEmptyTitle,
           // BUG-337: the sources are the parent's to choose.
           message: restricted ? l.profilesKidEmptyHint : l.homeEmptyMessage,
-          // DSN-028 №4: one clear way to fix it — add a source; or look
-          // on the network again (UI-042). SRV-021: a Kinolune server
+          // DSN-028 №4: one clear way to fix it — add a source; or what is
+          // on the network already (UI-042). SRV-021: a Kinolune server
           // without an owner, to set up.
           action: restricted
               ? null
@@ -288,20 +291,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     const ServerFoundBanner(),
                     Wrap(
                       alignment: WrapAlignment.center,
-                      spacing: 12,
-                      runSpacing: 8,
+                      spacing: d.isTv ? 20 : 12,
+                      runSpacing: 10,
                       children: [
                         KButton(
                           key: const ValueKey('home-add-source'),
                           label: l.homeAddSource,
                           icon: Icons.add_rounded,
-                          primary: true,
+                          lens: true,
                           focusNode: _mainAction,
                           onPressed: () => showAddSourceDialog(context),
                         ),
-                        const FindSourcesButton(
+                        const FoundNearbyButton(
                           key: ValueKey('home-find-sources'),
-                          primary: false,
                         ),
                       ],
                     ),
@@ -311,16 +313,22 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       // TWI-046: live streams above an empty library too (a Streams-only
       // user); the row takes no room when there is nothing live.
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
-          // BUG-072: another device of the user's is on the LAN.
-          const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
-          // SUB-030: what is counted, said before the first count.
-          const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
-          Expanded(child: empty),
-        ],
+      return BelowBar(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The round profile button of a phone stands in this corner: the
+            // first row and its «Все» begin under it (DSN-054).
+            if (NavLayout.of(context) == NavLayout.tabs)
+              const SizedBox(height: _PhoneTopFade._band - 12),
+            const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
+            // BUG-072: another device of the user's is on the LAN.
+            const GrownUpsOnly(child: HomeFamilyBanner(padTop: true)),
+            // SUB-030: what is counted, said before the first count.
+            const GrownUpsOnly(child: InstallCountNoticeBanner(padTop: true)),
+            Expanded(child: empty),
+          ],
+        ),
       );
     }
     final initial = movies.isNotEmpty
@@ -466,7 +474,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 for (final s in shelves ?? const <HomeShelf>[])
                   _PosterShelf(
                     key: ValueKey('home-shelf-${s.key}'),
-                    title: s.name ?? '',
+                    title: s.kind == HomeShelfKind.genre
+                        ? genreName(l, s.name ?? '')
+                        : s.name ?? '',
                     items: s.items,
                     onFocus: _featureItem,
                   ),

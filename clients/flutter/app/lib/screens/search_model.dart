@@ -289,7 +289,8 @@ class UnifiedSearch extends ChangeNotifier {
   bool get busy => _busy;
   bool _busy = false;
 
-  /// Why the search failed: set only when every source failed.
+  /// Why the search failed: the library did not answer and nobody else found
+  /// anything either. «Nothing found» would not be true then.
   Object? get error => _error;
   Object? _error;
 
@@ -349,8 +350,7 @@ class UnifiedSearch extends ChangeNotifier {
     final gen = ++_generation;
     _busy = true;
     var fresh = true;
-    var failed = 0;
-    Object? lastError;
+    Object? libraryError;
 
     void publish(List<SearchHits> hits) {
       if (gen != _generation || _disposed) return;
@@ -377,8 +377,7 @@ class UnifiedSearch extends ChangeNotifier {
         publish(await s.search(q, perGroup));
       } catch (e) {
         debugPrint('Search source failed: ${e.runtimeType}');
-        failed++;
-        lastError = e;
+        if (s.sections.contains(SearchSection.movies)) libraryError = e;
       }
     }
 
@@ -390,7 +389,7 @@ class UnifiedSearch extends ChangeNotifier {
       _query = q;
     }
     _busy = false;
-    _error = sources.isNotEmpty && failed == sources.length ? lastError : null;
+    _error = _hits.isEmpty ? libraryError : null;
     _notify();
   }
 

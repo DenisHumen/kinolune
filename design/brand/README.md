@@ -64,7 +64,6 @@ brand/
 │   ├── web/               # favicon.svg, favicon.ico, icon-192/512, maskable-512, apple-touch-icon
 │   ├── container/         # avatar-512.png, avatar-1024.png (Docker Hub, GHCR)
 │   ├── logo/              # mark, mark-on-light, mark-glass, monochrome, lockup-dark/light, social-preview.png
-│   ├── os/plymouth/       # загрузка Kinolune OS: знак, 24 кадра света, полоса; ×1 и ×2
 │   └── empty-states/      # иллюстрации пустых состояний {dark,light}, preview.png
 ├── v2/                    # история: «Стеклянный полумесяц» и «Лунный проектор» (DSN-027)
 └── v1/                    # история (DSN-006)
@@ -83,7 +82,7 @@ brand/
 | `packaging/app/linux/` | hicolor, scalable, symbolic, metainfo для AppImage, deb и rpm |
 | `packaging/app/windows/images/` | картинки установщика (`kinolune.iss`) |
 | `server/web/icon.svg`, `distro/admin/internal/webui/static/icon.svg` | страницы сервера и веб-управления ОС |
-| `distro/rootfs/usr/share/`, `distro/branding/plymouth/` | иконки, логотип терминала, тема загрузки — своим скриптом `distro/branding/sync-assets.sh` |
+| `distro/rootfs/usr/share/` | иконки, логотип терминала — своим скриптом `distro/branding/sync-assets.sh` |
 
 Без копий, по путям в `export/`: README (`logo/lockup-*.png`), сайт документации (`docs/site/scripts/sync-assets.mjs`), метка образа сервера `io.artifacthub.package.logo-url`.
 
@@ -108,6 +107,6 @@ npm run check                # CI: токены, иконки, «экспорт 
 - Проверка на настоящих устройствах — `docs/checks/*/DSN-058.md`. Поиск похожих знаков не проводился, см. [`v3/README.md`](v3/README.md#похожие-знаки).
 - Пакета MSIX ещё нет: ассеты и фрагмент манифеста готовы, `Package.appxmanifest` и сборка — в задаче упаковки для Microsoft Store. В metainfo нет `<releases>`: их добавит релизный скрипт, когда пакеты пойдут во Flathub.
 - ID `app.kinolune` из двух частей: `appstreamcli validate` предупреждает (`cid-desktopapp-is-not-rdns`). Смена ID трогает Android applicationId, GTK id и `.desktop` — решение владельца.
-- Тема загрузки готова, но в образе ОС нет plymouth: подключение — DIST-037.
+- Живая луна загрузки Kinolune OS (DIST-043) собирается отдельно: `npm run boot:moon`, движение — `v3/boot/motion.mjs`, результат — `distro/branding/plymouth/kinolune`.
 - Плейсхолдеры арта (`../placeholders/`, `BrandPlaceholder` в приложении) пока несут бледный водяной знак v1 и холодный фон v1 — их перекрашивает редизайн на палитру v2.
 - Аватары Docker Hub и GHCR (`export/container/`) и картинку превью ссылок репозитория (`export/logo/social-preview.png`) загружает владелец вручную.

@@ -20,6 +20,13 @@ class _White extends FakePlayerEngine {
 }
 
 void main() {
+  test('a tooltip of the player is a dark plate (DSN-054)', () {
+    final look = PaTokens.theme.tooltipTheme;
+    final plate = (look.decoration! as BoxDecoration).color!;
+    expect(plate.computeLuminance(), lessThan(.2));
+    expect(look.textStyle!.color!.computeLuminance(), greaterThan(.6));
+  });
+
   for (final (name, size, tv) in const [
     ('computer', Size(1440, 900), false),
     ('phone', Size(390, 844), false),

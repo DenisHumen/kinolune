@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-023: the square picture of an achievement. Colour when unlocked, grey
-// until then; rare ones glow (owner 2026-12-17: laid out like the
-// achievements of Steam, with our own pictures). The same one on the page,
-// on a title and in the unlock window.
+// SUB-023: the picture of an achievement. Colour when unlocked, grey until
+// then; rare ones glow (owner 2026-12-17: laid out like the achievements of
+// Steam, with our own pictures). The same one on the page, on a title and in
+// the unlock window. DSN-054: a disc of glass.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMoonRing, PaSpectralEdge;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -52,92 +54,94 @@ IconData achievementSign(String name) => switch (name) {
   _ => Icons.workspace_premium_rounded,
 };
 
+/// An achievement as a small thing of glass (DSN-054). Locked: a dim disc,
+/// the ring on it is how far it is. Unlocked: light in the depth of the
+/// glass; the rarer it is, the more of it gathers on the rim, up to the full
+/// ring of light. The word beside it says the same, so it is not told by
+/// colour alone.
 class AchievementIcon extends StatelessWidget {
   const AchievementIcon({
     super.key,
     required this.achievement,
     this.size = 64,
-    this.glow = 1,
+    this.fresh = false,
   });
 
   final Achievement achievement;
   final double size;
 
-  /// Strength of a rare one's glow (the window animates it).
-  final double glow;
+  /// Just unlocked: the light goes round it once.
+  final bool fresh;
 
   @override
   Widget build(BuildContext context) {
     final a = achievement;
     final color = achievementColor(a.level);
     final rare = a.unlocked && achievementGlows(a.level);
-    final radius = BorderRadius.circular(size * .12);
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: a.unlocked
-                ? achievementGradient(a.level)
-                : [KColors.overlay(.1), KColors.overlay(.05)],
-          ),
-          border: Border.all(
-            color: rare ? color : KColors.overlay(.14),
-            width: rare ? size * .03 : 1,
-          ),
-          boxShadow: rare
-              ? [
-                  BoxShadow(
-                    color: color.withValues(alpha: .55 * glow),
-                    blurRadius: size * .3 * glow,
-                  ),
-                ]
-              : null,
-        ),
-        child: Icon(
-          a.hidden && !a.unlocked
-              ? Icons.question_mark_rounded
-              : achievementSign(a.icon),
-          size: size * .56,
-          color: a.unlocked
-              ? achievementSignColor(a.level)
-              : KColors.overlay(.34),
-        ),
+    final disc = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: a.unlocked ? KColors.lens : KColors.overlay(.05),
+        gradient: a.unlocked
+            ? RadialGradient(
+                center: const Alignment(0, .95),
+                radius: 1.15,
+                colors: [
+                  color.withValues(alpha: .92),
+                  color.withValues(alpha: .38),
+                  Color.lerp(color, KColors.lens, .88)!,
+                ],
+                stops: const [0, .46, 1],
+              )
+            : null,
+        border: a.unlocked ? null : Border.all(color: KColors.overlay(.12)),
+      ),
+      child: Icon(
+        a.hidden && !a.unlocked
+            ? Icons.question_mark_rounded
+            : achievementSign(a.icon),
+        size: size * .46,
+        color: a.unlocked ? KColors.onArt : KColors.overlay(.42),
       ),
     );
+    final scale = size / 52;
+    final Widget body;
+    if (!a.unlocked) {
+      body = a.need > 1 && a.have > 0
+          ? PaMoonRing(
+              progress: a.have / a.need,
+              inset: 1.5,
+              scale: scale,
+              gain: .8,
+              child: disc,
+            )
+          : disc;
+    } else if (fresh || a.level == AchievementLevel.legendary) {
+      body = PaMoonRing(
+        greet: fresh,
+        inset: size * .06,
+        scale: scale * 1.15,
+        child: disc,
+      );
+    } else {
+      body = PaSpectralEdge(
+        radius: size / 2,
+        light: rare ? PaEdgeLight.lit : PaEdgeLight.quiet,
+        scale:
+            switch (a.level) {
+              AchievementLevel.common => .8,
+              AchievementLevel.uncommon => 1.3,
+              AchievementLevel.rare => 1.1,
+              _ => 1.8,
+            } *
+            scale,
+        child: disc,
+      );
+    }
+    return ExcludeSemantics(
+      child: SizedBox.square(dimension: size, child: body),
+    );
   }
-}
-
-/// How much is done: a flat bar.
-class AchievementBar extends StatelessWidget {
-  const AchievementBar({super.key, required this.part, this.height = 6});
-
-  final double part;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(height / 2),
-    child: SizedBox(
-      height: height,
-      width: double.infinity,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: KColors.overlay(.1)),
-        child: FractionallySizedBox(
-          alignment: AlignmentDirectional.centerStart,
-          widthFactor: part.clamp(0, 1),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: KColors.accent,
-              borderRadius: BorderRadius.circular(height / 2),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }

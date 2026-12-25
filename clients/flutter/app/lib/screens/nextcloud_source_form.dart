@@ -24,6 +24,9 @@ import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import 'cloud_source_form.dart' show UrlOpener;
 import '../widgets/calm_error.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/focusable.dart';
 
 enum _Step { address, trust, waiting, appPassword, signedIn, adding }
 
@@ -232,11 +235,13 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
     _checking = true;
     try {
       final a = await link.poll(h);
-      if (!mounted || a == null) return;
+      if (!mounted || a == null || _handle != h) return;
       _poll?.cancel();
       _poll = null;
       _signedIn(a);
     } catch (e) {
+      // Left in the meantime.
+      if (_handle != h) return;
       _stop();
       _fail(e, step: _Step.address);
     } finally {
@@ -348,66 +353,42 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
     unawaited(_start());
   }
 
-  Widget _spinnerLine(String text, {Key? key}) => Row(
-    key: key,
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      const SizedBox.square(
-        dimension: 16,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      const SizedBox(width: 8),
-      Flexible(child: Text(text)),
-    ],
-  );
-
   String _host(String url) => Uri.tryParse(url)?.host ?? url;
 
-  List<Widget> _addressStep(BuildContext context) {
-    final l = context.l10n;
-    return [
-      Text(l.nextcloudIntro),
-      const SizedBox(height: 16),
-      TextField(
-        key: const ValueKey('nextcloud-address'),
+  Widget _addressField(AppLocalizations l, Key key, {bool first = false}) =>
+      KField(
+        fieldKey: key,
+        label: l.nextcloudAddress,
         controller: _address,
-        autofocus: true,
+        autofocus: first,
         enabled: !_busy,
         keyboardType: TextInputType.url,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: l.nextcloudAddress,
-          hintText: l.nextcloudAddressHint,
-        ),
-        onSubmitted: (_) => _busy ? null : _start(),
-      ),
-      if (_busy) ...[
-        const SizedBox(height: 12),
-        _spinnerLine(l.nextcloudFinding),
-      ],
-    ];
-  }
+        hint: l.nextcloudAddressHint,
+        onSubmitted: first ? (_) => _busy ? null : _start() : null,
+      );
 
-  List<Widget> _trustStep(BuildContext context) {
-    final l = context.l10n;
-    final theme = Theme.of(context);
-    return [
-      Text(l.nextcloudUntrusted),
-      const SizedBox(height: 8),
-      SelectableText(
-        _fingerprint ?? '',
-        key: const ValueKey('nextcloud-fingerprint'),
-        style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-      ),
-    ];
-  }
+  List<Widget> _addressStep(AppLocalizations l) => [
+    _addressField(l, const ValueKey('nextcloud-address'), first: true),
+    if (_busy) WaitingLine(l.nextcloudFinding),
+  ];
 
-  List<Widget> _waitingStep(BuildContext context) {
-    final l = context.l10n;
-    final theme = Theme.of(context);
+  List<Widget> _trustStep(AppLocalizations l) => [
+    FormNote(l.nextcloudUntrusted, icon: Icons.gpp_maybe_outlined),
+    Fingerprint(
+      _fingerprint ?? '',
+      textKey: const ValueKey('nextcloud-fingerprint'),
+    ),
+  ];
+
+  List<Widget> _waitingStep(AppLocalizations l) {
     final t = _ticket;
     return [
-      if (t != null)
+      WaitingSign(
+        key: const ValueKey('nextcloud-waiting'),
+        icon: Icons.open_in_browser_rounded,
+        text: l.nextcloudWaiting,
+      ),
+      if (t != null) ...[
         Text(
           l.nextcloudFound(
             [
@@ -416,110 +397,74 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
             ].join(' · '),
           ),
           key: const ValueKey('nextcloud-found'),
-          style: theme.textTheme.titleSmall,
+          textAlign: TextAlign.center,
+          style: rowDetailStyle(context),
         ),
-      const SizedBox(height: 12),
-      Text(l.nextcloudBrowserHow),
-      const SizedBox(height: 16),
-      _spinnerLine(
-        l.nextcloudWaiting,
-        key: const ValueKey('nextcloud-waiting'),
-      ),
-      const SizedBox(height: 8),
-      Align(
-        child: TextButton.icon(
-          key: const ValueKey('nextcloud-open-again'),
-          onPressed: _open,
-          icon: const Icon(Icons.open_in_new),
-          label: Text(l.nextcloudOpenAgain),
-        ),
-      ),
-      if (t != null)
+        const SizedBox(height: 12),
         SelectableText(
           t.loginUrl,
-          style: theme.textTheme.bodySmall,
+          style: rowDetailStyle(context),
           textAlign: TextAlign.center,
         ),
-    ];
-  }
-
-  List<Widget> _appPasswordStep(BuildContext context) {
-    final l = context.l10n;
-    return [
-      if (_browserOff) ...[
-        Text(l.nextcloudBrowserOff),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
       ],
-      Text(l.nextcloudAppPasswordHow),
-      const SizedBox(height: 12),
-      TextField(
-        key: const ValueKey('nextcloud-app-address'),
-        controller: _address,
-        enabled: !_busy,
-        keyboardType: TextInputType.url,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: l.nextcloudAddress),
-      ),
-      TextField(
-        key: const ValueKey('nextcloud-login'),
-        controller: _login,
-        enabled: !_busy,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: l.nextcloudLogin),
-      ),
-      TextField(
-        key: const ValueKey('nextcloud-app-password'),
-        controller: _appPassword,
-        enabled: !_busy,
-        obscureText: true,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: l.nextcloudAppPassword),
-        onSubmitted: (_) => _busy ? null : _signInWithAppPassword(),
-      ),
     ];
   }
 
-  List<Widget> _signedInStep(BuildContext context) {
-    final l = context.l10n;
-    final theme = Theme.of(context);
+  List<Widget> _appPasswordStep(AppLocalizations l) => [
+    if (_browserOff)
+      FormNote(l.nextcloudBrowserOff, icon: Icons.info_outline_rounded),
+    _addressField(l, const ValueKey('nextcloud-app-address')),
+    KField(
+      fieldKey: const ValueKey('nextcloud-login'),
+      label: l.nextcloudLogin,
+      controller: _login,
+      enabled: !_busy,
+    ),
+    KField(
+      fieldKey: const ValueKey('nextcloud-app-password'),
+      label: l.nextcloudAppPassword,
+      controller: _appPassword,
+      enabled: !_busy,
+      secret: true,
+      onSubmitted: (_) => _busy ? null : _signInWithAppPassword(),
+    ),
+  ];
+
+  List<Widget> _signedInStep(AppLocalizations l) {
     final a = _account;
     if (a == null) return const [];
     return [
-      Text(
-        l.nextcloudSignedIn(a.displayName, _host(a.server)),
+      ThingRow(
         key: const ValueKey('nextcloud-signed-in'),
-        style: theme.textTheme.titleSmall,
+        picture: const ThingPicture(icon: Icons.check_rounded),
+        title: l.nextcloudSignedIn(a.displayName, _host(a.server)),
+        detail: a.version.isEmpty ? null : '${a.product} ${a.version}',
       ),
-      if (a.version.isNotEmpty)
-        Text('${a.product} ${a.version}', style: theme.textTheme.bodySmall),
+      const SizedBox(height: 10),
       if (a.folders.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        Text(l.nextcloudFoldersTitle, style: theme.textTheme.labelLarge),
+        FormHeading(l.nextcloudFoldersTitle),
         for (final f in a.folders)
-          ListTile(
+          ThingRow(
             key: ValueKey('nextcloud-folder-${f.path}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              f.shared ? Icons.folder_shared_outlined : Icons.storage_outlined,
+            picture: ThingPicture(
+              icon: f.shared
+                  ? Icons.folder_shared_outlined
+                  : Icons.storage_outlined,
             ),
-            title: Text(f.path),
-            subtitle: Text(
-              f.shared
-                  ? l.nextcloudFolderShared(f.detail)
-                  : l.nextcloudFolderExternal(f.detail),
-            ),
+            title: f.path,
+            detail: f.shared
+                ? l.nextcloudFolderShared(f.detail)
+                : l.nextcloudFolderExternal(f.detail),
           ),
+        const SizedBox(height: 16),
       ],
-      const SizedBox(height: 12),
-      TextField(
-        key: const ValueKey('nextcloud-name'),
+      KField(
+        fieldKey: const ValueKey('nextcloud-name'),
+        label: l.addSourceDisplayName,
         controller: _name,
         enabled: !_busy,
-        decoration: InputDecoration(
-          labelText: l.addSourceDisplayName,
-          hintText: '${a.product} · ${a.displayName}',
-        ),
+        hint: '${a.product} · ${a.displayName}',
         onSubmitted: (_) => _busy ? null : _finish(),
       ),
     ];
@@ -528,165 +473,165 @@ class _NextcloudSourceFormState extends State<NextcloudSourceForm> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    const gap = SizedBox(height: 12);
-    final title = _editing
-        ? l.sourcesEditTitle
-        : '${l.addSourceTitle}: ${sourceTypeLabel(l, SourceType.nextcloud)}';
-
-    final fields = <Widget>[
-      if (_editing) ...[
-        TextField(
-          key: const ValueKey('nextcloud-edit-name'),
-          controller: _name,
-          decoration: InputDecoration(labelText: l.addSourceDisplayName),
-          onSubmitted: (_) => _busy ? null : _save(),
-        ),
-        gap,
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('nextcloud-relink'),
-            onPressed: _busy ? null : _relink,
-            icon: const Icon(Icons.login),
-            label: Text(l.nextcloudRelink),
-          ),
-        ),
-      ] else
-        ...switch (_step) {
-          _Step.address => _addressStep(context),
-          _Step.trust => _trustStep(context),
-          _Step.waiting => _waitingStep(context),
-          _Step.appPassword => _appPasswordStep(context),
-          _Step.signedIn => _signedInStep(context),
-          _Step.adding => [_spinnerLine(l.nextcloudAdding)],
-        },
-      if (!_editing && _step != _Step.adding) ...[
-        gap,
-        Text(l.nextcloudNote, style: theme.textTheme.bodySmall),
-      ],
-      if (_error case final e?) ...[
-        gap,
-        if (e.code == SourceErrorCode.unsupported)
-          CalmErrorText(
-            l.nextcloudNotNextcloud,
-            textKey: const ValueKey('nextcloud-not-nextcloud'),
-            style: theme.textTheme.bodyMedium,
-          )
-        else
-          SourceErrorView(code: e.code, detail: e.detail),
-      ],
-    ];
-
     final Widget? action = _editing
-        ? FilledButton(
+        ? FormAction(
             key: const ValueKey('nextcloud-save'),
-            onPressed: _busy ? null : _save,
-            child: Text(l.commonSave),
+            icon: Icons.check_rounded,
+            busy: _busy,
+            onPressed: _save,
+            label: l.commonSave,
           )
         : switch (_step) {
-            _Step.address => FilledButton(
+            _Step.address => FormAction(
               key: const ValueKey('nextcloud-continue'),
-              onPressed: _busy ? null : _start,
-              child: Text(l.nextcloudContinue),
+              icon: Icons.open_in_browser_rounded,
+              busy: _busy,
+              onPressed: _start,
+              label: l.nextcloudContinue,
             ),
-            _Step.trust => FilledButton(
+            _Step.trust => FormAction(
               key: const ValueKey('nextcloud-trust'),
-              onPressed: _busy ? null : _trust,
-              child: Text(l.nextcloudTrust),
+              icon: Icons.verified_user_outlined,
+              busy: _busy,
+              onPressed: _trust,
+              label: l.nextcloudTrust,
             ),
-            _Step.appPassword => FilledButton(
+            _Step.appPassword => FormAction(
               key: const ValueKey('nextcloud-sign-in'),
-              onPressed: _busy ? null : _signInWithAppPassword,
-              child: Text(l.nextcloudSignIn),
+              icon: Icons.login_rounded,
+              busy: _busy,
+              onPressed: _signInWithAppPassword,
+              label: l.nextcloudSignIn,
             ),
-            _Step.signedIn => FilledButton(
+            _Step.signedIn => FormAction(
               key: const ValueKey('nextcloud-add'),
-              onPressed: _busy ? null : _finish,
-              child: Text(l.nextcloudAdd),
+              icon: Icons.add_rounded,
+              busy: _busy,
+              onPressed: _finish,
+              label: l.nextcloudAdd,
             ),
             _ => null,
           };
 
-    // A server without the browser sign-in: an app password instead.
-    final Widget? alternative =
-        !_editing && (_step == _Step.address || _step == _Step.waiting)
-        ? TextButton(
-            key: const ValueKey('nextcloud-use-app-password'),
-            onPressed: _busy
-                ? null
-                : () {
-                    _stop();
-                    setState(() {
-                      _error = null;
-                      _step = _Step.appPassword;
-                    });
-                  },
-            child: Text(l.nextcloudUseAppPassword),
-          )
-        : null;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            widget.onBack == null ? 24 : 8,
-            20,
-            24,
-            8,
-          ),
-          child: Row(
-            children: [
-              if (widget.onBack != null)
-                IconButton(
-                  tooltip: l.commonBack,
-                  onPressed: _step == _Step.adding
-                      ? null
-                      : () {
-                          _stop();
-                          widget.onBack!();
-                        },
-                  icon: const BackButtonIcon(),
-                ),
-              Expanded(
-                child: Text(title, style: theme.textTheme.headlineSmall),
+    // A server without the browser sign-in: an app password instead. While
+    // the browser is waited for, its page can be opened once more.
+    final Widget? other = _editing
+        ? null
+        : switch (_step) {
+            _Step.address => Opacity(
+              opacity: _busy ? .4 : 1,
+              child: KButton(
+                key: const ValueKey('nextcloud-use-app-password'),
+                tall: true,
+                onPressed: _busy ? null : _useAppPassword,
+                label: l.nextcloudUseAppPassword,
               ),
-            ],
+            ),
+            _Step.waiting => OverflowBar(
+              spacing: 10,
+              overflowSpacing: 10,
+              children: [
+                KButton(
+                  key: const ValueKey('nextcloud-use-app-password'),
+                  onPressed: _busy ? null : _useAppPassword,
+                  label: l.nextcloudUseAppPassword,
+                ),
+                KButton(
+                  key: const ValueKey('nextcloud-open-again'),
+                  onPressed: _open,
+                  icon: Icons.open_in_new_rounded,
+                  label: l.nextcloudOpenAgain,
+                ),
+              ],
+            ),
+            _ => null,
+          };
+
+    return FormWindow(
+      title: _editing
+          ? l.sourcesEditTitle
+          : sourceTypeLabel(l, SourceType.nextcloud),
+      lead: _editing
+          ? null
+          : switch (_step) {
+              _Step.address => l.nextcloudIntro,
+              _Step.waiting => l.nextcloudBrowserHow,
+              _Step.appPassword => l.nextcloudAppPasswordHow,
+              _ => null,
+            },
+      place: _step,
+      // Every step goes back to the address, which is still there.
+      onBack: !_editing && _step != _Step.address
+          ? () => setState(() {
+              _stop();
+              _busy = false;
+              _error = null;
+              _step = _Step.address;
+            })
+          : widget.onBack == null
+          ? null
+          : () {
+              _stop();
+              widget.onBack!();
+            },
+      locked:
+          _step == _Step.adding ||
+          _busy && (_step == _Step.trust || _step == _Step.appPassword),
+      cancelKey: const ValueKey('nextcloud-cancel'),
+      onCancel: () {
+        _stop();
+        Navigator.pop(context);
+      },
+      main: action,
+      other: other,
+      children: [
+        if (_editing) ...[
+          KField(
+            fieldKey: const ValueKey('nextcloud-edit-name'),
+            label: l.addSourceDisplayName,
+            controller: _name,
+            onSubmitted: (_) => _busy ? null : _save(),
           ),
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: fields,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: KButton(
+              key: const ValueKey('nextcloud-relink'),
+              onPressed: _busy ? null : _relink,
+              icon: Icons.login_rounded,
+              label: l.nextcloudRelink,
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              ?alternative,
-              TextButton(
-                key: const ValueKey('nextcloud-cancel'),
-                onPressed: () {
-                  _stop();
-                  Navigator.pop(context);
-                },
-                child: Text(l.commonCancel),
-              ),
-              ?action,
-            ],
+          const SizedBox(height: 10),
+        ] else
+          ...switch (_step) {
+            _Step.address => _addressStep(l),
+            _Step.trust => _trustStep(l),
+            _Step.waiting => _waitingStep(l),
+            _Step.appPassword => _appPasswordStep(l),
+            _Step.signedIn => _signedInStep(l),
+            _Step.adding => [WaitingLine(l.nextcloudAdding)],
+          },
+        if (_error case final e?)
+          FormTrouble(
+            child: e.code == SourceErrorCode.unsupported
+                ? CalmErrorText(
+                    l.nextcloudNotNextcloud,
+                    textKey: const ValueKey('nextcloud-not-nextcloud'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  )
+                : SourceErrorView(code: e.code, detail: e.detail),
           ),
-        ),
+        if (!_editing && _step != _Step.adding && _step != _Step.waiting)
+          FormNote(l.nextcloudNote, icon: Icons.lock_outline_rounded, gap: 6),
       ],
     );
+  }
+
+  void _useAppPassword() {
+    _stop();
+    setState(() {
+      _error = null;
+      _step = _Step.appPassword;
+    });
   }
 }

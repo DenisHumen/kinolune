@@ -14,6 +14,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMoonRing, PaMotion, PaSpectralEdge;
 
 import '../errors/error_view.dart';
 import '../errors/friendly_errors.dart';
@@ -28,9 +30,10 @@ import '../sources/source_text.dart';
 import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/settings_page.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/whole_words.dart';
 import 'status_screen.dart' show openStatusScreen;
-import '../widgets/page_bar.dart';
 
 /// Green, yellow, red; [off] is grey: not set up or not on this device.
 enum HealthLevel { ok, warning, problem, off }
@@ -346,6 +349,44 @@ class _HealthScreenState extends State<HealthScreen> {
   FolderSyncState? _folder;
   bool _checking = false;
 
+  /// How many lines have settled after a check: they do it one after
+  /// another, from the top.
+  int _settled = _lines;
+  Timer? _settle;
+  static const _lines = 4;
+
+  /// A node for the button of each area: handed on from one button to the
+  /// next, a node in focus would leave the new one unlit.
+  final _fixNodes = <String, FocusNode>{};
+  FocusNode _fixNode(String area) => _fixNodes.putIfAbsent(
+    area,
+    () => FocusNode(debugLabel: 'health-fix-$area'),
+  );
+  final _checkNode = FocusNode(debugLabel: 'health-check');
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    for (final n in _fixNodes.values) {
+      n.dispose();
+    }
+    _checkNode.dispose();
+    super.dispose();
+  }
+
+  void _settleLines() {
+    _settle?.cancel();
+    if (PaMotion.of(context).reduceMotion) {
+      setState(() => _settled = _lines);
+      return;
+    }
+    _settle = Timer.periodic(const Duration(milliseconds: 140), (t) {
+      if (!mounted) return t.cancel();
+      setState(() => _settled++);
+      if (_settled >= _lines) t.cancel();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -374,7 +415,11 @@ class _HealthScreenState extends State<HealthScreen> {
   Future<void> _check() async {
     if (!mounted || _checking) return;
     final services = Services.read(context);
-    setState(() => _checking = true);
+    _settle?.cancel();
+    setState(() {
+      _checking = true;
+      _settled = 0;
+    });
     try {
       await services.refreshSources();
       await Future.wait([
@@ -386,7 +431,11 @@ class _HealthScreenState extends State<HealthScreen> {
         _readSync(),
       ]);
     } finally {
-      if (mounted) setState(() => _checking = false);
+      if (mounted) {
+        setState(() => _checking = false);
+        _settleLines();
+        _aim();
+      }
     }
   }
 
@@ -414,64 +463,91 @@ class _HealthScreenState extends State<HealthScreen> {
     ];
   }
 
+  /// On a TV the remote waits at the button for what was found, unless it
+  /// was moved on.
+  void _aim() {
+    if (!KDensity.of(context).isTv) return;
+    final before = FocusScope.of(context).focusedChild;
+    if (before != null && before != _checkNode) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+      final fix = _fixNodes.values
+          .where((n) => n.context?.mounted ?? false)
+          .firstOrNull;
+      (fix ?? _checkNode).requestFocus();
+    });
+  }
+
+  /// What [HealthItem.fix] does.
+  void _fix(HealthItem i) =>
+      unawaited(runErrorFix(context, i.fix!, source: i.source, retry: _check));
+
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
     final l = context.l10n;
-    final d = KDensity.of(context);
-    return Scaffold(
-      key: const ValueKey('health-page'),
-      appBar: kLargeTitleBar(context, l.healthTitle),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([
-          services,
-          ?services.offline,
-          ?services.updates,
-        ]),
-        builder: (context, _) {
-          final items = _items(context, services);
-          return FocusTraversalGroup(
-            child: ListView(
-              key: const ValueKey('health-list'),
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                4,
-                d.pageInsets.right,
-                d.bottomOf(context) + 24,
-              ),
-              children: [
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Summary(
-                          level: overallHealth(items),
-                          checking: _checking,
-                          onCheck: _check,
-                        ),
-                        const SizedBox(height: 12),
-                        for (final i in items)
-                          _HealthCard(item: i, onRetry: _check),
-                        const SizedBox(height: 8),
-                        SettingsTile(
-                          key: const ValueKey('health-details'),
-                          icon: Icons.monitor_heart_outlined,
-                          title: l.healthDetails,
-                          subtitle: l.healthDetailsSubtitle,
-                          onTap: () => openStatusScreen(context),
-                        ),
-                      ],
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        services,
+        ?services.offline,
+        ?services.updates,
+      ]),
+      builder: (context, _) {
+        final items = _items(context, services);
+        final level = overallHealth(items);
+        // The one thing to do first; the others wait in their lines.
+        final first = level == HealthLevel.ok
+            ? null
+            : items.where((i) => i.level == level && i.fix != null).firstOrNull;
+        final result = _Result(
+          level: level,
+          first: first,
+          checking: _checking,
+          onCheck: _check,
+          fixNode: first == null ? null : _fixNode(first.id),
+          checkNode: _checkNode,
+          onFix: first == null ? null : () => _fix(first),
+        );
+        final wide =
+            KDensity.of(context).isTv ||
+            MediaQuery.sizeOf(context).width >= SettingsPage.besideFrom + 80;
+        return SettingsPage(
+          key: const ValueKey('health-page'),
+          scrollKey: const ValueKey('health-list'),
+          title: l.healthTitle,
+          beside: wide ? result : null,
+          // The remote starts at what is to be done, in the result.
+          focusFirst: false,
+          children: [
+            if (!wide) ...[result, const SizedBox(height: 28)],
+            SettingsRows(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (n, i) in items.indexed)
+                    _HealthLine(
+                      item: i,
+                      waiting: _checking || n >= _settled,
+                      onFix: i.fix == null || identical(i, first)
+                          ? null
+                          : () => _fix(i),
                     ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          );
-        },
-      ),
+            const SizedBox(height: 20),
+            SettingsRows(
+              child: SettingsTile(
+                key: const ValueKey('health-details'),
+                icon: Icons.monitor_heart_outlined,
+                title: l.healthDetails,
+                subtitle: l.healthDetailsSubtitle,
+                onTap: () => openStatusScreen(context),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -479,42 +555,66 @@ class _HealthScreenState extends State<HealthScreen> {
 (IconData, Color, String) _look(AppLocalizations l, HealthLevel level) =>
     switch (level) {
       HealthLevel.ok => (
-        Icons.check_circle_rounded,
+        Icons.check_rounded,
         KColors.statusOk,
         l.healthLevelOk,
       ),
       HealthLevel.warning => (
-        Icons.warning_amber_rounded,
+        Icons.priority_high_rounded,
         KColors.statusWarning,
         l.healthLevelWarning,
       ),
       HealthLevel.problem => (
-        Icons.error_rounded,
+        Icons.close_rounded,
         KColors.statusProblem,
         l.healthLevelProblem,
       ),
       HealthLevel.off => (
-        Icons.remove_circle_outline_rounded,
+        Icons.remove_rounded,
         KColors.textTertiary,
         l.healthLevelOff,
       ),
     };
 
-class _Summary extends StatelessWidget {
-  const _Summary({
+String _areaOf(AppLocalizations l, HealthItem i) => switch (i.id) {
+  'sources' => l.healthAreaSources, // l10n-ignore
+  'storage' => l.healthAreaStorage, // l10n-ignore
+  'sync' => l.healthAreaSync, // l10n-ignore
+  _ => l.healthAreaUpdates,
+};
+
+/// The answer to «Is everything fine?»: a sign on dark glass (the ring turns
+/// round it while the check runs), one large sentence, what is wrong first
+/// and the one white button for it. «Check again» is quiet beside it.
+class _Result extends StatelessWidget {
+  const _Result({
     required this.level,
+    required this.first,
     required this.checking,
     required this.onCheck,
+    required this.onFix,
+    required this.fixNode,
+    required this.checkNode,
   });
 
+  final FocusNode? fixNode;
+  final FocusNode checkNode;
   final HealthLevel level;
+  final HealthItem? first;
   final bool checking;
   final Future<void> Function() onCheck;
+  final VoidCallback? onFix;
+
+  /// The ring is the check that runs; after it the one ring of the page is
+  /// at the button.
+  static Widget _disc(bool checking, Widget child) => checking
+      ? PaMoonRing(busy: true, child: child)
+      : PaSpectralEdge(radius: 99, light: PaEdgeLight.quiet, child: child);
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final theme = Theme.of(context).textTheme;
     final d = KDensity.of(context);
     final (icon, color, _) = _look(l, level);
     final title = switch (level) {
@@ -522,158 +622,138 @@ class _Summary extends StatelessWidget {
       HealthLevel.warning => l.healthSummaryWarning,
       HealthLevel.problem => l.healthSummaryProblem,
     };
-    return Container(
+    final item = first;
+    final fix = item?.fix;
+    return Column(
       key: ValueKey('health-summary-${level.name}'),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(d.panelRadius * .75),
-        border: Border.all(color: color.withValues(alpha: .6)),
-      ),
-      // The button sits on the left, above the lines' «Исправить»: the
-      // remote's Down goes from it straight to the first fix.
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 36),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  liveRegion: true,
-                  child: Text(title, style: theme.textTheme.titleMedium),
-                ),
-                const SizedBox(height: 10),
-                KButton(
-                  key: const ValueKey('health-check'),
-                  label: checking ? l.healthChecking : l.healthCheckAgain,
-                  icon: Icons.refresh_rounded,
-                  autofocus: d.isTv,
-                  onPressed: checking ? null : () => unawaited(onCheck()),
-                ),
-              ],
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(height: d.isPhone || d.isTv ? 4 : 12),
+        SizedBox.square(
+          dimension: d.isTv ? 72 : 88,
+          child: _disc(
+            checking,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: KColors.lens,
+              ),
+              child: Center(
+                child: Icon(icon, size: d.isTv ? 32 : 38, color: color),
+              ),
             ),
           ),
+        ),
+        const SizedBox(height: 20),
+        Semantics(
+          liveRegion: true,
+          child: WholeWords(
+            title,
+            style: d.isTv ? theme.headlineLarge : theme.displayMedium,
+          ),
+        ),
+        if (item != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            item.text ?? '${_areaOf(l, item)}: ${item.status}',
+            key: const ValueKey('health-first'),
+            style: settingsLeadStyle(context),
+          ),
         ],
-      ),
+        const SizedBox(height: 20),
+        FocusTraversalGroup(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (item != null && fix != null)
+                Tooltip(
+                  message: errorFixHint(l, fix),
+                  child: KButton(
+                    key: ValueKey('health-${item.id}-fix'),
+                    label: item.fixLabel ?? errorFixLabel(l, fix),
+                    icon: fix == ErrorFix.retry
+                        ? Icons.refresh_rounded
+                        : Icons.build_outlined,
+                    primary: true,
+                    lens: true,
+                    focusNode: fixNode,
+                    autofocus: d.isTv,
+                    onPressed: onFix,
+                  ),
+                ),
+              KButton(
+                key: const ValueKey('health-check'),
+                label: checking ? l.healthChecking : l.healthCheckAgain,
+                icon: Icons.refresh_rounded,
+                tall: item != null && fix != null,
+                focusNode: checkNode,
+                autofocus: d.isTv && fix == null,
+                onPressed: checking ? null : () => unawaited(onCheck()),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _HealthCard extends StatelessWidget {
-  const _HealthCard({required this.item, required this.onRetry});
+/// One area in one line: its state as a sign and a word, what is wrong under
+/// the name; a line that can be put right opens the place where it is done.
+class _HealthLine extends StatelessWidget {
+  const _HealthLine({
+    required this.item,
+    required this.waiting,
+    required this.onFix,
+  });
 
   final HealthItem item;
-  final Future<void> Function() onRetry;
+
+  /// The check has not come to this line yet.
+  final bool waiting;
+  final VoidCallback? onFix;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final d = KDensity.of(context);
     final (icon, color, word) = _look(l, item.level);
-    final (areaIcon, area) = switch (item.id) {
-      'sources' => (Icons.lan_outlined, l.healthAreaSources), // l10n-ignore
-      'storage' => (
-        Icons.sd_storage_outlined,
-        l.healthAreaStorage,
-      ), // l10n-ignore
-      'sync' => (Icons.devices_outlined, l.healthAreaSync), // l10n-ignore
-      _ => (Icons.system_update_alt_rounded, l.healthAreaUpdates),
-    };
-    final fix = item.fix;
-    final text = item.text;
-    return Container(
+    return KeyedSubtree(
       key: ValueKey('health-${item.id}'),
-      margin: EdgeInsets.only(bottom: d.isTv ? 10 : 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(d.panelRadius * .75),
-        border: Border.all(color: KColors.stroke),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(areaIcon, color: KColors.textSecondary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(area, style: theme.textTheme.titleMedium),
-                    Text(
-                      item.status,
-                      key: ValueKey('health-${item.id}-status'),
-                      style: theme.textTheme.bodySmall,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Semantics(
-                label: word,
-                child: ExcludeSemantics(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        icon,
-                        key: ValueKey('health-${item.id}-${item.level.name}'),
-                        color: color,
-                        size: 22,
-                      ),
-                      if (!d.isPhone) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          word,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: color,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (text != null) ...[
-            const SizedBox(height: 10),
-            Text(text, style: theme.textTheme.bodyMedium),
-          ],
-          if (fix != null) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Tooltip(
-                message: errorFixHint(l, fix),
-                child: KButton(
-                  key: ValueKey('health-${item.id}-fix'),
-                  label: item.fixLabel ?? errorFixLabel(l, fix),
-                  icon: fix == ErrorFix.retry
-                      ? Icons.refresh_rounded
-                      : Icons.build_outlined,
-                  primary: item.level == HealthLevel.problem,
-                  onPressed: () => unawaited(
-                    runErrorFix(
-                      context,
-                      fix,
-                      source: item.source,
-                      retry: onRetry,
-                    ),
-                  ),
-                ),
+      child: SettingsTile(
+        key: onFix == null ? null : ValueKey('health-${item.id}-fix'),
+        icon: icon,
+        leading: SizedBox.square(
+          dimension: 24,
+          child: AnimatedSwitcher(
+            duration: PaMotion.of(context).normal,
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: .6, end: 1).animate(a),
+                child: child,
               ),
             ),
-          ],
-        ],
+            child: waiting
+                ? const PaMoonRing(
+                    key: ValueKey('waiting'),
+                    busy: true,
+                    scale: .5,
+                    inset: 2,
+                  )
+                : Semantics(
+                    key: ValueKey('health-${item.id}-${item.level.name}'),
+                    label: word,
+                    child: Icon(icon, color: color, size: 22),
+                  ),
+          ),
+        ),
+        title: _areaOf(l, item),
+        value: item.status,
+        subtitle: onFix == null ? null : item.text,
+        subtitleLines: 3,
+        onTap: onFix,
       ),
     );
   }

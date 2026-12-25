@@ -152,6 +152,18 @@ Future<void> _pumpWithoutErrors(WidgetTester t, Widget app) async {
 }
 
 void main() {
+  for (final b in Brightness.values) {
+    test('a tooltip is a plate of the app, ${b.name} (DSN-054)', () {
+      final theme = buildKinoluneTheme(FormFactor.desktop, brightness: b);
+      final plate = (theme.tooltipTheme.decoration! as BoxDecoration).color!;
+      final ink = theme.tooltipTheme.textStyle!.color!;
+      final light = [plate, ink].map((c) => c.computeLuminance()).toList()
+        ..sort();
+      expect((light[1] + .05) / (light[0] + .05), greaterThan(4.5));
+      expect(plate.computeLuminance() < .5, b == Brightness.dark);
+    });
+  }
+
   tearDown(() => KColors.use(Brightness.dark));
 
   test('palette «Оникс», dark, is the default (DSN-036)', () {

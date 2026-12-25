@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass;
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
@@ -70,42 +71,44 @@ class _ChatMentionNoticeState extends State<ChatMentionNotice> {
       button: widget.onTap != null,
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
-          key: const ValueKey('twitch-chat-mention-notice'),
+        child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: d.isTv ? 640 : 320),
-          padding: EdgeInsets.symmetric(
-            horizontal: d.gap / 2,
-            vertical: d.gap / 4,
-          ),
-          decoration: BoxDecoration(
-            color: KColors.scrimStrong,
-            border: const BorderDirectional(
-              start: BorderSide(color: KColors.live, width: 3),
+          child: PaGlass(
+            key: const ValueKey('twitch-chat-mention-notice'),
+            borderRadius: BorderRadius.circular(d.controlRadius + 6),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: d.isTv ? 18 : 16,
+                vertical: d.isTv ? 12 : 10,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    line.repliesTo(widget.ownLogin)
+                        ? l.twitchChatNoticeReply(name)
+                        : l.twitchChatNoticeMention(name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: d.type.caption,
+                      fontWeight: FontWeight.w700,
+                      color: KColors.onArt,
+                    ),
+                  ),
+                  Text(
+                    line.plainText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: d.type.body,
+                      color: KColors.onArt,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                line.repliesTo(widget.ownLogin)
-                    ? l.twitchChatNoticeReply(name)
-                    : l.twitchChatNoticeMention(name),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: d.type.caption,
-                  fontWeight: FontWeight.w700,
-                  color: KColors.onArt,
-                ),
-              ),
-              Text(
-                line.plainText,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: d.type.body, color: KColors.onArt),
-              ),
-            ],
           ),
         ),
       ),

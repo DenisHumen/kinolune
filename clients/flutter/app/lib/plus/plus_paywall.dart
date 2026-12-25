@@ -8,18 +8,25 @@
 // billing (ADR-0208) and Kinolune+ has launched (kinolune_plus.dart).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaMoonRing, PaMotion, PaSpectralEdge;
 import 'package:pa_purchases/pa_purchases.dart';
 
 import '../branding.dart';
-import '../integration/player.dart' show PlayerBarSurface;
 import '../l10n/l10n.dart';
+import '../screens/detail_sections.dart' show heroTitleStyle;
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/glass_pill.dart';
+import '../widgets/k_panel.dart';
 import '../widgets/kinolune_plus.dart';
+import '../widgets/moon.dart';
+import '../widgets/sliding_lens.dart' show KLens;
 import 'plus_purchase_controller.dart';
 
 class PlusPaywall extends StatefulWidget {
@@ -51,86 +58,114 @@ class _PlusPaywallState extends State<PlusPaywall> {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
     return Scaffold(
       key: const ValueKey('plus-paywall'),
       body: SafeArea(
         // UI-080: the sides are in pageInsets.
         left: false,
         right: false,
-        child: ListenableBuilder(
-          listenable: c,
-          builder: (context, _) => SingleChildScrollView(
-            padding: d.pageInsets,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!d.isTv)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          tooltip: l.commonBack,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const BackButtonIcon(),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    Center(
-                      child: KinolunePlusName(
-                        style: theme.textTheme.headlineMedium,
+        child: Stack(
+          children: [
+            ListenableBuilder(
+              listenable: c,
+              builder: (context, _) => LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  padding: d.pageInsets,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(
+                        0,
+                        box.maxHeight - d.pageInsets.vertical,
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    _Panel(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 14,
-                        children: [
-                          for (final (icon, text) in [
-                            (Icons.public, l.plusPaywallFeatureRemote),
-                            (Icons.sync, l.plusPaywallFeatureSync),
-                            (
-                              Icons.notifications_active_outlined,
-                              l.plusPaywallFeaturePush,
-                            ),
-                          ])
-                            Row(
-                              children: [
-                                _Sign(icon),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Text(
-                                    text,
-                                    style: theme.textTheme.bodyLarge,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
+                    child: Center(
+                      child: box.maxWidth >= 840 ? _wide() : _narrow(),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      l.plusPaywallFree,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: KColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    ..._body(context),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+            // The way back is in sight on a TV too, as on every page.
+            Positioned(
+              top: d.isTv ? 20 : 8,
+              left: d.isTv
+                  ? d.pageInsets.left - 12
+                  : 8 + MediaQuery.paddingOf(context).left,
+              child: IconButton(
+                tooltip: l.commonBack,
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const BackButtonIcon(),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  /// What it is on the left, what it costs on the right (DSN-054).
+  Widget _wide() => Builder(
+    builder: (context) {
+      final d = KDensity.of(context);
+      final moon = d.isTv ? 150.0 : 260.0;
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1080),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 10,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Transform.translate(
+                    offset: Offset(-moon * .08, 0),
+                    child: MoonLamp(size: moon, rise: true),
+                  ),
+                  SizedBox(height: d.isTv ? 4 : 16),
+                  const _PlusName(centred: false),
+                  SizedBox(height: d.isTv ? 16 : 28),
+                  const _Benefits(),
+                ],
+              ),
+            ),
+            SizedBox(width: d.isTv ? 36 : 72),
+            Expanded(
+              flex: 11,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _body(context),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Widget _narrow() => Builder(
+    builder: (context) => ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: MoonLamp(
+              size: (MediaQuery.sizeOf(context).height * .22).clamp(
+                96.0,
+                240.0,
+              ),
+              rise: true,
+            ),
+          ),
+          const _PlusName(centred: true),
+          const SizedBox(height: 26),
+          const _Benefits(),
+          const SizedBox(height: 28),
+          ..._body(context),
+        ],
+      ),
+    ),
+  );
 
   List<Widget> _body(BuildContext context) {
     final l = context.l10n;
@@ -139,7 +174,10 @@ class _PlusPaywallState extends State<PlusPaywall> {
         return const [
           Center(
             key: ValueKey('plus-paywall-loading'),
-            child: CircularProgressIndicator(),
+            child: SizedBox.square(
+              dimension: 44,
+              child: PaMoonRing(busy: true),
+            ),
           ),
         ];
       case PlusLoad.failed:
@@ -147,15 +185,17 @@ class _PlusPaywallState extends State<PlusPaywall> {
           Text(
             '${l.plusPaywallLoadError} ${_errorText(l, c.error)}',
             key: const ValueKey('plus-paywall-load-error'),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              key: const ValueKey('plus-paywall-retry'),
-              onPressed: () => unawaited(c.start()),
-              child: Text(l.plusPaywallRetry),
-            ),
+          const SizedBox(height: 18),
+          KButton(
+            key: const ValueKey('plus-paywall-retry'),
+            autofocus: KDensity.of(context).isTv,
+            lens: true,
+            expand: true,
+            icon: Icons.refresh_rounded,
+            onPressed: () => unawaited(c.start()),
+            label: l.plusPaywallRetry,
           ),
           ..._footer(context, purchasable: false),
         ];
@@ -169,31 +209,21 @@ class _PlusPaywallState extends State<PlusPaywall> {
         Text(
           l.plusPaywallNoPlans,
           key: const ValueKey('plus-paywall-no-plans'),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
-      if (!active)
-        for (final (i, p) in c.plans.indexed) ...[
-          if (i > 0) const SizedBox(height: 10),
-          _PlanTile(plan: p, controller: c),
-        ],
+      if (!active && c.plans.isNotEmpty) _PlanSwitch(controller: c),
       if (!active && c.selected != null) ...[
-        const SizedBox(height: 18),
-        FilledButton(
+        const SizedBox(height: 16),
+        KButton(
           key: const ValueKey('plus-paywall-buy'),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(54),
-            shape: const StadiumBorder(),
-          ),
+          lens: true,
+          expand: true,
+          busy: c.busy,
+          icon: Icons.add_rounded,
+          label: c.selected!.freeTrial != null
+              ? l.plusPaywallStartTrial
+              : l.plusPaywallSubscribe,
           onPressed: c.busy ? null : () => unawaited(c.buy()),
-          child: c.busy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(
-                  c.selected!.freeTrial != null
-                      ? l.plusPaywallStartTrial
-                      : l.plusPaywallSubscribe,
-                ),
         ),
       ],
       if (c.notice case final n?) ...[
@@ -202,6 +232,7 @@ class _PlusPaywallState extends State<PlusPaywall> {
           _noticeText(l, n, c.error),
           key: const ValueKey('plus-paywall-notice'),
           textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyLarge,
         ),
       ],
       ..._footer(context, purchasable: !active && c.selected != null),
@@ -215,8 +246,10 @@ class _PlusPaywallState extends State<PlusPaywall> {
         ? ''
         : DateFormat.yMMMd(Localizations.localeOf(context).toString())
               .format(until.toLocal());
-    return _Panel(
+    return KPanel(
       key: const ValueKey('plus-paywall-status'),
+      borderRadius: BorderRadius.circular(24),
+      padding: const EdgeInsets.all(18),
       child: Row(
         children: [
           const _Sign(Icons.check_rounded),
@@ -241,42 +274,45 @@ class _PlusPaywallState extends State<PlusPaywall> {
       BillingStore.playStore => l.plusPaywallLegalPlayStore,
       BillingStore.appStore || BillingStore.test => l.plusPaywallLegalAppStore,
     };
+    // Read by those who are about to pay: as large as other text and not
+    // folded away (App Store Review Guideline 3.1.2).
     return [
-      const SizedBox(height: 8),
-      TextButton(
-        key: const ValueKey('plus-paywall-restore'),
-        onPressed: c.busy ? null : () => unawaited(c.restore()),
-        child: Text(l.plusPaywallRestore),
-      ),
       if (purchasable) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
         Text(
           c.selected?.freeTrial != null
               ? '$legal ${l.plusPaywallLegalTrial}'
               : legal,
           key: const ValueKey('plus-paywall-legal'),
-          textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(
             color: KColors.textSecondary,
+            height: 1.45,
           ),
         ),
       ],
-      const SizedBox(height: 8),
+      const SizedBox(height: 16),
       Wrap(
-        alignment: WrapAlignment.center,
         spacing: 8,
+        runSpacing: 8,
         children: [
-          TextButton(
-            key: const ValueKey('plus-paywall-terms'),
-            onPressed: () =>
-                unawaited(openExternalLink(Uri.parse(kPlusTermsUrl))),
-            child: Text(l.plusPaywallTerms),
+          FilterPill(
+            key: const ValueKey('plus-paywall-restore'),
+            selected: false,
+            onTap: c.busy ? null : () => unawaited(c.restore()),
+            label: l.plusPaywallRestore,
           ),
-          TextButton(
+          FilterPill(
+            key: const ValueKey('plus-paywall-terms'),
+            selected: false,
+            onTap: () => unawaited(openExternalLink(Uri.parse(kPlusTermsUrl))),
+            label: l.plusPaywallTerms,
+          ),
+          FilterPill(
             key: const ValueKey('plus-paywall-privacy'),
-            onPressed: () =>
+            selected: false,
+            onTap: () =>
                 unawaited(openExternalLink(Uri.parse(kPrivacyPolicyUrl))),
-            child: Text(l.plusPaywallPrivacy),
+            label: l.plusPaywallPrivacy,
           ),
         ],
       ),
@@ -284,43 +320,149 @@ class _PlusPaywallState extends State<PlusPaywall> {
   }
 }
 
-/// The dark rounded panel of the player's bar (DSN-047).
-class _Panel extends StatelessWidget {
-  const _Panel({super.key, required this.child});
+/// The name, and the one sentence that matters: what is free stays free.
+class _PlusName extends StatelessWidget {
+  const _PlusName({required this.centred});
 
-  final Widget child;
-
-  static const double radius = 24;
+  final bool centred;
 
   @override
-  Widget build(BuildContext context) => Stack(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: centred
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start,
     children: [
-      const Positioned.fill(child: PlayerBarSurface(radius: radius)),
-      Padding(padding: const EdgeInsets.all(18), child: child),
+      Semantics(
+        header: true,
+        child: KinolunePlusName(style: heroTitleStyle(context, scale: .86)),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        context.l10n.plusPaywallFree,
+        textAlign: centred ? TextAlign.center : TextAlign.start,
+        style: Theme.of(context).textTheme.bodyLarge
+            ?.copyWith(color: KColors.textSecondary),
+      ),
     ],
   );
 }
 
-/// A sign in a quiet circle.
+/// What the subscription gives, each with its sign on a disc of glass.
+class _Benefits extends StatelessWidget {
+  const _Benefits();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final tv = KDensity.of(context).isTv;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: tv ? 10 : 14,
+      children: [
+        for (final (icon, text) in [
+          (Icons.public, l.plusPaywallFeatureRemote),
+          (Icons.cloud_sync_outlined, l.plusPaywallFeatureSync),
+          (Icons.notifications_active_outlined, l.plusPaywallFeaturePush),
+        ])
+          Row(
+            children: [
+              _Sign(icon),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// A sign on a disc of dark glass.
 class _Sign extends StatelessWidget {
   const _Sign(this.icon);
 
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 40,
-    height: 40,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: KColors.overlay(.1),
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: PaSpectralEdge(
+      radius: 24,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [KColors.overlay(.12), KColors.overlay(.03)],
+          ),
+        ),
+        child: Icon(icon, size: 23, color: KColors.textPrimary),
+      ),
     ),
-    child: Icon(icon, size: 21, color: KColors.textPrimary),
   );
 }
 
-/// A plan with the store's price. Both stay in sight, so the prices can be
-/// compared; the chosen one has a bright edge and a tick.
+/// The plans as one switch (DSN-054): both with the store's own price in
+/// sight, so they can be compared; the lens lies under the chosen one.
+class _PlanSwitch extends StatelessWidget {
+  const _PlanSwitch({required this.controller});
+
+  final PlusPurchaseController controller;
+
+  static const _radius = 24.0, _gap = 4.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final plans = controller.plans;
+    final at = plans.indexWhere((p) => p == controller.selected);
+    return MatteSurface(
+      borderRadius: BorderRadius.circular(_radius),
+      child: Padding(
+        padding: const EdgeInsets.all(_gap),
+        child: IntrinsicHeight(
+          child: Stack(
+            children: [
+              if (at >= 0 && plans.length > 1)
+                Positioned.fill(
+                  child: AnimatedAlign(
+                    duration: PaMotion.of(context).normal,
+                    curve: Curves.easeOutCubic,
+                    alignment: AlignmentDirectional(
+                      -1 + 2 * at / (plans.length - 1),
+                      0,
+                    ),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / plans.length,
+                      heightFactor: 1,
+                      child: const KLens(radius: _radius - _gap),
+                    ),
+                  ),
+                )
+              else if (at >= 0)
+                const Positioned.fill(child: KLens(radius: _radius - _gap)),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final p in plans)
+                    Expanded(
+                      child: _PlanTile(plan: p, controller: controller),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PlanTile extends StatelessWidget {
   const _PlanTile({required this.plan, required this.controller});
 
@@ -331,6 +473,7 @@ class _PlanTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context).textTheme;
+    final d = KDensity.of(context);
     final selected = controller.selected == plan;
     final price = switch (plan.period) {
       PlanPeriod.monthly => l.plusPaywallPerMonth(plan.price),
@@ -343,53 +486,78 @@ class _PlanTile extends StatelessWidget {
     final terms = trial == null
         ? price
         : l.plusPaywallTrialThen(_trialText(l, trial), price);
-    final still = MediaQuery.disableAnimationsOf(context);
     return KFocusable(
       key: ValueKey('plus-paywall-plan-${plan.period.name}'),
       selected: selected,
       // The remote starts at the chosen plan.
-      autofocus: selected && KDensity.of(context).isTv,
+      autofocus: selected && d.isTv,
       semanticLabel: '$name, $terms',
-      radius: _Panel.radius,
+      radius: _PlanSwitch._radius - _PlanSwitch._gap,
       shadow: false,
-      focusScale: 1.02,
+      light: false,
+      frame: !d.isTv,
+      focusScale: 1,
       onActivate: controller.busy ? null : () => controller.select(plan),
-      builder: (context, _) => AnimatedContainer(
-        duration: still ? Duration.zero : const Duration(milliseconds: 180),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(_Panel.radius),
-          border: Border.all(
-            color: selected ? KColors.accent : Colors.transparent,
-            width: 2,
-          ),
-        ),
-        child: _Panel(
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (context, focused) {
+        // On a TV the plaque is the focus, as in every list (DSN-053).
+        final plaque = focused && d.isTv;
+        final ink = plaque ? KColors.focusLabel : KColors.textPrimary;
+        return ExcludeSemantics(
+          child: AnimatedContainer(
+            duration: PaMotion.of(context).fast,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: BoxDecoration(
+              color: plaque ? KColors.focusFill : KColors.overlay(0),
+              borderRadius: BorderRadius.circular(
+                _PlanSwitch._radius - _PlanSwitch._gap,
+              ),
+            ),
+            child: Column(
+              // Names, prices and trials of both plans on the same lines.
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(name, style: theme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      terms,
-                      style: theme.bodyMedium?.copyWith(
-                        color: KColors.textSecondary,
+                    // The choice is told by a sign too, not by light alone.
+                    if (selected) ...[
+                      Icon(Icons.check_rounded, size: 18, color: ink),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        style: theme.titleMedium?.copyWith(color: ink),
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 14),
-              Icon(
-                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-                color: selected ? KColors.accent : KColors.textSecondary,
-              ),
-            ],
+                const SizedBox(height: 6),
+                // The price is one piece with its period and never broken.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    price.replaceAll(' ', '\u00A0'),
+                    maxLines: 1,
+                    style: theme.titleLarge?.copyWith(color: ink),
+                  ),
+                ),
+                if (trial != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    l.plusPaywallTrialFree(_trialText(l, trial)),
+                    textAlign: TextAlign.center,
+                    style: theme.bodySmall?.copyWith(
+                      color: plaque ? ink : KColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

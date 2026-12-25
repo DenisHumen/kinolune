@@ -619,7 +619,9 @@ abstract final class TvFocus {
           n,
     ];
     final rows = <ScrollableState>{for (final n in line) ?rowOf(n.context!)};
-    if (rowOf(fromCtx) == null && rows.isEmpty) return null;
+    if (rowOf(fromCtx) == null && rows.isEmpty && !_intoList(fromCtx, near)) {
+      return null;
+    }
     for (final row in rows) {
       final last = _lastInRow[row];
       if (last != null && line.any((n) => identical(n, last))) return last;
@@ -638,6 +640,19 @@ abstract final class TvFocus {
       );
     });
     return line.first;
+  }
+
+  /// Whether [to] is in a list that lies in the page scrolling round
+  /// [from]: Flutter keeps to the children of the page itself and jumps
+  /// over such a list (the queue between the line and its tabs).
+  static bool _intoList(BuildContext from, FocusNode to) {
+    final page = Scrollable.maybeOf(from, axis: Axis.vertical);
+    var list = Scrollable.maybeOf(to.context!, axis: Axis.vertical);
+    if (page == null || identical(list, page)) return false;
+    while (list != null && !identical(list, page)) {
+      list = Scrollable.maybeOf(list.context, axis: Axis.vertical);
+    }
+    return list != null;
   }
 
   /// Where Left or Right goes from [from]: the nearest element of the same

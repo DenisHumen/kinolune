@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import '../widgets/local_pictures.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' as player show Artwork;
 
 import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../features/music/music_handoff_ui.dart';
+import '../features/music/music_queue_store.dart' show coverSeedOf;
 import '../integration/android_player.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
@@ -17,12 +21,15 @@ import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
+import '../shell/film_route.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/dialog_option.dart';
+import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
+import 'music/player_covers.dart' show PlayingRoom;
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
 import 'outside_library.dart';
 import 'playback_media3.dart';
@@ -929,9 +936,22 @@ Future<Future<UpNextItem?> Function()?> _nextLoader(
         then: rest?.sublist(1),
       ),
       franchiseTitle: other?.title.title,
+      picture: _nextPicture(services, next),
     );
   };
 }
+
+/// The frame of the «Next» card (DSN-054): the title is seen, not only
+/// named; hidden while spoilers are.
+WidgetBuilder _nextPicture(AppServices services, LibraryItem next) =>
+    (context) => WatchedStill(
+      url: next.backdropUrl ?? posterOf(context, next),
+      seed: next.title,
+      dot: false,
+      hiddenLabel: next.kind == ItemKind.episode && services.hideSpoilers.value
+          ? '${next.episode ?? ''}'
+          : null,
+    );
 
 /// A video the user opened from outside the app (UI-079).
 class OpenedFile {
@@ -1034,6 +1054,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         );
       },
       loadNext: loadNext,
+      picture: _nextPicture(services, item),
     );
   };
 }
@@ -1097,35 +1118,57 @@ Future<void> playLooseFile(
   }
 }
 
-void openNowPlaying(BuildContext context) {
+/// Marks of the pages that grow out of the mini player.
+const _nowPlayingOrigin = 'now-playing';
+
+/// Opens «Now Playing». From the mini player ([cover] and [body] of it) the
+/// page grows out of the capsule and the cover flies to its place; pulled
+/// down it goes back (DSN-054).
+void openNowPlaying(
+  BuildContext context, {
+  BuildContext? cover,
+  BuildContext? body,
+}) {
   final services = Services.read(context);
+  final d = KDensity.of(context);
+  FilmOrigin.mark(
+    cover,
+    _nowPlayingOrigin,
+    radius: 26,
+    within: body,
+    withinRadius: 36,
+    // The track may change while the page is open.
+    art: (_) => ListenableBuilder(
+      listenable: services.music,
+      builder: (context, _) =>
+          player.Artwork(request: services.music.current, radius: 0),
+    ),
+  );
   Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => Stack(
-        fit: StackFit.expand,
-        children: [
-          NowPlayingScreen(
-            controller: services.music,
-            onSaveQueue: saveQueueAsPlaylist,
-            // MUS-006: tags, .lrc next to the track, then LRCLIB.
-            lyrics: services.lyrics.load,
-          ),
-          // MUS-015: «Продолжить на…» / «Забрать сюда» over Now Playing
-          // (hidden while no other device is paired).
-          const Positioned(
-            right: 16,
-            bottom: 16,
-            child: SafeArea(
-              child: Material(
-                color: Color(0x33FFFFFF),
-                shape: CircleBorder(),
-                child: MusicHandoffButton(color: KColors.onArt),
-              ),
-            ),
-          ),
+    filmRoute(
+      context,
+      _nowPlayingOrigin,
+      (context) => NowPlayingScreen(
+        controller: services.music,
+        tv: d.isTv,
+        onSaveQueue: saveQueueAsPlaylist,
+        // MUS-006: tags, .lrc next to the track, then LRCLIB.
+        lyrics: services.lyrics.load,
+        lamp: (track, child) => PlayingRoom(
+          url: track.artworkUri,
+          seed: coverSeedOf(track),
+          child: child,
+        ),
+        route: (page) => MaterialPageRoute<void>(builder: page),
+        landing: (cover, radius) => FilmLanding(radius: radius, child: cover),
+        // MUS-015: «Продолжить на…» / «Забрать сюда» (hidden while no other
+        // device is paired).
+        tools: (layout) => [
+          if (MusicHandoffButton.shownIn(context))
+            MusicHandoffButton(layout: layout),
         ],
       ),
+      pull: true,
     ),
   );
 }

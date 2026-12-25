@@ -27,6 +27,7 @@ import 'focusable.dart';
 import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
+import 'whole_words.dart';
 
 export 'empty_art.dart' show EmptyArt;
 
@@ -547,8 +548,21 @@ class AlbumCard extends StatelessWidget {
     required this.width,
     this.onTap,
     this.artUrl,
+    this.art,
     this.onContextMenu,
+    this.onHighlight,
+    this.mark,
   });
+
+  /// Another picture than the cover at [artUrl]: the covers of a playlist.
+  final WidgetBuilder? art;
+
+  /// The card is under the pointer or the remote, or no longer.
+  final ValueChanged<bool>? onHighlight;
+
+  /// Over the start of the cover: what kind of card it is (a playlist of a
+  /// server).
+  final IconData? mark;
 
   final String seed;
   final String? artUrl;
@@ -565,6 +579,22 @@ class AlbumCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
+    // DSN-054: the page of the album opens out of its cover.
+    BuildContext? picture;
+    Widget art() =>
+        this.art?.call(context) ??
+        Artwork(url: artUrl, seed: seed, style: ArtStyle.album);
+    final onTap = this.onTap == null
+        ? null
+        : () {
+            FilmOrigin.mark(
+              picture,
+              'cover:$seed',
+              radius: d.cardRadius,
+              art: (_) => art(),
+            );
+            this.onTap!();
+          };
     return SizedBox(
       width: width,
       child: Column(
@@ -574,13 +604,33 @@ class AlbumCard extends StatelessWidget {
             haptic: HapticEvent.cardTap,
             onActivate: onTap,
             onContextMenu: onContextMenu,
+            onHighlightChange: onHighlight,
             focusScale: d.focusScalePoster,
             lift: true,
             semanticLabel: title,
-            builder: (context, _) => AspectRatio(
-              aspectRatio: 1,
-              child: Artwork(url: artUrl, seed: seed, style: ArtStyle.album),
-            ),
+            builder: (context, _) {
+              picture = context;
+              return AspectRatio(
+                aspectRatio: 1,
+                child: mark == null
+                    ? art()
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          art(),
+                          Positioned(
+                            left: 10,
+                            top: 10,
+                            child: Icon(
+                              mark,
+                              size: 20,
+                              color: KColors.onArt.withValues(alpha: .9),
+                            ),
+                          ),
+                        ],
+                      ),
+              );
+            },
           ),
           SizedBox(height: d.isTv ? 10 : 8),
           _Caption(
@@ -687,14 +737,19 @@ class MediaRow extends StatelessWidget {
             children: [
               Expanded(
                 // Its own node, not a part of the card beside it (BUG-341).
-                child: Semantics(
-                  container: true,
-                  header: true,
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleLarge,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                // As wide as its words: a reader outlines them, not the row.
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text(
+                      title,
+                      style: theme.textTheme.titleLarge,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ),
@@ -835,7 +890,17 @@ class _SeeAllTile extends StatelessWidget {
 
 /// Screen title used at the top of root screens.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.text, {super.key, this.trailing, this.top});
+  const PageTitle(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.top,
+    this.onPicture = false,
+  });
+
+  /// A picture may lie under it (Search): the words stand on a soft dark of
+  /// their own shape, unseen on the page itself.
+  final bool onPicture;
 
   final String text;
   final Widget? trailing;
@@ -856,7 +921,20 @@ class PageTitle extends StatelessWidget {
       // The actions move under the title when both do not fit in a line
       // (large text, QA-009).
       child: trailing == null
-          ? Text(text, style: Theme.of(context).textTheme.headlineLarge)
+          ? WholeWords(
+              text,
+              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                shadows: onPicture
+                    ? [
+                        Shadow(color: KColors.bgBase, blurRadius: 18),
+                        Shadow(
+                          color: KColors.bgBase.withValues(alpha: .6),
+                          blurRadius: 4,
+                        ),
+                      ]
+                    : null,
+              ),
+            )
           : OverflowBar(
               alignment: MainAxisAlignment.spaceBetween,
               overflowSpacing: 8,

@@ -125,7 +125,6 @@ class _RecommendationsSettingsSectionState
       key: const ValueKey('settings-section-recommendations'),
       icon: Icons.auto_awesome_outlined,
       title: l.settingsRecommendationsTitle,
-      subtitle: l.settingsRecommendationsSubtitle,
       children: [
         ValueListenableBuilder<bool>(
           valueListenable: services.recommendationsEnabled,
@@ -134,17 +133,23 @@ class _RecommendationsSettingsSectionState
             icon: Icons.auto_awesome_outlined,
             title: l.settingsRecommendationsSwitch,
             subtitle: l.settingsRecommendationsSwitchSubtitle,
-            subtitleLines: 5,
+            subtitleLines: 3,
             value: on,
             onChanged: services.setRecommendationsEnabled,
           ),
         ),
         if (state != null) ...[
-          SettingsTile(
-            key: const ValueKey('settings-recommendations-kept'),
-            icon: Icons.history_rounded,
-            title: l.settingsRecommendationsKept,
-            subtitle: _kept(context, state),
+          ValueListenableBuilder<bool>(
+            valueListenable: services.recommendationsEnabled,
+            builder: (context, on, _) => SettingsTile(
+              key: const ValueKey('settings-recommendations-kept'),
+              icon: Icons.history_rounded,
+              title: l.settingsRecommendationsKept,
+              subtitle: on
+                  ? _kept(context, state)
+                  : l.settingsRecommendationsKeptOff(_kept(context, state)),
+              subtitleLines: 2,
+            ),
           ),
           if (state.hidden > 0)
             SettingsTile(
