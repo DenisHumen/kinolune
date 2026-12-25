@@ -140,6 +140,18 @@ impl ApiKeySource {
         }
     }
 
+    /// For tests of callers: Kinolune+ that is there while `open` says so.
+    #[cfg(feature = "plus-emulator")]
+    pub fn emulated(open: Arc<std::sync::atomic::AtomicBool>) -> Self {
+        struct While(Arc<std::sync::atomic::AtomicBool>);
+        impl Entitlements for While {
+            fn allows(&self, _: Feature) -> bool {
+                self.0.load(std::sync::atomic::Ordering::SeqCst)
+            }
+        }
+        Self::new(Arc::new(While(open)))
+    }
+
     /// No account, no backend: the user's key, else the build's.
     pub fn local_free() -> Self {
         Self::new(Arc::new(LocalFree))

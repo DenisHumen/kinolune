@@ -540,16 +540,10 @@ fn without_a_tmdb_key_only_anime_is_asked() {
 fn a_run_that_loses_kinolune_plus_finds_nothing_missing() {
     use pa_catalog::pa_metadata::key_source::ApiKeySource;
     use pa_catalog::pa_metadata::proxy::{ProxyRoute, ProxySender};
-    use pa_runtime::{Entitlements, Feature};
     use std::sync::atomic::{AtomicBool, Ordering};
 
     /// Kinolune+ until the first question.
-    struct Ends(AtomicBool);
-    impl Entitlements for Ends {
-        fn allows(&self, _: Feature) -> bool {
-            self.0.load(Ordering::SeqCst)
-        }
-    }
+    struct Ends(Arc<AtomicBool>);
     impl ProxySender for Ends {
         fn send(&self, _: &str) -> Result<HttpResponse, TransportError> {
             self.0.store(false, Ordering::SeqCst);
@@ -560,9 +554,9 @@ fn a_run_that_loses_kinolune_plus_finds_nothing_missing() {
     let (dir, cat) = setup();
     let fake = Arc::new(FakeProviders::default());
     let mut p = providers(&fake, false);
-    let plus = Arc::new(Ends(AtomicBool::new(true)));
+    let plus = Arc::new(AtomicBool::new(true));
     let clock = Arc::new(ManualClock::at_unix(1_800_000_000));
-    let route = Arc::new(ProxyRoute::new(plus.clone(), clock.clone()));
+    let route = Arc::new(ProxyRoute::new(Arc::new(Ends(plus.clone())), clock.clone()));
     route.set_on(true);
     let client = TmdbClient::new(
         TmdbConfig::default(),
@@ -571,10 +565,10 @@ fn a_run_that_loses_kinolune_plus_finds_nothing_missing() {
         Arc::new(MemoryCache::default()),
         clock,
     );
-    let source = ApiKeySource::new(plus.clone()).with_proxy(route);
+    let source = ApiKeySource::emulated(plus.clone()).with_proxy(route);
     p.tmdb = Some(Arc::new(client.with_source(source)));
     let report = run(&cat, &p);
-    assert!(!plus.0.load(Ordering::SeqCst), "our service was asked");
+    assert!(!plus.load(Ordering::SeqCst), "our service was asked");
     assert_eq!(report.not_found, 0, "{report:?}");
     assert!(report.failed > 0, "{report:?}");
     let missing: i64 = db(&dir)
@@ -593,14 +587,6 @@ fn a_run_that_loses_kinolune_plus_finds_nothing_missing() {
 fn one_lost_question_does_not_end_a_run_through_kinolune_plus() {
     use pa_catalog::pa_metadata::key_source::ApiKeySource;
     use pa_catalog::pa_metadata::proxy::{ProxyRoute, ProxySender};
-    use pa_runtime::{Entitlements, Feature};
-
-    struct Plus;
-    impl Entitlements for Plus {
-        fn allows(&self, _: Feature) -> bool {
-            true
-        }
-    }
     /// Never answers for one title; the others TMDB does not know.
     struct Service {
         refuses: Result<HttpResponse, TransportError>,
@@ -649,7 +635,7 @@ fn one_lost_question_does_not_end_a_run_through_kinolune_plus() {
             Arc::new(MemoryCache::default()),
             clock,
         );
-        let source = ApiKeySource::new(Arc::new(Plus)).with_proxy(route);
+        let source = ApiKeySource::emulated(Arc::new(true.into())).with_proxy(route);
         p.tmdb = Some(Arc::new(client.with_source(source)));
         let report = run(&cat, &p);
         assert!(!report.stopped, "{report:?}");
