@@ -11,7 +11,7 @@ import { buildLens } from './glass.js';
 import { levels, store, worst } from './store.js';
 import {
   button, driveName, closeAllDialogs, closeMenus, errText, errorBox, h, icon, isPhone, lamp, nav, phoneQuery, skeleton,
-  spinner, sr, switchEl, taskLabel, tasks, time, uid,
+  spinner, sr, switchEl, taskLabel, tasks, time, uid, updErrText,
 } from './ui.js';
 import { REDIRECTS, match } from './pages/index.js';
 import { sourceWord } from './pages/backups.js';
@@ -632,7 +632,7 @@ function syncSyntheticTasks() {
     // matches and it is not older than the run's start.
     const le = upd.last_error || (upd.update && upd.update.last_error);
     const failed = lastUpdOp && le && le.op === lastUpdOp.kind && !(Date.parse(le.at) < lastUpdOp.at - 1000);
-    tasks.upsert('sys-update', null, failed ? { error: le.message || t('task.failed') } : {});
+    tasks.upsert('sys-update', null, failed ? { error: updErrText(le) || t('task.failed') } : {});
     lastUpdOp = null;
   }
   const pools = (store.data('storage') && store.data('storage').pools) || [];

@@ -817,10 +817,15 @@ func (a *Agent) bindPending(h *bootc.Host) {
 		a.saveState()
 		return
 	}
+	asked := a.st.PendingDigest
 	a.log.Warn("the version asked for in the window was replaced, the request is dropped",
-		"asked", a.st.PendingDigest, "now", off.ImageDigest, "version", off.Version)
+		"asked", asked, "now", off.ImageDigest, "version", off.Version)
 	a.st.PendingApply, a.st.PendingDigest = false, ""
-	a.st.LastError = a.opError(OpApply, versionError{CodeReplaced, off.Version})
+	why := versionError{CodeReplaced, off.Version}
+	if av := h.Available(); av != nil && av.ImageDigest == asked && asked == a.gone {
+		why = versionError{CodeWithdrawn, av.Version}
+	}
+	a.st.LastError = a.opError(OpApply, why)
 	a.saveState()
 }
 

@@ -227,6 +227,22 @@ func TestWithdrawnVersionIsForgotten(t *testing.T) {
 	}
 }
 
+// Asked for v3 «in the window», and it was withdrawn: v2 is not installed in
+// its name, and the person is told which version is gone.
+func TestWithdrawnRequestIsTold(t *testing.T) {
+	e := waiting(t, settings.AutoOff)
+	e.check()
+	e.a.Apply("maintenance")
+	e.fb.Publish(ref, v2)
+	night(e)
+	e.tick()
+	e.wantOffer(PhaseDownloaded, v2, v2.Digest)
+	st := e.a.Status(context.Background()).Update
+	if le := st.LastError; e.reboots.Load() != 0 || st.PendingApply || le == nil || le.Code != CodeWithdrawn || le.Version != v3.Version {
+		t.Fatalf("reboots %d, pending %v, error %+v", e.reboots.Load(), st.PendingApply, le)
+	}
+}
+
 // now presses «install now» and waits for the end.
 func (e *env) now() {
 	e.t.Helper()
