@@ -870,7 +870,7 @@ class _TwitchSignInPanel extends StatelessWidget {
                   style: theme.textTheme.bodySmall,
                 ),
               ),
-            if (state.removedDeviceMaySignIn && login != null)
+            if (state.removedDeviceMaySignIn)
               Padding(
                 key: const ValueKey('devices-twitch-removed-device-warning'),
                 padding: const EdgeInsets.only(bottom: 8),

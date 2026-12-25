@@ -62,8 +62,11 @@ class TwitchSharedState {
   bool activeOn(String deviceId) =>
       devices.any((d) => d.deviceId == deviceId && d.active);
 
-  /// Anything worth showing in Devices.
-  bool get visible => shared && (login != null || devices.any((d) => d.active));
+  /// Anything worth showing in Devices. The warning also without a family:
+  /// the device removed was the last other one.
+  bool get visible =>
+      removedDeviceMaySignIn ||
+      shared && (login != null || devices.any((d) => d.active));
 }
 
 /// The family sync of the Twitch sign-in.
@@ -93,7 +96,8 @@ final ValueNotifier<TwitchAuthSync?> twitchAuthSync = ValueNotifier(null);
 
 /// [TwitchAuthSync] on the Rust core (`CoreTwitchAuthSync`).
 class CoreTwitchAuthSyncService implements TwitchAuthSync {
-  CoreTwitchAuthSyncService._(this._core, Stream<SyncEvent>? events) {
+  @visibleForTesting
+  CoreTwitchAuthSyncService.of(this._core, Stream<SyncEvent>? events) {
     _state.value = _of(_core.state());
     _sub = events?.listen((e) {
       switch (e.kind) {
@@ -114,7 +118,7 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
     required core.CoreLibrary library,
     required core.CoreTwitch twitch,
     Stream<SyncEvent>? events,
-  }) async => CoreTwitchAuthSyncService._(
+  }) async => CoreTwitchAuthSyncService.of(
     await core.CoreTwitchAuthSync.open(library_: library, twitch: twitch),
     events,
   );
@@ -123,6 +127,14 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
   final _state = ValueNotifier(const TwitchSharedState());
   StreamSubscription<SyncEvent>? _sub;
   Timer? _debounce;
+
+  /// BUG-045: a pair that could not be rotated (no network) must not wait
+  /// for the next change in the family.
+  @visibleForTesting
+  static const firstRetry = Duration(minutes: 1);
+  static const _lastRetry = Duration(minutes: 30);
+  Duration _retry = firstRetry;
+  bool _disposed = false;
 
   @override
   ValueListenable<TwitchSharedState> get state => _state;
@@ -141,27 +153,42 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
         removedDeviceMaySignIn: s.removedDeviceMaySignIn,
       );
 
-  void _schedule() {
+  void _schedule([Duration after = const Duration(milliseconds: 400)]) {
+    if (_disposed) return;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), reconcile);
+    _debounce = Timer(after, reconcile);
   }
 
-  Future<void> _run(Future<core.CoreTwitchSharedState> Function() f) async {
+  /// False: it failed.
+  Future<bool> _run(Future<core.CoreTwitchSharedState> Function() f) async {
     try {
       final s = await f();
+      if (_disposed) return true;
       // BUG-108: what the round did with the shared sign-in (ids and
       // words only, never a token), to see why a pair did not arrive.
       if (s.note case final note?) debugPrint('Twitch family sign-in: $note');
       _state.value = _of(s);
+      return true;
     } on core.TwitchAuthSyncError catch (e) {
       // Never a token in the message (the core redacts).
       debugPrint('Twitch family sign-in: ${e.code}');
-      _state.value = _of(_core.state());
+      if (!_disposed) _state.value = _of(_core.state());
+      return false;
     }
   }
 
   @override
-  Future<void> reconcile() => _run(_core.reconcile);
+  Future<void> reconcile() async {
+    if (await _run(_core.reconcile)) {
+      _retry = firstRetry;
+      return;
+    }
+    // An event that came meanwhile has set a sooner one.
+    if (_debounce?.isActive ?? false) return;
+    _schedule(_retry);
+    _retry *= 2;
+    if (_retry > _lastRetry) _retry = _lastRetry;
+  }
 
   @override
   Future<void> signOutHere() => _run(_core.signOutHere);
@@ -175,6 +202,7 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
 
   @override
   void dispose() {
+    _disposed = true;
     _debounce?.cancel();
     unawaited(_sub?.cancel());
     _state.dispose();

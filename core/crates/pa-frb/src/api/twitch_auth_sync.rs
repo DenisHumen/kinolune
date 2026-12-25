@@ -702,7 +702,7 @@ mod tests {
             request: tw::HttpRequest,
         ) -> tw::BoxFuture<'_, Result<tw::HttpResponse, tw::TransportError>> {
             let answer = if self.0.lock().unwrap().down {
-                Err(tw::TransportError::new("no network"))
+                Err(tw::TransportError("no network".to_owned()))
             } else {
                 let (status, body) = self.answer(&request);
                 Ok(tw::HttpResponse {
@@ -870,7 +870,7 @@ mod tests {
         phone.start();
         assert!(!phone.reconcile().unwrap().signed_in_here);
         assert_eq!(phone.refresh_token(), None);
-        assert!(phone.store.is_empty(), "nothing in the secret store");
+        assert!(phone.store.keys().is_empty(), "nothing in the secret store");
         assert!(twitch.accepts(&known), "the family still uses it");
         assert_eq!(laptop.refresh_token(), Some(known));
         // A sign-in of its own afterwards stays.

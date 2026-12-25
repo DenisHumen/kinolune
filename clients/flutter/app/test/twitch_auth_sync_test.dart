@@ -12,6 +12,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_auth_sync.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_core/pa_core.dart' as core;
 
 import 'support/test_app.dart';
 
@@ -57,6 +58,36 @@ Future<FakeTwitchAuthSync> _pump(
   await settle(t);
   await _openDevices(t);
   return auth;
+}
+
+/// The core, refusing the first [failures] rounds as without a network.
+class _Core implements core.CoreTwitchAuthSync {
+  _Core({this.failures = 0});
+
+  int failures;
+  int rounds = 0;
+
+  @override
+  Future<core.CoreTwitchSharedState> reconcile() async {
+    rounds++;
+    if (failures > 0) {
+      failures--;
+      throw const core.TwitchAuthSyncError(code: 'network', message: '');
+    }
+    return state();
+  }
+
+  @override
+  core.CoreTwitchSharedState state() => const core.CoreTwitchSharedState(
+    signedInHere: true,
+    offHere: false,
+    shared: false,
+    devices: [],
+    removedDeviceMaySignIn: false,
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
 Finder _row(String id) => find.byKey(ValueKey('devices-twitch-$id'));
@@ -234,6 +265,43 @@ void main() {
     await settle(t, 4);
     expect(auth.actions, ['everywhere']);
     expect(warning, findsNothing);
+  });
+
+  testWidgets('a round that failed is tried again without an event', (
+    t,
+  ) async {
+    final fake = _Core(failures: 2);
+    final service = CoreTwitchAuthSyncService.of(fake, null);
+    await t.pump(const Duration(seconds: 1));
+    expect(fake.rounds, 1);
+    await t.pump(CoreTwitchAuthSyncService.firstRetry);
+    expect(fake.rounds, 2);
+    // Longer the second time.
+    await t.pump(CoreTwitchAuthSyncService.firstRetry);
+    expect(fake.rounds, 2);
+    await t.pump(CoreTwitchAuthSyncService.firstRetry);
+    expect(fake.rounds, 3);
+    // It worked: nothing more is asked.
+    await t.pump(const Duration(hours: 2));
+    expect(fake.rounds, 3);
+    service.dispose();
+  });
+
+  testWidgets('a disposed service does not try again', (t) async {
+    final fake = _Core(failures: 1);
+    final service = CoreTwitchAuthSyncService.of(fake, null);
+    await t.pump(const Duration(seconds: 1));
+    service.dispose();
+    await t.pump(const Duration(hours: 1));
+    expect(fake.rounds, 1);
+  });
+
+  test('the warning shows without a family and without a sign-in', () {
+    expect(
+      const TwitchSharedState(removedDeviceMaySignIn: true).visible,
+      isTrue,
+    );
+    expect(const TwitchSharedState(login: 'someone').visible, isFalse);
   });
 
   testWidgets('no warning after a clean rotation', (t) async {
