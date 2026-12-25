@@ -15,7 +15,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
 
+/// Taps [f] where a person would: scrolled into sight first.
 Future<void> _tap(WidgetTester t, Finder f) async {
+  await t.ensureVisible(f.first);
+  await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);
 }
