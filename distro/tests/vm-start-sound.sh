@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # DIST-045: the start sound in QEMU, recorded from a virtual sound card to a file.
 #   distro/tests/vm-start-sound.sh [desktop|server]   # ~40 min, needs what vm-greenboot.sh needs,
-#                                                     # numpy and Pillow; nothing is heard
+#                                                     # numpy, Pillow, ffmpeg; nothing is heard
 # Desktop:
 #  1. played once at every start; in step with the light on the moon (OFFSET_LIMIT, ms) after
 #     power on and after a restart. The very first start of a new disk is slow: only once;
@@ -166,14 +166,16 @@ sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/3-pipewire.npz" 10
 sound tone "${OUT}/3-pipewire.npz" "${CARD}" 1000 > "${OUT}/3-pipewire.json"
 log "a program through PipeWire: $(cat "${OUT}/3-pipewire.json")"
 python3 -c "import sys; sys.exit(float(sys.argv[1]) < 0.8)" "$(value 3-pipewire tone)" || bad "PipeWire is not heard after the start sound"
-# The app of TV mode itself plays the file, the way its release test does (PKG-021), in the
+# The app of TV mode itself plays a film, the way its release test does (PKG-021), in the
 # session right after the start sound. On a new machine the first page is the greeting: "Skip"
 # in the corner comes first.
 scr() { python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" "$@"; }
 scr click 950 45
 sleep 6
-vm "cp /run/tone.wav /var/tmp/tone.wav && chmod 644 /var/tmp/tone.wav && restorecon /var/tmp/tone.wav
-    echo 'export KINOLUNE_SMOKE_PLAY=/var/tmp/tone.wav' > /etc/profile.d/kinolune-smoke.sh"
+ffmpeg -v error -y -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine=frequency=1000:sample_rate=48000 -t 25 \
+    -c:v mpeg4 -q:v 6 -c:a aac "${OUT}/tone.mkv"
+vm "cat > /var/tmp/tone.mkv && chmod 644 /var/tmp/tone.mkv
+    echo 'export KINOLUNE_SMOKE_PLAY=/var/tmp/tone.mkv' > /etc/profile.d/kinolune-smoke.sh" < "${OUT}/tone.mkv"
 start 3-app
 once 3-app
 scr shot "${OUT}/3-app.png"

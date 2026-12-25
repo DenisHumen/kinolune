@@ -26,8 +26,7 @@ sound="${root}/usr/share/kinolune-os/start-sound.wav"
 # it is the second or the third. Change these numbers together with the picture.
 LOOP=8000
 LIGHTS=(400 3550 4000)
-SHOWN=200         # from the start of plymouthd to the first picture
-OPEN=100          # from the start of aplay to its first sample (both measured in QEMU)
+SHOWN=200         # from the start of plymouthd to the first picture, measured in QEMU
 MAX_WAIT=2000     # further away than this: do not wait for the light
 MIN_LEAD=200      # silence first: a TV needs a moment to open its sound
 MAX_UPTIME=90000  # a card plugged in later is not a start of the machine
@@ -232,7 +231,7 @@ age="$(picture_age)"
 if [[ -n "${age}" ]]; then
     phase="$((age % LOOP))"
     for light in "${LIGHTS[@]}" "$((LIGHTS[0] + LOOP))"; do
-        wait="$((light - phase - OPEN))"
+        wait="$((light - phase))"
         if ((wait >= MIN_LEAD)); then
             ((wait > MAX_WAIT)) || lead="${wait}"
             break
