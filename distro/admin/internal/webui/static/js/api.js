@@ -130,7 +130,7 @@ export async function logout() {
 let features = null;
 /**
  * Optional parts of the API, detected from /api/v1/openapi.yaml: users, sharing and SSH
- * come with DIST-018. Returns {users, sharing, ssh}.
+ * come with DIST-018. Returns {users, sharing, ssh, backups}.
  */
 export async function detectFeatures() {
   if (features) return features;
@@ -140,7 +140,7 @@ export async function detectFeatures() {
     if (res.ok) doc = await res.text();
   } catch { /* offline: no optional pages */ }
   const has = (p) => doc.includes(`\n  ${p}:\n`);
-  features = { users: has('/api/v1/users'), sharing: has('/api/v1/sharing'), ssh: has('/api/v1/ssh') };
+  features = { users: has('/api/v1/users'), sharing: has('/api/v1/sharing'), ssh: has('/api/v1/ssh'), backups: has('/api/v1/backups') };
   return features;
 }
 

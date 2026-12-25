@@ -14,6 +14,7 @@ import {
   spinner, sr, switchEl, taskLabel, tasks, time, uid,
 } from './ui.js';
 import { REDIRECTS, match } from './pages/index.js';
+import { sourceWord } from './pages/backups.js';
 
 const app = document.getElementById('app');
 const root = document.documentElement;
@@ -155,7 +156,7 @@ function buildShell() {
   app.replaceChildren(skip, sh.head, sh.tree, sh.main, sh.dock.el);
   dockModal();
 
-  sh.cleanups.push(store.subscribe(['system', 'notices', 'services', 'disks', 'storage', 'network', 'sharing', 'connections'], () => { renderTree(); renderHeader(); }));
+  sh.cleanups.push(store.subscribe(['system', 'notices', 'services', 'disks', 'storage', 'network', 'sharing', 'connections', 'backups', 'snapshots'], () => { renderTree(); renderHeader(); }));
   sh.cleanups.push(store.subscribe(['update', 'storage'], syncSyntheticTasks));
   // Whoever logs in while a new address waits for its confirmation came for it.
   let first = !prev;
@@ -243,6 +244,19 @@ function treeModel() {
         ...shares.map((s) => ({ route: `shares/${enc(s.name)}`, label: shareTitle(s.name), meta: s.name === 'Media' && sh.media_guest_read ? t('tree.guest') : '' })),
         // The server drops TimeMachine from its list while it is off; keep it reachable to turn it back on.
         ...(sh && !shares.some((s) => s.name === 'TimeMachine') ? [{ route: 'shares/TimeMachine', label: shareTitle('TimeMachine'), meta: t('share.access.off') }] : []),
+      ],
+    });
+  }
+
+  if (state.features.backups) {
+    const bk = d('backups');
+    const targets = (bk && bk.targets) || [];
+    const subs = (d('snapshots') && d('snapshots').subvolumes) || [];
+    items.push({
+      route: 'backups', label: t('tree.backups'), level: targets.length || subs.length ? worst(...targets.map(levels.backup), ...subs.map(levels.versions)) : bk ? 'off' : 'unknown', meta: String(targets.length),
+      children: [
+        ...targets.map((b) => ({ route: `backups/to/${enc(b.id)}`, label: b.name, level: levels.backup(b), meta: b.status.running && b.status.percent ? `${Math.round(b.status.percent * 100)} %` : '' })),
+        ...subs.map((s) => ({ route: `backups/versions/${enc(s.pool)}/${enc(s.subvolume)}`, label: sourceWord(`${s.pool}/${s.subvolume}`), level: levels.versions(s), meta: String(s.snapshots.length) })),
       ],
     });
   }

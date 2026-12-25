@@ -1,6 +1,7 @@
 {
   "disks": [
     {
+      "copies": false,
       "device": "/dev/sda",
       "has_data": true,
       "health": {
@@ -15,6 +16,9 @@
         "temperature_c": 35
       },
       "id": "WDC-WD40EFRX-W1",
+      "labels": [
+        "media"
+      ],
       "model": "WD40EFRX",
       "size": 4000787030016
     }

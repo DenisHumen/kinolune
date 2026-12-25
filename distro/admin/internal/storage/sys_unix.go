@@ -20,9 +20,9 @@ func statOwner(fi os.FileInfo) (owner, bool) {
 	return owner{int(st.Uid), int(st.Gid)}, true
 }
 
-// usage: size and free bytes of the filesystem mounted at dir, and whether
+// Usage: size and free bytes of the filesystem mounted at dir, and whether
 // something is mounted there (its device differs from its parent's).
-func usage(dir string) (size, free uint64, mounted bool) {
+func Usage(dir string) (size, free uint64, mounted bool) {
 	var a, b syscall.Stat_t
 	if syscall.Stat(dir, &a) != nil || syscall.Stat(filepath.Dir(dir), &b) != nil || a.Dev == b.Dev {
 		return 0, 0, false

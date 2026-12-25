@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"math"
 	"net"
@@ -12,13 +13,16 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/DenisHumen/kinolune/distro/admin/internal/backup"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/metrics"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/notify"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/privhelper"
+	"github.com/DenisHumen/kinolune/distro/admin/internal/snapshots"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/storage"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/system"
 	"github.com/DenisHumen/kinolune/distro/admin/internal/updproxy"
@@ -37,6 +41,16 @@ func TestDemoServer(t *testing.T) {
 		t.Skip("ALPHA_ADMIN_DEMO is not set")
 	}
 	e := demoEnv(t)
+	// Only here: the fixtures of the console and its screens are made without them.
+	store := e.srv.Notices
+	_, _, _ = store.Add(notify.Notice{Key: "backup:d1d1d1d1d1", Code: notify.CodeBackupFailed, Level: notify.Critical,
+		Params: map[string]string{"name": "Disk in the safe", "id": "d1d1d1d1d1", "error": "restic: write data/3f: no space left on device (exit 1)"}})
+	_, _, _ = store.Add(notify.Notice{Key: "clock", Code: notify.CodeClockWrong, Level: notify.Critical,
+		Params: map[string]string{"now": "2029-12-24 10:00", "last": "2026-12-24"}})
+	_, _, _ = store.Add(notify.Notice{Key: "floor:media", Code: notify.CodePoolFullOfFiles, Level: notify.Warning,
+		Params: map[string]string{"pool": "media", "percent": "91"}})
+	_, _, _ = store.Add(notify.Notice{Key: "key:b2b2b2b2b2", Code: notify.CodeBackupKeyWaits, Level: notify.Warning,
+		Params: map[string]string{"name": "B2", "id": "b2b2b2b2b2"}})
 	// Shorter than a minute for container-e2e.sh.
 	if ttl, err := time.ParseDuration(os.Getenv("ALPHA_ADMIN_DEMO_ADDRESS_TTL")); err == nil {
 		e.srv.Network.(*system.NetworkManager).AddressTTL = ttl
@@ -215,7 +229,8 @@ func demoPool(t *testing.T, e *env) {
 	old := storage.DefaultPaths
 	storage.DefaultPaths.Units = units
 	t.Cleanup(func() { storage.DefaultPaths = old })
-	e.srv.Storage = demoStorage{}
+	d := newDemoStorage()
+	e.srv.Storage, e.srv.Backups = d, d
 	if in := e.srv.Info.Install; in != nil {
 		in.DataPool = &struct {
 			Name       string `json:"name"`
@@ -225,13 +240,117 @@ func demoPool(t *testing.T, e *env) {
 	}
 }
 
-type demoStorage struct{}
+// demoStorage also plays the backup helper (DIST-027): versions and copies
+// with state, so that the pages can be walked through.
+type demoStorage struct {
+	mu   sync.Mutex
+	subs []snapshots.Subvolume
+	bk   privhelper.BackupState
+}
 
-func (demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.Response, error) {
-	return privhelper.Response{Health: map[string]storage.Health{"media": {
-		State: storage.HealthDegraded, Rebuild: -1,
-		Members: []storage.Member{{Device: "/dev/sdb1", Devid: 1, State: storage.MemberOK}, {Devid: 2, State: storage.MemberMissing}},
-	}}}, nil
+func newDemoStorage() *demoStorage {
+	now := time.Now().UTC().Truncate(time.Second)
+	d := &demoStorage{}
+	for _, sv := range snapshots.Subvolumes {
+		x := snapshots.Subvolume{Pool: "media", Subvolume: sv, Policy: snapshots.DefaultPolicy(sv), Default: snapshots.DefaultPolicy(sv)}
+		for i := range 9 {
+			at := now.AddDate(0, 0, -i).Add(-40 * time.Minute)
+			x.Snapshots = append(x.Snapshots, snapshots.Snapshot{ID: at.Format(snapshots.Layout), Time: at, Protected: x.Policy.Protected(at, now)})
+		}
+		d.subs = append(d.subs, x)
+	}
+	var copies []backup.Copy
+	for i := range 6 {
+		copies = append(copies, backup.Copy{ID: strings.Repeat(strconv.Itoa(i), 64), Time: now.AddDate(0, 0, -i).Add(-9 * time.Hour), Host: "kinolune",
+			Files: 18402 - int64(i)*31, Bytes: 214e9 - int64(i)*4e8, Sources: []string{"users", "media/photos"}})
+	}
+	spec := backup.Spec{Name: "B2", Kind: backup.KindS3, Endpoint: "https://s3.example.com", Bucket: "home-backup", Prefix: "kinolune/kinolune",
+		Sources: []string{"users", "media/photos"}, Every: backup.Daily, At: "03:00", Enabled: true}
+	disk := spec
+	disk.Name, disk.Kind, disk.Folder, disk.Every = "Disk in the safe", backup.KindUSB, "kinolune", backup.Weekly
+	d.bk = privhelper.BackupState{NAS: "kinolune", Sources: []string{"users", "media/media", "media/photos"}, Restores: []backup.Restore{},
+		Targets: []backup.View{
+			{Target: backup.Target{ID: "b2b2b2b2b2", Spec: spec, Confirmed: true, Created: now.AddDate(0, -2, 0)},
+				Status: backup.Status{Started: copies[0].Time, Success: copies[0].Time, Checked: copies[0].Time, DataChecked: copies[3].Time, Trial: copies[5].Time, Copies: copies}},
+			{Target: backup.Target{ID: "d1d1d1d1d1", Spec: disk, Confirmed: true, Created: now.AddDate(0, -2, 0)},
+				Status: backup.Status{Started: now.Add(-2 * time.Hour), Success: copies[4].Time, Checked: copies[4].Time, Trial: copies[4].Time, Error: backup.FailFull,
+					Details: "restic: write data/3f: no space left on device (exit 1)", Copies: copies[4:]}},
+		}}
+	return d
+}
+
+func (d *demoStorage) target(id string) *backup.View {
+	for i := range d.bk.Targets {
+		if d.bk.Targets[i].ID == id {
+			return &d.bk.Targets[i]
+		}
+	}
+	return nil
+}
+
+func (d *demoStorage) Do(_ context.Context, req privhelper.Request) (privhelper.Response, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var r privhelper.Response
+	if req.ActorPassword == "wrong" {
+		return r, privhelper.ErrDenied
+	}
+	switch req.Op {
+	case privhelper.OpPoolStatus:
+		r.Health = map[string]storage.Health{"media": {
+			State: storage.HealthDegraded, Rebuild: -1,
+			Members: []storage.Member{{Device: "/dev/sdb1", Devid: 1, State: storage.MemberOK}, {Devid: 2, State: storage.MemberMissing}},
+		}}
+	case privhelper.OpSnapshots:
+		r.Snapshots = d.subs
+	case privhelper.OpSnapshotFiles:
+		at := time.Now().AddDate(0, 0, -12).UTC()
+		r.Files = &snapshots.Listing{Path: req.Path, Entries: []snapshots.Entry{
+			{Name: "2025", Dir: true, Time: at, Now: "same"}, {Name: "2026", Dir: true, Time: at, Now: "same"},
+			{Name: "budget.xlsx", Size: 48123, Time: at, Now: "changed"}, {Name: "letter.odt", Size: 20480, Time: at, Now: "missing"},
+			{Name: "sea.jpg", Size: 5242880, Time: at, Now: "same"}}}
+	case privhelper.OpSnapshotRestore:
+		r.Done = req.Path
+		if req.Replace {
+			r.Kept = req.Path + " (kept 2026-12-24 10-00)"
+		}
+	case privhelper.OpBackups:
+		st := d.bk
+		r.Backups = &st
+	case privhelper.OpBackupCreate:
+		v := backup.View{Target: backup.Target{ID: "c3c3c3c3c3", Spec: *req.Backup.Spec, Created: time.Now()}, Status: backup.Status{Copies: []backup.Copy{}}}
+		v.Folder = "kinolune"
+		d.bk.Targets = append(d.bk.Targets, v)
+		r.Backup, r.RecoveryKey = &v, "KINO-LUNE-DEMO-ONLY-NOTA-REAL-KEY2"
+	case privhelper.OpBackupConfirm:
+		if !strings.EqualFold(req.Backup.Key, "KEY2") {
+			return r, fmt.Errorf("%w: this is not the last group of the key", privhelper.ErrBadRequest)
+		}
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Confirmed, t.Pending = true, nil
+		}
+	case privhelper.OpBackupRenew:
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Pending = &backup.PendingKey{ID: "new", Since: time.Now()}
+		}
+		r.RecoveryKey = "KINO-LUNE-DEMO-ONLY-NOTA-REAL-KEY2"
+	case privhelper.OpBackupRun:
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Status.Running, t.Status.Phase, t.Status.Percent = true, "backup", 0.31
+		}
+	case privhelper.OpBackupStop:
+		if t := d.target(req.Backup.ID); t != nil {
+			t.Status.Running, t.Status.Error, t.Status.Details = false, backup.FailCanceled, ""
+		}
+	case privhelper.OpBackupInspect:
+		r.Inspection = &backup.Inspection{Copy: d.bk.Targets[0].Status.Copies[0], Missing: []backup.Person{{Name: "boris"}}}
+	case privhelper.OpBackupRestore:
+		x := *req.Backup.Restore
+		x.ID, x.Name, x.State, x.Percent, x.Started = "a4a4a4a4a4", "B2", "running", 0.42, time.Now()
+		d.bk.Restores = append(d.bk.Restores, x)
+		r.Restore = &x
+	}
+	return r, nil
 }
 
 // demoJournal is a journalctl stand-in: a few lines of a media server's
