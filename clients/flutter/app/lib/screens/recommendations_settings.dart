@@ -16,7 +16,8 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../library/for_you.dart';
 import '../services/app_services.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/focusable.dart' show KButton;
+import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/settings_tiles.dart';
 
 class RecommendationsSettingsSection extends StatefulWidget {
@@ -92,27 +93,18 @@ class _RecommendationsSettingsSectionState
 
   Future<void> _clear() async {
     final l = context.l10n;
-    final sure = await showKDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
+    final sure = await confirmDestructive(
+      context,
+      title: l.settingsRecommendationsClear,
+      message: l.settingsRecommendationsClearBody,
+      confirmLabel: l.commonClear,
+      confirmKey: const ValueKey('settings-recommendations-clear-confirm'),
+      around: (window) => KeyedSubtree(
         key: const ValueKey('settings-recommendations-clear-dialog'),
-        title: Text(l.settingsRecommendationsClear),
-        content: Text(l.settingsRecommendationsClearBody),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('settings-recommendations-clear-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.commonClear),
-          ),
-        ],
+        child: window,
       ),
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     await _run(_forYou!.clear, l.settingsRecommendationsClearDone);
   }
 
@@ -170,7 +162,7 @@ class _RecommendationsSettingsSectionState
               icon: Icons.not_interested_rounded,
               title: l.settingsRecommendationsHidden,
               subtitle: l.settingsRecommendationsHiddenCount(state.hidden),
-              trailing: TextButton(
+              trailing: KButton(
                 key: const ValueKey('settings-recommendations-back'),
                 onPressed: () => unawaited(
                   _run(
@@ -178,7 +170,7 @@ class _RecommendationsSettingsSectionState
                     l.settingsRecommendationsHiddenBackDone,
                   ),
                 ),
-                child: Text(l.settingsRecommendationsHiddenBack),
+                label: l.settingsRecommendationsHiddenBack,
               ),
             ),
           SettingsTile(
