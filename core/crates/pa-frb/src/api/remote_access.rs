@@ -21,7 +21,6 @@
 use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
 
 use pa_remote::access::{Opened, OurRelay, Relay, RemoteAccess, Tunnel};
-use pa_runtime::{Entitlements, Feature};
 use pa_sources::pa_cloud::kinolune::{RelayRefusal, RelaySession};
 use pa_sources::remote as r;
 use pa_vfs::{Prepared, Variant, VfsPath};
