@@ -45,7 +45,8 @@ EOF
 
 # The initramfs keeps a copy of os-release: our name in the log (Esc), but no version, or
 # the 120 MB would be new with every build. alpha-branding writes the real file later.
-sed -i -e 's/^NAME=.*/NAME="Kinolune OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Kinolune OS"/' /usr/lib/os-release
+sed -i -e 's/^NAME=.*/NAME="Kinolune OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Kinolune OS"/' \
+    -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="kinolune"/' /usr/lib/os-release
 
 kver="$(basename "$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d | head -1)")"
 image="/usr/lib/modules/${kver}/initramfs.img"
