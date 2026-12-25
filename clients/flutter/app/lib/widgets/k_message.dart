@@ -13,6 +13,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
+import '../shell/app_shell.dart' show AppShellState;
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_overlays.dart' show watchTouches;
@@ -54,7 +55,7 @@ SnackBar dressMessage(BuildContext context, SnackBar message) {
     backgroundColor: Colors.transparent,
     elevation: 0,
     padding: EdgeInsets.zero,
-    margin: EdgeInsets.fromLTRB(16, 0, 16, KDensity.of(context).isTv ? 32 : 10),
+    margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
     shape: const RoundedRectangleBorder(),
     clipBehavior: Clip.none,
     behavior: SnackBarBehavior.floating,
@@ -80,7 +81,7 @@ class KMessage extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final act = action;
     final radius = d.isTv ? 28.0 : 24.0;
-    return Center(
+    final capsule = Center(
       heightFactor: 1,
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -133,6 +134,20 @@ class KMessage extends StatelessWidget {
         ),
       ),
     );
+    if (!d.isTv) return capsule;
+    // A TV may cut the edge of its picture off; over the mini player there is
+    // no edge.
+    final mini = context.findAncestorStateOfType<AppShellState>()?.miniHeight;
+    Widget clear(double? mini) => Padding(
+      padding: EdgeInsets.only(bottom: (mini ?? 0) > 0 ? 0 : 22),
+      child: capsule,
+    );
+    return mini == null
+        ? clear(0)
+        : ValueListenableBuilder(
+            valueListenable: mini,
+            builder: (_, height, _) => clear(height),
+          );
   }
 }
 
