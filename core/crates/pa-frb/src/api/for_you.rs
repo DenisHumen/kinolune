@@ -188,13 +188,7 @@ impl CoreLibrary {
     }
 
     /// The player was closed.
-    pub fn watch_end(
-        &self,
-        id: i64,
-        position_ms: i64,
-        duration_ms: i64,
-        at_ms: i64,
-    ) -> Result<()> {
+    pub fn watch_end(&self, id: i64, position_ms: i64, duration_ms: i64, at_ms: i64) -> Result<()> {
         Ok(self
             .catalog()
             .watch_end(id, position_ms, duration_ms, at_ms)?)
