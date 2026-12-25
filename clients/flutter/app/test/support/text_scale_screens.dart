@@ -519,16 +519,15 @@ final _screens = <String, _Screen>{
       await _typePin(t, '2468');
       final first = (await s.personal!.videos(1)).first;
       // The «Продолжить» row or the grid, whichever is on screen.
-      await _tap(
-        t,
-        find.byWidgetPredicate(
-          (w) =>
-              w.key is ValueKey<String> &&
-              (w.key! as ValueKey<String>).value.endsWith(
-                '-more-${first.fileId}',
-              ),
-        ),
+      final tile = find.byWidgetPredicate(
+        (w) =>
+            w.key == ValueKey('personal-continue-${first.fileId}') ||
+            w.key == ValueKey('personal-video-${first.fileId}'),
       );
+      await t.ensureVisible(tile.first);
+      await settle(t, 2);
+      await t.longPress(tile.first);
+      await settle(t, 6);
     },
   ),
 

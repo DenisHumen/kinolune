@@ -170,7 +170,7 @@ class _RemoteWheelState extends State<RemoteWheel>
                           greet: true,
                           active: _ok,
                           inset: lens * .055,
-                          scale: lens / 52,
+                          scale: lens / 62,
                           child: RemoteKey(
                             key: const ValueKey('remote-ok'),
                             label: l.remoteOk,

@@ -447,6 +447,7 @@ void main() {
       await _shot(t, 'phone-personal-uploaded');
 
       // «Файлы» opens that folder; its root is the library.
+      await _tapKey(t, 'personal-menu', 6);
       await _tapKey(t, 'personal-files', 8);
       expect(_key('files-page'), findsOneWidget);
       expect(_key('files-entry-$dir/VID_1.mp4'), findsOneWidget);

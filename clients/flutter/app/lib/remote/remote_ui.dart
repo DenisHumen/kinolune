@@ -225,7 +225,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
             LongPressMenuAction(
               value: o.deviceId,
               key: ValueKey('remote-device-${o.deviceId}'),
-              icon: Icons.tv_rounded,
+              icon: Icons.check_rounded,
               label: _device(l, o),
               selected: o.deviceId == _deviceId,
             ),
@@ -547,67 +547,74 @@ class _RemoteScreenState extends State<RemoteScreen> {
   /// Back, the volume, Home: three drops of one glass.
   Widget _keys(BuildContext context, RemotePlayer p) {
     final l = context.l10n;
-    const h = 58.0, gap = 14.0, volume = 168.0;
     final home = p.state.pad;
-    final width = h + gap + volume + (home ? gap + h : 0);
-    return SizedBox(
-      width: width,
-      height: h,
-      child: PaGlassDrops(
-        drops: [
-          PaDrop.capsule(const Rect.fromLTWH(0, 0, h, h)),
-          PaDrop.capsule(const Rect.fromLTWH(h + gap, 0, volume, h)),
-          if (home)
-            PaDrop.capsule(
-              const Rect.fromLTWH(h + gap + volume + gap, 0, h, h),
-            ),
-        ],
-        child: Row(
-          children: [
-            RemoteKey(
-              key: const ValueKey('remote-back'),
-              icon: Icons.arrow_back_rounded,
-              label: l.remoteBack,
-              size: h,
-              repeats: false,
-              onPress: () => _send(RemoteButton.back),
-            ),
-            const SizedBox(width: gap),
-            RemoteKey(
-              key: const ValueKey('remote-volume-down'),
-              icon: Icons.remove_rounded,
-              label: l.remoteVolumeDown,
-              size: h,
-              onPress: () => _send(RemoteButton.volumeDown),
-            ),
-            Expanded(
-              child: Icon(
-                Icons.volume_up_rounded,
-                size: 22,
-                color: KColors.textPrimary.withValues(alpha: .6),
-              ),
-            ),
-            RemoteKey(
-              key: const ValueKey('remote-volume-up'),
-              icon: Icons.add_rounded,
-              label: l.remoteVolumeUp,
-              size: h,
-              onPress: () => _send(RemoteButton.volumeUp),
-            ),
-            if (home) ...[
-              const SizedBox(width: gap),
-              RemoteKey(
-                key: const ValueKey('remote-home'),
-                icon: Icons.home_rounded,
-                label: l.remoteHome,
-                size: h,
-                repeats: false,
-                onPress: () => _send(RemoteButton.home),
-              ),
+    const h = 58.0;
+    return LayoutBuilder(
+      builder: (context, box) {
+        // A narrow phone gives the volume and the gaps less room.
+        final sides = home ? 2 : 1;
+        final free = box.maxWidth - sides * h;
+        final gap = free < 168 + sides * 14 ? 10.0 : 14.0;
+        final volume = (free - sides * gap).clamp(2 * h, 168.0);
+        final width = sides * (h + gap) + volume;
+        return SizedBox(
+          width: width,
+          height: h,
+          child: PaGlassDrops(
+            drops: [
+              PaDrop.capsule(const Rect.fromLTWH(0, 0, h, h)),
+              PaDrop.capsule(Rect.fromLTWH(h + gap, 0, volume, h)),
+              if (home)
+                PaDrop.capsule(Rect.fromLTWH(h + gap + volume + gap, 0, h, h)),
             ],
-          ],
-        ),
-      ),
+            child: Row(
+              children: [
+                RemoteKey(
+                  key: const ValueKey('remote-back'),
+                  icon: Icons.arrow_back_rounded,
+                  label: l.remoteBack,
+                  size: h,
+                  repeats: false,
+                  onPress: () => _send(RemoteButton.back),
+                ),
+                SizedBox(width: gap),
+                RemoteKey(
+                  key: const ValueKey('remote-volume-down'),
+                  icon: Icons.remove_rounded,
+                  label: l.remoteVolumeDown,
+                  size: h,
+                  onPress: () => _send(RemoteButton.volumeDown),
+                ),
+                Expanded(
+                  child: Icon(
+                    Icons.volume_up_rounded,
+                    size: 22,
+                    color: KColors.textPrimary.withValues(alpha: .6),
+                  ),
+                ),
+                RemoteKey(
+                  key: const ValueKey('remote-volume-up'),
+                  icon: Icons.add_rounded,
+                  label: l.remoteVolumeUp,
+                  size: h,
+                  onPress: () => _send(RemoteButton.volumeUp),
+                ),
+                if (home) ...[
+                  SizedBox(width: gap),
+                  RemoteKey(
+                    key: const ValueKey('remote-home'),
+                    icon: Icons.home_rounded,
+                    label: l.remoteHome,
+                    size: h,
+                    repeats: false,
+                    onPress: () => _send(RemoteButton.home),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

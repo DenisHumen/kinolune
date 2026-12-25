@@ -404,7 +404,7 @@ void main() {
         await _tap(tester, 'found-server-setup-srv-1');
         expect(find.byType(ServerSetupScreen), findsOneWidget);
         expect(env.setup.calls.first, 'probe 192.168.1.50:8487 $_fp');
-        expect(find.text(l.serverSetupStep(1, 3)), findsOneWidget);
+        expect(find.text(l.serverSetupStep(1, 4)), findsOneWidget);
         if (form == FormFactor.tv) {
           // The remote starts in the first field.
           final focused = FocusManager.instance.primaryFocus?.context;
@@ -428,16 +428,20 @@ void main() {
         await _enter(tester, 'server-owner-name', 'Denys');
         await _enter(tester, 'server-owner-password', 'short');
         await _enter(tester, 'server-owner-repeat', 'short');
-        await _tap(tester, 'server-owner-submit');
+        await _tap(tester, 'server-owner-next');
+        expect(find.byKey(const ValueKey('server-owner-code')), findsNothing);
         expect(find.text(l.serverSetupPasswordShort), findsWidgets);
         await _enter(tester, 'server-owner-password', 'a long home password');
         await _enter(tester, 'server-owner-repeat', 'a long home password');
+        // DSN-054: one question at a time, the code of the server is next.
+        await _tap(tester, 'server-owner-next');
+        expect(find.text(l.serverSetupStep(2, 4)), findsOneWidget);
         await _enter(tester, 'server-owner-code', 'WRONG');
         await _tap(tester, 'server-owner-submit');
         expect(find.text(l.serverSetupErrorCode), findsOneWidget);
         await _enter(tester, 'server-owner-code', _code);
         await _tap(tester, 'server-owner-submit');
-        expect(find.text(l.serverSetupStep(2, 3)), findsOneWidget);
+        expect(find.text(l.serverSetupStep(3, 4)), findsOneWidget);
         // This device is connected at once: the server is a source.
         expect(env.link.calls, ['signIn $_address $_fp Denys']);
         expect(
@@ -474,15 +478,17 @@ void main() {
 
         // 4. The scan, live.
         await _tap(tester, 'server-folders-next');
-        expect(find.text(l.serverSetupStep(3, 3)), findsOneWidget);
+        expect(find.text(l.serverSetupStep(4, 4)), findsOneWidget);
         expect(session.listeners, greaterThan(0));
         expect(session.calls.where((c) => c.startsWith('add ')), [
           'add Movies /media/Movies video',
           'add ${l.serverSetupKindMusic} /media/Music music',
         ]);
         await settle(tester, 8);
-        expect(find.text(l.serverSetupScanFiles(3)), findsNWidgets(2));
-        expect(find.text(l.serverSetupScanDone), findsNWidgets(2));
+        expect(
+          find.text('${l.serverSetupScanFiles(3)} · ${l.serverSetupScanDone}'),
+          findsNWidgets(2),
+        );
         if (form == FormFactor.tv) {
           final focused = FocusManager.instance.primaryFocus?.context;
           expect(

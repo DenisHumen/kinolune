@@ -35,6 +35,24 @@ Future<void> _typePin(WidgetTester t, String pin) async {
 
 Finder _key(String k) => find.byKey(ValueKey(k));
 
+/// Picks or drops [n] stars in the one chip of the rating (DSN-054).
+Future<void> _stars(WidgetTester t, int n) async {
+  await t.tap(_key('personal-stars'));
+  await settle(t, 6);
+  await t.tap(_key('personal-stars-$n'));
+  await settle(t, 4);
+  Navigator.of(t.element(_key('personal-stars-$n'))).pop();
+  await settle(t, 6);
+}
+
+/// The menu of a video: a long press on it.
+Future<void> _more(WidgetTester t, String tile) async {
+  await t.ensureVisible(_key(tile));
+  await settle(t, 2);
+  await t.longPress(_key(tile));
+  await settle(t, 6);
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -104,7 +122,7 @@ void main() {
 
     expect(_key('personal-search'), findsOneWidget);
     // Five stars only, then the tag.
-    await t.tap(_key('personal-stars-5'));
+    await _stars(t, 5);
     await settle(t, 4);
     expect(find.text('Дача, июль'), findsOneWidget);
     expect(find.text('Аня — 5 лет'), findsOneWidget);
@@ -182,7 +200,7 @@ void main() {
     await settle(t, 4);
     final video = (await personal.videos(2)).firstWhere((v) => v.moved);
     expect(find.text(movie.title), findsWidgets);
-    await t.tap(_key('personal-video-more-${video.fileId}'));
+    await _more(t, 'personal-video-${video.fileId}');
     await settle(t, 4);
     await t.ensureVisible(_key('personal-video-move-back'));
     await settle(t, 2);
@@ -229,16 +247,14 @@ void main() {
       await capture(t, '03-library-$name');
 
       final first = (await personal.videos(1)).first;
-      await t.tap(_key('personal-video-more-${first.fileId}'));
+      await _more(t, 'personal-video-${first.fileId}');
       await settle(t, 4);
       await capture(t, '04-video-actions-$name');
       await t.tapAt(const Offset(5, 5));
       await settle(t, 10);
 
       if (name == 'desktop') {
-        await t.ensureVisible(_key('personal-stars-5'));
-        await settle(t, 2);
-        await t.tap(_key('personal-stars-5'));
+        await _stars(t, 5);
         await settle(t, 4);
         await capture(t, '05-filter-stars-$name');
         await t.tap(_key('personal-menu'));

@@ -146,6 +146,24 @@ Future<void> _editSource(WidgetTester t, AppLocalizations l, String id) async {
   await settle(t, 6);
 }
 
+/// Picks or drops [n] stars in the one chip of the rating (DSN-054).
+Future<void> _stars(WidgetTester t, int n) async {
+  await t.tap(_key('personal-stars'));
+  await settle(t, 6);
+  await t.tap(_key('personal-stars-$n'));
+  await settle(t, 4);
+  Navigator.of(t.element(_key('personal-stars-$n'))).pop();
+  await settle(t, 6);
+}
+
+/// The menu of a video: a long press on it.
+Future<void> _more(WidgetTester t, String tile) async {
+  await t.ensureVisible(_key(tile));
+  await settle(t, 2);
+  await t.longPress(_key(tile));
+  await settle(t, 6);
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -187,20 +205,20 @@ void main() {
       // The fake engine reports its own position (0) when it closes: put
       // back where a real player would have left it, then reload the page.
       await personal.saveProgress(1, sea, 13 * 60000, 38 * 60000);
-      await _tapKey(t, 'personal-stars-4');
-      await _tapKey(t, 'personal-stars-4');
+      await _stars(t, 4);
+      await _stars(t, 4);
       expect(_key('personal-continue-${sea.fileId}'), findsOneWidget);
 
       // «Убрать из «Продолжить»».
-      await _tapKey(t, 'personal-continue-more-${prom.fileId}');
+      await _more(t, 'personal-continue-${prom.fileId}');
       await _tapKey(t, 'personal-video-clear-progress');
       expect(_key('personal-continue-${prom.fileId}'), findsNothing);
       expect(_key('personal-continue-${sea.fileId}'), findsOneWidget);
 
       // A filter shows the matching videos only, without the row.
-      await _tapKey(t, 'personal-stars-5');
+      await _stars(t, 5);
       expect(_key('personal-continue'), findsNothing);
-      await _tapKey(t, 'personal-stars-5');
+      await _stars(t, 5);
       expect(_key('personal-continue'), findsOneWidget);
 
       // Locked: no row, and the positions cannot be read.
@@ -220,7 +238,7 @@ void main() {
       final sea = (await personal.videos(1))
           .firstWhere((v) => v.title == 'Море 2025');
       await personal.saveProgress(1, sea, 37 * 60000, 38 * 60000);
-      await t.tap(_key('personal-stars-4'));
+      await _stars(t, 4);
       await settle(t, 4);
       expect(_key('personal-video-watched-${sea.fileId}'), findsOneWidget);
       await t.tap(_key('personal-video-${sea.fileId}'));
@@ -397,7 +415,7 @@ void main() {
       await _tapKey(t, 'personal-folder-entry-Отпуск');
       await _tapKey(t, 'personal-folder-entry-Отпуск/2025');
       expect(find.text(en.personalFolderNoSubfolders), findsOneWidget);
-      await _tapKey(t, 'personal-folder-up');
+      await _tapKey(t, 'form-back');
       expect(_key('personal-folder-entry-Отпуск/2024'), findsOneWidget);
       await _tapKey(t, 'personal-folder-ok');
       final lib = (await personal.libraries()).firstWhere((l) => l.id == 2);

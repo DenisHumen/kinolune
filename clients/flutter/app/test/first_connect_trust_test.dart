@@ -179,6 +179,11 @@ Future<void> _openSetup(WidgetTester tester, _Setup setup) async {
   await _enter(tester, 'server-owner-name', 'Denys');
   await _enter(tester, 'server-owner-password', 'a long home password');
   await _enter(tester, 'server-owner-repeat', 'a long home password');
+}
+
+/// The second question: the code of the server (DSN-054).
+Future<void> _code2(WidgetTester tester) async {
+  await _tap(tester, 'server-owner-next');
   await _enter(tester, 'server-owner-code', _code);
 }
 
@@ -231,15 +236,18 @@ void main() {
     await _openSetup(tester, setup);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsOneWidget);
     expect(find.text(l.sourcesFirstConnectPlainHttpSetupBody), findsOneWidget);
-    // Over HTTP the code proves nothing, so the hint does not promise it.
-    expect(find.textContaining(l.sourcesFirstConnectCodeProves), findsNothing);
-    expect(_enabled(tester, 'server-owner-submit'), isFalse);
-    await tester.tap(find.byKey(const ValueKey('server-owner-code')));
+    // No way on, neither with the button nor with Enter in the field.
+    expect(_enabled(tester, 'server-owner-next'), isFalse);
+    await tester.tap(find.byKey(const ValueKey('server-owner-repeat')));
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await settle(tester, 4);
+    expect(find.byKey(const ValueKey('server-owner-code')), findsNothing);
     expect(setup.calls, isEmpty);
 
     await _tap(tester, 'plain-http-ack');
+    await _code2(tester);
+    // Over HTTP the code proves nothing, so the hint does not promise it.
+    expect(find.textContaining(l.sourcesFirstConnectCodeProves), findsNothing);
     await _tap(tester, 'server-owner-submit');
     expect(setup.calls, ['setup http://192.168.1.50:8487 null Denys $_code']);
     expect(find.text(l.serverSetupErrorCode), findsOneWidget);
@@ -253,6 +261,7 @@ void main() {
     );
     await _openSetup(tester, setup);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsNothing);
+    await _code2(tester);
     expect(
       find.textContaining(l.sourcesFirstConnectCodeProves),
       findsOneWidget,

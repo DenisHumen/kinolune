@@ -960,6 +960,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
       children: [
         RowsHeading(l.devicesFolderTitle),
         ThingRow(
+          key: const ValueKey('devices-folder-status'),
           picture: ThingPicture(
             icon: off
                 ? Icons.folder_off_outlined

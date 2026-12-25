@@ -895,13 +895,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             LongPressMenuAction(
               value: s,
               key: ValueKey('personal-sort-${s.name}'),
-              icon: switch (s) {
-                PersonalSort.added => Icons.schedule_rounded,
-                PersonalSort.title => Icons.sort_by_alpha_rounded,
-                PersonalSort.rating => Icons.star_outline_rounded,
-                PersonalSort.duration => Icons.timelapse_rounded,
-                PersonalSort.size => Icons.data_usage_rounded,
-              },
+              icon: Icons.check_rounded,
               label: _sortLabel(l, s),
               selected: s == _sort,
             ),
@@ -923,7 +917,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       bool destructive = false,
     }) => LongPressMenuAction(
       value: value,
-      key: ValueKey('personal-menu-$value'),
+      key: ValueKey(
+        value == 'files' ? 'personal-files' : 'personal-menu-$value',
+      ),
       icon: icon,
       label: label,
       destructive: destructive,
@@ -1341,7 +1337,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // One thumb away; on a wide page it stands in the header.
-                    if (compact)
+                    // BUG-224: gone while its window is open.
+                    if (compact && !_choosing)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),
                         child: KButton(
@@ -1349,7 +1346,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                           lens: true,
                           icon: Icons.upload_rounded,
                           label: l.filesUpload,
-                          onPressed: _choosing ? null : _upload,
+                          onPressed: _upload,
                         ),
                       ),
                     UploadsPanel(controller: files),
