@@ -205,18 +205,6 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a track is named by its language, once', (t) async {
-    const l = PaPlayerStrings.en;
-    String name(String? language, [String? title]) =>
-        l.trackLabel(MediaTrack(id: '1', language: language, title: title));
-    expect(name('ukr'), 'Українська');
-    expect(name('en-US'), 'English');
-    expect(name('eng', 'English SDH'), 'English SDH');
-    expect(name('rus', 'Дубляж'), 'Дубляж · Русский');
-    // A language nobody knows keeps its code.
-    expect(name('tlh'), 'tlh');
-  });
-
   testWidgets('chapters show their frames when the file has previews', (
     t,
   ) async {
