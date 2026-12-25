@@ -244,8 +244,9 @@ class StillWatchingPrompt extends StatelessWidget {
                 Text(
                   l.askDetail(l.episodes(controller.autoplaysInRow), seconds),
                   key: const ValueKey('still-watching-detail'),
-                  style: Theme.of(context).textTheme.bodyLarge
-                      ?.copyWith(color: PaTokens.textSecondary),
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: PaTokens.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 Wrap(

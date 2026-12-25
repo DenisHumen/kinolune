@@ -2557,109 +2557,113 @@ class PlayerScreenState extends State<PlayerScreen>
           data: PaTokens.theme,
           child: PlayerFocusLook(
             always: widget.tvLayout,
-          child: Focus(
-            focusNode: _rootFocus,
-            autofocus: true,
-            onKeyEvent: _onKey,
-            child: Scaffold(
-              backgroundColor: const Color(0xFF000000),
-              body: Listener(
-                // PLAY-022: a click or a tap counts as someone watching.
-                // BUG-066: and takes focus back to the player.
-                onPointerDown: _onPointerDown,
-                // BUG-085: the mouse cursor hides with the OSD and comes back
-                // with it when the mouse moves.
-                child: ListenableBuilder(
-                  listenable: osd,
-                  builder: (context, child) => MouseRegion(
-                    key: const ValueKey('player-cursor'),
-                    onHover: (_) => osd.show(),
-                    cursor: osd.visible
-                        ? SystemMouseCursors.basic
-                        : SystemMouseCursors.none,
-                    child: child,
-                  ),
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: pip.active,
-                    builder: (context, inPip, _) => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Semantics(
-                          // A mini window has no bar to show (BUG-356).
-                          label: inPip && pip.window
-                              ? null
-                              : PaPlayerStrings.of(context).toggleControls,
-                          onTap: inPip && pip.window ? null : osd.toggle,
-                          child: GestureDetector(
-                            key: const ValueKey('osd-video'),
-                            excludeFromSemantics: true,
-                            behavior: HitTestBehavior.opaque,
-                            onTap: osd.toggle,
-                            onDoubleTapDown: (d) {
-                              _doubleTapAt = d.localPosition;
-                              _doubleTapKind = d.kind;
-                            },
-                            onDoubleTap: _onDoubleTap,
-                            onLongPressStart: (_) => startHold(),
-                            onLongPressEnd: (_) => endHold(),
-                            onLongPressCancel: endHold,
-                            onScaleStart: _onScaleStart,
-                            onScaleUpdate: _onScaleUpdate,
-                            onScaleEnd: _onScaleEnd,
-                            child: _ZoomedVideo(state: this),
-                          ),
-                        ),
-                        _DimLayer(state: this),
-                        ValueListenableBuilder<EngineState>(
-                          valueListenable: engine.state,
-                          builder: (context, s, _) => _AboveBar(
-                            state: this,
-                            enabled: !inPip,
-                            builder: (clear) => SubtitleOverlay(
-                              // Styled ASS and bitmaps are in the video
-                              // (PLAY-006).
-                              lines:
-                                  s.subtitleTrack?.isOff == true ||
-                                      s.subtitleRenderer ==
-                                          SubtitleRenderer.engine
-                                  ? const []
-                                  : s.subtitleLines,
-                              appearance: subtitleAppearance,
-                              clearBottom: clear,
+            child: Focus(
+              focusNode: _rootFocus,
+              autofocus: true,
+              onKeyEvent: _onKey,
+              child: Scaffold(
+                backgroundColor: const Color(0xFF000000),
+                body: Listener(
+                  // PLAY-022: a click or a tap counts as someone watching.
+                  // BUG-066: and takes focus back to the player.
+                  onPointerDown: _onPointerDown,
+                  // BUG-085: the mouse cursor hides with the OSD and comes back
+                  // with it when the mouse moves.
+                  child: ListenableBuilder(
+                    listenable: osd,
+                    builder: (context, child) => MouseRegion(
+                      key: const ValueKey('player-cursor'),
+                      onHover: (_) => osd.show(),
+                      cursor: osd.visible
+                          ? SystemMouseCursors.basic
+                          : SystemMouseCursors.none,
+                      child: child,
+                    ),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: pip.active,
+                      builder: (context, inPip, _) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Semantics(
+                            // A mini window has no bar to show (BUG-356).
+                            label: inPip && pip.window
+                                ? null
+                                : PaPlayerStrings.of(context).toggleControls,
+                            onTap: inPip && pip.window ? null : osd.toggle,
+                            child: GestureDetector(
+                              key: const ValueKey('osd-video'),
+                              excludeFromSemantics: true,
+                              behavior: HitTestBehavior.opaque,
+                              onTap: osd.toggle,
+                              onDoubleTapDown: (d) {
+                                _doubleTapAt = d.localPosition;
+                                _doubleTapKind = d.kind;
+                              },
+                              onDoubleTap: _onDoubleTap,
+                              onLongPressStart: (_) => startHold(),
+                              onLongPressEnd: (_) => endHold(),
+                              onLongPressCancel: endHold,
+                              onScaleStart: _onScaleStart,
+                              onScaleUpdate: _onScaleUpdate,
+                              onScaleEnd: _onScaleEnd,
+                              child: _ZoomedVideo(state: this),
                             ),
                           ),
-                        ),
-                        _BufferingIndicator(engine: engine),
-                        // In a PiP window: the picture and subtitles only.
-                        if (!inPip || pip.overApp) ...[
-                          OsdFeedbackPill(feedback: feedback),
-                          HoldSpeedBadge(holding: holding),
-                          // DSN-054: nothing of the controls stands under
-                          // the words about a file that does not play.
-                          _WhenFailed(
-                            state: this,
-                            builder: (context, failed) => ListenableBuilder(
-                              listenable: Listenable.merge([osd, statsVisible]),
-                              builder: (context, _) => _Osd(
-                                state: this,
-                                visible: osd.visible && !failed,
-                                panel: failed ? OsdPanel.none : osd.panel,
-                                statsOn: statsVisible.value,
+                          _DimLayer(state: this),
+                          ValueListenableBuilder<EngineState>(
+                            valueListenable: engine.state,
+                            builder: (context, s, _) => _AboveBar(
+                              state: this,
+                              enabled: !inPip,
+                              builder: (clear) => SubtitleOverlay(
+                                // Styled ASS and bitmaps are in the video
+                                // (PLAY-006).
+                                lines:
+                                    s.subtitleTrack?.isOff == true ||
+                                        s.subtitleRenderer ==
+                                            SubtitleRenderer.engine
+                                    ? const []
+                                    : s.subtitleLines,
+                                appearance: subtitleAppearance,
+                                clearBottom: clear,
                               ),
                             ),
                           ),
-                          _SkipButtonLayer(state: this),
-                          ListenableBuilder(
-                            listenable: Listenable.merge([upNext, barHeight]),
-                            builder: (context, _) => upNext.visible
-                                ? _UpNextCard(state: this)
-                                : const SizedBox.shrink(),
-                          ),
-                          _SleepTimerLayer(state: this),
-                          _PlaybackErrorLayer(state: this),
-                        ] else if (pip.window)
-                          _MiniWindowControls(state: this),
-                      ],
+                          _BufferingIndicator(engine: engine),
+                          // In a PiP window: the picture and subtitles only.
+                          if (!inPip || pip.overApp) ...[
+                            OsdFeedbackPill(feedback: feedback),
+                            HoldSpeedBadge(holding: holding),
+                            // DSN-054: nothing of the controls stands under
+                            // the words about a file that does not play.
+                            _WhenFailed(
+                              state: this,
+                              builder: (context, failed) => ListenableBuilder(
+                                listenable: Listenable.merge([
+                                  osd,
+                                  statsVisible,
+                                ]),
+                                builder: (context, _) => _Osd(
+                                  state: this,
+                                  visible: osd.visible && !failed,
+                                  panel: failed ? OsdPanel.none : osd.panel,
+                                  statsOn: statsVisible.value,
+                                ),
+                              ),
+                            ),
+                            _SkipButtonLayer(state: this),
+                            ListenableBuilder(
+                              listenable: Listenable.merge([upNext, barHeight]),
+                              builder: (context, _) => upNext.visible
+                                  ? _UpNextCard(state: this)
+                                  : const SizedBox.shrink(),
+                            ),
+                            _SleepTimerLayer(state: this),
+                            _PlaybackErrorLayer(state: this),
+                          ] else if (pip.window)
+                            _MiniWindowControls(state: this),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2667,7 +2671,6 @@ class PlayerScreenState extends State<PlayerScreen>
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -3197,8 +3200,9 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: PaTokens.textSecondary);
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: PaTokens.textSecondary);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3885,8 +3889,9 @@ class _ChapterLine extends StatelessWidget {
               ),
             if (ends)
               Text(
-                PlayerBarStrings.of(context)
-                    .endsAt(endsAtLabel(state.now.value, s)),
+                PlayerBarStrings.of(
+                  context,
+                ).endsAt(endsAtLabel(state.now.value, s)),
                 key: const ValueKey('osd-ends-at'),
                 style: style,
               ),

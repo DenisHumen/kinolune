@@ -181,6 +181,7 @@ class FocusListRow extends StatefulWidget {
   /// Colour of [subtitle]; default: the grey of the palette. On a page lit
   /// by a cover the grey is too dark (DSN-054).
   final Color? quiet;
+
   /// What is set now, at the end of the row before [trailing] (a row that
   /// opens a page of its own).
   final String? value;
@@ -347,12 +348,12 @@ class _FocusListRowState extends State<FocusListRow> {
             margin: const EdgeInsets.symmetric(vertical: 2),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-            color: lit
+              color: lit
                   ? PaTokens.focusRing
                   : _hovered
                   ? PaTokens.text.withValues(alpha: .12)
                   : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
@@ -363,24 +364,24 @@ class _FocusListRowState extends State<FocusListRow> {
                   ),
                   const SizedBox(width: 12),
                 ],
-              Expanded(child: _words(fg, lit)),
-              if (widget.toggled case final on?)
-                Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: _RowSwitch(on: on, colour: fg, lit: lit),
-                )
-              else if (widget.trailing != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: IconTheme(
-                    data: IconThemeData(color: fg, size: 20),
-                    child: widget.trailing!,
-                  ),
+                Expanded(child: _words(fg, lit)),
+                if (widget.toggled case final on?)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: _RowSwitch(on: on, colour: fg, lit: lit),
+                  )
+                else if (widget.trailing != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: IconTheme(
+                      data: IconThemeData(color: fg, size: 20),
+                      child: widget.trailing!,
+                    ),
                   )
                 else if (widget.selected)
                   Icon(
                     Icons.check_rounded,
-                  color: lit ? PaTokens.focusLabel : PaTokens.accent,
+                    color: lit ? PaTokens.focusLabel : PaTokens.accent,
                     size: 20,
                   ),
               ],

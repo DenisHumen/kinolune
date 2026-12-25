@@ -297,18 +297,18 @@ class StatsOverlay extends StatelessWidget {
                             k,
                             style: words.copyWith(
                               color: PaTokens.textSecondary,
-                        ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             v,
-                          style: fit != null && k == versus
+                            style: fit != null && k == versus
                                 ? words.copyWith(
-                                  color: networkFitColor(fit),
-                                  fontWeight: FontWeight.w600,
-                                )
+                                    color: networkFitColor(fit),
+                                    fontWeight: FontWeight.w600,
+                                  )
                                 : words,
                           ),
                         ),
@@ -358,7 +358,7 @@ class StatsOverlay extends StatelessWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                              Expanded(
+                            Expanded(
                               child: column(
                                 rows.sublist(0, (rows.length + 1) ~/ 2),
                               ),
@@ -367,8 +367,8 @@ class StatsOverlay extends StatelessWidget {
                             Expanded(
                               child: column(
                                 rows.sublist((rows.length + 1) ~/ 2),
-                                ),
                               ),
+                            ),
                           ],
                         )
                       else

@@ -263,62 +263,62 @@ class OsdSidePanel extends StatelessWidget {
                 child: ListView(
                   // As tall as its rows, up to the room there is.
                   shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                children: switch (panel) {
-                  OsdPanel.settings => _settings(context, s, l),
-                  OsdPanel.audio => _audio(s, l),
-                  OsdPanel.subtitles => _subtitles(s, l, tl),
-                  OsdPanel.video => _video(s, l, tl),
-                  OsdPanel.speed => _speed(s, l),
-                  OsdPanel.zoom => _zoom(l),
-                  OsdPanel.chapters => _chapters(s, l),
-                  OsdPanel.info => [
-                    if (statsVisible != null && onStats != null)
-                      ValueListenableBuilder<bool>(
-                        valueListenable: statsVisible!,
-                        builder: (context, on, _) => FocusListRow(
-                          key: const ValueKey('info-stats'),
-                          title: l.showStatistics,
-                          leading: const Icon(Icons.query_stats_rounded),
+                  padding: EdgeInsets.zero,
+                  children: switch (panel) {
+                    OsdPanel.settings => _settings(context, s, l),
+                    OsdPanel.audio => _audio(s, l),
+                    OsdPanel.subtitles => _subtitles(s, l, tl),
+                    OsdPanel.video => _video(s, l, tl),
+                    OsdPanel.speed => _speed(s, l),
+                    OsdPanel.zoom => _zoom(l),
+                    OsdPanel.chapters => _chapters(s, l),
+                    OsdPanel.info => [
+                      if (statsVisible != null && onStats != null)
+                        ValueListenableBuilder<bool>(
+                          valueListenable: statsVisible!,
+                          builder: (context, on, _) => FocusListRow(
+                            key: const ValueKey('info-stats'),
+                            title: l.showStatistics,
+                            leading: const Icon(Icons.query_stats_rounded),
                             toggled: on,
-                          autofocus: true,
-                          onPressed: () => onStats!(!on),
+                            autofocus: true,
+                            onPressed: () => onStats!(!on),
+                          ),
                         ),
+                      if (onExportStats != null)
+                        FocusListRow(
+                          key: const ValueKey('info-stats-export'),
+                          title: l.exportStats,
+                          leading: const Icon(Icons.save_alt_rounded),
+                          onPressed: onExportStats!,
+                        ),
+                      ..._info(s, l),
+                    ],
+                    OsdPanel.subtitleFile => [
+                      SubtitleFileBrowser(
+                        startDir: localFolderOf(request.uri),
+                        onPicked: (path) {
+                          final add = onSubtitleFile;
+                          add != null
+                              ? add(path)
+                              : engine.addExternalSubtitle(path);
+                          onClose();
+                        },
                       ),
-                    if (onExportStats != null)
-                      FocusListRow(
-                        key: const ValueKey('info-stats-export'),
-                        title: l.exportStats,
-                        leading: const Icon(Icons.save_alt_rounded),
-                        onPressed: onExportStats!,
-                      ),
-                    ..._info(s, l),
-                  ],
-                  OsdPanel.subtitleFile => [
-                    SubtitleFileBrowser(
-                      startDir: localFolderOf(request.uri),
-                      onPicked: (path) {
-                        final add = onSubtitleFile;
-                        add != null
-                            ? add(path)
-                            : engine.addExternalSubtitle(path);
-                        onClose();
-                      },
-                    ),
-                  ],
-                  OsdPanel.sleepTimer => [
-                    if (sleepTimer != null)
-                      SleepTimerMenu(
-                        controller: sleepTimer!,
-                        endOfItem: sleepEndOfItem,
-                        stillWatching: sleepStillWatching,
-                        onPicked: onClose,
-                      ),
-                  ],
-                  OsdPanel.subtitleSearch || OsdPanel.none => const [],
-                },
+                    ],
+                    OsdPanel.sleepTimer => [
+                      if (sleepTimer != null)
+                        SleepTimerMenu(
+                          controller: sleepTimer!,
+                          endOfItem: sleepEndOfItem,
+                          stillWatching: sleepStillWatching,
+                          onPicked: onClose,
+                        ),
+                    ],
+                    OsdPanel.subtitleSearch || OsdPanel.none => const [],
+                  },
+                ),
               ),
-            ),
             ),
     );
     final still = MediaQuery.of(context).disableAnimations;
@@ -330,27 +330,27 @@ class OsdSidePanel extends StatelessWidget {
         duration: still ? Duration.zero : const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
         alignment: Alignment.topCenter,
-      child: Column(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (placement == OsdPanelPlacement.bottom)
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: PaTokens.track,
-                  borderRadius: BorderRadius.circular(2),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (placement == OsdPanelPlacement.bottom)
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: PaTokens.track,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-          header,
-          const SizedBox(height: 8),
+            header,
+            const SizedBox(height: 8),
             Flexible(child: body),
-        ],
-      ),
+          ],
+        ),
       ),
     );
     // DSN-030: the panels are liquid glass (PaGlass): regular beside the
@@ -368,13 +368,13 @@ class OsdSidePanel extends StatelessWidget {
         margin: EdgeInsets.fromLTRB(24, 24, 24, size.height < 600 ? 24 : 152),
         child: _OutOf(
           button: const Alignment(.5, 1),
-        child: PaGlass(
-          level: PaGlassLevel.regular,
-          borderRadius: BorderRadius.circular(PaTokens.panelRadius),
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-          child: content,
+          child: PaGlass(
+            level: PaGlassLevel.regular,
+            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+            child: content,
+          ),
         ),
-      ),
       ),
       // A phone: a sheet from the bottom edge, in reach of the thumb;
       // swiping it down closes it.
@@ -389,16 +389,16 @@ class OsdSidePanel extends StatelessWidget {
             maxHeight: size.height * (size.height < 500 ? 0.85 : 0.6),
           ),
           child: _OutOf(
-          child: PaGlass(
-            level: PaGlassLevel.thick,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(PaTokens.panelRadius),
+            child: PaGlass(
+              level: PaGlassLevel.thick,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(PaTokens.panelRadius),
+              ),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: SafeArea(top: false, child: content),
             ),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: SafeArea(top: false, child: content),
           ),
         ),
-      ),
       ),
       // A TV: low above the bar, over the buttons that open it; the middle
       // of the picture, where the faces are, stays free.
@@ -413,13 +413,13 @@ class OsdSidePanel extends StatelessWidget {
         ),
         child: _OutOf(
           button: const Alignment(-.5, 1),
-        child: PaGlass(
-          level: PaGlassLevel.thick,
-          borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+          child: PaGlass(
+            level: PaGlassLevel.thick,
+            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
             padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-          child: content,
+            child: content,
+          ),
         ),
-      ),
       ),
     };
   }
