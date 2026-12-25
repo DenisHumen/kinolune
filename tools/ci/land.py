@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -32,9 +33,10 @@ REPO = "DenisHumen/kinolune"
 
 # The checks a landing waits for; the rest are an early signal and run in full
 # on main (docs/dev/ci-affected.md). "Discover" and "Plan" come before jobs
-# that are not listed until they are done.
+# that are not listed until they are done. The last line: no run on main.
 QUICK = re.compile(
-    r"^(DCO|check \(|clippy|rustfmt|FRB bindings|Hygiene|links$|Roadmap|Workflow lint|Discover|Plan )|GPL"
+    r"^(DCO|check \(|clippy|rustfmt|FRB bindings|Hygiene|links$|Roadmap|Workflow lint|Discover|Plan "
+    r"|bindings$|Build and check the website|corpus )|GPL"
 )
 MUST = ("DCO", "Hygiene")
 BAD = {"failure", "timed_out", "startup_failure", "action_required"}
@@ -42,6 +44,12 @@ BAD = {"failure", "timed_out", "startup_failure", "action_required"}
 SUMMARIES = {"flutter-green", "all-green"}
 # Seconds long and different for every pull request: never stopped.
 CHEAP_WORKFLOWS = {"DCO"}
+# A push to main runs them in full: the last pull request needs them no more.
+ON_MAIN = {"Flutter", "Rust", "Flavors"}
+# Publishes a page of main and tests nothing; waits for all pull requests.
+NOT_CHECKS = {"Progress page"}
+# In the merge commits of this tool: the commit CI tested, and the tree.
+MARK = "Tested-content"
 
 
 class Stop(Exception):
@@ -68,12 +76,30 @@ class Git:
             raise Stop(f"git {args[0]}: {(done.stderr or done.stdout).strip()[:300]}")
         return done.returncode, done.stdout.strip()
 
-    def fetch(self, *refs: str) -> str:
-        self.run("fetch", "-q", self.remote, *refs)
-        return self.run("rev-parse", "FETCH_HEAD")[1]
+    def fetch(self, ref: str) -> str:
+        """The commit of `ref`. Not through FETCH_HEAD: another fetch in this
+        worktree may write it at the same moment."""
+        mine = f"refs/land/{os.getpid()}"
+        self.run("fetch", "-q", "--no-write-fetch-head", self.remote, f"+{ref}:{mine}")
+        commit = self.run("rev-parse", mine)[1]
+        self.run("update-ref", "-d", mine)
+        return commit
 
     def main(self) -> str:
         return self.fetch("refs/heads/main")
+
+    def tested(self, commit: str) -> str | None:
+        """What CI tested, when `commit` is an untouched merge of this tool."""
+        text = self.run("log", "-1", "--format=%T %P%n%B", commit)[1]
+        tree, *parents = text.splitlines()[0].split()
+        marked = re.search(rf"^{MARK}: (\w+) (\w+)$", text, re.M)
+        if not marked or len(parents) != 2 or marked[2] != tree:
+            return None
+        # Two of them in a row, when main moved between the push and the merge.
+        return marked[1] if marked[1] in (parents[0], self.tested(parents[0])) else None
+
+    def newest_shared(self, one: str, two: str) -> str:
+        return self.run("merge-base", one, two)[1]
 
     def tree(self, commit: str) -> str:
         return self.run("rev-parse", f"{commit}^{{tree}}")[1]
@@ -127,17 +153,16 @@ class Lander:
                 raise Stop(f"#{n} is closed")
             if not pr["merged"] and pr["draft"]:
                 raise Stop(f"#{n} is a draft")
-            pr["content"] = pr["head"]["sha"]
-            self.git.fetch(f"refs/pull/{n}/head")
+            if self.git.fetch(f"refs/pull/{n}/head") != pr["head"]["sha"]:
+                raise Stop(f"#{n}: somebody pushes to it right now")
+            # An earlier try may have stopped after its push.
+            pr["content"] = self.git.tested(pr["head"]["sha"]) or pr["head"]["sha"]
         if prs[-1]["merged"]:
             raise Stop("all of them landed already")
         merged = [pr["merged"] for pr in prs]
         if merged != sorted(merged, reverse=True):
             raise Stop("a later one landed before an earlier one")
         for before, after in zip(prs, prs[1:]):
-            if before["merged"] and not self.git.contains(after["content"], before["content"]):
-                # Its last commit may be the merge this tool pushed.
-                before["content"] = self.git.parent(before["content"])
             if not self.git.contains(after["content"], before["content"]):
                 raise Stop(
                     f"#{after['number']} does not hold #{before['number']}: "
@@ -148,11 +173,14 @@ class Lander:
     def checks(self, sha: str) -> dict[str, tuple[str, str | None]]:
         """Name of a check -> (status, conclusion)."""
         found: dict[str, tuple[str, str | None]] = {}
+        newest: dict[str, int] = {}  # A name repeats: draft, ready, edited title.
         page = 1
         while True:
             answer = self.api(f"commits/{sha}/check-runs?per_page=100&page={page}")
             for c in answer["check_runs"]:
-                found[c["name"]] = (c["status"], c["conclusion"])
+                if c["id"] > newest.get(c["name"], 0):
+                    newest[c["name"]] = c["id"]
+                    found[c["name"]] = (c["status"], c["conclusion"])
             if page * 100 >= answer["total_count"]:
                 return found
             page += 1
@@ -163,7 +191,7 @@ class Lander:
             if pr["merged"]:
                 continue
             last = pr is prs[-1]
-            n, checks = pr["number"], self.checks(pr["head"]["sha"])
+            n, checks = pr["number"], self.checks(pr["content"])
             bad = sorted(name for name, (_, end) in checks.items() if end in BAD and (last or name not in SUMMARIES))
             if bad:
                 raise Stop(f"#{n} failed: {', '.join(bad)}")
@@ -180,7 +208,13 @@ class Lander:
             if open_:
                 raise Stop(f"#{n} waits for {len(open_)} checks: {', '.join(open_[:4])}")
             # A run that waits for its turn has no checks to show yet.
-            waiting = [r["name"] for r in self.runs(pr) if r["head_sha"] == pr["head"]["sha"] and r["status"] in ("pending", "waiting", "requested")]
+            waiting = [
+                r["name"]
+                for r in self.runs(pr)
+                if r["head_sha"] == pr["content"]
+                and r["status"] in ("pending", "waiting", "requested")
+                and r["name"] not in NOT_CHECKS
+            ]
             if waiting:
                 raise Stop(f"#{n} waits for {', '.join(waiting)}")
 
@@ -195,9 +229,9 @@ class Lander:
             if r["status"] != "completed" and r["head_repository"]["full_name"] == REPO
         ]
 
-    def stop_runs(self, pr: dict, keep: set[str] = frozenset()) -> None:
+    def stop_runs(self, pr: dict, which: Callable[[str], bool]) -> None:
         for run in self.runs(pr):
-            if run["name"] in keep:
+            if not which(run["name"]):
                 continue
             try:
                 self.api(f"actions/runs/{run['id']}/cancel", "-X", "POST")
@@ -214,31 +248,38 @@ class Lander:
         before = start  # What the chain up to here makes of `start`.
         for pr in prs:
             n = pr["number"]
+            if not pr["merged"] and not self.git.contains(start, self.git.newest_shared(main, pr["content"])):
+                # The branch took a newer main, with what landed before it.
+                start = before = main
             tree = self.git.merge(start, pr["content"])
             if tree is None:
                 raise Stop(f"#{n} conflicts with main: merge main into it")
             now = self.git.commit(tree, [start])
             if not pr["merged"]:
-                want = self.git.merge(main, now, base=before)
-                if want is None:
-                    raise Stop(f"#{n} conflicts with what landed meanwhile: merge main into it")
-                direct = self.git.merge(main, pr["content"]) == want
-                if not really:
+                if really:
+                    main = self.merge(pr, before, now, last=pr is prs[-1])
+                else:
+                    want, direct = self.wanted(pr, main, before, now)
                     self.say(f"#{n} can land" + ("" if direct else ", with a merge commit"))
                     main = self.git.commit(want, [main])
-                else:
-                    if not direct:
-                        self.update(pr, want, main)
-                    main = self.merge(pr, before, now)
             before = now
+
+    def wanted(self, pr: dict, main: str, before: str, now: str) -> tuple[str, bool]:
+        """What main becomes, and whether GitHub makes that of the branch as it is."""
+        want = self.git.merge(main, now, base=before)
+        if want is None:
+            raise Stop(f"#{pr['number']} conflicts with what landed meanwhile: merge main into it")
+        return want, self.git.merge(main, pr["head"]["sha"]) == want
 
     def update(self, pr: dict, tree: str, main: str) -> None:
         """Pushes the merge of main whose content is already known."""
         n = pr["number"]
         if (pr["head"]["repo"] or {}).get("full_name") != REPO:
             raise Stop(f"#{n} comes from a fork: merge main into it")
-        text = "\n".join(["Merge main into the branch", "", self.git.signature(), *self.trailers])
-        commit = self.git.commit(tree, [pr["content"], main], text)
+        head = pr["head"]["sha"]
+        mark = f"{MARK}: {pr['content']} {tree}"
+        text = "\n".join(["Merge main into the branch", "", mark, self.git.signature(), *self.trailers])
+        commit = self.git.commit(tree, [head, main], text)
         self.git.push(commit, pr["head"]["ref"])
         for _ in range(20):
             if self.api(f"pulls/{n}")["head"]["sha"] == commit:
@@ -247,9 +288,14 @@ class Lander:
             self.sleep(2)
         raise Stop(f"#{n}: GitHub does not show the pushed merge yet, run this again")
 
-    def merge(self, pr: dict, before: str, now: str) -> str:
+    def merge(self, pr: dict, before: str, now: str, last: bool) -> str:
         n, refused = pr["number"], ""
-        for _ in range(8):
+        for _ in range(12):
+            # Every time: another computer may have landed something.
+            main = self.git.main()
+            want, direct = self.wanted(pr, main, before, now)
+            if not direct:
+                self.update(pr, want, main)
             try:
                 self.api(
                     f"pulls/{n}/merge", "-X", "PUT", "-f", "merge_method=squash",
@@ -264,12 +310,16 @@ class Lander:
                 raise Stop(f"#{n}: somebody pushed to it")
             self.sleep(3)
         else:
-            raise Stop(f"#{n} not merged: {refused}")
+            raise Stop(f"#{n} not merged, run this again: {refused}")
         main, commit = self.git.main(), state["merge_commit_sha"]
         self.say(f"#{n} landed as {commit[:9]}")
-        self.stop_runs(pr)
+        # The run of the last one covers the others; main covers the last one.
+        self.stop_runs(pr, ON_MAIN.__contains__ if last else lambda name: True)
         if self.git.tree(commit) != self.git.merge(self.git.parent(commit), now, base=before):
-            raise Stop(f"#{n}: main is not what CI tested, look at {commit[:9]} before landing more")
+            raise Stop(
+                f"#{n}: main is not what CI tested. Something landed at the same moment "
+                f"and may be undone: compare {commit[:9]} with the commit before it"
+            )
         return main
 
 
@@ -287,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.only_last:
             for pr in prs[:-1]:
                 if not pr["merged"]:
-                    lander.stop_runs(pr, keep=CHEAP_WORKFLOWS)
+                    lander.stop_runs(pr, lambda name: name not in CHEAP_WORKFLOWS)
             return 0
         lander.verdict(prs)
         lander.land(prs, really=args.yes)

@@ -27,11 +27,12 @@ class GitHub:
     def __init__(self, bare: pathlib.Path) -> None:
         self.git = land.Git(str(bare))
         self.prs: dict[int, dict] = {}
-        self.checks: dict[int, dict[str, tuple[str, str | None]]] = {}
+        # By number: name -> state, or a list of (id, name, status, conclusion).
+        self.checks: dict[int, dict[str, tuple[str, str | None]] | list[tuple]] = {}
         self.runs: list[dict] = []
         self.stopped: list[str] = []
         self.before_merge = lambda number: None
-        self.refusals = 0
+        self.refusals: dict[int, int] = {}
 
     def ref(self, name: str) -> str:
         return self.git.run("rev-parse", name)[1]
@@ -60,8 +61,12 @@ class GitHub:
     def __call__(self, path: str, *args: str):
         what, _, rest = path.partition("/")
         if what == "commits":
-            number = next(n for n, p in self.prs.items() if p["head"]["sha"] == rest.split("/")[0])
-            runs = [{"name": k, "status": a, "conclusion": b} for k, (a, b) in self.checks[number].items()]
+            # Only what was opened has been tested, not what the tool pushed.
+            number = next((n for n, sha in self.seen.items() if sha == rest.split("/")[0]), None)
+            checks = self.checks.get(number, [])
+            if isinstance(checks, dict):
+                checks = [(i, k, a, b) for i, (k, (a, b)) in enumerate(checks.items(), 1)]
+            runs = [dict(zip(("id", "name", "status", "conclusion"), c)) for c in checks]
             return {"total_count": len(runs), "check_runs": runs}
         if path.startswith("actions/runs?"):
             branch = path.split("branch=")[1]
@@ -72,8 +77,8 @@ class GitHub:
         number = int(rest.split("/")[0])
         if not rest.endswith("/merge"):
             return self.pull(number)
-        if self.refusals:
-            self.refusals -= 1
+        if self.refusals.get(number):
+            self.refusals[number] -= 1
             raise land.Stop("Base branch was modified")
         self.before_merge(number)
         pr, sent = self.pull(number), dict(a.split("=", 1) for a in args if "=" in a)
@@ -93,10 +98,10 @@ class Landing(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         root = pathlib.Path(folder.name)
         self.work, bare = root / "work", root / "bare.git"
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
-        subprocess.run(["git", "init", "-q", "-b", "main", str(self.work)], check=True)
+        subprocess.run(["git", "init", "-q", "--template=", "--bare", "-b", "main", str(bare)], check=True)
+        subprocess.run(["git", "init", "-q", "--template=", "-b", "main", str(self.work)], check=True)
         for where in (self.work, bare):
-            for key, value in (("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+            for key, value in (("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false"), ("core.fsync", "none")):
                 subprocess.run(["git", "-C", str(where), "config", key, value], check=True)
         self.git = land.Git(str(self.work))
         self.git.run("remote", "add", "origin", str(bare))
@@ -125,8 +130,7 @@ class Landing(unittest.TestCase):
 
     def elsewhere(self, files: dict[str, str], message: str = "elsewhere") -> None:
         """Another computer lands something."""
-        self.git.fetch("refs/heads/main")
-        self.git.run("checkout", "-q", "-B", "other", "FETCH_HEAD")
+        self.git.run("checkout", "-q", "-B", "other", self.git.main())
         for name, text in files.items():
             (self.work / name).write_text(text)
         self.git.run("add", "-A")
@@ -209,10 +213,10 @@ class Landing(unittest.TestCase):
         self.chain()
         merge = self.lander.merge
 
-        def only_two(pr: dict, before: str, now: str) -> str:
+        def only_two(pr: dict, *args, **more) -> str:
             if pr["number"] == 3:
                 raise land.Stop("the network is gone")
-            return merge(pr, before, now)
+            return merge(pr, *args, **more)
 
         self.lander.merge = only_two
         self.refused("network", 1, 2, 3)
@@ -231,28 +235,98 @@ class Landing(unittest.TestCase):
 
     def test_a_refusal_for_a_moment_is_tried_again(self) -> None:
         self.chain()
-        self.hub.refusals = 2
+        self.hub.refusals = {1: 2, 2: 1}
         self.land(1, 2, 3)
         self.assertTrue(self.hub.prs[3]["merged"])
 
-    def test_main_that_was_not_tested_stops(self) -> None:
+    def test_a_push_during_the_landing_stops(self) -> None:
         self.chain()
-        pull = self.hub.pull
-
-        def extra(number: int) -> dict:
-            """GitHub merges something else than the pull request."""
-            if number == 1 and self.hub.ref("one") == self.hub.seen[1] and self.sneak:
-                self.sneak = False
-                self.hub.git.run("update-ref", "refs/heads/one", self.hub.ref("three"))
-            return pull(number)
-
-        self.sneak = False
-        self.hub.pull = extra
         prs = self.lander.chain([1, 2, 3])
-        self.sneak = True
-        with self.assertRaises(land.Stop):
+        self.hub.git.run("update-ref", "refs/heads/one", self.hub.ref("three"))
+        with self.assertRaisesRegex(land.Stop, "somebody pushed"):
             self.lander.land(prs, True)
         self.assertFalse(self.hub.prs[1]["merged"])
+
+    def test_a_revert_elsewhere_is_not_undone(self) -> None:
+        self.save("one", {"a": "1\n2\none\n4\n5\n"}, "main")
+        self.save("two", {"two": "x\n"}, "one")
+        self.hub.open(1, "one")
+        self.land(1)
+        self.elsewhere({"b": "bad\n"})
+        self.git.run("checkout", "-q", "two")
+        self.git.run("merge", "-q", "-m", "take main", "other")
+        self.git.run("push", "-q", "origin", "two")
+        self.hub.open(2, "two")
+        self.elsewhere({"b": "b\n"}, "revert")
+        self.land(1, 2)
+        self.assertEqual((self.on_main("b"), self.on_main("two")), ("b", "x"))
+
+    def test_a_solved_conflict_lands_with_the_same_list(self) -> None:
+        self.chain()
+        prs = self.lander.chain([1])
+        self.lander.land(prs, True)
+        self.elsewhere({"a": "1\n2\nother\n4\n5\n"})
+        self.refused("what landed meanwhile", 1, 2)
+        self.git.run("checkout", "-q", "two")
+        self.git.run("merge", "-q", "-m", "take main", "other", ok=(0, 1))
+        self.save("two", {"a": "1\n2\nsolved\n4\n5\n"})
+        self.hub.open(2, "two")
+        self.land(1, 2)
+        self.assertEqual(self.on_main("a"), "1\n2\nsolved\n4\n5")
+
+    def test_a_revert_just_before_the_merge_is_kept(self) -> None:
+        self.save("one", {"b": "one\n"}, "main")
+        self.save("two", {"two": "x\n"}, "one")
+        self.hub.open(1, "one")
+        self.hub.open(2, "two")
+        sleeps = []
+
+        def sleep(seconds: float) -> None:
+            if not sleeps:
+                self.elsewhere({"b": "b\n"}, "revert")
+            sleeps.append(seconds)
+
+        self.lander.sleep, self.hub.refusals = sleep, {2: 1}
+        self.land(1, 2)
+        self.assertEqual((self.on_main("b"), self.on_main("two")), ("b", "x"))
+
+    def test_a_stop_after_the_push_needs_no_new_run(self) -> None:
+        for number in (2, 3):
+            with self.subTest(number):
+                self.setUp()
+                self.chain()
+                self.hub.refusals = {number: 99}
+                self.refused(f"#{number} not merged, run this again", 1, 2, 3)
+                self.assertTrue(self.hub.pushed(number))
+                self.elsewhere({"b": "later\n"})
+                self.refused(f"#{number} not merged", 1, 2, 3)
+                self.hub.refusals = {}
+                self.land(1, 2, 3)
+                self.assertEqual((self.on_main("a"), self.on_main("b")), ("1\n2\nthree\n4\n5", "later"))
+
+    def test_work_on_top_of_a_pushed_merge_is_not_dropped(self) -> None:
+        self.chain()
+        self.hub.refusals = {3: 99}
+        self.refused("#3 not merged", 1, 2, 3)
+        self.git.fetch("refs/heads/three")
+        self.save("three", {"b": "more\n"}, self.hub.ref("three"))
+        self.hub.refusals = {}
+        self.refused("#3: no green DCO", 1, 2, 3)
+
+    def test_another_fetch_does_not_get_in_between(self) -> None:
+        self.save("evil", {"evil": "x\n"}, "main")
+        self.chain()
+        run = self.git.run
+
+        def busy(*args: str, **more):
+            answer = run(*args, **more)
+            if args[0] == "fetch":
+                run("fetch", "-q", "origin", "evil")
+            return answer
+
+        self.git.run = busy
+        self.land(1, 2, 3)
+        self.assertEqual(self.hub.git.run("ls-tree", "--name-only", "main")[1].split(), ["a", "b", "two"])
 
     # What must be green
 
@@ -262,6 +336,7 @@ class Landing(unittest.TestCase):
             ("check (app)", ("in_progress", None), "waits for 1 checks: check"),
             ("Discover Flutter projects", ("queued", None), "waits for 1 checks: Discover"),
             ("clippy", ("completed", "cancelled"), "waits for 1 checks: clippy"),
+            ("bindings", ("in_progress", None), "waits for 1 checks: bindings"),
             ("Hygiene", ("queued", None), "no green Hygiene"),
             ("nextest", ("completed", "failure"), "failed: nextest"),
             ("flutter-green", ("completed", "failure"), "failed: flutter-green"),
@@ -276,10 +351,26 @@ class Landing(unittest.TestCase):
         self.hub.checks[3]["app tests (full 1/3)"] = ("queued", None)
         self.land(1, 2, 3)
 
+    def test_the_newest_check_of_a_name_counts(self) -> None:
+        self.chain()
+        green = [(i, name, *state) for i, (name, state) in enumerate(GREEN.items(), 1)]
+        for old, new, why in (
+            (("completed", "skipped"), ("completed", "failure"), "failed: rustfmt"),
+            (("completed", "success"), ("queued", None), "waits for 1 checks: rustfmt"),
+        ):
+            for order in (1, -1):
+                pair = [(90, "rustfmt", *old), (91, "rustfmt", *new)]
+                self.hub.checks[3] = green + pair[::order]
+                self.refused(why, 1, 2, 3)
+        self.hub.checks[3] = [(91, "rustfmt", "completed", "success"), (90, "rustfmt", "completed", "cancelled"), *green]
+        self.land(1, 2, 3)
+
     def test_a_run_without_checks_yet_holds_it(self) -> None:
         self.chain()
         self.run_of("three", "7", "Rust", "pending", self.hub.prs[3]["head"]["sha"])
         self.refused("waits for Rust", 1, 2, 3)
+        self.hub.runs[0]["name"] = "Progress page"
+        self.land(1, 2, 3)
 
     def test_the_others_need_their_sign_off_and_no_real_failure(self) -> None:
         self.chain()
@@ -315,15 +406,17 @@ class Landing(unittest.TestCase):
         self.run_of("two", "5", "Flutter")
         self.run_of("other", "6", "Flutter")
         self.run_of("two", "8", "Rust", "completed")
+        self.run_of("three", "9", "Flutter")
+        self.run_of("three", "10", "Server")
         self.land(1, 2, 3)
-        self.assertEqual(self.hub.stopped, ["5"])
+        self.assertEqual(self.hub.stopped, ["5", "9"])
 
     def test_only_the_last_keeps_its_runs(self) -> None:
         self.chain()
         for number, (branch, name) in enumerate((("one", "Flutter"), ("two", "DCO"), ("two", "Rust"), ("three", "Flutter"))):
             self.run_of(branch, str(number), name)
         for pr in self.lander.chain([1, 2, 3])[:-1]:
-            self.lander.stop_runs(pr, keep=land.CHEAP_WORKFLOWS)
+            self.lander.stop_runs(pr, lambda name: name not in land.CHEAP_WORKFLOWS)
         self.assertEqual(self.hub.stopped, ["0", "2"])
 
 
