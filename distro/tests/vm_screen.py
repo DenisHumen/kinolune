@@ -11,6 +11,8 @@
   vm_screen.py SOCKET film FOLDER SECONDS    pictures of the whole time (4 a second, the same
                                              ones once) and FOLDER/film.json: what was seen
                                              when (DIST-043, see kind())
+  vm_screen.py SOCKET bar SECONDS            waits for the bar of the start screen, 1 if it
+                                             does not come
 Only the standard library. The file paths are those of the machine QEMU runs on.
 """
 
@@ -119,6 +121,17 @@ def kind(width: int, height: int, pixels: bytes) -> str:
     return "splash" if inside > 10 else "black"
 
 
+def has_bar(width: int, height: int, pixels: bytes) -> bool:
+    """The lower edge of the glass groove: a thin even line 240 wide at its place."""
+    scale = 2 if min(width, height) >= 1800 else 1
+    left, top = width // 2 - 110 * scale, height * 500 // 1080 + 172 * scale
+    for y in range(top, top + 8 * scale):
+        at = (y * width + left) * 3 + 1
+        if all(v > 40 for v in pixels[at : at + 220 * scale * 3 : 12]):
+            return True
+    return False
+
+
 def write_png(path: str, width: int, height: int, pixels: bytes) -> None:
     def chunk(name: bytes, data: bytes) -> bytes:
         return len(data).to_bytes(4, "big") + name + data + zlib.crc32(name + data).to_bytes(4, "big")
@@ -177,6 +190,16 @@ def main() -> int:
         elif what == "light":
             grid = sample(qmp, folder)[2]
             print(round(sum(grid) / len(grid), 1), round(lit(grid), 4))
+        elif what == "bar":
+            path, start = os.path.join(folder, "bar.ppm"), time.monotonic()
+            while time.monotonic() - start < float(args[0]):
+                qmp("screendump", filename=path)
+                with open(path, "rb") as f:
+                    head = f.read().split(b"\n", 3)
+                if has_bar(*map(int, head[1].split()), head[3]):
+                    return 0
+                time.sleep(0.1)
+            return 1
         elif what == "settle":
             settle(qmp, float(args[0]), args[1] if len(args) > 1 else None, folder)
         else:

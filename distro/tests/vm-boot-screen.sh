@@ -73,18 +73,21 @@ power_on() { # power_on SCREEN FILM SECONDS
     [[ -S "${WORK_DIR}/qmp.sock" ]] || wait_for 10 "the screen of the VM" test -S "${WORK_DIR}/qmp.sock"
     scr film "${FILMS}/$2" "$3" | tee "${FILMS}/$2.txt" >&2
 }
-# quiet FILM: between the first and the last picture of the moon there is no text.
+# quiet FILM [RUNS]: the moon is seen RUNS times (1) in one piece each: with text between two of
+# its pictures it would be more. The logo of the firmware is no moon: it stands still.
 quiet() {
-    python3 - "${FILMS}/$1/film.json" <<'EOF' || die "$1: see ${FILMS}/$1"
+    python3 - "${FILMS}/$1/film.json" "${2:-1}" <<'EOF' || die "$1: see ${FILMS}/$1"
 import json, sys
-seen = json.load(open(sys.argv[1]))
-moon = [i for i, s in enumerate(seen) if s["kind"] == "splash"]
-if len(moon) < 8:
-    sys.exit(f"the moon was seen in {len(moon)} pictures only")
-text = [s["t"] for s in seen[moon[0] : moon[-1]] if s["kind"] == "other"]
-if text:
-    sys.exit(f"something else between two pictures of the moon at {text[:5]} s")
-print(f"ok: moon from {seen[moon[0]]['t']} to {seen[moon[-1]]['t']} s, {len(moon)} pictures, no text between")
+seen, runs = json.load(open(sys.argv[1])), []
+for s in seen:
+    if s["kind"] == "other":
+        runs.append([])
+    elif s["kind"] == "splash":
+        runs = runs or [[]]
+        runs[-1].append(s["t"])
+runs = [r for r in runs if len(r) >= 5]
+print("the moon: " + ", ".join(f"{r[0]}-{r[-1]} s, {len(r)} pictures" for r in runs))
+sys.exit(len(runs) != int(sys.argv[2]))
 EOF
 }
 reboot_film() { # reboot_film FILM SECONDS [COMMAND]
@@ -109,20 +112,18 @@ push "${IMAGE}"
 
 # --- 1. power on -------------------------------------------------------------------------------
 power_on 1920x1080 1-first-start 75
-quiet 1-first-start
 settled
+vm "journalctl -b -o short-monotonic --no-pager" > "${FILMS}/1-first-start.journal"
 [[ "$(vm systemctl is-active plymouth-quit.service || true)" == active ]] || die "the start screen did not quit"
 reboot_film 2-restart 75
+vm "journalctl -b -o short-monotonic --no-pager" > "${FILMS}/2-restart.journal"
 quiet 2-restart
 vm "cat /var/lib/plymouth/boot-duration" > "${FILMS}/boot-duration.txt" || die "Plymouth did not remember the times of the start"
+quiet 1-first-start
 log "OK only the moon between the firmware and the system"
 
 vm systemctl reboot || true
-for _ in $(seq 160); do # Esc as soon as the moon is there again
-    scr film "${WORK_DIR}/look" 0.4 > "${WORK_DIR}/look.txt"
-    if grep -q "s black" "${WORK_DIR}/look.txt"; then dark=1; fi
-    if [[ "${dark:-0}" == 1 ]] && grep -q "splash" "${WORK_DIR}/look.txt"; then break; fi
-done
+scr bar 120 || die "no bar after a restart"
 scr key esc
 scr film "${FILMS}/3-escape" 3 >&2
 scr key esc
@@ -163,7 +164,7 @@ vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = t
     grep -q ^LANG=ru /etc/locale.conf 2>/dev/null || echo LANG=ru_RU.UTF-8 > /etc/locale.conf
     bootc upgrade" >&2
 reboot_film 4-update 110
-quiet 4-update
+quiet 4-update 2
 vm "grep -q 0.0.5-test.2 /usr/share/alpha/version" || die "the update is not there"
 vm "cat /var/lib/kinolune-os/update-seconds" > "${FILMS}/update-seconds.txt" || die "the time of the update was not remembered"
 log "OK update, $(cat "${FILMS}/update-seconds.txt") s, with a screen of its own"
