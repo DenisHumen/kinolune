@@ -2677,7 +2677,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | PROF-57 | DSN-054: «Кто смотрит?» → профиль с PIN: пока открыто окно PIN, страницу освещает тот, чей PIN спрашивают; на ТВ имена остальных читаются с дивана (темнеют только диски) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PROF-51 | Там же → «Новый движок плеера» (`settings-experimental-apple-engine`): есть только в сборке для Mac и iPhone с движком, сначала выкл.; вкл. → фильмы и серии играют через него, музыка и Twitch — как раньше; выкл. → следующий фильм снова играет прежний движок | — | — | ⬜ | ⬜ | — | ⬜ | — | — |
 
-Автотесты: PROF-37 – PROF-43 — `app/test/achievements_test.dart` (звук не проверяется); PROF-52 – PROF-57, ONB-47 – ONB-52 — `app/test/start_pages_test.dart`, снимки — `app/test/start_screenshots_test.dart`.
+Автотесты: PROF-37 – PROF-43 — `app/test/achievements_test.dart` (звук не проверяется; там же BUG-395 — смена профиля во время проверки); PROF-52 – PROF-57, ONB-47 – ONB-52 — `app/test/start_pages_test.dart`, снимки — `app/test/start_screenshots_test.dart`.
 
 Автотесты: PROF-37 – PROF-43 — `app/test/achievements_test.dart` (звук не проверяется); переключатель PROF-51 — `app/test/apple_engine_setting_test.dart`, сам движок — `pa_player/test/apple_engine_test.dart`.
 
