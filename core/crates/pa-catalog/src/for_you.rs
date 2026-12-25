@@ -81,6 +81,9 @@ pub struct Why {
     /// The person of [`Reason::Person`], the title of
     /// [`Reason::BecauseOf`].
     pub name: Option<String>,
+    /// The titles it speaks of. If the profile may no longer see one of
+    /// them, the reason must not be shown either.
+    pub about: Vec<ItemRef>,
 }
 
 /// A card of the row.
@@ -151,6 +154,8 @@ struct Title {
     /// Watched to the end or begun, and when last.
     watched: bool,
     last_ms: Option<i64>,
+    /// `YYYYMM`: the order in its franchise.
+    released: Option<i64>,
 }
 
 /// Movies and shows the active profile may see (one of them with `only`),
@@ -227,6 +232,7 @@ fn titles(conn: &Connection, only: Option<i64>) -> Result<Vec<Title>, Error> {
                 card,
                 watched: false,
                 last_ms: None,
+                released: None,
             });
         }
         if let (Some(k), Some(ms)) = (keys.last_mut(), r.get::<_, Option<i64>>(6)?) {
@@ -326,13 +332,14 @@ fn titles(conn: &Connection, only: Option<i64>) -> Result<Vec<Title>, Error> {
     drop(rows);
 
     let mut stmt = conn.prepare_cached(&format!(
-        "SELECT work_id, franchise FROM work_franchise WHERE 1{}",
+        "SELECT work_id, franchise, released FROM work_franchise WHERE 1{}",
         one("work_id")
     ))?;
     let mut rows = stmt.query([])?;
     while let Some(r) = rows.next()? {
         if let Some(&i) = at.get(&r.get(0)?) {
             out[i].card.franchise = r.get(1)?;
+            out[i].released = r.get(2)?;
         }
     }
     Ok(out)
@@ -543,8 +550,14 @@ fn named(
     conn: &Connection,
     reason: Reason,
     card: Option<&Title>,
-    title_of: &dyn Fn(&str) -> Option<String>,
+    facts: &Facts<'_>,
+    title_of: &dyn Fn(&str) -> Option<(ItemRef, String)>,
 ) -> Result<Option<Why>, Error> {
+    let about = facts
+        .behind(&reason)
+        .into_iter()
+        .filter_map(|key| Some(title_of(key)?.0))
+        .collect();
     let name = match &reason {
         Reason::Person { role, person, .. } => {
             let Some((provider, id)) = person.split_once(':') else {
@@ -576,50 +589,115 @@ fn named(
         }
         Reason::BecauseOf { work_key } => {
             // Not in the library, or not for this profile: not named.
-            let Some(title) = title_of(work_key) else {
+            let Some((_, title)) = title_of(work_key) else {
                 return Ok(None);
             };
             Some(title)
         }
         _ => None,
     };
-    Ok(Some(Why { reason, name }))
+    Ok(Some(Why {
+        reason,
+        name,
+        about,
+    }))
 }
 
-/// `true` if `item` has a file that is not personal media.
-fn in_main_library(conn: &Connection, item: ItemRef) -> Result<bool, Error> {
-    let (of, id) = match item {
-        ItemRef::Movie(w) | ItemRef::Show(w) => ("m.work_id = ?1", w),
-        ItemRef::Episode(e) => (
-            "EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id
-                       AND me.episode_id = ?1)",
-            e,
-        ),
-        ItemRef::Track(_) => return Ok(false),
+/// The movie or the show `item` is or belongs to.
+pub(crate) fn work_of_item(conn: &Connection, item: ItemRef) -> Result<Option<i64>, Error> {
+    Ok(match item {
+        ItemRef::Movie(w) | ItemRef::Show(w) => Some(w),
+        ItemRef::Episode(e) => conn
+            .prepare_cached("SELECT work_id FROM episodes WHERE id = ?1")?
+            .query_row([e], |r| r.get(0))
+            .optional()?,
+        ItemRef::Track(_) => None,
+    })
+}
+
+/// Where the files of a title are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// At least one is in the main library (it may be missing now).
+    Main,
+    /// What is there is personal media.
+    Personal,
+    /// No file is known.
+    Nowhere,
+}
+
+/// Where the files of what a pair of keys of the journal means are. A copy
+/// of a missing file (the same fingerprint) in a personal folder counts: the
+/// file went there from another source.
+fn place_of(conn: &Connection, work: &str, media: &str) -> Result<Place, Error> {
+    let played = match media.parse() {
+        Ok(key) => item_of_key(conn, &key)?,
+        Err(_) => None,
     };
-    Ok(conn.query_row(
-        &format!(
-            "SELECT EXISTS (SELECT 1 FROM matches m JOIN files f ON f.id = m.file_id
-                             WHERE {of} AND m.state <> 'rejected' AND NOT {})",
-            pa_library::file_personal!("f")
-        ),
-        [id],
-        |r| r.get(0),
-    )?)
+    let item = match played {
+        Some(item) => Some(item),
+        // An episode no longer known, or a mark on the whole title.
+        None => work_of(conn, work, media)?.map(ItemRef::Show),
+    };
+    let files: Vec<i64> = match item {
+        Some(ItemRef::Movie(w) | ItemRef::Show(w)) => conn
+            .prepare_cached(
+                "SELECT file_id FROM matches WHERE work_id = ?1 AND state <> 'rejected'",
+            )?
+            .query_map([w], |r| r.get(0))?
+            .collect::<Result<_, _>>()?,
+        // From the episode: a large library has tens of thousands of matches.
+        Some(ItemRef::Episode(e)) => conn
+            .prepare_cached(
+                "SELECT m.file_id FROM match_episodes me JOIN matches m ON m.id = me.match_id
+                 WHERE me.episode_id = ?1 AND m.state <> 'rejected'",
+            )?
+            .query_map([e], |r| r.get(0))?
+            .collect::<Result<_, _>>()?,
+        _ => match [media, work].iter().find_map(|k| k.strip_prefix("file:")) {
+            Some(fingerprint) => conn
+                .prepare_cached("SELECT id FROM files WHERE fingerprint = ?1")?
+                .query_map([fingerprint], |r| r.get(0))?
+                .collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        },
+    };
+    let mut place = Place::Nowhere;
+    let mut about = conn.prepare_cached(concat!(
+        "SELECT ",
+        pa_library::file_personal!("f"),
+        ", f.missing_since_ms IS NOT NULL,
+          f.fingerprint IS NOT NULL AND EXISTS (
+              SELECT 1 FROM files g WHERE g.fingerprint = f.fingerprint
+                 AND g.missing_since_ms IS NULL AND ",
+        pa_library::file_personal!("g"),
+        ") FROM files f WHERE f.id = ?1"
+    ))?;
+    for f in files {
+        let (personal, missing, copied): (bool, bool, bool) =
+            about.query_row([f], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        if personal || (missing && copied) {
+            place = Place::Personal;
+        } else if !missing {
+            return Ok(Place::Main);
+        } else if place == Place::Nowhere {
+            // Known, but gone: a version of it in a personal folder decides.
+            place = Place::Main;
+        }
+    }
+    Ok(place)
 }
 
-/// [`in_main_library`] for a pair of keys of the journal.
-fn keys_in_main_library(conn: &Connection, work: &str, media: &str) -> Result<bool, Error> {
-    if let Ok(key) = media.parse()
-        && let Some(item) = item_of_key(conn, &key)?
-    {
-        return in_main_library(conn, item);
-    }
-    match work_of(conn, work, media)? {
-        // An episode that is no longer known, or a mark on the whole title.
-        Some(w) => in_main_library(conn, ItemRef::Show(w)),
-        None => Ok(false),
-    }
+/// Which titles may have become personal media just now.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Hidden {
+    /// Of this work.
+    Work(i64),
+    /// Any whose files are personal now.
+    Any,
+    /// Also those without any file: of a source that was taken away, and may
+    /// be this personal one now.
+    AnyOrLost,
 }
 
 impl Catalog {
@@ -647,6 +725,16 @@ impl Catalog {
         };
         if state.store.is_none() {
             state.store = Some(open()?);
+            // A folder may have become personal since, by a scan too.
+            let which = if self.taste_debt().exists() {
+                Hidden::AnyOrLost
+            } else {
+                Hidden::Any
+            };
+            if let Err(e) = self.forget_hidden(conn, state, which) {
+                state.store = None;
+                return Err(e);
+            }
         }
         let store = state.store.as_mut().expect("opened above");
         match f(store) {
@@ -721,18 +809,10 @@ impl Catalog {
             return Ok(None);
         }
         let work = match item {
-            ItemRef::Movie(w) => w,
-            ItemRef::Episode(e) => {
-                let work: Option<i64> = conn
-                    .query_row("SELECT work_id FROM episodes WHERE id = ?1", [e], |r| {
-                        r.get(0)
-                    })
-                    .optional()?;
-                let Some(work) = work else { return Ok(None) };
-                work
-            }
-            ItemRef::Show(_) | ItemRef::Track(_) => return Ok(None),
+            ItemRef::Movie(_) | ItemRef::Episode(_) => work_of_item(&conn, item)?,
+            ItemRef::Show(_) | ItemRef::Track(_) => None,
         };
+        let Some(work) = work else { return Ok(None) };
         // Not visible: personal, or not for this profile.
         let Some(played) = items::item(&conn, item)? else {
             return Ok(None);
@@ -925,6 +1005,16 @@ impl Catalog {
             works.insert(key, i);
             Ok(i)
         };
+        // Personal media proves nothing, wherever it lies now.
+        let mut personal = Vec::new();
+        for p in &plays {
+            personal.push(
+                here(&p.work_key, &p.media_key)?.is_none()
+                    && place_of(conn, &p.work_key, &p.media_key)? == Place::Personal,
+            );
+        }
+        let mut personal = personal.into_iter();
+        plays.retain(|_| !personal.next().unwrap_or(false));
         let mut told: HashSet<usize> = (0..titles.len()).filter(|i| titles[*i].watched).collect();
         for p in &plays {
             told.extend(here(&p.work_key, &p.media_key)?);
@@ -995,13 +1085,43 @@ impl Catalog {
             .collect();
         let read = start.elapsed();
         let taste = TasteRecommender::new(&library, &evidence, &now);
+        // The library waits for 95 %; whoever closed a film at its credits
+        // has seen it.
+        let seen: HashSet<&str> = evidence
+            .viewings
+            .iter()
+            .filter(|v| v.verdict == Verdict::Finished && !v.series)
+            .map(|v| v.work_key.as_str())
+            .collect();
+        let over = |i: usize| {
+            titles[i].watched
+                || unwanted.contains(&i)
+                || seen.contains(library[i].work_key.as_str())
+        };
+        // Of a franchise only what comes next: the eighth part tells how the
+        // second one ends.
+        let mut next: HashMap<i64, (i64, i64)> = HashMap::new();
+        let place = |t: &Title| (t.released.unwrap_or(i64::MAX), t.work);
+        for (i, t) in titles.iter().enumerate() {
+            if let Some(f) = library[i].franchise
+                && !over(i)
+            {
+                let first = next.entry(f).or_insert(place(t));
+                *first = place(t).min(*first);
+            }
+        }
         let mut offered = Vec::new();
         for (i, t) in titles.iter().enumerate() {
-            if t.watched || busy.contains(&t.work) || unwanted.contains(&i) {
+            let later = library[i]
+                .franchise
+                .is_some_and(|f| next.get(&f) != Some(&place(t)));
+            if over(i) || later || busy.contains(&t.work) {
                 continue;
             }
-            library[i].started = begun.contains(&t.work);
             offered.push(i);
+        }
+        for &i in &offered {
+            library[i].started = begun.contains(&titles[i].work);
         }
         let row = taste.choose(&library, &offered, &now, limit);
         tracing::debug!(
@@ -1026,13 +1146,18 @@ impl Catalog {
             .filter_map(|c| Some((c.work_key.clone(), c.franchise?)))
             .collect();
         let facts = Facts::new(&evidence.viewings, &watched_shows, &franchises, &now);
+        let places: HashMap<&str, usize> = library
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.work_key.as_str(), i))
+            .collect();
         let title_of = |key: &str| {
-            let i = library.iter().position(|c| c.work_key == key)?;
-            Some(titles[i].title.clone())
+            let t = &titles[*places.get(key)?];
+            Some((t.item, t.title.clone()))
         };
         let cards: Vec<&Candidate> = row.iter().map(|p| &library[p.index]).collect();
         let why = match facts.common(&cards, &taste) {
-            Some(r) => named(conn, r, None, &title_of)?,
+            Some(r) => named(conn, r, None, &facts, &title_of)?,
             None => None,
         };
         let mut items: HashMap<ItemRef, Item> = HashMap::new();
@@ -1056,7 +1181,7 @@ impl Catalog {
                 continue;
             };
             let why = match facts.why(&library[p.index], &taste) {
-                Some(r) => named(conn, r, Some(title), &title_of)?,
+                Some(r) => named(conn, r, Some(title), &facts, &title_of)?,
                 None => None,
             };
             out.push(ForYouItem { item, why });
@@ -1185,38 +1310,75 @@ impl Catalog {
         self.with_store(&conn, &mut state, |s| s.clear(&me, at_ms))
     }
 
-    /// Runs `f`, which moves files into a personal library, and forgets
-    /// what the journal of any profile says about them.
-    pub(crate) fn taste_forgets_personal<T>(
-        &self,
-        conn: &mut Connection,
-        f: impl FnOnce(&mut Connection) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let keys = self
-            .with_old_store(conn, &mut self.taste(), |s| s.keys())?
-            .unwrap_or_default();
-        let main = |conn: &Connection| -> Result<HashSet<(String, String)>, Error> {
-            let mut out = HashSet::new();
-            for (work, media) in &keys {
-                if keys_in_main_library(conn, work, media)? {
-                    out.insert((work.clone(), media.clone()));
-                }
-            }
-            Ok(out)
-        };
-        let before = main(conn)?;
-        let done = f(conn)?;
-        let gone: Vec<_> = before.difference(&main(conn)?).cloned().collect();
-        if !gone.is_empty() {
-            let mut state = self.taste();
-            state.live.retain(|_, l| {
-                !gone
-                    .iter()
-                    .any(|(work, media)| *work == l.play.work_key && *media == l.play.media_key)
-            });
-            self.with_store(conn, &mut state, |s| s.forget(&gone))?;
+    /// Where it is written that the journal still has to forget what became
+    /// personal ([`Hidden::AnyOrLost`]): the file could not be opened then,
+    /// or the power went.
+    fn taste_debt(&self) -> std::path::PathBuf {
+        self.path.with_file_name("taste-forget")
+    }
+
+    /// Before files become personal in one go. What follows is
+    /// [`taste_forgets_hidden`](Self::taste_forgets_hidden).
+    pub(crate) fn taste_will_forget(&self) {
+        if TasteStore::path_of(&self.path).exists()
+            && let Err(e) = std::fs::write(self.taste_debt(), b"")
+        {
+            tracing::warn!(target: "pa_catalog::for_you", kind = %e.kind(), "not noted that the taste file has to forget");
         }
-        Ok(done)
+    }
+
+    /// Files became personal media, or may have (a scan followed a moved
+    /// one): the journal of every profile forgets them. Hiding them does not
+    /// depend on it: if the file cannot be opened now, it forgets when it is
+    /// opened next.
+    pub(crate) fn taste_forgets_hidden(&self, conn: &Connection, which: Hidden) {
+        let mut state = self.taste();
+        let state = &mut *state;
+        let done = match state.store.is_some() {
+            false if !TasteStore::path_of(&self.path).exists() => Ok(()),
+            // Opening forgets what is personal, and what is owed.
+            false => self.with_store(conn, state, |_| Ok(())),
+            true => self.forget_hidden(conn, state, which),
+        };
+        if let Err(e) = done {
+            state.store = None;
+            tracing::warn!(target: "pa_catalog::for_you", code = e.code(), "personal media is still in the taste file");
+        }
+    }
+
+    fn forget_hidden(
+        &self,
+        conn: &Connection,
+        state: &mut TasteState,
+        which: Hidden,
+    ) -> Result<(), Error> {
+        let Some(store) = &mut state.store else {
+            return Ok(());
+        };
+        let mut gone = HashSet::new();
+        for (work, media) in store.keys()? {
+            if let Hidden::Work(w) = which
+                && work_of(conn, &work, &media)? != Some(w)
+            {
+                continue;
+            }
+            match place_of(conn, &work, &media)? {
+                Place::Personal => {}
+                Place::Nowhere if matches!(which, Hidden::AnyOrLost) => {}
+                _ => continue,
+            }
+            gone.insert((work, media));
+        }
+        if !gone.is_empty() {
+            state.live.retain(|_, l| {
+                !gone.contains(&(l.play.work_key.clone(), l.play.media_key.clone()))
+            });
+            store.forget(&gone.into_iter().collect::<Vec<_>>())?;
+        }
+        if matches!(which, Hidden::AnyOrLost) {
+            let _ = std::fs::remove_file(self.taste_debt());
+        }
+        Ok(())
     }
 }
 

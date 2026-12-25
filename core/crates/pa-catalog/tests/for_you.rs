@@ -10,6 +10,7 @@ use pa_catalog::{Catalog, Error, ForYou, ItemRef, Moment, ProfileSettings, Recom
 use pa_library::personal::Lock;
 use pa_library::rusqlite::{Connection, params};
 use pa_library::taste::{DayPart, Days, Reason, Role, TasteStore};
+use pa_scanner::CancelToken;
 
 const MIN: i64 = 60_000;
 const HOUR: i64 = 60 * MIN;
@@ -386,7 +387,8 @@ fn a_crash_loses_seconds_and_an_accident_nothing() {
     assert!(cat.watch_recover(item, FILM, FILM, t + FILM).unwrap());
     let stored = TasteStore::open(&lib.taste_file()).unwrap();
     let plays = stored.plays(&profile(&lib)).unwrap();
-    assert_eq!((plays.len(), plays[0].watched_ms), (1, FILM));
+    // Half a second of it was the pause.
+    assert_eq!((plays.len(), plays[0].watched_ms), (1, FILM - 500));
     // Days later it is another story.
     assert!(!cat.watch_recover(item, 0, FILM, t + 5 * DAY).unwrap());
     let other = lib.named("драма-2");
@@ -564,6 +566,293 @@ fn personal_media_is_never_there() {
         .unwrap();
     assert_eq!(lib.state().viewings, 0);
     assert!(!lib.remembers("tmdb:movie"));
+}
+
+#[test]
+fn a_film_moved_to_a_personal_folder_on_disk_is_forgotten() {
+    let media = tempfile::tempdir().unwrap();
+    let put = |path: &str, n: u8| {
+        let path = media.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes: Vec<u8> = (0..150_000_u32).map(|b| (b * 31 % 251) as u8 ^ n).collect();
+        std::fs::write(path, bytes).unwrap();
+    };
+    put("First Film (2001).mkv", 1);
+    put("Second Film (2002).mkv", 2);
+    std::fs::create_dir_all(media.path().join("Private")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let cat = Catalog::open(dir.path().join("db/library.db")).unwrap();
+    let uri = media.path().to_str().unwrap();
+    let source = cat
+        .add_source(None, "local", "Media", uri, None)
+        .unwrap()
+        .id;
+    let scan = || {
+        cat.scan(Some(source), &CancelToken::new(), &mut |_| {})
+            .unwrap();
+    };
+    scan();
+    let home = cat.create_personal_library("Дом", &Lock::None).unwrap().id;
+    cat.add_personal_folder(home, source, "/Private").unwrap();
+    cat.set_recommendations(true).unwrap();
+    let t = tuesday();
+    let movies = cat.movies().unwrap();
+    assert_eq!(movies.len(), 2);
+    for m in &movies {
+        let id = cat.watch_begin(m.id, 0, &at(t)).unwrap().unwrap();
+        cat.watch_end(id, FILM, FILM, t + FILM).unwrap();
+    }
+    let kept = || cat.recommendations_state(t + DAY).unwrap().viewings;
+    assert_eq!(kept(), 2);
+    // Moved within the main library it keeps its history.
+    let from = media.path().join("Second Film (2002).mkv");
+    let to = media.path().join("New/Second Film (2002).mkv");
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    std::fs::rename(from, to).unwrap();
+    scan();
+    assert_eq!(kept(), 2);
+    std::fs::rename(
+        media.path().join("First Film (2001).mkv"),
+        media.path().join("Private/First Film (2001).mkv"),
+    )
+    .unwrap();
+    scan();
+    assert_eq!(cat.movies().unwrap().len(), 1);
+    assert_eq!(kept(), 1);
+}
+
+/// Private films say nothing, even before the journal has forgotten them.
+#[test]
+fn personal_files_prove_nothing_in_the_row() {
+    let lib = Lib::with_genres(20);
+    let t = tuesday();
+    lib.comedies(t);
+    for (i, title) in ["драма-0", "драма-1", "драма-2"].into_iter().enumerate() {
+        let item = lib.named(title);
+        lib.credit(item, "crew", "31", "Анна Кравец");
+        if i < 2 {
+            lib.watch(item, t + (6 + i as i64) * DAY);
+        }
+    }
+    let home = lib
+        .cat
+        .create_personal_library("Дом", &Lock::None)
+        .unwrap()
+        .id;
+    let source = lib.cat.sources().unwrap()[0].id;
+    lib.cat
+        .add_personal_folder(home, source, "/Private")
+        .unwrap();
+    let when = t + 9 * DAY;
+    let of = |row: &ForYou| {
+        let card = row.items.iter().find(|i| i.item.title == "драма-2");
+        card.and_then(|c| c.why.clone())
+    };
+    let why = of(&lib.row(when)).unwrap();
+    assert_eq!(why.name.as_deref(), Some("Анна Кравец"));
+    assert_eq!(why.about, [lib.named("драма-1"), lib.named("драма-0")]);
+    lib.db
+        .execute(
+            "UPDATE files SET path = '/Private' || path WHERE path IN ('/драма-0.mkv', '/драма-1.mkv')",
+            [],
+        )
+        .unwrap();
+    let row = lib.row(when);
+    assert_eq!(of(&row), None, "{:?}", titles(&row));
+}
+
+/// A source taken away and added again as personal: its works are gone, and
+/// nothing links the journal to its files any more.
+#[test]
+fn a_source_that_comes_back_as_personal_is_forgotten() {
+    let lib = Lib::with_genres(10);
+    let t = tuesday();
+    lib.comedies(t);
+    let source = lib.cat.sources().unwrap()[0].id;
+    lib.cat.remove_source(source).unwrap();
+    assert!(lib.remembers("tmdb:movie"), "the source may come back");
+    let home = lib
+        .cat
+        .create_personal_library("Дом", &Lock::None)
+        .unwrap()
+        .id;
+    let uri = lib.dir.path().to_str().unwrap();
+    let source = lib.cat.add_source(None, "local", "Media", uri, None);
+    let personal = pa_catalog::ContentType::Personal;
+    lib.cat
+        .set_source_content(source.unwrap().id, personal, Some(home))
+        .unwrap();
+    assert!(!lib.remembers("tmdb:movie"));
+    assert_eq!(lib.state().viewings, 0);
+}
+
+#[test]
+fn personal_media_is_hidden_even_if_the_journal_cannot_be_opened() {
+    let lib = Lib::with_genres(10);
+    let t = tuesday();
+    lib.comedies(t);
+    let cat = Catalog::open(lib.cat.path()).unwrap();
+    let home = cat.create_personal_library("Дом", &Lock::None).unwrap().id;
+    let (file, aside) = (lib.taste_file(), lib.dir.path().join("aside"));
+    // `lib.cat` still has it open; a copy is as good.
+    std::fs::copy(&file, &aside).unwrap();
+    let cat = {
+        let closed = cat;
+        closed.set_recommendations(true).unwrap();
+        closed
+    };
+    drop(lib.cat);
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let film = cat.movies().unwrap();
+    let film = film.iter().find(|m| m.title == "Комедия-3").unwrap().id;
+    cat.move_to_personal(film, home).unwrap();
+    assert!(cat.movies().unwrap().iter().all(|m| m.id != film));
+    let source = cat.sources().unwrap()[0].id;
+    cat.set_source_content(source, pa_catalog::ContentType::Personal, Some(home))
+        .unwrap();
+    // It opens again: what it still knew goes first.
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::rename(&aside, &file).unwrap();
+    assert_eq!(cat.recommendations_state(t + 9 * DAY).unwrap().viewings, 0);
+}
+
+/// Moving one film asked for every episode of the journal, twice, and
+/// walked over all matches each time: seconds in a large library.
+#[test]
+fn moving_one_film_does_not_walk_over_the_library() {
+    let mut lib = Lib::new();
+    lib.db.execute_batch("BEGIN").unwrap();
+    let film = lib.movie("film", "драма");
+    let mut episodes = Vec::new();
+    for s in 0..100 {
+        episodes.extend(lib.show(&format!("s{s}"), "драма", 40).1);
+    }
+    lib.db.execute_batch("COMMIT").unwrap();
+    lib.cat.set_recommendations(true).unwrap();
+    let t = tuesday();
+    for e in episodes.iter().step_by(8) {
+        let id = lib.cat.watch_begin(*e, 0, &at(t)).unwrap().unwrap();
+        lib.cat
+            .watch_end(id, 25 * MIN, 25 * MIN, t + 25 * MIN)
+            .unwrap();
+    }
+    let home = lib
+        .cat
+        .create_personal_library("Дом", &Lock::None)
+        .unwrap()
+        .id;
+    let source = lib.cat.sources().unwrap()[0].id;
+    let start = std::time::Instant::now();
+    lib.cat.move_to_personal(film, home).unwrap();
+    let one = start.elapsed();
+    let start = std::time::Instant::now();
+    lib.cat.add_personal_folder(home, source, "/none").unwrap();
+    println!("one film {one:?}, a folder {:?}", start.elapsed());
+    // Generous for a loaded computer; walking took 500 × 4000 rows twice.
+    let limit = std::time::Duration::from_secs(2);
+    assert!(one < limit && start.elapsed() < limit);
+    assert_eq!(
+        lib.cat.recommendations_state(t + DAY).unwrap().viewings,
+        500
+    );
+}
+
+#[test]
+fn a_film_closed_at_its_credits_is_not_offered_again() {
+    let lib = Lib::with_genres(9);
+    let t = tuesday();
+    lib.comedies(t);
+    let film = lib.named("Комедия-7");
+    let end = t + 6 * DAY + 93 * MIN;
+    let id = lib.cat.watch_begin(film, 0, &at(t + 6 * DAY)).unwrap();
+    lib.cat.watch_end(id.unwrap(), 93 * MIN, FILM, end).unwrap();
+    lib.cat
+        .save_progress(film, 93 * MIN, FILM, end, false)
+        .unwrap();
+    // Taken out of «Продолжить», as people do with what they have seen.
+    lib.db
+        .execute(
+            "UPDATE progress SET hidden_at_ms = updated_at_ms WHERE watched = 0",
+            [],
+        )
+        .unwrap();
+    for day in 36..50 {
+        let row = lib.row(t + day * DAY);
+        assert!(row.items.iter().all(|i| i.item.id != film), "day {day}");
+    }
+}
+
+#[test]
+fn of_a_franchise_comes_the_next_part() {
+    let mut lib = Lib::with_genres(20);
+    let t = tuesday();
+    let parts: Vec<ItemRef> = (1..=8)
+        .map(|n| {
+            let item = lib.movie(&format!("Часть {n}"), "Комедия");
+            let ItemRef::Movie(w) = item else { panic!() };
+            lib.db
+                .execute(
+                    "INSERT INTO work_franchise (work_id, franchise, released) VALUES (?1, 7, ?2)",
+                    params![w, 200_001 + n * 100],
+                )
+                .unwrap();
+            item
+        })
+        .collect();
+    lib.comedies(t);
+    lib.watch(parts[0], t + 6 * DAY);
+    let mut offered = HashSet::new();
+    for day in 7..21 {
+        let row = lib.row(t + day * DAY);
+        offered.extend(
+            row.items
+                .iter()
+                .map(|i| i.item.id)
+                .filter(|i| parts.contains(i)),
+        );
+    }
+    assert_eq!(offered, HashSet::from([parts[1]]));
+    // Not wanted, seen elsewhere perhaps: the one after it.
+    lib.cat
+        .not_interested(parts[1], false, t + 8 * DAY)
+        .unwrap();
+    let row = lib.row(t + 9 * DAY);
+    let left: Vec<_> = row.items.iter().map(|i| i.item.id).collect();
+    assert!(parts[3..].iter().all(|p| !left.contains(p)));
+}
+
+/// A TV box with an empty battery starts in another year, once.
+#[test]
+fn a_wrong_clock_forgets_nothing() {
+    let mut store = TasteStore::open_in_memory().unwrap();
+    let mut play = pa_library::taste::Play {
+        id: 0,
+        profile: "me".into(),
+        media_key: "tmdb:movie:1".into(),
+        work_key: "tmdb:movie:1".into(),
+        series: false,
+        started_at_ms: 0,
+        utc_offset_min: 0,
+        reported_at_ms: 0,
+        start_position_ms: 0,
+        position_ms: 0,
+        furthest_ms: 0,
+        watched_ms: FILM,
+        duration_ms: Some(FILM),
+        features: vec![],
+    };
+    let t = tuesday();
+    for at in [t - 390 * DAY, t - 30 * DAY, t] {
+        play.started_at_ms = at;
+        play.reported_at_ms = at;
+        store.begin(&play).unwrap();
+    }
+    let me = HashSet::from(["me".to_owned()]);
+    store.tidy(&me, t + 20 * 365 * DAY).unwrap();
+    assert_eq!(store.plays("me").unwrap().len(), 2, "only the old one goes");
+    store.tidy(&me, t + DAY).unwrap();
+    assert_eq!(store.plays("me").unwrap().len(), 2);
 }
 
 #[test]
