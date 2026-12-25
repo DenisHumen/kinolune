@@ -2095,8 +2095,14 @@ class PlayerScreenState extends State<PlayerScreen>
           k == LogicalKeyboardKey.numpadEnter ||
           k == LogicalKeyboardKey.gameButtonA ||
           k == LogicalKeyboardKey.mediaPlay ||
-          k == LogicalKeyboardKey.mediaPlayPause) {
+          k == LogicalKeyboardKey.mediaPlayPause ||
+          // BUG-353: as in the media panel of the system.
+          k == LogicalKeyboardKey.mediaTrackNext) {
         if (!repeat) upNext.playNow();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.mediaTrackPrevious) {
+        if (!repeat) previous();
         return KeyEventResult.handled;
       }
     }
