@@ -142,6 +142,7 @@ vm_start() {
             if (( (i - 1) % 6 == 0 )); then
                 extra+=(-device "ahci,id=${ctl}")
             fi
+            [[ "${i}" != "${WITHOUT_HDD:-}" ]] || continue # taken out while the machine was off
             extra+=(-drive "file=${W}/hdd${i}.raw,format=raw,if=none,id=hdd${i},cache=unsafe"
                     -device "ide-hd,drive=hdd${i},bus=${ctl}.$(( (i - 1) % 6 )),serial=kinolunehdd${i}")
         done
@@ -678,6 +679,30 @@ if (( HDDS >= 7 )); then
             d=\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'); test -n \"\$d\" && wipefs -aq /dev/\$d"
         present=("${present[1]}" "${spare}") spare="${out}"
     done
+
+    log "Step 11: the machine is switched off, starts without one disk of the mirror, gets a new one"
+    out="${present[0]}"
+    vm systemctl poweroff || true
+    for _ in $(seq 1 60); do "${QEMU_EXEC_ARR[@]}" sh -c "kill -0 \$(cat '${W}/qemu.pid') 2>/dev/null" || break; sleep 2; done
+    vm_stop
+    WITHOUT_HDD="${out}"
+    vm_start without-a-disk \
+        -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
+        -device "nvme,serial=${NVME_SERIAL},drive=nvm"
+    wait_ssh
+    vm systemctl is-system-running --wait >/dev/null || true
+    check "the disk is really not there" vm "! lsblk -dno SERIAL | grep -q kinolunehdd${out}"
+    log "NOTE after the start without the disk: pool $(vm "mountpoint -q /var/srv/pools/mirror && echo mounted || echo not mounted"), system $(vm systemctl is-system-running || true)"
+    wait_pool mirror degraded 180
+    admin POST /api/v1/storage/pools/mirror/replace \
+        "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
+        || die "FAILED: replace after a start without the disk (see ${W}/admin.log)"
+    wait_pool mirror ok 600
+    check "started without a disk: the system disk was not touched" test "${system_disk}" = \
+        "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
+    check "started without a disk: the pool is mounted for everybody" vm "mountpoint -q /var/srv/pools/mirror && mountpoint -q /var/srv/media/mirror"
+    check "started without a disk: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
+    check "started without a disk: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
 fi
 
 log "ALL CHECKS PASSED"
