@@ -352,7 +352,7 @@ flowchart LR
 | `pa-ffi` | `core/crates/pa-ffi` | 4 | UniFFI facade of the project_alpha core: one API for Kotlin and Swift |
 | `pa-flavor` | `core/crates/pa-flavor` | 0 | Build flavors store and full (ADR-0007, CORE-013): cargo features, the workspace-wide Rust cfg and the runtime flavor query |
 | `pa-frb` | `core/crates/pa-frb` | 5 | flutter_rust_bridge facade of the project_alpha core for the Dart package pa_core |
-| `pa-imagecache` | `core/crates/pa-imagecache` | 3 | Disk LRU cache of provider artwork (posters, backdrops, stills) with provider size variants and offline use (LIB-013) |
+| `pa-imagecache` | `core/crates/pa-imagecache` | 5 | Disk LRU cache of provider artwork (posters, backdrops, stills) with provider size variants and offline use (LIB-013) |
 | `pa-iroh` | `core/crates/pa-iroh` | 7 | Remote access to the user's own Kinolune server over iroh (SRV-013): the server's endpoint (node id = public key) that hands out HTTPS byte streams over QUIC, the app's tunnel for pa-remote's RemoteAccess (no relay by default, the server's built-in relay or the user's own; never third-party relays or DNS) and the optional built-in relay |
 | `pa-jellyfin` | `core/crates/pa-jellyfin` | 4 | Jellyfin and Emby client (NET-014, NET-015): sign-in (password, Quick Connect on Jellyfin), users, libraries, Continue Watching, favorites, secondary addresses, playback reports, DirectPlay/DirectStream/HLS transcode, trickplay or BIF previews, and the server's libraries as a read-only pa-vfs tree |
 | `pa-jobs` | `core/crates/pa-jobs` | 2 | Persistent job queue of the core: priorities, per-type concurrency limits, retries with backoff, pause and cancel, progress events, survives restart (CORE-011) |
