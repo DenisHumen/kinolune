@@ -1,8 +1,8 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: MPL-2.0
 # DIST-043: puts the start screen (Plymouth theme "kinolune") into the image. Runs once, when
-# the image is built (distro/Containerfile, both editions), after everything that changes
-# /usr/lib/modules, fonts or dracut settings.
+# the image is built (distro/Containerfile, both editions), after the packages: they bring
+# fonts and dracut settings.
 set -euo pipefail
 
 theme=/usr/share/plymouth/themes/kinolune
@@ -25,7 +25,8 @@ EOF
 # Letters of the start screen: Inter, and a font of even width for the log (Esc). Without this
 # file fontconfig offers what happens to come first.
 fonts="$(mktemp -d)"
-trap 'rm -rf "${fonts}"' EXIT
+cp -a /usr/lib/os-release "${fonts}/os-release"
+trap 'cat "${fonts}/os-release" > /usr/lib/os-release; rm -rf "${fonts}"' EXIT
 sans=/usr/share/fonts/rsms-inter-vf-fonts/InterVariable.ttf # default instance: Regular
 mono="$(fc-match -f '%{file}' monospace)"
 test -s "${sans}" && test -s "${mono}"
@@ -41,6 +42,10 @@ cat > "${fonts}/fonts.conf" <<EOF
     <edit name="family" mode="assign" binding="strong"><string>$(fc-query -f '%{family[0]}' "${mono}" | head -1)</string></edit></match>
 </fontconfig>
 EOF
+
+# The initramfs keeps a copy of os-release: our name in the log (Esc), but no version, or
+# the 120 MB would be new with every build. alpha-branding writes the real file later.
+sed -i -e 's/^NAME=.*/NAME="Kinolune OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Kinolune OS"/' /usr/lib/os-release
 
 kver="$(basename "$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d | head -1)")"
 image="/usr/lib/modules/${kver}/initramfs.img"
