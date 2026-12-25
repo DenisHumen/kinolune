@@ -7,20 +7,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/player.dart'
-    show
-        PlayerBarLayout,
-        PlayerBarSurface,
-        PlayerGlyph,
-        Scrubber,
-        sideButton,
-        transportButton;
+    show PlayerBarLayout, PlayerGlyph, Scrubber, sideButton, transportButton;
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'cast_controller.dart';
 import 'cast_plan.dart';
 import 'cast_platform.dart';
-import '../widgets/artwork.dart';
+import '../sync/device_sync.dart' show SyncDeviceKind;
+import '../widgets/device_art.dart';
+import '../widgets/elsewhere_bar.dart';
+import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
+import '../widgets/thing_row.dart';
 
 /// Runs discovery while [child] is on screen and rebuilds it with the
 /// controller.
@@ -66,11 +66,7 @@ String castDeviceName(AppLocalizations l, CastDevice device) =>
 
 /// Global rectangle of [context]'s render box (the AirPlay picker opens
 /// there).
-Rect? anchorOf(BuildContext context) {
-  final box = context.findRenderObject();
-  if (box is! RenderBox || !box.hasSize) return null;
-  return box.localToGlobal(Offset.zero) & box.size;
-}
+Rect? anchorOf(BuildContext context) => globalBoxOf(context);
 
 /// Asks where to cast: the devices found, or «Stop casting» when a session
 /// runs. Null when the user closed the list; [stopKey] for stopping.
@@ -79,46 +75,48 @@ Future<CastDevice?> pickCastDevice(
   CastController controller,
 ) {
   final l = context.l10n;
-  return showKDialog<CastDevice>(
+  return showKForm<CastDevice>(
     context: context,
+    maxWidth: 440,
     builder: (context) => ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final session = controller.session;
-        return SimpleDialog(
+        return FormWindow(
           key: const ValueKey('cast-picker'),
-          title: Text(
-            l.castPickerTitle,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          children: [
-            for (final d in controller.devices)
-              SimpleDialogOption(
-                key: ValueKey('cast-device-${d.id}'),
-                onPressed: () => Navigator.pop(context, d),
-                child: Row(
-                  children: [
-                    Icon(
-                      d.tech == CastTech.airPlay
-                          ? Icons.airplay_rounded
-                          : Icons.cast_rounded,
-                      color: session?.device == d
-                          ? KColors.accent
-                          : KColors.textSecondary,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(child: Text(castDeviceName(l, d))),
-                  ],
+          title: l.castPickerTitle,
+          padded: false,
+          other: session == null
+              ? null
+              : KButton(
+                  key: stopKey,
+                  icon: Icons.stop_rounded,
+                  label: l.castStop,
+                  onPressed: () {
+                    Navigator.pop(context);
+                    controller.stop();
+                  },
                 ),
-              ),
-            if (session != null)
-              SimpleDialogOption(
-                key: stopKey,
-                onPressed: () {
-                  Navigator.pop(context);
-                  controller.stop();
-                },
-                child: Text(l.castStop),
+          children: [
+            for (final (i, d) in controller.devices.indexed)
+              ThingRow(
+                key: ValueKey('cast-device-${d.id}'),
+                autofocus: i == 0,
+                picture: SizedBox(
+                  width: 58,
+                  child: Center(
+                    child: DeviceArt(
+                      kind: SyncDeviceKind.tv,
+                      height: 36,
+                      lit: session?.device == d,
+                      busy: controller.connecting == d,
+                    ),
+                  ),
+                ),
+                title: castDeviceName(l, d),
+                selected: session?.device == d,
+                trailing: RowTick(on: session?.device == d),
+                onTap: () => Navigator.pop(context, d),
               ),
           ],
         );
@@ -201,19 +199,20 @@ Future<bool> showCastUnsupported(
   final l = context.l10n;
   final tryIt = await showKDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => KWindow(
       key: const ValueKey('cast-unsupported'),
-      title: Text(l.castUnsupportedTitle(castDeviceName(l, device))),
-      content: Text('${castProblemText(l, u)}\n\n${l.castUnsupportedHint}'),
+      title: l.castUnsupportedTitle(castDeviceName(l, device)),
+      message: '${castProblemText(l, u)}\n\n${l.castUnsupportedHint}',
       actions: [
-        TextButton(
-          key: const ValueKey('cast-try-anyway'),
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(l.castTryAnyway),
-        ),
-        TextButton(
+        KButton(
+          autofocus: KDensity.of(context).isTv,
+          label: l.castCancel,
           onPressed: () => Navigator.pop(context, false),
-          child: Text(l.castCancel),
+        ),
+        KButton(
+          key: const ValueKey('cast-try-anyway'),
+          label: l.castTryAnyway,
+          onPressed: () => Navigator.pop(context, true),
         ),
       ],
     ),
@@ -229,83 +228,15 @@ Duration _positionOf(CastSession s) =>
     ? s.duration
     : s.position;
 
-/// What plays and where, with the artwork when there is one.
-class _CastTitle extends StatelessWidget {
-  const _CastTitle({required this.session, this.artwork = 48});
-
-  final CastSession session;
-
-  /// Height of the picture.
-  final double artwork;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final theme = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(artwork * .2),
-          child: SizedBox.square(
-            dimension: artwork,
-            child: session.request.artworkUrl == null
-                ? ColoredBox(
-                    color: KColors.overlay(.08),
-                    child: Icon(
-                      Icons.movie_outlined,
-                      size: artwork * .5,
-                      color: KColors.textSecondary,
-                    ),
-                  )
-                : Artwork(
-                    url: session.request.artworkUrl,
-                    seed: session.request.itemId,
-                    style: ArtStyle.backdrop,
-                  ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                session.request.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.titleSmall,
-              ),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Icon(
-                    session.device.tech == CastTech.airPlay
-                        ? Icons.airplay_rounded
-                        : Icons.cast_connected_rounded,
-                    size: 14,
-                    color: KColors.textSecondary,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      l.castOnDevice(castDeviceName(l, session.device)),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.labelSmall?.copyWith(
-                        color: KColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+/// How much of the title was watched; null: its length is not known.
+double? _watched(CastSession s) {
+  final all = s.duration.inMilliseconds;
+  return all <= 0 ? null : (s.position.inMilliseconds / all).clamp(0.0, 1.0);
 }
+
+IconData _castIcon(CastSession s) => s.device.tech == CastTech.airPlay
+    ? Icons.airplay_rounded
+    : Icons.cast_connected_rounded;
 
 /// Back, play, forward in the signs of the player bar.
 List<Widget> _castTransport(
@@ -337,6 +268,7 @@ List<Widget> _castTransport(
           ? const ValueKey('cast-sheet-play')
           : const ValueKey('cast-mini-play'),
       tooltip: s.playing ? l.castPause : l.castPlay,
+      progress: _watched(s),
       onPressed: c.togglePause,
     ),
     if (skips)
@@ -370,7 +302,7 @@ class CastMiniBar extends StatelessWidget {
   final CastController? controller;
 
   /// Corners of the bar (the shell draws its shadow).
-  static const double radius = 24;
+  static const double radius = ElsewhereBar.radius;
 
   @override
   Widget build(BuildContext context) {
@@ -381,112 +313,88 @@ class CastMiniBar extends StatelessWidget {
       builder: (context, _) {
         final s = c.session;
         if (s == null) return const SizedBox.shrink();
-        return Material(
-          type: MaterialType.transparency,
-          child: Stack(
-            key: const ValueKey('cast-mini-bar'),
-            children: [
-              const Positioned.fill(child: PlayerBarSurface(radius: radius)),
-              LayoutBuilder(
-                builder: (context, box) => box.maxWidth >= 640
-                    ? _wide(context, c, s)
-                    : _narrow(context, c, s),
+        return LayoutBuilder(
+          key: const ValueKey('cast-mini-bar'),
+          builder: (context, box) {
+            final wide = box.maxWidth >= 640;
+            return ElsewhereBar(
+              title: s.request.title,
+              where: context.l10n.castOnDevice(
+                castDeviceName(context.l10n, s.device),
               ),
-            ],
-          ),
+              whereIcon: _castIcon(s),
+              artUrl: s.request.artworkUrl,
+              artSeed: s.request.itemId,
+              onOpen: wide ? null : () => showCastControls(context, c),
+              actions: [
+                ..._castTransport(context, c, s, skips: wide),
+                if (wide) const SizedBox(width: 16),
+                _castStop(context, c),
+              ],
+              below: wide
+                  ? Scrubber(
+                      key: const ValueKey('cast-mini-seek'),
+                      inline: true,
+                      position: _positionOf(s),
+                      duration: s.duration,
+                      onSeek: c.seek,
+                    )
+                  : null,
+            );
+          },
         );
       },
     );
   }
-
-  Widget _wide(BuildContext context, CastController c, CastSession s) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 12, 0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(child: _CastTitle(session: s)),
-                ..._castTransport(context, c, s),
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: _castStop(context, c),
-                  ),
-                ),
-              ],
-            ),
-            Scrubber(
-              key: const ValueKey('cast-mini-seek'),
-              inline: true,
-              position: _positionOf(s),
-              duration: s.duration,
-              onSeek: c.seek,
-            ),
-          ],
-        ),
-      );
-
-  Widget _narrow(BuildContext context, CastController c, CastSession s) {
-    final dur = s.duration.inMilliseconds;
-    return InkWell(
-      borderRadius: BorderRadius.circular(radius),
-      onTap: () => showCastControls(context, c),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Expanded(child: _CastTitle(session: s, artwork: 40)),
-                ..._castTransport(context, c, s, skips: false),
-                _castStop(context, c),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: dur <= 0
-                      ? 0
-                      : (s.position.inMilliseconds / dur).clamp(0.0, 1.0),
-                  minHeight: 3,
-                  backgroundColor: KColors.overlay(.16),
-                  color: KColors.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
-/// All the controls of the cast session on a phone: the timeline, ±10 s,
-/// play, stop.
+/// All the controls of the cast session on a phone: what plays on the TV,
+/// the timeline, ±10 s, play, stop.
 Future<void> showCastControls(BuildContext context, CastController c) {
   return showKSheet<void>(
     context: context,
+    isScrollControlled: true,
     builder: (context) => ListenableBuilder(
       listenable: c,
       builder: (context, _) {
         final s = c.session;
         if (s == null) return const SizedBox(height: 120);
         final l = context.l10n;
+        final theme = Theme.of(context).textTheme;
         return SafeArea(
-          child: Padding(
+          top: false,
+          child: SingleChildScrollView(
             key: const ValueKey('cast-controls'),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _CastTitle(session: s, artwork: 64),
-                const SizedBox(height: 16),
+                DeviceArt(
+                  kind: SyncDeviceKind.tv,
+                  height: 128,
+                  artUrl: s.request.artworkUrl,
+                  artSeed: s.request.artworkUrl == null
+                      ? null
+                      : s.request.itemId,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  s.request.title,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleLarge,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l.castOnDevice(castDeviceName(l, s.device)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodyMedium?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Scrubber(
                   key: const ValueKey('cast-seek'),
                   inline: true,
@@ -497,20 +405,18 @@ Future<void> showCastControls(BuildContext context, CastController c) {
                 const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 20,
+                  spacing: 22,
                   children: _castTransport(context, c, s, sheet: true),
                 ),
-                const SizedBox(height: 8),
-                TextButton(
+                const SizedBox(height: 16),
+                KButton(
                   key: const ValueKey('cast-sheet-stop'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: KColors.textPrimary,
-                  ),
+                  icon: Icons.stop_rounded,
+                  label: l.castStop,
                   onPressed: () {
                     Navigator.pop(context);
                     c.stop();
                   },
-                  child: Text(l.castStop),
                 ),
               ],
             ),

@@ -84,6 +84,14 @@ Future<T?> showKDialog<T>({
   );
 }
 
+/// The box of [context] on the screen: a menu opens beside it.
+Rect? globalBoxOf(BuildContext context) {
+  final box = context.findRenderObject();
+  return box is RenderBox && box.attached && box.hasSize
+      ? box.localToGlobal(Offset.zero) & box.size
+      : null;
+}
+
 /// Where the last touch or click was, and when.
 Offset? _touch;
 Duration _touchAt = Duration.zero;
