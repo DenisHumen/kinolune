@@ -67,7 +67,7 @@ void main() {
     ) async {
       final sent = await wheel(t);
       final touch = await t.startGesture(
-        t.getCenter(find.byType(RemoteWheel)) + const Offset(-60, 60),
+        t.getCenter(find.byType(RemoteWheel)) + const Offset(-60, 50),
       );
       // The side it landed on.
       expect(sent, [RemoteButton.left]);

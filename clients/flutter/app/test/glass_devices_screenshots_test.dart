@@ -246,6 +246,98 @@ class _Session extends srv.FakeSession {
   ];
 }
 
+/// A server whose scan goes as far as the picture needs.
+class _Scanning extends srv.FakeSession {
+  _Scanning(super.user);
+
+  @override
+  Future<ServerStatus> status() async =>
+      ServerStatus(libraries: [...libs], scanRunning: _running);
+
+  bool _running = true;
+
+  @override
+  Future<ServerLibrary> addLibrary({
+    required String name,
+    required String path,
+    required ServerFolderKind kind,
+  }) async {
+    final lib = ServerLibrary(
+      id: libs.length + 1,
+      name: name,
+      path: path,
+      content: kind.content,
+    );
+    libs.add(lib);
+    return lib;
+  }
+
+  void _done(int id, int files, {String? error}) {
+    final was = libs[id - 1];
+    libs[id - 1] = ServerLibrary(
+      id: id,
+      name: was.name,
+      path: was.path,
+      content: was.content,
+      files: files,
+      lastScanMs: 1,
+      lastError: error,
+    );
+  }
+
+  /// The first folder is on its way, the second one waits.
+  void first() => send(
+    const ServerEvent(
+      ServerEventKind.scan,
+      libraryId: 1,
+      step: 'probing',
+      filesFound: 214,
+      progress: .62,
+    ),
+  );
+
+  /// The first is read, the second is on its way.
+  void second() {
+    _done(1, 412);
+    send(const ServerEvent(ServerEventKind.updated, libraryId: 1));
+    send(
+      const ServerEvent(
+        ServerEventKind.scan,
+        libraryId: 2,
+        step: 'probing',
+        filesFound: 96,
+        progress: .2,
+      ),
+    );
+  }
+
+  void end({String? error}) {
+    _running = false;
+    _done(2, error == null ? 3180 : 96, error: error);
+    send(const ServerEvent(ServerEventKind.updated, libraryId: 2));
+  }
+}
+
+class _ScanLink extends srv.FakeSetupLink {
+  @override
+  Future<ServerSession> setup({
+    required String address,
+    String? fingerprint,
+    required String name,
+    required String password,
+    String? setupCode,
+  }) async {
+    await super.setup(
+      address: address,
+      fingerprint: fingerprint,
+      name: name,
+      password: password,
+      setupCode: setupCode,
+    );
+    return session = _Scanning(name);
+  }
+}
+
 class _Way implements RemoteAccessLink {
   _Way(this.at);
 
@@ -468,6 +560,8 @@ void main() {
     double text = 1,
     Section section = Section.home,
     bool quiet = false,
+    bool still = false,
+    bool opaque = false,
   }) {
     for (final (device, factor, size, dpr) in targets) {
       testWidgets('$name $device', (t) async {
@@ -478,7 +572,20 @@ void main() {
             t.platformDispatcher.textScaleFactorTestValue = text;
             addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
           }
+          if (still) {
+            t.platformDispatcher.accessibilityFeaturesTestValue =
+                const FakeAccessibilityFeatures(
+                  disableAnimations: true,
+                  reduceMotion: true,
+                );
+            addTearDown(
+              t.platformDispatcher.clearAccessibilityFeaturesTestValue,
+            );
+          }
           final s = await services(t);
+          if (opaque) {
+            s.reduceTransparencyMode.value = ReduceTransparencyMode.on;
+          }
           s.locale.value = Locale(locale);
           await t.pumpWidget(
             testApp(
@@ -646,6 +753,10 @@ void main() {
   scene('devices', (_) => _demo(), (t, s, d) async {
     await _push(t, const DevicesScreen());
     await _frame(t, 'devices-$d');
+    if (d == 'tv') {
+      await _focus(t, 'devices-device-kdemo-tv');
+      await _frame(t, 'devices-focus-$d');
+    }
     await _scroll(t, 900);
     await _frame(t, 'devices-end-$d');
     await _scroll(t, -2000);
@@ -757,7 +868,12 @@ void main() {
   );
 
   // ------------------------------------------------------------- server
-  scene('server setup', (_) => _serverServices(), (t, s, d) async {
+  scene('server setup', (_) => _serverServices(setup: _ScanLink()), (
+    t,
+    s,
+    d,
+  ) async {
+    final setup = s.serverSetup! as _ScanLink;
     unawaited(openServerSetup(_ctx(t), _server));
     await settle(t, 12);
     await _frame(t, 'server-owner-$d');
@@ -776,12 +892,83 @@ void main() {
     await _tap(t, 'server-folder-pick-/media/Music');
     await _frame(t, 'server-folders-$d');
     await _tap(t, 'server-folders-next');
-    await t.pump(const Duration(milliseconds: 160));
-    await _still2(t, 'server-scan-$d');
-    await t.pump(const Duration(milliseconds: 600));
+    final scan = setup.session! as _Scanning;
+    await settle(t, 4);
+    scan.first();
+    await settle(t, 3);
+    await _frame(t, 'server-scan-$d');
+    scan.second();
+    await settle(t, 3);
+    await _frame(t, 'server-scan2-$d');
+    scan.end(error: d == 'phone' ? 'permission denied (os error 13)' : null);
     await settle(t, 6);
-    await _frame(t, 'server-ready-$d');
+    await _frame(t, d == 'phone' ? 'server-ready-error-$d' : 'server-ready-$d');
   });
+  scene('server ready', (_) => _serverServices(setup: _ScanLink()), (
+    t,
+    s,
+    d,
+  ) async {
+    await _toFolders(t);
+    await _tap(t, 'server-folder-pick-/media/Movies');
+    await _tap(t, 'server-folder-pick-/media/Music');
+    await _tap(t, 'server-folders-next');
+    final scan = (s.serverSetup! as _ScanLink).session! as _Scanning;
+    await settle(t, 4);
+    scan
+      ..first()
+      ..second()
+      ..end(error: d == 'phone' ? null : 'No such file (os error 2)');
+    await settle(t, 6);
+    await _frame(t, d == 'phone' ? 'server-ready-$d' : 'server-ready-error-$d');
+  }, targets: const [_phone, _desktop, _tv]);
+  scene(
+    'server owner keyboard',
+    (_) => _serverServices(),
+    (t, s, d) async {
+      t.view.viewInsets = FakeViewPadding(
+        bottom: (d == 'phone' ? 336 : 260) * t.view.devicePixelRatio,
+      );
+      addTearDown(t.view.resetViewInsets);
+      unawaited(openServerSetup(_ctx(t), _server));
+      await settle(t, 12);
+      await _frame(t, 'server-owner-keyboard-$d');
+      await t.enterText(_key('server-owner-name'), 'Alex');
+      await t.enterText(_key('server-owner-password'), 'a long home password');
+      await t.enterText(_key('server-owner-repeat'), 'another');
+      await _tap(t, 'server-owner-next');
+      await _frame(t, 'server-owner-wrong-$d');
+    },
+    targets: const [
+      _phone,
+      ('phone-small', FormFactor.phone, Size(360, 640), 2.0),
+    ],
+  );
+  scene(
+    'server owner small',
+    (_) => _serverServices(),
+    (t, s, d) async {
+      unawaited(openServerSetup(_ctx(t), _server));
+      await settle(t, 12);
+      await _frame(t, 'server-owner-$d');
+    },
+    targets: const [
+      ('phone-small', FormFactor.phone, Size(360, 640), 2.0),
+      ('tablet-wide', FormFactor.phone, Size(1112, 834), 1.5),
+    ],
+  );
+  scene(
+    'server owner large',
+    (_) => _serverServices(),
+    (t, s, d) async {
+      unawaited(openServerSetup(_ctx(t), _server));
+      await settle(t, 12);
+      await _frame(t, 'server-owner-large-$d');
+    },
+    targets: const [_phone],
+    text: 2,
+    locale: 'uk',
+  );
   scene('server away', (_) => _serverServices(setup: _Away()), (t, s, d) async {
     unawaited(openServerSetup(_ctx(t), _server));
     await settle(t, 12);
@@ -810,6 +997,15 @@ void main() {
       }
     },
   );
+  scene('server away page', (_) => _serverServices(servers: home), (
+    t,
+    s,
+    d,
+  ) async {
+    s.serverSessions.keep(_Session('Alex')..away = true);
+    await _push(t, ServerManageScreen(source: _own(s).first));
+    await _frame(t, 'server-page-away-$d');
+  }, targets: const [_phone, _desktop]);
   scene('server sign in', (_) => _serverServices(servers: home), (
     t,
     s,
@@ -861,7 +1057,49 @@ void main() {
       }
       await _frame(t, 'servers-picked-$d');
       await _tap(t, 'family-merge');
+      // Without the message over it.
+      ScaffoldMessenger.of(_ctx(t)).removeCurrentSnackBar();
+      await settle(t, 8);
+      if (d == 'tv') await _focus(t, 'family-member-${_own(s).last.id}');
       await _frame(t, 'servers-merged-$d');
+      if (d == 'tv') return;
+      await _tap(t, 'family-member-${_own(s).last.id}');
+      await _frame(t, 'servers-merged-menu-$d');
+    },
+  );
+  scene(
+    'servers one more',
+    (_) async {
+      FakeFamilyServer one(int i, String id, String name, String ip) =>
+          FakeFamilyServer(
+            sourceId: 'src-$i',
+            serverId: id,
+            name: name,
+            address: 'https://$ip:8487',
+          );
+      final all = [
+        one(1, 'srv-nas', 'Гостиная', '192.168.1.50'),
+        one(2, 'srv-pc', 'Дача', '192.168.1.60'),
+        one(3, 'srv-lab', 'Мастерская', '192.168.1.70'),
+      ];
+      for (final (a, b) in [(all[0], all[1]), (all[1], all[0])]) {
+        a
+          ..key = 'one family key for both of them'
+          ..peers = [b.peerAddress];
+      }
+      return _serverServices(
+        servers: const [
+          ('Гостиная', 'https://192.168.1.50:8487'),
+          ('Дача', 'https://192.168.1.60:8487'),
+          ('Мастерская', 'https://192.168.1.70:8487'),
+        ],
+        family: ServerFamily(FakeServerFamilyLink(all)),
+      );
+    },
+    (t, s, d) async {
+      await _push(t, const ServerFamilyScreen());
+      await _tap(t, 'family-pick-${_own(s).last.id}');
+      await _frame(t, 'servers-add-$d');
     },
   );
 
@@ -987,14 +1225,92 @@ void main() {
         words(
           'handoff',
           InAppNoticeKind.handoff,
-          'Cosmos Laundromat играет на устройстве «Телевизор в гостиной»',
-          'Можно продолжить здесь с того же места',
-          'Продолжить',
+          'Cosmos Laundromat',
+          'Телевизор в гостиной · 41:11',
+          'Продолжить здесь',
         ),
       );
     await settle(t, 8);
     await _frame(t, 'notice-handoff-$d');
   });
+  // The same in the quiet forms, and with large text.
+  for (final (name, still, opaque, text, quiet) in const [
+    ('still', true, false, 1.0, false),
+    ('opaque', false, true, 1.0, false),
+    ('large', false, false, 2.0, false),
+  ]) {
+    scene(
+      'notices $name',
+      (_) => _demo(),
+      (t, s, d) async {
+        s.notices.post(
+          words(
+            'handoff',
+            InAppNoticeKind.handoff,
+            'Cosmos Laundromat',
+            'Телевізор у вітальні · 41:11',
+            'Продовжити тут',
+          ),
+        );
+        await settle(t, 8);
+        await _frame(t, 'notice-$name-$d');
+        s.notices.clear();
+        await settle(t, 8);
+        await openIt(t, _remote(two: true));
+        await _frame(t, 'remote-$name-$d');
+        Navigator.of(_ctx(t), rootNavigator: true).pop();
+        await settle(t, 8);
+        await _push(t, const DevicesScreen());
+        await _tap(t, 'devices-add');
+        await _frame(t, 'device-add-$name-$d');
+      },
+      targets: const [_phone, _tablet],
+      text: text,
+      still: still,
+      opaque: opaque,
+      quiet: quiet,
+      locale: 'uk',
+    );
+  }
+  scene(
+    'typing',
+    (_) async {
+      final lan = FakeSyncLan();
+      final tv = FakeDeviceSync(
+        id: 'ktv',
+        name: 'Телевизор в гостиной',
+        kind: SyncDeviceKind.tv,
+        lan: lan,
+      );
+      final phone = FakeDeviceSync(
+        id: 'kphone',
+        name: 'Телефон',
+        kind: SyncDeviceKind.phone,
+        lan: lan,
+      );
+      await phone.join((await tv.invite()).code);
+      _stripTv = tv;
+      final s = await _demo(sync: phone);
+      await s.startSync();
+      return s;
+    },
+    (t, s, d) async {
+      await _stripTv!.sendInput(
+        'typing',
+        action: RemoteInputAction.request,
+        field: RemoteInputField.search,
+        label: 'Поиск',
+        text: 'Sint',
+      );
+      await settle(t, 8);
+      await _frame(t, 'typing-notice-$d');
+      await _tap(t, 'notice-action');
+      await _frame(t, 'typing-$d');
+      await _stripTv!.sendInput('typing', action: RemoteInputAction.cancel);
+      await settle(t, 8);
+    },
+    targets: const [_phone],
+  );
   scene('messages', (_) => _demo(), (t, s, d) async {
     final m = ScaffoldMessenger.of(_ctx(t));
     m.showSnackBar(const SnackBar(content: Text('Скопировано')));
@@ -1138,6 +1454,44 @@ void main() {
     },
   );
 
+  scene(
+    'network large',
+    (_) async {
+      _net = NetworkController(
+        FakeNetworkBackend.demo(),
+        poll: Duration.zero,
+        panelPoll: Duration.zero,
+        scanSettle: Duration.zero,
+      );
+      await _net!.start();
+      return _demo(network: _net);
+    },
+    (t, s, d) async {
+      unawaited(showNetworkPanel(_ctx(t), _net!));
+      await settle(t, 10);
+      await _frame(t, 'network-large-$d');
+      _net!.dispose();
+    },
+    targets: const [_phone],
+    text: 2,
+    locale: 'uk',
+  );
+  scene(
+    'personal large',
+    (t) async => _demo(personal: await _personal(t)),
+    (t, s, d) async {
+      await s.personal!.unlock(1, '2468');
+      await settle(t, 6);
+      await _frame(t, 'personal-large-$d');
+      await _tap(t, 'personal-library-1');
+      await _frame(t, 'personal-library-large-$d');
+    },
+    targets: const [_phone],
+    text: 2,
+    locale: 'uk',
+    section: Section.personal,
+  );
+
   // ------------------------------------------------------------ windows
   scene('windows', (_) => _demo(), (t, s, d) async {
     unawaited(
@@ -1178,6 +1532,30 @@ FakeDeviceSync? _stripTv, _askTv, _askPhone;
 String _linkCode = '';
 OsUpdateController? _os;
 NetworkController? _net;
+
+/// The remote on the element [key].
+Future<void> _focus(WidgetTester t, String key) async {
+  await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+  final at = find
+      .descendant(of: _key(key), matching: find.byType(ExcludeSemantics))
+      .first;
+  Focus.of(t.element(at)).requestFocus();
+  await settle(t, 8);
+}
+
+/// Through the setup of a server to its folders.
+Future<void> _toFolders(WidgetTester t) async {
+  unawaited(openServerSetup(_ctx(t), _server));
+  await settle(t, 12);
+  await t.enterText(_key('server-owner-name'), 'Alex');
+  await t.enterText(_key('server-owner-password'), 'a long home password');
+  await t.enterText(_key('server-owner-repeat'), 'a long home password');
+  await settle(t, 3);
+  await _tap(t, 'server-owner-next');
+  await t.enterText(_key('server-owner-code'), 'K7QM-2XPA-9RTD-4HWE');
+  await _tap(t, 'server-owner-submit');
+  await _tap(t, 'server-folder-/media');
+}
 
 /// One frame as it is now.
 Future<void> _still2(WidgetTester t, String name) async {

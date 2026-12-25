@@ -131,8 +131,16 @@ class FakeSession implements ServerSession {
     );
   }
 
+  /// The server does not answer.
+  bool away = false;
+
   @override
-  Future<ServerStatus> status() async => ServerStatus(libraries: [...libs]);
+  Future<ServerStatus> status() async => away
+      ? throw const ServerAdminException(ServerErrorCode.network, 'away')
+      : ServerStatus(libraries: [...libs]);
+
+  /// An event of the server, as if it had sent it.
+  void send(ServerEvent e) => _events.add(e);
 
   @override
   Future<ServerLibrary> addLibrary({
@@ -489,6 +497,10 @@ void main() {
           find.text('${l.serverSetupScanFiles(3)} · ${l.serverSetupScanDone}'),
           findsNWidgets(2),
         );
+        // The end has words of its own (DSN-054).
+        expect(find.text(l.serverSetupReadyTitle), findsOneWidget);
+        expect(find.text(l.serverSetupScanFiles(6)), findsOneWidget);
+        expect(find.text(l.serverSetupScanTitle), findsNothing);
         if (form == FormFactor.tv) {
           final focused = FocusManager.instance.primaryFocus?.context;
           expect(
@@ -718,6 +730,133 @@ void main() {
       await _tap(tester, 'server-remove-confirm');
       expect(session.calls, contains('remove 1'));
       expect(find.byKey(const ValueKey('server-library-1')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the phrase of a server follows its real state (DSN-054)', (
+    tester,
+  ) async {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final env = await _services(onboarded: true);
+    await env.link.signIn(
+      address: _address,
+      fingerprint: _fp,
+      username: 'Denys',
+      password: 'x',
+      name: 'Living room',
+    );
+    await env.services.refreshSources();
+    final session = FakeSession('Denys')
+      ..away = true
+      ..libs.addAll(const [
+        ServerLibrary(
+          id: 1,
+          name: 'Films',
+          content: 'video',
+          path: '/media/Films',
+          files: 4,
+        ),
+        ServerLibrary(
+          id: 2,
+          name: 'Archive',
+          content: 'video',
+          path: '/media/Archive',
+          files: 9,
+          lastError: 'permission denied (os error 13)',
+        ),
+      ]);
+    env.services.serverSessions.keep(session);
+    setSurface(tester, const Size(1280, 900));
+    await tester.pumpWidget(testApp(env.services));
+    await settle(tester);
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator).last)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => ServerManageScreen(
+                source: env.services.managedSources.single,
+              ),
+            ),
+          ),
+    );
+    await settle(tester);
+    String phrase() => tester
+        .widget<Text>(find.byKey(const ValueKey('server-manage-status')))
+        .data!;
+    expect(phrase(), en.serverManageStatusAway);
+    expect(find.byKey(const ValueKey('server-manage-add')), findsNothing);
+
+    session.away = false;
+    await _tap(tester, 'server-manage-retry');
+    expect(phrase(), en.serverManageStatusFolders(1));
+    // In the words of a person, not of the system.
+    expect(find.text(en.serverFolderDenied), findsOneWidget);
+    expect(find.textContaining('os error'), findsNothing);
+
+    session.libs[1] = const ServerLibrary(
+      id: 2,
+      name: 'Archive',
+      content: 'video',
+      path: '/media/Archive',
+      files: 9,
+    );
+    session.send(const ServerEvent(ServerEventKind.updated, libraryId: 2));
+    await settle(tester, 4);
+    expect(phrase(), en.serverManageStatusIdle);
+
+    session.away = true;
+    session.send(const ServerEvent(ServerEventKind.disconnected));
+    await settle(tester, 4);
+    expect(phrase(), en.serverManageStatusAway);
+  });
+
+  test('the reasons of a folder in words', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    for (final (raw, words) in [
+      ('Permission denied (os error 13)', en.serverFolderDenied),
+      ('No such file or directory (os error 2)', en.serverFolderMissing),
+      ('Access is denied. (os error 5)', en.serverFolderDenied),
+      ('connection timed out', en.serverFolderSlow),
+      ('disk quota', en.serverFolderUnread('disk quota')),
+    ]) {
+      expect(serverFolderProblem(en, raw), words, reason: raw);
+    }
+  });
+
+  for (final (size, keyboard, text) in const [
+    (Size(390, 844), 0.0, 1.0),
+    (Size(390, 844), 336.0, 1.0),
+    (Size(360, 640), 0.0, 1.0),
+    (Size(360, 640), 260.0, 1.0),
+    (Size(390, 844), 0.0, 2.0),
+    (Size(390, 844), 336.0, 2.0),
+  ]) {
+    testWidgets('the first question of the setup keeps «Next» in sight: '
+        '$size, keyboard $keyboard, text $text (DSN-054)', (tester) async {
+      final env = await _services(onboarded: true, locale: const Locale('ru'));
+      setSurface(tester, size);
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      addTearDown(tester.view.resetViewInsets);
+      tester.platformDispatcher.textScaleFactorTestValue = text;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        testApp(env.services, formFactor: FormFactor.phone),
+      );
+      await settle(tester);
+      await _tap(tester, 'home-server-banner');
+      final next = tester.getRect(
+        find.byKey(const ValueKey('server-owner-next')),
+      );
+      expect(next.bottom, lessThanOrEqualTo(size.height - keyboard));
+      expect(next.top, greaterThan(0));
+      // The field that has the focus is over it.
+      final name = tester.getRect(
+        find.byKey(const ValueKey('server-owner-name')),
+      );
+      expect(name.bottom, lessThanOrEqualTo(next.top));
+      expect(name.top, greaterThanOrEqualTo(0));
       expect(tester.takeException(), isNull);
     });
   }
