@@ -1046,8 +1046,12 @@ class MediaKitEngine
     ];
     _levels?.jumped();
     _openIndex = index;
-    _guard.opened(start);
-    await _player.open(mk.Playlist(medias, index: index), play: play);
+    _guard.opening(start);
+    try {
+      await _player.open(mk.Playlist(medias, index: index), play: play);
+    } finally {
+      _guard.opened();
+    }
     unawaited(oldCopies.clear());
     _probe?.start();
   }

@@ -18,6 +18,9 @@ class _LateEngine extends FakePlayerEngine {
 
   final guard = SeekGuard();
 
+  /// What the film played till now still says when the next one opens.
+  Duration? late;
+
   void reports(Duration now) =>
       emit((s) => s.copyWith(position: guard.reported(now, s)));
 
@@ -28,9 +31,17 @@ class _LateEngine extends FakePlayerEngine {
     Duration start = Duration.zero,
     bool play = true,
     bool autoLoadSubtitles = true,
-  }) {
-    guard.opened(start);
-    return super.open(uris, index: index, start: start, play: play);
+  }) async {
+    guard.opening(start);
+    emit((s) => s.copyWith(duration: Duration.zero, completed: false));
+    if (late case final at?) reports(at);
+    // media_kit stops the old file.
+    reports(Duration.zero);
+    guard.opened();
+    final at = state.value.position;
+    await super.open(uris, index: index, start: start, play: play);
+    // The new file has told its duration, not a position yet.
+    emit((s) => s.copyWith(position: at));
   }
 
   @override
@@ -68,8 +79,48 @@ void main() {
     });
 
     test('nor after a lost start (Retry with the server still off)', () {
-      final g = SeekGuard()..opened(_s(480));
+      final g = SeekGuard()
+        ..opening(_s(480))
+        ..opened();
       expect(g.reported(_film, over), _s(480));
+    });
+
+    test('the film before the opened one does not tell its place', () {
+      for (final start in [Duration.zero, _s(480)]) {
+        // Its place may be the very start asked for (a film opened again).
+        for (final old in [_s(200), _s(480)]) {
+          final g = SeekGuard()..reported(old, playing);
+          g.opening(start);
+          expect(g.reported(old, const EngineState()), start);
+          expect(g.reported(Duration.zero, const EngineState()), start);
+          g.opened();
+          expect(g.reported(start + _s(.04), playing), start + _s(.04));
+        }
+        final g = SeekGuard()
+          ..reported(_s(480), playing)
+          ..opening(_s(480))
+          ..reported(_s(480), playing)
+          ..reported(Duration.zero, playing)
+          ..opened();
+        expect(g.reported(_film, over), _s(480));
+      }
+    });
+
+    test('nor when two are opened at once', () {
+      final g = SeekGuard()
+        ..opening(_s(60))
+        ..opening(Duration.zero)
+        ..opened();
+      expect(g.reported(_s(200), playing), Duration.zero);
+      g.opened();
+      expect(g.reported(_s(.04), playing), _s(.04));
+    });
+
+    test('another track, or the same again, starts at once', () {
+      final g = SeekGuard()..reported(_s(200), playing);
+      expect(g.reported(Duration.zero, playing), Duration.zero);
+      g.reported(_s(200), playing);
+      expect(g.reported(_s(.04), playing), _s(.04));
     });
 
     test('a seek to the end ends the film', () {
@@ -154,7 +205,11 @@ void main() {
     late List<(int, int)> progress;
     late int finished;
 
-    Future<void> open(WidgetTester t, {Duration at = Duration.zero}) async {
+    Future<void> open(
+      WidgetTester t, {
+      Duration at = Duration.zero,
+      UpNextItem? next,
+    }) async {
       engine = _LateEngine();
       progress = [];
       finished = 0;
@@ -168,6 +223,7 @@ void main() {
             ),
             onProgress: (p, d) => progress.add((p, d)),
             onFinished: () => finished++,
+            loadNext: next == null ? null : () async => next,
             engineFactory: ({bool video = true}) => engine,
           ),
         ),
@@ -219,6 +275,34 @@ void main() {
       expect(finished, 1);
       expect(progress.last, (600000, 600000));
       await close(t);
+    });
+
+    testWidgets('the next episode does not get the place of the last one', (
+      t,
+    ) async {
+      final next = <int>[];
+      await open(
+        t,
+        next: UpNextItem(
+          request: const PlayRequest(uri: '/tv/e2.mkv', title: 'E2'),
+          onProgress: (p, _) => next.add(p),
+        ),
+      );
+      engine
+        ..reports(_s(580))
+        ..late = _s(580.02);
+      await t.pump(const Duration(seconds: 1));
+      SystemMediaSession.instance.send(MediaSessionCommand.next);
+      await t.pump();
+      expect(engine.uris, ['/tv/e2.mkv']);
+      expect(engine.state.value.position, Duration.zero);
+      // Its first picture takes a while.
+      await t.pump(const Duration(milliseconds: 1500));
+      engine.reports(_s(.04));
+      expect(engine.state.value.position, _s(.04));
+      await close(t);
+      expect(next, isNotEmpty);
+      expect(next, everyElement(lessThan(1000)));
     });
 
     testWidgets('quick steps add up, there and back', (t) async {

@@ -12,6 +12,9 @@ import 'player_engine.dart';
 /// the last one buffered, or none at all, and the position becomes the
 /// duration, as if the film had been watched to the end (BUG-352). Nobody
 /// asked to go there, so the place stays what it was.
+///
+/// While another file is being opened libmpv still plays the one before it:
+/// its last positions are not places in the new file.
 class SeekGuard {
   /// The place asked for, while the seek there has not landed.
   Duration? _asked;
@@ -27,15 +30,25 @@ class SeekGuard {
   /// from there or is over.
   Duration? _leap;
 
+  /// Files being opened now: the old one may still play.
+  int _opening = 0;
+
   static const _beside = Duration(seconds: 1);
   static const _playsOn = Duration(seconds: 2);
   static const _leapLength = Duration(seconds: 5);
 
-  /// Another file opens at [start].
-  void opened(Duration start) {
-    asked(start);
+  /// Another file is to be opened at [start]; [opened] follows.
+  void opening(Duration start) {
+    _opening++;
     moved();
-    if (start > Duration.zero) _asked = start;
+    asked(start);
+  }
+
+  /// The old file is stopped, the new one is loading.
+  void opened() {
+    _opening--;
+    // At the start of a file any position may come next.
+    if (_asked == Duration.zero) _asked = null;
   }
 
   /// A seek to [target].
@@ -52,6 +65,7 @@ class SeekGuard {
   /// publish.
   Duration reported(Duration now, EngineState s) {
     final to = _asked;
+    if (_opening > 0) return to ?? Duration.zero;
     final place = to ?? _last;
     if (place == null) return _at(now);
     if (s.completed && s.duration > Duration.zero) {
@@ -59,7 +73,8 @@ class SeekGuard {
       return there ? _at(now) : place;
     }
     if (to != null) return _landed(now, to) ? _at(now) : to;
-    if ((now - place).abs() > _leapLength) {
+    // To the very beginning: another track, or the same one again.
+    if (now > _beside && (now - place).abs() > _leapLength) {
       final before = _leap;
       _leap = now;
       if (before == null || now <= before) return place;

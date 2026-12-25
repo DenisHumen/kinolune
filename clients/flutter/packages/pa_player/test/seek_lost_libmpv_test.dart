@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // BUG-352 and BUG-354 on real libmpv: a server that goes away before a seek
-// out of the buffer, and quick steps.
+// out of the buffer, and quick steps; and another film opened over the one
+// that plays.
 //
 // Skipped unless PA_LIBMPV_TESTS=1 and PA_TEST_FFMPEG=<ffmpeg> are set:
 //   PA_LIBMPV_TESTS=1 PA_TEST_FFMPEG=<ffmpeg> \
@@ -88,12 +89,17 @@ void main() {
   });
   tearDown(() => tmp.delete(recursive: true));
 
-  Future<File> film({required bool video}) async {
+  Future<File> film({required bool video, int rate = 24}) async {
     final path = '${tmp.path}/Lost.Test.2026.mkv';
     final made = await Process.run(_ffmpeg!, [
       ...['-v', 'error', '-y'],
       if (video) ...[
-        ...['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=24:duration=240'],
+        ...[
+          '-f',
+          'lavfi',
+          '-i',
+          'testsrc2=size=320x240:rate=$rate:duration=240',
+        ],
       ],
       ...['-f', 'lavfi', '-i', 'sine=frequency=440:duration=240'],
       ...['-c:v', 'mpeg4', '-c:a', 'flac', path],
@@ -197,5 +203,67 @@ void main() {
     },
     skip: skip,
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'a film opened over another one does not start at its place',
+    () async {
+      // The more frames, the likelier one of the old film comes late.
+      final file = await film(video: true, rate: 60);
+      final other = File('${tmp.path}/Other.Test.2026.mkv');
+      const length = Duration(seconds: 230);
+      final cut = await Process.run(_ffmpeg!, [
+        ...['-v', 'error', '-i', file.path, '-t', '${length.inSeconds}'],
+        ...['-c', 'copy', other.path],
+      ]);
+      expect(cut.exitCode, 0, reason: '${cut.stderr}');
+      final e = engine();
+      const far = Duration(seconds: 200);
+      EngineState s() => e.state.value;
+      try {
+        for (var i = 0; i < 40; i++) {
+          final list = i.isEven;
+          await e.open(
+            [file.path, if (list) other.path],
+            start: far,
+            autoLoadSubtitles: false,
+          );
+          await until(
+            () => s().duration > Duration.zero && s().position > far,
+            'the old film',
+          );
+          // The next entry of a playlist, or another film.
+          final wrong = <Duration>[];
+          void watch() {
+            final off = (s().duration - length).abs();
+            if (off < const Duration(seconds: 1) && s().position > far) {
+              wrong.add(s().position);
+            }
+          }
+
+          var started = false;
+          void first() => started |=
+              s().position > Duration.zero &&
+              s().position < const Duration(seconds: 5);
+          e.state
+            ..addListener(watch)
+            ..addListener(first);
+          if (list) {
+            await e.jump(1);
+          } else {
+            await e.open([other.path], autoLoadSubtitles: false);
+          }
+          await until(() => started, 'the new film');
+          e.state
+            ..removeListener(watch)
+            ..removeListener(first);
+          expect(wrong, isEmpty, reason: 'try $i, ${list ? 'jump' : 'open'}');
+        }
+      } finally {
+        await e.dispose();
+      }
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 }
