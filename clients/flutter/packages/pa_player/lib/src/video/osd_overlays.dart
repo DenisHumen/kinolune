@@ -2,7 +2,9 @@
 
 // Small overlays of the player OSD (UI-013): the gesture feedback pill
 // (volume, brightness, double-tap seek, zoom), the "2×" badge while the
-// video is held, the Skip Intro button and the live statistics panel.
+// video is held and the live statistics panel; the names of what is skipped.
+
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -182,77 +184,6 @@ String skipLabel(SkipKind kind, PaPlayerStrings l, {bool anime = false}) =>
       SkipKind.credits => anime ? l.skipEnding : l.skipCredits,
     };
 
-/// "Skip Intro" / "Skip Credits" at the bottom right while the playhead is
-/// in a [SkipSegment] (the segments come from PLAY-011 through
-/// `PlayRequest.skipSegments`). Shown with or without the OSD.
-class SkipSegmentButton extends StatelessWidget {
-  const SkipSegmentButton({
-    super.key,
-    required this.segment,
-    required this.onSkip,
-    required this.compact,
-    required this.osdVisible,
-    this.barHeight,
-    this.focusNode,
-    this.countdown,
-  });
-
-  final SkipSegment segment;
-
-  /// Seconds until the player skips by itself ([SkipMode.auto]); null:
-  /// it waits for the button.
-  final int? countdown;
-  final VoidCallback onSkip;
-  final bool compact;
-  final bool osdVisible;
-
-  /// The bar with the space under it; null: not laid out yet.
-  final double? barHeight;
-  final FocusNode? focusNode;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = PaPlayerStrings.of(context);
-    // Above the bottom bar while the OSD is up, low in the corner otherwise.
-    final bar = barHeight;
-    final bottom = !osdVisible
-        ? 48.0
-        : bar != null
-        ? bar + 12
-        : (compact ? 200.0 : 150.0);
-    return AnimatedPositioned(
-      duration: MediaQuery.of(context).disableAnimations
-          ? Duration.zero
-          : PaTokens.osdFade,
-      right: compact ? 16 : 48,
-      bottom: bottom,
-      child: SafeArea(
-        child: FilledButton.icon(
-          key: const ValueKey('osd-skip-segment'),
-          focusNode: focusNode,
-          style: FilledButton.styleFrom(
-            backgroundColor: PaTokens.text,
-            foregroundColor: PaTokens.bg,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          onPressed: onSkip,
-          icon: const Icon(Icons.skip_next_rounded),
-          label: Text(
-            countdown == null
-                ? skipLabel(segment.kind, l, anime: segment.anime)
-                : '${skipLabel(segment.kind, l, anime: segment.anime)} '
-                      '($countdown)',
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Live statistics ("stats for nerds") at the top left: the stats model
 /// the engine fills while shown (PLAY-010: input, decoder, output, frames,
 /// audio path, buffer against the network) and its extra rows; engines
@@ -273,9 +204,9 @@ class StatsOverlay extends StatelessWidget {
     // Phones in landscape are short: smaller rows, and what does not fit is
     // cut off at the bottom rather than overflowing.
     final short = size.height < 500;
-    // Short and wide (a phone in landscape): two columns, so the rows end
-    // above the OSD controls.
-    final twoColumns = short && size.width >= 600;
+    // Low and wide (a phone in landscape, a TV): two columns, so the rows
+    // end above the OSD controls.
+    final twoColumns = size.height < 620 && size.width >= 600;
     return IgnorePointer(
       child: Align(
         alignment: Alignment.topLeft,
@@ -294,8 +225,9 @@ class StatsOverlay extends StatelessWidget {
             ),
             clipBehavior: Clip.hardEdge,
             decoration: BoxDecoration(
-              color: const Color(0xCC000000),
-              borderRadius: BorderRadius.circular(10),
+              // Matte: a blur over the film would count in what is measured.
+              color: PaTokens.sunken.withValues(alpha: .84),
+              borderRadius: BorderRadius.circular(PaTokens.radius),
             ),
             child: ValueListenableBuilder<EngineState>(
               valueListenable: engine.state,
@@ -322,36 +254,77 @@ class StatsOverlay extends StatelessWidget {
                 // like a traffic light.
                 final versus = l.engineInfoKey(networkVersusBitrateRow);
                 final fit = model?.networkFit;
-                Widget row(String k, String v) => Padding(
+                final size = short ? 10.5 : 12.0;
+                final words = TextStyle(
+                  color: PaTokens.text,
+                  fontSize: size,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                );
+                // The values stand in a column of their own, after the
+                // longest name.
+                double names(List<(String, String)> rows) {
+                  final p = TextPainter(
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  );
+                  var w = 0.0;
+                  for (final (k, _) in rows) {
+                    p
+                      ..text = TextSpan(
+                        text: k,
+                        style: DefaultTextStyle.of(context).style.merge(words),
+                      )
+                      ..layout();
+                    w = math.max(w, p.width);
+                  }
+                  p.dispose();
+                  return w.ceilToDouble() + 1;
+                }
+
+                Widget row(String k, String v, double names) => Padding(
                   key: fit != null && k == versus
                       ? const ValueKey('osd-stats-network-fit')
                       : null,
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Text.rich(
-                    TextSpan(
+                  padding: EdgeInsets.symmetric(vertical: twoColumns ? .5 : 1),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextSpan(
-                          text: '$k  ',
-                          style: TextStyle(color: PaTokens.textSecondary),
+                        SizedBox(
+                          width: math.min(names, box.maxWidth * .5),
+                          child: Text(
+                            k,
+                            style: words.copyWith(
+                              color: PaTokens.textSecondary,
+                            ),
+                          ),
                         ),
-                        TextSpan(
-                          text: v,
-                          style: fit != null && k == versus
-                              ? TextStyle(
-                                  color: networkFitColor(fit),
-                                  fontWeight: FontWeight.w600,
-                                )
-                              : null,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            v,
+                            style: fit != null && k == versus
+                                ? words.copyWith(
+                                    color: networkFitColor(fit),
+                                    fontWeight: FontWeight.w600,
+                                  )
+                                : words,
+                          ),
                         ),
                       ],
                     ),
-                    style: TextStyle(
-                      color: PaTokens.text,
-                      fontSize: short ? 10.5 : 12,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
                   ),
                 );
+
+                Widget column(List<(String, String)> rows) {
+                  final w = names(rows);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final (k, v) in rows) row(k, v, w)],
+                  );
+                }
 
                 return SingleChildScrollView(
                   physics: const NeverScrollableScrollPhysics(),
@@ -385,22 +358,21 @@ class StatsOverlay extends StatelessWidget {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final half in [
-                              rows.sublist(0, (rows.length + 1) ~/ 2),
-                              rows.sublist((rows.length + 1) ~/ 2),
-                            ])
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    for (final (k, v) in half) row(k, v),
-                                  ],
-                                ),
+                            Expanded(
+                              child: column(
+                                rows.sublist(0, (rows.length + 1) ~/ 2),
                               ),
+                            ),
+                            const SizedBox(width: 24),
+                            Expanded(
+                              child: column(
+                                rows.sublist((rows.length + 1) ~/ 2),
+                              ),
+                            ),
                           ],
                         )
                       else
-                        for (final (k, v) in rows) row(k, v),
+                        column(rows),
                     ],
                   ),
                 );

@@ -36,9 +36,9 @@ class _FakeDownloads implements TwitchDownloads {
     const TwitchDownloadItem(
       jobId: 3,
       videoId: '888',
-      partLabel: 'Hades II',
+      partLabel: 'Neon Drift',
       state: TwitchDownloadState.done,
-      file: '2026-11-12 Practice run — Hades II [v888].mkv',
+      file: '2026-11-12 Practice run — Neon Drift [v888].mkv',
     ),
   ];
   final actions = <(int, TwitchDownloadAction)>[];
@@ -90,7 +90,7 @@ void main() {
     expect(find.textContaining('3.0 MB'), findsOneWidget);
     expect(find.textContaining('vod_manifest_restricted'), findsOneWidget);
     expect(
-      find.text('2026-11-12 Practice run — Hades II [v888].mkv'),
+      find.text('2026-11-12 Practice run — Neon Drift [v888].mkv'),
       findsOneWidget,
     );
 

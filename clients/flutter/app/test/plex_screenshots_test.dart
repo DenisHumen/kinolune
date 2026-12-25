@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_plex.dart';
@@ -37,9 +38,9 @@ void main() {
       await openSettingsGroup(t, 'library');
       await t.tap(find.text(ru.addSourceTitle).first);
       await settle(t, 6);
-      await t.tap(find.text(ru.sourcesTypePlex));
+      await pickSourceKind(t, SourceType.plex);
       await settle(t, 6);
-      expect(find.text('K7Q2'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plex-code')), findsOneWidget);
       await capture(t, '01-code-$name');
 
       // Entered at plex.tv/link on the second check.

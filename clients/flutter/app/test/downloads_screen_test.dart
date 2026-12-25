@@ -26,7 +26,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/widgets/cards.dart';
+import 'package:kinolune/widgets/thing_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_player/testing.dart';
@@ -260,7 +260,7 @@ void main() {
     );
     await settle(t, 2);
     expect(
-      t.widget<KProgressBar>(_key('download-j100-progress')).value,
+      t.widget<ThingPicture>(_key('download-j100-progress')).progress,
       closeTo(.25, .01),
     );
     expect(find.textContaining('256 MB of 1 GB'), findsOneWidget);
@@ -295,7 +295,7 @@ void main() {
     );
     await settle(t, 2);
     expect(
-      t.widget<KProgressBar>(_key('download-j100-progress')).value,
+      t.widget<ThingPicture>(_key('download-j100-progress')).progress,
       closeTo(.75, .01),
     );
     await _close(t);
@@ -337,13 +337,12 @@ void main() {
     await s.offline!.refresh();
     setSurface(t, const Size(1280, 860));
     await _open(t, s);
-    expect(_key('downloads-wide'), findsOneWidget);
     expect(_key('downloads-copies-header'), findsOneWidget);
     expect(find.textContaining('3 copies · 5 GB'), findsOneWidget);
     expect(_key('downloads-space-bar'), findsOneWidget);
-    expect(find.text('Downloads · 5 GB'), findsOneWidget);
-    expect(find.text('Other files · 70 GB'), findsOneWidget);
-    expect(find.text('Free · 45 GB'), findsOneWidget);
+    // DSN-054: one sentence and one slim line; the rest for screen readers.
+    expect(find.text('5 GB used · 45 GB free'), findsOneWidget);
+    expect(find.bySemanticsLabel('Other files · 70 GB'), findsOneWidget);
     expect(_key('downloads-space-low'), findsNothing);
     expect(
       t.widget<Text>(_key('downloads-cleanup-rule')).data,
@@ -352,7 +351,7 @@ void main() {
 
     await t.tap(_key('downloads-delete-watched-now'));
     await settle(t, 4);
-    expect(_key('downloads-delete-watched-dialog'), findsOneWidget);
+    expect(find.text('Delete watched copies?'), findsOneWidget);
     await t.tap(_key('downloads-delete-watched-confirm'));
     await settle(t, 6);
     expect(backend.items.map((d) => d.itemId), ['e2']);
@@ -383,11 +382,11 @@ void main() {
 
   test('little space: under 2 GB or what is kept free', () {
     const gb = 1000 * 1000 * 1000;
-    expect(DownloadsSpaceCard.lowSpace(1 * gb, null), isTrue);
-    expect(DownloadsSpaceCard.lowSpace(4 * gb, 6 * gb), isTrue);
-    expect(DownloadsSpaceCard.lowSpace(45 * gb, 6 * gb), isFalse);
+    expect(lowDownloadsSpace(1 * gb, null), isTrue);
+    expect(lowDownloadsSpace(4 * gb, 6 * gb), isTrue);
+    expect(lowDownloadsSpace(45 * gb, 6 * gb), isFalse);
     // BUG-357: 87 GB free of 2 TB.
-    expect(DownloadsSpaceCard.lowSpace(87 * gb, 10 * gb), isFalse);
+    expect(lowDownloadsSpace(87 * gb, 10 * gb), isFalse);
   });
 
   test('a waiting download says why (BUG-357)', () {
@@ -455,19 +454,42 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await settle(t, 4);
     expect(_key('downloads-space-low'), findsNothing);
-    expect(find.text('Free · 87 GB'), findsOneWidget);
+    expect(find.textContaining('87 GB'), findsOneWidget);
     await _close(t);
   });
 
-  testWidgets('a phone has one column', (t) async {
+  testWidgets('settings of the downloads are one press away', (t) async {
     final (s, _, _) = await _services();
     await s.offline!.download(const OfflineTarget.item('m1'));
     setSurface(t, const Size(390, 844), dpr: 2);
     await _open(t, s, formFactor: FormFactor.phone);
-    expect(_key('downloads-narrow'), findsOneWidget);
     expect(_key('downloads-space'), findsOneWidget);
     expect(_key('download-j100-pause'), findsOneWidget);
+    await t.tap(_key('downloads-settings'));
+    await settle(t, 8);
+    expect(_key('settings-downloads-folder'), findsOneWidget);
+    expect(_key('settings-downloads-wifi'), findsOneWidget);
+    expect(_key('settings-downloads-delete-watched'), findsOneWidget);
+    // What is changed here shows at once.
+    final before = s.offline!.settings.wifiOnly;
+    await t.tap(_key('settings-downloads-wifi'));
+    await settle(t, 4);
+    expect(s.offline!.settings.wifiOnly, !before);
     expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  testWidgets('ready to watch comes before the queue', (t) async {
+    final (s, backend, _) = await _services();
+    backend.addCopy('m1', 'Arrival', 1 << 30);
+    await s.offline!.download(const OfflineTarget.item('e1'));
+    await s.offline!.refresh();
+    setSurface(t, const Size(1280, 860));
+    await _open(t, s);
+    expect(
+      t.getTopLeft(_key('downloads-copies-header')).dy,
+      lessThan(t.getTopLeft(_key('downloads-queue-header')).dy),
+    );
     await _close(t);
   });
 
@@ -479,7 +501,6 @@ void main() {
     await s.offline!.download(const OfflineTarget.item('e1'));
     setSurface(t, const Size(960, 540), dpr: 2);
     await _open(t, s, formFactor: FormFactor.tv);
-    expect(_key('downloads-wide'), findsOneWidget);
     bool focusedIn(String k) {
       final ctx = FocusManager.instance.primaryFocus?.context;
       if (ctx == null) return false;
@@ -491,17 +512,15 @@ void main() {
       return found;
     }
 
-    expect(focusedIn('downloads-pause-all'), isTrue);
-    await pressKey(t, LogicalKeyboardKey.arrowDown);
-    expect(
-      focusedIn('download-j101-pause') || focusedIn('download-j100-pause'),
-      isTrue,
-    );
+    // The first row; its actions are to the right, «Pause all» above.
+    final first = focusedIn('download-j101') ? 'j101' : 'j100';
+    expect(focusedIn('download-$first'), isTrue);
     await pressKey(t, LogicalKeyboardKey.arrowRight);
-    expect(
-      focusedIn('download-j101-cancel') || focusedIn('download-j100-cancel'),
-      isTrue,
-    );
+    expect(focusedIn('download-$first-pause'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    expect(focusedIn('download-$first-cancel'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    expect(focusedIn('downloads-pause-all'), isTrue);
     expect(t.takeException(), isNull);
     await _close(t);
   });
@@ -611,14 +630,7 @@ void main() {
           await capture(t, '02-sidebar-entry-desktop');
         }
         if (name == 'phone') {
-          await t.scrollUntilVisible(
-            _key('settings-section-downloads'),
-            300,
-            scrollable: find.descendant(
-              of: _key('downloads-narrow'),
-              matching: find.byType(Scrollable),
-            ),
-          );
+          await t.tap(_key('downloads-settings'));
           await settle(t, 4);
           await capture(t, '02-downloads-phone-settings');
         }

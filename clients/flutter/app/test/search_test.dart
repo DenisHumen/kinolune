@@ -176,7 +176,9 @@ void main() {
       await tester.pump();
       expect(find.text('Episodes'), findsOneWidget);
       expect(find.text('Lunar Paperwork'), findsWidgets);
-      // A screen reader hears the title of a group on its own (BUG-341).
+      // A screen reader hears the title of a group on its own (BUG-341),
+      // once the group has come in.
+      await settle(tester, 6);
       expect(
         tester.getSemantics(find.text('Episodes')),
         matchesSemantics(label: 'Episodes', isHeader: true),
@@ -202,6 +204,13 @@ void main() {
       await pressKey(tester, LogicalKeyboardKey.arrowDown);
       await settle(tester, 2);
       expect(FocusManager.instance.primaryFocus, isNot(field));
+      // DSN-054: the main button of the best match first, as on every banner;
+      // the page is one step to the side.
+      expect(
+        FocusManager.instance.primaryFocus!.debugLabel,
+        'search-best-play',
+      );
+      await pressKey(tester, LogicalKeyboardKey.arrowRight);
       await pressKey(tester, LogicalKeyboardKey.enter);
       await settle(tester, 6);
       expect(find.byType(MovieDetailScreen), findsOneWidget);
@@ -289,7 +298,7 @@ void main() {
       expect([for (final e in entry) e.evaluate().length], [1, 0, 0]);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await settle(tester, 2);
-      expect(find.text('Search your library'), findsOneWidget);
+      expect(find.text('Browse by genre'), findsOneWidget);
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.focusNode!.hasFocus, isTrue);
     });
@@ -328,7 +337,7 @@ void main() {
         testApp(await _services(prefs), section: Section.search),
       );
       await settle(tester);
-      expect(find.text('Search your library'), findsOneWidget);
+      expect(find.text('Browse by genre'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'moonlit');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await settle(tester, 2);
@@ -343,7 +352,7 @@ void main() {
       await settle(tester, 2);
       await tester.tap(find.text('Clear history'));
       await settle(tester, 2);
-      expect(find.text('Search your library'), findsOneWidget);
+      expect(find.text('Browse by genre'), findsOneWidget);
       expect(prefs.values.containsKey(Preferences.searchHistory), isFalse);
     });
   });

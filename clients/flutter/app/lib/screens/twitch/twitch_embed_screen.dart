@@ -49,6 +49,10 @@ import '../../integration/player.dart'
         ownsWindowFullscreen,
         setWindowFullscreen,
         windowFullscreen;
+import '../../features/twitch/chat/chat_view.dart' show ChatOnPage;
+import '../../widgets/focusable.dart';
+import '../detail_actions.dart';
+import 'stream_parts.dart';
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
@@ -66,7 +70,6 @@ import 'twitch_embed_desktop.dart';
 import 'twitch_follow.dart';
 import 'twitch_player_screen.dart'
     show
-        KColorsChat,
         TwitchChatFactory,
         TwitchChatResizeHandle,
         defaultTwitchChat,
@@ -728,8 +731,8 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
             child: SizedBox(
               width: width,
               child: ColoredBox(
-                color: KColorsChat.bg,
-                child: KeyedSubtree(
+                color: KColors.bgBase,
+                child: ChatOnPage(
                   key: ObjectKey(feed),
                   child: TwitchAppChatPanel(
                     key: const ValueKey('twitch-embed-chat'),
@@ -743,6 +746,103 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
         ],
       ],
     );
+  }
+
+  /// What is used while watching stands on the bar; the rest is in «•••»
+  /// (DSN-054).
+  List<Widget> _actions(BuildContext context, String? login, bool chatToggle) {
+    final l = context.l10n;
+    final known = login != null && login.isNotEmpty;
+    return [
+      // TWI-040: a clip of the last seconds (store and full).
+      if (widget.target.isLive && known) TwitchClipButton(login: login),
+      // TWI-035: record this broadcast (full builds).
+      if (AppFlavor.twitchArchive &&
+          widget.target.isLive &&
+          known &&
+          _services.visibleArchive != null)
+        TwitchRecordLiveButton(
+          login: login,
+          userId: _services.twitch.channelOf(login).userId,
+        ),
+      // TWI-033: follow the channel on Twitch.
+      if (known && _services.twitch.account != null)
+        TwitchFollowButton(channel: _services.twitch.channelOf(login)),
+      if (chatToggle)
+        DetailRoundButton(
+          key: const ValueKey('twitch-embed-chat-toggle'),
+          label: _chatOn ? l.twitchPlayerHideChat : l.twitchPlayerShowChat,
+          icon: Icons.chat_bubble_outline_rounded,
+          selectedIcon: Icons.chat_bubble_rounded,
+          selected: _chatOn,
+          onPressed: toggleChat,
+        ),
+      if (_desktop)
+        DetailRoundButton(
+          key: const ValueKey('twitch-embed-fullscreen'),
+          label: l.twitchEmbedFullscreen,
+          icon: Icons.fullscreen_rounded,
+          onPressed: _toggleFullscreen,
+        ),
+      ListenableBuilder(
+        listenable: sleepTimer,
+        builder: (context, _) {
+          final name = SleepTimerStrings.of(context).sleepTimer;
+          final left = sleepTimer.remaining;
+          return Builder(
+            builder: (context) => DetailRoundButton(
+              key: const ValueKey('twitch-embed-more'),
+              label: l.detailMenuMore,
+              icon: Icons.more_horiz_rounded,
+              onPressed: () => unawaited(
+                twitchOverEmbed(
+                  () => showDetailMenu(
+                    this.context,
+                    label: l.detailMenuMore,
+                    anchor: boxOf(context),
+                    sections: [
+                      DetailMenuSection([
+                        DetailMenuEntry(
+                          key: const ValueKey('twitch-embed-sleep'),
+                          icon: Icons.bedtime_outlined,
+                          label: name,
+                          note: sleepTimer.active && left != null
+                              ? formatSleepRemaining(left)
+                              : null,
+                          onPick: openSleepTimer,
+                        ),
+                        // BUG-029: the player's own «Click Here to Reload»
+                        // does not get past Error #2000; a new web view does.
+                        if (_desktop)
+                          DetailMenuEntry(
+                            key: const ValueKey('twitch-embed-reload'),
+                            icon: Icons.refresh_rounded,
+                            label: l.twitchEmbedReload,
+                            onPick: _retry,
+                          ),
+                        if (_nativeAvailable)
+                          DetailMenuEntry(
+                            key: const ValueKey('twitch-embed-native'),
+                            icon: Icons.play_circle_outline_rounded,
+                            label: l.twitchEmbedOpenNative,
+                            onPick: _openNative,
+                          ),
+                        DetailMenuEntry(
+                          key: const ValueKey('twitch-embed-open'),
+                          icon: Icons.open_in_new_rounded,
+                          label: l.twitchOpenOnTwitch,
+                          onPick: _openOnTwitch,
+                        ),
+                      ]),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ];
   }
 
   @override
@@ -768,7 +868,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
             : AppBar(
                 backgroundColor: KColors.sunken,
                 foregroundColor: KColors.onArt,
-                toolbarHeight: 44,
+                toolbarHeight: 56,
                 title: Row(
                   children: [
                     Flexible(
@@ -818,89 +918,13 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                   ],
                 ),
                 actions: [
-                  // TWI-040: a clip of the last seconds (store and full).
-                  if (widget.target.isLive && login != null && login.isNotEmpty)
-                    TwitchClipButton(login: login, compact: _phone),
-                  // TWI-035: record this broadcast (full builds).
-                  if (AppFlavor.twitchArchive &&
-                      widget.target.isLive &&
-                      login != null &&
-                      login.isNotEmpty &&
-                      _services.visibleArchive != null)
-                    TwitchRecordLiveButton(
-                      login: login,
-                      userId: _services.twitch.channelOf(login).userId,
-                      compact: _phone,
+                  OnGlass(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: _actions(context, login, chatToggle),
                     ),
-                  // TWI-033: follow the channel on Twitch.
-                  if (login != null &&
-                      login.isNotEmpty &&
-                      _services.twitch.account != null)
-                    TwitchFollowButton(
-                      channel: _services.twitch.channelOf(login),
-                      compact: true,
-                    ),
-                  ListenableBuilder(
-                    listenable: sleepTimer,
-                    builder: (context, _) {
-                      final name = SleepTimerStrings.of(context).sleepTimer;
-                      final left = sleepTimer.remaining;
-                      return IconButton(
-                        key: const ValueKey('twitch-embed-sleep'),
-                        tooltip: sleepTimer.active && left != null
-                            ? '$name · ${formatSleepRemaining(left)}'
-                            : name,
-                        icon: Icon(
-                          sleepTimer.active
-                              ? Icons.bedtime
-                              : Icons.bedtime_outlined,
-                        ),
-                        onPressed: openSleepTimer,
-                      );
-                    },
                   ),
-                  if (chatToggle)
-                    IconButton(
-                      key: const ValueKey('twitch-embed-chat-toggle'),
-                      tooltip: _chatOn
-                          ? l.twitchPlayerHideChat
-                          : l.twitchPlayerShowChat,
-                      icon: Icon(
-                        _chatOn
-                            ? Icons.speaker_notes_off_outlined
-                            : Icons.chat_outlined,
-                      ),
-                      onPressed: toggleChat,
-                    ),
-                  // BUG-029: the player's own «Click Here to Reload» does
-                  // not get past Error #2000; a new web view does.
-                  if (_desktop)
-                    IconButton(
-                      key: const ValueKey('twitch-embed-reload'),
-                      tooltip: l.twitchEmbedReload,
-                      icon: const Icon(Icons.refresh),
-                      onPressed: _retry,
-                    ),
-                  if (_nativeAvailable)
-                    IconButton(
-                      key: const ValueKey('twitch-embed-native'),
-                      tooltip: l.twitchEmbedOpenNative,
-                      icon: const Icon(Icons.play_circle_outline),
-                      onPressed: _openNative,
-                    ),
-                  if (_desktop)
-                    IconButton(
-                      key: const ValueKey('twitch-embed-fullscreen'),
-                      tooltip: l.twitchEmbedFullscreen,
-                      icon: const Icon(Icons.fullscreen),
-                      onPressed: _toggleFullscreen,
-                    ),
-                  IconButton(
-                    key: const ValueKey('twitch-embed-open'),
-                    tooltip: l.twitchOpenOnTwitch,
-                    icon: const Icon(Icons.open_in_new),
-                    onPressed: _openOnTwitch,
-                  ),
+                  const SizedBox(width: 6),
                 ],
               ),
         body: SafeArea(
@@ -967,10 +991,10 @@ class _StallLine extends StatelessWidget {
             ),
           ),
           if (onReload != null)
-            TextButton(
+            KButton(
               key: const ValueKey('twitch-embed-stalled-reload'),
               onPressed: onReload,
-              child: Text(l.twitchEmbedReload),
+              label: l.twitchEmbedReload,
             ),
         ],
       ),
@@ -1009,21 +1033,19 @@ class _Failed extends StatelessWidget {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: [
-                FilledButton(
+                KButton(
                   autofocus: true,
+                  primary: true,
                   onPressed: onRetry,
-                  child: Text(l.twitchEmbedRetry),
+                  label: l.twitchEmbedRetry,
                 ),
                 if (onNative != null)
-                  OutlinedButton(
+                  KButton(
                     key: const ValueKey('twitch-embed-failed-native'),
                     onPressed: onNative,
-                    child: Text(l.twitchEmbedOpenNative),
+                    label: l.twitchEmbedOpenNative,
                   ),
-                OutlinedButton(
-                  onPressed: onOpen,
-                  child: Text(l.twitchOpenOnTwitch),
-                ),
+                KButton(onPressed: onOpen, label: l.twitchOpenOnTwitch),
               ],
             ),
           ],

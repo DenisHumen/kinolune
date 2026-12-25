@@ -139,7 +139,7 @@ void main() {
     final field = find.byType(TextField);
     await t.enterText(field, 'orbit');
     await settle(t, 6);
-    expect(find.byType(PosterCard), findsWidgets);
+    expect(find.byKey(const ValueKey('search-best')), findsOneWidget);
 
     for (final (size, fold) in [
       (_inner, _laptop),
@@ -150,7 +150,7 @@ void main() {
       _screen(t, size, fold: fold);
       await settle(t, 6);
       expect(t.widget<TextField>(field).controller?.text, 'orbit');
-      expect(find.byType(PosterCard), findsWidgets);
+      expect(find.byKey(const ValueKey('search-best')), findsOneWidget);
       expect(
         t.state<AppShellState>(find.byType(AppShell)).section,
         Section.search,

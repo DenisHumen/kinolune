@@ -10,9 +10,13 @@
 *-more-*  # dynamic prefix; «Ещё» button of a personal video tile, cited as PERS-12
 *-progress-*  # dynamic prefix; progress bar on a personal video tile, cited as PERS-11
 *-watched-*  # dynamic prefix; watched check on a personal video tile, cited as PERS-11
+about-more  # DSN-054: section container on About
+about-page  # DSN-054: scrolling content of About
+account-lamp  # light of the person on the account page (DSN-054)
 achievement-*  # SUB-023: row of the achievements page, read only
 achievements-count  # SUB-023: «Открыто N из M» text
 achievements-of-*  # SUB-023: reader of a title's achievements, draws nothing itself
+app-lock-*  # dynamic prefix; light of the person on the app lock (DSN-054)
 app-pages  # BUG-275: slot of the pages under the banners
 art-placeholder  # decoration: what is drawn without art
 audiobooks-grid  # audiobooks grid sliver container
@@ -21,28 +25,35 @@ availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
 banner-art-*  # BUG-203: picture of the banner per title (crossfade key), cited as LIB-66
-book-backdrop  # blurred cover under the audiobook player (DSN-030), not interactive
+bar-close-disc  # DSN-054: dark disc under the close button of the TV mini player (decoration), cited as MUS-106
 book-chapter-list  # chapter sheet list view container
 book-chapter-title  # current chapter title text
 book-left  # "time left" status text
 book-player  # book player page scaffold
+book-speed-value  # DSN-054: the speed under the thumb, text
 book-title  # book title text
 browser-breadcrumbs  # container of the breadcrumbs; crumbs cited as browser-crumb-*
 browser-scroll  # scroll view of the file browser
+chapter-frame-*  # DSN-054: picture of a chapter in the panel, cited as PLAY-736
+choice-*  # tick of a choice in a menu of a chip (DSN-054); the choices have their own keys
 connection-status-channel-*  # UI-053: sync channel status text
-connection-status-details-*  # UI-053: target details text (kind, RTT, last answer)
 connection-status-folder-outbox  # UI-053: folder outbox count text, cited as SRC-158
 connection-status-history  # UI-053: section container
 connection-status-list  # UI-053: page scroll view
 connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
 connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
 connection-status-sync  # UI-053: section container
+connection-status-target-*  # UI-053: a target's row; the button of one that is down is in SRC-156
 connection-status-targets  # UI-053: section container
+cover-hero-title  # DSN-054: title on the large album or book
+cover-shelf-shape  # DSN-054: quiet plates while the library is read
 demo-banner  # PKG-013: the line «Demo library»; its button is demo-leave (ONB-38)
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
+detail-top-shade  # DSN-054: shade under «Назад» of a phone, cited as CARD-69
 downloads-page  # page scaffold of the Downloads screen
 downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
+equalizer-page  # DSN-054: scrolling content of the equalizer
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
 files-page  # file view scaffold
@@ -60,6 +71,7 @@ handoff-banner-glass  # glass panel of the handoff banner (DSN-030); its buttons
 health-list  # list of the health screen (UI-044)
 hero-art-extended  # DSN-040: hero art narrower than the hero, continued in its edge colours (decoration)
 hero-art-picture  # BUG-083, DSN-040: the picture with feathered sides over its extension (decoration)
+home-empty  # container of the empty Home (DSN-054), its buttons are cited in HOME-01
 home-hero  # DSN-030: container of the Home hero (its buttons are cited as home-hero-play / home-hero-details in HOME-03, HOME-04)
 home-list  # Home page scroll view
 home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710
@@ -86,12 +98,15 @@ library-phone-header  # phone header of the Library page (UI-072), not interacti
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
 live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
-live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, OFF-39)
 live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
+live-upload-ring-*  # DSN-054: ring on the card of a file on its way, cited as OFF-39
 live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
 long-press-menu-section-*  # DSN-038: grey section title of the «•••» menu (text), cited in CARD-60
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
+mini-player  # DSN-054: the mini player itself, cited by now-playing-bar
+mini-player-plate  # DSN-054: surface of the TV mini player, cited as mini-player-tv
 music-header-details  # album/artist header text line (MusicBrainz details)
+music-header-title  # DSN-054: title of an album, artist or list page
 nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
 nav-tabs-lens  # decoration: the mark under the current tab
 nav-tabs-shade  # decoration: the page fades out under the tabs of a phone (DSN-053)
@@ -104,6 +119,7 @@ network-wired  # cable status text of the network panel
 notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
+onboarding-film-*  # dynamic prefix; decorative poster round the moon (DSN-054), cited as ONB-49
 os-update-failure  # DIST-036: refusal text of the update menu (HOME-645)
 os-update-headline  # DIST-036: what goes on, in the update menu
 os-update-last-error  # DIST-036: last failed operation text
@@ -128,9 +144,14 @@ personal-page  # personal media section scaffold
 personal-videos  # scroll view of a personal library
 pin-dots  # PIN pad dots showing how many digits are typed (status)
 player-cursor  # BUG-085: mouse region of the player that hides the cursor with the OSD, not interactive
+profile-lamp-*  # dynamic prefix; light of a person (DSN-054), cited as PROF-52
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
+profile-tile-*  # dynamic prefix; tile of the picker, the pressed part is cited as profile-pick-*
 remote-title  # UI-050: title of what plays elsewhere (text)
+review-back  # «Back» of the page of a match, the common way back
+review-poster-*-*  # DSN-054: large poster of the question (decoration), cited as REV-04
+review-question-*  # DSN-054: one question of the run (switch key), cited as REV-48
 review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
 row-day-*-*-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
@@ -142,9 +163,9 @@ row-people  # keeps a row of the chat history in place (TWI-820); what is presse
 row-person-*  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
 row-recent  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
 row-sync  # keeps a row of the chat history in place (TWI-820); what is pressed is inside
+scan-ring  # DSN-054: ring beside the step of a scan (decoration)
 scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
 season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
-server-already-added  # SRV-026: snack bar text «Этот сервер уже подключён», cited as SRC-717
 server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
 server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
 server-compat-advice  # «Обновите приложение/сервер» text on the server screens, not interactive (PKG-001)
@@ -165,6 +186,7 @@ server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
 settings-content  # DSN-029: the scrolling content of a settings group (right pane or group page)
 settings-group-title  # DSN-029: heading of the open group in the right pane
 settings-groups  # DSN-029: the glass list of settings groups (rows are settings-group-*, SET-784)
+settings-profile-active  # DSN-054: the active profile in Settings, a line without an action
 settings-search-empty  # «nothing found» text of the settings search, cited as SET-98
 settings-section-about  # settings section container
 settings-section-connections  # UI-053: settings section container
@@ -199,8 +221,13 @@ smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
 source-form-waits  # spinner until the source's client is open (UI-076), cited as ONB-42
+source-poster-*  # DSN-054: posters of what a source holds (decoration), cited as SRC-04
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
+stage-scroll  # DSN-054: scroll view of Now Playing with large text
+stream-art-*-*  # picture of the large stream over a page (DSN-054)
+stream-hero-tap  # the same picture as a target of the mouse and finger (DSN-054); the action is cited as TWI-900
 subsearch-*  # subtitle search panel view keyed by the file uri
+subtitles-page  # DSN-054: scrolling content of the subtitle style
 title-*  # rebuilds a title page whose title was corrected, not interactive
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
@@ -242,6 +269,7 @@ twitch-history-record-error  # text: the last messages were not saved (TWI-826)
 twitch-history-settings-page  # history settings page scaffold
 twitch-history-size  # sizes of the history, read only (TWI-826)
 twitch-history-sync-question  # question about sync (TWI-830); its buttons are cited there
+twitch-lead-viewers-*  # viewer count of the large stream (DSN-054)
 twitch-panel-grid  # columns of the channel's panels (DSN-047)
 twitch-player  # native player page scaffold
 twitch-player-loading  # loading spinner
@@ -249,6 +277,7 @@ twitch-player-video  # video subtree container
 twitch-playthrough-parts  # row container of a playthrough's parts (TWI-190)
 twitch-record-live-busy  # spinner while a recording starts (TWI-035)
 twitch-record-live-recording  # row of the recording indicator; its parts are cited as TWI-182, TWI-183
+twitch-remote-chat-page  # keeps the chat in place when the light behind it changes (DSN-054)
 twitch-replay-loading  # spinner of the VOD chat replay until the first lines (TWI-016)
 twitch-rule-page-*  # record rule page scaffold
 twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the tappable bubble is cited as TWI-165
@@ -260,3 +289,5 @@ twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-04
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
 video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40
+waiting  # DSN-054: ring of a health line that is being checked
+work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back

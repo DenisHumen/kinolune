@@ -388,7 +388,7 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
-      await _tap(t, find.text(l.sourcesTypeWebdav));
+      await pickSourceKind(t, SourceType.webdav);
     },
   ),
   'source-smb': _Screen(
@@ -396,7 +396,7 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
-      await _tap(t, find.text(l.sourcesTypeSmb));
+      await pickSourceKind(t, SourceType.smb);
     },
   ),
   'source-sftp': _Screen(
@@ -404,7 +404,7 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
-      await _tap(t, find.text(l.sourcesTypeSftp));
+      await pickSourceKind(t, SourceType.sftp);
     },
   ),
   'source-local': _Screen(
@@ -412,7 +412,7 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
-      await _tap(t, find.text(l.sourcesTypeLocal));
+      await pickSourceKind(t, SourceType.local);
     },
   ),
   'source-edit': _Screen(

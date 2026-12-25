@@ -26,6 +26,8 @@ import 'package:kinolune/twitch/twitch_embed.dart' show TwitchEmbedEngine;
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:kinolune/widgets/qr_code.dart';
+import 'package:kinolune/screens/detail_actions.dart';
+import 'package:kinolune/widgets/focusable.dart' show KFocusable;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -120,7 +122,7 @@ void main() {
     final button = find.byKey(const ValueKey('twitch-clip'));
     expect(button, findsOneWidget);
     // On a computer the tooltip names Alt+X.
-    expect(find.byTooltip(_l(t).twitchClipShortcut), findsOneWidget);
+    expect(t.widget<DetailRoundButton>(button).label, _l(t).twitchClipShortcut);
 
     await t.tap(button);
     await settle(t, 4);
@@ -212,11 +214,16 @@ void main() {
     expect(find.byKey(const ValueKey('twitch-clip-ready')), findsNothing);
     expect(
       t
-          .widget<ButtonStyleButton>(find.byKey(const ValueKey('twitch-clip')))
+          .widget<DetailRoundButton>(find.byKey(const ValueKey('twitch-clip')))
           .onPressed,
       isNull,
     );
-    expect(find.byTooltip(l.twitchClipsOff), findsOneWidget);
+    expect(
+      t
+          .widget<DetailRoundButton>(find.byKey(const ValueKey('twitch-clip')))
+          .label,
+      l.twitchClipsOff,
+    );
     expect(services.twitch.clipsOffReason('pixelheron'), isNotNull);
     await _close(t);
   });
@@ -298,8 +305,7 @@ void main() {
       showTwitchClipReady(t.element(find.byType(Scaffold).first), _clip);
       await settle(t, 4);
       expect(find.byKey(const ValueKey('twitch-clip-ready')), findsOneWidget);
-      expect(find.text('PixelHeron live'), findsOneWidget);
-      expect(find.text('PixelHeron · 0:30'), findsOneWidget);
+      expect(find.text('PixelHeron live\nPixelHeron · 0:30'), findsOneWidget);
       expect(find.text(_clip.url), findsOneWidget);
     }
 
@@ -343,7 +349,7 @@ void main() {
       expect(find.byType(QrCodeView), findsOneWidget);
       expect(find.byKey(const ValueKey('twitch-clip-share')), findsNothing);
       final watch = find.byKey(const ValueKey('twitch-clip-watch'));
-      expect(t.widget<ButtonStyleButton>(watch).autofocus, isTrue);
+      expect(t.widget<KFocusable>(watch).autofocus, isTrue);
       await capture(t, 'twi040-clip-ready-tv');
       // A TV opens nothing: «Открыть на Twitch» shows the edit link.
       await t.tap(find.byKey(const ValueKey('twitch-clip-edit')));

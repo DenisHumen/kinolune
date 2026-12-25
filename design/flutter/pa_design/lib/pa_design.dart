@@ -33,3 +33,4 @@ export 'src/source_badge.dart';
 export 'src/sources.g.dart';
 export 'src/spectral.dart';
 export 'src/tokens.g.dart';
+export 'src/waiting.dart';

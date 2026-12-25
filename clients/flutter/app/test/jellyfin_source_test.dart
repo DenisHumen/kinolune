@@ -10,6 +10,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/jellyfin_link.dart';
 import 'package:kinolune/sources/source_address.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_jellyfin.dart';
@@ -27,7 +28,7 @@ Future<AppServices> _openJellyfinForm(
   await settle(tester);
   await tester.tap(find.text(en.addSourceTitle).first);
   await settle(tester, 4);
-  await tester.tap(find.text(en.sourcesTypeJellyfin));
+  await pickSourceKind(tester, SourceType.jellyfin);
   await settle(tester, 4);
   return services;
 }
@@ -78,6 +79,10 @@ void main() {
       await _submit(tester);
       expect(link.calls, isEmpty);
       await _enter(tester, 'jellyfin-address', '192.168.1.10:8096');
+      // Another address: behind the row that names it.
+      await tester.ensureVisible(find.byKey(const ValueKey('jellyfin-more')));
+      await tester.tap(find.byKey(const ValueKey('jellyfin-more')));
+      await settle(tester, 6);
       await _enter(
         tester,
         'jellyfin-alt-addresses',
@@ -110,7 +115,7 @@ void main() {
       await settle(tester, 2);
       expect(find.byKey(const ValueKey('jellyfin-password')), findsNothing);
       await _submit(tester);
-      expect(find.text('123456'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 2 3 4 5 6'), findsOneWidget);
       expect(find.text(en.sourcesJellyfinQuickConnectWaiting), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       await settle(tester, 2);

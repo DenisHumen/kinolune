@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_jellyfin.dart';
@@ -36,15 +37,18 @@ void main() {
       await openSettingsGroup(t, 'library');
       await t.tap(find.text(ru.addSourceTitle).first);
       await settle(t, 6);
-      expect(find.text(ru.sourcesTypeEmby), findsOneWidget);
       if (name == 'desktop') await capture(t, '01-kinds-$name');
 
-      await t.tap(find.text(ru.sourcesTypeEmby));
+      await pickSourceKind(t, SourceType.emby);
       await settle(t, 6);
       await t.enterText(
         find.byKey(const ValueKey('jellyfin-address')),
         '192.168.1.20:8096',
       );
+      // The other addresses are in the closed row (DSN-054).
+      await t.ensureVisible(find.byKey(const ValueKey('jellyfin-more')));
+      await t.tap(find.byKey(const ValueKey('jellyfin-more')));
+      await settle(t, 6);
       await t.enterText(
         find.byKey(const ValueKey('jellyfin-alt-addresses')),
         'https://media.example.org',
@@ -63,7 +67,7 @@ void main() {
       await settle(t, 6);
       expect(find.text(ru.sourcesErrorAuth), findsOneWidget);
       if (name == 'desktop') await capture(t, '04-wrong-password-$name');
-      await t.tap(find.text(ru.commonCancel).last);
+      await t.binding.handlePopRoute();
       await settle(t, 4);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);

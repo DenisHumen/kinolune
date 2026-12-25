@@ -21,10 +21,16 @@ class FakeTrakt implements TraktLink {
   bool get configured => true;
 
   @override
-  bool get ownClient => false;
+  bool ownClient = false;
+
+  /// The user's own apps as they were kept: (id, secret).
+  final ownClients = <(String?, String?)>[];
 
   @override
-  Future<void> setOwnClient(String? clientId, String? clientSecret) async {}
+  Future<void> setOwnClient(String? clientId, String? clientSecret) async {
+    ownClients.add((clientId, clientSecret));
+    ownClient = clientId?.isNotEmpty ?? false;
+  }
 
   @override
   Future<TraktDeviceLogin> startLogin() async => const TraktDeviceLogin(

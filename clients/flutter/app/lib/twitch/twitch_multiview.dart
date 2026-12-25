@@ -68,38 +68,44 @@ List<int?> multiviewSlotTiles(MultiviewLayout layout, int count, int audio) {
 }
 
 /// The slot rectangles of [layout] for [count] tiles in [area], [gap]
-/// between them.
+/// between them. In a pair and in the grid the slot [heard] is larger by
+/// [lean] of the area (DSN-054): who is heard is who is watched.
 List<Rect> multiviewSlots(
   MultiviewLayout layout,
   int count,
   Size area, {
   double gap = 4,
+  int? heard,
+  double lean = .07,
 }) {
+  // The share of the first column (or row) of two.
+  double share(bool first) => .5 + (heard == null ? 0 : (first ? lean : -lean));
   final w = area.width;
   final h = area.height;
   switch (layout) {
     case MultiviewLayout.pair:
       if (count <= 1) return [Offset.zero & area];
       if (w >= h) {
-        final half = (w - gap) / 2;
+        final a = (w - gap) * share(heard == 0);
         return [
-          Rect.fromLTWH(0, 0, half, h),
-          Rect.fromLTWH(half + gap, 0, half, h),
+          Rect.fromLTWH(0, 0, a, h),
+          Rect.fromLTWH(a + gap, 0, w - gap - a, h),
         ];
       }
-      final half = (h - gap) / 2;
+      final a = (h - gap) * share(heard == 0);
       return [
-        Rect.fromLTWH(0, 0, w, half),
-        Rect.fromLTWH(0, half + gap, w, half),
+        Rect.fromLTWH(0, 0, w, a),
+        Rect.fromLTWH(0, a + gap, w, h - gap - a),
       ];
     case MultiviewLayout.grid:
-      final cw = (w - gap) / 2;
-      final ch = (h - gap) / 2;
+      final cw = (w - gap) * share(heard == null || heard.isEven);
+      final ch = (h - gap) * share(heard == null || heard < 2);
+      final (dw, dh) = (w - gap - cw, h - gap - ch);
       return [
         Rect.fromLTWH(0, 0, cw, ch),
-        Rect.fromLTWH(cw + gap, 0, cw, ch),
-        Rect.fromLTWH(0, ch + gap, cw, ch),
-        Rect.fromLTWH(cw + gap, ch + gap, cw, ch),
+        Rect.fromLTWH(cw + gap, 0, dw, ch),
+        Rect.fromLTWH(0, ch + gap, cw, dh),
+        Rect.fromLTWH(cw + gap, ch + gap, dw, dh),
       ];
     case MultiviewLayout.focus:
       // The big tile three quarters wide, the small ones in a column.

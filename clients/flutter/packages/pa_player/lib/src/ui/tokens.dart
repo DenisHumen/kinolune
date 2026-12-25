@@ -63,6 +63,21 @@ abstract final class PaTokens {
       onSurface: text,
       onSurfaceVariant: textSecondary,
     ),
+    // A dark plate over the film, not the light one of Material (DSN-054).
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(glassStrong, sunken),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: text.withValues(alpha: .12)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      textStyle: TextStyle(
+        color: text,
+        fontSize: 13,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+    ),
   );
 
   /// `state.progress-track`.

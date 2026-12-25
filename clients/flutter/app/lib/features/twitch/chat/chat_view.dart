@@ -33,11 +33,59 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
+import '../../../theme/room.dart' show roomLightest;
 import '../../../widgets/focusable.dart';
+import '../../../widgets/k_waiting.dart';
 import 'chat_controller.dart';
 import 'chat_model.dart';
 import 'name_color.dart';
 import 'sent_bubble.dart' show SentPiece, sentPieces;
+
+/// Where a chat lies on a page that is lit already (the page of the player,
+/// a page of its own): it has no ground of its own there, the light of the
+/// stream falls through it (DSN-054). Elsewhere it is an even dark plate.
+class ChatOnPage extends InheritedWidget {
+  const ChatOnPage({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatOnPage>() != null;
+
+  @override
+  bool updateShouldNotify(ChatOnPage old) => false;
+}
+
+/// Marks a chat that lies on the picture itself, on an even dark shade
+/// ([shade]); what is drawn there is held against a white frame (DSN-054).
+class ChatOverPicture extends InheritedWidget {
+  const ChatOverPicture({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatOverPicture>() != null;
+
+  /// The shade under the whole of the chat: as dark as the quiet words of
+  /// the palette need to keep 4.5:1 over white.
+  static Color get shade {
+    final c = KColors.palette.dark;
+    for (var a = .84; a < .96; a += .01) {
+      final shade = c.bgBase.withValues(alpha: a);
+      final ground = Color.alphaBlend(shade, _white);
+      // A little over, for the rounding of the screen.
+      if (contrastRatio(Color.alphaBlend(c.textSecondary, ground), ground) >=
+          kNameMinContrast + .2) {
+        return shade;
+      }
+    }
+    return c.bgBase.withValues(alpha: .96);
+  }
+
+  /// [shade] over the brightest frame there is.
+  static Color get lightest => Color.alphaBlend(shade, _white);
+
+  static const _white = Color(0xFFFFFFFF); // color-ignore: a white frame
+
+  @override
+  bool updateShouldNotify(ChatOverPicture old) => false;
+}
 
 /// Sizes and colours of the chat for one density.
 @immutable
@@ -49,15 +97,23 @@ class ChatStyle {
     required this.secondary,
     required this.lineGap,
     required this.padding,
+    required this.fill,
   });
 
   factory ChatStyle.of(BuildContext context) {
     final d = KDensity.of(context);
     final c = KColors.palette.dark;
     final font = d.type.body;
+    final over = ChatOverPicture.of(context);
+    final onPage = ChatOnPage.of(context) || over;
     return ChatStyle(
       fontSize: font,
-      background: c.bgElevated,
+      background: over
+          ? ChatOverPicture.lightest
+          : onPage
+          ? roomLightest
+          : c.bgElevated,
+      fill: onPage ? c.bgElevated.withValues(alpha: 0) : c.bgElevated,
       text: c.textPrimary,
       secondary: c.textSecondary,
       lineGap: d.isTv ? font * .35 : font * .25,
@@ -66,11 +122,27 @@ class ChatStyle {
   }
 
   final double fontSize;
+
+  /// What the colours of names are corrected against: the lightest the ground
+  /// gets.
   final Color background;
+
+  /// The ground the chat draws itself.
+  final Color fill;
   final Color text;
   final Color secondary;
   final double lineGap;
   final EdgeInsets padding;
+
+  /// How much lighter a line that names the user is, and an announcement.
+  static const mentionTint = .13, noticeTint = .06;
+
+  /// The ground of a line with [tint].
+  Color groundOf(double tint) =>
+      Color.alphaBlend(KColors.overlay(tint), background);
+
+  /// [secondary] on a line with a tint.
+  Color get quiet => Color.lerp(secondary, text, .5)!;
 
   /// Emotes are about twice the text height (Twitch: 28 px on 13 px).
   double get emoteHeight => fontSize * 1.9;
@@ -135,6 +207,9 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   final _providers = <String, ImageProvider>{};
   final _built = Expando<_BuiltLine>();
   NameColors? _names;
+
+  /// For the lighter lines (mentions, announcements).
+  NameColors? _tinted;
   ChatStyle? _style;
   double _dpr = 1;
 
@@ -184,6 +259,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     _style = style;
     _dpr = dpr;
     _names = NameColors(style.background);
+    _tinted = NameColors(style.groundOf(ChatStyle.mentionTint));
   }
 
   @override
@@ -245,20 +321,33 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     final count = _count;
     Widget list;
     if (count == 0) {
+      final waits =
+          !_picks &&
+          (_c.connection == ChatConnection.connecting ||
+              _c.connection == ChatConnection.reconnecting);
       list = Center(
         child: Padding(
-          padding: style.padding,
-          child: Text(
-            widget.mentionsOnly
-                ? l.twitchChatUxNoMentions
-                : switch (_c.connection) {
-                    ChatConnection.connecting => l.twitchChatConnecting,
-                    ChatConnection.connected => l.twitchChatWaiting,
-                    ChatConnection.reconnecting => l.twitchChatReconnecting,
-                    ChatConnection.stopped => l.twitchChatDisconnected,
-                  },
-            textAlign: TextAlign.center,
-            style: style.body.copyWith(color: style.secondary),
+          padding: style.padding * 2,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (waits) ...[
+                KWaiting(size: style.fontSize * 2.4),
+                SizedBox(height: style.fontSize),
+              ],
+              Text(
+                widget.mentionsOnly
+                    ? l.twitchChatUxNoMentions
+                    : switch (_c.connection) {
+                        ChatConnection.connecting => l.twitchChatConnecting,
+                        ChatConnection.connected => l.twitchChatWaiting,
+                        ChatConnection.reconnecting => l.twitchChatReconnecting,
+                        ChatConnection.stopped => l.twitchChatDisconnected,
+                      },
+                textAlign: TextAlign.center,
+                style: style.body.copyWith(color: style.secondary),
+              ),
+            ],
           ),
         ),
       );
@@ -295,7 +384,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       _ => null,
     };
     return ColoredBox(
-      color: style.background,
+      color: style.fill,
       child: TickerMode(
         enabled: !widget.pauseAnimations,
         child: Stack(
@@ -409,15 +498,20 @@ class _TwitchChatViewState extends State<TwitchChatView> {
 
   Widget _messageLine(ChatLine line, ChatStyle style, bool times) {
     final l = context.l10n;
-    final nameColor = _names!.of(line.color, line.login);
     final removed = line.fate != ChatLineFate.shown;
+    final notice = line.noticeText;
+    final mention = line.mention && !removed;
+    final first = line.firstMessage && !removed;
+    final tinted = notice != null || line.highlighted || mention || first;
+    final nameColor = (tinted ? _tinted : _names)!.of(line.color, line.login);
+    final secondary = tinted ? style.quiet : style.secondary;
     final time = times ? chatTime(line.timeMs) : null;
     final spans = <InlineSpan>[
       if (time != null)
         TextSpan(
           text: '$time ',
           style: TextStyle(
-            color: style.secondary,
+            color: secondary,
             fontSize: style.fontSize * .8,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -441,7 +535,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       spans.add(
         TextSpan(
           text: l.twitchChatMessageDeleted,
-          style: TextStyle(color: style.secondary, fontStyle: FontStyle.italic),
+          style: TextStyle(color: secondary, fontStyle: FontStyle.italic),
         ),
       );
     } else {
@@ -489,17 +583,10 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       }
     }
     Widget body = Text.rich(TextSpan(children: spans), style: style.body);
-    final notice = line.noticeText;
-    final mention = line.mention && !removed;
-    final first = line.firstMessage && !removed;
     final quote = line.isReply && widget.thread == null
-        ? _quote(line, style)
+        ? _quote(line, style, secondary)
         : null;
-    if (notice != null ||
-        quote != null ||
-        line.highlighted ||
-        mention ||
-        first) {
+    if (tinted || quote != null) {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -511,9 +598,9 @@ class _TwitchChatViewState extends State<TwitchChatView> {
                 l.twitchChatUxFirstMessage,
                 key: const ValueKey('twitch-chat-first-message'),
                 style: style.body.copyWith(
-                  color: KColors.accentSoft,
+                  color: secondary,
                   fontSize: style.fontSize * .8,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -526,27 +613,42 @@ class _TwitchChatViewState extends State<TwitchChatView> {
           body,
         ],
       );
-      if (notice != null || line.highlighted || mention || first) {
-        // A mention of the user stands out from announcements and first
-        // messages.
-        final tint = mention ? KColors.live : KColors.accent;
+      if (tinted) {
+        // A lighter place of the chat with a bar at its start: bright for a
+        // mention of the user, quiet for announcements and first messages.
+        // No colour: the names have theirs (DSN-054).
         body = DecoratedBox(
           key: mention ? const ValueKey('twitch-chat-mention') : null,
           decoration: BoxDecoration(
-            color: tint.withValues(alpha: first && !mention ? .10 : .18),
-            border: BorderDirectional(
-              start: BorderSide(
-                color: mention ? KColors.live : KColors.accentSoft,
-                width: 3,
-              ),
+            color: KColors.overlay(
+              mention ? ChatStyle.mentionTint : ChatStyle.noticeTint,
             ),
+            borderRadius: BorderRadius.circular(style.fontSize * .5),
           ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: style.fontSize * .5,
-              vertical: style.lineGap,
-            ),
-            child: body,
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                start: style.fontSize * .28,
+                top: style.fontSize * .45,
+                bottom: style.fontSize * .45,
+                width: 3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: KColors.overlay(mention ? .92 : .34),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  style.fontSize * .75,
+                  style.lineGap,
+                  style.fontSize * .5,
+                  style.lineGap,
+                ),
+                child: body,
+              ),
+            ],
           ),
         );
       }
@@ -557,7 +659,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   /// One line above a reply: `Replying to @Parent: text of the parent`, cut
   /// at the width of the chat; a tap opens the thread. The text comes from
   /// the parent on screen, else from Twitch's quote.
-  Widget _quote(ChatLine line, ChatStyle style) {
+  Widget _quote(ChatLine line, ChatStyle style, Color secondary) {
     final l = context.l10n;
     final parent = _parent(line);
     final name = parent != null
@@ -568,7 +670,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         : l.twitchChatReplyingTo(name);
     final emote = style.fontSize * 1.2;
     final small = style.body.copyWith(
-      color: style.secondary,
+      color: secondary,
       fontSize: style.fontSize * .85,
     );
     final body = <InlineSpan>[
@@ -594,7 +696,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     ];
     Widget quote(bool focused) => DecoratedBox(
       decoration: BoxDecoration(
-        color: focused ? KColors.accent.withValues(alpha: .35) : null,
+        color: focused ? KColors.overlay(.16) : null,
         borderRadius: BorderRadius.circular(style.fontSize * .3),
       ),
       child: Row(
@@ -602,7 +704,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
           Icon(
             Icons.subdirectory_arrow_right_rounded,
             size: style.fontSize,
-            color: style.secondary,
+            color: secondary,
           ),
           SizedBox(width: style.fontSize * .25),
           Flexible(
@@ -742,7 +844,7 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: KColors.bgElevated2,
+      color: KColors.overlay(.14),
       borderRadius: BorderRadius.circular(style.fontSize),
     ),
     child: Padding(
@@ -777,34 +879,50 @@ class _NewMessages extends StatelessWidget {
   final bool paused;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: KColors.accent,
-    shape: const StadiumBorder(),
-    child: InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: onPressed,
+  Widget build(BuildContext context) => KFocusable(
+    onActivate: onPressed,
+    radius: 999,
+    light: false,
+    semanticLabel: text,
+    builder: (context, active) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: KColors.focusFill,
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: [
+          BoxShadow(
+            color: KColors.sunken.withValues(alpha: .4),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: style.fontSize,
-          vertical: style.fontSize * .45,
+          vertical: style.fontSize * .5,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              paused ? Icons.pause_rounded : Icons.arrow_downward_rounded,
-              size: style.fontSize * 1.1,
-              color: KColors.onAccent,
-            ),
-            SizedBox(width: style.fontSize * .4),
-            Text(
-              text,
-              style: style.body.copyWith(
-                color: KColors.onAccent,
-                fontWeight: FontWeight.w600,
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                paused ? Icons.pause_rounded : Icons.arrow_downward_rounded,
+                size: style.fontSize * 1.15,
+                color: KColors.focusLabel,
               ),
-            ),
-          ],
+              SizedBox(width: style.fontSize * .4),
+              Flexible(
+                child: Text(
+                  text,
+                  style: style.body.copyWith(
+                    height: 1.2,
+                    color: KColors.focusLabel,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),

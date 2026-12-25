@@ -17,8 +17,9 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
-import '../widgets/settings_tiles.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
 
 /// `+ 12`, `− 28`, `+ 0`.
 String signedOffset(int n) => n < 0 ? '− ${-n}' : '+ $n';
@@ -200,102 +201,94 @@ class _FolderRulesSectionState extends State<FolderRulesSection> {
       ('anime', l.reviewKindAnime),
     ];
     final series = r.kind != 'movie';
+    final kindName = kinds.where((k) => k.$1 == r.kind).firstOrNull?.$2 ?? '';
+    // Closed, and the row says how it stands (DSN-054): nothing to touch
+    // here unless the episodes land in the wrong place.
     return FocusTraversalGroup(
-      child: Column(
+      child: FormMore(
         key: const ValueKey('folder-rules'),
-        crossAxisAlignment: CrossAxisAlignment.start,
+        rowKey: const ValueKey('folder-rules-open'),
+        title: l.reviewFolderSection,
+        detail: [
+          kindName,
+          if (series) numberingSummary(l, r.numbering),
+        ].join(' · '),
         children: [
-          Text(l.reviewFolderSection, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Text(l.reviewKindLabel, style: theme.textTheme.labelMedium),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (kind, label) in kinds)
-                _Choice(
-                  key: ValueKey('folder-kind-$kind'),
-                  label: label,
-                  selected: r.kind == kind,
-                  onPressed: _busy || r.kind == kind
-                      ? null
-                      : () => _setKind(kind, label),
-                ),
-            ],
+          FormChoices<String>(
+            label: l.reviewKindLabel,
+            value: r.kind,
+            options: {for (final (kind, label) in kinds) kind: label},
+            keyOf: (kind) => ValueKey('folder-kind-$kind'),
+            onChanged: (kind) {
+              if (_busy || kind == r.kind) return;
+              _setKind(kind, kinds.firstWhere((k) => k.$1 == kind).$2);
+            },
           ),
           if (series) ...[
-            const SizedBox(height: 14),
-            Text(l.reviewNumberingLabel, style: theme.textTheme.labelMedium),
-            const SizedBox(height: 4),
+            Text(l.reviewNumberingLabel, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 6),
             if (!_editing)
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    numberingSummary(l, r.numbering),
-                    key: const ValueKey('folder-numbering-summary'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  KButton(
-                    key: const ValueKey('folder-numbering-edit'),
-                    label: l.reviewNumberingEdit,
-                    icon: Icons.tune,
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            _reset();
-                            setState(() => _editing = true);
-                          },
-                  ),
-                ],
-              )
-            else
-              _editor(l, theme),
-          ],
-          if (r.rules.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            for (final rule in r.rules)
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Wrap(
+                  spacing: 14,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Icon(
-                      Icons.folder_outlined,
-                      size: 18,
-                      color: KColors.textTertiary,
+                    Text(
+                      numberingSummary(l, r.numbering),
+                      key: const ValueKey('folder-numbering-summary'),
+                      style: theme.textTheme.bodyLarge,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        rule.folder.isEmpty
-                            ? l.reviewFolderRuleSource
-                            : l.reviewFolderRule(rule.folder),
-                        key: ValueKey('folder-rule-${rule.id}'),
-                        style: theme.textTheme.bodySmall,
-                      ),
+                    KButton(
+                      key: const ValueKey('folder-numbering-edit'),
+                      label: l.reviewNumberingEdit,
+                      icon: Icons.tune_rounded,
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              _reset();
+                              setState(() => _editing = true);
+                            },
                     ),
                   ],
                 ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _editor(l, theme),
+              ),
+          ],
+          if (r.rules.isNotEmpty) ...[
+            for (final rule in r.rules)
+              FormNote(
+                key: ValueKey('folder-rule-${rule.id}'),
+                rule.folder.isEmpty
+                    ? l.reviewFolderRuleSource
+                    : l.reviewFolderRule(rule.folder),
+                icon: Icons.folder_outlined,
+                gap: 8,
               ),
             const SizedBox(height: 4),
-            KButton(
-              key: const ValueKey('folder-forget'),
-              label: l.reviewFolderForget,
-              icon: Icons.link_off,
-              onPressed: _busy ? null : _forget,
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KButton(
+                key: const ValueKey('folder-forget'),
+                label: l.reviewFolderForget,
+                icon: Icons.link_off_rounded,
+                onPressed: _busy ? null : _forget,
+              ),
             ),
+            const SizedBox(height: 14),
           ],
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(bottom: 14),
               child: CalmErrorText(
                 _error!,
                 textKey: const ValueKey('folder-error'),
-                style: theme.textTheme.bodySmall,
+                style: rowDetailStyle(context),
               ),
             ),
         ],
@@ -320,9 +313,9 @@ class _FolderRulesSectionState extends State<FolderRulesSection> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.end,
           children: [
-            Text(l.reviewNumberingInName, style: theme.textTheme.bodyMedium),
+            _Beside(l.reviewNumberingInName),
             _NumberField(
               fieldKey: const ValueKey('folder-offset'),
               lessKey: const ValueKey('folder-offset-less'),
@@ -333,11 +326,10 @@ class _FolderRulesSectionState extends State<FolderRulesSection> {
               onLess: () => _stepOffset(-1),
               onMore: () => _stepOffset(1),
             ),
-            Text(
+            _Beside(
               _absolute
                   ? l.reviewNumberingIsAbsolute
                   : l.reviewNumberingIsSeason,
-              style: theme.textTheme.bodyMedium,
             ),
             if (!_absolute)
               _NumberField(
@@ -356,30 +348,31 @@ class _FolderRulesSectionState extends State<FolderRulesSection> {
         Text(
           example,
           key: const ValueKey('folder-numbering-example'),
-          style: theme.textTheme.bodySmall,
+          style: rowDetailStyle(context)?.copyWith(color: KColors.textPrimary),
         ),
         const SizedBox(height: 6),
-        SettingsSwitchTile(
+        FormSwitch(
           key: const ValueKey('folder-absolute'),
-          icon: Icons.format_list_numbered,
           title: l.reviewNumberingAbsolute,
-          subtitle: l.reviewNumberingAbsoluteHint,
+          detail: l.reviewNumberingAbsoluteHint,
           value: _absolute,
           onChanged: (v) => setState(() => _absolute = v),
         ),
         const SizedBox(height: 6),
-        Text(l.reviewNumberingHint, style: theme.textTheme.bodySmall),
+        Text(l.reviewNumberingHint, style: rowDetailStyle(context)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 10,
           runSpacing: 10,
           children: [
-            KButton(
-              key: const ValueKey('folder-numbering-apply'),
-              label: l.reviewNumberingApply,
-              icon: Icons.check,
-              primary: true,
-              onPressed: _busy || !_dirty ? null : _apply,
+            Opacity(
+              opacity: _busy || !_dirty ? .4 : 1,
+              child: KButton(
+                key: const ValueKey('folder-numbering-apply'),
+                label: l.reviewNumberingApply,
+                icon: Icons.check_rounded,
+                onPressed: _busy || !_dirty ? null : _apply,
+              ),
             ),
             KButton(
               key: const ValueKey('folder-numbering-cancel'),
@@ -394,70 +387,6 @@ class _FolderRulesSectionState extends State<FolderRulesSection> {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// A choice chip of the type switch.
-class _Choice extends StatelessWidget {
-  const _Choice({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return KFocusable(
-      onActivate: onPressed,
-      radius: 999,
-      light: false,
-      focusScale: 1.0,
-      selected: selected,
-      semanticLabel: label,
-      builder: (context, focused) {
-        final Color bg, fg;
-        if (focused) {
-          bg = KColors.focusFill;
-          fg = KColors.focusLabel;
-        } else if (selected) {
-          bg = KColors.accent;
-          fg = KColors.onAccent;
-        } else {
-          bg = KColors.onArt.withValues(alpha: .12);
-          fg = KColors.onArt;
-        }
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: ExcludeSemantics(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (selected) ...[
-                  Icon(Icons.check, size: 16, color: fg),
-                  const SizedBox(width: 6),
-                ],
-                ExcludeSemantics(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.labelLarge?.copyWith(color: fg),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }
@@ -494,97 +423,88 @@ class _NumberField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Row(
+    return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        _StepButton(
-          key: lessKey,
-          icon: Icons.remove,
-          label: '${l.reviewNumberingLess}: $label',
-          onPressed: onLess,
-        ),
-        const SizedBox(width: 4),
-        SizedBox(
-          width: 96,
-          child: Shortcuts(
-            shortcuts: const {
-              SingleActivator(
-                LogicalKeyboardKey.arrowUp,
-              ): DirectionalFocusIntent(
-                TraversalDirection.up,
-                ignoreTextFields: false,
-              ),
-              SingleActivator(
-                LogicalKeyboardKey.arrowDown,
-              ): DirectionalFocusIntent(
-                TraversalDirection.down,
-                ignoreTextFields: false,
-              ),
-            },
-            child: TextField(
-              key: fieldKey,
-              controller: controller,
-              textAlign: TextAlign.center,
-              keyboardType: TextInputType.numberWithOptions(signed: signed),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(
-                  RegExp(signed ? r'^-?\d{0,5}' : r'^\d{0,4}'),
+        ExcludeSemantics(child: Text(label, style: rowDetailStyle(context))),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            RowButton(
+              key: lessKey,
+              icon: Icons.remove_rounded,
+              label: '${l.reviewNumberingLess}: $label',
+              filled: true,
+              onPressed: onLess,
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              // Room for «as in the name».
+              width: hint == null ? 84 : 132,
+              child: Shortcuts(
+                shortcuts: const {
+                  SingleActivator(
+                    LogicalKeyboardKey.arrowUp,
+                  ): DirectionalFocusIntent(
+                    TraversalDirection.up,
+                    ignoreTextFields: false,
+                  ),
+                  SingleActivator(
+                    LogicalKeyboardKey.arrowDown,
+                  ): DirectionalFocusIntent(
+                    TraversalDirection.down,
+                    ignoreTextFields: false,
+                  ),
+                },
+                child: Semantics(
+                  label: label,
+                  child: TextField(
+                    key: fieldKey,
+                    controller: controller,
+                    textAlign: TextAlign.center,
+                    keyboardType: TextInputType.numberWithOptions(
+                      signed: signed,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(signed ? r'^-?\d{0,5}' : r'^\d{0,4}'),
+                      ),
+                    ],
+                    decoration: InputDecoration(hintText: hint, isDense: true),
+                  ),
                 ),
-              ],
-              decoration: InputDecoration(
-                labelText: label,
-                hintText: hint,
-                isDense: true,
-                floatingLabelBehavior: FloatingLabelBehavior.always,
               ),
             ),
-          ),
-        ),
-        const SizedBox(width: 4),
-        _StepButton(
-          key: moreKey,
-          icon: Icons.add,
-          label: '${l.reviewNumberingMore}: $label',
-          onPressed: onMore,
+            const SizedBox(width: 6),
+            RowButton(
+              key: moreKey,
+              icon: Icons.add_rounded,
+              label: '${l.reviewNumberingMore}: $label',
+              filled: true,
+              onPressed: onMore,
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _StepButton extends StatelessWidget {
-  const _StepButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
+/// Words of the sentence, on the line of the fields and not of their names.
+class _Beside extends StatelessWidget {
+  const _Beside(this.text);
 
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
+  final String text;
 
   @override
-  Widget build(BuildContext context) => KFocusable(
-    onActivate: onPressed,
-    radius: 999,
-    light: false,
-    focusScale: 1.0,
-    semanticLabel: label,
-    builder: (context, focused) => Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: focused
-            ? KColors.focusFill
-            : KColors.onArt.withValues(alpha: .12),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        icon,
-        size: 20,
-        color: focused ? KColors.focusLabel : KColors.onArt,
-      ),
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 44),
+    child: Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
     ),
   );
 }

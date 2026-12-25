@@ -122,6 +122,35 @@ void main() {
     expect(find.byType(StartMark), findsNothing);
   });
 
+  testWidgets(
+    'Kinolune OS: at once, the moon of the boot screen in its place',
+    (tester) async {
+      StartScreen.afterBoot = true;
+      addTearDown(() => StartScreen.afterBoot = false);
+      addTearDown(tester.view.reset);
+      Widget? shown;
+      StartScreen.arm(run: (w) => shown = w);
+      await tester.pump(const Duration(milliseconds: 1));
+      await _load(tester);
+      // Pixels of the screen, whatever the scale of the interface is. The moon
+      // is 388 of the 480 pixels of its picture, on the boot screen 200 or 400.
+      for (final (size, ratio, moon) in [
+        (const Size(1920, 1080), 1.0, 200),
+        (const Size(3840, 2160), 2.0, 400),
+        (const Size(3840, 2160), 1.0, 400),
+        (const Size(1024, 768), 1.0, 200),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = ratio;
+        await tester.pumpWidget(shown!);
+        final box = tester.getRect(find.byType(Image).first);
+        expect(box.width * ratio * 388 / 480, closeTo(moon, 1));
+        expect(box.center.dx * ratio, closeTo(size.width / 2, .5));
+        expect(box.center.dy * ratio, closeTo(size.height * 500 / 1080, .5));
+      }
+    },
+  );
+
   testWidgets('an error screen is not covered later', (tester) async {
     var runs = 0;
     StartScreen.arm(run: (_) => runs++);

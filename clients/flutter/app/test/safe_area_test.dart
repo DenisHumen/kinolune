@@ -37,6 +37,10 @@ double _headerTop(WidgetTester t, Section s) {
         )
         .reduce((a, b) => a < b ? a : b);
   }
+  // DSN-054: Streams begins with its tabs over the picture.
+  if (s == Section.twitch) {
+    return t.getTopLeft(find.byKey(const ValueKey('twitch-tab-home'))).dy;
+  }
   final title = find.descendant(
     of: find.byType(PageTitle),
     matching: find.byType(Text),
