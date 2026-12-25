@@ -29,7 +29,6 @@ type Bootc interface {
 	Check(ctx context.Context) error
 	Download(ctx context.Context) error
 	Unlock(ctx context.Context) error
-	Upgrade(ctx context.Context) error
 	Switch(ctx context.Context, image string) error
 	Rollback(ctx context.Context) error
 }
@@ -55,6 +54,28 @@ var (
 	// ErrHalted: the rollout of this update is stopped (DIST-012).
 	ErrHalted = errors.New("the rollout of this update is halted")
 )
+
+// Codes of the failures that are told to the person in their language: the
+// screens translate the code, the message stays for the log (BUG-380).
+const (
+	// CodeReplaced: another version (OpError.Version) is out instead of the
+	// chosen one, choose again.
+	CodeReplaced = "version-replaced"
+	// CodeWithdrawn: the chosen version (OpError.Version) is not in the
+	// registry any more.
+	CodeWithdrawn = "version-withdrawn"
+)
+
+// versionError: the version the person agreed to is not the one that could
+// be installed now, so nothing is.
+type versionError struct{ code, version string }
+
+func (e versionError) Error() string {
+	if e.code == CodeWithdrawn {
+		return "version " + e.version + " is no longer in the registry"
+	}
+	return "the chosen version was replaced by " + e.version + ": choose again"
+}
 
 // Rollout decides whether this device installs an update now (DIST-012,
 // rollout.Source). Nil: every update is installed as soon as it is found.
@@ -119,9 +140,21 @@ type Operation struct {
 
 // OpError is the last failed operation.
 type OpError struct {
-	Op      string    `json:"op"`
-	Message string    `json:"message"`
+	Op      string `json:"op"`
+	Message string `json:"message"`
+	// Code and Version: see CodeReplaced; empty for the words of bootc.
+	Code    string    `json:"code,omitempty"`
+	Version string    `json:"version,omitempty"`
 	At      time.Time `json:"at"`
+}
+
+func (a *Agent) opError(op string, err error) *OpError {
+	e := &OpError{Op: op, Message: err.Error(), At: a.cfg.Now()}
+	var v versionError
+	if errors.As(err, &v) {
+		e.Code, e.Version = v.code, v.version
+	}
+	return e
 }
 
 // ApplyRecord remembers the last applied update across the reboot.
@@ -142,6 +175,12 @@ type state struct {
 	LastAttempt time.Time `json:"last_attempt,omitzero"`
 	// PendingApply: the user asked to apply in the next maintenance window.
 	PendingApply bool `json:"pending_apply"`
+	// PendingDigest is the version that request was made for: another one
+	// is not installed in its name (BUG-380).
+	PendingDigest string `json:"pending_digest,omitempty"`
+	// Halted is the digest whose rollout was last seen stopped. A version
+	// that waits here and was halted gives way to a newer one.
+	Halted string `json:"halted,omitempty"`
 	// Downloaded is the digest staged with --download-only and not yet
 	// unlocked (for bootc versions that do not report downloadOnly).
 	Downloaded string       `json:"downloaded,omitempty"`
@@ -166,6 +205,12 @@ type Agent struct {
 	host         *bootc.Host
 	hostErr      error
 	failedAt     map[string]time.Time
+	// gone: a check found this digest, but the registry no longer serves it
+	// (the tag moved back). bootc keeps naming it; the next check asks again.
+	gone string
+	// undelivered: this newer digest could not be downloaded; what is
+	// downloaded already is offered meanwhile.
+	undelivered  string
 	lastPostpone time.Time
 	varState     *varsnap.State
 	varErr       error
@@ -368,6 +413,46 @@ func (a *Agent) refresh(ctx context.Context) *bootc.Host {
 	return h
 }
 
+// newer returns the version to download: nil when there is none, or when the
+// staged one stays because it is already on its way. Caller holds a.mu.
+func (a *Agent) newer(h *bootc.Host) *bootc.ImageStatus {
+	av := h.Available()
+	if av == nil || av.ImageDigest == a.gone {
+		return nil
+	}
+	s := h.Status.Staged
+	if s == nil || s.Digest() == a.st.Halted {
+		return av
+	}
+	// Unlocked: the next restart installs it. Asked for in the window: the
+	// person chose this version, a newer one comes after it.
+	if !a.locked(s) || (a.st.PendingApply && a.st.PendingDigest == s.Digest()) {
+		return nil
+	}
+	return av
+}
+
+// offered returns the version the status shows and an apply installs.
+// Caller holds a.mu.
+func (a *Agent) offered(h *bootc.Host) *bootc.ImageStatus {
+	s := h.Status.Staged
+	if av := a.newer(h); av != nil {
+		asked := a.st.PendingApply && a.st.PendingDigest == av.ImageDigest
+		if s == nil || asked || av.ImageDigest != a.undelivered {
+			return av
+		}
+	}
+	if s == nil {
+		return nil
+	}
+	return s.Image
+}
+
+// locked: downloaded, and a restart does not install it. Caller holds a.mu.
+func (a *Agent) locked(s *bootc.BootEntry) bool {
+	return s.DownloadOnly || (a.st.Downloaded != "" && a.st.Downloaded == s.Digest())
+}
+
 // phase computes the update phase; caller holds a.mu.
 func (a *Agent) phase(h *bootc.Host) string {
 	if h == nil {
@@ -376,16 +461,16 @@ func (a *Agent) phase(h *bootc.Host) string {
 	if h.Status.RollbackQueued {
 		return PhaseRollbackQueued
 	}
-	if s := h.Status.Staged; s != nil {
-		if s.DownloadOnly || (a.st.Downloaded != "" && a.st.Downloaded == s.Digest()) {
-			return PhaseDownloaded
-		}
-		return PhaseStaged
-	}
-	if h.Available() != nil {
+	s, off := h.Status.Staged, a.offered(h)
+	switch {
+	case off != nil && off.ImageDigest != s.Digest():
 		return PhaseAvailable
+	case s == nil:
+		return PhaseUpToDate
+	case a.locked(s):
+		return PhaseDownloaded
 	}
-	return PhaseUpToDate
+	return PhaseStaged
 }
 
 // begin marks kind as running; false if something else runs. Holds a.mu.
@@ -404,7 +489,7 @@ func (a *Agent) finish(kind string, auto bool, started time.Time, err error) {
 	a.op = nil
 	dur := a.cfg.Now().Sub(started)
 	if err != nil {
-		a.st.LastError = &OpError{Op: kind, Message: err.Error(), At: a.cfg.Now()}
+		a.st.LastError = a.opError(kind, err)
 		if auto {
 			a.failedAt[kind] = a.cfg.Now()
 		}
@@ -468,6 +553,7 @@ func (a *Agent) doCheck(ctx context.Context) error {
 	}
 	a.mu.Lock()
 	a.st.LastCheck = a.cfg.Now()
+	a.gone, a.undelivered = "", ""
 	a.mu.Unlock()
 	if h, err := a.bootc.Status(ctx); err == nil {
 		if av := h.Available(); av != nil {
@@ -484,32 +570,62 @@ func (a *Agent) doDownload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if h.Status.Staged != nil {
-		return nil // already downloaded or staged
+	want := a.lockedNewer(h)
+	if want == nil && h.Status.Staged != nil {
+		return nil // already downloaded or staged, nothing newer to take its place
 	}
-	if h.Available() == nil {
+	if want == nil {
 		if err := a.doCheck(ctx); err != nil {
 			return err
 		}
 		if h, err = a.bootc.Status(ctx); err != nil {
 			return err
 		}
-		if h.Available() == nil {
+		if want = a.lockedNewer(h); want == nil {
 			return ErrNoUpdate
 		}
 	}
+	_, err = a.fetch(ctx, h, want)
+	return err
+}
+
+// fetch downloads want, the version newer than h has, behind the lock: no
+// restart installs anything until Unlock. It returns what waits now, which
+// is another version when the tag has moved meanwhile, and the old one (or
+// nil) when the registry took want back.
+func (a *Agent) fetch(ctx context.Context, h *bootc.Host, want *bootc.ImageStatus) (*bootc.BootEntry, error) {
+	old := h.Status.Staged.Digest()
 	if err := a.bootc.Download(ctx); err != nil {
-		return err
+		a.mu.Lock()
+		a.undelivered = want.ImageDigest
+		a.mu.Unlock()
+		return nil, err
 	}
-	h, err = a.bootc.Status(ctx)
+	h, err := a.bootc.Status(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	got := h.Status.Staged.Digest()
 	a.mu.Lock()
-	a.st.Downloaded = h.Status.Staged.Digest()
+	a.st.Downloaded = got
+	a.undelivered = ""
+	if got == old {
+		a.gone = want.ImageDigest
+	}
 	a.mu.Unlock()
-	a.log.Info("update downloaded", "digest", h.Status.Staged.Digest())
-	return nil
+	if got == old {
+		a.log.Warn("the registry no longer has this version", "digest", want.ImageDigest, "staged", got)
+	} else {
+		a.log.Info("update downloaded", "digest", got, "instead_of", old)
+	}
+	return h.Status.Staged, nil
+}
+
+// lockedNewer is newer for callers that do not hold a.mu.
+func (a *Agent) lockedNewer(h *bootc.Host) *bootc.ImageStatus {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.newer(h)
 }
 
 // doApply makes the update the next boot and reboots.
@@ -523,29 +639,42 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 	a.mu.Unlock()
 	switch ph {
 	case PhaseDownloaded:
-		if err := a.bootc.Unlock(ctx); err != nil {
+		if err := a.unlock(ctx); err != nil {
 			return err
 		}
-		a.mu.Lock()
-		a.st.Downloaded = "" // unlocked: from now on a normal staged deployment
-		a.mu.Unlock()
 	case PhaseStaged:
 		// nothing to do: the staged deployment boots next
-	case PhaseAvailable:
-		if err := a.bootc.Upgrade(ctx); err != nil {
-			return err
+	case PhaseAvailable, PhaseUpToDate:
+		if ph == PhaseUpToDate {
+			if err := a.doCheck(ctx); err != nil {
+				return err
+			}
+			if h, err = a.bootc.Status(ctx); err != nil {
+				return err
+			}
 		}
-	case PhaseUpToDate:
-		if err := a.doCheck(ctx); err != nil {
-			return err
-		}
-		if h, err = a.bootc.Status(ctx); err != nil {
-			return err
-		}
-		if h.Available() == nil {
+		want := a.lockedNewer(h)
+		if want == nil {
 			return ErrNoUpdate
 		}
-		if err := a.bootc.Upgrade(ctx); err != nil {
+		// Not a plain `bootc upgrade`: when the registry has nothing newer
+		// than the version that waits here, that unlocks it, and the next
+		// restart installs what nobody agreed to.
+		got, err := a.fetch(ctx, h, want)
+		if err != nil {
+			if !auto && h.Status.Staged != nil {
+				a.forgetWindow(want.ImageDigest)
+			}
+			return err
+		}
+		switch got.Digest() {
+		case want.ImageDigest:
+		case h.Status.Staged.Digest():
+			return versionError{CodeWithdrawn, want.Version}
+		default:
+			return versionError{CodeReplaced, got.Image.Version}
+		}
+		if err := a.unlock(ctx); err != nil {
 			return err
 		}
 	default:
@@ -575,13 +704,35 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 		rec.Version = h.Status.Staged.Image.Version
 	}
 	a.mu.Lock()
-	a.st.PendingApply = false
+	a.st.PendingApply, a.st.PendingDigest = false, ""
 	a.st.Downloaded = ""
 	a.st.LastApply = rec
 	a.saveState()
 	a.mu.Unlock()
 	a.log.Info("rebooting into the update", "digest", rec.Digest, "version", rec.Version, "auto", auto)
 	return a.reboot.Reboot(ctx)
+}
+
+// unlock lets the next restart install the downloaded version.
+func (a *Agent) unlock(ctx context.Context) error {
+	if err := a.bootc.Unlock(ctx); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.st.Downloaded = "" // unlocked: from now on a normal staged deployment
+	a.mu.Unlock()
+	return nil
+}
+
+// forgetWindow: «install now» was pressed for the version asked for in the
+// window and it could not be downloaded. The press took the place of that
+// request, so the version that is here already can be offered.
+func (a *Agent) forgetWindow(digest string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.st.PendingDigest == digest {
+		a.st.PendingApply, a.st.PendingDigest = false, ""
+	}
 }
 
 // --- public API ---------------------------------------------------------
@@ -608,7 +759,12 @@ func (a *Agent) Apply(when string) (*Operation, error) {
 		return &op, err
 	case "maintenance":
 		a.mu.Lock()
-		a.st.PendingApply = true
+		a.st.PendingApply, a.st.PendingDigest = true, ""
+		if a.host != nil {
+			if off := a.offered(a.host); off != nil {
+				a.st.PendingDigest = off.ImageDigest
+			}
+		}
 		a.saveState()
 		a.mu.Unlock()
 		a.log.Info("update will be applied in the maintenance window")
@@ -629,13 +785,10 @@ func (a *Agent) halted() bool {
 		return false
 	}
 	digest := ""
-	switch {
-	case h.Status.Staged != nil:
-		digest = h.Status.Staged.Digest()
-	case h.Available() != nil:
-		digest = h.Available().ImageDigest
-	}
 	a.mu.Lock()
+	if off := a.offered(h); off != nil {
+		digest = off.ImageDigest
+	}
 	channel := a.settings.Channel
 	a.mu.Unlock()
 	return digest != "" && !a.released(a.ctx, channel, digest, true)
@@ -645,7 +798,34 @@ func (a *Agent) halted() bool {
 func (a *Agent) CancelPending() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.st.PendingApply = false
+	a.st.PendingApply, a.st.PendingDigest = false, ""
+	a.saveState()
+}
+
+// bindPending keeps «install in the window» about the version it was made
+// for. When that version can no longer be installed (a newer one took its
+// place before the download, or it was halted and a newer one is out), the
+// request is dropped and the person is told: another version is not
+// installed in its name. Caller holds a.mu.
+func (a *Agent) bindPending(h *bootc.Host) {
+	off := a.offered(h)
+	if !a.st.PendingApply || off == nil || off.ImageDigest == a.st.PendingDigest {
+		return
+	}
+	if a.st.PendingDigest == "" {
+		a.st.PendingDigest = off.ImageDigest // asked before a check, or by an older agent
+		a.saveState()
+		return
+	}
+	asked := a.st.PendingDigest
+	a.log.Warn("the version asked for in the window was replaced, the request is dropped",
+		"asked", asked, "now", off.ImageDigest, "version", off.Version)
+	a.st.PendingApply, a.st.PendingDigest = false, ""
+	why := versionError{CodeReplaced, off.Version}
+	if av := h.Available(); av != nil && av.ImageDigest == asked && asked == a.gone {
+		why = versionError{CodeWithdrawn, av.Version}
+	}
+	a.st.LastError = a.opError(OpApply, why)
 	a.saveState()
 }
 
@@ -667,7 +847,7 @@ func (a *Agent) Rollback(reboot bool) (Operation, error) {
 			a.log.Info("rollback queued", "to", h.Status.Rollback.Digest())
 		}
 		a.mu.Lock()
-		a.st.PendingApply = false
+		a.st.PendingApply, a.st.PendingDigest = false, ""
 		a.st.Downloaded = ""
 		a.saveState()
 		a.mu.Unlock()
@@ -729,6 +909,7 @@ func (a *Agent) SetSettings(p settings.Patch) (settings.Settings, *Operation, er
 		}
 		a.mu.Lock()
 		a.st.Downloaded = ""
+		a.st.PendingDigest = "" // «in the window» now means the new channel
 		a.mu.Unlock()
 		return nil
 	})
@@ -769,22 +950,29 @@ func (a *Agent) Tick(ctx context.Context, now time.Time) {
 	}
 	a.confirmVar(ctx, h)
 	a.mu.Lock()
-	ph := a.phase(h)
+	a.bindPending(h)
+	next := a.newer(h)
 	pending := a.st.PendingApply
 	a.mu.Unlock()
 
-	if ph == PhaseAvailable && (s.Auto != settings.AutoOff || pending) && retry(OpDownload) &&
-		a.released(ctx, s.Channel, h.Available().ImageDigest, pending) {
+	// Also with an older version downloaded: the newer one takes its place.
+	if next != nil && !h.Status.RollbackQueued && (s.Auto != settings.AutoOff || pending) && retry(OpDownload) &&
+		a.released(ctx, s.Channel, next.ImageDigest, pending) {
 		if err := a.run(ctx, OpDownload, true, a.doDownload); err != nil {
 			return
 		}
 		if h = a.refresh(ctx); h == nil {
 			return
 		}
-		a.mu.Lock()
-		ph = a.phase(h)
-		a.mu.Unlock()
 	}
+
+	// The decision above may have stopped the version that waits, and the
+	// download may have brought another one than was asked for.
+	a.mu.Lock()
+	a.bindPending(h)
+	ph := a.phase(h)
+	pending = a.st.PendingApply
+	a.mu.Unlock()
 
 	if !(s.Auto == settings.AutoInstall || pending) {
 		return
@@ -831,6 +1019,13 @@ func (a *Agent) released(ctx context.Context, channel, digest string, byUser boo
 	a.mu.Lock()
 	prev := a.lastRollout
 	a.lastRollout = &d
+	switch {
+	case d.Digest == "":
+	case d.Reason == rollout.ReasonHalted:
+		a.st.Halted = d.Digest
+	case a.st.Halted == d.Digest:
+		a.st.Halted = "" // the same release goes on
+	}
 	a.mu.Unlock()
 	ok := d.Allowed || (byUser && d.Reason != rollout.ReasonHalted)
 	if prev == nil || prev.Reason != d.Reason || prev.Percent != d.Percent || prev.Allowed != d.Allowed {
@@ -967,11 +1162,11 @@ func (a *Agent) Status(ctx context.Context) Status {
 		if s.Booted != nil {
 			s.Update.CurrentVersion = s.Booted.Version
 		}
-		switch {
-		case s.Staged != nil:
+		switch av := a.offered(h); {
+		case av == nil:
+		case av.ImageDigest == h.Status.Staged.Digest():
 			s.Update.Available = s.Staged
-		case h.Available() != nil:
-			av := h.Available()
+		default:
 			s.Update.Available = &Deployment{Image: av.Image.Image, Version: av.Version, Digest: av.ImageDigest, Timestamp: av.Timestamp}
 		}
 	}

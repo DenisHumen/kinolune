@@ -11,6 +11,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_auth_sync.dart';
+import 'package:kinolune/widgets/thing_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -91,11 +92,12 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(
-        of: _row('kdemo-desktop'),
-        matching: find.text(_en.devicesTwitchSignOutHere),
-      ),
-      findsOneWidget,
+      t
+          .widget<RowButton>(
+            find.byKey(const ValueKey('devices-twitch-signout-kdemo-desktop')),
+          )
+          .label,
+      _en.devicesTwitchSignOutHere,
     );
   });
 

@@ -259,8 +259,8 @@ void main() {
     final nav = t.state<NavigatorState>(find.byType(Navigator).last);
     nav.push(MaterialPageRoute<void>(builder: (_) => const DevicesScreen()));
     await settle(t, 10);
-    await t.ensureVisible(find.byKey(const ValueKey('devices-setup-new')));
-    await settle(t, 4);
+    await t.tap(find.byKey(const ValueKey('devices-add')));
+    await settle(t, 8);
     await t.tap(find.byKey(const ValueKey('devices-setup-new')));
     await settle(t, 8);
 
@@ -309,8 +309,8 @@ void main() {
       ),
     );
     await settle(t, 10);
-    await t.ensureVisible(find.text(en.devicesScanQr));
-    await settle(t, 4);
+    await t.tap(find.byKey(const ValueKey('devices-add')));
+    await settle(t, 8);
     await t.tap(find.text(en.devicesScanQr));
     await settle(t, 8);
     expect(find.byType(SendSetupScreen), findsOneWidget);

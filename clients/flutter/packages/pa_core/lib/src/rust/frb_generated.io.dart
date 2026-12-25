@@ -42,6 +42,7 @@ import 'api/personal_media.dart';
 import 'api/plex.dart';
 import 'api/plus_token.dart';
 import 'api/profiles.dart';
+import 'api/provider_proxy.dart';
 import 'api/recognition.dart';
 import 'api/remote_access.dart';
 import 'api/remote_config.dart';
@@ -587,6 +588,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  FutureOr<CoreProxyAccess?> Function(bool)
+  dco_decode_DartFn_Inputs_bool_Output_opt_box_autoadd_core_proxy_access_AnyhowException(
+    dynamic raw,
+  );
+
+  @protected
   FutureOr<void> Function(bool)
   dco_decode_DartFn_Inputs_bool_Output_unit_AnyhowException(dynamic raw);
 
@@ -1030,6 +1037,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreProgress dco_decode_box_autoadd_core_progress(dynamic raw);
+
+  @protected
+  CoreProxyAccess dco_decode_box_autoadd_core_proxy_access(dynamic raw);
 
   @protected
   CoreRecordRule dco_decode_box_autoadd_core_record_rule(dynamic raw);
@@ -1723,7 +1733,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreProgress dco_decode_core_progress(dynamic raw);
 
   @protected
+  CoreProviderProxyStatus dco_decode_core_provider_proxy_status(dynamic raw);
+
+  @protected
   CoreProviderWait dco_decode_core_provider_wait(dynamic raw);
+
+  @protected
+  CoreProxyAccess dco_decode_core_proxy_access(dynamic raw);
 
   @protected
   CoreQuickConnect dco_decode_core_quick_connect(dynamic raw);
@@ -2853,6 +2869,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreProgress? dco_decode_opt_box_autoadd_core_progress(dynamic raw);
+
+  @protected
+  CoreProxyAccess? dco_decode_opt_box_autoadd_core_proxy_access(dynamic raw);
 
   @protected
   CoreRemoteInput? dco_decode_opt_box_autoadd_core_remote_input(dynamic raw);
@@ -3994,6 +4013,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreProxyAccess sse_decode_box_autoadd_core_proxy_access(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreRecordRule sse_decode_box_autoadd_core_record_rule(
     SseDeserializer deserializer,
   );
@@ -4869,7 +4893,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreProgress sse_decode_core_progress(SseDeserializer deserializer);
 
   @protected
+  CoreProviderProxyStatus sse_decode_core_provider_proxy_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreProviderWait sse_decode_core_provider_wait(SseDeserializer deserializer);
+
+  @protected
+  CoreProxyAccess sse_decode_core_proxy_access(SseDeserializer deserializer);
 
   @protected
   CoreQuickConnect sse_decode_core_quick_connect(SseDeserializer deserializer);
@@ -6433,6 +6465,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreProxyAccess? sse_decode_opt_box_autoadd_core_proxy_access(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreRemoteInput? sse_decode_opt_box_autoadd_core_remote_input(
     SseDeserializer deserializer,
   );
@@ -7162,6 +7199,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_DartFn_Inputs_bool_Output_opt_box_autoadd_core_proxy_access_AnyhowException(
+    FutureOr<CoreProxyAccess?> Function(bool) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_DartFn_Inputs_bool_Output_unit_AnyhowException(
     FutureOr<void> Function(bool) self,
     SseSerializer serializer,
@@ -7802,6 +7846,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_progress(
     CoreProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_proxy_access(
+    CoreProxyAccess self,
     SseSerializer serializer,
   );
 
@@ -8997,8 +9047,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_progress(CoreProgress self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_provider_proxy_status(
+    CoreProviderProxyStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_provider_wait(
     CoreProviderWait self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_proxy_access(
+    CoreProxyAccess self,
     SseSerializer serializer,
   );
 
@@ -11036,6 +11098,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_progress(
     CoreProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_proxy_access(
+    CoreProxyAccess? self,
     SseSerializer serializer,
   );
 

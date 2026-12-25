@@ -17,12 +17,14 @@
 #  7. update v1 -> v2 and rollback from the session, without a password (alpha-updated); by itself
 #     the machine only downloads; told to install at night it waits for the desktop and for sound;
 #  8. no screen connected: the health checks pass;
-#  9. an update whose session ends, whose automatic login is refused or whose app never starts
+#  9. the recovery mode: an administrator signs in at the keyboard and goes on (BUG-381);
+# 10. an update whose session ends, whose automatic login is refused or whose app never starts
 #     returns to the previous version by itself.
 # Env: ENGINE, QEMU_EXEC (see run-vm.sh), KEEP=1 leaves the VM and registry running,
 #      SHOTS=dir keeps pictures of every step, SWITCH_LIMIT=seconds (10; CI has no GPU and
 #      few cores), SKIP_BUILD=1 takes the images of the last run, ONLY="tv switch ..." runs
-#      only these steps: tv switch crash secret cec boot login update night noscreen rollback;
+#      only these steps: tv switch crash secret cec boot login update night noscreen rescue
+#      rollback;
 #      BROKEN="session login app" are the broken updates of the last step.
 set -euo pipefail
 source "$(dirname "$0")/../scripts/lib.sh"
@@ -112,6 +114,7 @@ app_pid() { vm "pgrep -xo -u ${TV_USER} kinolune"; }
 in_tv() { [[ "$(running)" == tv ]] && app_pid; }
 in_desktop() { [[ "$(running)" == desktop ]]; }
 lit() { [[ "$(scr light | awk '{print ($2 > 0.002)}')" == 1 ]]; }
+written() { [[ "$(scr light | awk '{print ($2 > 0.001)}')" == 1 ]]; } # a few lines of a text console
 new_app() { local p; p="$(app_pid)"; [[ -n "${p}" && "${p}" != "$1" ]]; }
 select_session() { us "/usr/bin/kinolune-session-select $1"; }
 # Asks the desktop to lock itself: "b true" when it did.
@@ -495,7 +498,41 @@ if step noscreen; then
     log "OK no screen connected: health checks pass"
 fi
 
-# --- 9. a broken update rolls back by itself --------------------------------------------------------
+# --- 9. the recovery mode with a real keyboard and screen (BUG-381) --------------------------------
+if step rescue; then
+    vm "useradd -m -G wheel anna && echo anna:${PASSWORD} | chpasswd && rm -f /var/lib/rescued"
+    vm "rpm-ostree kargs --append=systemd.unit=rescue.target" >/dev/null
+    old="$(boot_id)"
+    vm systemctl reboot || true
+    sleep 40 # no SSH in this mode: only the screen tells
+    for _ in $(seq 1 60); do written && break; sleep 2; done
+    sleep 15
+    shot "09-rescue-screen" # also when nothing is there: the picture tells more than the error
+    written || die "nothing on the screen of the recovery mode"
+    shot "09-rescue-sign-in"
+    scr key a n n a ret
+    sleep 2
+    # shellcheck disable=SC2046 # one key per letter
+    scr key $(sed 's/./& /g' <<< "${PASSWORD}") ret
+    sleep 5
+    scr key ret # «Press Enter for maintenance»
+    sleep 2
+    # id > /var/lib/rescued, then exit: the usual start goes on
+    scr key i d spc shift+dot spc slash v a r slash l i b slash r e s c u e d ret
+    sleep 2
+    shot "09-rescue-shell"
+    scr key e x i t ret
+    wait_restart "${old}"
+    [[ "$(vm cat /var/lib/rescued)" == "uid=0(root)"* ]] || die "no root shell in the recovery mode"
+    wait_for 240 "TV mode after the recovery mode" in_tv
+    vm "journalctl -b -t kinolune-rescue -o cat --no-pager | grep -qx 'anna opened the rescue shell'" || die "the journal does not say who signed in"
+    vm "rpm-ostree kargs --delete=systemd.unit=rescue.target; userdel -r anna; rm -f /var/lib/rescued" >/dev/null
+    reboot_vm
+    wait_for 180 "TV mode again" in_tv
+    log "OK an administrator signs in to the recovery mode at the keyboard; exit goes on with the start"
+fi
+
+# --- 10. a broken update rolls back by itself --------------------------------------------------------
 if step rollback; then
     # Only this step decides what is installed and when.
     settings '{"auto":"off"}'

@@ -10,9 +10,9 @@ longest-first greedy rule, so the shards end at about the same time. A file
 missing from the table weighs the median, so new tests are never dropped:
 every file lands in exactly one shard.
 
-  flutter_shard.py list  --dir clients/flutter/app --shards 3 --index 1
+  flutter_shard.py list  --dir clients/flutter/app --shards 4 --index 1
   flutter_shard.py list  --dir clients/flutter/app --shards 2 --index 1 --files impacted.txt
-  flutter_shard.py plan  --dir clients/flutter/app --shards 3
+  flutter_shard.py plan  --dir clients/flutter/app --shards 4
   flutter_shard.py timings report1.json [report2.json ...] > tools/ci/flutter-test-timings.tsv
 
 `--files` limits the plan to the listed test files (paths relative to --dir,

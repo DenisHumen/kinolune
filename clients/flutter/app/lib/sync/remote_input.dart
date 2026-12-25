@@ -23,7 +23,8 @@ import '../l10n/l10n.dart';
 import '../notices/in_app_notices.dart';
 import '../notices/notifier.dart';
 import 'device_sync.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/device_art.dart';
+import '../widgets/form_window.dart';
 
 /// Id of the TV's notice card.
 const remoteInputNoticeId = 'remote-input';
@@ -464,7 +465,6 @@ class _RemoteInputSheetState extends State<RemoteInputSheet> {
   late final _text = TextEditingController(
     text: widget.request.secret ? '' : widget.request.text ?? '',
   );
-  bool _obscured = true;
   bool _closing = false;
 
   @override
@@ -513,92 +513,51 @@ class _RemoteInputSheetState extends State<RemoteInputSheet> {
       RemoteInputField.username => TextInputType.emailAddress,
       _ => TextInputType.text,
     };
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.tv),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      l.remoteInputSheetTitle(
-                        r.deviceName ?? l.remoteInputUnknownDevice,
-                      ),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('remote-input-field'),
-                controller: _text,
-                autofocus: true,
-                obscureText: secret && _obscured,
-                enableSuggestions: !secret,
-                autocorrect: !secret,
-                keyboardType: keyboard,
-                textInputAction: r.field == RemoteInputField.search
-                    ? TextInputAction.search
-                    : TextInputAction.done,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(
-                    256,
-                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                  ),
-                ],
-                onChanged: widget.controller.type,
-                onSubmitted: (t) {
-                  unawaited(widget.controller.submit(t));
-                },
-                decoration: InputDecoration(
-                  labelText: label,
-                  helperText: secret ? l.remoteInputSecretHint : null,
-                  helperMaxLines: 2,
-                  suffixIcon: secret
-                      ? IconButton(
-                          tooltip: _obscured
-                              ? l.remoteInputSecretShow
-                              : l.remoteInputSecretHide,
-                          icon: Icon(
-                            _obscured ? Icons.visibility : Icons.visibility_off,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscured = !_obscured),
-                        )
-                      : null,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    key: const ValueKey('remote-input-cancel'),
-                    onPressed: () => unawaited(widget.controller.cancel()),
-                    child: Text(l.commonCancel),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    key: const ValueKey('remote-input-done'),
-                    onPressed: () =>
-                        unawaited(widget.controller.submit(_text.text)),
-                    child: Text(l.remoteInputDone),
-                  ),
-                ],
-              ),
-            ],
+    return FormWindow(
+      title: l.remoteInputSheetTitle(
+        r.deviceName ?? l.remoteInputUnknownDevice,
+      ),
+      cancelKey: const ValueKey('remote-input-cancel'),
+      onCancel: () => unawaited(widget.controller.cancel()),
+      main: FormAction(
+        key: const ValueKey('remote-input-done'),
+        icon: Icons.check_rounded,
+        label: l.remoteInputDone,
+        onPressed: () => unawaited(widget.controller.submit(_text.text)),
+      ),
+      children: [
+        // The letters go over to the TV as they are typed.
+        Center(
+          child: DevicePath(
+            maxWidth: 240,
+            from: DeviceArt(kind: thisDeviceKind(context), height: 60),
+            to: const DeviceArt(kind: SyncDeviceKind.tv, height: 60),
+            state: PathState.open,
           ),
         ),
-      ),
+        const SizedBox(height: 18),
+        KField(
+          fieldKey: const ValueKey('remote-input-field'),
+          label: label,
+          controller: _text,
+          autofocus: true,
+          secret: secret,
+          keyboardType: keyboard,
+          textInputAction: r.field == RemoteInputField.search
+              ? TextInputAction.search
+              : TextInputAction.done,
+          inputFormatters: [
+            LengthLimitingTextInputFormatter(
+              256,
+              maxLengthEnforcement: MaxLengthEnforcement.enforced,
+            ),
+          ],
+          onChanged: widget.controller.type,
+          onSubmitted: (t) => unawaited(widget.controller.submit(t)),
+          help: secret ? l.remoteInputSecretHint : null,
+          gap: 4,
+        ),
+      ],
     );
   }
 }
@@ -745,10 +704,9 @@ class _RemoteInputHostState extends State<RemoteInputHost>
     if (ctx == null) return;
     _shown = r.session;
     unawaited(
-      showKSheet<void>(
+      showKForm<void>(
         context: ctx,
-        isScrollControlled: true,
-        useSafeArea: true,
+        maxWidth: 460,
         builder: (_) => RemoteInputSheet(controller: phone, request: r),
       ).whenComplete(() {
         if (_shown == r.session) _shown = null;

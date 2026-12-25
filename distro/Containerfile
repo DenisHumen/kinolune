@@ -203,6 +203,7 @@ ARG ALPHA_SIGNATURE_POLICY=auto
 
 RUN set -eux; \
     chmod 0755 /usr/libexec/alpha/* /usr/libexec/kinolune/* /usr/bin/kinolune-session-select \
+        /usr/bin/kinolune-start-sound /usr/lib/greenboot/green.d/*_kinolune_*.sh \
         /usr/lib/greenboot/check/*/*_kinolune_*.sh /usr/lib/greenboot/red.d/*_kinolune_*.sh; \
     chmod -R go-w /etc/ssh/sshd_config.d; \
     rm -f /usr/share/alpha/keys/.gitkeep; \
@@ -241,7 +242,7 @@ RUN set -eux; \
     systemctl --global mask plasma-ksplash.service; \
     systemctl --global preset kinolune-keyring.service; \
     systemctl set-default graphical.target; \
-    systemctl preset plasmalogin.service kinolune-splash-end.service kinolune-session-user.service NetworkManager.service bluetooth.service \
+    systemctl preset plasmalogin.service kinolune-splash-end.service kinolune-session-user.service kinolune-start-sound.service NetworkManager.service bluetooth.service \
         avahi-daemon.service firewalld.service chronyd.service sshd.service \
         alpha-updated.service alpha-updated.socket alpha-updated-session.socket kinolune-boot-progress.service kinolune-update-screen.service \
         alpha-var-restore.service alpha-ssh-firstboot.service \
@@ -347,6 +348,11 @@ RUN set -eux; \
     # stock timer that applies an update and reboots on its own (05 §4.2 p.1).
     # Masked (not just disabled) so a preset or a dependency cannot bring it back.
     systemctl mask bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service; \
+    # As on Desktop above: on a disk made by "bootc install to-disk" (no /boot
+    # partition of its own) this automount can lose an update at shutdown (BUG-310).
+    systemctl mask boot.automount; \
+    # chpasswd of the admin helper runs in its own SELinux domain (BUG-382).
+    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil; \
     # Enable/disable services according to rootfs/usr/lib/systemd/system-preset/.
     # Cockpit is shipped but off; the admin UI turns it on for LAN only (05 §5.1).
     systemctl preset alpha-media.service alpha-admin.service alpha-admin-auth.socket alpha-updated.service alpha-updated.socket \

@@ -20,12 +20,14 @@ import '../services/app_services.dart';
 import '../services/preferences.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/device_art.dart';
 import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
+import '../widgets/k_panel.dart';
 import '../widgets/shift_guard.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'device_sync.dart';
 import 'family_notice.dart';
-import '../widgets/k_overlays.dart';
 
 /// The kind of a device in a sentence.
 String familyJoinKindName(AppLocalizations l, SyncDeviceKind kind) =>
@@ -36,20 +38,6 @@ String familyJoinKindName(AppLocalizations l, SyncDeviceKind kind) =>
       SyncDeviceKind.desktop => l.familyJoinKindDesktop,
       SyncDeviceKind.server => l.familyJoinKindServer,
     };
-
-IconData _kindIcon(SyncDeviceKind kind) => switch (kind) {
-  SyncDeviceKind.phone => Icons.smartphone,
-  SyncDeviceKind.tablet => Icons.tablet_mac,
-  SyncDeviceKind.tv => Icons.tv,
-  SyncDeviceKind.desktop => Icons.computer,
-  SyncDeviceKind.server => Icons.dns,
-};
-
-TextStyle? _codeStyle(ThemeData theme) =>
-    theme.textTheme.headlineSmall?.copyWith(
-      fontFeatures: const [FontFeature.tabularFigures()],
-      letterSpacing: 2,
-    );
 
 // ------------------------------------------------------- trusted device
 
@@ -145,8 +133,9 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
       return;
     }
     unawaited(
-      showKDialog<void>(
+      showKForm<void>(
         context: ctx,
+        maxWidth: 480,
         builder: (_) => FamilyJoinDialog(
           request: request,
           requests: _requests,
@@ -258,61 +247,55 @@ class _FamilyJoinDialogState extends State<FamilyJoinDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final r = widget.request;
-    return AlertDialog(
+    final button = FormFrame.sheetOf(context) || KDensity.of(context).isTv;
+    return FormWindow(
       key: const ValueKey('family-join-dialog'),
-      icon: Icon(_kindIcon(r.kind)),
-      title: Text(l.familyJoinRequestTitle(r.name)),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${familyJoinKindName(l, r.kind)} · ${l.familyJoinRequestBody}',
-              style: theme.textTheme.bodyMedium,
+      title: l.familyJoinRequestTitle(r.name),
+      lead: l.familyJoinRequestBody,
+      locked: _busy,
+      // A sheet has a cross that only closes; the answer «no» is a button
+      // everywhere, and the remote starts there.
+      cancelKey: ValueKey(button ? 'family-join-close' : 'family-join-decline'),
+      cancelLabel: button ? l.networkClose : l.familyJoinDecline,
+      onCancel: button ? _close : () => _answer(widget.onDecline),
+      other: !button
+          ? null
+          : KButton(
+              key: const ValueKey('family-join-decline'),
+              label: l.familyJoinDecline,
+              tall: true,
+              autofocus: true,
+              onPressed: _busy ? null : () => _answer(widget.onDecline),
             ),
-            const SizedBox(height: 14),
-            Center(
-              child: Text(
-                r.shortCode,
-                key: const ValueKey('family-join-code'),
-                style: _codeStyle(theme),
-              ),
-            ),
-            if (widget.canShareSources)
-              ShareSourcesSwitch(
-                value: _share,
-                onChanged: _busy ? null : (v) => setState(() => _share = v),
-              ),
-            if (r.duplicateName) ...[
-              const SizedBox(height: 12),
-              Text(
-                l.familyJoinRequestDuplicate,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: KColors.statusWarning,
-                ),
-              ),
-            ],
-          ],
-        ),
+      main: FormAction(
+        key: const ValueKey('family-join-allow'),
+        label: l.familyJoinAllow,
+        icon: Icons.check_rounded,
+        busy: _busy,
+        onPressed: () => _answer(() => widget.onAllow(_share)),
       ),
-      actions: [
-        KButton(
-          key: const ValueKey('family-join-decline'),
-          label: l.familyJoinDecline,
-          autofocus: true,
-          onPressed: _busy ? null : () => _answer(widget.onDecline),
+      children: [
+        DevicePath(
+          maxWidth: 300,
+          semanticLabel: familyJoinKindName(l, r.kind),
+          from: DeviceArt(kind: r.kind, height: 76, lit: _busy),
+          to: DeviceArt(kind: thisDeviceKind(context), height: 76),
+          state: _busy ? PathState.busy : PathState.idle,
         ),
-        KButton(
-          key: const ValueKey('family-join-allow'),
-          label: l.familyJoinAllow,
-          primary: true,
-          icon: Icons.check,
-          onPressed: _busy ? null : () => _answer(() => widget.onAllow(_share)),
-        ),
+        const SizedBox(height: 18),
+        CodePlate(r.shortCode, textKey: const ValueKey('family-join-code')),
+        const SizedBox(height: 16),
+        if (r.duplicateName)
+          FormNote(
+            l.familyJoinRequestDuplicate,
+            icon: Icons.warning_amber_rounded,
+          ),
+        if (widget.canShareSources)
+          ShareSourcesSwitch(
+            value: _share,
+            onChanged: _busy ? null : (v) => setState(() => _share = v),
+          ),
       ],
     );
   }
@@ -333,12 +316,11 @@ class ShareSourcesSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return SwitchListTile.adaptive(
+    return FormSwitch(
       key: const ValueKey('family-share-sources'),
-      contentPadding: EdgeInsets.zero,
       value: value,
-      title: Text(l.familyShareSources),
-      subtitle: Text(l.familyShareSourcesHint),
+      title: l.familyShareSources,
+      detail: l.familyShareSourcesHint,
       onChanged: onChanged,
     );
   }
@@ -375,12 +357,17 @@ class FamilyJoinOffer extends StatefulWidget {
     this.onJoined,
     this.onLater,
     this.main = false,
+    this.art = true,
     this.poll = const Duration(seconds: 3),
   });
 
   /// The main action of its page: white. On Home and on the first page the
   /// white one is the film's or «Start» (DSN-054).
   final bool main;
+
+  /// The two devices and the way between them. False on a phone's first
+  /// page: it has a picture of its own, and all of it fits the screen.
+  final bool art;
 
   /// Space under the card while it shows.
   final double gapAfter;
@@ -535,16 +522,64 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
           ? const SizedBox.shrink()
           : Padding(
               padding: EdgeInsets.only(bottom: widget.gapAfter),
-              child: DecoratedBox(
+              child: KPanel(
                 key: const ValueKey('family-join-offer'),
-                decoration: BoxDecoration(
-                  color: KColors.bgElevated.withValues(alpha: .92),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: KColors.stroke),
+                borderRadius: BorderRadius.circular(
+                  KDensity.of(context).panelRadius,
                 ),
-                child: Padding(padding: const EdgeInsets.all(18), child: card),
+                padding: const EdgeInsets.all(18),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    if (!widget.art) return card;
+                    final large =
+                        MediaQuery.textScalerOf(context).scale(10) / 10;
+                    // Both devices and the way between them beside the words
+                    // where there is room, above them on a phone.
+                    if (box.maxWidth / large < 520) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: SizedBox(width: 210, child: _art(context)),
+                          ),
+                          const SizedBox(height: 16),
+                          card,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        SizedBox(width: 220, child: _art(context)),
+                        const SizedBox(width: 28),
+                        Expanded(child: card),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
+    );
+  }
+
+  Widget _art(BuildContext context) {
+    final here = thisDeviceKind(context);
+    final done = _stage == _Stage.done;
+    return DevicePath(
+      from: DeviceArt(kind: here, height: 60),
+      to: DeviceArt(
+        kind: here == SyncDeviceKind.tv
+            ? SyncDeviceKind.phone
+            : SyncDeviceKind.tv,
+        height: 60,
+        lit: done,
+      ),
+      state: switch (_stage) {
+        _Stage.offer => PathState.idle,
+        _Stage.waiting => PathState.busy,
+        _Stage.done => PathState.open,
+        _ => PathState.broken,
+      },
     );
   }
 
@@ -675,23 +710,20 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
         ),
         if (_code case final code?) ...[
           const SizedBox(height: 10),
-          Text(
-            l.familyJoinCode(code),
-            key: const ValueKey('family-join-my-code'),
-            style: _codeStyle(theme),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Semantics(
+              label: l.familyJoinCode(code),
+              excludeSemantics: true,
+              child: CodePlate(
+                code,
+                textKey: const ValueKey('family-join-my-code'),
+              ),
+            ),
           ),
         ],
         const SizedBox(height: 12),
-        Row(
-          children: [
-            const SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 12),
-            KButton(label: l.commonCancel, onPressed: _cancel),
-          ],
-        ),
+        KButton(label: l.commonCancel, onPressed: _cancel),
       ],
     );
   }

@@ -8,6 +8,8 @@
 //! 2. **Key** ([`Keys`]): the user's key, else the project key. With no key
 //!    the client serves a stale cache entry or fails with
 //!    [`TmdbError::NoKey`]; the app keeps working on recognised names.
+//!    Without a key of the user's own our service is asked first, for a
+//!    subscriber who turned it on ([`TmdbClient::with_source`], SUB-014).
 //! 3. **Rate limit** ([`RateLimiter`]): token bucket, by default 20 req/s
 //!    with a burst of 20 — half of TMDB's published ~40 req/s.
 //! 4. **Retries** ([`RetryPolicy`]): HTTP 429 → wait `Retry-After` (or
@@ -29,6 +31,7 @@ pub mod model;
 pub mod provider;
 pub mod titles;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -38,7 +41,13 @@ use crate::cache::{CacheEntry, MAX_CACHE_AGE, ProviderCache};
 use crate::clock::Clock;
 use crate::http::{HttpRequest, HttpResponse, HttpTransport};
 use crate::key::{KeySource, Keys};
+use crate::key_source::{ApiKeySource, KeyChoice, Provider};
+use crate::proxy::{Proxied, ProxyTrouble, age};
 use crate::rate::{RateLimit, RateLimiter, RetryPolicy, parse_retry_after};
+
+/// Details without their images, from a service older than the app, are
+/// asked for again after this: it may know the whole question by then.
+const WITHOUT_IMAGES: Duration = Duration::from_secs(24 * 3600);
 
 pub use model::*;
 
@@ -172,6 +181,9 @@ pub struct TmdbClient {
     limiter: RateLimiter,
     /// One request per cache key at a time (LIB-023).
     flight: crate::flight::InFlight,
+    source: ApiKeySource,
+    /// See [`TmdbClient::usable`].
+    had_way: AtomicBool,
 }
 
 impl std::fmt::Debug for TmdbClient {
@@ -201,7 +213,15 @@ impl TmdbClient {
             clock,
             limiter,
             flight: crate::flight::InFlight::default(),
+            source: ApiKeySource::local_free(),
+            had_way: AtomicBool::new(false),
         }
+    }
+
+    /// Asks `source` about every request: it may lead through our service.
+    pub fn with_source(mut self, source: ApiKeySource) -> Self {
+        self.source = source;
+        self
     }
 
     /// A live client: HTTPS via `ureq`, the system clock, the build's project
@@ -210,8 +230,7 @@ impl TmdbClient {
     pub fn live(config: TmdbConfig, user_key: Option<&str>, cache: Arc<dyn ProviderCache>) -> Self {
         Self::new(
             config,
-            crate::key_source::ApiKeySource::local_free()
-                .keys(crate::key_source::Provider::Tmdb, user_key),
+            ApiKeySource::local_free().keys(Provider::Tmdb, user_key),
             Arc::new(crate::http::UreqTransport::new(crate::USER_AGENT)),
             cache,
             Arc::new(crate::clock::SystemClock::default()),
@@ -234,6 +253,22 @@ impl TmdbClient {
     pub fn key_source(&self) -> Option<KeySource> {
         let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
         keys.active().map(|(_, s)| s)
+    }
+
+    /// Requests have a way to go: a key, or our service. It stays true for
+    /// this client when the way through our service closes later (signed
+    /// out, turned off): what it is asked for then fails and is tried again,
+    /// instead of counting as a title TMDB does not know.
+    pub fn usable(&self) -> bool {
+        let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
+        match self.source.choose(Provider::Tmdb, &keys) {
+            KeyChoice::Proxy => {
+                self.had_way.store(true, Ordering::Relaxed);
+                true
+            }
+            KeyChoice::Key(..) => true,
+            KeyChoice::NoKey => self.had_way.load(Ordering::Relaxed),
+        }
     }
 
     /// Deletes cached TMDB responses older than six months (call at
@@ -551,7 +586,7 @@ impl TmdbClient {
         let now = self.clock.unix_secs();
         // Before BUG-260 details were asked for and stored without images:
         // that answer still helps when there is no new one.
-        let earlier_key = request
+        let earlier = request
             .query
             .iter()
             .any(|(k, _)| k == "append_to_response")
@@ -560,8 +595,11 @@ impl TmdbClient {
                 earlier
                     .query
                     .retain(|(k, _)| k != "append_to_response" && k != "include_image_language");
-                format!("{PROVIDER}:{}", earlier.canonical())
+                earlier
             });
+        let earlier_key = earlier
+            .as_ref()
+            .map(|r| format!("{PROVIDER}:{}", r.canonical()));
         let cached = self.cache.get(&cache_key).ok().flatten();
         if let Some(entry) = &cached
             && entry.is_fresh(now)
@@ -579,11 +617,41 @@ impl TmdbClient {
             .filter(|e| stale_ok && e.is_usable(now))
             .map(|e| e.body);
 
-        let secret = {
-            let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
-            match keys.active() {
-                Some((key, _)) => key.clone(),
-                None => return stale.ok_or(TmdbError::NoKey),
+        let keys = self.keys.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut trouble = None;
+        if let Some(route) = self.source.proxy(Provider::Tmdb, &keys) {
+            let patient = keys.active().is_none();
+            let mut said = route.ask(Provider::Tmdb, &request, patient);
+            // Our service may be older than this app and know the details
+            // of a title only without their images. With a key of the build
+            // TMDB itself gives them whole.
+            let mut most = MAX_CACHE_AGE;
+            if patient
+                && said == Proxied::No(ProxyTrouble::Unknown)
+                && let Some(plain) = &earlier
+            {
+                said = route.ask(Provider::Tmdb, plain, patient);
+                most = WITHOUT_IMAGES;
+            }
+            match said {
+                Proxied::Answer(r) if r.status == 200 => {
+                    return Ok(self.keep(&cache_key, class, most, r));
+                }
+                Proxied::Answer(r) => return Err(http_error(&request, &r)),
+                Proxied::No(why) => trouble = Some(why),
+            }
+        }
+        let secret = match (keys.active(), trouble) {
+            (Some((key, _)), _) => key.clone(),
+            (None, why) => {
+                return stale.ok_or(match why {
+                    None => TmdbError::NoKey,
+                    Some(ProxyTrouble::Quota { until_unix, .. }) => TmdbError::RateLimited {
+                        attempts: 1,
+                        retry_after: Some(Duration::from_secs(until_unix.saturating_sub(now))),
+                    },
+                    Some(_) => TmdbError::Transport("the Kinolune+ service does not answer".into()),
+                });
             }
         };
         if secret.is_bearer_token() {
@@ -598,21 +666,7 @@ impl TmdbClient {
         }
 
         match self.send_with_retries(&request) {
-            Ok(mut response) => {
-                if let Some(body) = keep_textless_backdrop(&response.body) {
-                    response.body = body;
-                }
-                let ttl = self.ttl_for(class, &response.body).min(MAX_CACHE_AGE);
-                let fetched_at = self.clock.unix_secs();
-                let entry = CacheEntry {
-                    body: response.body,
-                    fetched_at,
-                    expires_at: fetched_at.saturating_add(ttl.as_secs()),
-                };
-                // A cache write failure must not fail the request.
-                let _ = self.cache.put(PROVIDER, &cache_key, &entry);
-                Ok(entry.body)
-            }
+            Ok(response) => Ok(self.keep(&cache_key, class, MAX_CACHE_AGE, response)),
             Err(e @ (TmdbError::Transport(_) | TmdbError::RateLimited { .. })) => {
                 stale.ok_or_else(|| redact(e, secret.expose()))
             }
@@ -621,6 +675,26 @@ impl TmdbClient {
             }
             Err(e) => Err(redact(e, secret.expose())),
         }
+    }
+
+    /// Caches an answer for `most` at most and returns its body. Its life
+    /// starts when TMDB gave it, not when our service passed it on.
+    fn keep(
+        &self,
+        cache_key: &str,
+        class: TtlClass,
+        most: Duration,
+        mut response: HttpResponse,
+    ) -> String {
+        if let Some(body) = keep_textless_backdrop(&response.body) {
+            response.body = body;
+        }
+        let ttl = self.ttl_for(class, &response.body).min(most);
+        let age = age(&response);
+        let entry = CacheEntry::received(response.body, self.clock.unix_secs(), age, ttl);
+        // A cache write failure must not fail the request.
+        let _ = self.cache.put(PROVIDER, cache_key, &entry);
+        entry.body
     }
 
     fn send_with_retries(&self, request: &HttpRequest) -> Result<HttpResponse, TmdbError> {

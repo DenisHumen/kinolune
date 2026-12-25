@@ -216,6 +216,36 @@ void main() {
     await _done(tester, c);
   });
 
+  testWidgets('desktop: a replaced version is told in the language', (
+    tester,
+  ) async {
+    // The agent answers in English and adds a code (BUG-380).
+    Map<String, dynamic> failed(String code) => {
+      'update': {
+        'state': 'available',
+        'available': {'version': '45.3'},
+        'last_error': {
+          'op': 'apply',
+          'message': 'the chosen version…',
+          if (code.isNotEmpty) ...{'code': code, 'version': '45.3'},
+        },
+      },
+    };
+    for (final (code, text) in [
+      ('version-replaced', 'Замість вибраної версії вийшла 45.3.'),
+      ('version-withdrawn', 'Версію 45.3 більше не роздають.'),
+      ('', 'Остання спроба не вдалася: the chosen version…'),
+      ('new-code', 'Остання спроба не вдалася: the chosen version…'),
+    ]) {
+      final agent = FakeOsAgent()..s = parseAgentStatus(failed(code));
+      final c = await _pump(tester, agent, lang: 'uk');
+      await tester.tap(_key('os-update-icon'));
+      await settle(tester);
+      expect(find.textContaining(text), findsOneWidget, reason: code);
+      await _done(tester, c);
+    }
+  });
+
   testWidgets('tv: the notice takes no focus; the icon opens the menu', (
     tester,
   ) async {
@@ -248,7 +278,7 @@ void main() {
     expect(focusedIn('os-update-icon'), isTrue);
     await pressKey(tester, LogicalKeyboardKey.enter);
     expect(_key('os-update-menu'), findsOneWidget);
-    expect(_key('k-sheet-tv'), findsOneWidget);
+    expect(find.byType(Dialog), findsOneWidget);
     await capture(tester, 'tv-menu-ru');
     // «Обновить» has the focus: OK starts the download.
     expect(focusedIn('os-update-do'), isTrue);

@@ -55,6 +55,9 @@ pipewire-pulseaudio
 pipewire-alsa
 wireplumber
 alsa-sof-firmware
+# The start sound (DIST-045): aplay and amixer, a window for its switch
+alsa-utils
+kdialog
 
 # TV remote over HDMI-CEC (cec-ctl), rights to gamepads
 v4l-utils
@@ -104,6 +107,8 @@ google-noto-sans-devanagari-vf-fonts
 glibc-langpack-en
 glibc-langpack-ru
 glibc-langpack-uk
+# Cyrillic on a screen without a desktop: the recovery mode (BUG-381)
+terminus-fonts-console
 
 # System summary with the Kinolune OS logo (DIST-003)
 fastfetch

@@ -154,7 +154,12 @@ class FormWindow extends StatefulWidget {
     this.place,
     this.padded = true,
     this.locked = false,
+    this.closes = true,
   });
+
+  /// A cross or «Cancel» of its own. False: [main] or [other] already says
+  /// the same («Done», «Later»), two of them would be one question twice.
+  final bool closes;
 
   /// An answer is being saved: no way back or out until it is.
   final bool locked;
@@ -283,7 +288,7 @@ class _FormWindowState extends State<FormWindow> {
             const SizedBox(width: 6),
           ],
           Expanded(child: title),
-          if (sheet)
+          if (sheet && widget.closes)
             RowButton(
               key: widget.cancelKey,
               icon: Icons.close_rounded,
@@ -344,7 +349,8 @@ class _FormWindowState extends State<FormWindow> {
     // On a TV «Cancel» is «Back» of the remote: down from the answers leads
     // to the action itself. A window of nothing but words keeps it to close.
     final hasActions = widget.main != null || widget.other != null;
-    final canCancel = !sheet && !(d.isTv && (hasActions || !widget.padded));
+    final canCancel =
+        widget.closes && !sheet && !(d.isTv && (hasActions || !widget.padded));
     final hasFooter = hasActions || canCancel;
     Widget? ranked(TvFocusRank rank, Widget? child) =>
         child == null ? null : TvFocusPlace(rank, child: child);
@@ -537,6 +543,8 @@ class _KFieldState extends State<KField> {
         inputFormatters: widget.inputFormatters,
         onChanged: widget.onChanged,
         onSubmitted: widget.onSubmitted,
+        // A remote has no finger: no drop to drag the caret with.
+        selectionControls: d.isTv ? emptyTextSelectionControls : null,
         minLines: widget.minLines,
         maxLines: widget.maxLines,
         maxLength: widget.maxLength,

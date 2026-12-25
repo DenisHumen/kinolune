@@ -70,6 +70,8 @@
   "upd.result.pending": "rebooting",
   "upd.result.booted": "booted",
   "upd.result.not-booted": "did not boot, the previous one came back",
+  "upd.err.version-replaced": "The version you chose was replaced by {v}. Nothing was installed: choose the update again.",
+  "upd.err.version-withdrawn": "Version {v} is no longer published. Nothing was installed.",
   "upd.check": "Check for updates",
   "upd.checking": "Checking for updates…",
   "upd.download": "Download update",

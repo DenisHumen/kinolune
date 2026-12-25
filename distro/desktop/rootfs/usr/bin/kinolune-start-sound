@@ -1,0 +1,34 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS Desktop (DIST-045): the switch of the start sound.
+#   kinolune-start-sound on|off     from the next start of the machine
+#   kinolune-start-sound --status   on or off
+#   kinolune-start-sound --dialog   the same as a window (System Settings)
+# Runs as the user, without root.
+set -euo pipefail
+# shellcheck source=/dev/null
+. "${KL_LIB:-/usr/libexec/kinolune/session-lib.sh}"
+file="${KL_STATE}/start-sound"
+status() { [[ "$(cat "${file}" 2>/dev/null)" == off ]] && echo off || echo on; }
+
+case "${1:-}" in
+    on | off) kl_write "${file}" "$1" ;;
+    --status) status ;;
+    --dialog)
+        case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+            ru*) title="Звук при включении" text="Тихий звук, когда компьютер включается" item="Включать звук" ;;
+            uk*) title="Звук під час увімкнення" text="Тихий звук, коли комп’ютер вмикається" item="Вмикати звук" ;;
+            *) title="Start sound" text="A quiet sound when the computer starts" item="Play the sound" ;;
+        esac
+        # Cancel leaves everything as it was.
+        checked="$(kdialog --icon preferences-desktop-sound --title "${title}" \
+            --checklist "${text}" sound "${item}" "$(status)")" || exit 0
+        state=off
+        [[ "${checked}" != *sound* ]] || state=on
+        kl_write "${file}" "${state}"
+        ;;
+    *)
+        sed -n '4,6s/^# *//p' "$0" >&2
+        exit 2
+        ;;
+esac

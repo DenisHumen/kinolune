@@ -624,8 +624,9 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// What recognition still owes (LIB-024): unrecognised files, works
   /// waiting for metadata in `language`, failed works, files waiting for
   /// their headers, unfinished scans. Reads the database only.
-  /// `tmdb_api_key` as in [`CoreMetadataSettings`]: without any TMDB key
-  /// only anime count as waiting.
+  /// `tmdb_api_key` as in [`CoreMetadataSettings`]: when TMDB cannot be
+  /// asked (no key, and not through our service either) only anime count
+  /// as waiting.
   Future<CorePendingWork> pendingWork({
     required String language,
     String? tmdbApiKey,

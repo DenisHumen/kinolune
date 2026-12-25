@@ -49,7 +49,7 @@
 | `POST v1/auth/{provider}/browser` | `{request_id, url, user_code, interval_s, expires_in_s}` — `user_code` показывается на экране (п. 1, «Код подтверждения») |
 | `POST v1/auth/browser/poll` `{request_id}` | 202 — ждём; 200 — как у входа по id-токену; 403 — отказ; 410 — истекло |
 | `GET v1/account` | `{account_id, identities: [{provider, email?}], purchase_ref}` (п. 7) |
-| `GET v1/entitlement` | `{token, plan: free\|plus, until_ms?, exp_ms}` — `token` подписан Ed25519 (формат `pa-plus-token`) |
+| `GET v1/entitlement` | `{token, plan: free\|plus, until_ms?, exp_ms, services}` — `token` подписан Ed25519 (формат `pa-plus-token`); `services` — что наши сервисы дают сейчас, `provider_quota` приложение предлагает только по нему (SUB-014) |
 | `POST v1/auth/logout` | 204 |
 | `DELETE v1/account` | `{deleted, store_subscription_may_continue}` — аккаунт и всё о нём удалены (App Store 5.1.1(v)); подписку в сторе отменяет сам пользователь, экран об этом говорит |
 | `GET v1/account/export` | JSON со всем, что хранит бэкенд (GDPR ст. 20) |

@@ -4,10 +4,12 @@ import 'dart:io';
 
 import 'package:flutter_zxing/flutter_zxing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/thing_row.dart' show RowButton;
 
 /// Whether this device can scan a pairing QR code with its camera: phones
 /// and tablets on Android and iOS. Desktops and TVs type the code (UI-019).
@@ -38,9 +40,23 @@ class _QrScanScreenState extends State<QrScanScreen> {
     final l = context.l10n;
     return Scaffold(
       backgroundColor: KColors.sunken,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: KColors.sunken,
+        backgroundColor: Colors.transparent,
         foregroundColor: KColors.onArt,
+        centerTitle: true,
+        // A drop of glass over the camera, as on the page of a film.
+        leading: Padding(
+          padding: const EdgeInsets.all(6),
+          child: PaGlass(
+            borderRadius: BorderRadius.circular(22),
+            child: RowButton(
+              icon: Icons.close_rounded,
+              label: l.commonCancel,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+        ),
         title: Text(l.devicesScanTitle),
       ),
       body: Theme(
@@ -56,17 +72,30 @@ class _QrScanScreenState extends State<QrScanScreen> {
               tryInverted: true,
               // The frame takes `primaryColor`; the flash button must not sit
               // on the hint.
-              actionButtonsAlignment: Alignment.topRight,
+              actionButtonsAlignment: Alignment.centerRight,
             ),
             Positioned(
               left: 24,
               right: 24,
               // Above the home indicator.
               bottom: 32 + MediaQuery.viewPaddingOf(context).bottom,
-              child: Text(
-                l.devicesScanHint,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: KColors.onArt, fontSize: 16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: PaGlass(
+                    level: PaGlassLevel.thick,
+                    borderRadius: BorderRadius.circular(26),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 14,
+                    ),
+                    child: Text(
+                      l.devicesScanHint,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],

@@ -15,14 +15,15 @@ pub(crate) const MAX_JSON: u64 = 32 << 20;
 /// Largest binary answer read at once (a read-ahead block).
 pub(crate) const MAX_BLOB: u64 = 64 << 20;
 
-/// An answer: status, the `Content-Range`, `Retry-After` and `X-File-Size`
-/// headers, body.
+/// An answer: status, the `Content-Range`, `Retry-After`, `X-File-Size` and
+/// `Age` headers, body.
 #[derive(Debug)]
 pub(crate) struct Response {
     pub(crate) status: u16,
     pub(crate) content_range: Option<String>,
     pub(crate) retry_after: Option<u64>,
     pub(crate) file_size: Option<u64>,
+    pub(crate) age: Option<u64>,
     pub(crate) body: Vec<u8>,
 }
 
@@ -180,6 +181,7 @@ impl Http {
         let content_range = header("content-range");
         let retry_after = header("retry-after").and_then(|v| v.trim().parse().ok());
         let file_size = header("x-file-size").and_then(|v| v.trim().parse().ok());
+        let age = header("age").and_then(|v| v.trim().parse().ok());
         let body = response
             .body_mut()
             .with_config()
@@ -191,6 +193,7 @@ impl Http {
             content_range,
             retry_after,
             file_size,
+            age,
             body,
         })
     }
@@ -296,6 +299,7 @@ mod tests {
             content_range: cr.map(str::to_owned),
             retry_after: None,
             file_size: None,
+            age: None,
             body: body.to_vec(),
         };
         assert_eq!(

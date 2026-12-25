@@ -27,6 +27,10 @@ abstract class Preferences {
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
 
+  /// SUB-014: 'true' — metadata and subtitles through Kinolune+; absent =
+  /// off.
+  static const providerProxy = 'provider_proxy';
+
   /// SUB-030: 'false' turns the anonymous count of installs off; absent =
   /// on.
   static const installCount = 'install_count';

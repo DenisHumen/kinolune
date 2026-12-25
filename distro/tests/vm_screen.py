@@ -4,6 +4,7 @@
 
   vm_screen.py SOCKET shot FILE.png          a picture
   vm_screen.py SOCKET key meta_l+shift+t ... key presses (QEMU qcodes)
+  vm_screen.py SOCKET click X Y              a click, in thousandths of the screen
   vm_screen.py SOCKET light                  mean brightness 0-255, share of lit pixels
   vm_screen.py SOCKET settle SECONDS [KEYS]  press KEYS, if given, and watch the screen: how
                                              long it is black, when it reached the picture
@@ -45,7 +46,8 @@ class Qmp:
 
 
 def sample(qmp: Qmp, folder: str) -> tuple[int, int, bytes]:
-    """Size and every 8th pixel (green channel) of every 8th row."""
+    """Size and every 7th pixel (green channel) of every 7th row. Not every 8th: the letters
+    of the console are 8 by 16, and their first column and row are empty (BUG-381)."""
     path = os.path.join(folder, "frame.ppm")
     qmp("screendump", filename=path)
     with open(path, "rb") as f:
@@ -53,8 +55,8 @@ def sample(qmp: Qmp, folder: str) -> tuple[int, int, bytes]:
     head = data.split(b"\n", 3)
     width, height = map(int, head[1].split())
     pixels = head[3]
-    rows = (pixels[y * width * 3 : (y + 1) * width * 3] for y in range(0, height, 8))
-    return width, height, b"".join(row[1::24] for row in rows)
+    rows = (pixels[y * width * 3 : (y + 1) * width * 3] for y in range(0, height, 7))
+    return width, height, b"".join(row[1::21] for row in rows)
 
 
 def lit(grid: bytes) -> float:
@@ -194,6 +196,13 @@ def main() -> int:
             for combination in args:
                 press(qmp, combination)
                 time.sleep(0.3)
+        elif what == "click":
+            for axis, v in zip("xy", args, strict=True):
+                at = {"type": "abs", "data": {"axis": axis, "value": round(float(v) * 32.767)}}
+                qmp("input-send-event", events=[at])
+            for down in (True, False):
+                qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
+                time.sleep(0.1)
         elif what == "light":
             grid = sample(qmp, folder)[2]
             print(round(sum(grid) / len(grid), 1), round(lit(grid), 4))

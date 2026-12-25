@@ -20,6 +20,7 @@ import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -51,8 +52,14 @@ Future<AppServices> _services({
   profiles: FakeProfiles.demo(kidActive: kid),
 );
 
-String? _shortError(WidgetTester t) =>
-    t.widget<TextField>(_key('personal-new-password')).decoration!.errorText;
+String? _shortError(WidgetTester t) => t
+    .widget<KField>(
+      find.ancestor(
+        of: _key('personal-new-password'),
+        matching: find.byType(KField),
+      ),
+    )
+    .error;
 
 void main() {
   setUpAll(loadAppFonts);
