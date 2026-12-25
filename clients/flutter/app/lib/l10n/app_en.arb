@@ -8805,7 +8805,7 @@
       }
     }
   },
-  "settingsRecommendationsSubtitle": "The “For you now” row on Home follows what and when you watch. All of it is worked out and kept on this device only.",
+  "settingsRecommendationsSubtitle": "The “For you now” row on Home follows what and when you watch",
   "@settingsRecommendationsSubtitle": {
     "description": "Under the title of the section."
   },
@@ -8813,7 +8813,7 @@
   "@settingsRecommendationsSwitch": {
     "description": "LIB-032: Settings section and switch for on-device personal picks."
   },
-  "settingsRecommendationsSwitchSubtitle": "Off: nothing new is remembered and the row is gone. What is remembered stays until you clear it.",
+  "settingsRecommendationsSwitchSubtitle": "All of it is worked out and kept on this device only. Off: nothing new is remembered and the row is gone; what is remembered stays until you clear it.",
   "@settingsRecommendationsSwitchSubtitle": {
     "description": "Under the switch."
   },

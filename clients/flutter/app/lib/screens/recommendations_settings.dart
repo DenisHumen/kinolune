@@ -134,6 +134,7 @@ class _RecommendationsSettingsSectionState
             icon: Icons.auto_awesome_outlined,
             title: l.settingsRecommendationsSwitch,
             subtitle: l.settingsRecommendationsSwitchSubtitle,
+            subtitleLines: 3,
             value: on,
             onChanged: services.setRecommendationsEnabled,
           ),

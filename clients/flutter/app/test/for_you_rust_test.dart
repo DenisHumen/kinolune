@@ -17,7 +17,6 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:pa_player/testing.dart';
 
 import 'support/native_library.dart';
-import 'support/test_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
