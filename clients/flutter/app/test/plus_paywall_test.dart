@@ -454,7 +454,8 @@ void main() {
           expect(_key('kinolune-plus-open'), findsNothing);
           return;
         }
-        expect(_key('kinolune-plus-badge'), findsOneWidget);
+        // The account is free: no badge on its row (DSN-054).
+        expect(_key('kinolune-plus-badge'), findsNothing);
         expect(
           find.descendant(
             of: _key('kinolune-plus-open'),

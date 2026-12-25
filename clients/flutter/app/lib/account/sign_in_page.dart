@@ -215,7 +215,7 @@ class SignInChoice extends StatelessWidget {
             ? CrossAxisAlignment.stretch
             : CrossAxisAlignment.start,
         children: [
-          _Title(l.signInPageTitle, l.signInPageFor, centred: centred),
+          _Title(l.accountPageTitle, l.accountPageFor, centred: centred),
           SizedBox(height: d.isTv ? 24 : 26),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
@@ -230,7 +230,14 @@ class SignInChoice extends StatelessWidget {
                   // The line of the focus stands clear of its neighbour.
                   if (i > 0) SizedBox(height: d.isTv ? 18 : 12),
                   SignInButton(
-                    key: ValueKey('account-sign-in-${w.provider.wire}'),
+                    key: switch (w.provider) {
+                      AccountProvider.apple => const ValueKey(
+                        'account-sign-in-apple',
+                      ),
+                      AccountProvider.google => const ValueKey(
+                        'account-sign-in-google',
+                      ),
+                    },
                     way: w,
                     busy: openingWith == w.provider,
                     autofocus: d.isTv && identical(w, first),
@@ -249,7 +256,7 @@ class SignInChoice extends StatelessWidget {
               if (onSkip != null)
                 KButton(
                   key: const ValueKey('account-skip'),
-                  label: l.signInPageSkip,
+                  label: l.accountPageSkip,
                   onPressed: onSkip,
                 ),
             ],
@@ -279,13 +286,13 @@ class _Legal extends StatelessWidget {
         for (final (key, label, spoken, url) in [
           (
             'account-terms',
-            l.signInPageTerms,
+            l.accountPageTerms,
             l.plusPaywallTerms,
             kPlusTermsUrl,
           ),
           (
             'account-privacy',
-            l.signInPagePrivacy,
+            l.accountPagePrivacy,
             l.plusPaywallPrivacy,
             kPrivacyPolicyUrl,
           ),
@@ -397,12 +404,12 @@ class SignInWaiting extends StatelessWidget {
             : CrossAxisAlignment.start,
         children: [
           _Title(
-            code == null ? l.accountWaitingBrowser : l.signInPageCodeTitle,
+            code == null ? l.accountWaitingBrowser : l.accountPageCodeTitle,
             d.isTv
-                ? l.signInPageByPhone
+                ? l.accountPageByPhone
                 : copyFirst
-                ? l.signInPageCopyFirst
-                : l.signInPageOpened,
+                ? l.accountPageCopyFirst
+                : l.accountPageOpened,
             centred: centred,
           ),
           if (code != null) ...[
@@ -442,7 +449,7 @@ class SignInWaiting extends StatelessWidget {
               if (browser && d.isTv)
                 KButton(
                   key: const ValueKey('account-open-browser'),
-                  label: l.signInPageOpenHere,
+                  label: l.accountPageOpenHere,
                   onPressed: () => onOpen(url),
                 ),
             ],
@@ -453,7 +460,7 @@ class SignInWaiting extends StatelessWidget {
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Text(
-                l.signInPageCodeSafety,
+                l.accountPageCodeSafety,
                 textAlign: centred ? TextAlign.center : TextAlign.start,
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: KColors.textSecondary),
@@ -515,7 +522,7 @@ class _Code extends StatelessWidget {
           const SizedBox(width: 8),
           IconButton(
             key: const ValueKey('account-copy-code'),
-            tooltip: l.signInPageCopy,
+            tooltip: l.accountPageCopy,
             icon: const Icon(Icons.copy_rounded),
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: code));
@@ -544,7 +551,7 @@ class _Status extends StatelessWidget {
       liveRegion: true,
       container: true,
       child: Text(
-        away ? l.signInPageReconnecting : l.signInPageWaiting,
+        away ? l.accountPageReconnecting : l.accountPageWaiting,
         textAlign: centred ? TextAlign.center : TextAlign.start,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
           color: away ? KColors.statusProblem : KColors.textSecondary,
@@ -576,8 +583,8 @@ class _Qr extends StatelessWidget {
             // The remote does not scroll a page of words: on a TV the note
             // is here, where there is room for it.
             d.isTv
-                ? context.l10n.signInPageCodeSafety
-                : context.l10n.signInPageQrHint,
+                ? context.l10n.accountPageCodeSafety
+                : context.l10n.accountPageQrHint,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: KColors.textSecondary),

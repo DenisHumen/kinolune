@@ -321,7 +321,7 @@ class _AccountScreenState extends State<AccountScreen> {
             moon: _moon,
             opened: _opened,
             onOpen: (url) => unawaited(_openPage(url)),
-            onCopied: () => _say(l.signInPageCopied),
+            onCopied: () => _say(l.accountPageCopied),
           ),
           AccountPhase.signedIn => ListView(
             padding: EdgeInsets.fromLTRB(

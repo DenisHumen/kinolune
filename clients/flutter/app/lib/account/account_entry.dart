@@ -47,12 +47,12 @@ class AccountEntry extends StatelessWidget {
         final signedIn = c?.phase == AccountPhase.signedIn;
         return SettingsTile(
           icon: Icons.account_circle_outlined,
-          title: firstRun && !signedIn ? l.signInPageOffer : l.accountTitle,
+          title: firstRun && !signedIn ? l.accountPageOffer : l.accountTitle,
           subtitle: signedIn
               ? c?.account?.label ?? l.accountSignedIn
               : firstRun
-              ? l.signInPageOptional
-              : l.signInPageOptionalShort,
+              ? l.accountPageOptional
+              : l.accountPageOptionalShort,
           subtitleLines: 2,
           onTap: () => openAccount(context),
         );
