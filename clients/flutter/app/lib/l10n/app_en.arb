@@ -2080,6 +2080,15 @@
       }
     }
   },
+  "downloadsSpaceKept": "{size} stays free for the system and other apps: downloads wait rather than take it",
+  "@downloadsSpaceKept": {
+    "description": "Space card of Downloads: how much of the volume downloads never take (5 %, at most 10 GB).",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "downloadsSpaceLow": "Little space left: new downloads wait until some is free",
   "@downloadsSpaceLow": {
     "description": "Downloads screen: warning under the space bar."
@@ -5380,7 +5389,20 @@
   "offlineStateRetrying": "Source unavailable, will retry",
   "offlineStateRunning": "Downloading",
   "offlineStateWaiting": "Waiting",
+  "offlineStateWaitingDisk": "The disk is not connected",
+  "@offlineStateWaitingDisk": {
+    "description": "State of a download: the volume of its folder is gone (unplugged disk, share offline)."
+  },
   "offlineStateWaitingNetwork": "No connection",
+  "offlineStateWaitingReserve": "Waiting for space: {size} is kept free",
+  "@offlineStateWaitingReserve": {
+    "description": "State of a download that would take the space kept free.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "offlineStateWaitingSpace": "Not enough space",
   "offlineStateWaitingWifi": "Waiting for Wi-Fi",
   "offlineStateWatched": "Watched",
