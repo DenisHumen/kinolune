@@ -23,7 +23,7 @@ Full-сборкам нужно скачивать VOD Twitch: сегменты H
 - **Проверка.** Готовый файл читается `pa-probe`; длительность сравнивается с Helix (или с длиной диапазона), допуск 2 %; иначе `duration_mismatch`.
 - **Раскладка.** Одна папка на VOD: `<login> [<user_id>]/<год>/<дата> <название>[ — <часть>] [v<id>]/` с `<база>.mkv`, `.info.json`, `-thumb.jpg`, `.chat.json.gz`. Коммит одной папкой через `StorageManager::commit_file`, группа `twitch:<user_id>`: retention удаляет видео и сайдкары вместе (плоская раскладка 06 §4.3 дала бы четыре элемента на VOD и сломала «последние N»). Шаблон имени и импорт — TWI-019.
 - **Чат.** Хук `ArchiveSource::chat_replay` (TWI-016): вызывается только при флаге `twitch.chat_replay`; результат пишется gzip-ом (`flate2`, MIT/Apache).
-- **Приложение.** `CoreTwitchDownloads` в `pa-frb` открывает очередь `pa-jobs` базы библиотеки с одним обработчиком и место `twitch` (вид `downloads`, резерв 5 %) в `<data>/downloads/twitch`. Кнопка «Скачать» в плеере VOD и список загрузок — только под `AppFlavor.twitchArchive`.
+- **Приложение.** `CoreTwitchDownloads` в `pa-frb` открывает очередь `pa-jobs` базы библиотеки с одним обработчиком и место `twitch` (вид `downloads`, резерв 5 %, но не больше 10 ГБ — [ADR-0067](0067-offline-copies.md), поправка 2026-12-25) в `<data>/downloads/twitch`. Кнопка «Скачать» в плеере VOD и список загрузок — только под `AppFlavor.twitchArchive`.
 
 ## Последствия
 

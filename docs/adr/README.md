@@ -266,6 +266,7 @@
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
 | [NNNN](NNNN-own-audio-engine-on-apple.md) | Музыка на iPhone, iPad и Mac через `pa-audio`: одно ядро, C-интерфейс в `pa_frb`, `AVAudioSourceNode` тянет кадры; при сбое — libmpv | Предложен | MUS-011 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
+| [NNNN](NNNN-pool-snapshots-and-backups.md) | Снимки пулов — btrfs вне шары, «Предыдущие версии» через `shadow_copy2`; резервные копии на USB, S3/B2 и другой NAS — restic с ключом восстановления; защищённые дни не удаляются при нехватке места | Предложен | DIST-027 |
 | [NNNN](NNNN-carplay-lists-from-dart.md) | CarPlay: списки из Dart по каналу, один движок на экран телефона и машины | Предложен | MUS-014 |
 | [NNNN](NNNN-film-haptics-from-mpv-levels.md) | Вибрация в такт звуку: уровни меряет фильтр libmpv и отдаёт через канал, анализ и план — в Dart, играет Core Haptics | Предложен | PLAY-023 |
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |

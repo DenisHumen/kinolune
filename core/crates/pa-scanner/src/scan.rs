@@ -43,6 +43,10 @@ pub struct ScanOptions {
     /// source (NET-023). Rows below a folder that is still there are left
     /// alone; rows below one that is gone are marked missing.
     pub shallow: bool,
+    /// Folders the scan does not enter, with everything below them: they
+    /// are sources of their own (BUG-363). Rows below them are marked
+    /// missing by a full scan.
+    pub skip: Vec<VfsPath>,
 }
 
 impl Default for ScanOptions {
@@ -55,6 +59,7 @@ impl Default for ScanOptions {
             now_ms: None,
             subtree: None,
             shallow: false,
+            skip: Vec::new(),
         }
     }
 }
@@ -273,9 +278,13 @@ pub fn scan(
     }
     let start = options.subtree.clone().unwrap_or_else(VfsPath::root);
     let start_depth = start.components().count();
-    if !start.is_root() && !subtree_scanned(&start, &options.rules) {
-        // A folder the full scan skips (extras, hidden, too deep): nothing
-        // of it is in `files`.
+    let skipped = options
+        .skip
+        .iter()
+        .any(|s| s == &start || is_under(start.as_str(), s));
+    if !start.is_root() && (skipped || !subtree_scanned(&start, &options.rules)) {
+        // A folder the full scan skips (extras, hidden, too deep, another
+        // source): nothing of it is in `files`.
         return Ok(ScanReport {
             now_ms: now,
             elapsed: started.elapsed(),
@@ -305,21 +314,21 @@ pub fn scan(
     };
 
     let stop = Arc::new(AtomicBool::new(false));
-    let shallow = Shallow {
+    let filter = ScanWalk {
         rules: &options.rules,
-        depth: start_depth,
-    };
-    let filter: &dyn WalkFilter = if options.shallow {
-        &shallow
-    } else {
-        &options.rules
+        depth: if options.shallow {
+            start_depth
+        } else {
+            usize::MAX
+        },
+        skip: &options.skip,
     };
     run.shallow = options.shallow;
     let walked = std::thread::scope(|s| {
         let rx = walk::spawn(
             s,
             vfs,
-            filter,
+            &filter,
             start,
             start_depth,
             options.threads,
@@ -372,18 +381,20 @@ struct Run<'c> {
     shallow: bool,
 }
 
-/// The rules of a walk that lists only the start folder.
-struct Shallow<'a> {
+/// The walk of one scan: the rules, the depth it stops at (the start folder
+/// when shallow) and [`ScanOptions::skip`].
+struct ScanWalk<'a> {
     rules: &'a ScanRules,
     depth: usize,
+    skip: &'a [VfsPath],
 }
 
-impl WalkFilter for Shallow<'_> {
+impl WalkFilter for ScanWalk<'_> {
     fn max_depth(&self) -> usize {
         self.depth.min(self.rules.max_depth)
     }
     fn enter(&self, parent: &VfsPath, name: &str) -> bool {
-        WalkFilter::enter(self.rules, parent, name)
+        WalkFilter::enter(self.rules, parent, name) && !walk::skipped(self.skip, parent, name)
     }
     fn keep(&self, name: &str) -> bool {
         WalkFilter::keep(self.rules, name)

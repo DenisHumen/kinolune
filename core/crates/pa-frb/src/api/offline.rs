@@ -142,6 +142,10 @@ pub struct CoreOfflineSettings {
     /// Free space of the volume, if it is available.
     pub available_bytes: Option<i64>,
     pub total_bytes: Option<i64>,
+    /// Free space downloads leave to the system and other apps (BUG-357):
+    /// 5 % of the volume, at most 10 GB. A download that would take from
+    /// it waits (`disk_reserve`).
+    pub reserve_bytes: Option<i64>,
 }
 
 /// A change of the downloads: refresh the list (`id` is the job), or the
@@ -276,6 +280,10 @@ impl CoreOffline {
             used_bytes: usage.as_ref().map_or(0, |u| signed(u.used)),
             available_bytes: usage.as_ref().and_then(|u| u.available).map(signed),
             total_bytes: usage.as_ref().and_then(|u| u.total).map(signed),
+            reserve_bytes: usage
+                .as_ref()
+                .filter(|u| u.total.is_some())
+                .map(|u| signed(u.reserve)),
         })
     }
 
@@ -401,6 +409,22 @@ mod tests {
 
         let next = CoreOffline::open(&lib, path("default")).unwrap();
         assert_eq!(folder(&next), Some(path("large")));
+    }
+
+    /// BUG-357: the page tells how much is kept free, and no big disk
+    /// keeps more than 10 GB. The disk is the real one of this machine.
+    #[test]
+    fn settings_tell_the_reserve() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let lib = CoreLibrary::open(path("l.db")).unwrap();
+        let s = CoreOffline::open(&lib, path("default"))
+            .unwrap()
+            .settings()
+            .unwrap();
+        let share = s.total_bytes.unwrap() / 20;
+        let reserve = s.reserve_bytes.unwrap();
+        assert!((reserve - share.min(10_000_000_000)).abs() <= 1);
     }
 
     #[test]

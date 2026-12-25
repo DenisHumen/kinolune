@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::{Env, exists, wait_until};
 use pa_jobs::{JobContext, JobState, NewJob, PauseReason, RunOutcome, serde_json::json};
-use pa_storage::{Error, Fit, NewItem, StorageManager, wait};
+use pa_storage::{Error, Fit, NewItem, StorageConfig, StorageManager, wait};
 
 const KIND: &str = "offline_copy";
 
@@ -182,6 +182,108 @@ fn reserve_in_percent_and_unavailable_volume() {
     );
     let usage = &env.storage.usage().unwrap()[0];
     assert!(usage.below_reserve() && usage.available.is_none());
+}
+
+const MB: u64 = 1_000_000;
+const GB: u64 = 1000 * MB;
+
+/// The volume of an app with the reserve of its downloads (5 %).
+fn app_env(total: u64) -> Env {
+    Env::with_config(total, StorageConfig::app(), |t| t.reserve_percent(5.0))
+}
+
+/// BUG-357: 5 % of 2 TB is 100 GB; a 72 MB film waited with 87 GB free.
+#[test]
+fn the_app_keeps_at_most_10_gb_free() {
+    let env = app_env(2000 * GB);
+    env.fs.set_external(&env.volume, 1913 * GB);
+    let usage = env.storage.usage().unwrap().remove(0);
+    assert_eq!(usage.reserve, 10 * GB);
+    assert!(!usage.below_reserve());
+    assert_eq!(env.storage.check_fit("dl", 72 * MB), Fit::Fits);
+    // The film and the 10 GB both have to fit.
+    assert_eq!(env.storage.check_fit("dl", 77 * GB), Fit::Fits);
+    assert_eq!(
+        env.storage.check_fit("dl", 77 * GB + 1),
+        Fit::NotNow(wait::DISK_RESERVE)
+    );
+
+    // Another program takes the rest.
+    env.fs.set_external(&env.volume, 1990 * GB + 1);
+    assert!(env.storage.usage().unwrap()[0].below_reserve());
+    assert_eq!(
+        env.storage.check_fit("dl", 1),
+        Fit::NotNow(wait::DISK_RESERVE)
+    );
+}
+
+/// The bound changes nothing on a phone: 5 % is what it was.
+#[test]
+fn small_disks_keep_5_percent() {
+    for (total, reserve) in [
+        (16 * GB, 800 * MB),
+        (32 * GB, 1600 * MB),
+        (64 * GB, 3200 * MB),
+        (128 * GB, 6400 * MB),
+        (200 * GB, 10 * GB),
+        (256 * GB, 10 * GB),
+    ] {
+        let env = app_env(total);
+        assert_eq!(env.storage.usage().unwrap()[0].reserve, reserve);
+        assert_eq!(env.storage.check_fit("dl", total - reserve), Fit::Fits);
+        assert_eq!(
+            env.storage.check_fit("dl", total - reserve + 1),
+            Fit::Never(wait::TOO_LARGE)
+        );
+    }
+}
+
+/// Several downloads at once share the space above the 10 GB.
+#[test]
+fn downloads_together_leave_the_10_gb() {
+    let env = app_env(2000 * GB);
+    let hold = Arc::new(AtomicBool::new(true));
+    register_writer(&env, Arc::clone(&hold));
+    env.fs.set_external(&env.volume, 1980 * GB);
+    env.queue.set_limit(KIND, 3);
+    let ids: Vec<_> = ["a", "b", "c"]
+        .map(|n| env.queue.enqueue(&download(n, 4 * GB)).unwrap())
+        .into();
+    env.queue.tick().unwrap();
+    // 20 GB free: two of 4 GB leave 12, a third would leave 8.
+    let states: Vec<_> = ids
+        .iter()
+        .map(|id| env.queue.get(*id).unwrap())
+        .map(|j| (j.state, j.wait_reason))
+        .collect();
+    assert_eq!(states[0], (JobState::Running, None));
+    assert_eq!(states[1], (JobState::Running, None));
+    assert_eq!(
+        states[2],
+        (
+            JobState::WaitingResources,
+            Some(wait::DISK_RESERVE.to_owned())
+        )
+    );
+
+    // Another program takes the disk below 10 GB: the running ones stop
+    // too.
+    env.fs.set_external(&env.volume, 1991 * GB);
+    let mut paused = env.storage.check(&env.queue).unwrap().paused;
+    paused.sort_unstable();
+    assert_eq!(paused, ids[..2]);
+}
+
+/// Without the app's bound (the server) a share is what was asked for,
+/// and a reserve in bytes is never cut.
+#[test]
+fn only_the_share_is_bounded() {
+    let env = Env::new(2000 * GB, |t| t.reserve_percent(5.0));
+    assert_eq!(env.storage.usage().unwrap()[0].reserve, 100 * GB);
+    let env = Env::with_config(2000 * GB, StorageConfig::app(), |t| {
+        t.reserve_percent(5.0).reserve_bytes(50 * GB)
+    });
+    assert_eq!(env.storage.usage().unwrap()[0].reserve, 50 * GB);
 }
 
 #[test]

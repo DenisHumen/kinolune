@@ -38,6 +38,12 @@ impl WalkFilter for ScanRules {
     }
 }
 
+/// Whether the folder `name` inside `parent` is one of `skip`.
+pub(crate) fn skipped(skip: &[VfsPath], parent: &VfsPath, name: &str) -> bool {
+    skip.iter()
+        .any(|s| s.file_name() == Some(name) && s.parent().as_ref() == Some(parent))
+}
+
 /// A media file seen by the walk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SeenFile {

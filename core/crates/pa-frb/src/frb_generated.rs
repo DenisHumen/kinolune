@@ -38668,6 +38668,7 @@ impl SseDecode for crate::api::offline::CoreOfflineSettings {
         let mut var_usedBytes = <i64>::sse_decode(deserializer);
         let mut var_availableBytes = <Option<i64>>::sse_decode(deserializer);
         let mut var_totalBytes = <Option<i64>>::sse_decode(deserializer);
+        let mut var_reserveBytes = <Option<i64>>::sse_decode(deserializer);
         return crate::api::offline::CoreOfflineSettings {
             folder: var_folder,
             wifi_only: var_wifiOnly,
@@ -38675,6 +38676,7 @@ impl SseDecode for crate::api::offline::CoreOfflineSettings {
             used_bytes: var_usedBytes,
             available_bytes: var_availableBytes,
             total_bytes: var_totalBytes,
+            reserve_bytes: var_reserveBytes,
         };
     }
 }
@@ -39103,11 +39105,30 @@ impl SseDecode for crate::api::remote_access::CorePlusRelayGrant {
         let mut var_servers = <u32>::sse_decode(deserializer);
         let mut var_url = <Option<String>>::sse_decode(deserializer);
         let mut var_expiresMs = <Option<i64>>::sse_decode(deserializer);
+        let mut var_refused =
+            <Option<crate::api::remote_access::CorePlusRelayRefusal>>::sse_decode(deserializer);
         return crate::api::remote_access::CorePlusRelayGrant {
             device: var_device,
             servers: var_servers,
             url: var_url,
             expires_ms: var_expiresMs,
+            refused: var_refused,
+        };
+    }
+}
+
+impl SseDecode for crate::api::remote_access::CorePlusRelayRefusal {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_reason = <String>::sse_decode(deserializer);
+        let mut var_usedBytes = <Option<i64>>::sse_decode(deserializer);
+        let mut var_limitBytes = <Option<i64>>::sse_decode(deserializer);
+        let mut var_resetsMs = <Option<i64>>::sse_decode(deserializer);
+        return crate::api::remote_access::CorePlusRelayRefusal {
+            reason: var_reason,
+            used_bytes: var_usedBytes,
+            limit_bytes: var_limitBytes,
+            resets_ms: var_resetsMs,
         };
     }
 }
@@ -44747,6 +44768,19 @@ impl SseDecode for Option<crate::api::events::CorePlaybackEvent> {
             return Some(<crate::api::events::CorePlaybackEvent>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::remote_access::CorePlusRelayRefusal> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::api::remote_access::CorePlusRelayRefusal>::sse_decode(deserializer),
+            );
         } else {
             return None;
         }
@@ -52788,6 +52822,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::offline::CoreOfflineSettings 
             self.used_bytes.into_into_dart().into_dart(),
             self.available_bytes.into_into_dart().into_dart(),
             self.total_bytes.into_into_dart().into_dart(),
+            self.reserve_bytes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -53363,6 +53398,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::remote_access::CorePlusRelayG
             self.servers.into_into_dart().into_dart(),
             self.url.into_into_dart().into_dart(),
             self.expires_ms.into_into_dart().into_dart(),
+            self.refused.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -53375,6 +53411,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::remote_access::CorePlusRelayG
     for crate::api::remote_access::CorePlusRelayGrant
 {
     fn into_into_dart(self) -> crate::api::remote_access::CorePlusRelayGrant {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::remote_access::CorePlusRelayRefusal {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.reason.into_into_dart().into_dart(),
+            self.used_bytes.into_into_dart().into_dart(),
+            self.limit_bytes.into_into_dart().into_dart(),
+            self.resets_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::remote_access::CorePlusRelayRefusal
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::remote_access::CorePlusRelayRefusal>
+    for crate::api::remote_access::CorePlusRelayRefusal
+{
+    fn into_into_dart(self) -> crate::api::remote_access::CorePlusRelayRefusal {
         self
     }
 }
@@ -60720,6 +60779,7 @@ impl SseEncode for crate::api::offline::CoreOfflineSettings {
         <i64>::sse_encode(self.used_bytes, serializer);
         <Option<i64>>::sse_encode(self.available_bytes, serializer);
         <Option<i64>>::sse_encode(self.total_bytes, serializer);
+        <Option<i64>>::sse_encode(self.reserve_bytes, serializer);
     }
 }
 
@@ -61005,6 +61065,20 @@ impl SseEncode for crate::api::remote_access::CorePlusRelayGrant {
         <u32>::sse_encode(self.servers, serializer);
         <Option<String>>::sse_encode(self.url, serializer);
         <Option<i64>>::sse_encode(self.expires_ms, serializer);
+        <Option<crate::api::remote_access::CorePlusRelayRefusal>>::sse_encode(
+            self.refused,
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::remote_access::CorePlusRelayRefusal {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.reason, serializer);
+        <Option<i64>>::sse_encode(self.used_bytes, serializer);
+        <Option<i64>>::sse_encode(self.limit_bytes, serializer);
+        <Option<i64>>::sse_encode(self.resets_ms, serializer);
     }
 }
 
@@ -65029,6 +65103,16 @@ impl SseEncode for Option<crate::api::events::CorePlaybackEvent> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::events::CorePlaybackEvent>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::remote_access::CorePlusRelayRefusal> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::remote_access::CorePlusRelayRefusal>::sse_encode(value, serializer);
         }
     }
 }

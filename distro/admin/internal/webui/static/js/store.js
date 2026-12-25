@@ -20,6 +20,8 @@ const SOURCES = {
   network: { path: '/api/v1/network', every: (d) => (d && d.address_change && ['applying', 'waiting'].includes(d.address_change.state) ? 2000 : 10000) },
   connections: { path: '/api/v1/network/connections', every: 10000 },
   sharing: { path: '/api/v1/sharing', every: 10000, feature: 'sharing' },
+  backups: { path: '/api/v1/backups', every: (d) => (d && ((d.targets || []).some((b) => b.status.running) || (d.restores || []).some((r) => r.state === 'running' || r.state === 'queued')) ? 3000 : 15000), feature: 'backups' },
+  snapshots: { path: '/api/v1/snapshots', every: 30000, feature: 'backups' },
   update: { path: '/api/v1/system/update', every: (d) => (d && d.operation ? 2000 : 10000) },
   users: { path: '/api/v1/users', every: 30000, feature: 'users' },
   // Lazy: only while a page shows them.
@@ -230,6 +232,8 @@ export const levels = {
   service: (u) => ({ active: 'ok', failed: 'bad', activating: 'warn', reloading: 'warn', deactivating: 'warn' }[u && u.active_state] || 'off'),
   device: (d) => (d && d.state === 'activated' ? 'ok' : 'off'),
   connectivity: (n) => ({ full: 'ok', limited: 'warn', portal: 'warn', none: 'bad' }[n && n.connectivity] || 'unknown'),
+  backup: (b) => (b.status.check_error || (b.status.error && b.status.error !== 'canceled' && !b.status.running) ? 'bad' : !b.confirmed || b.pending_key || b.status.error ? 'warn' : !b.enabled ? 'off' : b.status.success ? 'ok' : 'unknown'),
+  versions: (s) => (s.paused ? 'bad' : s.policy.enabled ? 'ok' : 'off'),
   notice: (n) => ({ critical: 'bad', warning: 'warn' }[n && n.level] || 'ok'),
 };
 

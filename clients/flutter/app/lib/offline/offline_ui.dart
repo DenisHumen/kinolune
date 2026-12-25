@@ -32,17 +32,25 @@ String formatOfflineSize(AppLocalizations l, Locale locale, int bytes) {
 String formatOfflinePercent(Locale locale, double fraction) =>
     NumberFormat.percentPattern(locale.toLanguageTag()).format(fraction);
 
-/// One line about the state of a download; [wifiOnly] tells "waits for
-/// Wi-Fi" from "no connection".
+/// One line about the state of a download; [settings] tell "waits for
+/// Wi-Fi" from "no connection" and how much space is kept free.
 String offlineStateText(
   AppLocalizations l,
-  OfflineDownload d, {
-  bool wifiOnly = false,
-}) => switch (d.state) {
+  Locale locale,
+  OfflineDownload d,
+  OfflineSettings settings,
+) => switch (d.state) {
   OfflineState.queued => l.offlineStateQueued,
   OfflineState.waiting || OfflineState.paused => switch (d.waitingFor) {
-    'network' when wifiOnly => l.offlineStateWaitingWifi,
+    'network' when settings.wifiOnly => l.offlineStateWaitingWifi,
     'network' => l.offlineStateWaitingNetwork,
+    // Other downloads go first.
+    'limit' => l.offlineStateQueued,
+    'disk_unavailable' => l.offlineStateWaitingDisk,
+    'disk_reserve' when settings.reserveBytes != null =>
+      l.offlineStateWaitingReserve(
+        formatOfflineSize(l, locale, settings.reserveBytes!),
+      ),
     'disk_reserve' ||
     'quota' ||
     'too_large' ||
@@ -313,7 +321,7 @@ Future<void> confirmDeleteDownload(
   if (d == null || d.state == OfflineState.cancelled) {
     return (Icons.download_outlined, l.offlineDownload);
   }
-  final text = offlineStateText(l, d, wifiOnly: offline.settings.wifiOnly);
+  final text = offlineStateText(l, locale, d, offline.settings);
   return switch (d.state) {
     OfflineState.done => (Icons.download_done_rounded, l.offlineDownloaded),
     OfflineState.running when d.preparing != null => (
@@ -426,7 +434,12 @@ class OfflineBadge extends StatelessWidget {
         }
         final label = d.state == OfflineState.done
             ? context.l10n.offlineDownloaded
-            : offlineStateText(context.l10n, d);
+            : offlineStateText(
+                context.l10n,
+                Localizations.localeOf(context),
+                d,
+                offline.settings,
+              );
         Widget mark = icon != null
             ? Icon(icon, size: size, color: color, semanticLabel: label)
             : Semantics(

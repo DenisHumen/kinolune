@@ -183,6 +183,7 @@ class OfflineSettings {
     this.usedBytes = 0,
     this.availableBytes,
     this.totalBytes,
+    this.reserveBytes,
   });
 
   final String? folder;
@@ -193,6 +194,11 @@ class OfflineSettings {
   final int usedBytes;
   final int? availableBytes;
   final int? totalBytes;
+
+  /// Free space downloads leave to the system and other apps: 5 % of the
+  /// volume, at most 10 GB (BUG-357). A download that would take from it
+  /// waits.
+  final int? reserveBytes;
 }
 
 /// What to download.
@@ -465,6 +471,7 @@ class CoreOfflineBackend implements OfflineBackend {
       usedBytes: s.usedBytes,
       availableBytes: s.availableBytes,
       totalBytes: s.totalBytes,
+      reserveBytes: s.reserveBytes,
     );
   });
 
