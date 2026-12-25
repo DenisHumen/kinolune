@@ -319,6 +319,10 @@ impl Catalog {
                 let status = status_ref;
 
                 let base = *found;
+                let skip: Vec<_> = sources::nested(&conn, src)?
+                    .into_iter()
+                    .map(|(folder, _)| folder)
+                    .collect();
                 let mut on_event = |e: &ScanEvent| match e {
                     ScanEvent::Progress(p) => {
                         let mut u = ScanUpdate::new(
@@ -340,7 +344,10 @@ impl Catalog {
                     &mut conn,
                     src.id,
                     vfs,
-                    &ScanOptions::default(),
+                    &ScanOptions {
+                        skip: skip.clone(),
+                        ..ScanOptions::default()
+                    },
                     cancel,
                     &mut on_event,
                 ) {
@@ -387,7 +394,10 @@ impl Catalog {
                     &mut conn,
                     src.id,
                     vfs,
-                    &FolderOptions::default(),
+                    &FolderOptions {
+                        skip,
+                        ..FolderOptions::default()
+                    },
                     cancel,
                     &mut |_| {},
                 ) {
@@ -633,21 +643,31 @@ impl Catalog {
         folders: &[(VfsPath, bool)],
         cancel: &CancelToken,
     ) -> Result<RescanReport, Error> {
-        let _serial = self.scan_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let serial = self.scan_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut conn = pa_library::open(&self.path)?;
         let Some(source) = sources::get(&conn, source_id)? else {
             return Err(Error::NotFound(format!("source {source_id}")));
         };
+        // BUG-363: a folder below a nested source is that source's to rescan.
+        let nested = sources::nested(&conn, &source)?;
+        let (own, theirs): (Vec<_>, Vec<_>) = folders
+            .iter()
+            .map(|(folder, recursive)| (inside(folder, &nested), folder, *recursive))
+            .partition(|(inner, ..)| inner.is_none());
+        let folders: Vec<(VfsPath, bool)> =
+            own.into_iter().map(|(_, f, r)| (f.clone(), r)).collect();
         let vfs = self.connector().connect(&source)?;
         let vfs: &dyn Vfs = vfs.as_ref();
+        let skip: Vec<_> = nested.iter().map(|(folder, _)| folder.clone()).collect();
         let mut out = RescanReport::default();
-        for (folder, recursive) in folders {
+        for (folder, recursive) in &folders {
             if cancel.is_cancelled() {
                 return Ok(out);
             }
             let options = ScanOptions {
                 subtree: Some(folder.clone()),
                 shallow: !recursive,
+                skip: skip.clone(),
                 ..ScanOptions::default()
             };
             let r = pa_scanner::scan(&mut conn, source_id, vfs, &options, cancel, &mut |_| {})?;
@@ -668,9 +688,9 @@ impl Catalog {
             )?;
         }
         // Sidecars, NFO and art can change without a media file.
-        for (folder, recursive) in folders {
+        for (folder, recursive) in &folders {
             if *recursive || !folder.is_root() {
-                analyze_subtree(&mut conn, source_id, vfs, folder, cancel);
+                analyze_subtree(&mut conn, source_id, vfs, folder, &skip, cancel);
             }
         }
         if out.has_changes() {
@@ -698,8 +718,33 @@ impl Catalog {
             }
             pa_library::search::sync(&conn)?;
         }
+        drop(conn);
+        drop(serial);
+        for (inner, _, recursive) in theirs {
+            let Some((id, folder)) = inner else { continue };
+            let r = self.rescan_once(id, &[(folder, recursive)], cancel)?;
+            out.files_seen += r.files_seen;
+            out.added += r.added;
+            out.changed += r.changed;
+            out.restored += r.restored;
+            out.removed += r.removed;
+        }
         Ok(out)
     }
+}
+
+/// The nested source `folder` belongs to, and its path there.
+fn inside(folder: &VfsPath, nested: &[(VfsPath, i64)]) -> Option<(i64, VfsPath)> {
+    nested.iter().find_map(|(root, id)| {
+        let rest = Path::new(folder.as_str())
+            .strip_prefix(root.as_str())
+            .ok()?;
+        let mut path = VfsPath::root();
+        for name in rest {
+            path = path.join(name.to_str()?).ok()?;
+        }
+        Some((*id, path))
+    })
 }
 
 /// Folder structure of one subtree. A failure leaves the groups as they
@@ -709,10 +754,12 @@ fn analyze_subtree(
     source_id: i64,
     vfs: &dyn Vfs,
     folder: &VfsPath,
+    skip: &[VfsPath],
     cancel: &CancelToken,
 ) {
     let options = FolderOptions {
         subtree: Some(folder.clone()),
+        skip: skip.to_vec(),
         ..FolderOptions::default()
     };
     let _ = pa_scanner::analyze_folders(conn, source_id, vfs, &options, cancel, &mut |_| {});

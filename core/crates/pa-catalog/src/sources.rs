@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Media sources (`sources`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use pa_library::rusqlite::{Connection, OptionalExtension, Row, params};
+use pa_vfs::VfsPath;
 
 use crate::{Catalog, Error, uri};
 
@@ -60,6 +61,63 @@ pub(crate) fn get(conn: &Connection, id: i64) -> Result<Option<Source>, Error> {
             source_from_row,
         )
         .optional()?)
+}
+
+/// The folders of the local source `outer` that are library sources of their
+/// own (BUG-363): scanned as part of `outer` too, every file in them would be
+/// there twice. Each with the id of its source. A folder that shares files
+/// with a personal library or a profile's white list of `outer` is not one of
+/// them: they read the files of `outer`, and would lose these.
+pub(crate) fn nested(conn: &Connection, outer: &Source) -> Result<Vec<(VfsPath, i64)>, Error> {
+    let Some(root) = &outer.local_root else {
+        return Ok(Vec::new());
+    };
+    let mut stmt = conn.prepare(
+        "SELECT uri, id FROM sources
+          WHERE id <> ?1 AND kind = 'local' AND enabled AND scan_into_library",
+    )?;
+    let inner = stmt
+        .query_map([outer.id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    if inner.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT path FROM personal_library_folders WHERE source_id = ?1
+         UNION SELECT path FROM profile_folders WHERE source_id = ?1
+         UNION SELECT f.path FROM personal_library_files p JOIN files f ON f.id = p.file_id
+                WHERE f.source_id = ?1",
+    )?;
+    let used = stmt
+        .query_map([outer.id], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(inner
+        .iter()
+        .filter_map(|(uri, id)| Some((below(root, &uri::file_uri_to_path(uri)?)?, *id)))
+        .filter(|(p, _)| {
+            let p = Path::new(p.as_str());
+            let shared = |u: &String| Path::new(u).starts_with(p) || p.starts_with(u);
+            !used.iter().any(shared)
+        })
+        .collect())
+}
+
+/// Where `folder` is in `root`; `None` if it is not below it. The same folder
+/// can have several paths: iOS has `/var/…` and `/private/var/…`. A link in
+/// `root` that leads out of it is in it too: the scan follows links.
+fn below(root: &Path, folder: &Path) -> Option<VfsPath> {
+    let real = root.canonicalize().ok().zip(folder.canonicalize().ok());
+    let rest = real
+        .as_ref()
+        .and_then(|(root, folder)| folder.strip_prefix(root).ok())
+        .or_else(|| folder.strip_prefix(root).ok())?;
+    let mut path = VfsPath::root();
+    for name in rest {
+        path = path.join(name.to_str()?).ok()?;
+    }
+    (!path.is_root()).then_some(path)
 }
 
 /// Id of the source with this URI, if any.
@@ -211,7 +269,17 @@ impl Catalog {
     pub fn remove_source(&self, id: i64) -> Result<(), Error> {
         let mut conn = self.lock();
         let tx = conn.transaction()?;
+        let local: Option<String> = tx
+            .query_row(
+                "SELECT uri FROM sources WHERE id = ?1 AND kind = 'local'",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?;
         tx.execute("DELETE FROM sources WHERE id = ?1", [id])?;
+        if let Some(uri) = local {
+            pa_library::nested_sources::owe_outer_scans(&tx, &uri)?;
+        }
         crate::recognize::remove_orphans(&tx)?;
         pa_library::music::remove_orphans(&tx)?;
         tx.commit()?;
