@@ -35,6 +35,7 @@ Your network sources (NAS, Jellyfin, Emby, Subsonic) and sync between devices st
 
 ## What else you can do
 
+- Settings → Profile → Personal picks — turn [For you now](15-for-you.md) off or clear its history. It is kept on this device only.
 - Settings → Privacy → Clear search history.
 - Settings → Storage → Clear image cache.
 - Settings → Diagnostics → Keep logs and crash reports — turn it off and the logs are deleted. Logs are never sent anywhere (see [Troubleshooting](12-troubleshooting.md)).
