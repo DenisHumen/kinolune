@@ -39,8 +39,10 @@ connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
+devices-folder-picked  # DSN-054: words «picked automatically / by you» under the folder
 downloads-page  # page scaffold of the Downloads screen
 downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
+family-join-close  # DSN-054: cross of the sheet «wants to join», answers nothing
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
 files-page  # file view scaffold
@@ -53,6 +55,7 @@ folder-numbering-summary  # current numbering text; cited as REV-21
 folder-rule-*  # folder rule text line; cited as REV-28
 folder-rules  # container of the «Тип и нумерация» section
 found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; its buttons are cited as SRC-170, SRC-177
+frames  # DSN-054: the frames of a personal library cover
 handoff-*  # FutureBuilder container of the Home handoff banner; cited as handoff-banner
 handoff-banner-glass  # glass panel of the handoff banner (DSN-030); its buttons are cited
 health-list  # list of the health screen (UI-044)
@@ -119,7 +122,6 @@ own-video-frame-box-*  # frame container of an own clip
 own-videos-grid  # grid container of «Мои видео»
 own-videos-page  # «Мои видео» scaffold
 personal-filters  # horizontal list container of filter chips
-personal-folder-title  # title text of the folder picker
 personal-libraries  # list container of personal libraries
 personal-library-page-*  # personal library scaffold
 personal-page  # personal media section scaffold
@@ -225,3 +227,4 @@ twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is c
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
+work-way-out  # DSN-054: «Back» on a TV page with nothing to press
