@@ -102,7 +102,7 @@ Future<void> _reveal(WidgetTester t, Finder f) async {
     await openSettingsGroup(t, 'about');
     await t.scrollUntilVisible(f, 200, scrollable: _page());
   }
-  await t.ensureVisible(f);
+  await showClear(t, f);
   await settle(t, 4);
 }
 

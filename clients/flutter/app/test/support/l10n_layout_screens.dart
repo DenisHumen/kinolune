@@ -29,7 +29,7 @@ typedef _Step = Future<void> Function(WidgetTester t, AppLocalizations l);
 Future<void> _tap(WidgetTester t, String text) async {
   // A title further down a phone grid is built but off screen: bring it in
   // first, or the tap lands outside the view and opens nothing.
-  await t.ensureVisible(find.text(text).first);
+  await showClear(t, find.text(text).first);
   await settle(t, 4);
   await t.tap(find.text(text).first);
   await settle(t, 10);
@@ -38,11 +38,11 @@ Future<void> _tap(WidgetTester t, String text) async {
 /// Settings → Manage sources → Browse files of the demo source (UI-006).
 Future<void> _openFileBrowser(WidgetTester t, AppLocalizations l) async {
   await openSettingsGroup(t, 'library');
-  await t.ensureVisible(find.text(l.sourcesManage));
+  await showClear(t, find.text(l.sourcesManage));
   await settle(t, 4);
   await _tap(t, l.sourcesManage);
   final browse = find.byKey(const ValueKey('source-browse-src-demo'));
-  await t.ensureVisible(browse);
+  await showClear(t, browse);
   await settle(t, 4);
   await t.tap(browse);
   await settle(t, 10);
@@ -276,7 +276,7 @@ final _flows = <String, (Section, _Step?)>{
     Section.settings,
     (t, l) async {
       await openSettingsGroup(t, 'library');
-      await t.ensureVisible(find.text(l.sourcesManage));
+      await showClear(t, find.text(l.sourcesManage));
       await settle(t, 4);
       await _tap(t, l.sourcesManage);
     },
@@ -312,7 +312,7 @@ final _flows = <String, (Section, _Step?)>{
     Section.settings,
     (t, l) async {
       await openSettingsGroup(t, 'devices');
-      await t.ensureVisible(find.text(l.devicesTitle).last);
+      await showClear(t, find.text(l.devicesTitle).last);
       await settle(t, 4);
       await t.tap(find.text(l.devicesTitle).last);
       await settle(t, 10);
@@ -324,11 +324,11 @@ final _flows = <String, (Section, _Step?)>{
     Section.settings,
     (t, l) async {
       await openSettingsGroup(t, 'playback');
-      await t.ensureVisible(find.text(l.subtitlesStyleTitle).last);
+      await showClear(t, find.text(l.subtitlesStyleTitle).last);
       await settle(t, 4);
       await t.tap(find.text(l.subtitlesStyleTitle).last);
       await settle(t, 10);
-      await t.ensureVisible(find.text(l.subtitlesSystemStyle).last);
+      await showClear(t, find.text(l.subtitlesSystemStyle).last);
       await settle(t, 4);
       await _tap(t, l.subtitlesSystemStyle);
     },
@@ -337,7 +337,7 @@ final _flows = <String, (Section, _Step?)>{
     Section.settings,
     (t, l) async {
       await openSettingsGroup(t, 'about');
-      await t.ensureVisible(find.text(l.settingsAboutApp('Kinolune')));
+      await showClear(t, find.text(l.settingsAboutApp('Kinolune')));
       await settle(t, 4);
       await _tap(t, l.settingsAboutApp('Kinolune'));
     },
@@ -349,7 +349,7 @@ final _flows = <String, (Section, _Step?)>{
     (t, l) async {
       await openSettingsGroup(t, 'about');
       await openAdvancedSettings(t);
-      await t.ensureVisible(find.text(l.settingsStorageTitle));
+      await showClear(t, find.text(l.settingsStorageTitle));
       await settle(t, 4);
     },
   ),
@@ -357,10 +357,10 @@ final _flows = <String, (Section, _Step?)>{
     Section.settings,
     (t, l) async {
       await openSettingsGroup(t, 'about');
-      await t.ensureVisible(find.text(l.settingsAboutApp('Kinolune')));
+      await showClear(t, find.text(l.settingsAboutApp('Kinolune')));
       await settle(t, 4);
       await _tap(t, l.settingsAboutApp('Kinolune'));
-      await t.ensureVisible(find.text(l.aboutNativeTitle));
+      await showClear(t, find.text(l.aboutNativeTitle));
       await settle(t, 4);
     },
   ),

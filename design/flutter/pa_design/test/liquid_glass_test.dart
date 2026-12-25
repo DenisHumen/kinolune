@@ -103,7 +103,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('without the lens text panels are solid, thin glass is not',
+  testWidgets('without the lens text panels are solid, thin glass is a veil',
       (tester) async {
     addTearDown(PaLiquidGlass.reset);
     PaLiquidGlass.debugAvailable = true;
@@ -126,21 +126,53 @@ void main() {
         find.byType(PaLiquidBackdrop),
         paints
           ..rrect(
-              color:
-                  level == PaGlassLevel.thin ? tokens.tint : tokens.fallback),
+              color: level == PaGlassLevel.thin
+                  ? PaGlassScheme.dark.regular.tint
+                      .withValues(alpha: PaGlassDrops.plainVeil)
+                  : tokens.fallback),
       );
     }
+  });
+
+  testWidgets('without the lens drops keep their shape', (tester) async {
+    addTearDown(PaLiquidGlass.reset);
+    PaLiquidGlass.debugAvailable = true;
+    PaLiquidGlass.strength.value = 0;
+    const drop = PaDrop(Rect.fromLTWH(10, 10, 100, 40), radius: 20);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(
+        child: SizedBox(
+          width: 200,
+          height: 60,
+          child: PaGlassDrops(drops: const [drop]),
+        ),
+      ),
+    ));
+    expect(
+      find.byType(PaLiquidBackdrop),
+      paints
+        ..path(
+          color: PaGlassScheme.dark.regular.tint
+              .withValues(alpha: PaGlassDrops.plainVeil),
+          includes: [const Offset(60, 30)],
+          excludes: [const Offset(150, 30), const Offset(11, 11)],
+        ),
+    );
   });
 
   test('a lens at no power neither bends nor lights', () {
     final o = PaLiquidOptics.regular.scaled(0);
     expect([
       o.refract, o.magnify, o.dispersion, o.rim, o.fresnel, o.inner, //
-      o.caustic, o.topReflection, o.topBase,
+      o.caustic, o.topReflection, o.topBase, o.spectral,
     ], everyElement(0));
+    // Brighter than white: nothing is held back.
+    expect(o.ceiling, greaterThan(1));
     final whole = PaLiquidOptics.regular.scaled(1);
     expect(whole.refract, PaLiquidOptics.regular.refract);
     expect(whole.rim, PaLiquidOptics.regular.rim);
     expect(whole.frost, PaLiquidOptics.regular.frost);
+    expect(whole.ceiling, PaLiquidOptics.regular.ceiling);
   });
 }

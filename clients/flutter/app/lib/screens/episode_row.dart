@@ -294,6 +294,8 @@ class _EpisodeRowState extends State<EpisodeRow> {
           if (ctx != null && ctx.mounted) {
             Scrollable.ensureVisible(
               ctx,
+              // Clear of the menu that floats over the page.
+              alignment: .2,
               duration: _reduceMotion ? Duration.zero : KMotion.focus,
             );
           }
@@ -661,7 +663,7 @@ class _SnapPhysics extends ScrollPhysics {
   bool get allowImplicitScrolling => false;
 }
 
-/// The season tabs of the show page (DSN-030): one glass capsule with a
+/// The season tabs of the show page (DSN-030): one matte capsule with a
 /// tab per season; many seasons wrap onto more lines of the same panel.
 /// DSN-039: the selected season is the liquid bubble of [LiquidTabs].
 class SeasonTabs extends StatelessWidget {
@@ -675,6 +677,7 @@ class SeasonTabs extends StatelessWidget {
       glassKey: const ValueKey('season-tabs'),
       tone: LiquidTone.art,
       wrap: true,
+      matte: true,
       children: children,
     ),
   );

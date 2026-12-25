@@ -131,7 +131,7 @@ Future<void> _close(WidgetTester t) async {
 
 Future<void> _openMore(WidgetTester t) async {
   final more = find.byKey(detailMoreKey);
-  await t.ensureVisible(more);
+  await showClear(t, more);
   await settle(t, 2);
   await t.tap(more);
   await settle(t, 8);
@@ -255,11 +255,8 @@ void main() {
       expect(find.byKey(const ValueKey('show-order-absolute')), findsOne);
       await t.tap(find.byKey(const ValueKey('show-order-absolute')));
       await settle(t, 8);
-      // UI-072: one tab («Все серии») is no choice, a phone leaves it out.
-      expect(
-        find.text(l.showAllEpisodes),
-        d == _Device.phone ? findsNothing : findsWidgets,
-      );
+      // UI-072, DSN-053: one tab («Все серии») is no choice, it is left out.
+      expect(find.text(l.showAllEpisodes), findsNothing);
       await _close(t);
     });
   }
@@ -519,7 +516,9 @@ void main() {
       // before the shot, whatever ran before this test in the file.
       await loadImages(t);
       await expectLater(
-        find.byKey(const ValueKey('detail-actions')),
+        // The whole page: the row alone is a layer of its own, and the frame
+        // of the focus would be cut at its edge.
+        find.byKey(screenshotKey),
         matchesGoldenFile(
           'goldens/detail_actions_row_${d.name}$flavorSuffix.png',
         ),

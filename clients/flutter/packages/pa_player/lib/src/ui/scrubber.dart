@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMotion, PaSpectralEdge;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../trickplay.dart';
@@ -33,6 +34,7 @@ class Scrubber extends StatefulWidget {
     this.inline = false,
     this.scale = 1,
     this.previewBottom,
+    this.showFocus = true,
   });
 
   final Duration position;
@@ -40,6 +42,10 @@ class Scrubber extends StatefulWidget {
   final Duration buffer;
   final ValueChanged<Duration> onSeek;
   final FocusNode? focusNode;
+
+  /// Whether the focus is drawn: not while the mouse or a finger leads
+  /// (DSN-053), the line has the focus then only for the arrow keys.
+  final bool showFocus;
   final double height;
   final bool showTimes;
 
@@ -73,7 +79,8 @@ class Scrubber extends StatefulWidget {
 class _ScrubberState extends State<Scrubber> {
   double? _drag; // 0..1 while dragging
   double? _hover; // 0..1 while the mouse is over the bar
-  bool _focused = false;
+  bool _hasFocus = false;
+  bool get _focused => _hasFocus && widget.showFocus;
   bool _hovered = false;
   TrickplayLoader? _loader;
 
@@ -279,9 +286,12 @@ class _ScrubberState extends State<Scrubber> {
         // DSN-047: in the player bar it is a pill and always there.
         final knob = _focused ? 22.0 : (active ? 18.0 : 0.0);
         const round = 22.0;
-        final knobWidth = widget.inline ? 22.0 * widget.scale : round;
-        final knobHeight = widget.inline ? 16.0 * widget.scale : round;
-        final knobScale = widget.inline ? (active ? 1.0 : .84) : knob / round;
+        // DSN-053: while it is held, pointed at or focused, the pill turns
+        // into a small lens over the line, as sliders of glass do.
+        final knobWidth = widget.inline ? 34.0 * widget.scale : round;
+        final knobHeight = widget.inline ? 22.0 * widget.scale : round;
+        final knobScale = widget.inline ? (active ? 1.0 : .56) : knob / round;
+        final lens = widget.inline && active;
         // The pill stays on the line; the round knob may stand half over.
         final over = widget.inline ? 0.0 : knobWidth / 2;
         final left = widget.inline
@@ -304,17 +314,27 @@ class _ScrubberState extends State<Scrubber> {
                   scale: knobScale,
                   duration: motion.instant,
                   curve: motion.standard,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: PaTokens.text,
-                      borderRadius: BorderRadius.circular(knobHeight),
-                      // The remote's focus: a ring in the accent.
-                      border: _focused
-                          ? Border.all(color: PaTokens.accent, width: 3)
-                          : null,
-                      boxShadow: [
-                        BoxShadow(color: PaTokens.shadow, blurRadius: 6),
-                      ],
+                  child: PaSpectralEdge(
+                    radius: knobHeight / 2,
+                    light: _focused ? PaEdgeLight.focus : PaEdgeLight.lit,
+                    visible: lens,
+                    child: AnimatedContainer(
+                      duration: motion.instant,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: lens ? PaTokens.sunken : PaTokens.text,
+                        borderRadius: BorderRadius.circular(knobHeight),
+                        // The remote's focus: a ring in the accent.
+                        border: _focused && !widget.inline
+                            ? Border.all(color: PaTokens.accent, width: 3)
+                            : null,
+                        boxShadow: [
+                          BoxShadow(color: PaTokens.shadow, blurRadius: 6),
+                        ],
+                      ),
+                      child: lens
+                          ? _MagnifiedLine(height: h * 1.7)
+                          : const SizedBox.expand(),
                     ),
                   ),
                 ),
@@ -354,7 +374,7 @@ class _ScrubberState extends State<Scrubber> {
     );
     return Focus(
       focusNode: widget.focusNode,
-      onFocusChange: (v) => setState(() => _focused = v),
+      onFocusChange: (v) => setState(() => _hasFocus = v),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -426,6 +446,28 @@ class _ScrubberState extends State<Scrubber> {
       ],
     );
   }
+}
+
+/// The line under the lens of the playhead, larger: played before the
+/// middle, still to come after it.
+class _MagnifiedLine extends StatelessWidget {
+  const _MagnifiedLine({required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ColoredBox(color: PaTokens.text)),
+          Expanded(child: ColoredBox(color: PaTokens.track)),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The preview above the bar at [fraction] of its width, kept inside it.

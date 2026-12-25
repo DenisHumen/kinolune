@@ -35,7 +35,6 @@ const _legacy = <String, int>{
   'lib/services/local_profile.dart': 8,
   'lib/shell/app_shell.dart': 1,
   'lib/widgets/artwork.dart': 4,
-  'lib/widgets/focusable.dart': 1,
   'lib/widgets/watched_art.dart': 3,
 };
 

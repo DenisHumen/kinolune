@@ -27,11 +27,13 @@ import '../shell/shell_bleed.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
+import '../widgets/art_room.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
+import '../widgets/hero_scrim.dart';
 import '../widgets/local_pictures.dart';
-import 'detail_sections.dart' show DetailTitle;
+import 'detail_sections.dart' show DetailTitle, heroTitleStyle;
 import 'title_facts.dart';
 
 /// How long a title stays chosen before its trailer starts; the controller
@@ -226,7 +228,7 @@ class _TitleBannerState extends State<TitleBanner> {
       ),
     );
     Widget picture(Widget? over) => HeroFadeOut(
-      from: .55,
+      from: .42,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -235,7 +237,7 @@ class _TitleBannerState extends State<TitleBanner> {
           // Motion swaps at once.
           art,
           ?over,
-          _BannerScrim(bleed: bleed),
+          HeroScrim(words: d.pageInsets.left + (d.isTv ? 520 : 600)),
         ],
       ),
     );
@@ -255,21 +257,27 @@ class _TitleBannerState extends State<TitleBanner> {
             bottom: 0,
             // Drawn again by the shell in the strip under the panel: the
             // still picture there while a trailer moves here.
-            child: ShellBleedArt(
-              under: video == null ? null : picture(null),
-              child: picture(
-                video == null
-                    ? null
-                    : ValueListenableBuilder<bool>(
-                        valueListenable: video.showing,
-                        builder: (context, showing, child) => AnimatedOpacity(
-                          key: const ValueKey('title-banner-video'),
-                          opacity: showing ? 1 : 0,
-                          duration: const Duration(milliseconds: 700),
-                          child: child,
+            child: ArtRoomSource(
+              // DSN-053: the picture is the lamp of the page.
+              backdropUrl: item.backdropUrl,
+              posterUrl: posterOf(context, item),
+              seed: item.id,
+              child: ShellBleedArt(
+                under: video == null ? null : picture(null),
+                child: picture(
+                  video == null
+                      ? null
+                      : ValueListenableBuilder<bool>(
+                          valueListenable: video.showing,
+                          builder: (context, showing, child) => AnimatedOpacity(
+                            key: const ValueKey('title-banner-video'),
+                            opacity: showing ? 1 : 0,
+                            duration: const Duration(milliseconds: 700),
+                            child: child,
+                          ),
+                          child: video.build(context),
                         ),
-                        child: video.build(context),
-                      ),
+                ),
               ),
             ),
           ),
@@ -320,7 +328,13 @@ class _TitleBannerState extends State<TitleBanner> {
                 if (widget.actions.isNotEmpty) ...[
                   SizedBox(height: d.isTv ? 14 : 18),
                   // Wraps on a narrow page (long labels in Russian).
-                  Wrap(spacing: 12, runSpacing: 8, children: widget.actions),
+                  Wrap(
+                    // The ring of the focus stands off a button.
+                    spacing: d.isTv ? 18 : 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: widget.actions,
+                  ),
                 ],
               ],
             ),
@@ -355,7 +369,15 @@ class _TitleBannerState extends State<TitleBanner> {
 
 /// The logo of a title on its banner, else its name.
 class BannerTitle extends StatelessWidget {
-  const BannerTitle({super.key, required this.item, required this.facts});
+  const BannerTitle({
+    super.key,
+    required this.item,
+    required this.facts,
+    this.large = false,
+  });
+
+  /// The banner of Home (DSN-053): the largest type of the app.
+  final bool large;
 
   final LibraryItem item;
   final TitleFacts facts;
@@ -363,7 +385,6 @@ class BannerTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final theme = Theme.of(context);
     return DetailTitle(
       item: item,
       textKey: const ValueKey('title-banner-name'),
@@ -371,9 +392,7 @@ class BannerTitle extends StatelessWidget {
       // The phone's banner is half a screen: a line of text there (UI-072).
       logoUrl: d.isPhone ? null : facts.details?.logoUrl,
       logoHeight: d.isTv ? 64 : 84,
-      style: d.isCompact(context)
-          ? theme.textTheme.headlineLarge
-          : theme.textTheme.displayMedium,
+      style: heroTitleStyle(context, scale: large ? .94 : .68),
     );
   }
 }
@@ -410,7 +429,8 @@ class BannerFacts extends StatelessWidget {
             ),
       maxLines: phone ? null : 1,
       overflow: phone ? null : TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelMedium,
+      style: Theme.of(context).textTheme.labelMedium
+          ?.copyWith(color: textOnHero),
     );
   }
 }
@@ -459,54 +479,4 @@ class _SoundButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The text side of the banner darkens into the page colour; on a phone the
-/// text sits under the picture's lower part. Under the sidebar the art
-/// stays a little lighter, for the glass to pick up its colours.
-class _BannerScrim extends StatelessWidget {
-  const _BannerScrim({required this.bleed});
-  final double bleed;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: KDensity.of(context).isPhone
-            ? LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  KColors.bgBase.withValues(alpha: .35),
-                  KColors.bgBase.withValues(alpha: 0),
-                  // UI-072: the text block starts at about the middle; it
-                  // reads on a light still.
-                  KColors.bgBase.withValues(alpha: .72),
-                  KColors.bgBase.withValues(alpha: .86),
-                ],
-                stops: const [0, .25, .52, .8],
-              )
-            : LinearGradient(
-                begin: AlignmentDirectional.centerStart,
-                end: AlignmentDirectional.centerEnd,
-                colors: [
-                  KColors.bgBase.withValues(alpha: .8),
-                  KColors.bgBase.withValues(alpha: .9),
-                  KColors.bgBase.withValues(alpha: .45),
-                  KColors.bgBase.withValues(alpha: 0),
-                ],
-                stops: _textScrimStops(c.maxWidth, bleed),
-              ),
-      ),
-    ),
-  );
-}
-
-/// Stops of the text scrim over [total] px whose first [bleed] px run under
-/// the sidebar: dark from the page's start edge, clear at 80 % of the page.
-List<double> _textScrimStops(double total, double bleed) {
-  if (!total.isFinite || total <= 0) return const [0, 0, .45, .8];
-  final page = (total - bleed).clamp(1.0, double.infinity);
-  double at(double share) => (bleed + page * share) / total;
-  return [0, at(0), at(.45), at(.8)];
 }

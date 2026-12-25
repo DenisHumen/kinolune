@@ -119,7 +119,7 @@ Future<void> _pump(
 
 Future<void> _tapKey(WidgetTester t, String key) async {
   final f = find.byKey(ValueKey(key));
-  await t.ensureVisible(f);
+  await showClear(t, f);
   await settle(t, 2);
   await t.tap(f);
   await settle(t, 6);
@@ -165,10 +165,7 @@ void main() {
       testWidgets('${ff.name}: the field finds this tab\'s titles; clear '
           'brings the grid back', (t) async {
         await _pump(t, await _services(_items), ff: ff);
-        await t.enterText(
-          find.byKey(const ValueKey('library-tab-search')),
-          'bra',
-        );
+        await t.enterText(await openLibrarySearch(t), 'bra');
         await settle(t, 6);
         expect(_order(t, _titles), ['Bravo Run']);
         await _tapKey(t, 'library-tab-search-clear');
@@ -215,7 +212,8 @@ void main() {
       // No type-to-search on a TV: a key is navigation, not a letter.
       await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
       await settle(t, 6);
-      final field = find.byKey(const ValueKey('library-tab-search'));
+      expect(find.byKey(const ValueKey('library-tab-search')), findsNothing);
+      final field = await openLibrarySearch(t);
       expect(t.widget<TextField>(field).controller!.text, isEmpty);
       // The field itself searches (the on-screen keyboard types into it).
       await t.enterText(field, 'bra');
@@ -225,10 +223,7 @@ void main() {
 
     testWidgets('nothing found says so', (t) async {
       await _pump(t, await _services(_items));
-      await t.enterText(
-        find.byKey(const ValueKey('library-tab-search')),
-        'qqq',
-      );
+      await t.enterText(await openLibrarySearch(t), 'qqq');
       await settle(t, 6);
       expect(_order(t, _titles), isEmpty);
     });

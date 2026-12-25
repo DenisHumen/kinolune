@@ -174,7 +174,11 @@ final _desktopShots = <_Shot>[
     await s.setHideSpoilers(true);
     await _tapText(t, 'The Archive');
     // DSN-038: the order is an entry of the page's «•••» menu.
-    await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
+    // Clear of the bar over the top of the page (DSN-053).
+    await Scrollable.ensureVisible(
+      t.element(find.byKey(const ValueKey('detail-more'))),
+      alignment: .5,
+    );
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('detail-more')));
     await settle(t, 6);

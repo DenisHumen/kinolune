@@ -24,6 +24,10 @@ flutter:
   # Liquid glass lens (DSN-050), see lib/src/liquid_glass.dart.
   shaders:
     - shaders/liquid_glass.frag
+    # Light on the edge of glass (DSN-053), see lib/src/spectral.dart.
+    - shaders/spectral_edge.frag
+    # Light of the art on the page (DSN-053), see lib/src/room_light.dart.
+    - shaders/room_light.frag
   fonts:
     - family: Inter
       fonts:

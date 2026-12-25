@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// BUG-174: on a 600–700 dp tablet held upright every tab is in view.
+// BUG-174, DSN-053: on a 600–900 dp tablet and in a narrow window of a
+// computer every section and every tool of the floating bar is in view, with
+// long words and with every section there is.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -12,27 +14,38 @@ import 'support/test_app.dart';
 void main() {
   setUpAll(loadAppFonts);
 
-  for (final (lang, width) in [
-    for (final l in ['ru', 'uk', 'en'])
-      for (final w in [600.0, 700.0, 800.0, 900.0]) (l, w),
+  for (final (lang, ff, width) in [
+    for (final l in ['ru', 'uk', 'en']) ...[
+      for (final w in [600.0, 700.0, 834.0, 1112.0]) (l, FormFactor.phone, w),
+      for (final w in [600.0, 1024.0, 1440.0]) (l, FormFactor.desktop, w),
+    ],
   ]) {
-    testWidgets('$lang, $width dp', (t) async {
+    testWidgets('$lang, ${ff.name}, $width dp', (t) async {
       setSurface(t, Size(width, 960));
       final s = await demoServices();
       s.locale.value = Locale(lang);
       await s.setShowTwitch(true);
-      await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+      await t.pumpWidget(testApp(s, formFactor: ff));
       await settle(t);
       final shell = t.state<AppShellState>(find.byType(AppShell));
-      final tabs = shell.menuSections.length - 1; // Settings is the avatar.
-      final bar = t.getRect(find.byKey(const ValueKey('nav-top-glass')));
-      for (var i = 0; i < tabs; i++) {
-        final tab = t.getRect(find.byKey(ValueKey('nav-top-tab-$i')));
-        expect(tab.left, greaterThanOrEqualTo(bar.left), reason: 'tab $i');
-        expect(tab.right, lessThanOrEqualTo(bar.right + .5), reason: 'tab $i');
-        expect(tab.width, greaterThanOrEqualTo(44), reason: 'tab $i');
+      Rect? before;
+      for (final section in shell.menuSections) {
+        final r = t.getRect(find.byKey(ValueKey('nav-${section.name}')));
+        final name = section.name;
+        expect(r.left, greaterThanOrEqualTo(0), reason: name);
+        expect(r.right, lessThanOrEqualTo(width), reason: name);
+        expect(r.width, greaterThanOrEqualTo(ff == FormFactor.phone ? 44 : 38));
+        if (before != null) {
+          expect(r.left, greaterThanOrEqualTo(before.right - .5), reason: name);
+        }
+        before = r;
       }
-      if (lang == 'ru') await capture(t, 'bug-174-${width.toInt()}');
+      expect(t.takeException(), isNull);
+      if (lang == 'ru') {
+        await capture(t, 'bug-174-${ff.name}-${width.toInt()}');
+      }
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
     });
   }
 }

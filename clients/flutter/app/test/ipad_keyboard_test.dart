@@ -15,13 +15,15 @@ import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaSpectralDecoration;
 
 import 'support/test_app.dart';
 
 const _pad = Size(1180, 820);
 final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 
-Color _ring(WidgetTester t) {
+/// How much of the ring is drawn, 0 to 1.
+double _ring(WidgetTester t) {
   final box = t.widget<AnimatedContainer>(
     find
         .descendant(
@@ -30,8 +32,7 @@ Color _ring(WidgetTester t) {
         )
         .first,
   );
-  final border = (box.foregroundDecoration! as BoxDecoration).border!;
-  return (border as Border).top.color;
+  return (box.foregroundDecoration! as PaSpectralDecoration).opacity;
 }
 
 Widget _button(FocusNode node) => FormFactorScope(
@@ -80,20 +81,20 @@ void main() {
     await t.pumpWidget(_button(node));
     node.requestFocus();
     await t.pump();
-    expect(_ring(t).a, 0);
+    expect(_ring(t), 0);
 
     // ⌘ alone shows the shortcuts, it moves nothing.
     await t.sendKeyEvent(LogicalKeyboardKey.metaLeft);
     await t.pump();
-    expect(_ring(t).a, 0);
+    expect(_ring(t), 0);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await t.pump();
     expect(node.hasFocus, isTrue);
-    expect(_ring(t).a, greaterThan(.5));
+    expect(_ring(t), greaterThan(.5));
 
     await t.tapAt(const Offset(5, 5));
     await t.pump();
-    expect(_ring(t).a, 0);
+    expect(_ring(t), 0);
   }, variant: _ios);
 
   testWidgets('Android keeps no ring on a touch screen', (t) async {
@@ -104,7 +105,7 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await t.pump();
-    expect(_ring(t).a, 0);
+    expect(_ring(t), 0);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('Space on the poster under the pointer: the quick look', (

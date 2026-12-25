@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:pa_design/pa_design.dart'
-    show PaLiquidGlass, PaPerformanceProfile;
+    show PaLiquidGlass, PaPerformanceProfile, PaSpectral;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import 'package:path_provider/path_provider.dart';
@@ -44,9 +44,15 @@ Future<StartDevice> readStartDevice() async {
   // DSN-050: the liquid glass lens; without it (Skia, an old GPU) PaGlass
   // keeps the frosted recipe. Loaded before the first frame so the glass
   // does not change under the eye.
-  if (performance == PaPerformanceProfile.full) {
-    await StartTrace.instance.step('glass', PaLiquidGlass.preload);
-  }
+  // DSN-053: the ring of light around the first button; without it a plain
+  // rim would change into it a moment later. For all: it has no blur.
+  await StartTrace.instance.step(
+    'glass',
+    () => [
+      if (performance == PaPerformanceProfile.full) PaLiquidGlass.preload(),
+      PaSpectral.preload(),
+    ].wait,
+  );
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
   // PLAY-023: a film's bass in the hand; on by itself on the iPhone only.

@@ -404,11 +404,14 @@ void main() {
       expect(t.getTopLeft(find.byType(AppShell)).dy, 0);
       final g = t.getRect(glass);
       expect(t.getRect(find.byType(AppShell)).contains(g.center), isTrue);
-      // DSN-047: a card in the corner, clear of the sidebar.
-      final left = AppShell.chromeLeft.value;
-      expect(left, greaterThan(200));
+      // DSN-047: a card in the corner; DSN-053: under the floating bar.
       expect(g.width, lessThanOrEqualTo(kUpdateCardWidth));
-      expect(g.left, greaterThanOrEqualTo(left));
+      expect(
+        g.top,
+        greaterThan(
+          t.getRect(find.byKey(const ValueKey('nav-desktop-bar'))).bottom,
+        ),
+      );
       expect(g.right, closeTo(1280 - 16, 1));
       // No opaque fill between the glass and the page: what shows at its
       // rounded corners and through it is the page.
@@ -474,6 +477,7 @@ void main() {
         setSurface(t, Size(width, 800));
         final c = (await t.runAsync(updated))!;
         final s = await demoServices(updates: c);
+        s.navSidebar.value = true;
         await t.pumpWidget(testApp(s));
         await settle(t);
         await t.tap(find.byKey(const ValueKey('update-whats-new-notes')));

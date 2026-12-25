@@ -19,7 +19,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
-import 'package:pa_design/pa_design.dart' show PaLiquidGlass;
+import 'package:pa_design/pa_design.dart' show PaLiquidGlass, PaRoomShader;
 
 /// From the first frame on the screen to the lens. Measured on a busy
 /// computer: docs/dev/app-start.md, «Первый кадр на Windows».
@@ -35,12 +35,17 @@ Future<void> lensAfterFirstScreen({
   Future<void>? firstFrame,
   Duration wait = lensWait,
 }) async {
-  if ((platform ?? defaultTargetPlatform) != TargetPlatform.windows) return;
+  // DSN-053: the light of the room comes up once the picture is measured,
+  // after the first frame, and looks the same without its shader.
+  if ((platform ?? defaultTargetPlatform) != TargetPlatform.windows) {
+    return PaRoomShader.preload();
+  }
   final strength = PaLiquidGlass.strength;
   strength.value = 0;
   try {
     await (firstFrame ?? WidgetsBinding.instance.waitUntilFirstFrameRasterized);
     await Future<void>.delayed(wait);
+    unawaited(PaRoomShader.preload());
     final done = Completer<void>();
     late final Ticker ticker;
     ticker = Ticker((t) {

@@ -48,7 +48,7 @@ Future<void> _openTrackSettings(WidgetTester t) async {
   // DSN-029: the languages live in «Язык и интерфейс».
   await openSettingsGroup(t, 'interface');
   final tile = find.byKey(const ValueKey('settings-languages-sound'));
-  await t.ensureVisible(tile);
+  await showClear(t, tile);
   await settle(t, 4);
   await t.tap(tile);
   await settle(t);
@@ -57,7 +57,7 @@ Future<void> _openTrackSettings(WidgetTester t) async {
 
 Future<void> _choose(WidgetTester t, String key, int option) async {
   final tile = find.byKey(ValueKey(key));
-  await t.ensureVisible(tile);
+  await showClear(t, tile);
   await settle(t, 4);
   await t.tap(tile);
   await settle(t);
@@ -134,7 +134,7 @@ void main() {
     expect(services.trackPolicy.value.audio.mode, LanguageMode.original);
     await _choose(t, 'tracks-audio-mode', 2); // Chosen languages
     final list = find.byKey(const ValueKey('tracks-audio-languages'));
-    await t.ensureVisible(list);
+    await showClear(t, list);
     await settle(t, 4);
     expect(find.text('None chosen'), findsOneWidget);
     await t.tap(list);
@@ -155,7 +155,7 @@ void main() {
 
     await _choose(t, 'tracks-downmix', 1); // Always stereo
     final lfe = find.byKey(const ValueKey('tracks-lfe'));
-    await t.ensureVisible(lfe);
+    await showClear(t, lfe);
     await settle(t, 4);
     await t.tap(lfe);
     await settle(t);

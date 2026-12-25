@@ -16,6 +16,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/tv_mode_settings.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/kinolune_theme.dart' show KDensity;
 import 'package:kinolune/tv_mode/gamepad_input.dart';
@@ -303,6 +304,119 @@ void main() {
     expect(await text(1, 2), closeTo(150, .01));
     expect(await text(1.3, 1), closeTo(100, .01));
     expect(await text(1.3, 2) * 1.3, closeTo(150, .01));
+  });
+
+  /// The focused element on the screen, and the lower edge of the bar.
+  (Rect, double) focusAndBar(WidgetTester t) => (
+    FocusManager.instance.primaryFocus!.rect,
+    t.getRect(find.byKey(const ValueKey('nav-top-glass'))).bottom,
+  );
+
+  testWidgets('DSN-053: the focused card stands whole on the enlarged canvas', (
+    t,
+  ) async {
+    // Twice the points of a TV: what is on the screen is not what the lists
+    // count in.
+    const screen = Size(1920, 1080);
+    final s = await open(t, size: screen);
+    s.tvMode.set(true);
+    await settle(t);
+    for (var i = 0; i < 6; i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t);
+      final (card, bar) = focusAndBar(t);
+      expect(
+        card.top,
+        greaterThan(bar),
+        reason: 'Down ${i + 1}: under the bar',
+      );
+      expect(card.bottom, lessThan(screen.height), reason: 'Down ${i + 1}');
+    }
+    _shell(t).select(Section.settings);
+    await settle(t);
+    for (var i = 0; i < 4; i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      await settle(t);
+      final (row, bar) = focusAndBar(t);
+      expect(row.top, greaterThan(bar), reason: 'Settings, Down ${i + 1}');
+      expect(row.bottom, lessThan(screen.height));
+    }
+  });
+
+  testWidgets(
+    'DSN-053: a film grows out of its poster on the enlarged canvas',
+    (t) async {
+      final s = await open(t, size: const Size(1920, 1080));
+      s.tvMode.set(true);
+      await settle(t);
+      _shell(t).select(Section.movies);
+      await settle(t);
+      await pressKey(t, LogicalKeyboardKey.arrowDown, times: 2);
+      await settle(t);
+      final poster = FocusManager.instance.primaryFocus!.rect;
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 1));
+      final page = t.getRect(
+        find
+            .ancestor(
+              of: find.byType(MovieDetailScreen),
+              matching: find.byType(ClipRRect),
+            )
+            .last,
+      );
+      expect(page.center.dx, closeTo(poster.center.dx, 40));
+      expect(page.width, closeTo(poster.width, 80));
+      await settle(t);
+    },
+  );
+
+  testWidgets('DSN-053: what has the focus is clear of the bar under a strip', (
+    t,
+  ) async {
+    // The strip of the demo stands above the pages and their bar.
+    const strip = 60.0, bar = 80.0;
+    setSurface(t, const Size(800, 600));
+    final nodes = [for (var i = 0; i < 30; i++) FocusNode()];
+    addTearDown(() {
+      for (final n in nodes) {
+        n.dispose();
+      }
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => Column(
+          children: [
+            const SizedBox(height: strip),
+            Expanded(
+              child: MediaQuery(
+                data: const MediaQueryData(padding: EdgeInsets.only(top: bar)),
+                child: child!,
+              ),
+            ),
+          ],
+        ),
+        home: Material(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              for (final n in nodes)
+                Focus(focusNode: n, child: const SizedBox(height: 40)),
+            ],
+          ),
+        ),
+      ),
+    );
+    final list = t.state<ScrollableState>(find.byType(Scrollable));
+    list.position.jumpTo(400);
+    await t.pump();
+    // Its upper edge is 40 points into the list: under the bar.
+    nodes[11].requestFocus();
+    await t.pump();
+    clearOfBar(nodes[11]);
+    await t.pump();
+    await t.pump();
+    expect(nodes[11].rect.top, strip + bar + 8);
   });
 
   testWidgets('BUG-257: the size is picked in the settings and kept', (

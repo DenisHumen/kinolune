@@ -111,7 +111,7 @@ void main() {
       matching: find.byIcon(CupertinoIcons.house_fill),
     );
     final colour = t.widget<Icon>(selected).color;
-    expect(colour, KColors.accentSoft);
+    expect(colour, KColors.textPrimary);
 
     final scrim = t.widget<DecoratedBox>(
       find.byKey(const ValueKey('status-bar-scrim')),
@@ -127,7 +127,8 @@ void main() {
     setSurface(t, const Size(1280, 800));
     await t.pumpWidget(testApp(await demoServices(), section: Section.music));
     await settle(t);
-    final top = KDensity.desktop.pageInsets.top;
+    // DSN-053: below the floating bar (14 + 46).
+    final top = KDensity.desktop.pageInsets.top + 60;
     final title = find.descendant(
       of: find.byType(PageTitle),
       matching: find.byType(Text),

@@ -21,7 +21,7 @@ import 'support/test_app.dart';
 typedef _Step = Future<void> Function(WidgetTester t, AppLocalizations l);
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClearOfBar(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);
@@ -165,16 +165,13 @@ void main() {
         await step?.call(t, l);
         await settle(t, 6);
 
-        final sidebar = find.byKey(const ValueKey('nav-sidebar'));
-        expect(sidebar, findsOneWidget);
-        final navRight = t
-            .getTopRight(
-              find
-                  .descendant(of: sidebar, matching: find.byType(Container))
-                  .first,
-            )
-            .dx;
-        bool inNav(_Stop s) => s.rect.center.dx < navRight;
+        // DSN-053: the navigation is the bar over the top of the page.
+        final bar = find.byKey(const ValueKey('nav-desktop-bar'));
+        expect(bar, findsOneWidget);
+        final navBox = t.getRect(bar);
+        bool inNav(_Stop s) =>
+            (s.rect.center.dy - navBox.center.dy).abs() < 4 &&
+            s.rect.height <= navBox.height + 1;
 
         final forward = await _cycle(t, inNav: inNav);
         expect(forward.length, greaterThan(3), reason: '$forward');
@@ -197,10 +194,10 @@ void main() {
           isFalse,
           reason: 'interleaved: $forward',
         );
-        final navTops = nav.map((s) => s.rect.top).toList();
+        final navLefts = nav.map((s) => s.rect.left).toList();
         expect(
-          navTops,
-          orderedEquals([...navTops]..sort()),
+          navLefts,
+          orderedEquals([...navLefts]..sort()),
           reason: 'sidebar items out of order: $nav',
         );
 
@@ -257,7 +254,7 @@ void main() {
       // Enter to play).
       final start = _current(t);
       expect(start?.name, contains('Resume'));
-      final stops = await _cycle(t, inNav: (s) => s.rect.center.dx < 232);
+      final stops = await _cycle(t, inNav: (s) => s.rect.bottom <= 62);
       final names = stops.map((s) => s.name).toList();
       final resume = names.indexWhere((n) => n.contains('Resume'));
       // DSN-038: one row — Resume, the round buttons, «•••» last; «С
@@ -332,7 +329,7 @@ void main() {
   // Tab goes round without a trap, every stop is on screen and named.
   group('Tab order in dialogs and sub-pages', () {
     Future<void> openSetting(WidgetTester t, String text) async {
-      await t.ensureVisible(find.text(text).last);
+      await showClear(t, find.text(text).last);
       await settle(t, 4);
       await t.tap(find.text(text).last);
       await settle(t, 10);
@@ -397,7 +394,7 @@ void main() {
         await settle(t, 6);
         // A round ends back at the start, also on long lazily built pages
         // whose top (Back) is dropped once scrolled away (UI-060).
-        final stops = await _cycle(t, inNav: (s) => s.rect.center.dx < 232);
+        final stops = await _cycle(t, inNav: (s) => s.rect.bottom <= 62);
         expect(stops.length, greaterThan(1), reason: '$stops');
         final screen = Offset.zero & const Size(1280, 800);
         expect(
