@@ -33,6 +33,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_embed.dart';
 import 'package:kinolune/twitch/twitch_embed_watchdog.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/screens/detail_actions.dart';
 import 'package:kinolune/twitch/webkit_codecs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
@@ -302,12 +303,13 @@ void main() {
       expect(sync.heartbeats.map((h) => h.itemId), contains('twitch:vod:9101'));
 
       // "Open on Twitch" continues at the position reached here.
+      await _tap(t, find.byKey(const ValueKey('twitch-embed-more')));
       await _tap(t, find.byKey(const ValueKey('twitch-embed-open')));
       expect(
         find.text('https://www.twitch.tv/videos/9101?t=0h20m34s'),
         findsOneWidget,
       );
-      await t.tap(find.widgetWithText(TextButton, 'Close'));
+      await t.tap(find.text('Close'));
       await settle(t, 4);
       expect(find.byKey(const ValueKey('twitch-open-dialog')), findsNothing);
 
@@ -373,6 +375,7 @@ void main() {
       expect(find.byKey(const ValueKey('twitch-embed-native')), findsNothing);
 
       // The bar's reload: the player's own one does not get past #2000.
+      await _tap(t, find.byKey(const ValueKey('twitch-embed-more')));
       await _tap(t, find.byKey(const ValueKey('twitch-embed-reload')));
       await settle(t, 4);
       expect(FakeEmbedSurface.created, hasLength(2));
@@ -556,20 +559,20 @@ void main() {
       );
       await t.sendKeyEvent(LogicalKeyboardKey.keyF);
       await settle(t, 2);
-      expect(find.byKey(const ValueKey('twitch-embed-open')), findsNothing);
+      expect(find.byKey(const ValueKey('twitch-embed-more')), findsNothing);
       // Escape leaves fullscreen first.
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t, 2);
-      expect(find.byKey(const ValueKey('twitch-embed-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('twitch-embed-more')), findsOneWidget);
       expect(find.byKey(const ValueKey('twitch-embed')), findsOneWidget);
 
       // The player's own fullscreen button.
       page.onFullscreen!(true);
       await settle(t, 2);
-      expect(find.byKey(const ValueKey('twitch-embed-open')), findsNothing);
+      expect(find.byKey(const ValueKey('twitch-embed-more')), findsNothing);
       page.onFullscreen!(false);
       await settle(t, 2);
-      expect(find.byKey(const ValueKey('twitch-embed-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('twitch-embed-more')), findsOneWidget);
 
       // Escape inside the web view (the Linux runner) leaves the screen.
       page.onBack!();
@@ -598,7 +601,7 @@ void main() {
       final page = FakeEmbedSurface.created.single;
       page.post('play', position: 600, duration: 5400);
       await settle(t, 2);
-      final bar = find.byKey(const ValueKey('twitch-embed-open'));
+      final bar = find.byKey(const ValueKey('twitch-embed-more'));
 
       // The embed's own: the window follows the page's button and F.
       page.onFullscreen!(true);
@@ -753,7 +756,7 @@ void main() {
       await _tap(t, find.byKey(const ValueKey('twitch-watch-live')));
       expect(find.byKey(const ValueKey('twitch-open-dialog')), findsOneWidget);
       expect(find.textContaining('WebView2 Runtime'), findsOneWidget);
-      await t.tap(find.widgetWithText(TextButton, 'Close'));
+      await t.tap(find.text('Close'));
       await settle(t, 4);
 
       services.twitch.embedMissing = TwitchEmbedMissing.webKitGtk;
@@ -833,10 +836,11 @@ void main() {
       expect(lastRect()['visible'], isTrue);
 
       // A dialog over the screen: the native view hides, then comes back.
+      await _tap(t, find.byKey(const ValueKey('twitch-embed-more')));
       await _tap(t, find.byKey(const ValueKey('twitch-embed-open')));
       expect(find.byKey(const ValueKey('twitch-open-dialog')), findsOneWidget);
       expect(lastRect()['visible'], isFalse);
-      await t.tap(find.widgetWithText(TextButton, 'Close'));
+      await t.tap(find.text('Close'));
       await settle(t, 4);
       expect(lastRect()['visible'], isTrue);
 
@@ -1008,11 +1012,11 @@ void main() {
       expect(page.html, isNot(contains('Twitch.Embed')));
 
       final l = t.element(chat).l10n;
-      expect(t.widget<IconButton>(toggle).tooltip, l.twitchPlayerHideChat);
+      expect(t.widget<DetailRoundButton>(toggle).label, l.twitchPlayerHideChat);
       await _tap(t, toggle);
       expect(chat, findsNothing);
       expect(t.getRect(webView).width, _desktop.width);
-      expect(t.widget<IconButton>(toggle).tooltip, l.twitchPlayerShowChat);
+      expect(t.widget<DetailRoundButton>(toggle).label, l.twitchPlayerShowChat);
       await _tap(t, toggle);
       expect(chat, findsOneWidget);
 
@@ -1113,7 +1117,7 @@ void main() {
       await settle(t, 2);
       expect(page.scripts, isEmpty);
       expect(chat, findsOneWidget);
-      expect(find.byKey(const ValueKey('twitch-embed-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('twitch-embed-more')), findsOneWidget);
       // Escape leaves the input, not the screen; then the keys work.
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t, 2);
@@ -1265,6 +1269,7 @@ void main() {
         await settle(t);
         final page = FakeEmbedSurface.created.single;
         expect(page.html, contains('fade: function (f)'));
+        await _tap(t, find.byKey(const ValueKey('twitch-embed-more')));
         await _tap(t, find.byKey(const ValueKey('twitch-embed-sleep')));
         expect(
           find.byKey(const ValueKey('twitch-embed-sleep-dialog')),

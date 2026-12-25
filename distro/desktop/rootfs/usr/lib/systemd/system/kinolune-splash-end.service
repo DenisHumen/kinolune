@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: ends the start screen when there is a session or a login screen to take over.
+[Unit]
+Description=End of the start screen
+After=plymouth-start.service plymouth-quit.service
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/kinolune/kinolune-splash-end
+
+[Install]
+WantedBy=graphical.target

@@ -9,11 +9,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
-import 'package:kinolune/screens/add_source_dialog.dart';
 import 'package:kinolune/screens/cloud_source_form.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_cloud.dart';
@@ -48,12 +48,6 @@ Future<void> _openForm(
 }
 
 // The add dialog's own list: the settings screen behind it scrolls too.
-final _dialogScrollable = find
-    .descendant(
-      of: find.byType(AddSourceDialog),
-      matching: find.byType(Scrollable),
-    )
-    .first;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -88,17 +82,19 @@ void main() {
     await settle(tester);
     await tester.tap(find.text(en.addSourceTitle).first);
     await settle(tester, 4);
-    await tester.scrollUntilVisible(
-      find.text('Dropbox'),
-      200,
-      scrollable: _dialogScrollable,
+    // DSN-054: a place of its own, named by what is in it.
+    final cloud = find.byKey(const ValueKey('source-place-cloud'));
+    expect(
+      find.descendant(
+        of: cloud,
+        matching: find.text('Google Drive, OneDrive, Dropbox, MEGA'),
+      ),
+      findsOneWidget,
     );
-    expect(find.text(en.sourcesAddClouds), findsOneWidget);
+    await tester.tap(cloud);
+    await settle(tester, 6);
     for (final name in ['MEGA', 'Google Drive', 'OneDrive', 'Dropbox']) {
-      final tile = tester.widget<ListTile>(
-        find.ancestor(of: find.text(name), matching: find.byType(ListTile)),
-      );
-      expect(tile.enabled, isTrue, reason: name);
+      expect(find.text(name), findsOneWidget, reason: name);
     }
     await tester.tap(find.text('Google Drive'));
     await settle(tester, 4);
@@ -113,15 +109,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.text(en.addSourceTitle).first);
     await settle(tester, 4);
-    await tester.scrollUntilVisible(
-      find.text('MEGA'),
-      200,
-      scrollable: _dialogScrollable,
-    );
-    final tile = tester.widget<ListTile>(
-      find.ancestor(of: find.text('MEGA'), matching: find.byType(ListTile)),
-    );
-    expect(tile.enabled, isFalse);
+    expect(find.byKey(const ValueKey('source-place-local')), findsOneWidget);
+    expect(find.byKey(const ValueKey('source-place-cloud')), findsNothing);
   });
 
   testWidgets('Google Drive: browser, then an optional folder', (tester) async {
@@ -159,9 +148,8 @@ void main() {
     final services = await demoServices(cloud: link);
     await _openForm(tester, services, SourceType.onedrive, []);
     expect(find.byKey(const ValueKey('cloud-no-client')), findsOneWidget);
-    FilledButton button() => tester.widget<FilledButton>(
-      find.byKey(const ValueKey('cloud-sign-in')),
-    );
+    FormAction button() =>
+        tester.widget<FormAction>(find.byKey(const ValueKey('cloud-sign-in')));
     expect(button().onPressed, isNull);
     await tester.enterText(
       find.byKey(const ValueKey('cloud-client-id')),
@@ -220,7 +208,7 @@ void main() {
     final link = FakeCloudLink();
     final services = await demoServices(cloud: link);
     await _openForm(tester, services, SourceType.mega, []);
-    await tester.tap(find.text(en.sourcesCloudMegaLink));
+    await tester.tap(find.text(en.sourcesCloudMegaLink).first);
     await settle(tester, 2);
     await tester.enterText(
       find.byKey(const ValueKey('cloud-mega-link')),

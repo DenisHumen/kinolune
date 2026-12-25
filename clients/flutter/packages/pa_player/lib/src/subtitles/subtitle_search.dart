@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaWaiting;
 
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
 import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
+import 'languages.dart' show normalizeLanguage, ownLanguageName;
 
 /// Subtitles from the internet (PLAY-008): «Найти субтитры» in the
 /// player's subtitle menu. The app implements [SubtitleSearch] (OpenSubtitles
@@ -152,27 +154,39 @@ abstract interface class SubtitleSearch {
   Future<SubtitleDownloadResult> download(SubtitleOffer offer);
 }
 
-/// Texts of the subtitle search (ru and en, like [PaPlayerStrings]).
+/// Texts of the subtitle search (en, ru and uk, like [PaPlayerStrings]).
 @immutable
 class SubtitleSearchStrings {
-  const SubtitleSearchStrings._(this.ru);
+  const SubtitleSearchStrings._(this.languageCode);
 
-  final bool ru;
+  final String languageCode;
+
+  String _t(String en, String ru, String uk) => switch (languageCode) {
+    'ru' => ru,
+    'uk' => uk,
+    _ => en,
+  };
 
   static SubtitleSearchStrings of(BuildContext context) =>
-      SubtitleSearchStrings._(PaPlayerStrings.of(context).languageCode == 'ru');
+      SubtitleSearchStrings._(PaPlayerStrings.of(context).languageCode);
 
-  String get findSubtitles => ru ? 'Найти субтитры' : 'Find subtitles';
-  String get searching => ru ? 'Ищем субтитры…' : 'Searching for subtitles…';
-  String get nothingFound => ru
-      ? 'Субтитров для этого файла не нашлось'
-      : 'No subtitles found for this file';
-  String get retry => ru ? 'Повторить' : 'Try again';
-  String get downloading => ru ? 'Скачиваем…' : 'Downloading…';
-  String get matchesFile => ru ? 'Точно для этого файла' : 'Made for this file';
-  String get sdh => ru ? 'для слабослышащих' : 'SDH';
-  String get forced => ru ? 'только надписи' : 'forced';
-  String get machine => ru ? 'машинный перевод' : 'machine translation';
+  String get findSubtitles =>
+      _t('Find subtitles', 'Найти субтитры', 'Знайти субтитри');
+  String get searching =>
+      _t('Searching for subtitles…', 'Ищем субтитры…', 'Шукаємо субтитри…');
+  String get nothingFound => _t(
+    'No subtitles found for this file',
+    'Субтитров для этого файла не нашлось',
+    'Субтитрів для цього файлу не знайшлося',
+  );
+  String get retry => _t('Try again', 'Повторить', 'Повторити');
+  String get downloading => _t('Downloading…', 'Скачиваем…', 'Завантажуємо…');
+  String get matchesFile =>
+      _t('Made for this file', 'Точно для этого файла', 'Саме для цього файлу');
+  String get sdh => _t('SDH', 'для слабослышащих', 'для людей із вадами слуху');
+  String get forced => _t('forced', 'только надписи', 'лише написи');
+  String get machine =>
+      _t('machine translation', 'машинный перевод', 'машинний переклад');
 
   /// The sources under the list: those of the offers shown, else
   /// OpenSubtitles.
@@ -188,19 +202,21 @@ class SubtitleSearchStrings {
 
   String downloads(int n) {
     final s = _thousands(n);
-    if (!ru) return n == 1 ? '1 download' : '$s downloads';
+    if (languageCode != 'ru' && languageCode != 'uk') {
+      return n == 1 ? '1 download' : '$s downloads';
+    }
     final mod10 = n % 10, mod100 = n % 100;
     final word = mod10 == 1 && mod100 != 11
-        ? 'загрузка'
+        ? _t('', 'загрузка', 'завантаження')
         : (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
-        ? 'загрузки'
-        : 'загрузок';
+        ? _t('', 'загрузки', 'завантаження')
+        : _t('', 'загрузок', 'завантажень');
     return '$s $word';
   }
 
   String _thousands(int n) {
     final digits = n.abs().toString();
-    final sep = ru ? ' ' : ',';
+    final sep = _t(',', ' ', ' ');
     final out = StringBuffer();
     for (var i = 0; i < digits.length; i++) {
       if (i > 0 && (digits.length - i) % 3 == 0) out.write(sep);
@@ -221,24 +237,31 @@ class SubtitleSearchStrings {
     if (q.exhausted) {
       final at = q.resetsAt;
       if (at == null) {
-        return ru
-            ? 'Лимит скачиваний на сегодня исчерпан'
-            : 'Download limit reached for today';
+        return _t(
+          'Download limit reached for today',
+          'Лимит скачиваний на сегодня исчерпан',
+          'Ліміт завантажень на сьогодні вичерпано',
+        );
       }
-      return ru
-          ? 'Лимит скачиваний исчерпан до ${_time(at)}'
-          : 'Download limit reached until ${_time(at)}';
+      return _t(
+        'Download limit reached until ${_time(at)}',
+        'Лимит скачиваний исчерпан до ${_time(at)}',
+        'Ліміт завантажень вичерпано до ${_time(at)}',
+      );
     }
     final left = q.remaining!;
     final of = q.allowed;
-    if (ru) {
-      return of == null
-          ? 'Осталось скачиваний: $left'
-          : 'Осталось скачиваний: $left из $of';
-    }
     return of == null
-        ? 'Downloads left: $left'
-        : 'Downloads left: $left of $of';
+        ? _t(
+            'Downloads left: $left',
+            'Осталось скачиваний: $left',
+            'Залишилося завантажень: $left',
+          )
+        : _t(
+            'Downloads left: $left of $of',
+            'Осталось скачиваний: $left из $of',
+            'Залишилося завантажень: $left із $of',
+          );
   }
 
   /// Why a search or a download of [provider] failed.
@@ -255,100 +278,83 @@ class SubtitleSearchStrings {
     SubtitleQuota? q,
     String p,
   ) => switch (f) {
-    SubtitleSearchFailure.noKey || SubtitleSearchFailure.keyRejected =>
-      ru
-          ? '$p не принял ключ API. Проверьте его в Настройках → «Стиль субтитров».'
-          : '$p refused the API key. Check it in Settings → Subtitle style.',
-    SubtitleSearchFailure.quota =>
-      ru
-          ? 'Дневной лимит $p исчерпан. Попробуйте завтра.'
-          : 'The daily $p limit is used up. Try again tomorrow.',
-    SubtitleSearchFailure.busy =>
-      ru
-          ? '$p перегружен. Попробуйте чуть позже.'
-          : '$p is busy. Try again a bit later.',
-    SubtitleSearchFailure.network => ru ? 'Нет связи с $p' : 'Cannot reach $p',
-    _ =>
-      ru
-          ? 'Не удалось скачать субтитры из $p. Выберите другие.'
-          : 'Could not get these subtitles from $p. Pick others.',
+    SubtitleSearchFailure.noKey || SubtitleSearchFailure.keyRejected => _t(
+      '$p refused the API key. Check it in Settings → Subtitle style.',
+      '$p не принял ключ API. Проверьте его в Настройках → «Стиль субтитров».',
+      '$p не прийняв ключ API. Перевірте його в Налаштуваннях → «Стиль субтитрів».',
+    ),
+    SubtitleSearchFailure.quota => _t(
+      'The daily $p limit is used up. Try again tomorrow.',
+      'Дневной лимит $p исчерпан. Попробуйте завтра.',
+      'Денний ліміт $p вичерпано. Спробуйте завтра.',
+    ),
+    SubtitleSearchFailure.busy => _t(
+      '$p is busy. Try again a bit later.',
+      '$p перегружен. Попробуйте чуть позже.',
+      '$p перевантажений. Спробуйте трохи пізніше.',
+    ),
+    SubtitleSearchFailure.network => _t(
+      'Cannot reach $p',
+      'Нет связи с $p',
+      'Немає зв’язку з $p',
+    ),
+    _ => _t(
+      'Could not get these subtitles from $p. Pick others.',
+      'Не удалось скачать субтитры из $p. Выберите другие.',
+      'Не вдалося завантажити субтитри з $p. Виберіть інші.',
+    ),
   };
 
   String _failure(SubtitleSearchFailure f, SubtitleQuota? q) => switch (f) {
-    SubtitleSearchFailure.noKey =>
-      ru
-          ? 'В этой сборке нет ключа OpenSubtitles. Добавьте свой ключ в Настройках → «Стиль субтитров».'
-          : 'This build has no OpenSubtitles key. Add your own key in Settings → Subtitle style.',
-    SubtitleSearchFailure.keyRejected =>
-      ru
-          ? 'OpenSubtitles не принял ключ API. Проверьте его в Настройках → «Стиль субтитров».'
-          : 'OpenSubtitles refused the API key. Check it in Settings → Subtitle style.',
-    SubtitleSearchFailure.login =>
-      ru
-          ? 'Не удалось войти в OpenSubtitles: проверьте логин и пароль в Настройках → «Стиль субтитров».'
-          : 'Could not sign in to OpenSubtitles: check the login and password in Settings → Subtitle style.',
+    SubtitleSearchFailure.noKey => _t(
+      'This build has no OpenSubtitles key. Add your own key in Settings → Subtitle style.',
+      'В этой сборке нет ключа OpenSubtitles. Добавьте свой ключ в Настройках → «Стиль субтитров».',
+      'У цій збірці немає ключа OpenSubtitles. Додайте свій ключ у Налаштуваннях → «Стиль субтитрів».',
+    ),
+    SubtitleSearchFailure.keyRejected => _t(
+      'OpenSubtitles refused the API key. Check it in Settings → Subtitle style.',
+      'OpenSubtitles не принял ключ API. Проверьте его в Настройках → «Стиль субтитров».',
+      'OpenSubtitles не прийняв ключ API. Перевірте його в Налаштуваннях → «Стиль субтитрів».',
+    ),
+    SubtitleSearchFailure.login => _t(
+      'Could not sign in to OpenSubtitles: check the login and password in Settings → Subtitle style.',
+      'Не удалось войти в OpenSubtitles: проверьте логин и пароль в Настройках → «Стиль субтитров».',
+      'Не вдалося увійти в OpenSubtitles: перевірте логін і пароль у Налаштуваннях → «Стиль субтитрів».',
+    ),
     SubtitleSearchFailure.quota =>
       quota(q) ??
-          (ru
-              ? 'Лимит скачиваний на сегодня исчерпан'
-              : 'Download limit reached for today'),
-    SubtitleSearchFailure.busy =>
-      ru
-          ? 'OpenSubtitles перегружен. Попробуйте чуть позже.'
-          : 'OpenSubtitles is busy. Try again a bit later.',
-    SubtitleSearchFailure.network =>
-      ru ? 'Нет связи с OpenSubtitles' : 'Cannot reach OpenSubtitles',
-    SubtitleSearchFailure.other =>
-      ru
-          ? 'OpenSubtitles ответил ошибкой'
-          : 'OpenSubtitles answered with an error',
+          _t(
+            'Download limit reached for today',
+            'Лимит скачиваний на сегодня исчерпан',
+            'Ліміт завантажень на сьогодні вичерпано',
+          ),
+    SubtitleSearchFailure.busy => _t(
+      'OpenSubtitles is busy. Try again a bit later.',
+      'OpenSubtitles перегружен. Попробуйте чуть позже.',
+      'OpenSubtitles перевантажений. Спробуйте трохи пізніше.',
+    ),
+    SubtitleSearchFailure.network => _t(
+      'Cannot reach OpenSubtitles',
+      'Нет связи с OpenSubtitles',
+      'Немає зв’язку з OpenSubtitles',
+    ),
+    SubtitleSearchFailure.other => _t(
+      'OpenSubtitles answered with an error',
+      'OpenSubtitles ответил ошибкой',
+      'OpenSubtitles відповів помилкою',
+    ),
   };
 
   /// Name of a language code; the code itself if unknown.
   String language(String? code) {
     if (code == null || code.isEmpty) {
-      return ru ? 'Язык неизвестен' : 'Unknown language';
+      return _t('Unknown language', 'Язык неизвестен', 'Мова невідома');
     }
-    final names = _names[code.toLowerCase()];
-    if (names == null) return code.toUpperCase();
-    return ru ? names.$1 : names.$2;
+    // Its own name, like the tracks of the panel.
+    return normalizeLanguage(code) == null
+        ? code.toUpperCase()
+        : ownLanguageName(code);
   }
-
-  static const Map<String, (String, String)> _names = {
-    'rus': ('Русский', 'Russian'),
-    'eng': ('Английский', 'English'),
-    'ukr': ('Украинский', 'Ukrainian'),
-    'bel': ('Белорусский', 'Belarusian'),
-    'kaz': ('Казахский', 'Kazakh'),
-    'jpn': ('Японский', 'Japanese'),
-    'ger': ('Немецкий', 'German'),
-    'fre': ('Французский', 'French'),
-    'spa': ('Испанский', 'Spanish'),
-    'ita': ('Итальянский', 'Italian'),
-    'por': ('Португальский', 'Portuguese'),
-    'chi': ('Китайский', 'Chinese'),
-    'kor': ('Корейский', 'Korean'),
-    'pol': ('Польский', 'Polish'),
-    'cze': ('Чешский', 'Czech'),
-    'dut': ('Нидерландский', 'Dutch'),
-    'swe': ('Шведский', 'Swedish'),
-    'nor': ('Норвежский', 'Norwegian'),
-    'dan': ('Датский', 'Danish'),
-    'fin': ('Финский', 'Finnish'),
-    'tur': ('Турецкий', 'Turkish'),
-    'ara': ('Арабский', 'Arabic'),
-    'heb': ('Иврит', 'Hebrew'),
-    'hin': ('Хинди', 'Hindi'),
-    'gre': ('Греческий', 'Greek'),
-    'hun': ('Венгерский', 'Hungarian'),
-    'rum': ('Румынский', 'Romanian'),
-    'bul': ('Болгарский', 'Bulgarian'),
-    'srp': ('Сербский', 'Serbian'),
-    'hrv': ('Хорватский', 'Croatian'),
-    'tha': ('Тайский', 'Thai'),
-    'vie': ('Вьетнамский', 'Vietnamese'),
-    'ind': ('Индонезийский', 'Indonesian'),
-  };
 }
 
 /// The «Найти субтитры» panel: searches on open, lists the offers best
@@ -470,26 +476,19 @@ class _SubtitleSearchViewState extends State<SubtitleSearchView> {
     ];
     if (_searching || r == null) {
       children.add(
-        Padding(
+        Column(
           key: const ValueKey('subsearch-loading'),
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(
-                  strokeWidth: 3,
-                  color: PaTokens.text,
-                ),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Note(text: s.searching),
+            PaWaiting(
+              label: s.searching,
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [_OfferShape(.52), _OfferShape(.7), _OfferShape(.44)],
               ),
-              const SizedBox(height: 12),
-              Text(
-                s.searching,
-                style: TextStyle(color: PaTokens.textSecondary),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     } else if (r.failure != null) {
@@ -538,13 +537,9 @@ class _SubtitleSearchViewState extends State<SubtitleSearchView> {
               o.hashMatch ? Icons.verified_rounded : Icons.subtitles_rounded,
             ),
             trailing: busy
-                ? SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: PaTokens.text,
-                    ),
+                ? const SizedBox.square(
+                    dimension: 22,
+                    child: PaMoonRing(busy: true, inset: 1.5, scale: .7),
                   )
                 : const Icon(Icons.download_rounded),
             onPressed: _downloading == null ? () => _download(o) : null,
@@ -561,7 +556,61 @@ class _SubtitleSearchViewState extends State<SubtitleSearchView> {
         ),
       ),
     );
-    return ListView(children: children);
+    // As tall as the offers, up to the room there is.
+    return ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
+      children: children,
+    );
+  }
+}
+
+/// The place of an offer while the search runs: its sign, its title as long
+/// as [share] of the row, its second line.
+class _OfferShape extends StatelessWidget {
+  const _OfferShape(this.share);
+
+  final double share;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double share, double height) => FractionallySizedBox(
+      widthFactor: share,
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: PaTokens.text.withValues(alpha: .16),
+          borderRadius: BorderRadius.circular(height / 2),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              color: PaTokens.text.withValues(alpha: .16),
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                bar(share, 13),
+                const SizedBox(height: 8),
+                bar(share + .2, 10),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

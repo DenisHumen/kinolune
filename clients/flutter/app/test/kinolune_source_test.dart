@@ -94,8 +94,7 @@ Future<void> _openForm(WidgetTester tester, FakeKinoluneLink link) async {
   await settle(tester);
   await tester.tap(find.text(en.addSourceTitle).first);
   await settle(tester, 4);
-  await tester.ensureVisible(find.text(en.sourcesTypeKinolune));
-  await tester.tap(find.text(en.sourcesTypeKinolune));
+  await pickSourceKind(tester, SourceType.kinolune);
   await settle(tester, 4);
 }
 

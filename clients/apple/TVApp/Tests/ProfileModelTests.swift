@@ -381,7 +381,7 @@ final class EntitlementsTests: XCTestCase {
     func testFeatureNamesMatchTheCore() {
         XCTAssertEqual(
             PlusFeature.allCases.map(\.rawValue),
-            ["remote_relay", "cloud_sync", "push", "provider_quota", "ai", "beta_channel", "cosmetics"]
+            ["remote_relay", "cloud_sync", "push", "provider_quota", "ai", "beta_channel", "cosmetics", "remote_control"]
         )
     }
 }

@@ -97,6 +97,8 @@ void main() {
         ff == FormFactor.tv ? findsNothing : findsOneWidget,
       );
 
+      await t.tap(_key('detail-more'));
+      await settle(t, 8);
       await t.tap(_key('video-playlist-rename'));
       await settle(t, 6);
       await t.enterText(_key('playlist-name'), 'Выходные');
@@ -104,6 +106,8 @@ void main() {
       await settle(t, 8);
       expect(find.text('Выходные'), findsWidgets);
 
+      await t.tap(_key('detail-more'));
+      await settle(t, 8);
       await t.tap(_key('video-playlist-delete'));
       await settle(t, 8);
       expect(await lib.playlists(), isEmpty);
@@ -196,6 +200,7 @@ void main() {
     await settle(t, 8);
     expect(_key('video-playlist-play'), findsOneWidget);
     expect(_key('video-playlist-rename'), findsNothing);
+    expect(_key('detail-more'), findsNothing);
     expect(_key('video-playlist-delete'), findsNothing);
     expect(_key('video-playlist-drag-${videos[0].id}'), findsNothing);
     await menu(t, videos[0]);

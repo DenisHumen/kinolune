@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
 import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
-import 'artwork.dart';
 import 'lyrics.dart';
 import 'music_player_controller.dart';
+import 'playing_stage.dart' show CoverLamp;
 
 /// Where the lyrics of the current track are (MUS-006).
 enum LyricsStatus { idle, loading, found, notFound }
@@ -120,6 +118,8 @@ class NowPlayingLyrics extends StatelessWidget {
           children: [
             Row(
               children: [
+                // In line with the words under it and the cover above.
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     l.lyrics,
@@ -136,7 +136,7 @@ class NowPlayingLyrics extends StatelessWidget {
                     child: Text(
                       l.lyricsFromLrclib,
                       style: TextStyle(
-                        color: PaTokens.textSecondary,
+                        color: PaTokens.text.withValues(alpha: .76),
                         fontSize: 12,
                       ),
                     ),
@@ -174,16 +174,19 @@ class _Message extends StatelessWidget {
         children: [
           if (busy)
             const SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+              dimension: 40,
+              child: PaMoonRing(busy: true, inset: 2),
             )
           else if (icon != null)
-            Icon(icon, color: PaTokens.textSecondary, size: 40),
+            Icon(icon, color: PaTokens.text.withValues(alpha: .76), size: 40),
           const SizedBox(height: 12),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(color: PaTokens.textSecondary, fontSize: 16),
+            style: TextStyle(
+              color: PaTokens.text.withValues(alpha: .76),
+              fontSize: 16,
+            ),
           ),
         ],
       ),
@@ -365,11 +368,14 @@ class _LyricsViewState extends State<LyricsView>
   @override
   Widget build(BuildContext context) {
     final lyrics = widget.lyrics;
-    final size = widget.large ? 34.0 : 22.0;
+    // Lines are read from across the room on a wide screen.
+    final size = widget.large
+        ? (MediaQuery.sizeOf(context).width >= 900 ? 44.0 : 32.0)
+        : 27.0;
     if (!lyrics.synced) {
       return _PlainLyrics(
         text: lyrics.plainText ?? '',
-        fontSize: widget.large ? 26 : 18,
+        fontSize: widget.large ? 28 : 20,
       );
     }
     return NotificationListener<UserScrollNotification>(
@@ -389,28 +395,39 @@ class _LyricsViewState extends State<LyricsView>
         ).createShader(r),
         blendMode: BlendMode.dstIn,
         child: FocusTraversalGroup(
-          child: SingleChildScrollView(
-            key: const ValueKey('lyrics-scroll'),
-            controller: _scroll,
-            padding: EdgeInsets.symmetric(vertical: widget.large ? 160 : 48),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < lyrics.lines.length; i++)
-                  _Line(
-                    key: _keys[i],
-                    index: i,
-                    text: lyrics.lines[i].text,
-                    state: i == _current
-                        ? _LineState.current
-                        : i < _current
-                        ? _LineState.past
-                        : _LineState.future,
-                    fontSize: size,
-                    onTap: () => _seek(i),
-                    onFocus: () => _userAt = _wall.elapsed,
-                  ),
-              ],
+          // The mask may end between two pixels; the lines end before it.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 1),
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                key: const ValueKey('lyrics-scroll'),
+                controller: _scroll,
+                // The first line starts a third down, where the current one is
+                // kept, and the last one gets there too.
+                padding: EdgeInsets.only(
+                  top: box.maxHeight * (widget.large ? .3 : .12),
+                  bottom: box.maxHeight * .6,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < lyrics.lines.length; i++)
+                      _Line(
+                        key: _keys[i],
+                        index: i,
+                        text: lyrics.lines[i].text,
+                        state: i == _current
+                            ? _LineState.current
+                            : i < _current
+                            ? _LineState.past
+                            : _LineState.future,
+                        fontSize: size,
+                        onTap: () => _seek(i),
+                        onFocus: () => _userAt = _wall.elapsed,
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -444,17 +461,20 @@ class _Line extends StatelessWidget {
     final current = state == _LineState.current;
     final color = switch (state) {
       _LineState.current => PaTokens.text,
-      _LineState.past => PaTokens.text.withValues(alpha: 0.35),
-      _LineState.future => PaTokens.text.withValues(alpha: 0.55),
+      // Large type: 3:1 is enough, and it stays above it on the lit room.
+      _LineState.past => PaTokens.text.withValues(alpha: 0.48),
+      _LineState.future => PaTokens.text.withValues(alpha: 0.6),
     };
     return Semantics(
       selected: current,
       button: true,
       child: InkWell(
         key: ValueKey('lyric-line-$index'),
-        borderRadius: BorderRadius.circular(10),
-        focusColor: const Color(0x33FFFFFF),
-        hoverColor: const Color(0x14FFFFFF),
+        borderRadius: BorderRadius.circular(14),
+        focusColor: PaTokens.text.withValues(alpha: .2),
+        hoverColor: PaTokens.text.withValues(alpha: .08),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
         onTap: onTap,
         onFocusChange: (f) {
           if (f) onFocus();
@@ -464,18 +484,33 @@ class _Line extends StatelessWidget {
             horizontal: 12,
             vertical: fontSize * 0.35,
           ),
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            style: TextStyle(
-              color: color,
-              fontSize: fontSize,
-              height: 1.25,
-              fontWeight: current ? FontWeight.w800 : FontWeight.w700,
+          child: AnimatedScale(
+            // The line being sung comes forward, the others step back.
+            scale: current ? 1 : PaMotion.of(context).scale(.955),
+            alignment: AlignmentDirectional.centerStart.resolve(
+              Directionality.of(context),
             ),
-            child: Text(
-              text.isEmpty ? '♪' : text,
-              key: current ? const ValueKey('lyric-current') : null,
+            duration: PaMotion.of(
+              context,
+            ).duration(const Duration(milliseconds: 420)),
+            curve: Curves.easeOutCubic,
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              // On top of the style of the page: without it the lines lost the
+              // typeface of the app.
+              style: DefaultTextStyle.of(context).style.copyWith(
+                color: color,
+                fontSize: fontSize,
+                height: 1.25,
+                // One weight: a line does not break anew when its turn comes.
+                fontWeight: FontWeight.w700,
+                letterSpacing: -fontSize * .02,
+              ),
+              child: Text(
+                text.isEmpty ? '♪' : text,
+                key: current ? const ValueKey('lyric-current') : null,
+              ),
             ),
           ),
         ),
@@ -571,7 +606,7 @@ class _PlainLyricsState extends State<_PlainLyrics> {
   }
 }
 
-/// Lyrics on the whole screen (MUS-006): big lines over the blurred cover,
+/// Lyrics on the whole screen (MUS-006): big lines in the light of the cover,
 /// the track and a play/pause button. Back, Escape or the close button
 /// return to Now Playing.
 class LyricsFullscreen extends StatefulWidget {
@@ -579,26 +614,38 @@ class LyricsFullscreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.session,
+    this.lamp,
+    this.tv = false,
   });
+
+  /// Aimed at from the sofa: the remote starts on the play button.
+  final bool tv;
 
   final MusicPlayerController controller;
   final LyricsSession session;
+
+  /// The light of the app's room; null: evenly dark.
+  final CoverLamp? lamp;
 
   /// Pushes the fullscreen lyrics over the current route.
   static Future<void> open(
     BuildContext context, {
     required MusicPlayerController controller,
     required LyricsSession session,
-  }) => Navigator.of(context).push(
-    PageRouteBuilder<void>(
-      opaque: true,
-      transitionDuration: const Duration(milliseconds: 250),
-      pageBuilder: (_, _, _) =>
-          LyricsFullscreen(controller: controller, session: session),
-      transitionsBuilder: (_, a, _, child) =>
-          FadeTransition(opacity: a, child: child),
-    ),
-  );
+    CoverLamp? lamp,
+    bool tv = false,
+    Route<void> Function(WidgetBuilder page)? route,
+  }) {
+    Widget page(BuildContext _) => LyricsFullscreen(
+      controller: controller,
+      session: session,
+      lamp: lamp,
+      tv: tv,
+    );
+    return Navigator.of(
+      context,
+    ).push(route?.call(page) ?? MaterialPageRoute<void>(builder: page));
+  }
 
   @override
   State<LyricsFullscreen> createState() => _LyricsFullscreenState();
@@ -641,10 +688,14 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
     return Theme(
       data: PaTokens.theme,
       child: Focus(
+        autofocus: !widget.tv,
+        skipTraversal: true,
         onKeyEvent: _onKey,
         child: Scaffold(
           key: const ValueKey('lyrics-fullscreen'),
-          backgroundColor: PaTokens.bg,
+          backgroundColor: widget.lamp == null
+              ? PaTokens.bg
+              : Colors.transparent,
           body: ListenableBuilder(
             listenable: c,
             builder: (context, _) {
@@ -653,18 +704,22 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (t != null)
-                    ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 80, sigmaY: 80),
-                      child: Opacity(
-                        opacity: 0.35,
-                        child: Artwork(request: t, radius: 0),
+                  if ((widget.lamp, t) case (final lamp?, final t?))
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: MediaQuery.sizeOf(context).height * .6,
+                      child: IgnorePointer(
+                        child: lamp(t, const SizedBox.expand()),
                       ),
                     ),
-                  const ColoredBox(color: Color(0x99000000)),
                   SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      // Inside the safe area of a TV.
+                      padding: widget.tv
+                          ? const EdgeInsets.fromLTRB(48, 24, 48, 24)
+                          : const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       child: Column(
                         children: [
                           Row(
@@ -683,7 +738,7 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: PaTokens.textSecondary,
+                                    color: PaTokens.text.withValues(alpha: .76),
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -694,7 +749,7 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                                     ? Icons.pause_rounded
                                     : Icons.play_arrow_rounded,
                                 tooltip: c.playing ? l.pause : l.play,
-                                autofocus: true,
+                                autofocus: widget.tv,
                                 onPressed: c.togglePlay,
                               ),
                             ],

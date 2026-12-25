@@ -20,6 +20,7 @@ import 'package:pa_library/pa_library.dart' show WatchMarkState, watchMarksOf;
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
 
 /// Key of the «⋯» button of an episode card.
@@ -142,7 +143,7 @@ Future<void> showEpisodeMarkMenu(
       if (!e.watched) e.item,
   ];
   final started = (episode.progress?.positionMs ?? 0) > 0;
-  final chosen = await _showMarkMenu(context, position, [
+  final chosen = await _showMarkMenu(context, position, episode.item.title, [
     if (!episode.watched) EpisodeMarkAction.watched,
     // A started episode can be cleared too.
     if (episode.watched || started) EpisodeMarkAction.unwatched,
@@ -171,7 +172,14 @@ Future<void> showSeasonMarkMenu(
   required Offset position,
 }) async {
   if (!canMarkEpisodes(context) || season.isEmpty) return;
-  final chosen = await _showMarkMenu(context, position, [
+  final number = season.first.item.season;
+  final l = context.l10n;
+  final title = number == null
+      ? l.showAllEpisodes
+      : number == 0
+      ? l.showSpecials
+      : l.showSeason(number);
+  final chosen = await _showMarkMenu(context, position, title, [
     if (season.any((e) => !e.watched)) EpisodeMarkAction.seasonWatched,
     if (season.any((e) => !e.unseen)) EpisodeMarkAction.seasonUnwatched,
   ]);
@@ -192,36 +200,27 @@ Offset centreOf(BuildContext context) {
 Future<EpisodeMarkAction?> _showMarkMenu(
   BuildContext context,
   Offset position,
+  String title,
   List<EpisodeMarkAction> actions,
 ) {
   if (actions.isEmpty) return Future.value();
   final l = context.l10n;
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  final local = overlay.globalToLocal(position);
-  return showMenu<EpisodeMarkAction>(
-    context: context,
-    position: RelativeRect.fromRect(
-      local & const Size(1, 1),
-      Offset.zero & overlay.size,
-    ),
-    items: [
-      for (final a in actions)
-        PopupMenuItem(
-          key: ValueKey('mark-menu-${a.name}'),
-          value: a,
-          child: Row(
-            children: [
-              Icon(markActionIcon(a), size: 20),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  markActionLabel(l, a),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+  // DSN-054: the glass menu of the app, beside the place that was touched.
+  return showLongPressMenu<EpisodeMarkAction>(
+    context,
+    label: title,
+    anchor: Rect.fromCenter(center: position, width: 1, height: 1),
+    sectionTitles: [title],
+    sections: [
+      [
+        for (final a in actions)
+          LongPressMenuAction(
+            value: a,
+            key: ValueKey('mark-menu-${a.name}'),
+            icon: markActionIcon(a),
+            label: markActionLabel(l, a),
           ),
-        ),
+      ],
     ],
   );
 }

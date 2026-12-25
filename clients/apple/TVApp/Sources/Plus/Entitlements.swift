@@ -21,6 +21,8 @@ enum PlusFeature: String, CaseIterable, Sendable {
     case ai
     case betaChannel = "beta_channel"
     case cosmetics
+    /// SUB-039: the remote of devices that are not at home.
+    case remoteControl = "remote_control"
 }
 
 /// What this installation may use now.

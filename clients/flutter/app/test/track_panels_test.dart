@@ -176,7 +176,7 @@ void main() {
   });
 
   for (final (ff, size, placement) in [
-    (FormFactor.tv, const Size(960, 540), OsdPanelPlacement.top),
+    (FormFactor.tv, const Size(960, 540), OsdPanelPlacement.corner),
     (FormFactor.phone, const Size(390, 844), OsdPanelPlacement.bottom),
     (FormFactor.desktop, const Size(1280, 800), OsdPanelPlacement.side),
   ]) {

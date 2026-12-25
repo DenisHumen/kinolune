@@ -14,7 +14,7 @@ import 'package:kinolune/widgets/focusable.dart';
 import 'package:kinolune/widgets/tv_idle.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _app(FormFactor ff) => FormFactorScope(
+Widget _app(FormFactor ff, {double? focusScale}) => FormFactorScope(
   formFactor: ff,
   child: MaterialApp(
     localizationsDelegates: kLocalizationsDelegates,
@@ -29,6 +29,7 @@ Widget _app(FormFactor ff) => FormFactorScope(
               KFocusable(
                 key: ValueKey('card-$id'),
                 autofocus: id == 'a',
+                focusScale: focusScale,
                 onActivate: () {},
                 builder: (_, _) => const SizedBox(width: 100, height: 100),
               ),
@@ -84,6 +85,17 @@ void main() {
     await t.pump();
     expect(TvIdle.idle.value, isFalse);
     expect(_opacity(t, 'b'), 1);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  // DSN-054: a row as wide as its panel would leave it.
+  testWidgets('a flat row keeps its size when the TV is idle', (t) async {
+    await t.pumpWidget(_app(FormFactor.tv, focusScale: 1));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.pump(const Duration(seconds: 10));
+    expect(TvIdle.idle.value, isTrue);
+    expect(_scale(t, 'a'), 1);
     await t.pumpWidget(const SizedBox());
   });
 

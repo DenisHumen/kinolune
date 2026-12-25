@@ -5,6 +5,7 @@
 - **Статус:** Принят
 - **Дата:** 2026-12-09
 - **Решают:** владелец проекта (решение о приёме платежей), мейнтейнер (технические следствия)
+- **Уточнено:** 2026-12-25, SUB-040 — аккаунт не зависит от режима оплаты: сборке достаточно адреса бэкенда, режим и флаг решают только о продаже ([ADR-0222](0222-cloud-account-client.md) §10)
 - **Связано:** `SUB-010`, `SUB-016`, `SUB-017`, `SUB-024`, `SUB-025`, `SUB-035`; [ADR-0136](0136-subscription-ready-architecture.md), [ADR-0208](0208-store-payments-policy.md), [ADR-0218](0218-paddle-web-checkout.md), [ADR-0219](0219-plus-entitlement-token.md), [ADR-0222](0222-cloud-account-client.md), [ADR-0228](0228-accounts-achievements-backend-admin.md)
 
 ## Контекст

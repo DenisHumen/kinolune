@@ -8,9 +8,7 @@
 #
 # Multi-arch (linux/amd64, linux/arm64): CI builds each architecture natively
 # on its own runner (.github/workflows/server.yml) and merges the manifests,
-# so the build stages need no QEMU. The runtime stage has no RUN steps: it
-# only copies files, so a cross-platform buildx build works without QEMU too
-# once the build stages run natively.
+# so no stage needs QEMU.
 #
 # Runtime layout (same as the systemd unit, packaging/server/README.md):
 #   /var/lib/kinolune-server  data (library, settings, TLS, secrets) — volume
@@ -67,7 +65,7 @@ RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/regist
 # libraries, licences); the server runs it with LD_LIBRARY_PATH=lib.
 FROM ${RUNTIME_IMAGE} AS ffmpeg
 ARG FFMPEG_JOBS=4
-RUN apk add --no-cache bash build-base curl xz nasm pkgconf patch \
+RUN apk upgrade --no-cache && apk add --no-cache bash build-base curl xz nasm pkgconf patch \
       zlib-dev dav1d-dev openh264-dev zimg-dev libva-dev libdrm-dev patchelf
 WORKDIR /src
 COPY tools/ffmpeg tools/ffmpeg
@@ -94,6 +92,9 @@ COPY --from=build /out/usr/local/bin/alpha-media /alpha-media
 COPY --from=ffmpeg-files /usr/lib/kinolune-server /kinolune-server
 
 FROM ${RUNTIME_IMAGE}
+# The base image is rebuilt rarely: its known holes (busybox, OpenSSL; 43 of
+# them on 2026-12-25) are closed in the packages, so take those (SRV-027).
+RUN apk upgrade --no-cache
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Kinolune server" \
       org.opencontainers.image.description="Kinolune media server: your library over the home network" \
@@ -125,4 +126,8 @@ WORKDIR /var/lib/kinolune-server
 VOLUME ["/var/lib/kinolune-server"]
 EXPOSE 8487/tcp 5353/udp
 STOPSIGNAL SIGTERM
+# `docker ps` and NAS panels show whether the server answers. Plain HTTP from
+# the machine itself is always let in, with TLS on or off.
+HEALTHCHECK --interval=60s --timeout=5s --start-period=300s --start-interval=3s --retries=3 \
+  CMD ["/bin/sh", "-c", "a=${ALPHA_MEDIA_LISTEN:-:8487}; h=${a%:*}; case $h in ''|0.0.0.0|'[::]') h=127.0.0.1 ;; esac; wget -q -T 4 -O - \"http://$h:${a##*:}/health\" | grep -q '\"status\":\"ok\"'"]
 ENTRYPOINT ["/usr/local/bin/alpha-media"]

@@ -26,6 +26,7 @@ import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart' show ReplayGainMode;
 import 'package:pa_player/testing.dart';
@@ -103,6 +104,20 @@ Future<void> _openAbout(
   Navigator.of(t.element(find.byType(SettingsScreen))).push(
     MaterialPageRoute<void>(builder: (_) => AboutScreen(donationLinks: links)),
   );
+  await settle(t, 8);
+}
+
+/// A page under About: the build, the licences, the attributions.
+Future<void> _openRow(WidgetTester t, String key) async {
+  await _tapKey(t, key);
+  await t.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 300)),
+  );
+  await settle(t, 8);
+}
+
+Future<void> _back(WidgetTester t) async {
+  Navigator.of(t.element(find.byType(SettingsPage).last)).pop();
   await settle(t, 8);
 }
 
@@ -380,6 +395,9 @@ void main() {
     testWidgets('version, flavor and capabilities of this build', (t) async {
       await _openAbout(t);
       expect(find.text(_en.aboutVersion(kAppVersion)), findsOneWidget);
+      // TMDB asks for its sentence where the app speaks of itself.
+      expect(find.text(_en.commonTmdbNotice), findsOneWidget);
+      await _openRow(t, 'about-build-open');
       final flavor = AppFlavor.isFull
           ? _en.aboutFlavorFull('full')
           : _en.aboutFlavorStore('store');
@@ -412,6 +430,7 @@ void main() {
         ),
       );
       await _openAbout(t, services: s);
+      await _openRow(t, 'about-build-open');
       final otherName = AppFlavor.isFull
           ? _en.aboutFlavorStore(other)
           : _en.aboutFlavorFull(other);
@@ -426,15 +445,7 @@ void main() {
       await _openAbout(t);
       expect(find.text(_en.aboutSourceCode), findsOneWidget);
       expect(find.byKey(const ValueKey('about-repo')), findsOneWidget);
-      for (final c in kNativeComponents) {
-        final tile = find.byKey(ValueKey('about-native-${c.name}'));
-        await _reveal(t, tile);
-        expect(tile, findsOneWidget);
-      }
-      expect(
-        kNativeComponents.map((c) => c.name),
-        containsAll(['libmpv', 'FFmpeg', 'libsmb2']),
-      );
+      await _openRow(t, 'about-attribution');
       for (final heading in [
         _en.aboutTmdbHeading,
         _en.aboutMusicBrainzHeading,
@@ -445,6 +456,17 @@ void main() {
         expect(f, findsOneWidget);
       }
       expect(find.text(_en.commonTmdbNotice), findsOneWidget);
+      await _back(t);
+      await _openRow(t, 'about-licences');
+      for (final c in kNativeComponents) {
+        final tile = find.byKey(ValueKey('about-native-${c.name}'));
+        await _reveal(t, tile);
+        expect(tile, findsOneWidget);
+      }
+      expect(
+        kNativeComponents.map((c) => c.name),
+        containsAll(['libmpv', 'FFmpeg', 'libsmb2']),
+      );
       // Activating a link copies it.
       String? copied;
       t.binding.defaultBinaryMessenger.setMockMethodCallHandler(

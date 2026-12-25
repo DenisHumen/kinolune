@@ -7,6 +7,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -17,6 +18,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/k_slider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -149,30 +151,45 @@ void main() {
 
     // No system style on the test host: the standard look, no custom rows.
     expect(find.byKey(const ValueKey('subtitles-preview')), findsOneWidget);
-    expect(find.byKey(const ValueKey('subtitles-size-0')), findsNothing);
+    expect(find.byKey(const ValueKey('subtitles-size')), findsNothing);
 
-    await t.tap(find.byKey(const ValueKey('subtitles-system')));
+    // «Classic»: an own look, white with an outline.
+    await t.tap(find.byKey(const ValueKey('subtitles-look-1')));
     await settle(t);
     expect(services.subtitleSettings.value.useSystemStyle, isFalse);
 
-    // DSN-035: the wider page makes the preview taller, the size row can
-    // start below the fold.
-    await showClear(t, find.byKey(const ValueKey('subtitles-size-4')));
-    await settle(t, 4);
-    await t.tap(find.byKey(const ValueKey('subtitles-size-4'))); // 150 %
-    await settle(t);
+    // The sample stays in sight whatever is changed under or beside it.
+    final sample = t.getRect(find.byKey(const ValueKey('subtitles-preview')));
+    // A slider: the arrows move it a step at a time, up to 150 %.
+    Future<void> slide(String key, LogicalKeyboardKey arrow, int times) async {
+      final slider = find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(KSlider),
+      );
+      await showClear(t, slider);
+      await settle(t, 4);
+      final before = services.subtitleSettings.value;
+      final box = t.getRect(slider);
+      await t.tapAt(Offset(box.left + 2, box.center.dy));
+      await settle(t, 3);
+      expect(services.subtitleSettings.value, isNot(before));
+      await pressKey(t, arrow, times: times);
+      await settle(t, 3);
+    }
+
+    await slide('subtitles-size', LogicalKeyboardKey.arrowRight, 4);
     await showClear(t, find.byKey(const ValueKey('subtitles-font-2')));
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-font-2'))); // monospace
     await settle(t);
-    await showClear(t, find.byKey(const ValueKey('subtitles-background-2')));
+    await showClear(t, find.byKey(const ValueKey('subtitles-background')));
+    await settle(t, 4);
+    await t.tap(find.byKey(const ValueKey('subtitles-background')));
     await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-background-2')));
     await settle(t);
-    await showClear(t, find.byKey(const ValueKey('subtitles-position-up')));
-    await settle(t, 4);
-    await t.tap(find.byKey(const ValueKey('subtitles-position-up')));
-    await settle(t);
+    await slide('subtitles-position', LogicalKeyboardKey.arrowRight, 5);
+    expect(t.getRect(find.byKey(const ValueKey('subtitles-preview'))), sample);
 
     final s = services.subtitleSettings.value;
     expect(s.scale, 1.5);
@@ -222,10 +239,13 @@ void main() {
     expect(services.subtitleSettings.value.overrideAssStyle, isTrue);
     expect(find.textContaining('as plain text'), findsOneWidget);
 
-    final nits300 = find.byKey(const ValueKey('subtitles-hdr-2'));
-    await showClear(t, nits300);
+    final hdr = find.byKey(const ValueKey('subtitles-hdr'));
+    await showClear(t, hdr);
     await settle(t, 4);
     expect(find.text('203 nits'), findsOneWidget);
+    await t.tap(hdr);
+    await settle(t);
+    final nits300 = find.byKey(const ValueKey('subtitles-hdr-2'));
     await t.tap(nits300);
     await settle(t);
     final s = services.subtitleSettings.value;

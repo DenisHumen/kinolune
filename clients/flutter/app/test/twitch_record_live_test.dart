@@ -90,18 +90,12 @@ Future<void> _open(
 }
 
 /// A live screen's top bar with the button, as the players have it.
-Widget _bar({bool compact = false}) => Scaffold(
+Widget _bar() => Scaffold(
   backgroundColor: Colors.black,
   appBar: AppBar(
     backgroundColor: Colors.black,
     title: const Text('lunaforge'),
-    actions: [
-      TwitchRecordLiveButton(
-        login: 'lunaforge',
-        userId: '7002',
-        compact: compact,
-      ),
-    ],
+    actions: [const TwitchRecordLiveButton(login: 'lunaforge', userId: '7002')],
   ),
   body: const SizedBox.expand(),
 );
@@ -138,7 +132,6 @@ void main() {
       await t.pumpWidget(const SizedBox());
       return;
     }
-    expect(find.text('Record'), findsOneWidget);
     await capture(t, 'twi-035/01-record-desktop');
 
     // The first press: the ToS warning; cancelled, nothing starts.
@@ -173,12 +166,18 @@ void main() {
     final status = find.byKey(const ValueKey('twitch-record-live-status'));
     expect(status, findsOneWidget);
     final text = t.widget<Text>(status).data!;
-    expect(text, startsWith('Recording 1:23:4'));
-    expect(text, endsWith(' · 2.3 GB'));
+    expect(text, startsWith('1:23:4'));
     expect(record, findsNothing);
     await capture(t, 'twi-035/02-recording-desktop');
 
     // Stop: confirmed, the recording ends and is kept (not cancelled).
+    await t.tap(status);
+    await settle(t);
+    // The menu says it in full.
+    expect(
+      find.textContaining(RegExp(r'Recording 1:23:4.* · 2\.3 GB')),
+      findsOne,
+    );
     await t.tap(find.byKey(const ValueKey('twitch-record-live-stop')));
     await settle(t);
     expect(
@@ -233,9 +232,7 @@ void main() {
     await settle(t, 2);
   });
 
-  testWidgets('Record on a phone: an icon, then the numbers and Stop', (
-    t,
-  ) async {
+  testWidgets('Record on a phone: a sign, then the time', (t) async {
     setSurface(t, _phone);
     final archive = FakeTwitchArchive();
     final services = await demoServices(twitchArchive: archive);
@@ -243,14 +240,13 @@ void main() {
       Preferences.twitchRecordWarningAccepted,
       'true',
     );
-    await _open(t, services, _bar(compact: true), formFactor: FormFactor.phone);
+    await _open(t, services, _bar(), formFactor: FormFactor.phone);
     final record = find.byKey(const ValueKey('twitch-record-live'));
     if (!AppFlavor.twitchArchive) {
       expect(record, findsNothing);
       await t.pumpWidget(const SizedBox());
       return;
     }
-    expect(find.text('Record'), findsNothing);
     await capture(t, 'twi-035/03-record-phone');
     await t.tap(record);
     await settle(t);
@@ -262,8 +258,6 @@ void main() {
         .widget<Text>(find.byKey(const ValueKey('twitch-record-live-status')))
         .data!;
     expect(text, startsWith('1:23:4'));
-    expect(text, endsWith(' · 2.3 GB'));
-    expect(find.byKey(const ValueKey('twitch-record-live-stop')), findsOne);
     expect(t.takeException(), isNull);
     await capture(t, 'twi-035/04-recording-phone');
     await t.pumpWidget(const SizedBox());

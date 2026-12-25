@@ -135,6 +135,8 @@ class HandoffController extends ChangeNotifier {
           SyncEventKind.uploads ||
           SyncEventKind.uploadCancel ||
           SyncEventKind.remote ||
+          SyncEventKind.remoteAway ||
+          SyncEventKind.reconnecting ||
           SyncEventKind.twitchWatch:
         break;
     }

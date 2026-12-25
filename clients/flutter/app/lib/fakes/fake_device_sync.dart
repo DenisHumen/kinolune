@@ -322,6 +322,7 @@ class FakeDeviceSync implements DeviceSync {
                 fingerprint: d.fingerprint,
                 thisDevice: d.thisDevice,
                 online: d.online,
+                away: d.away,
                 clockDiverged: true,
               )
             : d,
@@ -925,7 +926,42 @@ class FakeDeviceSync implements DeviceSync {
   int reconnects = 0;
 
   @override
-  Future<void> reconnect() async => reconnects++;
+  Future<void> reconnect() async {
+    reconnects++;
+    _events.add(const SyncEvent(SyncEventKind.reconnecting));
+  }
+
+  /// SUB-039: every list [remoteHere] got, and the frames that came away
+  /// from home.
+  final heres = <List<String>>[];
+  final awayFrames = <String>[];
+
+  /// As the core: who listens and is not at home is away.
+  @override
+  void remoteHere(List<String> devices) {
+    heres.add(devices);
+    _family = [
+      for (final d in _family)
+        SyncDevice(
+          id: d.id,
+          name: d.name,
+          kind: d.kind,
+          fingerprint: d.fingerprint,
+          thisDevice: d.thisDevice,
+          online: d.online,
+          away: !d.online && devices.contains(d.id),
+          clockDiverged: d.clockDiverged,
+        ),
+    ];
+    _events.add(const SyncEvent(SyncEventKind.devicesChanged));
+  }
+
+  @override
+  void remoteFrame(String json) => awayFrames.add(json);
+
+  /// The core has a frame for devices away from home: [body] to post.
+  void postAway(String body) =>
+      _events.add(SyncEvent(SyncEventKind.remoteAway, payload: body));
 
   /// What [syncProfile] answers.
   String profile = 'default';

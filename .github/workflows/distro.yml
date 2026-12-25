@@ -97,6 +97,9 @@ jobs:
       - name: Recovery mode (an administrator signs in, nobody else does)
         run: sudo env "PATH=$PATH" ENGINE=podman distro/tests/rescue-login.sh "$LOCAL_TAG"
 
+      - name: Start screen test (theme, initramfs, kernel arguments)
+        run: sudo env "PATH=$PATH" ENGINE=podman distro/tests/boot-splash.sh "$LOCAL_TAG"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-pr-${{ github.event.pull_request.number }}
@@ -263,6 +266,13 @@ jobs:
         env:
           ENGINE: docker
         run: distro/tests/branding.sh localhost:5000/alpha-os-desktop:v1
+
+      - name: Start screen test (theme, initramfs, kernel arguments)
+        env:
+          ENGINE: docker
+        run: |
+          distro/tests/boot-splash.sh localhost:5000/alpha-os-desktop:v1
+          distro/tests/update-screen-test.sh
 
       - name: Pictures and logs of the VM
         if: always()

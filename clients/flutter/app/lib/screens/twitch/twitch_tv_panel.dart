@@ -13,6 +13,7 @@ import 'package:pa_design/pa_design.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_models.dart';
+import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import 'twitch_widgets.dart';
 
@@ -142,7 +143,13 @@ class _TwitchTvPanelState extends State<TwitchTvPanel> {
     final category = m.category;
     final chat = m.chatOn;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(48, 0, 48, 36),
+      // The safe area of a TV.
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left,
+        0,
+        d.pageInsets.right,
+        d.isTv ? 27 : 36,
+      ),
       child: PaGlass(
         key: const ValueKey('twitch-tv-panel'),
         level: PaGlassLevel.thick,
@@ -156,7 +163,7 @@ class _TwitchTvPanelState extends State<TwitchTvPanel> {
             label: l.twitchTvPanelLabel,
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(28),
+              padding: EdgeInsets.all(d.isTv ? 22 : 28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,14 +194,10 @@ class _TwitchTvPanelState extends State<TwitchTvPanel> {
                           for (final (i, c) in sorted.indexed)
                             Padding(
                               padding: const EdgeInsets.only(right: 12),
-                              child: KButton(
+                              child: _Chapter(
                                 key: ValueKey('twitch-tv-panel-chapter-$i'),
-                                label: l.twitchChapterAt(
-                                  c.gameName ?? l.twitchPlayerVod,
-                                  formatLength(c.start),
-                                ),
-                                primary: i == current,
-                                autofocus: i == current,
+                                chapter: c,
+                                current: i == current,
                                 onPressed: () {
                                   m.onChapter?.call(c.start);
                                   Navigator.of(context).pop();
@@ -268,6 +271,95 @@ class _TwitchTvPanelState extends State<TwitchTvPanel> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A chapter of the recording: the cover of its game, its name and when it
+/// begins; the one that plays has the lens.
+class _Chapter extends StatelessWidget {
+  const _Chapter({
+    super.key,
+    required this.chapter,
+    required this.current,
+    required this.onPressed,
+  });
+
+  final TwitchChapter chapter;
+  final bool current;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final name = chapter.gameName ?? l.twitchPlayerVod;
+    final at = formatLength(chapter.start);
+    final radius = BorderRadius.circular(d.controlRadius);
+    return KFocusable(
+      autofocus: current,
+      onActivate: onPressed,
+      light: false,
+      focusScale: d.focusScaleButton,
+      radius: d.controlRadius,
+      selected: current,
+      semanticLabel: l.twitchChapterAt(name, at),
+      builder: (context, focused) {
+        final ink = focused ? KColors.focusLabel : KColors.textPrimary;
+        return AnimatedContainer(
+          duration: KMotion.focus,
+          padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: focused
+                ? KColors.focusFill
+                : KColors.overlay(current ? .2 : .08),
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(
+              color: KColors.overlay(current && !focused ? .7 : 0),
+            ),
+          ),
+          child: ExcludeSemantics(
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(d.controlRadius * .6),
+                  child: SizedBox(
+                    width: 30,
+                    height: 40,
+                    child: Artwork(
+                      url: twitchImage(
+                        chapter.boxArtUrl ??
+                            twitchBoxArtTemplate(chapter.gameId),
+                        90,
+                        120,
+                      ),
+                      seed: 'category-${chapter.gameId}',
+                      style: ArtStyle.poster,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: theme.titleSmall?.copyWith(color: ink)),
+                    Text(
+                      at,
+                      style: theme.labelSmall?.copyWith(
+                        color: ink.withValues(alpha: .72),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

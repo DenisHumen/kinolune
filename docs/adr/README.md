@@ -257,6 +257,7 @@
 | [NNNN](NNNN-store-demo-library.md) | Демо-медиатека играет встроенный ролик CC BY, который `tools/demo/clips.py` готовит перед сборкой для стора | Предложен | PKG-013 |
 | [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
+| [NNNN](NNNN-server-from-nothing-and-safe-update.md) | Сервер с нуля одной командой: Docker из его репозитория, копия данных до обновления и возврат прежнего сервера; уточняет ADR-0190 и ADR-0248 | Предложено | SRV-027 |
 | [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Принят | EXT-001, EXT-002 |
 | [NNNN](NNNN-watch-library.md) | Медиатека на Apple Watch — страницами с iPhone; фильм на другом устройстве открывается по ключу тайтла (`open`, `answer`); с App Lock или PIN часы ничего не хранят | Предложен | EXT-005 |
 | [NNNN](NNNN-watch-notices.md) | Уведомления на Apple Watch — локальные, кнопки выполняет iPhone в работающем движке; виджет «сейчас играет» читает запись приложения часов и стареет сам | Предложен | EXT-003 |
@@ -267,6 +268,7 @@
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
 | [NNNN](NNNN-own-audio-engine-on-apple.md) | Музыка на iPhone, iPad и Mac через `pa-audio`: одно ядро, C-интерфейс в `pa_frb`, `AVAudioSourceNode` тянет кадры; при сбое — libmpv | Предложен | MUS-011 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
+| [NNNN](NNNN-remote-away-mailbox.md) | Пульт вне дома: почтовый ящик в потоке событий аккаунта, а не ретранслятор | Предложен | SUB-039 |
 | [NNNN](NNNN-pool-snapshots-and-backups.md) | Снимки пулов — btrfs вне шары, «Предыдущие версии» через `shadow_copy2`; резервные копии на USB, S3/B2 и другой NAS — restic с ключом восстановления; защищённые дни не удаляются при нехватке места | Предложен | DIST-027 |
 | [NNNN](NNNN-carplay-lists-from-dart.md) | CarPlay: списки из Dart по каналу, один движок на экран телефона и машины | Предложен | MUS-014 |
 | [NNNN](NNNN-film-haptics-from-mpv-levels.md) | Вибрация в такт звуку: уровни меряет фильтр libmpv и отдаёт через канал, анализ и план — в Dart, играет Core Haptics | Предложен | PLAY-023 |

@@ -254,8 +254,11 @@ void main() {
       expect(find.text('Verse one\nVerse two'), findsOneWidget);
       expect(asked, ['Track 0', 'Track 1']);
 
-      // Hiding the lyrics brings the queue back.
+      // Hiding the lyrics leaves the cover alone.
       await t.tap(find.byKey(const ValueKey('np-lyrics')));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await t.pump();
       await t.pump();
       expect(find.byKey(const ValueKey('np-lyrics-panel')), findsNothing);
     });
@@ -273,15 +276,16 @@ void main() {
       await t.pump();
       await t.tap(find.byKey(const ValueKey('np-lyrics-fullscreen')));
       await t.pump();
-      await t.pump(const Duration(milliseconds: 300));
+      await t.pump(const Duration(milliseconds: 900));
+      await t.pump();
       expect(find.byKey(const ValueKey('lyrics-fullscreen')), findsOneWidget);
       expect(currentLine(t), 'Second line');
 
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
-      // maybePop() is asynchronous, so the 250 ms fade-out starts a frame
+      // maybePop() is asynchronous, so the page's way out starts a frame
       // later and the route leaves the tree one frame after it ends.
       for (var i = 0; i < 3; i++) {
-        await t.pump(const Duration(milliseconds: 200));
+        await t.pump(const Duration(milliseconds: 400));
       }
       await t.pump();
       expect(find.byKey(const ValueKey('lyrics-fullscreen')), findsNothing);

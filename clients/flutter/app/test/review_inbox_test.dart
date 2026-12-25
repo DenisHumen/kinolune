@@ -10,10 +10,12 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_review_inbox.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/review/review_inbox_screen.dart';
 import 'package:kinolune/screens/fix_match_dialog.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -119,12 +121,18 @@ void main() {
       t.getTopLeft(_key('review-entry-901')).dy,
       lessThan(t.getTopLeft(_key('review-entry-902')).dy),
     );
-    expect(find.text(ru.reviewStateCheck), findsOneWidget);
-    expect(find.text(ru.reviewStateManual), findsNWidgets(2));
+    expect(find.textContaining(ru.reviewStateCheck), findsOneWidget);
+    expect(find.textContaining(ru.reviewStateManual), findsNWidgets(2));
     await capture(t, 'meta-016-inbox');
 
     await _tapKey(t, 'review-entry-901');
-    expect(find.text(ru.reviewShownNow), findsOneWidget);
+    // One question, how sure the app is in words (DSN-054).
+    expect(
+      find.text('${ru.reviewIsItThis} ${ru.reviewSureLikely}.'),
+      findsOneWidget,
+    );
+    expect(find.text('Хвост феи'), findsOneWidget);
+    await _tapKey(t, 'review-why-46261');
     expect(find.textContaining(ru.reviewWhyLostMarker('OVA')), findsWidgets);
     expect(_key('review-choose-60866'), findsOneWidget);
     await capture(t, 'meta-016-check');
@@ -141,10 +149,14 @@ void main() {
 
     // A weak candidate of the manual queue.
     await _tapKey(t, 'review-entry-902');
-    expect(find.text(ru.reviewShownNow), findsNothing);
+    expect(
+      find.text('${ru.reviewIsItThis} ${ru.reviewSureMaybe}.'),
+      findsOneWidget,
+    );
+    await _tapKey(t, 'review-why-212162');
     expect(find.textContaining(ru.reviewWhyYearSame(2013)), findsOneWidget);
     await capture(t, 'meta-016-manual');
-    await _tapKey(t, 'review-choose-212162');
+    await _tapKey(t, 'review-confirm');
     expect(inbox.log, ['choose:902:212162']);
 
     // No candidates: search by title and year.
@@ -169,6 +181,158 @@ void main() {
     expect(inbox.log.last, 'not_media:903');
     expect(_key('review-entry-903'), findsNothing);
     expect(_key('review-entry-901'), findsOneWidget);
+  });
+
+  testWidgets('another one becomes the question, «Да» chooses it', (t) async {
+    final (_, inbox) = await _open(t);
+    await _openInbox(t);
+    await _tapKey(t, 'review-entry-901');
+    await _tapKey(t, 'review-choose-60866');
+    // Not told yet: it is only what is asked about now; the shown one takes
+    // its place in the row.
+    expect(inbox.log, isEmpty);
+    expect(_key('review-choose-46261'), findsOneWidget);
+    expect(_key('review-choose-60866'), findsNothing);
+    await _tapKey(t, 'review-confirm');
+    expect(inbox.log, ['choose:901:60866']);
+  });
+
+  testWidgets('one by one: an answer can be taken back', (t) async {
+    final (_, inbox) = await _open(t);
+    await _openInbox(t);
+    await _tapKey(t, 'review-run');
+    expect(find.text(ru.reviewRunOf(1, 3)), findsOneWidget);
+    await _tapKey(t, 'review-confirm');
+    // The next question is there; the answer waits while «Отменить» does.
+    expect(find.text(ru.reviewRunOf(2, 3)), findsOneWidget);
+    expect(inbox.log, isEmpty);
+    expect(find.text(ru.reviewRunKept('Хвост феи')), findsOneWidget);
+    await _tapKey(t, 'review-undo');
+    await settle(t, 6);
+    expect(find.text(ru.reviewRunOf(1, 3)), findsOneWidget);
+    expect(inbox.log, isEmpty);
+
+    // The next answer sends the one before it.
+    await _tapKey(t, 'review-confirm');
+    await _tapKey(t, 'review-confirm');
+    expect(inbox.log, ['confirm:901']);
+    expect(find.text(ru.reviewRunOf(3, 3)), findsOneWidget);
+    // Past the last one the list comes back: what was answered has left it,
+    // and can still be taken back.
+    await _tapKey(t, 'review-skip');
+    await settle(t, 6);
+    expect(inbox.log, ['confirm:901']);
+    expect(_key('review-entry-903'), findsOneWidget);
+    expect(_key('review-entry-902'), findsNothing);
+    await _tapKey(t, 'review-undo');
+    expect(_key('review-entry-902'), findsOneWidget);
+    expect(inbox.log, ['confirm:901']);
+  });
+
+  testWidgets('one by one: the last answer has an «Отменить» too, then it is '
+      'told by itself', (t) async {
+    final (_, inbox) = await _open(t);
+    await _openInbox(t);
+    await _tapKey(t, 'review-run');
+    await _tapKey(t, 'review-skip');
+    await _tapKey(t, 'review-skip');
+    await _tapKey(t, 'review-not-media');
+    await settle(t, 6);
+    expect(_key('review-entry-903'), findsNothing);
+    expect(_key('review-undo'), findsOneWidget);
+    expect(inbox.log, isEmpty);
+    await t.pump(const Duration(seconds: 9));
+    await settle(t, 4);
+    expect(inbox.log, ['not_media:903']);
+    expect(_key('review-undo'), findsNothing);
+    expect(_key('review-entry-903'), findsNothing);
+  });
+
+  testWidgets('leaving the list tells the last answer', (t) async {
+    final (_, inbox) = await _open(t);
+    await _openInbox(t);
+    await _tapKey(t, 'review-run');
+    await _tapKey(t, 'review-confirm');
+    await t.binding.handlePopRoute();
+    await settle(t, 8);
+    expect(inbox.log, isEmpty);
+    await t.binding.handlePopRoute();
+    await settle(t, 8);
+    expect(inbox.log, ['confirm:901']);
+  });
+
+  group('TV, the keys of the remote alone', () {
+    Future<FakeReviewInbox> open(WidgetTester t) async {
+      setSurface(t, const Size(1920, 1080));
+      final inbox = FakeReviewInbox.demo();
+      final s = await demoServices(reviewInbox: inbox);
+      s.locale.value = const Locale('ru');
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+      await settle(t);
+      unawaited(
+        Navigator.of(t.element(find.byType(AppShell))).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ReviewInboxScreen(inbox: inbox),
+          ),
+        ),
+      );
+      await settle(t, 10);
+      return inbox;
+    }
+
+    String? lit() => FocusManager.instance.primaryFocus?.debugLabel;
+
+    Future<void> run(WidgetTester t) async {
+      // From the first row up to «Проверить по одному».
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 10);
+      expect(find.text(ru.reviewRunOf(1, 3)), findsOneWidget);
+      expect(lit(), 'review-yes');
+    }
+
+    testWidgets('every question starts at «Да»; one press up is '
+        '«Отменить»', (t) async {
+      final inbox = await open(t);
+      await run(t);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 10);
+      expect(find.text(ru.reviewRunOf(2, 3)), findsOneWidget);
+      expect(lit(), 'review-yes');
+
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+      expect(lit(), 'review-undo');
+      // It does not go from under the remote.
+      await t.pump(const Duration(seconds: 9));
+      await settle(t, 4);
+      expect(lit(), 'review-undo');
+      expect(inbox.log, isEmpty);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 10);
+      expect(find.text(ru.reviewRunOf(1, 3)), findsOneWidget);
+      expect(lit(), 'review-yes');
+      expect(inbox.log, isEmpty);
+    });
+
+    testWidgets('«Назад» keeps the way to take the answer back', (t) async {
+      final inbox = await open(t);
+      await run(t);
+      await pressKey(t, LogicalKeyboardKey.select);
+      await settle(t, 10);
+      await t.binding.handlePopRoute();
+      await settle(t, 10);
+      expect(_key('review-entry-901'), findsNothing);
+      for (var i = 0; i < 4 && lit() != 'review-undo'; i++) {
+        await pressKey(
+          t,
+          i == 0 ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowLeft,
+        );
+      }
+      expect(lit(), 'review-undo');
+      await pressKey(t, LogicalKeyboardKey.select);
+      expect(_key('review-entry-901'), findsOneWidget);
+      expect(inbox.log, isEmpty);
+    });
   });
 
   testWidgets('an empty inbox says so; no row without an inbox', (t) async {
@@ -213,7 +377,7 @@ void main() {
     final c2 = t.element(find.byType(Scaffold).first);
     unawaited(showFixMatchDialog(c2, movie));
     await settle(t, 6);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(_key('fix-match'), findsOneWidget);
     expect(_key('review-search-title'), findsNothing);
   });
 
@@ -315,52 +479,43 @@ void main() {
       );
     });
 
-    testWidgets('the inbox row says 100 %, not 75 %', (t) async {
-      final inbox = FakeReviewInbox(
-        entries: [
-          const ReviewEntry(
-            workId: 951,
-            itemId: 'm951',
-            state: ReviewState.check,
+    testWidgets('«Почему?» says 100 %, not 75 %', (t) async {
+      ReviewEntry entry(int id, MatchSignals signals) => ReviewEntry(
+        workId: id,
+        itemId: 'm$id',
+        state: ReviewState.check,
+        title: 'План 9 из открытого космоса',
+        localTitle: 'Plan 9 from Outer Space',
+        year: 1957,
+        confidence: 0.75,
+        samplePath: 'Movies/Plan 9 from Outer Space (1959).mkv',
+        signals: signals,
+        candidates: [
+          MatchCandidate(
+            extKind: 'movie',
+            extId: '$id',
             title: 'План 9 из открытого космоса',
-            localTitle: 'Plan 9 from Outer Space',
             year: 1957,
-            confidence: 0.75,
-            samplePath: 'Movies/Plan 9 from Outer Space (1959).mkv',
-            signals: split,
-          ),
-          const ReviewEntry(
-            workId: 952,
-            itemId: 'm952',
-            state: ReviewState.check,
-            title: 'Старая запись',
-            confidence: 0.75,
-            samplePath: 'Movies/Old Row (1959).mkv',
-            signals: old,
+            score: 0.75,
+            current: true,
+            signals: signals,
           ),
         ],
       );
-      await _open(t, inbox: inbox);
+      await _open(
+        t,
+        inbox: FakeReviewInbox(entries: [entry(951, split), entry(952, old)]),
+      );
       await _openInbox(t);
-      final row = _key('review-entry-951');
-      expect(row, findsOneWidget);
-      expect(
-        find.descendant(
-          of: row,
-          matching: find.textContaining(
-            'название совпало на 100 % · год отличается на 2 (−8 %)',
-          ),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: _key('review-entry-952'),
-          matching: find.textContaining('название совпало на 75 %'),
-        ),
-        findsOneWidget,
-      );
+      await _tapKey(t, 'review-entry-951');
+      await _tapKey(t, 'review-why-951');
+      expect(find.text('название совпало на 100 %'), findsOneWidget);
+      expect(find.text('год отличается на 2 (−8 %)'), findsOneWidget);
       await capture(t, 'meta-036-inbox');
+      await _tapKey(t, 'review-back');
+      await _tapKey(t, 'review-entry-952');
+      await _tapKey(t, 'review-why-952');
+      expect(find.text('название совпало на 75 %'), findsOneWidget);
     });
   });
 }

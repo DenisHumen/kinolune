@@ -13,6 +13,8 @@ import '../errors/friendly_errors.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
+import '../widgets/focusable.dart';
+import '../widgets/k_window.dart';
 import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'status_screen.dart';
@@ -201,45 +203,22 @@ Future<void> showDiagnosticsSaved(
         ],
       ),
     );
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('diagnostics-saved'),
-      // The theme's text style carries the app font (the dialog theme's
-      // title style alone falls back to the platform font).
-      title: Text(
-        l.settingsDiagnosticsSavedTitle,
-        style: theme.textTheme.headlineSmall,
-      ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              row(
-                l.settingsDiagnosticsSavedFolder,
-                report.folder,
-                const ValueKey('diagnostics-saved-folder'),
-              ),
-              row(
-                l.settingsDiagnosticsSavedFile,
-                report.name,
-                const ValueKey('diagnostics-saved-file'),
-              ),
-              const SizedBox(height: 4),
-              Text(l.settingsDiagnosticsSavedNote),
-            ],
-          ),
-        ),
-      ),
+      maxWidth: 560,
+      title: l.settingsDiagnosticsSavedTitle,
+      message: l.settingsDiagnosticsSavedNote,
       actions: [
-        TextButton(
+        KButton(
+          label: l.settingsDiagnosticsClose,
           onPressed: () => Navigator.of(c).pop(),
-          child: Text(l.settingsDiagnosticsClose),
         ),
         if (reveal != DiagnosticsReveal.none)
-          OutlinedButton(
+          KButton(
             key: const ValueKey('diagnostics-open-folder'),
+            label: reveal == DiagnosticsReveal.share
+                ? l.settingsDiagnosticsShare
+                : l.settingsDiagnosticsOpenFolder,
             onPressed: () async {
               if (!await Diagnostics.revealReport(report) && c.mounted) {
                 _say(
@@ -250,14 +229,11 @@ Future<void> showDiagnosticsSaved(
                 );
               }
             },
-            child: Text(
-              reveal == DiagnosticsReveal.share
-                  ? l.settingsDiagnosticsShare
-                  : l.settingsDiagnosticsOpenFolder,
-            ),
           ),
-        FilledButton(
+        KButton(
           key: const ValueKey('diagnostics-open-issue'),
+          label: l.settingsDiagnosticsOpenIssue,
+          primary: true,
           autofocus: true,
           onPressed: () async {
             final navigator = Navigator.of(c);
@@ -267,9 +243,23 @@ Future<void> showDiagnosticsSaved(
               _say(c, l.settingsDiagnosticsLinkFailed);
             }
           },
-          child: Text(l.settingsDiagnosticsOpenIssue),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row(
+            l.settingsDiagnosticsSavedFolder,
+            report.folder,
+            const ValueKey('diagnostics-saved-folder'),
+          ),
+          row(
+            l.settingsDiagnosticsSavedFile,
+            report.name,
+            const ValueKey('diagnostics-saved-file'),
+          ),
+        ],
+      ),
     );
   },
 );

@@ -264,7 +264,7 @@ class WatchRemote {
       players.firstOrNull;
 
   /// Where the title is or could be: only the family (SYNC-005), and of it
-  /// what has a screen for a film and is in the network now. What plays
+  /// what has a screen for a film and can be reached now. What plays
   /// comes first, then the biggest screen. [start]: where a title could be
   /// started; other phones are not, this one is while it is in front.
   List<Map<String, Object?>> _devices(
@@ -275,7 +275,7 @@ class WatchRemote {
     bool offered(SyncDevice d) => switch (d.kind) {
       SyncDeviceKind.phone ||
       SyncDeviceKind.server => !start && playing.contains(d.id),
-      _ => d.online || playing.contains(d.id),
+      _ => d.reachable || playing.contains(d.id),
     };
     final all = [
       for (final d in remote.sync.devices())
@@ -488,7 +488,7 @@ class WatchRemote {
     await remote.wakeFamily(limit: limit);
     bool alone() {
       final others = remote.sync.devices().where((d) => !d.thisDevice);
-      return others.isNotEmpty && !others.any((d) => d.online);
+      return others.isNotEmpty && !others.any((d) => d.reachable);
     }
 
     while (alone() && since.elapsed < limit) {

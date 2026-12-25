@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../theme/kinolune_theme.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 
 /// The status line of [status]: origin, release and date, titles, the last
@@ -45,7 +47,6 @@ class AnimeDbSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = Services.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -61,45 +62,35 @@ class AnimeDbSettings extends StatelessWidget {
             onChanged: services.setAnimeDataUpdates,
           ),
         ),
-        ValueListenableBuilder<AnimeDbStatus?>(
-          valueListenable: services.animeDbStatus,
-          builder: (context, status, _) => SettingsTile(
-            key: const ValueKey('settings-anime-db-status'),
-            icon: Icons.dataset_outlined,
-            title: l.settingsAnimeDbTitle,
-            subtitle: animeDbStatusText(l, status, locale),
-            subtitleLines: 4,
-            trailing: const SizedBox.shrink(),
-          ),
-        ),
-        // Below the status, not beside it: the line stays readable on
-        // phones.
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: 50),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: services.animeDbChecking,
-              builder: (context, checking, _) => checking
-                  ? const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  : TextButton.icon(
-                      key: const ValueKey('settings-anime-db-check'),
-                      onPressed: () => _check(context),
-                      icon: const Icon(Icons.refresh),
-                      label: Text(l.settingsAnimeDbCheckNow),
+        // The row is its own «Check now» (DSN-054).
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            services.animeDbStatus,
+            services.animeDbChecking,
+          ]),
+          builder: (context, _) {
+            final checking = services.animeDbChecking.value;
+            return SettingsTile(
+              key: const ValueKey('settings-anime-db-check'),
+              icon: Icons.dataset_outlined,
+              title: l.settingsAnimeDbTitle,
+              subtitle: animeDbStatusText(
+                l,
+                services.animeDbStatus.value,
+                locale,
+              ),
+              subtitleLines: 4,
+              onTap: checking ? null : () => _check(context),
+              trailing: checking
+                  ? const KWaiting()
+                  : Icon(
+                      Icons.refresh_rounded,
+                      size: 20,
+                      color: KColors.textTertiary,
+                      semanticLabel: l.settingsAnimeDbCheckNow,
                     ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-          child: Text(l.settingsAnimeDbHint, style: theme.textTheme.labelSmall),
+            );
+          },
         ),
         // META-031: frames of the user's files go to an outside service.
         // On by default since META-042; nothing is sent before the user

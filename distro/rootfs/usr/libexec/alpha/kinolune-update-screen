@@ -1,0 +1,64 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: bar and remaining time of a system update on the start screen
+# (kinolune-update-screen.service). ostree does not tell how far it is, so the time comes from
+# the last updates of this computer; the bar waits at 95 % until ostree has really finished.
+set -u
+PLYMOUTH="${KL_PLYMOUTH:-/usr/bin/plymouth}"
+SYSTEMCTL="${KL_SYSTEMCTL:-/usr/bin/systemctl}"
+PAST="${KL_PAST:-/var/lib/kinolune-os/update-seconds}" # one number a line, the newest last
+UNIT=ostree-finalize-staged.service
+FIRST=10 # no update on this computer yet (3 s in a virtual machine, more on a slow disk)
+
+case "${LANG:-}" in
+    ru*) title="Устанавливаем обновление" left="осталось ~%s с" soon="почти готово" ;;
+    uk*) title="Встановлюємо оновлення" left="залишилося ~%s с" soon="майже готово" ;;
+    *) title="Installing the update" left="about %s s left" soon="almost done" ;;
+esac
+
+# The middle one of the last three.
+expected() {
+    local -a t
+    mapfile -t t < <(tail -n 3 "${PAST}" 2>/dev/null | grep -xE '[1-9][0-9]{0,3}' | sort -n)
+    ((${#t[@]})) && echo "${t[${#t[@]} / 2]}" || echo "${FIRST}"
+}
+clock() { local up; read -r up _ < "${KL_UPTIME:-/proc/uptime}"; echo "${up/./}"; } # 1/100 s
+working() { [[ "$("${SYSTEMCTL}" show -P ActiveState "${UNIT}")" =~ ^(active|deactivating)$ ]]; }
+
+said=
+say() {
+    [[ "$1" != "${said}" ]] || return 0
+    "${PLYMOUTH}" display-message --text="$1"
+    said="$1"
+}
+
+# The computer goes down the moment ostree is ready, so the time is written while it runs.
+mapfile -t before < <(tail -n 2 "${PAST}" 2>/dev/null)
+remember() {
+    printf '%s\n' "${before[@]}" "$1" | grep . > "${PAST}.new" && mv -f "${PAST}.new" "${PAST}"
+}
+
+total="$(($(expected) * 100))"
+start="$(clock)"
+shown=$((total / 100 + 1)) # the number only goes down
+mkdir -p "${PAST%/*}"
+while working; do
+    gone=$(($(clock) - start))
+    percent=$((gone * 100 / total))
+    ((percent > 95)) && percent=95
+    "${PLYMOUTH}" system-update --progress="${percent}" || exit 0
+    # Steps of 5 s: more would be a precision that is not there.
+    # shellcheck disable=SC2017 # rounding is the point
+    rest=$(((total - gone + 499) / 500 * 5))
+    if ((rest >= 5)); then
+        ((rest < shown)) && shown="${rest}"
+        # shellcheck disable=SC2059 # the words are ours
+        say "${title}"$'\n'"$(printf "${left}" "${shown}")"
+    else
+        say "${title}"$'\n'"${soon}"
+    fi
+    remember $((gone / 100 + 1)) 2>/dev/null
+    sleep "${KL_STEP:-0.5}"
+done
+"${PLYMOUTH}" system-update --progress=100
+exit 0

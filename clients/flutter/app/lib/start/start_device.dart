@@ -6,7 +6,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:pa_design/pa_design.dart'
-    show PaLiquidGlass, PaPerformanceProfile, PaSpectral;
+    show PaCrescentShader, PaLiquidGlass, PaPerformanceProfile, PaSpectral;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import 'package:path_provider/path_provider.dart';
@@ -53,6 +53,9 @@ Future<StartDevice> readStartDevice() async {
       PaSpectral.preload(),
     ].wait,
   );
+  // DSN-054: the glass moon of the first run. Nothing waits for it: the
+  // light comes up on the moon after the first frame.
+  unawaited(PaCrescentShader.preload());
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
   // PLAY-023: a film's bass in the hand; on by itself on the iPhone only.

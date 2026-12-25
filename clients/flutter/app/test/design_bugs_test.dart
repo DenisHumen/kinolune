@@ -6,6 +6,7 @@
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/screens/licences_screen.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -82,15 +83,11 @@ void main() {
     await settle(t, 4);
     await t.tap(find.text(l.settingsAboutApp('Kinolune')));
     await settle(t);
-    // PKG-018: the Updates section above pushes the button down.
-    await showClear(t, find.text(l.aboutLicenses));
-    await settle(t, 4);
-    await t.tap(find.text(l.aboutLicenses));
-    // LicensePage collects entries asynchronously.
+    await t.tap(find.byKey(const ValueKey('about-licences')));
+    // The packages are read asynchronously.
     await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await settle(t, 20);
-    expect(find.byType(LicensePage), findsOneWidget);
-    // The list is lazy: more notices (META-030) push some below the fold.
+    expect(find.byType(LicencesScreen), findsOneWidget);
     for (final package in [
       'Kinolune',
       'libmpv',

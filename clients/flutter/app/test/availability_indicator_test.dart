@@ -221,31 +221,30 @@ void main() {
           await _push(t, const ConnectionStatusScreen());
 
           expect(find.text(l.availabilityScreenTitle), findsOneWidget);
-          // Lines: the time follows the name, so the line without it is
-          // its start.
-          expect(
-            find.textContaining(l.availabilityLineNoAccess('Attic NAS')),
-            findsWidgets,
-          );
-          expect(
-            find.textContaining(l.availabilityLineUnavailable('Study PC')),
-            findsWidgets,
-          );
-          expect(
-            find.textContaining(l.availabilityLineUnavailable('Home server')),
-            findsWidgets,
-          );
-          expect(find.text(l.availabilityLineSlow('Hub')), findsOneWidget);
-          expect(
-            find.text(l.availabilityLineAvailable('Living room TV')),
-            findsOneWidget,
-          );
-          expect(find.text(l.availabilityLineUnknown('Box')), findsOneWidget);
-          expect(find.text(l.availabilityLineNoNetwork), findsOneWidget);
+          // DSN-054: a name and how it is now, at the end of its row.
+          for (final target in monitor.targets) {
+            final row = find.byKey(
+              ValueKey('connection-status-target-${target.id}'),
+            );
+            for (final words in [
+              target.name,
+              availabilityWord(l, target.status),
+            ]) {
+              expect(
+                find.descendant(of: row, matching: find.text(words)),
+                findsOneWidget,
+                reason: '${target.id}: $words',
+              );
+            }
+          }
           // Reasons in plain words, never the core's text.
-          expect(find.text(l.availabilityReasonPassword), findsOneWidget);
-          expect(find.text(l.availabilityReasonHostNotFound), findsOneWidget);
-          expect(find.text(l.availabilityReasonRefused), findsOneWidget);
+          for (final why in [
+            l.availabilityReasonPassword,
+            l.availabilityReasonHostNotFound,
+            l.availabilityReasonRefused,
+          ]) {
+            expect(find.textContaining(why), findsOneWidget);
+          }
           expect(find.textContaining('192.0.2.1'), findsNothing);
           // One action each.
           final password = find.byKey(
@@ -319,10 +318,16 @@ void main() {
     await t.pumpWidget(testApp(s));
     await settle(t, 4);
     await _push(t, const SourcesScreen(checkOnOpen: false));
-    expect(find.text(_en.sourcesStatusNoAccess), findsWidgets);
+    // Told once, with the hour, and why under it (DSN-054).
+    expect(find.textContaining(_en.sourcesStatusNoAccess), findsOneWidget);
+    expect(
+      find.textContaining(_en.sourcesStateSince(_en.sourcesStatusNoAccess, '')),
+      findsOneWidget,
+    );
+    expect(find.text(_en.availabilityReasonPassword), findsOneWidget);
     expect(
       find.textContaining(_en.availabilityLineNoAccess('Attic NAS')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text(_en.availabilityActionPassword), findsOneWidget);
   });
@@ -396,8 +401,12 @@ void main() {
       );
 
       await _push(t, const ConnectionStatusScreen());
-      expect(find.text(_en.availabilityFolderOutbox(0)), findsOneWidget);
-      expect(find.text(_en.availabilityOutbox(3)), findsOneWidget);
+      Finder answer(String row, String text) => find.descendant(
+        of: find.byKey(ValueKey(row)),
+        matching: find.text(text),
+      );
+      expect(answer('connection-status-folder-outbox', '0'), findsOneWidget);
+      expect(answer('connection-status-outbox', '3'), findsOneWidget);
     },
   );
 
