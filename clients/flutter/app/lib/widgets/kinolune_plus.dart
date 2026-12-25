@@ -47,6 +47,11 @@ bool get kinolunePlusLaunched => _launched;
 bool get kinolunePlusActive =>
     debugKinolunePlusLaunched ?? plusAvailability.active;
 
+/// Whether a store's billing may be asked in this build: its mode fits its
+/// backend (SUB-035), whether or not anything is on sale now.
+bool get kinolunePlusPayments =>
+    debugKinolunePlusLaunched ?? plusAvailability.paymentsConfigured;
+
 /// Whether this person's Kinolune+ gives [feature] now (a name from
 /// `kPlusFeatures`): bought in this device's store, or on the signed-in
 /// account (a gift, the web, another device). False where entitlements do
@@ -116,7 +121,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     super.key,
     this.checkoutLink,
     this.invite = false,
+    this.sign = 34,
   });
+
+  /// How wide the signs of the list under it are ([AccountCard.sign]).
+  final double sign;
 
   /// On a page that invites (the locked achievements, DSN-054): the button
   /// first and in the middle, the account under it in a panel.
@@ -141,25 +150,26 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
     // The account itself is free: no badge on its row (DSN-054).
-    const account = AccountEntry();
-    final side = invite ? Alignment.center : Alignment.centerLeft;
+    final account = invite ? const AccountEntry() : AccountCard(sign: sign);
+    final store = selling && plusStoreBillingForPaywall() != null;
+    final site = selling && plusWebCheckoutAllowed && issuer != null;
     final buttons = Align(
-      alignment: side,
-      child: selling
+      alignment: invite ? Alignment.center : Alignment.centerLeft,
+      child: store || site
           ? Wrap(
               spacing: 12,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 // store builds: IAP (SUB-016)
-                if (plusStoreBillingForPaywall() != null)
-                  PlusStoreButton(lens: invite),
-                if (plusWebCheckoutAllowed && issuer != null)
-                  // full builds: site checkout
-                  _GetPlusButton(issuer: issuer, lens: invite),
+                if (store) PlusStoreButton(lens: invite),
+                // full builds: site checkout
+                if (site) _GetPlusButton(issuer: issuer, lens: invite),
               ],
             )
-          : const _RestorePlusButton(),
+          : !selling && kinolunePlusPayments
+          ? const _RestorePlusButton()
+          : const SizedBox.shrink(),
     );
     return Padding(
       key: const ValueKey('kinolune-plus-account'),
@@ -180,9 +190,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
             ),
           ] else ...[
             account,
-            buttons,
+            Padding(padding: const EdgeInsets.only(top: 8), child: buttons),
           ],
-          if (selling && plusAvailability.sandbox)
+          // It is about the buttons that sell, not about the account, which
+          // costs nothing.
+          if ((store || site) && plusAvailability.sandbox)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(

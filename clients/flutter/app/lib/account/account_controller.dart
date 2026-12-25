@@ -32,6 +32,7 @@ import '../plus/plus_store.dart' show plusEntitlements;
 import '../services/secure_store.dart';
 import 'account_backend.dart';
 import 'device_keys.dart';
+import 'sign_in_ways.dart';
 
 /// The core's `Entitlements` as the account controller sees it.
 abstract class EntitlementsPort {
@@ -166,6 +167,10 @@ class AccountController extends ChangeNotifier {
   /// Key of the session in the platform keystore.
   static const sessionKey = 'kinolune_account_session';
 
+  /// Key of a browser sign-in that is not finished (SUB-040): Android may end
+  /// the app while the person is in the browser.
+  static const pendingKey = 'kinolune_account_pending';
+
   final AccountBackend? _backend;
   final SecureStore _store;
   final EntitlementsPort _entitlements;
@@ -201,6 +206,24 @@ class AccountController extends ChangeNotifier {
   BrowserSignIn? _pending;
   int _attempt = 0;
   bool _busy = false;
+
+  /// The request [busy] speaks of: one that began earlier and answers late
+  /// does not end it.
+  int _work = 0;
+
+  int _begin({bool keepError = false}) {
+    final work = ++_work;
+    _busy = true;
+    if (!keepError) _error = null;
+    notifyListeners();
+    return work;
+  }
+
+  void _end(int work) {
+    if (work == _work) _busy = false;
+    notifyListeners();
+  }
+
   String? _error;
   bool _offline = false;
   bool _storeSubscriptionMayContinue = false;
@@ -225,6 +248,34 @@ class AccountController extends ChangeNotifier {
   /// sent none.
   String? get pendingCode => _pending?.userCode;
   bool get busy => _busy;
+
+  Set<AccountProvider>? _offered;
+
+  /// SUB-040: the ways to sign in, in the order to draw them.
+  List<SignInWay> get signInWays => signInWaysHere(_offered);
+
+  /// Asks the backend which ways it takes; call it when the sign-in is
+  /// shown. Never throws: without an answer the last known ways stay.
+  Future<void> loadSignInWays() async {
+    final backend = _backend;
+    if (backend is! SignInProvidersSource) return;
+    try {
+      final offered = await (backend as SignInProvidersSource)
+          .signInProviders();
+      if (_disposed || setEquals(offered, _offered)) return;
+      _offered = offered;
+      notifyListeners();
+    } on AccountException catch (e) {
+      debugPrint('Ways to sign in not known: $e');
+    }
+  }
+
+  bool _reconnecting = false;
+  bool _disposed = false;
+
+  /// While [phase] is [AccountPhase.waitingForBrowser]: the backend does not
+  /// answer now, the app keeps asking.
+  bool get reconnecting => _reconnecting;
 
   /// Code of the last failure (see [AccountException.code]), until the
   /// next action.
@@ -334,7 +385,7 @@ class AccountController extends ChangeNotifier {
       if (e.code != 'locked' && !_known.isCompleted) _known.complete();
       return;
     }
-    if (raw == null) return;
+    if (raw == null) return _resumeSignIn();
     try {
       final j = jsonDecode(raw) as Map<String, Object?>;
       _token = j['token']! as String;
@@ -371,29 +422,145 @@ class AccountController extends ChangeNotifier {
     try {
       final request = await backend.startBrowserSignIn(provider);
       if (attempt != _attempt) return false;
-      _pending = request;
-      _phase = AccountPhase.waitingForBrowser;
-      _busy = false;
-      notifyListeners();
-      await openUrl(request.url);
+      _wait(request);
       final deadline = DateTime.now().add(request.expiresIn);
-      while (attempt == _attempt) {
+      // Not waited for: a slow keychain must not hold the browser.
+      unawaited(_keepPending(request, deadline.millisecondsSinceEpoch));
+      await openUrl(request.url);
+      return await _finishInBrowser(backend, request, attempt, deadline);
+    } on AccountException catch (e) {
+      if (attempt == _attempt) _failSignIn(e.code);
+      return false;
+    }
+  }
+
+  void _wait(BrowserSignIn request) {
+    _pending = request;
+    _phase = AccountPhase.waitingForBrowser;
+    _busy = false;
+    _reconnecting = false;
+    notifyListeners();
+  }
+
+  /// Asks until the person is done in the browser. A lost connection or a
+  /// backend that restarts ends nothing before [deadline]: a phone loses its
+  /// connection the moment the browser covers the app.
+  Future<bool> _finishInBrowser(
+    AccountBackend backend,
+    BrowserSignIn request,
+    int attempt,
+    DateTime deadline,
+  ) async {
+    var failures = 0;
+    var late = 0;
+    while (attempt == _attempt) {
+      var pause = request.interval;
+      try {
         final session = await backend.pollBrowserSignIn(request);
         if (attempt != _attempt) return false;
         if (session != null) {
           await _signedIn(session);
           return true;
         }
-        if (DateTime.now().isAfter(deadline)) {
-          throw const AccountException('expired');
-        }
-        await Future<void>.delayed(request.interval);
+        failures = 0;
+      } on AccountException catch (e) {
+        if (attempt != _attempt) return false;
+        if (!_passes(e)) rethrow;
+        // Back in front after the deadline the phone may still look for its
+        // network, and the backend keeps an approved sign-in longer.
+        if (DateTime.now().isAfter(deadline) && ++late > _lateTries) rethrow;
+        pause = Duration(seconds: min(++failures + 1, 5));
       }
-      return false;
-    } on AccountException catch (e) {
-      if (attempt == _attempt) _failSignIn(e.code);
-      return false;
+      if (_reconnecting != failures > 0) {
+        _reconnecting = failures > 0;
+        notifyListeners();
+      }
+      if (failures == 0 && DateTime.now().isAfter(deadline)) {
+        throw const AccountException('expired');
+      }
+      await Future<void>.delayed(pause);
     }
+    return false;
+  }
+
+  /// Failed polls taken after the deadline before the sign-in is given up.
+  static const _lateTries = 5;
+
+  /// How long after its deadline the backend may still hold a sign-in that
+  /// was finished in the browser (`PICKUP_MS` there).
+  static const _pickup = Duration(minutes: 10);
+
+  /// Whether a failed poll says nothing about the sign-in itself.
+  static bool _passes(AccountException e) => switch (e.code) {
+    'network' || 'rate_limited' || 'not_configured' => true,
+    'server' => e.message?.startsWith('HTTP 5') ?? false,
+    _ => false,
+  };
+
+  Future<void> _keepPending(BrowserSignIn? r, [int? untilMs]) async {
+    try {
+      await _store.write(
+        pendingKey,
+        r == null
+            ? null
+            : jsonEncode({
+                'request_id': r.requestId,
+                'provider': r.provider.wire,
+                'url': r.url.toString(),
+                'user_code': ?r.userCode,
+                'interval_ms': r.interval.inMilliseconds,
+                'until_ms': untilMs,
+              }),
+      );
+    } on SecureStoreException catch (e) {
+      debugPrint('Sign-in in progress not kept: $e');
+    }
+  }
+
+  /// The app was ended while the person was in the browser: goes on waiting
+  /// for that sign-in, with the same code on the screen.
+  Future<void> _resumeSignIn() async {
+    final backend = _backend;
+    if (backend == null) return;
+    final BrowserSignIn request;
+    final DateTime until;
+    try {
+      final raw = await _store.read(pendingKey);
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, Object?>;
+      until = DateTime.fromMillisecondsSinceEpoch(j['until_ms']! as int);
+      request = BrowserSignIn(
+        requestId: j['request_id']! as String,
+        provider: AccountProvider.fromWire(j['provider'] as String?)!,
+        url: Uri.parse(j['url']! as String),
+        userCode: j['user_code'] as String?,
+        interval: Duration(milliseconds: j['interval_ms']! as int),
+      );
+    } on SecureStoreException catch (e) {
+      debugPrint('Sign-in in progress not read: $e');
+      return;
+    } catch (_) {
+      return _keepPending(null);
+    }
+    // Late, it is asked for once more: it may be finished in the browser.
+    final late = DateTime.now().isAfter(until);
+    if (DateTime.now().isAfter(until.add(_pickup))) return _keepPending(null);
+    if (_phase != AccountPhase.signedOut || _busy) return;
+    final attempt = ++_attempt;
+    _wait(request);
+    // Nobody waits for it: the start of the app goes on.
+    unawaited(
+      _finishInBrowser(backend, request, attempt, until).then(
+        (_) {},
+        onError: (Object e) {
+          if (attempt != _attempt) return;
+          final code = e is AccountException ? e.code : 'server';
+          // Given up long ago: no news to anybody.
+          if (code == 'expired' && late) return cancelSignIn();
+          _failSignIn(code);
+        },
+      ),
+    );
   }
 
   /// Stops waiting for the browser.
@@ -402,16 +569,20 @@ class AccountController extends ChangeNotifier {
     _attempt++;
     _pending = null;
     _busy = false;
+    _reconnecting = false;
     _phase = AccountPhase.signedOut;
     notifyListeners();
+    unawaited(_keepPending(null));
   }
 
   void _failSignIn(String code) {
     _pending = null;
     _busy = false;
+    _reconnecting = false;
     _error = code;
     _phase = AccountPhase.signedOut;
     notifyListeners();
+    unawaited(_keepPending(null));
   }
 
   /// A fresh random nonce for one native sign-in (base64url, 256 bits).
@@ -470,9 +641,11 @@ class AccountController extends ChangeNotifier {
     _pending = null;
     _phase = AccountPhase.signedIn;
     _busy = false;
+    _reconnecting = false;
     _unread = false;
     if (!_known.isCompleted) _known.complete();
     await _persist();
+    await _keepPending(null);
     notifyListeners();
     await refresh();
   }
@@ -493,11 +666,15 @@ class AccountController extends ChangeNotifier {
     final backend = _backend;
     final token = _token;
     if (backend == null || token == null) return;
-    _busy = true;
-    notifyListeners();
+    // Signed out meanwhile, perhaps in to another account: the answers are of
+    // nobody here any more and change nothing.
+    bool stale() => _token != token;
+    final work = _begin(keepError: true);
     try {
-      _account = await backend.account(token);
-      if (_account?.ban != null) {
+      final account = await backend.account(token);
+      if (stale()) return;
+      _account = account;
+      if (account.ban != null) {
         // SUB-027: the backend gives a banned account no subscription and
         // no device. The session stays, so the app can say why; whatever
         // is paid stops here too.
@@ -505,7 +682,10 @@ class AccountController extends ChangeNotifier {
         _serviceTokens.clear();
       } else {
         await _ensureDevice(backend, token);
-        _subscription = await _boundSubscription(backend, token);
+        if (stale()) return;
+        final subscription = await _boundSubscription(backend, token);
+        if (stale()) return;
+        _subscription = subscription;
       }
       _refreshedAtMs = _nowMs();
       _offline = false;
@@ -513,6 +693,7 @@ class AccountController extends ChangeNotifier {
       _applyGrant();
       await _persist();
     } on AccountException catch (e) {
+      if (stale()) return;
       if (e.code == 'unauthorized') {
         await _forget();
         _error = e.code;
@@ -521,8 +702,7 @@ class AccountController extends ChangeNotifier {
         _error = e.code;
       }
     } finally {
-      _busy = false;
-      notifyListeners();
+      _end(work);
     }
   }
 
@@ -571,6 +751,8 @@ class AccountController extends ChangeNotifier {
   /// backend is reachable; local data stays.
   Future<void> signOut() async {
     final token = _token;
+    // Busy from here on: coming to the front asks for nothing meanwhile.
+    final work = _begin();
     if (token != null) {
       try {
         await beforeSignOut?.call().timeout(const Duration(seconds: 5));
@@ -583,37 +765,37 @@ class AccountController extends ChangeNotifier {
         // Signed out locally anyway; the token expires on the backend.
       }
     }
-    _error = null;
-    await _forget();
-    notifyListeners();
+    if (_token == token) {
+      _error = null;
+      await _forget();
+    }
+    _end(work);
   }
 
   /// Deletes the cloud account. Fails (and keeps the session) when the
-  /// backend cannot be reached: deletion must really happen there.
+  /// backend cannot be reached: deletion must really happen there. With an
+  /// ended session it fails too ([error] `unauthorized`), signed out here.
   Future<bool> deleteAccount() async {
     final backend = _backend;
     final token = _token;
     if (backend == null || token == null) return false;
-    _busy = true;
-    _error = null;
     _storeSubscriptionMayContinue = false;
-    notifyListeners();
+    final work = _begin();
     try {
       final storeContinues = await backend.deleteAccount(token);
+      if (_token != token) return true;
       await _forgetDeviceKey();
       await _forget();
       _storeSubscriptionMayContinue = storeContinues;
       return true;
     } on AccountException catch (e) {
-      if (e.code == 'unauthorized') {
-        await _forget();
-        return true;
-      }
+      if (_token != token) return false;
+      // The session had ended before: nothing was deleted there.
+      if (e.code == 'unauthorized') await _forget();
       _error = e.code;
       return false;
     } finally {
-      _busy = false;
-      notifyListeners();
+      _end(work);
     }
   }
 
@@ -623,18 +805,17 @@ class AccountController extends ChangeNotifier {
     final backend = _backend;
     final token = _token;
     if (backend == null || token == null) return null;
-    _busy = true;
-    _error = null;
-    notifyListeners();
+    final work = _begin();
     try {
-      return await backend.exportData(token);
+      final data = await backend.exportData(token);
+      return _token == token ? data : null;
     } on AccountException catch (e) {
+      if (_token != token) return null;
       if (e.code == 'unauthorized') await _forget();
       _error = e.code;
       return null;
     } finally {
-      _busy = false;
-      notifyListeners();
+      _end(work);
     }
   }
 
@@ -669,6 +850,7 @@ class AccountController extends ChangeNotifier {
     if (keys == null || id == null) return;
     try {
       var key = await keys.ensure(id);
+      if (_token != token) return;
       if (!key.created &&
           _deviceId != null &&
           _deviceThumbprint == key.thumbprint) {
@@ -683,6 +865,7 @@ class AccountController extends ChangeNotifier {
             platform: platform,
             prove: _proverFor(keys, id),
           );
+          if (_token != token) return;
           _deviceId = device.id;
           _deviceThumbprint = key.thumbprint;
           _deviceError = null;
@@ -698,8 +881,9 @@ class AccountController extends ChangeNotifier {
         }
       }
     } on DeviceKeyException catch (e) {
-      _unregistered(e.code);
+      if (_token == token) _unregistered(e.code);
     } on AccountException catch (e) {
+      if (_token != token) return;
       // The session itself is gone: the refresh handles it.
       if (e.code == 'unauthorized') rethrow;
       _unregistered(e.code);
@@ -724,6 +908,7 @@ class AccountController extends ChangeNotifier {
     try {
       return await backend.subscription(token, prove: prove);
     } on AccountException catch (e) {
+      if (_token != token) rethrow;
       switch (e.code) {
         case 'device_revoked' || 'device_unknown':
           _unregistered(e.code);
@@ -776,6 +961,7 @@ class AccountController extends ChangeNotifier {
         source: receipt.source,
         id: receipt.id,
       );
+      if (_token != token) return claim;
       if (claim.applied) {
         await refresh();
       } else if (claim.awaitsStoreNotification) {
@@ -785,7 +971,7 @@ class AccountController extends ChangeNotifier {
       }
       return claim;
     } on AccountException catch (e) {
-      if (e.code == 'unauthorized') {
+      if (e.code == 'unauthorized' && _token == token) {
         await _forget();
         notifyListeners();
       }
@@ -891,6 +1077,8 @@ class AccountController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _attempt++;
     _claimFollowUpTimer?.cancel();
     super.dispose();
   }
@@ -935,6 +1123,8 @@ class AccountController extends ChangeNotifier {
 
   Future<void> _forget() async {
     _attempt++;
+    _work++; // Whatever was asked for this account is over.
+    _busy = false;
     _claimFollowUpTimer?.cancel();
     _token = null;
     _account = null;

@@ -21,7 +21,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// In-memory backend: the browser sign-in completes on the first poll
 /// (unless [pending]).
-class _Backend implements AccountBackend {
+class _Backend implements AccountBackend, SignInProvidersSource {
+  @override
+  Future<Set<AccountProvider>?> signInProviders() async => {
+    AccountProvider.apple,
+    AccountProvider.google,
+  };
+
   AccountSubscription sub = AccountSubscription.none;
   final calls = <String>[];
   bool deny = false;
@@ -187,7 +193,7 @@ void main() {
     ),
   );
 
-  setUp(() {
+  setUp(() async {
     backend = _Backend();
     entitlements = MemoryEntitlements();
     controller = AccountController(
@@ -195,6 +201,7 @@ void main() {
       store: MemorySecureStore(),
       entitlements: entitlements,
     );
+    await controller.loadSignInWays();
     opened = [];
     exported = [];
   });

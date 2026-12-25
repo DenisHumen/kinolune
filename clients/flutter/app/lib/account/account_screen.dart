@@ -19,7 +19,6 @@ import 'package:pa_design/pa_design.dart' show PaMoonRing;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
-import '../screens/devices_screen.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
@@ -33,11 +32,11 @@ import 'account_backend.dart';
 import 'account_controller.dart';
 import 'sign_in_page.dart';
 import 'sign_in_ways.dart';
-import 'sign_in_ways_until.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/k_window.dart';
+import '../widgets/kinolune_plus.dart' show kinolunePlusLaunched;
 import '../widgets/page_bar.dart';
 
 /// Saves the exported data; returns whether it was saved.
@@ -280,7 +279,9 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!mounted) return;
     _say(
       !ok
-          ? accountErrorText(l, _c.error ?? 'server')
+          ? _c.error == 'unauthorized'
+                ? l.accountDeleteSessionEnded
+                : accountErrorText(l, _c.error ?? 'server')
           : _c.storeSubscriptionMayContinue
           ? l.accountDeletedStoreNote
           : l.accountDeleted,
@@ -450,20 +451,12 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ]),
         _Rows([
-          if (Services.maybeOf(context)?.sync case final sync?
-              when sync.available)
-            SettingsTile(
-              key: const ValueKey('account-devices'),
-              icon: Icons.devices_rounded,
-              title: l.settingsDevicesTitle,
-              subtitle: l.settingsDevicesCount(
-                sync.devices().where((d) => !d.thisDevice).length,
-              ),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const DevicesScreen()),
-              ),
-            ),
-          if (widget.cloudSync case final cloud?)
+          // SUB-040: no switch that only answers "Kinolune+ needed" while
+          // Kinolune+ cannot be bought.
+          if (widget.cloudSync case final cloud?
+              when kinolunePlusLaunched ||
+                  _c.cloudAllowed ||
+                  cloud.state.enabled)
             ListenableBuilder(
               listenable: cloud,
               builder: (context, _) => SettingsSwitchTile(
@@ -623,7 +616,6 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
   _ => feature,
 };
 
-/// An [AccountException.code] in words.
 /// The status line of cloud sync (SUB-012).
 String _cloudText(AppLocalizations l, CloudSyncController c) {
   if (c.busy) return l.accountCloudSyncBusy;
@@ -639,14 +631,6 @@ String _cloudText(AppLocalizations l, CloudSyncController c) {
       : l.accountCloudSyncDone(s.devices);
 }
 
-String accountErrorText(AppLocalizations l, String code) => switch (code) {
-  'network' => l.accountErrorNetwork,
-  'denied' => l.accountErrorDenied,
-  // A native sheet handed an identity token that was already used: ask
-  // again, like an expired sign-in page.
-  'expired' || 'id_token_reused' => l.accountErrorExpired,
-  'unauthorized' => l.accountErrorUnauthorized,
-  // BUG-259: the keychain did not take the session.
-  'not_saved' => l.secretsNotSaved,
-  _ => l.accountErrorServer,
-};
+/// The words of an [AccountException.code].
+String accountErrorText(AppLocalizations l, String code) =>
+    signInErrorText(l, code);
