@@ -17,6 +17,10 @@ const _intro = SkipSegment(
   end: Duration(seconds: 90),
 );
 
+/// The letters of the test font are square: at this scale the buttons are as
+/// wide as in the app and stand in one row.
+const _narrow = .6;
+
 Finder _key(String k) => find.byKey(ValueKey(k));
 
 Future<(FakePlayerEngine, PlayerScreenState)> _open(
@@ -187,6 +191,7 @@ void main() {
       t,
       size: const Size(960, 540),
       tv: true,
+      text: _narrow,
     );
     // Some engines go on saying «playing» after the error.
     engine.emit(
@@ -228,6 +233,7 @@ void main() {
         t,
         size: const Size(960, 540),
         tv: true,
+        text: _narrow,
         segments: segments,
       );
       r.$2.osd.show();
@@ -293,6 +299,7 @@ void main() {
         t,
         size: const Size(960, 540),
         tv: true,
+        text: _narrow,
         next: true,
         segments: const [
           SkipSegment(
@@ -323,6 +330,7 @@ void main() {
       t,
       size: const Size(960, 540),
       tv: true,
+      text: _narrow,
     );
     engine.emit((s) => s.copyWith(playing: true));
     void ask() => state.sleepTimer
