@@ -133,6 +133,8 @@ pub(crate) async fn watch(endpoint: Endpoint, relay: RelayUrl, gate: Arc<Gate>) 
 
 async fn watch_open(endpoint: Endpoint, relay: RelayUrl, gate: Arc<Gate>) {
     let mut status = endpoint.home_relay_status();
+    // The log says it once, not every five minutes for the rest of a month.
+    let mut told = None;
     loop {
         let refusal = status
             .get()
@@ -140,18 +142,27 @@ async fn watch_open(endpoint: Endpoint, relay: RelayUrl, gate: Arc<Gate>) {
             .filter(|s| *s.url() == relay)
             .find_map(|s| s.auth_denied_reason().and_then(Refusal::parse));
         let Some(why) = refusal else {
+            if status
+                .get()
+                .iter()
+                .any(iroh::endpoint::RelayStatus::is_connected)
+            {
+                told = None;
+            }
             if status.updated().await.is_err() {
                 return;
             }
             continue;
         };
         gate.denied(why);
-        tracing::warn!(
-            relay = %relay,
-            why = why.code(),
-            "the relay is used up for now and lets nobody of this account in; \
-             direct connections work, the relay is asked again later"
-        );
+        if told.replace(why) != Some(why) {
+            tracing::warn!(
+                relay = %relay,
+                why = why.code(),
+                "the relay's traffic of this month is used up; direct connections work, \
+                 the relay is asked again later"
+            );
+        }
         let config = endpoint
             .remove_relay(&relay)
             .await

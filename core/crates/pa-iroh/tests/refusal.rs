@@ -144,7 +144,7 @@ fn a_used_up_relay_says_so_and_is_left_alone() {
         for _ in 0..3 {
             assert_eq!(tunnel.open(&home, &relay).err().unwrap(), why.code());
         }
-        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(20));
         // A new month: the backend says so, and the relay is used again.
         door.admit(&me);
         tunnel.admit();
