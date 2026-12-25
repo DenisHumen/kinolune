@@ -31,6 +31,7 @@ usr/libexec/alpha/alpha-signature-policy
 usr/libexec/alpha/alpha-ssh-firstboot
 usr/libexec/alpha/kinolune-update-screen
 usr/share/alpha/containers
+usr/share/alpha/selinux/kinolune-rescue.cil
 usr/share/icons/hicolor
 usr/share/kinolune-os
 usr/share/polkit-1/actions/org.kinolune.os-update.policy

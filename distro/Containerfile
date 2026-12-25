@@ -225,6 +225,8 @@ RUN set -eux; \
     # away before ostree-finalize-staged needs it ("Remounting /boot read-write:
     # Invalid argument"), and the update is lost without a word.
     systemctl mask boot.automount; \
+    # The recovery login may hand over to sulogin (BUG-381).
+    semodule -n -i /usr/share/alpha/selinux/kinolune-rescue.cil; \
     # Flatpak of Fedora adds its own "Fedora Flatpaks" source at the first start.
     systemctl mask flatpak-add-fedora-repos.service; \
     # The wizard of Plasma shows the Fedora name and takes over the first start.
@@ -366,7 +368,8 @@ RUN set -eux; \
     # partition of its own) this automount can lose an update at shutdown (BUG-310).
     systemctl mask boot.automount; \
     # chpasswd of the admin helper runs in its own SELinux domain (BUG-382).
-    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil; \
+    # The recovery login may hand over to sulogin (BUG-381).
+    semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil /usr/share/alpha/selinux/kinolune-rescue.cil; \
     # Enable/disable services according to rootfs/usr/lib/systemd/system-preset/.
     # Cockpit is shipped but off; the admin UI turns it on for LAN only (05 §5.1).
     systemctl preset alpha-media.service alpha-admin.service alpha-admin-auth.socket alpha-updated.service alpha-updated.socket \
