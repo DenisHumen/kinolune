@@ -243,7 +243,7 @@ RUN set -eux; \
     systemctl set-default graphical.target; \
     systemctl preset plasmalogin.service kinolune-session-user.service NetworkManager.service bluetooth.service \
         avahi-daemon.service firewalld.service chronyd.service sshd.service \
-        alpha-updated.service alpha-updated.socket alpha-updated-session.socket kinolune-update-screen.service \
+        alpha-updated.service alpha-updated.socket alpha-updated-session.socket kinolune-boot-progress.service kinolune-update-screen.service \
         alpha-var-restore.service alpha-ssh-firstboot.service \
         greenboot-healthcheck.service greenboot-set-rollback-trigger.service; \
     # Nothing is served to the network: only discovery is open.
@@ -351,7 +351,7 @@ RUN set -eux; \
         alpha-admin-priv.socket alpha-admin-storage.socket alpha-admin-console.socket alpha-samba-config.service alpha-ssh-firstboot.service alpha-var-restore.service \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
-        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer kinolune-update-screen.service \
+        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-update-screen.service \
         alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-console@tty1.service; \
     # restic stops at a feature flag it does not know (internal/backup checks it
     # at run time too): a new version without it only makes copies bigger.

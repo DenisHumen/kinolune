@@ -114,7 +114,7 @@ settled
 [[ "$(vm systemctl is-active plymouth-quit.service || true)" == active ]] || die "the start screen did not quit"
 reboot_film 2-restart 75
 quiet 2-restart
-vm "journalctl -b -o cat -u plymouth-start.service --no-pager" >&2 || true
+vm "cat /var/lib/plymouth/boot-duration" > "${FILMS}/boot-duration.txt" || die "Plymouth did not remember the times of the start"
 log "OK only the moon between the firmware and the system"
 
 vm systemctl reboot || true

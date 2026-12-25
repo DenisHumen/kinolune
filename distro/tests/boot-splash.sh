@@ -39,7 +39,9 @@ for k in quiet splash loglevel=3 vt.global_cursor_default=0; do
     grep -qF "\"${k}\"" <<< "${kargs}" || bad "no kernel argument ${k}"
 done
 grep -q '^set timeout_style=hidden' /usr/lib/bootupd/grub2-static/configs.d/13_kinolune_quiet.cfg || bad "the GRUB menu is not hidden"
-[ "$(systemctl is-enabled kinolune-update-screen.service)" = enabled ] || bad "the update screen is off"
+for u in kinolune-boot-progress kinolune-update-screen; do
+    [ "$(systemctl is-enabled "${u}.service")" = enabled ] || bad "${u} is off"
+done
 [ -x /usr/libexec/alpha/kinolune-update-screen ] || bad "no kinolune-update-screen"
 if [ -e /etc/systemd/system/display-manager.service ]; then
     grep -rq -- '--retain-splash' /usr/lib/systemd/system/plymouth-quit.service.d || bad "the text console shows before the session"

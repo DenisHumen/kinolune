@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: Plymouth looks for the times of the last start (/var/lib/plymouth/boot-duration)
+# when it moves from the initramfs into the system. On an image-based system /var is mounted
+# only after that, so the bar would never know how far the start is. Telling Plymouth once more
+# where the root is makes it read them.
+[Unit]
+Description=Times of the last start for the start screen
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/plymouth
+After=plymouth-start.service local-fs.target
+Before=sysinit.target
+ConditionPathExists=/run/plymouth/pid
+ConditionPathExists=/var/lib/plymouth/boot-duration
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=-/usr/bin/plymouth update-root-fs --new-root-dir=/
+
+[Install]
+WantedBy=sysinit.target

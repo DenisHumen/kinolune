@@ -33,6 +33,7 @@ enable alpha-admin-backup.socket
 enable alpha-snapshots.timer
 enable alpha-backups.timer
 # DIST-043: progress of an update on the screen while the machine goes down.
+enable kinolune-boot-progress.service
 enable kinolune-update-screen.service
 # SSH is off by default (DIST-018); alpha-ssh-firstboot turns it on when keys were installed.
 disable sshd.service
