@@ -886,8 +886,8 @@ void main() {
     await _frame(t, 'personal-library-end-$d');
     await _scroll(t, -900);
     await t.ensureVisible(_key('personal-continue-2'));
-      await settle(t, 3);
-      await t.longPress(_key('personal-continue-2'));
+    await settle(t, 3);
+    await t.longPress(_key('personal-continue-2'));
     await settle(t, 8);
     await _frame(t, 'personal-video-$d');
   }, section: Section.personal);
