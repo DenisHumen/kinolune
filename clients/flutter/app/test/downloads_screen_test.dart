@@ -439,6 +439,7 @@ void main() {
       findsOneWidget,
     );
     expect(t.takeException(), isNull);
+    await capture(t, '03-waiting-for-space-phone');
 
     // The disk gets space; no event of the core tells that.
     backend.free = 87 * 1000 * 1000 * 1000;
