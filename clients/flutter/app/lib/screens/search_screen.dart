@@ -756,14 +756,19 @@ class SearchGroupView extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: Semantics(
-                  container: true,
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge,
+                // As wide as its words: a reader outlines them, not the row.
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
                 ),
               ),
