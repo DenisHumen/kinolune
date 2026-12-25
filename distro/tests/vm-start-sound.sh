@@ -12,7 +12,7 @@
 #  5. the restart for an update is silent, the start after the health check is not.
 # Server: a sound card, and nothing is played.
 # Recordings and journals are kept in OUT (default distro/.work/start-sound).
-# Env: ENGINE, QEMU_EXEC, VM_UEFI (see run-vm.sh), IMAGE=tag, KEEP=1, ROUNDS (3).
+# Env: ENGINE, QEMU_EXEC, VM_UEFI (see run-vm.sh), IMAGE=tag, KEEP=1, ROUNDS (5).
 set -euo pipefail
 source "$(dirname "$0")/../scripts/lib.sh"
 
@@ -29,7 +29,7 @@ read -r -a QEMU_EXEC_ARR <<< "${QEMU_EXEC:-}"
 LOCAL_REPO="localhost:${REGISTRY_PORT}/${repo}"
 VM_REPO="10.0.2.2:${REGISTRY_PORT}/${repo}"
 OUT="${OUT:-${WORK_DIR}/start-sound}"
-ROUNDS="${ROUNDS:-3}"
+ROUNDS="${ROUNDS:-5}"
 OFFSET_LIMIT="${OFFSET_LIMIT:-250}"
 START_LIMIT="${START_LIMIT:-0.5}"
 DISK="${WORK_DIR}/disk-start-sound.raw"
@@ -197,29 +197,45 @@ quiet 5-switched-off "switched off in the settings"
 us "/usr/bin/kinolune-start-sound on" || bad "kinolune-start-sound on"
 
 # --- 4. times -------------------------------------------------------------------------------------------
-times() { # seconds from the kernel to the login manager and to TV mode, the middle ones of ROUNDS
-    local i old
-    for ((i = 0; i < ROUNDS; i++)); do
-        old="$(boot_id)"
-        vm systemctl reboot || true
-        wait_for 420 "the machine restarted" restarted "${old}"
-        settled
-        vm "echo \$(systemctl show -P ActiveEnterTimestampMonotonic plasmalogin.service) \
-            \$(journalctl -b -o short-monotonic --no-pager | sed -n 's/^\[ *\([0-9.]*\)\].*kinolune-session.*opening .*/\1/p' | head -1)"
-    done > "${OUT}/rounds.txt"
-    for i in 1 2; do
-        awk -v i="${i}" '{print i == 1 ? $1 / 1e6 : $2}' "${OUT}/rounds.txt" | sort -n | sed -n "$(((ROUNDS + 1) / 2))p"
-    done | xargs printf '%.1f '
-    echo
+# Starts with and without take turns, on one deployment: a busy host slows both down alike. One
+# start differs from the next by up to a second, so the middle one of ROUNDS counts.
+one_start() { # one_start with|without
+    local old
+    if [[ "$1" == with ]]; then
+        vm "systemctl unmask kinolune-start-sound.service; rm -f /etc/modules-load.d/kinolune-sound.conf" >/dev/null 2>&1
+    else
+        vm "systemctl mask kinolune-start-sound.service; ln -sf /dev/null /etc/modules-load.d/kinolune-sound.conf" >/dev/null 2>&1
+    fi
+    old="$(boot_id)"
+    vm systemctl reboot || true
+    wait_for 420 "the machine restarted" restarted "${old}"
+    settled
+    vm "echo $1 \$(systemctl show -P ActiveEnterTimestampMonotonic plasmalogin.service) \
+        \$(journalctl -b -o short-monotonic --no-pager | sed -n 's/^\[ *\([0-9.]*\)\].*kinolune-session.*opening .*/\1/p' | head -1) \
+        \$(journalctl -b -o cat --no-pager -u kinolune-start-sound | grep -c playing)" >> "${OUT}/rounds.txt"
 }
-read -r with_login with_tv <<< "$(times)"
+for ((i = 0; i < ROUNDS; i++)); do
+    if ((i % 2)); then one_start without; one_start with; else one_start with; one_start without; fi
+done
+one_start with
+cat "${OUT}/rounds.txt" >&2
+python3 - "${OUT}/rounds.txt" "${START_LIMIT}" <<'EOF' | tee "${OUT}/times.txt" >&2 || bad "the start is slower by more than ${START_LIMIT} s"
+import statistics, sys
+rows = [line.split() for line in open(sys.argv[1])]
+def middle(kind, column, unit):
+    return statistics.median(float(r[column]) / unit for r in rows if r[0] == kind)
+login = [middle(k, 1, 1e6) for k in ("with", "without")]
+session = [middle(k, 2, 1) for k in ("with", "without")]
+print("kernel to login manager: %.2f s with the sound, %.2f s without; to the session: %.2f s, %.2f s" % (*login, *session))
+if any(r[3] != ("1" if r[0] == "with" else "0") for r in rows):
+    print("a start that should have played was silent, or the other way round")
+    sys.exit(1)
+sys.exit(max(login[0] - login[1], session[0] - session[1]) > float(sys.argv[2]))
+EOF
 vm "rpm-ostree kargs --append=kinolune.start-sound=0" >/dev/null
-times >/dev/null # the first starts of a new deployment are slower
-read -r without_login without_tv <<< "$(times)"
+start 5-kernel-argument
+quiet 5-kernel-argument
 [[ -z "$(said | grep -E 'playing|silent' || true)" ]] || bad "kinolune.start-sound=0 does not switch the service off"
-echo "kernel to login manager: ${with_login} s with the sound, ${without_login} s without; to the session: ${with_tv} s, ${without_tv} s" | tee "${OUT}/times.txt" >&2
-python3 -c "import sys; sys.exit(${with_login} - ${without_login} > ${START_LIMIT} or ${with_tv} - ${without_tv} > ${START_LIMIT})" \
-    || bad "the start is slower by more than ${START_LIMIT} s"
 vm "rpm-ostree kargs --delete=kinolune.start-sound=0" >/dev/null
 start 6-new-deployment # the arguments make a new deployment, for the machine that is an update
 quiet 6-new-deployment "the first start after an update"
