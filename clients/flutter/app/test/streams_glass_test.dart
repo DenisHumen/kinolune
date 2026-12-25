@@ -336,9 +336,8 @@ void main() {
         await settle(t, 12);
         expect(all(), lessThanOrEqualTo(3), reason: '$ff $k');
       }
-      await t.ensureVisible(find.byKey(tabs.first));
-      await t.tap(find.byKey(tabs.first));
-      await settle(t, 12);
+      await _close(t);
+      await _open(t, ff: ff, size: size);
       await _push(
         t,
         const TwitchChannelScreen(
