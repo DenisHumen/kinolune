@@ -209,7 +209,14 @@ class SignInButtons extends StatelessWidget {
                 // The line of the focus stands clear of its neighbour.
                 if (i > 0) SizedBox(height: tv ? 18 : 12),
                 SignInButton._(
-                  key: ValueKey('account-sign-in-${w.provider.wire}'),
+                  key: switch (w.provider) {
+                    AccountProvider.apple => const ValueKey(
+                      'account-sign-in-apple',
+                    ),
+                    AccountProvider.google => const ValueKey(
+                      'account-sign-in-google',
+                    ),
+                  },
                   way: w,
                   fit: fit,
                   busy: openingWith == w.provider,
@@ -267,7 +274,7 @@ class SignInButton extends StatelessWidget {
           maxWidth: double.infinity,
           maxHeight: double.infinity,
           child: SizedBox(
-            key: ValueKey('sign-in-mark-${way.provider.wire}'),
+            key: ValueKey(way.provider),
             height: height,
             child: FittedBox(fit: BoxFit.fitHeight, child: art),
           ),

@@ -202,7 +202,8 @@ void main() {
       }
       Rect at(String k) => t.getRect(_key(k));
       final google = at('account-sign-in-google');
-      final g = at('sign-in-mark-google'), a = at('sign-in-mark-apple');
+      final g = t.getRect(find.byKey(const ValueKey(AccountProvider.google)));
+      final a = t.getRect(find.byKey(const ValueKey(AccountProvider.apple)));
       final words = t.getRect(find.text('Sign in with Google'));
       final appleWords = t.getRect(find.text('Sign in with Apple'));
       // Google: 12 before its mark, 10 after it.
