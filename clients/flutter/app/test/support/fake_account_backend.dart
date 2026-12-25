@@ -66,7 +66,7 @@ class FakeAccountServer {
 
   /// SUB-040: `GET v1/auth/providers`; null: a backend that does not know
   /// the question.
-  List<String>? offered = ['google'];
+  List<String>? offered = ['apple', 'google'];
 
   /// Polls that fail first: an HTTP status, or 0 for a cut connection.
   final failedPolls = <int>[];
