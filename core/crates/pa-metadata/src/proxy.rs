@@ -36,6 +36,15 @@ const TURNS: u32 = 4;
 const DOWN: Duration = Duration::from_secs(60);
 /// The same when it said that it does not serve this provider or account.
 const OFF: Duration = Duration::from_secs(900);
+/// Waits before a question that got lost is sent again, when there is no
+/// other way to ask: a moment without network, a provider that failed once.
+const AGAIN: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(4)];
+/// Not after this since it was first sent: a service that is silent until
+/// the time runs out is not worth another wait.
+const AGAIN_WITHIN: Duration = Duration::from_secs(20);
+/// Lost questions in a row, each after [`AGAIN`], that make the provider
+/// silent for [`DOWN`]: one title it cannot answer must not stop the rest.
+const LOST: u32 = 3;
 
 /// Sends one question to our service: the JSON body of the request, with
 /// the credentials of the account. Any HTTP answer is an answer; an error
@@ -99,6 +108,8 @@ struct Noted {
 #[derive(Default)]
 struct Notes {
     trouble: HashMap<Bucket, Noted>,
+    /// Lost questions since the last answer.
+    lost: HashMap<Bucket, u32>,
     /// Counts the answers and the troubles.
     turn: u64,
     /// The turn of the last word of our service.
@@ -135,7 +146,9 @@ impl ProxyRoute {
     /// The user's switch. Turning it on forgets earlier trouble.
     pub fn set_on(&self, on: bool) {
         if on && !self.on.swap(true, Ordering::Relaxed) {
-            self.notes().trouble.clear();
+            let mut notes = self.notes();
+            notes.trouble.clear();
+            notes.lost.clear();
         }
         self.on.store(on, Ordering::Relaxed);
     }
@@ -217,9 +230,26 @@ impl ProxyRoute {
         Proxied::No(why)
     }
 
+    /// A question of `bucket` got lost for `why`. With `patient` it was
+    /// sent again already, and only [`LOST`] of them in a row are trouble
+    /// for the next ones; without it they go another way at once.
+    fn lose(&self, bucket: Bucket, patient: bool, why: ProxyTrouble) -> Proxied {
+        let lost = {
+            let mut notes = self.notes();
+            let lost = notes.lost.entry(bucket).or_default();
+            *lost = lost.saturating_add(1);
+            *lost
+        };
+        if patient && lost < LOST {
+            return Proxied::No(why);
+        }
+        self.note(bucket, DOWN, why)
+    }
+
     /// Asks `request` (its base and credentials are left out). With
-    /// `patient` a busy service is waited for: there is no other way to
-    /// ask. Without it the caller goes another way at once.
+    /// `patient` a busy service is waited for and a lost question is sent
+    /// again: there is no other way to ask. Without it the caller goes
+    /// another way at once.
     pub fn ask(&self, provider: Provider, request: &HttpRequest, patient: bool) -> Proxied {
         let params: serde_json::Map<String, serde_json::Value> = request
             .query
@@ -248,23 +278,42 @@ impl ProxyRoute {
             "params": params,
         })
         .to_string();
-        let enough = self.clock.monotonic() + PATIENCE;
+        let start = self.clock.monotonic();
+        let enough = start + PATIENCE;
         let mut turns = 0;
+        let mut again = AGAIN.iter();
+        // Waits to send a lost question once more, if it is worth it.
+        let mut once_more = || {
+            let Some(wait) = again.next().filter(|_| patient) else {
+                return false;
+            };
+            if self.clock.monotonic() + *wait > start + AGAIN_WITHIN {
+                return false;
+            }
+            self.clock.sleep(*wait);
+            // Turned off meanwhile: nothing goes out any more.
+            self.is_on()
+        };
         loop {
             let answer = match self.sender.send(&body) {
                 Ok(a) => a,
                 Err(e) => {
                     tracing::info!(provider = provider.as_str(), "Kinolune+ service: {}", e.0);
-                    return self.note(bucket, DOWN, ProxyTrouble::Down);
+                    if once_more() {
+                        continue;
+                    }
+                    return self.lose(bucket, patient, ProxyTrouble::Down);
                 }
             };
             if answer.status == 200 {
                 self.answered();
+                self.notes().lost.remove(&bucket);
                 return Proxied::Answer(answer);
             }
             let code = error_code(&answer.body);
             if answer.status == 404 && code == "provider_not_found" {
                 self.answered();
+                self.notes().lost.remove(&bucket);
                 return Proxied::Answer(answer);
             }
             tracing::info!(
@@ -311,9 +360,21 @@ impl ProxyRoute {
                 // A question the service does not know: the others go on.
                 "not_allowed" | "malformed" => return Proxied::No(ProxyTrouble::Unknown),
                 "provider_off" => return self.note(bucket, OFF, ProxyTrouble::Partly),
-                "provider_failed" => return self.note(bucket, DOWN, ProxyTrouble::Partly),
+                "provider_failed" => {
+                    if once_more() {
+                        continue;
+                    }
+                    return self.lose(bucket, patient, ProxyTrouble::Partly);
+                }
                 "plus_required" | "account_banned" | "not_found" => {
                     return self.note(bucket, OFF, ProxyTrouble::Down);
+                }
+                // Its server is there, but it is not: restarting, most often.
+                _ if answer.status >= 500 => {
+                    if once_more() {
+                        continue;
+                    }
+                    return self.lose(bucket, patient, ProxyTrouble::Down);
                 }
                 _ => return self.note(bucket, DOWN, ProxyTrouble::Down),
             }
@@ -541,12 +602,14 @@ mod tests {
             says(404, "<html>", None),
             says(500, "", None),
         ] {
-            let (_, _, route) = route(vec![answer.clone()]);
-            assert_eq!(
-                route.ask(Provider::Tmdb, &film(), true),
-                Proxied::No(ProxyTrouble::Down),
-                "{answer:?}"
-            );
+            let (_, _, route) = route(vec![answer.clone(); 9]);
+            for _ in 0..3 {
+                assert_eq!(
+                    route.ask(Provider::Tmdb, &film(), true),
+                    Proxied::No(ProxyTrouble::Down),
+                    "{answer:?}"
+                );
+            }
             assert_eq!(route.status(), Some(ProxyTrouble::Down));
             // Turned off and on again it is asked anew.
             route.set_on(false);
@@ -560,6 +623,70 @@ mod tests {
             Proxied::No(ProxyTrouble::Unknown)
         );
         assert_eq!(route.status(), None);
+    }
+
+    /// Without another way to ask, a question that got lost is sent again;
+    /// only several in a row make the provider silent for a while.
+    #[test]
+    fn one_lost_question_does_not_silence_the_provider() {
+        let failed = || says(502, r#"{"error":"provider_failed"}"#, None);
+        let offline = || Err(TransportError("a moment without network".into()));
+        for lost in [failed(), offline(), says(502, "<html>", None)] {
+            // The second or the third time it arrives.
+            let fine = || says(200, "{}", None);
+            let (script, clock, r) = route(vec![lost.clone(), lost.clone(), fine()]);
+            let before = clock.monotonic();
+            let got = r.ask(Provider::Tmdb, &film(), true);
+            assert!(matches!(got, Proxied::Answer(_)), "{lost:?}");
+            assert_eq!(clock.monotonic() - before, Duration::from_secs(5));
+            assert_eq!(script.sent.lock().unwrap().len(), 3);
+
+            // One title it never answers: the next ones are asked, and
+            // nobody is told that something is wrong.
+            let mut answers = vec![lost.clone(); 6];
+            answers.push(fine());
+            answers.extend(vec![lost.clone(); 9]);
+            let (script, clock, r) = route(answers);
+            for _ in 0..2 {
+                let no = r.ask(Provider::Tmdb, &film(), true);
+                assert!(matches!(no, Proxied::No(_)));
+                assert_eq!(r.status(), None, "{lost:?}");
+            }
+            let got = r.ask(Provider::Tmdb, &film(), true);
+            assert!(matches!(got, Proxied::Answer(_)));
+            // Three in a row: it is asked again in a minute.
+            for _ in 0..4 {
+                let no = r.ask(Provider::Tmdb, &film(), true);
+                assert!(matches!(no, Proxied::No(_)));
+            }
+            assert_eq!(script.sent.lock().unwrap().len(), 16);
+            assert!(r.status().is_some());
+            clock.sleep(DOWN);
+            assert_eq!(r.status(), None);
+        }
+    }
+
+    #[test]
+    fn a_lost_question_is_not_sent_again_after_the_switch_is_off() {
+        struct Off(Mutex<Option<Arc<ProxyRoute>>>, Mutex<u32>);
+        impl ProxySender for Off {
+            fn send(&self, _: &str) -> Result<HttpResponse, TransportError> {
+                *self.1.lock().unwrap() += 1;
+                let route = self.0.lock().unwrap().take();
+                route.expect("sent once").set_on(false);
+                Err(TransportError("signed out".into()))
+            }
+        }
+        let off = Arc::new(Off(Mutex::default(), Mutex::default()));
+        let clock = Arc::new(ManualClock::at_unix(1));
+        let route = Arc::new(ProxyRoute::new(off.clone(), clock));
+        route.set_on(true);
+        *off.0.lock().unwrap() = Some(route.clone());
+        assert!(matches!(
+            route.ask(Provider::Tmdb, &film(), true),
+            Proxied::No(_)
+        ));
+        assert_eq!(*off.1.lock().unwrap(), 1);
     }
 
     /// Collects what a log at its most detailed level would get.
@@ -592,6 +719,9 @@ mod tests {
 
     #[test]
     fn the_log_never_names_the_title() {
+        // With only one listener in the process, tracing asks the thread that
+        // logs first whether anybody listens: another test, and nobody does.
+        let _second = tracing::Dispatch::new(Log(Mutex::default()));
         let log = Arc::new(Log(Mutex::default()));
         tracing::subscriber::with_default(log.clone(), || {
             for answer in [

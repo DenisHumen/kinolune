@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use flutter_rust_bridge::{DartFnFuture, frb};
 use pa_catalog::pa_metadata::clock::{Clock, SystemClock};
 use pa_catalog::pa_metadata::http::{HttpResponse, TransportError};
-use pa_catalog::pa_metadata::key_source::ApiKeySource;
+use pa_catalog::pa_metadata::key_source::{ApiKeySource, Provider};
 use pa_catalog::pa_metadata::proxy::{ProxyRoute, ProxySender, ProxyTrouble};
 use pa_sources::pa_cloud::kinolune::{ProxyHttp, proxy_query};
 
@@ -168,6 +168,13 @@ fn service() -> &'static Service {
 /// Which way the requests of the app's provider clients go.
 pub(crate) fn key_source() -> &'static ApiKeySource {
     &service().source
+}
+
+/// Whether `provider` can be asked at all: with the user's key, through our
+/// service or with the key of the build.
+pub(crate) fn usable(provider: Provider, user_key: Option<&str>) -> bool {
+    let source = key_source();
+    source.usable(provider, &source.keys(provider, user_key))
 }
 
 /// Gives the core the app's account: `access` answers with the account and

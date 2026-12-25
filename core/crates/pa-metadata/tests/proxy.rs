@@ -184,6 +184,16 @@ fn a_subscriber_without_a_key_gets_the_film() {
     // Kept on the device; its age counts from TMDB's answer.
     let kept = s.cache.get(&format!("tmdb:{FILM}")).unwrap().unwrap();
     assert_eq!(kept.fetched_at, NOW - 3600);
+    let for_days = |c: &MemoryCache, film: &str| {
+        let e = c.get(&format!("tmdb:{film}")).unwrap().unwrap();
+        (e.expires_at - e.fetched_at) / 86_400
+    };
+    let s2 = stand();
+    s2.provider_says(FILM, json!({"id": 1, "title": "Фильм"}));
+    s2.tmdb(own()).details(MediaKind::Movie, 1).unwrap();
+    // As long as an answer of TMDB itself, counted from the same moment.
+    assert_eq!(for_days(&s.cache, FILM), for_days(&s2.cache, FILM));
+    assert!(kept.expires_at > NOW);
     assert!(!kept.body.contains("/titled.jpg"));
     c.details(MediaKind::Movie, 1).unwrap();
     assert_eq!(s.service.asked().len(), 1);
@@ -201,28 +211,7 @@ fn a_subscriber_without_a_key_gets_the_film() {
 /// in one question, only the plain ones.
 #[test]
 fn an_older_service_still_gives_the_film() {
-    struct Older(Mutex<Vec<Value>>);
-    impl ProxySender for Older {
-        fn send(&self, body: &str) -> Result<HttpResponse, TransportError> {
-            let q: Value = serde_json::from_str(body).unwrap();
-            let known = q["params"].as_object().unwrap().keys().eq(["language"]);
-            self.0.lock().unwrap().push(q);
-            let (status, body) = if known {
-                (200, json!({"id": 1, "title": "Фильм"}))
-            } else {
-                (400, json!({"error": "not_allowed"}))
-            };
-            Ok(HttpResponse {
-                status,
-                headers: vec![],
-                body: body.to_string(),
-            })
-        }
-    }
-    let mut s = stand();
-    let older = Arc::new(Older(Mutex::default()));
-    s.route = Arc::new(ProxyRoute::new(older.clone(), s.clock.clone()));
-    s.route.set_on(true);
+    let (s, older) = older_service();
     let c = s.tmdb(Keys::none());
     let film = c.details(MediaKind::Movie, 1).unwrap();
     assert_eq!(film.title.as_deref(), Some("Фильм"));
@@ -230,6 +219,53 @@ fn an_older_service_still_gives_the_film() {
     assert_eq!(older.0.lock().unwrap().len(), 2, "kept on the device");
     // Nothing to worry the user with.
     assert_eq!(s.route.status(), None);
+    // Only for a day: the service may know the images by then.
+    s.clock.sleep(std::time::Duration::from_secs(86_400));
+    c.details(MediaKind::Movie, 1).unwrap();
+    assert_eq!(older.0.lock().unwrap().len(), 4);
+}
+
+/// With a key of the build TMDB gives the film whole: a subscriber does not
+/// get less than anybody else.
+#[test]
+fn an_older_service_takes_no_image_from_a_build_with_a_key() {
+    let (s, older) = older_service();
+    s.provider_says(
+        FILM,
+        json!({"id": 1, "images": {"backdrops": [
+            {"file_path": "/plain.jpg", "width": 1920, "iso_639_1": null}]}}),
+    );
+    let film = s.tmdb(build()).details(MediaKind::Movie, 1).unwrap();
+    assert_eq!(film.textless_backdrop(), Some("/plain.jpg"));
+    assert_eq!(older.0.lock().unwrap().len(), 1);
+}
+
+struct Older(Mutex<Vec<Value>>);
+
+impl ProxySender for Older {
+    fn send(&self, body: &str) -> Result<HttpResponse, TransportError> {
+        let q: Value = serde_json::from_str(body).unwrap();
+        let known = q["params"].as_object().unwrap().keys().eq(["language"]);
+        self.0.lock().unwrap().push(q);
+        let (status, body) = if known {
+            (200, json!({"id": 1, "title": "Фильм"}))
+        } else {
+            (400, json!({"error": "not_allowed"}))
+        };
+        Ok(HttpResponse {
+            status,
+            headers: vec![],
+            body: body.to_string(),
+        })
+    }
+}
+
+fn older_service() -> (Stand, Arc<Older>) {
+    let mut s = stand();
+    let older = Arc::new(Older(Mutex::default()));
+    s.route = Arc::new(ProxyRoute::new(older.clone(), s.clock.clone()));
+    s.route.set_on(true);
+    (s, older)
 }
 
 /// Signed out or turned off in the middle: what is asked then fails, to be

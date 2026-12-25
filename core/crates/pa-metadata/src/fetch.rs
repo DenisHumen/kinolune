@@ -174,13 +174,9 @@ impl Fetcher {
         });
         match result {
             Ok(response) => {
-                let ttl = hooks.ttl(&response.body).min(MAX_CACHE_AGE);
-                let now = self.clock.unix_secs();
-                let entry = CacheEntry {
-                    fetched_at: now.saturating_sub(crate::proxy::age(&response)),
-                    expires_at: now.saturating_add(ttl.as_secs()),
-                    body: response.body,
-                };
+                let ttl = hooks.ttl(&response.body);
+                let age = crate::proxy::age(&response);
+                let entry = CacheEntry::received(response.body, self.clock.unix_secs(), age, ttl);
                 // A cache write failure must not fail the request.
                 let _ = self.cache.put(self.provider, &cache_key, &entry);
                 Ok(entry.body)

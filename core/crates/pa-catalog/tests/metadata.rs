@@ -587,6 +587,76 @@ fn a_run_that_loses_kinolune_plus_finds_nothing_missing() {
     assert_eq!(missing, 0);
 }
 
+/// SUB-014: one question among many gets lost on the way (a moment without
+/// network, a title TMDB answers badly). The run goes on to its end.
+#[test]
+fn one_lost_question_does_not_end_a_run_through_kinolune_plus() {
+    use pa_catalog::pa_metadata::key_source::ApiKeySource;
+    use pa_catalog::pa_metadata::proxy::{ProxyRoute, ProxySender};
+    use pa_runtime::{Entitlements, Feature};
+
+    struct Plus;
+    impl Entitlements for Plus {
+        fn allows(&self, _: Feature) -> bool {
+            true
+        }
+    }
+    /// Never answers for one title; the others TMDB does not know.
+    struct Service {
+        refuses: Result<HttpResponse, TransportError>,
+    }
+    impl ProxySender for Service {
+        fn send(&self, body: &str) -> Result<HttpResponse, TransportError> {
+            if body.contains("Quux Seven") {
+                return self.refuses.clone();
+            }
+            Ok(ok(
+                r#"{"page":1,"results":[],"total_pages":0,"total_results":0}"#,
+            ))
+        }
+    }
+
+    for refuses in [
+        Ok(status(502, r#"{"error":"provider_failed"}"#)),
+        Err(TransportError("offline".into())),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("media");
+        let names = [
+            "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+            "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+        ];
+        for (i, n) in names.iter().enumerate() {
+            media(&root, &format!("Quux {n} (2001).mkv"), i as u8);
+        }
+        let cat = Catalog::open(dir.path().join("library.db")).unwrap();
+        cat.add_source(None, "local", "Films", root.to_str().unwrap(), None)
+            .unwrap();
+        cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+
+        let fake = Arc::new(FakeProviders::default());
+        let mut p = providers(&fake, false);
+        let clock = Arc::new(ManualClock::at_unix(1_800_000_000));
+        let route = Arc::new(ProxyRoute::new(
+            Arc::new(Service { refuses }),
+            clock.clone(),
+        ));
+        route.set_on(true);
+        let client = TmdbClient::new(
+            TmdbConfig::default(),
+            Keys::none(),
+            Arc::new(Transport(fake.clone())),
+            Arc::new(MemoryCache::default()),
+            clock,
+        );
+        let source = ApiKeySource::new(Arc::new(Plus)).with_proxy(route);
+        p.tmdb = Some(Arc::new(client.with_source(source)));
+        let report = run(&cat, &p);
+        assert!(!report.stopped, "{report:?}");
+        assert_eq!((report.failed, report.not_found), (1, 15), "{report:?}");
+    }
+}
+
 #[test]
 fn an_nfo_imdb_id_is_looked_up_instead_of_searched() {
     let dir = tempfile::tempdir().unwrap();

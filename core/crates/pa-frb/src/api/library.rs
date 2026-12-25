@@ -1203,8 +1203,9 @@ impl CoreLibrary {
     /// What recognition still owes (LIB-024): unrecognised files, works
     /// waiting for metadata in `language`, failed works, files waiting for
     /// their headers, unfinished scans. Reads the database only.
-    /// `tmdb_api_key` as in [`CoreMetadataSettings`]: without any TMDB key
-    /// only anime count as waiting.
+    /// `tmdb_api_key` as in [`CoreMetadataSettings`]: when TMDB cannot be
+    /// asked (no key, and not through our service either) only anime count
+    /// as waiting.
     pub fn pending_work(
         &self,
         language: String,
@@ -1214,10 +1215,7 @@ impl CoreLibrary {
             .as_deref()
             .map(str::trim)
             .filter(|k| !k.is_empty());
-        let tmdb = c::pa_metadata::key::Keys::tmdb_from_build()
-            .with_user_key(key)
-            .active()
-            .is_some();
+        let tmdb = super::provider_proxy::usable(c::pa_metadata::key_source::Provider::Tmdb, key);
         Ok(self.catalog.pending_work(&language, tmdb)?.into())
     }
 
