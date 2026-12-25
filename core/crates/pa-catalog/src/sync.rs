@@ -17,6 +17,7 @@ use pa_secrets::SecretStore;
 use pa_sync::handoff::ResumePoint;
 use pa_sync::matching::ItemKeys;
 use pa_sync::seal::SealKey;
+use pa_sync::twitch_auth::Left;
 use pa_sync::{Op, OpBody, OpId, Replica, outbox};
 
 use crate::items::ItemRef;
@@ -344,6 +345,12 @@ impl Catalog {
     /// Turns sync off (the device left its family) and drops the outbox:
     /// nobody is left to send it to.
     pub fn disable_sync(&self) -> Result<(), Error> {
+        self.leave_sync(None)
+    }
+
+    /// [`Self::disable_sync`], remembering how the family ended until the
+    /// shared Twitch sign-in is dealt with ([`Self::twitch_left`]).
+    pub fn leave_sync(&self, left: Option<Left>) -> Result<(), Error> {
         let conn = self.lock();
         *self.sync_lock() = None;
         conn.execute("DELETE FROM sync_outbox", [])?;
@@ -353,7 +360,7 @@ impl Catalog {
         pa_library::progress_parts::forget_waiting(&conn)?;
         // Folder rules (META-017) go out again after the next pairing.
         conn.execute("DELETE FROM folder_rule_sync", [])?;
-        conn.execute("DELETE FROM twitch_auth_last", [])?;
+        crate::cloud_state::forget_twitch_auth(&conn, left)?;
         // The next family's journal in the cloud starts anew (SYNC-022).
         conn.execute("UPDATE sync_cloud SET family = NULL", [])?;
         Ok(())
