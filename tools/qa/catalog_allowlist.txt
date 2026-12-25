@@ -28,6 +28,7 @@ book-player  # book player page scaffold
 book-title  # book title text
 browser-breadcrumbs  # container of the breadcrumbs; crumbs cited as browser-crumb-*
 browser-scroll  # scroll view of the file browser
+chapter-frame-*  # DSN-054: picture of a chapter in the panel, cited as PLAY-736
 connection-status-channel-*  # UI-053: sync channel status text
 connection-status-details-*  # UI-053: target details text (kind, RTT, last answer)
 connection-status-folder-outbox  # UI-053: folder outbox count text, cited as SRC-158
@@ -39,6 +40,7 @@ connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
+detail-top-shade  # DSN-054: shade under «Назад» of a phone, cited as CARD-69
 downloads-page  # page scaffold of the Downloads screen
 downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
