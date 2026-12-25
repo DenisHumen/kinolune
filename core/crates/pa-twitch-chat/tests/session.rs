@@ -228,6 +228,34 @@ fn synthetic_chat_at_100_per_second_is_batched() {
     assert!(badges > 0 && emotes > 0);
 }
 
+/// A [`ListSource`] whose events come after the first tick of the session:
+/// that one is due at once and would hand over what is already there.
+struct LateSource(ListSource);
+
+impl ChatSource for LateSource {
+    fn kind(&self) -> SourceKind {
+        self.0.kind()
+    }
+    fn can_send(&self) -> bool {
+        self.0.can_send()
+    }
+    fn next_event(&self) -> BoxFuture<'_, Option<ChatEvent>> {
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            self.0.next_event().await
+        })
+    }
+    fn send_message<'a>(
+        &'a self,
+        channel: &'a str,
+        text: &'a str,
+        reply_to: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<SentChatMessage, ChatError>> {
+        self.0.send_message(channel, text, reply_to)
+    }
+    fn close(&self) {}
+}
+
 /// TWI-053: the history hears a message when it comes, not when its batch
 /// is full: closing the chat loses nothing.
 #[test]
@@ -258,7 +286,9 @@ fn the_tap_hears_what_the_batches_never_brought() {
         ..Default::default()
     });
     let session = ChatSession::start_tapped(
-        move || Ok(Box::new(ListSource(Mutex::new(events.into()))) as Box<dyn ChatSource>),
+        move || {
+            Ok(Box::new(LateSource(ListSource(Mutex::new(events.into())))) as Box<dyn ChatSource>)
+        },
         Arc::new(ChannelAssets::default()),
         None,
         SessionConfig {
