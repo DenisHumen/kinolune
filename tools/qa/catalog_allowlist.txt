@@ -166,7 +166,6 @@ row-sync  # keeps a row of the chat history in place (TWI-820); what is pressed 
 scan-ring  # DSN-054: ring beside the step of a scan (decoration)
 scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
 season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
-server-already-added  # SRV-026: snack bar text «Этот сервер уже подключён», cited as SRC-717
 server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
 server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
 server-compat-advice  # «Обновите приложение/сервер» text on the server screens, not interactive (PKG-001)
