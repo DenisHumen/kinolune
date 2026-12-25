@@ -114,6 +114,7 @@ app_pid() { vm "pgrep -xo -u ${TV_USER} kinolune"; }
 in_tv() { [[ "$(running)" == tv ]] && app_pid; }
 in_desktop() { [[ "$(running)" == desktop ]]; }
 lit() { [[ "$(scr light | awk '{print ($2 > 0.002)}')" == 1 ]]; }
+written() { [[ "$(scr light | awk '{print ($2 > 0.001)}')" == 1 ]]; } # a few lines of a text console
 new_app() { local p; p="$(app_pid)"; [[ -n "${p}" && "${p}" != "$1" ]]; }
 select_session() { us "/usr/bin/kinolune-session-select $1"; }
 # Asks the desktop to lock itself: "b true" when it did.
@@ -504,8 +505,10 @@ if step rescue; then
     old="$(boot_id)"
     vm systemctl reboot || true
     sleep 40 # no SSH in this mode: only the screen tells
-    wait_for 180 "a picture" lit
+    for _ in $(seq 1 60); do written && break; sleep 2; done
     sleep 15
+    shot "09-rescue-screen" # also when nothing is there: the picture tells more than the error
+    written || die "nothing on the screen of the recovery mode"
     shot "09-rescue-sign-in"
     scr key a n n a ret
     sleep 2
