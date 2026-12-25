@@ -226,7 +226,9 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!mounted) return;
     _say(
       !ok
-          ? accountErrorText(l, _c.error ?? 'server')
+          ? _c.error == 'unauthorized'
+                ? l.accountDeleteSessionEnded
+                : accountErrorText(l, _c.error ?? 'server')
           : _c.storeSubscriptionMayContinue
           ? l.accountDeletedStoreNote
           : l.accountDeleted,

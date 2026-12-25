@@ -14,6 +14,7 @@ import '../account/account_controller.dart' show sharedAccountController;
 import '../config.dart';
 import '../diagnostics/diagnostics.dart';
 import '../features/updates/update_setup.dart' show runningVersion;
+import '../notices/account_push.dart';
 import '../notices/platform_push.dart';
 import '../notices/push_relay.dart';
 import '../offline/background_downloads.dart';
@@ -184,33 +185,12 @@ void _followAccount(AppServices services) {
   // while closed are opened and shown here (never re-pushed).
   if (!PlatformPushTokens.supported) return;
   final tokens = PlatformPushTokens();
-  final registrar = PushRegistrar(
+  followAccountPushes(
+    account,
     tokens,
     inbox: PushInbox(services.localNotifier, open: services.sync.openPush),
-    register: (a) async {
-      await account.restored();
-      if (!account.allows('push')) return;
-      await account.pushTarget(a.platform, a.token);
-    },
-  )..start();
-  final watch = PushAccountWatch(
-    account,
-    // SUB-040: an account that gets no pushes gives no push address.
-    accountId: () => account.allows('push') ? account.account?.id : null,
-    deviceId: () => account.deviceId,
-    start: () => unawaited(tokens.start()),
+    start: tokens.start,
   );
-  unawaited(account.restored().then((_) => watch.check()));
-  account.beforeSignOut = () async {
-    for (final a in [...registrar.known]) {
-      // One the backend refuses does not keep the others there.
-      try {
-        await account.pushTarget(a.platform, a.token, remove: true);
-      } catch (e) {
-        debugPrint('Push address not taken back: $e');
-      }
-    }
-  };
   AppLifecycleListener(onResume: () => unawaited(tokens.takePending()));
 }
 

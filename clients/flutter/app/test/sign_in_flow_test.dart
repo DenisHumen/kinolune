@@ -81,6 +81,92 @@ void main() {
     expect(c.phase, AccountPhase.signedIn);
   });
 
+  test('the answer with the session is lost on the way', () async {
+    server
+      ..pendingPolls = 0
+      ..lostAnswers = 1;
+    final c = controller();
+    expect(await c.signIn(_google, (_) async => true), isTrue);
+    expect(c.phase, AccountPhase.signedIn);
+    expect(server.tokens, hasLength(1));
+  });
+
+  test('back after the deadline, before the network is', () async {
+    server
+      ..expiresInS = 0
+      ..pendingPolls = 0
+      ..failedPolls.add(0);
+    final c = controller();
+    expect(await c.signIn(_google, (_) async => true), isTrue);
+  });
+
+  test('ended behind the browser and opened again late', () async {
+    String note(String id) {
+      final until = DateTime.now().subtract(const Duration(minutes: 5));
+      return '{"request_id":"$id","provider":"google","interval_ms":0,'
+          '"url":"https://accounts.example.org/x",'
+          '"until_ms":${until.millisecondsSinceEpoch}}';
+    }
+
+    Future<AccountController> opened(String id) async {
+      await store.write(AccountController.pendingKey, note(id));
+      final c = controller();
+      await c.restore();
+      while (c.phase == AccountPhase.waitingForBrowser || c.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      return c;
+    }
+
+    server.pendingPolls = 0;
+    expect((await opened('req-1')).phase, AccountPhase.signedIn);
+    // Not finished in the browser: nothing to say about it any more.
+    await store.write(AccountController.sessionKey, null);
+    final c = await opened('req-gone');
+    expect(c.phase, AccountPhase.signedOut);
+    expect(c.error, isNull);
+  });
+
+  test('a late answer for the last account changes nothing', () async {
+    for (final ended in [false, true]) {
+      store = MemorySecureStore();
+      final backend = _Two();
+      final entitlements = MemoryEntitlements();
+      final c = AccountController(
+        backend: backend,
+        store: store,
+        entitlements: entitlements,
+      );
+      expect(await c.signIn(_google, (_) async => true), isTrue);
+      final held = backend.held = Completer<void>();
+      final late = c.refresh();
+      await c.signOut();
+      expect(c.busy, isFalse);
+      backend.held = null;
+      expect(await c.signIn(_google, (_) async => true), isTrue);
+      expect(c.account!.id, 'acc-b');
+      backend.endedA = ended;
+      held.complete();
+      await late;
+      expect(c.phase, AccountPhase.signedIn);
+      expect(c.account!.id, 'acc-b');
+      expect(c.error, isNull);
+      expect(c.allowedFeatures, isEmpty, reason: 'only acc-a has Kinolune+');
+      final kept = await store.read(AccountController.sessionKey);
+      expect(kept, allOf(contains('tok-b'), isNot(contains('acc-a'))));
+    }
+  });
+
+  test('nothing is called deleted when the session had ended', () async {
+    final c = controller();
+    expect(await c.signIn(_google, (_) async => true), isTrue);
+    server.tokens.clear();
+    expect(await c.deleteAccount(), isFalse);
+    expect(server.deleted, isFalse);
+    expect(c.error, 'unauthorized');
+    expect(c.phase, AccountPhase.signedOut);
+  });
+
   test('a refusal still ends it at once', () async {
     server.deny = true;
     final c = controller();
@@ -152,4 +238,57 @@ void main() {
       expect(await store.read(AccountController.pendingKey), isNull);
     }
   });
+}
+
+/// Two accounts, one after the other: `acc-a` with Kinolune+, then `acc-b`.
+class _Two implements AccountBackend {
+  var _next = 0;
+
+  /// Holds the answers of `account` asked from now on.
+  Completer<void>? held;
+  bool endedA = false;
+
+  CloudAccount _of(String token) => CloudAccount.fromJson({
+    'id': token == 'tok-a' ? 'acc-a' : 'acc-b',
+    'email': '$token@example.org',
+  });
+
+  @override
+  Future<BrowserSignIn> startBrowserSignIn(AccountProvider provider) async =>
+      BrowserSignIn(
+        requestId: 'r',
+        provider: provider,
+        url: Uri.parse('https://accounts.example.org/x'),
+        interval: Duration.zero,
+      );
+
+  @override
+  Future<AccountSession?> pollBrowserSignIn(BrowserSignIn request) async {
+    final token = _next++ == 0 ? 'tok-a' : 'tok-b';
+    return AccountSession(token: token, account: _of(token));
+  }
+
+  @override
+  Future<CloudAccount> account(String token) async {
+    await held?.future;
+    if (token == 'tok-a' && endedA) {
+      throw const AccountException('unauthorized');
+    }
+    return _of(token);
+  }
+
+  @override
+  Future<AccountSubscription> subscription(
+    String token, {
+    RequestProver? prove,
+  }) async => token == 'tok-a'
+      ? const AccountSubscription(status: SubscriptionStatus.active)
+      : AccountSubscription.none;
+
+  @override
+  Future<void> signOut(String token) async {}
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 }

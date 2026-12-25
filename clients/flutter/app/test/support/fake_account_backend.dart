@@ -71,6 +71,14 @@ class FakeAccountServer {
   /// Polls that fail first: an HTTP status, or 0 for a cut connection.
   final failedPolls = <int>[];
 
+  /// Answers with the session that are lost on the way. The next poll of the
+  /// same sign-in gets that session again, as at the real backend.
+  int lostAnswers = 0;
+  String? _picked;
+
+  /// How long a sign-in waits for the person.
+  int expiresInS = 60;
+
   // --- SUB-033: devices, request proofs, claims, paid services ---------------
 
   /// `purchase_ref` of the account (null: the backend sends none).
@@ -288,12 +296,13 @@ class FakeAccountServer {
         }
         json(status, {'error': 'unavailable'});
       case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser'):
+        _picked = null;
         json(200, {
           'request_id': 'req-1',
           'url': 'https://accounts.example.org/sign-in/req-1',
           'user_code': ?userCode,
           'interval_s': 0,
-          'expires_in_s': 60,
+          'expires_in_s': expiresInS,
         });
       case ('POST', 'v1/auth/browser/poll'):
         final id = (jsonDecode(body) as Map)['request_id'];
@@ -305,7 +314,13 @@ class FakeAccountServer {
           pendingPolls--;
           json(202, {'status': 'pending'});
         } else {
-          json(200, _session(_issue()));
+          final session = _picked ??= _issue();
+          if (lostAnswers > 0) {
+            lostAnswers--;
+            (await res.detachSocket(writeHeaders: false)).destroy();
+            return;
+          }
+          json(200, _session(session));
         }
       case ('POST', 'v1/auth/apple' || 'v1/auth/google'):
         final idToken = (jsonDecode(body) as Map)['id_token'] as String?;

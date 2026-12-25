@@ -13,7 +13,7 @@
 ### 1. Коротко
 
 - **Мы не знаем, что вы смотрите.** Разработчики Kinolune не получают и не видят вашу медиатеку, историю просмотров, поисковые запросы и пароли. Рекламы и трекинга нет.
-- **Аккаунт необязателен.** Всё на ваших устройствах и вашем сервере работает без него. Если вы вошли, наш сервер хранит вашу почту, номер аккаунта и список устройств — и больше ничего о вас (§5.2). Удалить всё это можно в приложении.
+- **Аккаунт необязателен.** Всё на ваших устройствах и вашем сервере работает без него. Если вы вошли, наш сервер хранит вашу почту, номер аккаунта, даты входа и список устройств — всё перечислено в §5.2. Удалить всё это можно в приложении.
 - Без входа приложение и ваш медиасервер сообщают проекту только одно — **обезличенный счётчик установок** раз в день. О нём предупреждают до первой отправки, и он выключается (§5.1).
 - Всё хранится **на ваших устройствах**: в приложении, на вашем медиасервере или NAS, в ваших сетевых папках.
 - Чтобы найти обложки, описания, субтитры и тексты песен, приложение **само обращается к публичным сервисам** (TMDB, AniList и др.). Эти сервисы видят ваш IP-адрес и сам запрос. Их список — в §4.
@@ -118,16 +118,17 @@
 
 | Что | Зачем | Сколько |
 |---|---|---|
-| Номер аккаунта (случайный) и дата создания | Связать ваш вход и устройства | Пока есть аккаунт |
-| Через кого вы вошли (Google или Apple), ваш номер у них и **почта** | Узнать вас при следующем входе, ответить на письмо в поддержку | Пока есть аккаунт |
-| Вход: отпечаток ключа сеанса и срок | Держать вас в аккаунте | До выхода или 30 дней без использования |
+| Номер аккаунта (случайный), дата создания и второй случайный номер — для магазинов | Связать ваш вход и устройства; второй номер называют магазину при покупке Kinolune+, чтобы она попала к вам | Пока есть аккаунт |
+| Через кого вы вошли (Google или Apple), ваш номер у них, **почта**, даты первого и последнего входа | Узнать вас при следующем входе, ответить на письмо в поддержку | Пока есть аккаунт |
+| Вход: отпечаток ключа сеанса, когда начат и до какого числа | Держать вас в аккаунте | До выхода или 30 дней без использования |
 | Устройства: открытый ключ, платформа (например, `windows`), даты | Отличать ваши устройства, чтобы чужое не выдало себя за них | Пока устройство в аккаунте |
 | Kinolune+: до какого числа и откуда (подарок, магазин) | Знать, что вам доступно | Пока есть аккаунт |
 
 - От Google мы просим только подтверждение входа и адрес почты (`openid`, `email`). Имя, фото, контакты, Диск и YouTube не запрашиваем и не получаем. Эти данные служат только для входа и поддержки: мы их не продаём, не передаём, не используем для рекламы и не обучаем на них ИИ.
-- IP-адрес сервер видит, как при любом запросе. Для защиты от перебора он до суток хранит его необратимый отпечаток, сам адрес не записывает.
-- Если у аккаунта есть Kinolune+ и вы **сами включили** облачную синхронизацию, её данные зашифрованы на вашем устройстве ключом, которого у нас нет: мы видим размер и время. Адрес для уведомлений появляется на сервере только у аккаунта с Kinolune+.
+- IP-адрес сервер видит, как при любом запросе. Для защиты от перебора он до суток хранит отпечаток адреса, сделанный с секретным ключом. Ключа в базе нет, и по одной базе адрес не восстановить; сам адрес не записывается.
+- Если у аккаунта есть Kinolune+ и вы **сами включили** облачную синхронизацию, её данные зашифрованы на вашем устройстве ключом, которого у нас нет: мы видим размер и время. Адрес для уведомлений есть на сервере, только пока действует Kinolune+; когда она кончается, адрес удаляется в течение часа.
 - Заблокированный за нарушения аккаунт хранит причину и срок блокировки; отпечаток входа остаётся до её конца, даже если аккаунт удалить.
+- Наша команда ведёт журнал своих действий: кто и когда открывал карточку аккаунта или что-то в нём менял. В выгрузку журнал не входит. При удалении аккаунта его номер из журнала стирается.
 - Сервер арендован в Европейском союзе. Резервные копии базы хранятся до 31 дня.
 
 **Выгрузить и удалить.** «Настройки → Аккаунт Kinolune → Выгрузить мои данные» сохраняет всё перечисленное файлом. «Удалить аккаунт» там же стирает это с сервера сразу, а из резервных копий — не позже чем через 31 день. Медиатека, профили и прогресс на ваших устройствах остаются. Доступ Kinolune можно отозвать и у Google: <https://myaccount.google.com/connections>.
@@ -174,7 +175,7 @@
 ### 1. Summary
 
 - **We do not know what you watch.** The Kinolune developers never receive or see your library, watch history, searches or passwords. There are no ads and no tracking.
-- **An account is optional.** Everything on your devices and your own server works without one. If you sign in, our server keeps your email, an account number and the list of your devices, and nothing else about you (§5.2). You can delete all of it in the app.
+- **An account is optional.** Everything on your devices and your own server works without one. If you sign in, our server keeps your email, an account number, the dates of signing in and the list of your devices; §5.2 names all of it. You can delete all of it in the app.
 - Without signing in, the app and your media server tell the project one thing only: an **anonymous install count** once a day. You are told before the first one is sent, and you can turn it off (§5.1).
 - Everything stays **on your devices**: in the app, on your own media server or NAS, in your own network shares.
 - To fetch artwork, descriptions, subtitles and lyrics, the app **contacts public services directly** (TMDB, AniList, etc.). Those services see your IP address and the request itself; see §4.
@@ -279,16 +280,17 @@ What the server keeps once you have signed in:
 
 | What | Why | How long |
 |---|---|---|
-| An account number (random) and the date it was made | To tie your sign-in and devices together | As long as the account exists |
-| Who you signed in with (Google or Apple), your number there and your **email** | To know you the next time, to answer a support request | As long as the account exists |
-| The sign-in: a fingerprint of the session key and its end | To keep you signed in | Until you sign out, or 30 days without use |
+| An account number (random), the date it was made, and a second random number for stores | To tie your sign-in and devices together; the second one is told to a store when you buy Kinolune+, so that the purchase reaches you | As long as the account exists |
+| Who you signed in with (Google or Apple), your number there, your **email**, the dates of the first and the last sign-in | To know you the next time, to answer a support request | As long as the account exists |
+| The sign-in: a fingerprint of the session key, when it began and when it ends | To keep you signed in | Until you sign out, or 30 days without use |
 | Devices: a public key, the platform (for example `windows`), dates | To tell your devices from someone else's | As long as the device is on the account |
 | Kinolune+: until when and where from (a gift, a store) | To know what you may use | As long as the account exists |
 
 - We ask Google only to confirm the sign-in and for your email address (`openid`, `email`). We do not ask for or receive your name, photo, contacts, Drive or YouTube. This data serves the sign-in and support only: we do not sell it, share it, use it for ads or train AI on it.
-- The server sees an IP address, as with any request. Against brute force it keeps an irreversible fingerprint of it for up to a day; the address itself is not written down.
-- If the account has Kinolune+ and you **turned on** cloud sync yourself, its data is encrypted on your device with a key we do not have: we see its size and time. An address for notifications is on the server only for an account with Kinolune+.
+- The server sees an IP address, as with any request. Against brute force it keeps a fingerprint of it, made with a secret key, for up to a day. The key is not in the database, and the database alone does not give the address back; the address itself is not written down.
+- If the account has Kinolune+ and you **turned on** cloud sync yourself, its data is encrypted on your device with a key we do not have: we see its size and time. An address for notifications is on the server only while Kinolune+ lasts; when it ends, the address is deleted within an hour.
 - An account banned for abuse keeps the reason and the end of the ban; a fingerprint of the sign-in stays until then, even if the account is deleted.
+- Our team keeps a journal of what it does: who opened the card of an account, or changed something in it, and when. The journal is not part of the export. When the account is deleted, its number is erased from the journal.
 - The server is rented in the European Union. Backups of the database are kept for up to 31 days.
 
 **Export and delete.** Settings → Kinolune account → "Export my data" saves everything listed here as a file. "Delete account" in the same place erases it from the server at once and from the backups within 31 days. The library, profiles and progress on your devices stay. You can also take Kinolune's access back at Google: <https://myaccount.google.com/connections>.
@@ -336,9 +338,10 @@ This policy changes only through a public pull request in the repository, and it
 
 - **Ми не знаємо, що ви дивитеся.** Медіатека, історія переглядів, пошук і паролі до нас не потрапляють. Реклами й трекінгу немає.
 - **Обліковий запис необов'язковий і безкоштовний.** Усе на ваших пристроях і вашому сервері працює без нього. Вхід — через Google (згодом і через Apple) у вашому браузері; пароля ми не бачимо.
-- **Що зберігає сервер, коли ви увійшли:** випадковий номер облікового запису й дату створення; через кого ви увійшли, ваш номер там і **пошту**; відбиток ключа сеансу (до виходу або 30 днів без використання); пристрої — відкритий ключ, платформа, дати; до якого числа діє Kinolune+ і звідки вона. Від Google ми просимо лише підтвердження входу й адресу пошти (`openid`, `email`). Ці дані ми не продаємо, не передаємо, не використовуємо для реклами й не навчаємо на них ШІ.
-- **IP-адресу** сервер бачить, як за будь-якого запиту; для захисту від перебору до доби зберігає її незворотний відбиток, саму адресу не записує.
-- **Kinolune+.** Хмарна синхронізація вмикається лише вами, її дані зашифровані ключем, якого в нас немає. Адреса для сповіщень є на сервері тільки в облікового запису з Kinolune+.
-- **Вивантажити й видалити:** «Налаштування → Обліковий запис Kinolune». Видалення стирає все із сервера одразу, з резервних копій — не пізніше ніж за 31 день. Дані на ваших пристроях залишаються. Сервер орендовано в Європейському Союзі.
+- **Що зберігає сервер, коли ви увійшли:** випадковий номер облікового запису, дату створення та другий випадковий номер — для магазинів; через кого ви увійшли, ваш номер там, **пошту**, дати першого й останнього входу; відбиток ключа сеансу, його початок і строк (до виходу або 30 днів без використання); пристрої — відкритий ключ, платформа, дати; до якого числа діє Kinolune+ і звідки вона. Від Google ми просимо лише підтвердження входу й адресу пошти (`openid`, `email`). Ці дані ми не продаємо, не передаємо, не використовуємо для реклами й не навчаємо на них ШІ.
+- **IP-адресу** сервер бачить, як за будь-якого запиту; для захисту від перебору до доби зберігає її відбиток, зроблений із секретним ключем. Ключа в базі немає, і за самою базою адресу не відновити; сама адреса не записується.
+- **Kinolune+.** Хмарна синхронізація вмикається лише вами, її дані зашифровані ключем, якого в нас немає. Адреса для сповіщень є на сервері, лише поки діє Kinolune+; коли вона закінчується, адресу видаляють протягом години.
+- **Вивантажити й видалити:** «Налаштування → Обліковий запис Kinolune». Видалення стирає все із сервера одразу, з резервних копій — не пізніше ніж за 31 день. Дані на ваших пристроях залишаються. Відбиток входу заблокованого облікового запису залишається до кінця блокування. Сервер орендовано в Європейському Союзі.
+- **Журнал команди.** Ми записуємо, хто з нас і коли відкривав картку облікового запису або щось у ньому змінював. До вивантаження журнал не входить; після видалення облікового запису його номер із журналу стирається.
 - **Лічильник установок.** Раз на день застосунок і медіасервер повідомляють: тип, платформа, версія, випадкове число на один день і чи це перша позначка. Застосунок попереджає про це до першого надсилання; вимкнути — «Налаштування → Конфіденційність».
 - У збірках, які ви зібрали самі, та у збірках F-Droid немає ні облікового запису, ні лічильника.

@@ -59,7 +59,7 @@ Apple относит запуски приложения к *Product Interaction
 | Категория → тип | Что это | Связано с пользователем | Трекинг | Цель |
 |---|---|---|---|---|
 | Contact Info → Email Address | почта от Apple или Google при входе | Да | Нет | App Functionality |
-| Identifiers → User ID | номер аккаунта | Да | Нет | App Functionality |
+| Identifiers → User ID | номер аккаунта, случайный номер для магазинов | Да | Нет | App Functionality |
 | Identifiers → Device ID | ключ устройства, токен пушей | Да | Нет | App Functionality |
 | Purchases → Purchase History | подписка, через RevenueCat | Да | Нет | App Functionality |
 | Usage Data → Product Interaction | достижения | Да | Нет | App Functionality |

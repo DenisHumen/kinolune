@@ -214,6 +214,10 @@
   "@accountDeleteHint": {
     "description": "Hint under the delete button."
   },
+  "accountDeleteSessionEnded": "Nothing was deleted: the session on this device had ended. Sign in again and delete the account",
+  "@accountDeleteSessionEnded": {
+    "description": "Snackbar: the account was not deleted because the server no longer knows the session of this device."
+  },
   "accountDeleteTitle": "Delete the account?",
   "@accountDeleteTitle": {
     "description": "Title of the confirmation dialog."
@@ -262,7 +266,7 @@
   "@accountExportFailed": {
     "description": "Snackbar when the export file could not be saved."
   },
-  "accountExportHint": "Everything the account service keeps about you, as a JSON file.",
+  "accountExportHint": "The data of your account as a JSON file: email, sign-ins, devices, Kinolune+.",
   "@accountExportHint": {
     "description": "Hint under the export button."
   },
