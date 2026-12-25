@@ -372,6 +372,32 @@ void main() {
     }
   });
 
+  // BUG-386: an episode said its number and title, and then both again.
+  testWidgets("an episode's number and title are said once", (t) async {
+    final semantics = t.ensureSemantics();
+    setSurface(t, const Size(1280, 800));
+    final (section, step) = _screens['show-detail']!;
+    await t.pumpWidget(
+      testApp(
+        await _services(section),
+        formFactor: FormFactor.desktop,
+        section: section,
+      ),
+    );
+    await settle(t, 10);
+    await step!.call(t, l);
+    await settle(t, 6);
+    final episode = find.bySemanticsLabel(RegExp('Half Light'));
+    expect(episode, findsOneWidget);
+    final said = t.getSemantics(episode).label;
+    expect('Half Light'.allMatches(said), hasLength(1), reason: said);
+    expect('E4'.allMatches(said), hasLength(1), reason: said);
+    expect(said, contains('51 min'));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+    semantics.dispose();
+  });
+
   // The colour tokens used for text, on every background they sit on: the
   // pixel audit above only sees what the demo screens show.
   group('text colour tokens', () {
