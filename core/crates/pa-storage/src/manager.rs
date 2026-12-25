@@ -46,9 +46,10 @@ pub struct StorageConfig {
     /// Where live recordings stop (TWI-018): the hard reserve of a target.
     pub live: LiveReserve,
     /// The most a reserve set as a share of the volume
-    /// ([`Target::reserve_percent`]) keeps free, bytes. `None`: no bound —
-    /// the server's administrator writes the share himself. A reserve in
-    /// bytes is kept as it is.
+    /// ([`Target::reserve_percent`]) keeps free, bytes. `None`: no bound,
+    /// as on the server, where the share is the administrator's or, for
+    /// Twitch recordings nobody configured, 5 %. A reserve in bytes is
+    /// kept as it is.
     pub reserve_share_max: Option<u64>,
 }
 

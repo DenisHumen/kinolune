@@ -546,10 +546,7 @@ impl Offline {
                 state,
                 bytes_done: j.bytes_done,
                 bytes_total: j.bytes_total,
-                waiting_for: j
-                    .wait_reason
-                    .clone()
-                    .or_else(|| j.pause_reason.map(|r| r.to_string())),
+                waiting_for: j.waiting_for().map(str::to_owned),
                 error: matches!(state, DownloadState::Failed | DownloadState::Retrying)
                     .then(|| j.error.clone())
                     .flatten(),
