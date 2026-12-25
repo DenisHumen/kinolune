@@ -42,9 +42,11 @@ final class FixtureAccount: AccountBackend, @unchecked Sendable {
         ServiceToken(token: "made-up", expires: Date(timeIntervalSinceNow: 900))
     }
 
-    func syncEvents(_: String, proof _: RequestProof) -> AsyncThrowingStream<Int64, Error> {
-        AsyncThrowingStream { $0.yield(1) }
+    func syncEvents(_: String, peer _: String?, proof _: RequestProof) -> AsyncThrowingStream<CloudEvent, Error> {
+        AsyncThrowingStream { $0.yield(.writes(1)) }
     }
+
+    func postRemote(_: String, body _: Data, proof _: RequestProof) {}
 
     func signOut(_: String) {}
     func deleteAccount(_: String) -> Bool { true }
