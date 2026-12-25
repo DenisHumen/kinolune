@@ -3857,6 +3857,7 @@ fn watch_visible(
         if node.strong_count() == 0 {
             return;
         }
+        let mut server = false;
         let changed = match event {
             DiscoveryEvent::Found(s) | DiscoveryEvent::Updated(s)
                 if s.kind == ServiceKind::Server =>
@@ -3867,8 +3868,8 @@ fn watch_visible(
                         port: s.port,
                         trust: ServerTrust::Vouched,
                     };
-                    lock(&inner.state).servers_seen.insert(txt.id, address);
-                    inner.point_to_servers();
+                    state.servers_seen.insert(txt.id, address);
+                    server = true;
                 }
                 false
             }
@@ -3892,7 +3893,11 @@ fn watch_visible(
             },
             _ => false,
         };
+        // What follows takes the lock again.
         drop(state);
+        if server {
+            inner.point_to_servers();
+        }
         if changed {
             inner.emit(&ServiceEvent::DevicesChanged);
         }
