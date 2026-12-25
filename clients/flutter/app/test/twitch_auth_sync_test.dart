@@ -267,9 +267,7 @@ void main() {
     expect(warning, findsNothing);
   });
 
-  testWidgets('a round that failed is tried again without an event', (
-    t,
-  ) async {
+  testWidgets('a round that failed is tried again without an event', (t) async {
     final fake = _Core(failures: 2);
     final service = CoreTwitchAuthSyncService.of(fake, null);
     await t.pump(const Duration(seconds: 1));
