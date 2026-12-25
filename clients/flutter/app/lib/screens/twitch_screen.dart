@@ -249,8 +249,9 @@ class _TwitchScreenState extends State<TwitchScreen> {
       onNotification: _scrollEnd.onScroll,
       child: _slivers(context, d, l, twitch),
     );
-    if (!beside) return content;
-    final room = _dock + _dockGap;
+    // The page keeps its place in the tree when the rail comes or goes: the
+    // first favourite added from Search must not lose the search.
+    final room = beside ? _dock + _dockGap : 0.0;
     // Tab goes through the rail, then the section: a tall rail beside a
     // short title row would otherwise fall out of the reading order.
     return FocusTraversalGroup(
@@ -269,22 +270,23 @@ class _TwitchScreenState extends State<TwitchScreen> {
               ),
             ),
           ),
-          PositionedDirectional(
-            start: d.pageInsets.left,
-            top: d.safeTop(context),
-            bottom: d.bottomOf(context) + 20,
-            child: Align(
-              alignment: AlignmentDirectional.topStart,
-              widthFactor: 1,
-              child: FocusTraversalOrder(
-                order: const NumericFocusOrder(1),
-                child: _rail(
-                  twitch,
-                  forceCollapsed: screen.width < railCollapseBelow,
+          if (beside)
+            PositionedDirectional(
+              start: d.pageInsets.left,
+              top: d.safeTop(context),
+              bottom: d.bottomOf(context) + 20,
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                widthFactor: 1,
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(1),
+                  child: _rail(
+                    twitch,
+                    forceCollapsed: screen.width < railCollapseBelow,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -912,6 +914,12 @@ class _NobodyLive extends StatelessWidget {
     final String title;
     final String message;
     final Widget? action;
+    final find = KButton(
+      label: l.twitchTabSearch,
+      icon: Icons.search_rounded,
+      primary: true,
+      onPressed: onSearch,
+    );
     if (!home.liveKnown) {
       title = l.navTwitch;
       message = twitch.canSignIn
@@ -925,16 +933,12 @@ class _NobodyLive extends StatelessWidget {
               primary: true,
               onPressed: () => showTwitchSignIn(context),
             )
-          : null;
+          // Favourites work without an account.
+          : (nobody ? find : null);
     } else if (nobody) {
       title = l.twitchFavoritesEmptyTitle;
       message = l.twitchFavoritesEmptyMessage;
-      action = KButton(
-        label: l.twitchTabSearch,
-        icon: Icons.search_rounded,
-        primary: true,
-        onPressed: onSearch,
-      );
+      action = find;
     } else {
       title = l.twitchNobodyLive;
       message = l.twitchNobodyLiveHint;
