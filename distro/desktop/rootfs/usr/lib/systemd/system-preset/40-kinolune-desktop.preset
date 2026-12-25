@@ -2,6 +2,7 @@
 # Services of the Desktop edition (DIST-042), applied at build time.
 enable plasmalogin.service
 enable kinolune-session-user.service
+enable kinolune-start-sound.service
 enable NetworkManager.service
 enable bluetooth.service
 enable avahi-daemon.service

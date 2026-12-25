@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-045: an entry of System Settings, next to the sound settings of Plasma.
+[Desktop Entry]
+Type=Application
+Name=Start Sound
+Name[ru]=Звук при включении
+Name[uk]=Звук під час увімкнення
+Comment=A quiet sound when the computer starts
+Comment[ru]=Тихий звук, когда компьютер включается
+Comment[uk]=Тихий звук, коли комп’ютер вмикається
+Exec=/usr/bin/kinolune-start-sound --dialog
+Icon=preferences-desktop-sound
+X-KDE-System-Settings-Parent-Category=input-devices
+X-KDE-Weight=210

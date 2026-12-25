@@ -15,6 +15,8 @@ distro/tests/branding.sh localhost/alpha-os:dev        # брендинг Kinolu
 distro/tests/rescue-login.sh                           # BUG-381: вход в режим восстановления, настоящие systemd, sulogin и su в контейнере, ~2 мин; с аргументом — на готовом образе
 distro/scripts/build-image.sh --desktop                # издание Desktop (DIST-042), см. distro/desktop/README.md
 distro/desktop/tests/session-test.sh                   # правила сеанса Desktop, секунды, без VM
+distro/desktop/tests/start-sound-test.sh               # звук при включении Desktop (DIST-045), секунды, ничего не слышно
+distro/tests/vm-start-sound.sh desktop                 # ~40 мин: звук при включении в QEMU, запись в файл и сдвиг относительно картинки (DIST-045)
 distro/tests/vm-desktop.sh                             # ~90 мин: Desktop с экраном: режим ТВ, переключение, падения, вход, обновление, три сломанных обновления
 distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → rollback → upgrade → digest-пин
 distro/tests/boot-splash.sh IMAGE                      # DIST-043: заставка в образе (тема, initramfs, параметры ядра), минута, без VM
@@ -27,7 +29,6 @@ distro/admin/tests/pam-container.sh                    # alpha-admin с наст
 distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-priv + smbd + smbclient в контейнере Fedora
 distro/admin/tests/backup-container.sh                 # 15–40 мин: версии файлов и резервные копии на настоящих btrfs, restic, S3 и Samba, без VM (DIST-027)
 distro/admin/tests/vm-backup-e2e.sh                    # ~25 мин: «Предыдущие версии» по SMB, копии на диск и в S3, восстановление на чистой VM (DIST-027; нужен smbclient)
-distro/admin/tests/replace-container.sh                # BUG-396: замена диска в зеркале на настоящем btrfs под systemd, обрыв, смерть второго диска, ~3 мин
 distro/admin/tests/address-container.sh                # DIST-039: смена адреса, настоящие NetworkManager и systemd-resolved в контейнере, ~4 мин
 distro/admin/tests/vm-admin-e2e.sh                     # ~20 мин: alpha-admin в QEMU против настоящих systemd/NM/firewalld/UDisks2/logind, Samba по SMB снаружи VM (нужен smbclient)
 (cd distro/console && go vet ./... && go test -race ./...) # kinolune-console: экраны и сценарии на поддельном API (DIST-039)
