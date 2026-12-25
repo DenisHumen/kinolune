@@ -402,9 +402,9 @@ void main() {
       );
       await settle(t, 16);
       await _shot(t, 'account-out-$name');
-      await t.ensureVisible(_key('account-sign-in-apple'));
+      await t.ensureVisible(_key('account-sign-in-google'));
       await settle(t, 3);
-      await t.tap(_key('account-sign-in-apple'));
+      await t.tap(_key('account-sign-in-google'));
       await settle(t, 60);
       expect(_key('account-signed-in'), findsOneWidget);
       await _shot(t, 'account-$name');
@@ -468,9 +468,9 @@ void main() {
           ),
         );
         await settle(t, 16);
-        await t.ensureVisible(_key('account-sign-in-apple'));
+        await t.ensureVisible(_key('account-sign-in-google'));
         await settle(t, 3);
-        await t.tap(_key('account-sign-in-apple'));
+        await t.tap(_key('account-sign-in-google'));
         await settle(t, 60);
         await _shot(t, '$shot-$name');
         if (backend.waits) {
@@ -661,9 +661,9 @@ void _hard(
           ),
         );
       await settle(t, 16);
-      await t.ensureVisible(_key('account-sign-in-apple'));
+      await t.ensureVisible(_key('account-sign-in-google'));
       await settle(t, 3);
-      await t.tap(_key('account-sign-in-apple'));
+      await t.tap(_key('account-sign-in-google'));
       await settle(t, 60);
       await _shot(t, '$name-account-waiting');
       expect(t.takeException(), isNull);

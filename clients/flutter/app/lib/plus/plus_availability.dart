@@ -9,12 +9,14 @@
 // the live RevenueCat keys. A build whose settings contradict its mode
 // (a live build on a test backend or with a RevenueCat Test Store key, a
 // live mode outside a release build, a sandbox build on the live backend, a
-// release build with a backend but no explicit mode) shows no Kinolune+ at
-// all: a wrong combination never sells anything (see [plusConfigProblems]).
+// release build with a backend but no explicit mode) sells nothing and never
+// asks a store's billing (see [plusConfigProblems]). The account does not
+// depend on the mode (SUB-040): people sign in for free, and what an account
+// was given works, before anything is on sale.
 //
 // Visibility — two independent switches, both needed:
 //   1. the build has an account backend (`KINOLUNE_ACCOUNT_URL`,
-//      [AppConfig.accountBackendUrl]) that fits the mode;
+//      [AppConfig.accountBackendUrl]) and it fits the mode;
 //   2. the signed remote config has the flag `plus.enabled` on (and no
 //      kill-switch for it) — the owner's emergency stop, no release needed.
 // The remote flag hides only *selling*: purchase buttons, the paywall entry,
@@ -72,9 +74,9 @@ bool isLivePlusBackend(Uri? url) {
 ///   ([KinoluneEndpoints.api] — not a test backend on another subdomain),
 ///   the backend's token keys (without them entitlements bought on the site
 ///   or on another device never arrive) and no RevenueCat Test Store key;
-/// - sandbox never talks to the live backend, and a release build with a
+/// - sandbox never sells through the live backend, and a release build with a
 ///   backend must name its mode explicitly — a forgotten
-///   `KINOLUNE_PLUS_MODE=live` turns Kinolune+ off instead of selling for
+///   `KINOLUNE_PLUS_MODE=live` stops the sale instead of selling for
 ///   real money under a "no money is charged" note.
 List<String> plusConfigProblems({
   required PlusMode mode,
@@ -112,9 +114,16 @@ List<String> plusConfigProblems({
       }
     }
   } else if (isLivePlusBackend(url)) {
-    problems.add('a sandbox build cannot use the live backend');
+    problems.add('a sandbox build cannot sell through the live backend');
   }
   return problems;
+}
+
+/// Whether [url] can be the account backend of a build: HTTPS, or HTTP on
+/// loopback (the same rule as the account client).
+bool isAccountBackend(String url) {
+  final uri = Uri.tryParse(url.trim());
+  return uri != null && HttpAccountBackend.isAllowedBase(uri);
 }
 
 /// Whether Kinolune+ may be shown and sold in this run.
@@ -124,7 +133,7 @@ class PlusAvailability extends ChangeNotifier {
     required String accountUrl,
     List<String> problems = const [],
     this._remoteEnabled = false,
-  }) : backendConfigured = accountUrl.trim().isNotEmpty && problems.isEmpty,
+  }) : backendConfigured = isAccountBackend(accountUrl),
        problems = List.unmodifiable(problems);
 
   /// From this build's defines.
@@ -136,7 +145,7 @@ class PlusAvailability extends ChangeNotifier {
       billing: const StoreBillingConfig.fromEnvironment(),
     );
     if (problems.isNotEmpty && AppConfig.accountBackendUrl.isNotEmpty) {
-      debugPrint('Plus off: ${problems.join('; ')}');
+      debugPrint('Plus not on sale: ${problems.join('; ')}');
     }
     return PlusAvailability(
       mode: mode,
@@ -148,11 +157,15 @@ class PlusAvailability extends ChangeNotifier {
   /// Payment mode of this build.
   final PlusMode mode;
 
-  /// Why Kinolune+ is off despite a backend URL (contradicting settings).
+  /// Why nothing can be sold despite a backend URL (contradicting settings).
   final List<String> problems;
 
-  /// The build has a usable account backend for its mode.
+  /// The build has a usable account backend.
   final bool backendConfigured;
+
+  /// A store's billing may be asked (its status, "Restore purchases"): the
+  /// backend and the payment mode of this build fit together.
+  bool get paymentsConfigured => backendConfigured && problems.isEmpty;
 
   bool _remoteEnabled;
 
@@ -164,12 +177,13 @@ class PlusAvailability extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Entitlements work: store status and backend tokens are applied. Not
-  /// tied to the remote flag — the kill-switch never revokes a purchase.
+  /// Accounts and their entitlements work: signing in, what the account was
+  /// given or bought. Not tied to the payment mode, nor to the remote flag —
+  /// the kill-switch never revokes a purchase.
   bool get active => backendConfigured;
 
   /// Purchase buttons, the paywall entry and the upsell badge.
-  bool get selling => backendConfigured && _remoteEnabled;
+  bool get selling => paymentsConfigured && _remoteEnabled;
 
   /// Test payments only (shown as a note next to the purchase buttons).
   bool get sandbox => mode == PlusMode.sandbox;

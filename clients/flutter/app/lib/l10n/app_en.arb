@@ -213,6 +213,10 @@
   "@accountDeleteHint": {
     "description": "Hint under the delete button."
   },
+  "accountDeleteSessionEnded": "Nothing was deleted: the session on this device had ended. Sign in again and delete the account",
+  "@accountDeleteSessionEnded": {
+    "description": "Snackbar: the account was not deleted because the server no longer knows the session of this device."
+  },
   "accountDeleteTitle": "Delete the account?",
   "@accountDeleteTitle": {
     "description": "Title of the confirmation dialog."
@@ -237,9 +241,17 @@
   "@accountErrorNetwork": {
     "description": "Error: the account service is not reachable."
   },
+  "accountErrorProviderOff": "This way to sign in is off right now. Try again later.",
+  "@accountErrorProviderOff": {
+    "description": "Error: Apple or Google sign-in is turned off on the backend"
+  },
   "accountErrorServer": "The account service answered with an error. Try later.",
   "@accountErrorServer": {
     "description": "Error: unexpected answer of the account service."
+  },
+  "accountErrorTooMany": "Too many sign-in attempts. Wait a minute and try again.",
+  "@accountErrorTooMany": {
+    "description": "Error: the backend limits how often a sign-in may start"
   },
   "accountErrorUnauthorized": "The session has ended. Sign in again.",
   "@accountErrorUnauthorized": {
@@ -253,7 +265,7 @@
   "@accountExportFailed": {
     "description": "Snackbar when the export file could not be saved."
   },
-  "accountExportHint": "Everything the account service keeps about you, as a JSON file.",
+  "accountExportHint": "The data of your account as a JSON file: email, sign-ins, devices, Kinolune+.",
   "@accountExportHint": {
     "description": "Hint under the export button."
   },
@@ -305,6 +317,10 @@
         "type": "String"
       }
     }
+  },
+  "accountFreeGives": "The account is free, one for all your devices. Kinolune+ gift codes are added to it. We keep your email and the list of devices, and nothing about your library or viewing.",
+  "@accountFreeGives": {
+    "description": "Under the sign-in buttons: what a free account gives and what the service keeps"
   },
   "accountFreeWithout": "Everything free works without an account: the library, playback, your own server and sync at home.",
   "@accountFreeWithout": {
@@ -382,6 +398,14 @@
       }
     }
   },
+  "accountPrivacy": "Privacy policy",
+  "@accountPrivacy": {
+    "description": "Link under the sign-in buttons"
+  },
+  "accountReconnecting": "No connection to the account service. Still trying, your sign-in is not lost.",
+  "@accountReconnecting": {
+    "description": "While waiting for the browser sign-in, the backend cannot be reached"
+  },
   "accountRefresh": "Check the status again",
   "@accountRefresh": {
     "description": "Button: ask the account service again."
@@ -402,9 +426,22 @@
   "@accountSignInGoogle": {
     "description": "Button: sign in with a Google account."
   },
-  "accountSignInHint": "No password: sign in with Apple or Google in the browser. A Kinolune+ subscription needs an account.",
+  "accountSignInHint": "No password: the sign-in opens in your browser.",
   "@accountSignInHint": {
     "description": "Explains how the sign-in works."
+  },
+  "accountSignInSoon": "Soon",
+  "@accountSignInSoon": {
+    "description": "Small label on a sign-in button that does not work yet"
+  },
+  "accountSignInSoonSpoken": "{way}. Soon, not available yet",
+  "@accountSignInSoonSpoken": {
+    "description": "What a screen reader says for a sign-in button that does not work yet; way is its title",
+    "placeholders": {
+      "way": {
+        "type": "String"
+      }
+    }
   },
   "accountSignInTitle": "Sign in",
   "@accountSignInTitle": {
@@ -439,7 +476,7 @@
   "@accountSubscribe": {
     "description": "Button that starts the purchase of the subscription."
   },
-  "accountTitle": "Kinolune+ account",
+  "accountTitle": "Kinolune account",
   "@accountTitle": {
     "description": "Title of the cloud account screen (SUB-010)."
   },

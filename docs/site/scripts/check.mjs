@@ -143,7 +143,8 @@ if (!existsSync(dist)) {
           continue;
         }
       }
-      if (anchor && target.endsWith('.html') && !ids(target).has(anchor)) {
+      // Browsers decode the anchor: a Russian heading is written %D0… in the link.
+      if (anchor && target.endsWith('.html') && !ids(target).has(decodeURIComponent(anchor))) {
         errors.push(`${name}: missing anchor ${url}`);
       }
     }
