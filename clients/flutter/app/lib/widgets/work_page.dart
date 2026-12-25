@@ -34,7 +34,11 @@ class WorkPage extends StatelessWidget {
     this.scrollKey,
     this.floating,
     this.room = 0,
+    this.root = false,
   });
+
+  /// The first page of a section: there is nowhere to go back to.
+  final bool root;
 
   final String title;
 
@@ -121,7 +125,7 @@ class WorkPage extends StatelessWidget {
   Widget _head(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
-    final back = d.isTv
+    final back = d.isTv || root
         ? null
         : RowButton(
             key: backKey,
@@ -141,16 +145,32 @@ class WorkPage extends StatelessWidget {
     // its own, the actions stand over it.
     final tight =
         actions.isNotEmpty &&
+        !(root && d.isCompact(context)) &&
         MediaQuery.sizeOf(context).width /
                 (MediaQuery.textScalerOf(context).scale(10) / 10) <
             640;
-    if (d.isCompact(context) || tight) {
+    if (root && !tight) {
+      // Nothing to go back to: the actions stand beside the name.
+      head = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, ?below],
+            ),
+          ),
+          for (final a in actions) ...[const SizedBox(width: 10), a],
+        ],
+      );
+    } else if (d.isCompact(context) || tight) {
       head = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Transform.translate(offset: const Offset(-10, 0), child: back),
+              if (back != null)
+                Transform.translate(offset: const Offset(-10, 0), child: back),
               Expanded(
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,

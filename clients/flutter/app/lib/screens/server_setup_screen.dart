@@ -23,7 +23,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlassSettings;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
@@ -31,16 +30,21 @@ import '../sources/discovery.dart';
 import '../sources/server_admin.dart';
 import '../sources/server_notice.dart';
 import '../sources/source_manager.dart';
-import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 import 'server_compat_notice.dart';
 import 'server_sync_section.dart' show connectServerSync;
-import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
+import '../sync/device_sync.dart';
+import '../widgets/device_art.dart';
+import '../widgets/form_window.dart';
+import '../widgets/k_panel.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/stage_page.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart';
 
 /// Steps of the setup after the server answered.
 enum ServerSetupStep { owner, folders, scan }
@@ -73,6 +77,7 @@ Future<bool> openNewServer(
   Duration timeout = kServerLookup,
 }) async {
   final services = Services.read(context);
+  if (services.serverSetup == null) return false;
   // UI-076: the tap on «Найден новый сервер» may have started the app.
   if (!services.joined) {
     await services.waitJoined();
@@ -156,6 +161,44 @@ String serverErrorText(
   };
 }
 
+/// Why the server could not read a folder: its own words (of its system) in
+/// the words of a person, with what to do.
+String serverFolderProblem(AppLocalizations l, String raw) {
+  final s = raw.toLowerCase();
+  bool any(List<String> words) => words.any(s.contains);
+  if (any(const [
+    'permission denied', // l10n-ignore
+    'access is denied',
+    'access denied',
+    'os error 13',
+    'os error 5)',
+    'not permitted',
+  ])) {
+    return l.serverManageFolderDenied;
+  }
+  if (any(const [
+    'no such file',
+    'not found',
+    'cannot find',
+    'os error 2)',
+    'os error 3)',
+    'does not exist',
+  ])) {
+    return l.serverManageFolderMissing;
+  }
+  if (any(const [
+    'timed out',
+    'timeout',
+    'host is down',
+    'unreachable',
+    'stale file handle',
+    'connection reset',
+  ])) {
+    return l.serverManageFolderSlow;
+  }
+  return l.serverManageFolderUnread(raw);
+}
+
 /// The label of a folder type.
 String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
     switch (k) {
@@ -181,25 +224,23 @@ IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
 Future<ServerFolderKind?> askServerFolderKind(
   BuildContext context,
   String name,
-) => showKDialog<ServerFolderKind>(
+) => showKForm<ServerFolderKind>(
   context: context,
+  maxWidth: 440,
   builder: (context) {
     final l = context.l10n;
-    return SimpleDialog(
+    return FormWindow(
       key: const ValueKey('server-kind-dialog'),
-      title: Text(l.serverSetupKindTitle(name)),
+      title: l.serverSetupKindTitle(name),
+      padded: false,
       children: [
-        for (final k in ServerFolderKind.values)
-          DialogOption(
+        for (final (i, k) in ServerFolderKind.values.indexed)
+          ThingRow(
             key: ValueKey('server-kind-${k.name}'),
-            onPressed: () => Navigator.pop(context, k),
-            child: Row(
-              children: [
-                Icon(serverFolderKindIcon(k)),
-                const SizedBox(width: 14),
-                Flexible(child: Text(serverFolderKindLabel(l, k))),
-              ],
-            ),
+            autofocus: i == 0,
+            picture: ThingPicture(icon: serverFolderKindIcon(k), size: 40),
+            title: serverFolderKindLabel(l, k),
+            onTap: () => Navigator.pop(context, k),
           ),
       ],
     );
@@ -381,136 +422,135 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
 
   void _openLibrary() => Navigator.of(context).pop(true);
 
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
+  /// This device, the server and the way between them: dark until the
+  /// server answers, a whole line of light once this device is let in.
+  Widget _art(
+    BuildContext context,
+    PathState way, {
+    bool lit = true,
+    bool busy = false,
+    IconData? icon,
+  }) {
     final d = KDensity.of(context);
+    // A phone needs its height for the answers.
+    final small = d.isCompact(context);
+    final height = d.isTv ? 100.0 : (small ? 80.0 : 112.0);
+    return DevicePath(
+      maxWidth: small ? 280 : 420,
+      from: DeviceArt(kind: thisDeviceKind(context), height: height),
+      to: DeviceArt(
+        kind: SyncDeviceKind.server,
+        height: height,
+        lit: lit,
+        busy: busy,
+        icon: icon,
+      ),
+      state: way,
+    );
+  }
+
+  String _stepOf(AppLocalizations l, int i) => l.serverSetupStep(i, 4);
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: const ValueKey('server-setup'), child: _page(context));
+
+  Widget _page(BuildContext context) {
+    final l = context.l10n;
     final probe = _probe;
-    final Widget body;
+    final server = widget.server;
     if (_probeError case final e?) {
-      body = _CheckFailed(error: e, onRetry: _check, server: widget.server);
-    } else if (probe == null) {
-      body = _Busy(text: l.serverSetupChecking);
-    } else if (!probe.setupRequired && _session == null) {
-      body = _AlreadySetUp(server: widget.server);
-    } else {
-      body = switch (_step) {
-        ServerSetupStep.owner => _OwnerStep(
-          server: widget.server,
-          probe: probe,
-          onCreated: (session, owner, password) {
-            _session = session;
-            return _ownerCreated(session, owner, password);
+      return StagePage(
+        place: 'failed',
+        name: l.serverSetupTitle,
+        art: _art(context, PathState.broken, lit: false),
+        title: server.name,
+        main: FormAction(
+          key: const ValueKey('server-setup-retry'),
+          autofocus: true,
+          icon: Icons.refresh_rounded,
+          label: l.commonScreenErrorRetry,
+          onPressed: _check,
+        ),
+        children: [
+          _ErrorLine(serverErrorText(l, e)),
+          // PKG-001: who must update, by the signed releases.json.
+          if (e case ServerAdminException(code: ServerErrorCode.incompatible))
+            ServerCompatNotice(
+              address: server.address,
+              fingerprint: server.fingerprint,
+            ),
+        ],
+      );
+    }
+    if (probe == null) {
+      return StagePage(
+        place: 'checking',
+        name: l.serverSetupTitle,
+        art: _art(context, PathState.busy, lit: false, busy: true),
+        title: server.name,
+        lead: l.serverSetupChecking,
+      );
+    }
+    if (!probe.setupRequired && _session == null) {
+      // The server got an owner meanwhile (or was set up elsewhere).
+      return StagePage(
+        place: 'taken',
+        name: l.serverSetupTitle,
+        art: _art(context, PathState.idle),
+        title: server.name,
+        main: FormAction(
+          key: const ValueKey('server-setup-add-instead'),
+          autofocus: true,
+          icon: Icons.login_rounded,
+          label: l.serverSetupAddServer,
+          onPressed: () async {
+            final nav = Navigator.of(context);
+            final added = await addFoundKinoluneServer(context, server);
+            if (added != null) nav.pop(true);
           },
         ),
-        ServerSetupStep.folders => _FoldersStep(
-          session: _session!,
-          chosen: _chosen,
-          onChanged: (c) => setState(() => _chosen = c),
-          onNext: () => setState(() => _step = ServerSetupStep.scan),
-        ),
-        ServerSetupStep.scan => _ScanStep(
-          session: _session!,
-          chosen: _chosen,
-          onScanned: _scanned,
-          onOpenLibrary: _openLibrary,
-        ),
-      };
+        children: [_ErrorLine(l.serverSetupErrorTaken)],
+      );
     }
-    final showSteps =
-        probe != null && (_session != null || probe.setupRequired);
-    return Scaffold(
-      key: const ValueKey('server-setup'),
-      appBar: AppBar(title: Text(l.serverSetupTitle)),
-      body: SafeArea(
-        // UI-080: the sides are in pageInsets.
-        left: false,
-        right: false,
-        child: FocusTraversalGroup(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  d.pageInsets.left,
-                  16,
-                  d.pageInsets.right,
-                  d.bottomOf(context) + 24,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (showSteps)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          l.serverSetupStep(
-                            _step.index + 1,
-                            ServerSetupStep.values.length,
-                          ),
-                          key: const ValueKey('server-setup-step'),
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(color: KColors.textSecondary),
-                        ),
-                      ),
-                    body,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+    return switch (_step) {
+      ServerSetupStep.owner => _OwnerStep(
+        server: server,
+        probe: probe,
+        art: (busy) => _art(context, busy ? PathState.busy : PathState.idle),
+        step: (i) => _stepOf(l, i),
+        onCreated: (session, owner, password) {
+          _session = session;
+          return _ownerCreated(session, owner, password);
+        },
       ),
-    );
-  }
-}
-
-class _Title extends StatelessWidget {
-  const _Title(this.title, this.body);
-
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: theme.textTheme.headlineSmall),
-        const SizedBox(height: 8),
-        Text(
-          body,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: KColors.textSecondary,
-          ),
+      ServerSetupStep.folders => _FoldersStep(
+        session: _session!,
+        art: _art(context, PathState.open),
+        step: _stepOf(l, 3),
+        chosen: _chosen,
+        onChanged: (c) => setState(() => _chosen = c),
+        onNext: () => setState(() => _step = ServerSetupStep.scan),
+      ),
+      ServerSetupStep.scan => _ScanStep(
+        session: _session!,
+        art: (done, failed) => _art(
+          context,
+          PathState.open,
+          busy: !done,
+          icon: failed
+              ? Icons.priority_high_rounded
+              : done
+              ? Icons.check_rounded
+              : null,
         ),
-        const SizedBox(height: 20),
-      ],
-    );
+        step: _stepOf(l, 4),
+        chosen: _chosen,
+        onScanned: _scanned,
+        onOpenLibrary: _openLibrary,
+      ),
+    };
   }
-}
-
-class _Busy extends StatelessWidget {
-  const _Busy({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 32),
-    child: Row(
-      children: [
-        const SizedBox.square(
-          dimension: 18,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-        const SizedBox(width: 12),
-        Flexible(child: Text(text)),
-      ],
-    ),
-  );
 }
 
 class _ErrorLine extends StatelessWidget {
@@ -519,82 +559,13 @@ class _ErrorLine extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+  Widget build(BuildContext context) => FormTrouble(
     child: CalmErrorText(
       text,
       textKey: const ValueKey('server-setup-error'),
       style: Theme.of(context).textTheme.bodyMedium,
     ),
   );
-}
-
-class _CheckFailed extends StatelessWidget {
-  const _CheckFailed({
-    required this.error,
-    required this.onRetry,
-    required this.server,
-  });
-
-  final Object error;
-  final VoidCallback onRetry;
-  final DiscoveredServer server;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _ErrorLine(serverErrorText(l, error)),
-        // PKG-001: who must update, by the signed releases.json.
-        if (error case ServerAdminException(code: ServerErrorCode.incompatible))
-          ServerCompatNotice(
-            address: server.address,
-            fingerprint: server.fingerprint,
-          ),
-        const SizedBox(height: 12),
-        KButton(
-          key: const ValueKey('server-setup-retry'),
-          autofocus: true,
-          icon: Icons.refresh,
-          label: l.commonScreenErrorRetry,
-          onPressed: onRetry,
-        ),
-      ],
-    );
-  }
-}
-
-/// The server got an owner meanwhile (or was set up elsewhere): sign in.
-class _AlreadySetUp extends StatelessWidget {
-  const _AlreadySetUp({required this.server});
-
-  final DiscoveredServer server;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _ErrorLine(l.serverSetupErrorTaken),
-        const SizedBox(height: 12),
-        KButton(
-          key: const ValueKey('server-setup-add-instead'),
-          autofocus: true,
-          primary: true,
-          icon: Icons.login,
-          label: l.serverSetupAddServer,
-          onPressed: () async {
-            final nav = Navigator.of(context);
-            final added = await addFoundKinoluneServer(context, server);
-            if (added != null) nav.pop(true);
-          },
-        ),
-      ],
-    );
-  }
 }
 
 // ------------------------------------------------------------------- owner
@@ -609,8 +580,15 @@ class _OwnerStep extends StatefulWidget {
   const _OwnerStep({
     required this.server,
     required this.probe,
+    required this.art,
+    required this.step,
     required this.onCreated,
   });
+
+  final Widget Function(bool busy) art;
+
+  /// «Step i of n».
+  final String Function(int i) step;
 
   final DiscoveredServer server;
   final ServerProbe probe;
@@ -627,6 +605,12 @@ class _OwnerStepState extends State<_OwnerStep> {
   final _code = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  /// What is wrong with the password, said beside it.
+  String? _passwordError, _repeatError;
+
+  /// The second question: the code of the server.
+  bool _askCode = false;
 
   /// The user ticked that the password and code go over plain HTTP.
   bool _plainHttpOk = false;
@@ -647,18 +631,22 @@ class _OwnerStepState extends State<_OwnerStep> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  /// The first question answered: who the owner is.
+  void _next() {
     final l = context.l10n;
+    if (_name.text.trim().isEmpty || _blocked) return;
+    final short = _password.text.length < 8;
+    final differs = _password.text != _repeat.text;
+    setState(() {
+      _error = null;
+      _passwordError = short ? l.serverSetupPasswordShort : null;
+      _repeatError = !short && differs ? l.serverSetupPasswordMismatch : null;
+      _askCode = !short && !differs;
+    });
+  }
+
+  Future<void> _submit() async {
     final name = _name.text.trim();
-    if (name.isEmpty || _blocked) return;
-    if (_password.text.length < 8) {
-      setState(() => _error = l.serverSetupPasswordShort);
-      return;
-    }
-    if (_password.text != _repeat.text) {
-      setState(() => _error = l.serverSetupPasswordMismatch);
-      return;
-    }
     final link = Services.read(context).serverSetup;
     if (link == null) return;
     setState(() {
@@ -684,88 +672,63 @@ class _OwnerStepState extends State<_OwnerStep> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _askCode ? _code2(context) : _who(context);
+
+  Widget _who(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    const gap = SizedBox(height: 12);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return StagePage(
+      place: 'owner',
+      name: l.serverSetupTitle,
+      art: widget.art(false),
+      step: widget.step(1),
+      stepKey: const ValueKey('server-setup-step'),
+      title: l.serverSetupOwnerTitle,
+      lead: l.serverSetupOwnerBody,
+      main: ListenableBuilder(
+        listenable: _name,
+        builder: (context, _) => FormAction(
+          key: const ValueKey('server-owner-next'),
+          icon: Icons.arrow_forward_rounded,
+          label: l.newDeviceSendNext,
+          onPressed: _blocked || _name.text.trim().isEmpty ? null : _next,
+        ),
+      ),
       children: [
-        Row(
-          children: [
-            const Icon(Icons.dns_outlined, size: 32),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.server.name,
-                    key: const ValueKey('server-setup-name'),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Text(
-                    '${l.sourcesKinoluneFound(widget.probe.version)} · '
-                    '${widget.server.address}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        _ServerLine(
+          name: widget.server.name,
+          detail:
+              '${l.sourcesKinoluneFound(widget.probe.version)} · '
+              '${widget.server.address}',
         ),
-        const SizedBox(height: 20),
-        _Title(l.serverSetupOwnerTitle, l.serverSetupOwnerBody),
-        TextField(
-          key: const ValueKey('server-owner-name'),
+        KField(
+          fieldKey: const ValueKey('server-owner-name'),
+          label: l.serverSetupOwnerName,
           controller: _name,
-          enabled: !_busy,
           autofocus: true,
-          autocorrect: false,
           textInputAction: TextInputAction.next,
-          decoration: InputDecoration(labelText: l.serverSetupOwnerName),
         ),
-        gap,
-        TextField(
-          key: const ValueKey('server-owner-password'),
+        KField(
+          fieldKey: const ValueKey('server-owner-password'),
+          label: l.serverSetupPassword,
           controller: _password,
-          enabled: !_busy,
-          obscureText: true,
+          secret: true,
           textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            labelText: l.serverSetupPassword,
-            helperText: l.serverSetupPasswordShort,
-          ),
+          help: l.serverSetupPasswordShort,
+          error: _passwordError,
         ),
-        gap,
-        TextField(
-          key: const ValueKey('server-owner-repeat'),
+        KField(
+          fieldKey: const ValueKey('server-owner-repeat'),
+          label: l.serverSetupPasswordRepeat,
           controller: _repeat,
-          enabled: !_busy,
-          obscureText: true,
-          textInputAction: TextInputAction.next,
-          decoration: InputDecoration(labelText: l.serverSetupPasswordRepeat),
-        ),
-        gap,
-        TextField(
-          key: const ValueKey('server-owner-code'),
-          controller: _code,
-          enabled: !_busy,
-          autocorrect: false,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: l.serverSetupCode,
-            helperText: _plainHttp
-                ? l.serverSetupCodeHint
-                : '${l.serverSetupCodeHint} ${l.sourcesFirstConnectCodeProves}',
-            helperMaxLines: 6,
-          ),
-          onSubmitted: (_) => _busy || _blocked ? null : _submit(),
+          secret: true,
+          textInputAction: TextInputAction.done,
+          error: _repeatError,
+          gap: 4,
+          onSubmitted: (_) => _next(),
         ),
         if (_plainHttp) ...[
-          gap,
+          const SizedBox(height: 14),
           PlainHttpWarning(
             key: const ValueKey('server-owner-plain-http'),
             setup: true,
@@ -774,19 +737,88 @@ class _OwnerStepState extends State<_OwnerStep> {
             onChanged: (v) => setState(() => _plainHttpOk = v),
           ),
         ],
-        if (_error case final e?) _ErrorLine(e),
-        const SizedBox(height: 20),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: KButton(
-            key: const ValueKey('server-owner-submit'),
-            primary: true,
-            icon: _busy ? Icons.hourglass_top : Icons.person_add_alt_1,
-            label: l.serverSetupCreateOwner,
-            onPressed: _busy || _blocked ? null : _submit,
-          ),
-        ),
       ],
+    );
+  }
+
+  Widget _code2(BuildContext context) {
+    final l = context.l10n;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) setState(() => _askCode = false);
+      },
+      child: StagePage(
+        place: 'code',
+        name: l.serverSetupTitle,
+        art: widget.art(_busy),
+        step: widget.step(2),
+        stepKey: const ValueKey('server-setup-step'),
+        title: l.serverSetupCode,
+        lead: l.serverSetupCodeHint,
+        onBack: _busy ? () {} : () => setState(() => _askCode = false),
+        main: FormAction(
+          key: const ValueKey('server-owner-submit'),
+          icon: Icons.person_add_alt_1_rounded,
+          label: l.serverSetupCreateOwner,
+          busy: _busy,
+          onPressed: _submit,
+        ),
+        children: [
+          KField(
+            fieldKey: const ValueKey('server-owner-code'),
+            label: l.serverSetupCode,
+            hint: 'XXXX-XXXX-XXXX', // l10n-ignore
+            controller: _code,
+            enabled: !_busy,
+            autofocus: true,
+            error: _error,
+            help: _plainHttp ? null : l.sourcesFirstConnectCodeProves,
+            gap: 4,
+            onSubmitted: (_) => _busy ? null : _submit(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Which server is being set up: a card, on a phone one quiet line.
+class _ServerLine extends StatelessWidget {
+  const _ServerLine({required this.name, required this.detail});
+
+  final String name;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    const key = ValueKey('server-setup-name');
+    if (!KDensity.of(context).isCompact(context)) {
+      return WorkNotice(
+        icon: Icons.dns_rounded,
+        text: name,
+        textKey: key,
+        detail: detail,
+        margin: const EdgeInsets.only(bottom: 20),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        children: [
+          Text(
+            name,
+            key: key,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          Text(
+            detail,
+            textAlign: TextAlign.center,
+            style: rowDetailStyle(context),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -796,12 +828,16 @@ class _OwnerStepState extends State<_OwnerStep> {
 class _FoldersStep extends StatelessWidget {
   const _FoldersStep({
     required this.session,
+    required this.art,
+    required this.step,
     required this.chosen,
     required this.onChanged,
     required this.onNext,
   });
 
   final ServerSession session;
+  final Widget art;
+  final String step;
   final List<ChosenFolder> chosen;
   final ValueChanged<List<ChosenFolder>> onChanged;
   final VoidCallback onNext;
@@ -809,11 +845,21 @@ class _FoldersStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return StagePage(
+      place: 'folders',
+      name: l.serverSetupTitle,
+      art: art,
+      step: step,
+      stepKey: const ValueKey('server-setup-step'),
+      title: l.serverSetupFoldersTitle,
+      lead: l.serverSetupFoldersBody,
+      main: FormAction(
+        key: const ValueKey('server-folders-next'),
+        icon: Icons.manage_search_rounded,
+        label: l.serverSetupStartScan,
+        onPressed: chosen.isEmpty ? null : onNext,
+      ),
       children: [
-        _Title(l.serverSetupFoldersTitle, l.serverSetupFoldersBody),
         ServerFolderPicker(
           session: session,
           taken: {for (final c in chosen) c.folder.path},
@@ -823,37 +869,30 @@ class _FoldersStep extends StatelessWidget {
             ChosenFolder(folder: folder, kind: ServerFolderKind.auto),
           ]),
         ),
-        const SizedBox(height: 20),
-        Text(l.serverSetupFoldersChosen, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
+        FormOutset(child: RowsHeading(l.serverSetupFoldersChosen)),
         if (chosen.isEmpty)
           Text(
             l.serverSetupFoldersNone,
             key: const ValueKey('server-chosen-none'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: KColors.textSecondary,
-            ),
+            style: rowDetailStyle(context),
           )
         else
           for (final c in chosen)
-            ListTile(
-              key: ValueKey('server-chosen-${c.folder.path}'),
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(serverFolderKindIcon(c.kind)),
-              title: Text(chosenLibraryName(l, c, chosen)),
-              subtitle: Text(
-                c.folder.path,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+            FormOutset(
+              child: ThingRow(
+                key: ValueKey('server-chosen-${c.folder.path}'),
+                picture: ThingPicture(
+                  icon: serverFolderKindIcon(c.kind),
+                  size: 40,
+                ),
+                title: chosenLibraryName(l, c, chosen),
+                detail: c.folder.path,
+                actions: [
                   // LIB-031: the type is an optional hint, never asked.
-                  IconButton(
+                  RowButton(
                     key: ValueKey('server-chosen-kind-${c.folder.path}'),
-                    tooltip: l.serverSetupKindChange,
-                    icon: const Icon(Icons.tune),
+                    icon: Icons.tune_rounded,
+                    label: l.serverSetupKindChange,
                     onPressed: () async {
                       final kind = await askServerFolderKind(
                         context,
@@ -868,10 +907,10 @@ class _FoldersStep extends StatelessWidget {
                       ]);
                     },
                   ),
-                  IconButton(
+                  RowButton(
                     key: ValueKey('server-chosen-remove-${c.folder.path}'),
-                    tooltip: l.serverSetupFoldersRemove,
-                    icon: const Icon(Icons.close),
+                    icon: Icons.close_rounded,
+                    label: l.serverSetupFoldersRemove,
                     onPressed: () => onChanged([
                       for (final o in chosen)
                         if (o.folder.path != c.folder.path) o,
@@ -880,24 +919,14 @@ class _FoldersStep extends StatelessWidget {
                 ],
               ),
             ),
-        const SizedBox(height: 20),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: KButton(
-            key: const ValueKey('server-folders-next'),
-            primary: true,
-            icon: Icons.manage_search,
-            label: l.serverSetupStartScan,
-            onPressed: chosen.isEmpty ? null : onNext,
-          ),
-        ),
       ],
     );
   }
 }
 
 /// Browses the folders of the server inside its allowed roots. A folder
-/// is opened by a tap; «Добавить эту папку» picks the open one.
+/// is opened by a tap; «Добавить эту папку» picks the open one, the plus of
+/// a row its folder.
 class ServerFolderPicker extends StatefulWidget {
   const ServerFolderPicker({
     super.key,
@@ -965,118 +994,114 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final open = _open;
     final List<ServerFolder> folders = open == null
         ? (_roots ?? const [])
         : open.folders;
-    final rows = <Widget>[
-      for (final f in folders)
-        ListTile(
-          key: ValueKey('server-folder-${f.path}'),
-          leading: Icon(
-            widget.taken.contains(f.path)
-                ? Icons.check_circle
-                : Icons.folder_outlined,
-          ),
-          title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _busy ? null : () => _enter(f.path),
-        ),
-    ];
-    // A Material, not a DecoratedBox: the rows' ink shows on it.
-    return Material(
-      color: PaGlassSettings.schemeOf(context).regular.fallback,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          KDensity.of(context).panelRadius * .75,
-        ),
-        side: BorderSide(
-          color: PaGlassSettings.schemeOf(context).regular.highlight,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    // Everything on one matte panel: where we are, then what is there.
+    return KPanel(
+      borderRadius: BorderRadius.circular(d.panelRadius),
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (open != null)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              padding: const EdgeInsets.fromLTRB(4, 2, 8, 4),
+              child: Row(
                 children: [
-                  if (open != null) ...[
-                    KButton(
-                      key: const ValueKey('server-folder-roots'),
-                      icon: Icons.dns_outlined,
-                      label: l.serverSetupFoldersRoots,
-                      onPressed: _busy ? null : _loadRoots,
+                  if (open.parent case final parent?)
+                    RowButton(
+                      key: const ValueKey('server-folder-up'),
+                      icon: Icons.arrow_upward_rounded,
+                      label: l.serverSetupFoldersUp,
+                      onPressed: _busy ? null : () => _enter(parent),
                     ),
-                    if (open.parent case final parent?)
-                      KButton(
-                        key: const ValueKey('server-folder-up'),
-                        icon: Icons.arrow_upward,
-                        label: l.serverSetupFoldersUp,
-                        onPressed: _busy ? null : () => _enter(parent),
-                      ),
-                    KButton(
-                      key: const ValueKey('server-folder-add'),
-                      primary: true,
-                      icon: Icons.add,
-                      label: l.serverSetupFoldersAddThis,
-                      onPressed: _busy || widget.taken.contains(open.path)
-                          ? null
-                          : () => widget.onPick(
-                              ServerFolder(
-                                name: _nameOf(open.path),
-                                path: open.path,
-                              ),
-                            ),
+                  RowButton(
+                    key: const ValueKey('server-folder-roots'),
+                    icon: Icons.dns_outlined,
+                    label: l.serverSetupFoldersRoots,
+                    onPressed: _busy ? null : _loadRoots,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      open.path,
+                      key: const ValueKey('server-folder-path'),
+                      style: rowDetailStyle(context),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
+                  ),
+                  if (_busy) const KWaiting(size: 24),
                 ],
               ),
+            )
+          else if (_busy)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: KWaiting(size: ThingPicture.heightOf(context)),
+              ),
             ),
-            if (open != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                child: Text(
-                  open.path,
-                  key: const ValueKey('server-folder-path'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: KColors.textSecondary,
+          if (_error case final e?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: _ErrorLine(e),
+            ),
+          if (!_busy && folders.isEmpty && _error == null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                l.serverSetupFoldersEmpty,
+                key: const ValueKey('server-folder-empty'),
+                style: rowDetailStyle(context),
+              ),
+            ),
+          for (final f in folders)
+            ThingRow(
+              key: ValueKey('server-folder-${f.path}'),
+              picture: ThingPicture(
+                icon: widget.taken.contains(f.path)
+                    ? Icons.check_rounded
+                    : Icons.folder_outlined,
+                size: 38,
+              ),
+              title: f.name,
+              titleStyle: Theme.of(context).textTheme.titleSmall,
+              trailing: const RowChevron(),
+              enabled: !_busy,
+              onTap: () => _enter(f.path),
+              actions: [
+                if (open != null)
+                  RowButton(
+                    key: ValueKey('server-folder-pick-${f.path}'),
+                    icon: Icons.add_rounded,
+                    label: '${l.serverSetupFoldersAddThis}: ${f.name}',
+                    onPressed: _busy || widget.taken.contains(f.path)
+                        ? null
+                        : () => widget.onPick(f),
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              ],
+            ),
+          if (open != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: KButton(
+                key: const ValueKey('server-folder-add'),
+                expand: true,
+                icon: Icons.add_rounded,
+                label: l.serverSetupFoldersAddThis,
+                onPressed: _busy || widget.taken.contains(open.path)
+                    ? null
+                    : () => widget.onPick(
+                        ServerFolder(name: _nameOf(open.path), path: open.path),
+                      ),
               ),
-            if (_busy)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: LinearProgressIndicator(),
-              ),
-            if (_error case final e?)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _ErrorLine(e),
-              ),
-            if (!_busy && folders.isEmpty && _error == null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  l.serverSetupFoldersEmpty,
-                  key: const ValueKey('server-folder-empty'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
-                ),
-              ),
-            ...rows,
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -1100,12 +1125,16 @@ class _FolderScan {
 class _ScanStep extends StatefulWidget {
   const _ScanStep({
     required this.session,
+    required this.art,
+    required this.step,
     required this.chosen,
     required this.onScanned,
     required this.onOpenLibrary,
   });
 
   final ServerSession session;
+  final Widget Function(bool done, bool failed) art;
+  final String step;
   final List<ChosenFolder> chosen;
   final Future<void> Function() onScanned;
   final VoidCallback onOpenLibrary;
@@ -1157,7 +1186,9 @@ class _ScanStepState extends State<_ScanStep> {
           s.running = true;
           s.files = e.filesFound > s.files ? e.filesFound : s.files;
           s.progress = e.progress;
-          if (e.error != null) s.error = e.error;
+          if (e.error case final raw?) {
+            s.error = serverFolderProblem(context.l10n, raw);
+          }
         });
       case ServerEventKind.updated:
         final s = _of(e.libraryId);
@@ -1222,7 +1253,9 @@ class _ScanStepState extends State<_ScanStep> {
         if (lib.lastScanMs != null && !scanning) {
           s.done = true;
           s.running = false;
-          if (lib.lastError != null) s.error = lib.lastError;
+          if (lib.lastError case final raw?) {
+            s.error = serverFolderProblem(context.l10n, raw);
+          }
         }
       }
     });
@@ -1243,67 +1276,67 @@ class _ScanStepState extends State<_ScanStep> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final bad = _scans.where((s) => s.error != null).length;
+    final files = _scans.fold(0, (n, s) => n + s.files);
+    // The end has words of its own: what is there now, or that it is not.
+    final failed = _finished && bad == _scans.length;
+    return StagePage(
+      // One place: only its words change, the action keeps its focus.
+      place: 'scan',
+      name: l.serverSetupTitle,
+      art: widget.art(_finished, failed),
+      step: widget.step,
+      stepKey: const ValueKey('server-setup-step'),
+      title: failed
+          ? l.serverSetupFailedTitle
+          : _finished
+          ? l.serverSetupReadyTitle
+          : l.serverSetupScanTitle,
+      lead: failed
+          ? l.serverSetupFailedBody
+          : _finished
+          ? [
+              l.serverSetupScanFiles(files),
+              if (bad > 0) l.serverManageStatusFolders(bad),
+            ].join('. ')
+          : l.serverSetupScanBody,
+      main: FormAction(
+        key: const ValueKey('server-setup-open-library'),
+        focusNode: _open,
+        autofocus: true,
+        icon: Icons.video_library_outlined,
+        label: l.serverSetupOpenLibrary,
+        onPressed: widget.onOpenLibrary,
+      ),
       children: [
-        _Title(l.serverSetupScanTitle, l.serverSetupScanBody),
         for (final s in _scans)
-          Padding(
-            key: ValueKey('server-scan-${s.chosen.folder.path}'),
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(serverFolderKindIcon(s.chosen.kind)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        chosenLibraryName(l, s.chosen, widget.chosen),
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    Text(
-                      s.error != null && s.libraryId == null
-                          ? ''
-                          : s.done
-                          ? l.serverSetupScanDone
-                          : (s.running ? '' : l.serverSetupScanWaiting),
-                      style: theme.textTheme.labelLarge,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                LinearProgressIndicator(
-                  value: s.done ? 1 : (s.running ? s.progress : null),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l.serverSetupScanFiles(s.files),
-                  key: ValueKey('server-scan-files-${s.chosen.folder.path}'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
-                ),
-                if (s.error case final e?) _ErrorLine(e),
-              ],
+          FormOutset(
+            child: ThingRow(
+              key: ValueKey('server-scan-${s.chosen.folder.path}'),
+              picture: ThingPicture(
+                icon: s.error != null
+                    ? Icons.error_outline_rounded
+                    : s.done
+                    ? Icons.check_rounded
+                    : serverFolderKindIcon(s.chosen.kind),
+                tone: s.error == null ? null : KColors.statusProblem,
+                progress: s.running && s.progress > 0 ? s.progress : null,
+                busy: !s.done,
+              ),
+              title: chosenLibraryName(l, s.chosen, widget.chosen),
+              detail:
+                  s.error ??
+                  [
+                    l.serverSetupScanFiles(s.files),
+                    if (s.done)
+                      l.serverSetupScanDone
+                    else if (!s.running)
+                      l.serverSetupScanWaiting,
+                  ].join(' · '),
+              detailKey: ValueKey('server-scan-files-${s.chosen.folder.path}'),
+              detailLines: 5,
             ),
           ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: KButton(
-            key: const ValueKey('server-setup-open-library'),
-            focusNode: _open,
-            autofocus: true,
-            primary: true,
-            icon: Icons.video_library_outlined,
-            label: l.serverSetupOpenLibrary,
-            onPressed: widget.onOpenLibrary,
-          ),
-        ),
       ],
     );
   }
@@ -1377,81 +1410,68 @@ class _FoundServerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
     final setup = server.needsSetup;
+    final id = server.id ?? server.address;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: PaGlassSettings.schemeOf(context).regular.fallback,
-          borderRadius: BorderRadius.circular(
-            KDensity.of(context).panelRadius * .75,
-          ),
-          border: Border.all(
-            color: setup ? theme.colorScheme.primary : KColors.stroke,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final text = [
-                const Icon(Icons.dns_outlined, size: 30),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: KPanel(
+        borderRadius: BorderRadius.circular(d.panelRadius),
+        padding: const EdgeInsets.all(16),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final text = [
+              // It is there and waits: its light is on.
+              const DeviceArt(kind: SyncDeviceKind.server, height: 68),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      setup ? l.serverSetupFoundTitle : server.name,
+                      style: theme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      setup
+                          ? l.serverSetupFoundBody(server.name)
+                          : l.serverSetupAddServerBody(server.name),
+                      style: rowDetailStyle(context),
+                    ),
+                  ],
+                ),
+              ),
+            ];
+            final action = KButton(
+              key: ValueKey(
+                setup ? 'found-server-setup-$id' : 'found-server-add-$id',
+              ),
+              icon: setup ? Icons.auto_awesome_rounded : Icons.add_rounded,
+              label: setup ? l.serverSetupFoundAction : l.serverSetupAddServer,
+              onPressed: () async {
+                if (setup) {
+                  final done = await openServerSetup(context, server);
+                  if (done) onSetUp?.call();
+                } else {
+                  await addFoundKinoluneServer(context, server);
+                }
+              },
+            );
+            final large = MediaQuery.textScalerOf(context).scale(10) / 10;
+            // BUG-155: beside the button a phone had room for two letters.
+            return box.maxWidth / large < 480
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        setup ? l.serverSetupFoundTitle : server.name,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        setup
-                            ? l.serverSetupFoundBody(server.name)
-                            : l.serverSetupAddServerBody(server.name),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: KColors.textSecondary,
-                        ),
-                      ),
+                      Row(children: text),
+                      const SizedBox(height: 14),
+                      action,
                     ],
-                  ),
-                ),
-              ];
-              final action = KButton(
-                key: ValueKey(
-                  setup
-                      ? 'found-server-setup-${server.id ?? server.address}'
-                      : 'found-server-add-${server.id ?? server.address}',
-                ),
-                primary: true,
-                icon: setup ? Icons.settings_suggest_outlined : Icons.add,
-                label: setup
-                    ? l.serverSetupFoundAction
-                    : l.serverSetupAddServer,
-                onPressed: () async {
-                  if (setup) {
-                    final done = await openServerSetup(context, server);
-                    if (done) onSetUp?.call();
-                  } else {
-                    await addFoundKinoluneServer(context, server);
-                  }
-                },
-              );
-              // BUG-155: beside the button a phone had room for two letters.
-              return box.maxWidth < 480
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(children: text),
-                        const SizedBox(height: 12),
-                        action,
-                      ],
-                    )
-                  : Row(children: [...text, const SizedBox(width: 12), action]);
-            },
-          ),
+                  )
+                : Row(children: [...text, const SizedBox(width: 12), action]);
+          },
         ),
       ),
     );
@@ -1529,29 +1549,34 @@ class _ServerFoundBannerState extends State<ServerFoundBanner> {
     final d = KDensity.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          KButton(
-            // Not white: Home has a main action of its own (DSN-054).
-            key: const ValueKey('home-server-banner'),
-            icon: Icons.dns_outlined,
-            label: l.serverSetupBannerLine(server.name),
-            onPressed: () => openServerSetup(context, server),
-          ),
-          KButton(
-            key: const ValueKey('home-server-banner-dismiss'),
-            icon: Icons.close,
-            label: l.serverSetupDismiss,
-            onPressed: () => setState(
-              () => services.dismissedServerNotices.add(
-                server.id ?? server.address,
-              ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: KPanel(
+            borderRadius: BorderRadius.circular(d.panelRadius),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: ThingRow(
+              key: const ValueKey('home-server-banner'),
+              picture: const DeviceArt(kind: SyncDeviceKind.server, height: 48),
+              title: l.serverSetupBannerLine(server.name),
+              trailing: const RowChevron(),
+              onTap: () => openServerSetup(context, server),
+              actions: [
+                RowButton(
+                  key: const ValueKey('home-server-banner-dismiss'),
+                  icon: Icons.close_rounded,
+                  label: l.serverSetupDismiss,
+                  onPressed: () => setState(
+                    () => services.dismissedServerNotices.add(
+                      server.id ?? server.address,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

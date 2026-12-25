@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -22,8 +23,10 @@ import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/glass_nav_bar.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/artwork.dart';
+import 'package:kinolune/widgets/notice_capsule.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -217,7 +220,8 @@ void main() {
       expect(_card, findsOneWidget);
       expect(find.text('First'), findsOneWidget);
       expect(find.text('Second'), findsNothing);
-      expect(find.text(en.noticeMore(1)), findsOneWidget);
+      // The next one shows its edge, in words for a screen reader (DSN-054).
+      expect(t.widget<NoticeStackEdge>(find.byType(NoticeStackEdge)).more, 1);
       expect(FocusManager.instance.primaryFocus, same(before));
       // Top right on TV.
       final box = t.getRect(_card);
@@ -262,9 +266,9 @@ void main() {
       }
       expect(_onCard, isTrue);
       // Left and right move between the buttons.
-      await pressKey(t, LogicalKeyboardKey.arrowLeft);
-      expect(_focusLabel, 'notice dismiss');
       await pressKey(t, LogicalKeyboardKey.arrowRight);
+      expect(_focusLabel, 'notice dismiss');
+      await pressKey(t, LogicalKeyboardKey.arrowLeft);
       expect(_focusLabel, 'notice action');
       // The card stays while it has the focus.
       await t.pump(InAppNotice.defaultDuration * 3);
@@ -284,6 +288,92 @@ void main() {
       expect(dismissed, 1);
       expect(_onCard, isFalse);
       expect(FocusManager.instance.primaryFocus, isNotNull);
+    });
+
+    testWidgets(
+      'a remote on the page goes up the page first, not to the card',
+      (t) async {
+        final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
+        s.notices.post(_n('a', body: 'b', onAction: (_) {}));
+        await settle(t, 4);
+        for (var i = 0; i < 3; i++) {
+          await pressKey(t, LogicalKeyboardKey.arrowDown);
+        }
+        final low = FocusManager.instance.primaryFocus;
+        await pressKey(t, LogicalKeyboardKey.arrowUp);
+        expect(_onCard, isFalse);
+        expect(FocusManager.instance.primaryFocus, isNot(same(low)));
+      },
+    );
+
+    for (final (name, ff, size) in const [
+      ('a tablet', FormFactor.phone, Size(834, 1112)),
+      ('a tablet on its side', FormFactor.phone, Size(1112, 834)),
+      ('a computer', FormFactor.desktop, Size(1280, 800)),
+      ('a TV', FormFactor.tv, Size(960, 540)),
+    ]) {
+      testWidgets('leaves the menu of $name free and has a cross (DSN-054)', (
+        t,
+      ) async {
+        final s = await _app(t, ff: ff, size: size);
+        s.notices.post(
+          _n(
+            'A stream with quite a long name is on air now',
+            body: 'And a second line that says what goes on there',
+            onAction: (_) {},
+          ),
+        );
+        await settle(t, 6);
+        final card = t.getRect(
+          find.byKey(const ValueKey('in-app-notice-glass')),
+        );
+        final bar = t.getRect(find.byType(GlassNavBar));
+        expect(card.overlaps(bar), isFalse, reason: '$card on $bar');
+        expect(card.top, greaterThan(bar.bottom));
+        expect(card.right, closeTo(size.width, 48));
+        expect(_dismiss, findsOneWidget);
+        await t.tap(_dismiss);
+        await settle(t, 6);
+        expect(_card, findsNothing);
+      });
+    }
+
+    testWidgets('words that do not fit beside the button push it under them', (
+      t,
+    ) async {
+      Future<(Rect, Rect)> at(FormFactor ff, Size size) async {
+        final s = await _app(t, ff: ff, size: size);
+        s.notices.post(
+          _n(
+            'Cosmos Laundromat',
+            body: 'The large television in the living room · 41:11',
+            onAction: (_) {},
+          ),
+        );
+        await settle(t, 6);
+        // All of it can be read.
+        final words = t.renderObject<RenderParagraph>(
+          find.text('The large television in the living room · 41:11'),
+        );
+        expect(words.didExceedMaxLines, isFalse);
+        final rects = (
+          t.getRect(find.text('Cosmos Laundromat').last),
+          t.getRect(_action),
+        );
+        await t.pumpWidget(const SizedBox());
+        await settle(t, 2);
+        return rects;
+      }
+
+      final (title, button) = await at(FormFactor.phone, const Size(390, 844));
+      expect(button.top, greaterThan(title.bottom));
+      expect(button.left, closeTo(title.left, 4));
+      final (wide, beside) = await at(
+        FormFactor.desktop,
+        const Size(1280, 800),
+      );
+      expect(beside.left, greaterThan(wide.right));
+      expect(beside.top, lessThan(wide.bottom));
     });
 
     testWidgets('F6 moves the focus to the card on desktop; Escape closes', (
@@ -431,7 +521,7 @@ void main() {
       await t.runAsync(() => s.library.scan(sourceId: 'src-new').drain<void>());
       await settle(t, 6);
       expect(_card, findsOneWidget);
-      expect(find.text(en.noticeNewInLibrary), findsOneWidget);
+      expect(find.textContaining(en.noticeNewInLibrary), findsOneWidget);
       // The same scan again finds nothing new.
       s.notices.clear();
       await t.runAsync(() => s.library.scan(sourceId: 'src-new').drain<void>());

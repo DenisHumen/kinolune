@@ -137,7 +137,6 @@ own-video-frame-box-*  # frame container of an own clip
 own-videos-grid  # grid container of «Мои видео»
 own-videos-page  # «Мои видео» scaffold
 personal-filters  # horizontal list container of filter chips
-personal-folder-title  # title text of the folder picker
 personal-libraries  # list container of personal libraries
 personal-library-page-*  # personal library scaffold
 personal-page  # personal media section scaffold
@@ -291,3 +290,10 @@ video-current  # status text of the only video stream in the video tab
 video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40
 waiting  # DSN-054: ring of a health line that is being checked
 work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back
+devices-folder-picked  # DSN-054: words «picked automatically / by you» under the folder
+family-join-close  # DSN-054: cross of the sheet «wants to join», answers nothing
+frames  # DSN-054: the frames of a personal library cover
+server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
+work-way-out  # DSN-054: «Back» on a TV page with nothing to press
+family-joined  # heading «Одна медиатека на всех» (DSN-054, SRC-464)
+family-pick-hint  # heading over the servers to choose (DSN-054, SRC-464)

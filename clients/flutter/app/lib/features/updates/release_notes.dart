@@ -283,7 +283,11 @@ class ReleaseNotesView extends StatefulWidget {
     this.version,
     this.maxHeight = 240,
     this.emptyText,
+    this.autofocus = false,
   });
+
+  /// In a window of its own on a TV: the arrows scroll it at once.
+  final bool autofocus;
 
   final String notes;
 
@@ -388,10 +392,13 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
       children: children,
     );
     // Keyboard or remote focus shows the ring: the arrows then scroll.
+    // Alone in a window there is nothing to tell it from.
     final ring =
         _focused &&
+        !widget.autofocus &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return Focus(
+      autofocus: widget.autofocus,
       onKeyEvent: _onKey,
       onFocusChange: (v) => setState(() => _focused = v),
       child: DecoratedBox(

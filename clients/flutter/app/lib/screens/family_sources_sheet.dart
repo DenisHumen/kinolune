@@ -13,7 +13,11 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
 import 'playback.dart' show playLooseFile;
-import '../widgets/k_overlays.dart';
+import '../sync/device_sync.dart' show SyncDeviceKind;
+import '../theme/kinolune_theme.dart';
+import '../widgets/device_art.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
 
 /// Opens [item], a card of the united catalog.
 Future<void> openFamilyTitle(BuildContext context, LibraryItem item) async {
@@ -23,8 +27,9 @@ Future<void> openFamilyTitle(BuildContext context, LibraryItem item) async {
   if (title.kind == ItemKind.movie && title.sources.length == 1) {
     return playFamilySource(context, title, title.sources.single);
   }
-  final picked = await showKDialog<FamilySource>(
+  final picked = await showKForm<FamilySource>(
     context: context,
+    maxWidth: 460,
     builder: (_) => FamilySourcesDialog(title: title),
   );
   if (picked == null || !context.mounted) return;
@@ -70,38 +75,33 @@ class FamilySourcesDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final playable = title.kind == ItemKind.movie;
     final name = title.year == null
         ? title.title
         : '${title.title} (${title.year})';
-    return SimpleDialog(
+    return FormWindow(
       key: const ValueKey('family-sources'),
-      title: Text(name),
+      title: name,
+      lead: playable
+          ? l.familySourcesPick(title.sources.length)
+          : l.familySourcesShow(title.sources.length),
+      padded: false,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: Text(
-            playable
-                ? l.familySourcesPick(title.sources.length)
-                : l.familySourcesShow(title.sources.length),
-            style: theme.textTheme.bodyMedium,
-          ),
-        ),
         for (final (i, s) in title.sources.indexed)
-          ListTile(
+          ThingRow(
             key: ValueKey('family-source-${s.serverId}'),
             autofocus: i == 0,
-            leading: const Icon(Icons.dns_outlined),
-            title: Text(
-              s.serverName.isEmpty ? l.familyServerUnnamed : s.serverName,
-            ),
-            subtitle: Text(
-              s.path,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: playable ? const Icon(Icons.play_arrow_rounded) : null,
+            picture: const DeviceArt(kind: SyncDeviceKind.server, height: 44),
+            title: s.serverName.isEmpty ? l.familyServerUnnamed : s.serverName,
+            detail: s.path,
+            trailing: playable
+                ? Builder(
+                    builder: (context) => Icon(
+                      Icons.play_arrow_rounded,
+                      color: RowInk.of(context) ?? KColors.textPrimary,
+                    ),
+                  )
+                : null,
             onTap: () => Navigator.of(context).pop(playable ? s : null),
           ),
       ],

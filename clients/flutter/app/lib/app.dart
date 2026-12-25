@@ -10,6 +10,7 @@ import 'package:pa_design/pa_design.dart'
     show
         PaCardStyle,
         PaCardTheme,
+        PaGlassStill,
         PaGlassSettings,
         PaMotion,
         PaPalette,
@@ -74,6 +75,7 @@ import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
 import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
+import 'widgets/k_message.dart';
 import 'widgets/popup_route_watch.dart';
 import 'widgets/semantics_restart.dart';
 import 'tv_mode/gamepad_input.dart';
@@ -511,13 +513,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
 
   /// UI-026: in-app notice banners over everything but App Lock; UI-027:
   /// typing on the TV from a phone.
-  Widget _notices(Widget child) => TvIdleWatcher(
+  Widget _notices(Widget child, {Widget? standing}) => TvIdleWatcher(
     // TV-003: idle dim on a TV after a few seconds without the remote.
     enabled: _formFactor == FormFactor.tv,
-    child: _noticesInner(child),
+    child: _noticesInner(child, standing),
   );
 
-  Widget _noticesInner(Widget child) => PersonalPrivacy(
+  Widget _noticesInner(Widget child, Widget? standing) => PersonalPrivacy(
     child: RemoteInputHost(
       sync: _services.sync,
       notices: _services.notices,
@@ -552,6 +554,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
               popups: PopupRouteWatch.open,
               // DSN-053: under the floating bar of the sections.
               top: AppShell.chromeTop,
+              standing: standing,
               // SUB-023: unlocked achievements, over a playing video too.
               child: AchievementWindowHost(
                 controller: _services.achievements,
@@ -568,11 +571,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// The update banner (PKG-022), out of the way while a dialog, sheet or
   /// menu is open (DSN-034): it is drawn above the navigator, so a modal
   /// barrier would not cover it.
-  Widget _updateBanner(
-    UpdateController updates, {
-    required bool tv,
-    bool safeTop = false,
-  }) => ValueListenableBuilder<int>(
+  Widget _updateBanner(UpdateController updates) => ValueListenableBuilder<int>(
     valueListenable: PopupRouteWatch.open,
     builder: (context, popups, banner) {
       final hidden = popups > 0;
@@ -586,13 +585,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
               key: const ValueKey('update-banner-popup-fade'),
               opacity: hidden ? 0 : 1,
               duration: PaMotion.of(context).fast,
-              child: banner,
+              child: PaGlassStill(still: hidden, child: banner!),
             ),
           ),
         ),
       );
     },
-    child: UpdateBanner(controller: updates, atBottom: tv, safeTop: safeTop),
+    child: UpdateBanner(controller: updates, navigatorKey: _navigatorKey),
   );
 
   Widget _app(bool tv, Locale? locale) => MaterialApp(
@@ -721,6 +720,17 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       final libmpvWarning = banners && _showLibmpvWarning;
                       final demoBanner = banners && _inDemo;
                       final secretBanner = banners && secretNotice;
+                      // PKG-022: the capsule announces a new release too (with
+                      // its changelog), not a notice card. DSN-054: it stands
+                      // in the corner of all notices and waits for the banners
+                      // at the top of the window.
+                      final standing =
+                          banners &&
+                              updates != null &&
+                              !libmpvWarning &&
+                              !demoBanner
+                          ? _updateBanner(updates)
+                          : null;
                       // UI-076: known only once the secret store is open,
                       // after the first screen. It takes a strip under the
                       // page on every screen, as on TV: above, the page
@@ -741,6 +751,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                             )
                           : null;
                       return _notices(
+                        standing: standing,
                         Column(
                           children: [
                             if (libmpvWarning)
@@ -767,98 +778,30 @@ class _KinoluneAppState extends State<KinoluneApp> {
                               ),
                             Expanded(
                               key: const ValueKey('app-pages'),
-                              // DSN-034: on TV the banner takes a slot
-                              // under the pages, so they end above it:
-                              // rows scroll into view and focus never
-                              // goes under the glass. The sections
-                              // capsule at the top stays reachable.
-                              child: tv
-                                  ? Column(
-                                      children: [
-                                        Expanded(
-                                          child: MediaQuery.removePadding(
-                                            context: context,
-                                            removeTop:
-                                                libmpvWarning || demoBanner,
-                                            child: child!,
-                                          ),
-                                        ),
-                                        // The slot is page, not a strip.
-                                        if (secrets != null ||
-                                            (banners && updates != null))
-                                          ColoredBox(
-                                            color: KColors.bgBase,
-                                            child: Column(
-                                              children: [
-                                                ?secrets,
-                                                if (banners && updates != null)
-                                                  _updateBanner(
-                                                    updates,
-                                                    tv: true,
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                      ],
-                                    )
-                                  // PKG-022: the strip announces a new
-                                  // release too (with its changelog), not a
-                                  // notice card. DSN-034: it floats over the
-                                  // page, so its glass blurs the page under
-                                  // it and the page does not jump when it
-                                  // shows or grows; centred on the content
-                                  // beside the sidebar or the rail.
-                                  : Column(
-                                      children: [
-                                        Expanded(
-                                          child: MediaQuery.removePadding(
-                                            context: context,
-                                            // The banner above has taken the
-                                            // status bar's space.
-                                            removeTop:
-                                                libmpvWarning || demoBanner,
-                                            // The strip below pads for the
-                                            // edge of the screen.
-                                            removeBottom: secrets != null,
-                                            child: Stack(
-                                              children: [
-                                                Positioned.fill(child: child!),
-                                                if (banners && updates != null)
-                                                  ListenableBuilder(
-                                                    listenable:
-                                                        Listenable.merge([
-                                                          AppShell.chromeLeft,
-                                                          AppShell.chromeTop,
-                                                        ]),
-                                                    // DSN-053: under the
-                                                    // floating bar, not on
-                                                    // its buttons.
-                                                    builder: (_, banner) =>
-                                                        Positioned(
-                                                          top: AppShell
-                                                              .chromeTop
-                                                              .value,
-                                                          left: AppShell
-                                                              .chromeLeft
-                                                              .value,
-                                                          right: 0,
-                                                          child: banner!,
-                                                        ),
-                                                    child: _updateBanner(
-                                                      updates,
-                                                      tv: false,
-                                                      safeTop:
-                                                          !libmpvWarning &&
-                                                          !demoBanner,
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                        ?secrets,
-                                      ],
+                              child: Column(
+                                children: [
+                                  Expanded(
+                                    child: MediaQuery.removePadding(
+                                      context: context,
+                                      // The banner above has taken the status
+                                      // bar's space.
+                                      removeTop: libmpvWarning || demoBanner,
+                                      // The strip below pads for the edge of
+                                      // the screen.
+                                      removeBottom: !tv && secrets != null,
+                                      child: child!,
                                     ),
+                                  ),
+                                  // On a TV the slot is page, not a strip.
+                                  if (secrets != null)
+                                    tv
+                                        ? ColoredBox(
+                                            color: KColors.bgBase,
+                                            child: secrets,
+                                          )
+                                        : secrets,
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -871,6 +814,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
           ),
         ),
       );
+      // DSN-054: every short message of the app is the same capsule.
+      final app = KMessenger(child: page);
       // BUG-276: under the bars on every Android, not only from 15 on.
       return AndroidSystemBars(
         enabled: !tv,
@@ -878,9 +823,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
             ? TvModeScale(
                 enabled: _services.tvMode.on,
                 interfaceSize: _services.tvMode.interfaceSize,
-                child: page,
+                child: app,
               )
-            : page,
+            : app,
       );
     },
     home: ListenableBuilder(

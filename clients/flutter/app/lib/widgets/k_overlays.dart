@@ -11,17 +11,22 @@
 //   ([PaGlassSettings.modeOf] is opaque) nothing is blurred and the panel
 //   takes the opaque fallback colour of the glass.
 // - [showKSheet] is [showModalBottomSheet] whose sheet is a [PaGlass] panel
-//   with rounded top corners and a drag handle; on a TV, where nothing
-//   slides up from the bottom of the screen, it opens as a centred glass
-//   window instead.
+//   with rounded top corners and a drag handle, on a phone in the hand. A
+//   tablet, a computer and a TV open the same content as a window in the
+//   middle (DSN-054): nothing has to rise from the bottom of a wide screen.
+//
+// DSN-054: a window grows out of the place that was touched or focused and
+// goes back there; its edge is the thin line of light of the glass; the page
+// behind steps back into the dark with half the blur it had.
 //
 // The theme (kinolune_theme.dart) gives plain dialogs, sheets, menus and
 // snack bars the opaque glass look as well, so a call site that still uses
 // showDialog looks the same apart from the blur.
 
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter, lerpDouble;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
@@ -55,26 +60,84 @@ Future<T?> showKDialog<T>({
   RouteSettings? routeSettings,
   Offset? anchorPoint,
   TraversalEdgeBehavior? traversalEdgeBehavior,
-}) => showDialog<T>(
-  context: context,
-  barrierDismissible: barrierDismissible,
-  barrierColor: barrierColor,
-  barrierLabel: barrierLabel,
-  useSafeArea: useSafeArea,
-  useRootNavigator: useRootNavigator,
-  routeSettings: routeSettings,
-  anchorPoint: anchorPoint,
-  traversalEdgeBehavior: traversalEdgeBehavior,
-  builder: (context) => KGlassDialogScope(child: Builder(builder: builder)),
-);
+}) {
+  final from = _openedFrom(context);
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    barrierColor: barrierColor,
+    barrierLabel: barrierLabel,
+    useSafeArea: useSafeArea,
+    useRootNavigator: useRootNavigator,
+    routeSettings: routeSettings,
+    anchorPoint: anchorPoint,
+    traversalEdgeBehavior: traversalEdgeBehavior,
+    animationStyle: PaMotion.of(context).reduceMotion
+        ? null
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 260),
+            reverseDuration: Duration(milliseconds: 160),
+          ),
+    builder: (context) => KGlassDialogScope(
+      from: from,
+      child: Builder(builder: builder),
+    ),
+  );
+}
+
+/// The box of [context] on the screen: a menu opens beside it.
+Rect? globalBoxOf(BuildContext context) {
+  final box = context.findRenderObject();
+  return box is RenderBox && box.attached && box.hasSize
+      ? box.localToGlobal(Offset.zero) & box.size
+      : null;
+}
+
+/// Where the last touch or click was, and how long ago.
+Offset? _touch;
+final _sinceTouch = Stopwatch();
+
+/// A window that comes later than this did not come from the touch.
+const _touchLives = Duration(milliseconds: 1200);
+bool _watching = false;
+
+/// Remembers the touches of the app, for the windows that grow out of them.
+void watchTouches() {
+  if (_watching) return;
+  _watching = true;
+  GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
+    if (e is PointerDownEvent || e is PointerUpEvent) {
+      _touch = e.position;
+      _sinceTouch
+        ..reset()
+        ..start();
+    }
+  });
+}
+
+/// The place a window opens from: the focus of the remote or the keyboard,
+/// otherwise the last touch. Null: the middle.
+Offset? _openedFrom(BuildContext context) {
+  if (FocusManager.instance.highlightMode == FocusHighlightMode.traditional &&
+      (KDensity.of(context).isTv || KFocusLook.of(context))) {
+    final box = FocusManager.instance.primaryFocus?.context?.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      return box.localToGlobal(box.size.center(Offset.zero));
+    }
+  }
+  // A window that opens by itself comes from the middle.
+  return _sinceTouch.elapsed > _touchLives ? null : _touch;
+}
 
 /// Gives the dialogs below the v2 glass: blurs the screen behind (unless
 /// the glass is opaque) and paints the dialog panels with
 /// [kDialogGlassFill]. [showKDialog] puts it around its builder; a custom
 /// route may use it directly.
 class KGlassDialogScope extends StatelessWidget {
-  const KGlassDialogScope({super.key, required this.child});
+  const KGlassDialogScope({super.key, this.from, required this.child});
 
+  /// The place the window grows out of, global; null: its own middle.
+  final Offset? from;
   final Widget child;
 
   @override
@@ -85,18 +148,27 @@ class KGlassDialogScope extends StatelessWidget {
       data: theme.copyWith(
         dialogTheme: theme.dialogTheme.copyWith(
           backgroundColor: kDialogGlassFill(context),
+          shape: KEdgeShape(
+            borderRadius: BorderRadius.circular(
+              KDensity.of(context).panelRadius,
+            ),
+            quiet: PaSpectralDecoration.quietOf(context),
+            dark: PaSpectralDecoration.darkOf(context),
+          ),
         ),
       ),
-      child: child,
+      child: _grow(context, child),
     );
     if (!opaque) {
       // No clip: the filter takes in the whole screen behind the dialog,
       // so the panel on top reads as frosted glass.
       final sigma = PaGlass.sigmaOf(
-        PaGlassSettings.schemeOf(context).thin.blur,
+        PaGlassSettings.schemeOf(context).thin.blur * .5,
       );
       result = BackdropFilter(
         key: const ValueKey('k-dialog-blur'),
+        // Under another window it rests: that one blurs all of it.
+        enabled: ModalRoute.isCurrentOf(context) ?? true,
         filter: ImageFilter.blur(
           sigmaX: sigma,
           sigmaY: sigma,
@@ -107,12 +179,95 @@ class KGlassDialogScope extends StatelessWidget {
     }
     return result;
   }
+
+  /// The window comes a little out of [from] and goes back into it. The
+  /// blur stays still.
+  Widget _grow(BuildContext context, Widget child) {
+    final motion = PaMotion.of(context);
+    final route = ModalRoute.of(context)?.animation;
+    if (motion.reduceMotion || route == null) return child;
+    final screen = MediaQuery.sizeOf(context);
+    final at = from;
+    return ScaleTransition(
+      alignment: at == null || screen.isEmpty
+          ? Alignment.center
+          : Alignment(
+              (at.dx / screen.width * 2 - 1).clamp(-1.0, 1.0),
+              (at.dy / screen.height * 2 - 1).clamp(-1.0, 1.0),
+            ),
+      scale: Tween<double>(begin: .9, end: 1).animate(
+        CurvedAnimation(
+          parent: route,
+          curve: motion.emphasized,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The rounded box of a window with the line of light of the glass on its
+/// edge ([PaSpectralDecoration]).
+class KEdgeShape extends RoundedRectangleBorder {
+  const KEdgeShape({
+    required BorderRadius super.borderRadius,
+    this.quiet = false,
+    this.dark = false,
+    this.opacity = 1,
+  });
+
+  /// A plain line instead of the colours.
+  final bool quiet;
+
+  /// On a light page.
+  final bool dark;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    final painter = PaSpectralDecoration(
+      radius: (borderRadius as BorderRadius).topLeft.x,
+      light: PaEdgeLight.quiet,
+      quiet: quiet,
+      dark: dark,
+      opacity: opacity,
+    ).createBoxPainter();
+    painter
+      ..paint(canvas, rect.topLeft, ImageConfiguration(size: rect.size))
+      ..dispose();
+  }
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is KEdgeShape
+      ? KEdgeShape(
+          borderRadius: BorderRadius.lerp(
+            a.borderRadius as BorderRadius,
+            borderRadius as BorderRadius,
+            t,
+          )!,
+          quiet: quiet,
+          dark: dark,
+          opacity: lerpDouble(a.opacity, opacity, t)!,
+        )
+      : super.lerpFrom(a, t);
+
+  @override
+  bool operator ==(Object other) =>
+      other is KEdgeShape &&
+      other.borderRadius == borderRadius &&
+      other.quiet == quiet &&
+      other.dark == dark &&
+      other.opacity == opacity;
+
+  @override
+  int get hashCode => Object.hash(borderRadius, quiet, dark, opacity);
 }
 
 /// Shows a modal sheet in the v2 glass style. Same arguments as
 /// [showModalBottomSheet]; `backgroundColor` and `shape` of the call site
-/// are not needed (the glass draws them). On a TV the content opens as a
-/// centred glass window.
+/// are not needed (the glass draws them). Only a phone in the hand has a
+/// sheet; a tablet, a computer and a TV open the content as a window.
 ///
 /// BUG-148: over the whole window by default. Inside the section's own
 /// navigator the mini player and the tab bar lie above the sheet and cover
@@ -131,7 +286,8 @@ Future<T?> showKSheet<T>({
   RouteSettings? routeSettings,
 }) {
   final d = KDensity.of(context);
-  if (d.isTv) {
+  if (!d.isCompact(context)) {
+    final side = d.isTv ? 48.0 : 24.0;
     return showKDialog<T>(
       context: context,
       barrierDismissible: isDismissible,
@@ -140,14 +296,18 @@ Future<T?> showKSheet<T>({
       routeSettings: routeSettings,
       builder: (context) => Dialog(
         key: const ValueKey('k-sheet-tv'),
-        insetPadding: const EdgeInsets.all(48),
+        insetPadding: EdgeInsets.all(side),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: constraints?.maxWidth ?? 620,
-            maxHeight: MediaQuery.sizeOf(context).height - 96,
+            maxWidth: constraints?.maxWidth ?? (d.isTv ? 620 : 520),
+            maxHeight: MediaQuery.sizeOf(context).height - 2 * side,
           ),
-          child: builder(context),
+          // A sheet has its handle there; a window has air.
+          child: Padding(
+            padding: EdgeInsets.only(top: d.isTv ? 0 : 10),
+            child: Builder(builder: builder),
+          ),
         ),
       ),
     );

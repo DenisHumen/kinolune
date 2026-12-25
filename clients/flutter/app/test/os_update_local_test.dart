@@ -248,7 +248,7 @@ void main() {
     expect(focusedIn('os-update-icon'), isTrue);
     await pressKey(tester, LogicalKeyboardKey.enter);
     expect(_key('os-update-menu'), findsOneWidget);
-    expect(_key('k-sheet-tv'), findsOneWidget);
+    expect(find.byType(Dialog), findsOneWidget);
     await capture(tester, 'tv-menu-ru');
     // «Обновить» has the focus: OK starts the download.
     expect(focusedIn('os-update-do'), isTrue);
