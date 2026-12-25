@@ -288,6 +288,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                         // SYNC-015: join the user's devices in the LAN.
                         if (!sync.paired)
                           FamilyJoinOffer(
+                            main: true,
                             gapAfter: 20,
                             onJoined: () {
                               if (mounted) setState(() => _family++);

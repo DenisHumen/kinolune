@@ -213,11 +213,16 @@ void main() {
     await _pump(t, s);
     await _openFor(t, _episode(2), show: _show);
     expect(_key('item-menu-rate'), findsNothing);
+    await openMenuMore(t);
     expect(_key('item-menu-fileInfo'), findsOneWidget);
+    // A level up, then away.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
     await _openFor(t, _show);
     expect(_key('item-menu-rate'), findsOneWidget);
+    await openMenuMore(t);
     expect(_key('item-menu-fileInfo'), findsNothing);
     await _done(t);
   });
@@ -226,6 +231,7 @@ void main() {
     final (s, _) = await _services();
     await _pump(t, s);
     await _openFor(t, _movie);
+    await openMenuMore(t);
     await t.tap(_key('item-menu-fileInfo'));
     await settle(t, 8);
     expect(_key('item-file-info'), findsOneWidget);

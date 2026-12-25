@@ -129,7 +129,7 @@ void main() {
         testApp(await demoServices(), formFactor: ff, section: Section.music),
       );
       await settle(t, 20);
-      final library = find.byKey(const ValueKey('music-tab-library'));
+      final library = find.byKey(const ValueKey('music-section-albums'));
       if (library.evaluate().isEmpty) return;
       await travel(t, library, 'music-$name', tv: ff == FormFactor.tv);
       await t.pumpWidget(const SizedBox());

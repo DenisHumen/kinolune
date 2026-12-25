@@ -24,14 +24,15 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/glass_pill.dart';
+import '../widgets/k_window.dart';
+import '../widgets/key_scroll.dart';
+import '../widgets/settings_page.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
 import '../widgets/k_overlays.dart';
-import '../widgets/page_bar.dart';
-
-/// From this width the screen has two columns.
-const statusWideFrom = 900.0;
 
 /// Log lines the screen shows (the report carries all of them).
 const statusLogLines = 300;
@@ -57,7 +58,6 @@ class _StatusScreenState extends State<StatusScreen> {
   List<String> _log = const [];
   List<CrashInfo> _crashes = const [];
   Map<String, String> _engines = const {};
-  bool _errorsOnly = false;
   bool _enabled = false;
 
   @override
@@ -100,92 +100,30 @@ class _StatusScreenState extends State<StatusScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Scaffold(
-      key: const ValueKey('status-page'),
-      appBar: kLargeTitleBar(context, l.statusTitle),
-      body: ListenableBuilder(
-        listenable: Services.of(context),
-        builder: (context, _) => LayoutBuilder(
-          builder: (context, c) =>
-              c.maxWidth >= statusWideFrom ? _wide(context) : _narrow(context),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _side(BuildContext context) => [
-    _ExportCard(diagnostics: _d),
-    _VersionsSection(engines: _engines),
-    const _SpeedSection(),
-  ];
-
-  List<Widget> _main(BuildContext context) => [
-    _CrashSection(diagnostics: _d, enabled: _enabled, crashes: _crashes),
-    _LogSection(
-      diagnostics: _d,
-      enabled: _enabled,
-      lines: _log,
-      errorsOnly: _errorsOnly,
-      onErrorsOnly: (v) => setState(() => _errorsOnly = v),
-      onRefresh: _reload,
-    ),
-  ];
-
-  /// Phone: the report first, then versions, speed, crashes and the log.
-  Widget _narrow(BuildContext context) {
-    final d = KDensity.of(context);
-    return FocusTraversalGroup(
-      child: ListView(
-        key: const ValueKey('status-narrow'),
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left,
-          4,
-          d.pageInsets.right,
-          d.bottomOf(context) + 24,
-        ),
-        children: [..._side(context), ..._main(context)],
-      ),
-    );
-  }
-
-  /// Desktop, tablet, TV: the report, versions and speed on the left;
-  /// crashes and the log on the right.
-  Widget _wide(BuildContext context) {
-    final d = KDensity.of(context);
-    return Row(
-      key: const ValueKey('status-wide'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: d.isTv ? 420 : 400,
-          child: FocusTraversalGroup(
-            child: ListView(
-              key: const ValueKey('status-side'),
-              padding: EdgeInsets.fromLTRB(
-                d.pageInsets.left,
-                4,
-                12,
-                d.bottomOf(context) + 24,
+    return ListenableBuilder(
+      listenable: Services.of(context),
+      builder: (context, _) => SettingsPage(
+        key: const ValueKey('status-page'),
+        scrollKey: const ValueKey('status-list'),
+        icon: Icons.monitor_heart_outlined,
+        title: l.statusTitle,
+        children: [
+          _ExportCard(diagnostics: _d),
+          _LogSection(
+            diagnostics: _d,
+            enabled: _enabled,
+            lines: _log.length,
+            onOpen: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => LogScreen(diagnostics: _d),
               ),
-              children: _side(context),
             ),
           ),
-        ),
-        Expanded(
-          child: FocusTraversalGroup(
-            child: ListView(
-              key: const ValueKey('status-main'),
-              padding: EdgeInsets.fromLTRB(
-                12,
-                4,
-                d.pageInsets.right,
-                d.bottomOf(context) + 24,
-              ),
-              children: _main(context),
-            ),
-          ),
-        ),
-      ],
+          _CrashSection(diagnostics: _d, enabled: _enabled, crashes: _crashes),
+          _VersionsSection(engines: _engines),
+          const _SpeedSection(),
+        ],
+      ),
     );
   }
 }
@@ -245,35 +183,38 @@ class _ExportCard extends StatelessWidget {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final busy = diagnostics.busy;
-    return SettingsSection(
+    final can = diagnostics.available;
+    return Padding(
       key: const ValueKey('status-export'),
-      icon: Icons.archive_outlined,
-      title: l.statusExportTitle,
-      subtitle: diagnostics.available
-          ? l.statusExportBody
-          : l.statusUnavailable,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: KButton(
+      padding: EdgeInsets.only(bottom: d.isTv ? 22 : 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            can ? l.statusExportBody : l.statusUnavailable,
+            style: settingsLeadStyle(context),
+          ),
+          const SizedBox(height: 16),
+          KButton(
             key: const ValueKey('status-export-button'),
             label: busy ? l.settingsDiagnosticsExporting : l.statusExportButton,
             icon: Icons.download_rounded,
             primary: true,
+            lens: true,
             autofocus: d.isTv,
-            onPressed: !diagnostics.available || busy
+            onPressed: !can || busy
                 ? null
                 : () => exportStatusReport(context, diagnostics),
           ),
-        ),
-        if (diagnostics.available && !diagnostics.state.enabled) ...[
-          const SizedBox(height: 8),
-          Text(
-            l.settingsDiagnosticsExportOff,
-            style: theme.textTheme.bodySmall,
-          ),
+          if (can && !diagnostics.state.enabled) ...[
+            const SizedBox(height: 10),
+            Text(
+              l.settingsDiagnosticsExportOff,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -319,7 +260,6 @@ class _VersionsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final rows = statusVersionRows(l, Services.of(context), engines);
     return SettingsSection(
       key: const ValueKey('status-versions'),
@@ -327,45 +267,25 @@ class _VersionsSection extends StatelessWidget {
       title: l.statusVersionsTitle,
       children: [
         for (final (id, label, value) in rows)
-          Padding(
+          SettingsTile(
             key: ValueKey('status-version-$id'),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 150,
-                  child: Text(label, style: theme.textTheme.bodyMedium),
-                ),
-                Expanded(
-                  child: Text(
-                    value,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
+            icon: Icons.memory_rounded,
+            title: label,
+            value: value,
           ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: KButton(
-            key: const ValueKey('status-versions-copy'),
-            label: l.statusCopy,
-            icon: Icons.copy_rounded,
-            onPressed: () async {
-              await Clipboard.setData(
-                ClipboardData(
-                  text: [for (final (_, k, v) in rows) '$k: $v'].join('\n'),
-                ),
-              );
-              if (context.mounted) _say(context, l.statusCopied);
-            },
-          ),
+        SettingsTile(
+          key: const ValueKey('status-versions-copy'),
+          icon: Icons.copy_rounded,
+          title: l.statusVersionsCopy,
+          sign: Icons.copy_rounded,
+          onTap: () async {
+            await Clipboard.setData(
+              ClipboardData(
+                text: [for (final (_, k, v) in rows) '$k: $v'].join('\n'),
+              ),
+            );
+            if (context.mounted) _say(context, l.statusCopied);
+          },
         ),
       ],
     );
@@ -389,14 +309,7 @@ class _SpeedSection extends StatelessWidget {
       title: l.statusSpeedTitle,
       subtitle: canTest ? l.statusSpeedSubtitle : l.statusSpeedUnavailable,
       children: [
-        if (sources.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(
-              l.statusSpeedNoSources,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
+        if (sources.isEmpty) SettingsNote(l.statusSpeedNoSources),
         for (final s in sources)
           SettingsTile(
             key: ValueKey('status-speed-${s.id}'),
@@ -410,16 +323,7 @@ class _SpeedSection extends StatelessWidget {
                     builder: (_) => SpeedTestDialog(source: s),
                   )
                 : null,
-            trailing: canTest && s.enabled
-                ? Tooltip(
-                    message: l.statusSpeedRun,
-                    child: Icon(
-                      Icons.play_circle_outline_rounded,
-                      color: KColors.accentSoft,
-                      semanticLabel: l.statusSpeedRun,
-                    ),
-                  )
-                : const SizedBox.shrink(),
+            sign: Icons.speed_rounded,
           ),
       ],
     );
@@ -456,7 +360,6 @@ class _CrashSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     String when(DateTime? t) =>
         t == null ? '' : DateFormat.yMMMd(locale).add_Hm().format(t.toLocal());
@@ -467,15 +370,11 @@ class _CrashSection extends StatelessWidget {
       subtitle: l.statusCrashSubtitle,
       children: [
         if (!enabled)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(l.statusCrashOff, style: theme.textTheme.bodySmall),
-          )
+          SettingsNote(l.statusCrashOff)
         else if (crashes.isEmpty)
-          Padding(
+          SettingsNote(
+            l.statusCrashNone,
             key: const ValueKey('status-crashes-none'),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(l.statusCrashNone, style: theme.textTheme.bodySmall),
           ),
         for (final c in crashes)
           SettingsTile(
@@ -503,61 +402,48 @@ class _CrashSection extends StatelessWidget {
       context: context,
       builder: (dialog) {
         final theme = Theme.of(dialog);
-        return AlertDialog(
+        return KWindow(
           key: const ValueKey('status-crash-dialog'),
-          title: Text(
-            c.headline.isEmpty ? c.kind : c.headline,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineSmall,
-          ),
-          content: SizedBox(
-            width: 640,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(l.statusCrashSendHint, style: theme.textTheme.bodySmall),
-                const SizedBox(height: 10),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: SelectableText(
-                      text,
-                      style: const TextStyle(
-                        fontFamily: kFontFamily,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        fontSize: 12,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          maxWidth: 680,
+          title: c.headline.isEmpty ? c.kind : c.headline,
+          message: l.statusCrashSendHint,
           actions: [
-            TextButton(
+            KButton(
+              label: l.settingsDiagnosticsClose,
               onPressed: () => Navigator.of(dialog).pop(),
-              child: Text(l.settingsDiagnosticsClose),
             ),
-            TextButton(
+            KButton(
               key: const ValueKey('status-crash-copy'),
+              label: l.statusCopy,
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: text));
                 if (dialog.mounted) _say(dialog, l.statusCopied);
               },
-              child: Text(l.statusCopy),
             ),
-            FilledButton(
+            KButton(
               key: const ValueKey('status-crash-report'),
+              label: l.statusExportButton,
+              primary: true,
               autofocus: true,
               onPressed: () {
                 Navigator.of(dialog).pop();
                 unawaited(exportStatusReport(context, diagnostics));
               },
-              child: Text(l.statusExportButton),
             ),
           ],
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(dialog).height * .4,
+            ),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
         );
       },
     );
@@ -570,33 +456,27 @@ class _CrashSection extends StatelessWidget {
 bool statusIsError(String line) =>
     line.contains(' ERROR ') || line.contains(' WARN ');
 
+/// Whether the log is kept, and the way to it.
 class _LogSection extends StatelessWidget {
   const _LogSection({
     required this.diagnostics,
     required this.enabled,
     required this.lines,
-    required this.errorsOnly,
-    required this.onErrorsOnly,
-    required this.onRefresh,
+    required this.onOpen,
   });
 
   final Diagnostics diagnostics;
   final bool enabled;
-  final List<String> lines;
-  final bool errorsOnly;
-  final ValueChanged<bool> onErrorsOnly;
-  final Future<void> Function() onRefresh;
+  final int lines;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final shown = errorsOnly ? lines.where(statusIsError).toList() : lines;
     return SettingsSection(
       key: const ValueKey('status-log'),
       icon: Icons.receipt_long_outlined,
       title: l.statusLogTitle,
-      subtitle: enabled ? l.statusLogLines(lines.length) : null,
       children: [
         if (diagnostics.available)
           SettingsSwitchTile(
@@ -615,71 +495,178 @@ class _LogSection extends StatelessWidget {
               }
             },
           ),
-        if (enabled) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              KButton(
-                key: const ValueKey('status-log-errors'),
-                label: errorsOnly ? l.statusLogAll : l.statusLogErrorsOnly,
-                icon: errorsOnly
-                    ? Icons.list_rounded
-                    : Icons.error_outline_rounded,
-                onPressed: () => onErrorsOnly(!errorsOnly),
-              ),
-              KButton(
-                key: const ValueKey('status-log-refresh'),
-                label: l.statusLogRefresh,
-                icon: Icons.refresh_rounded,
-                onPressed: onRefresh,
-              ),
-              KButton(
-                key: const ValueKey('status-log-copy'),
-                label: l.statusCopy,
-                icon: Icons.copy_rounded,
-                onPressed: shown.isEmpty
-                    ? null
-                    : () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: shown.join('\n')),
-                        );
-                        if (context.mounted) _say(context, l.statusCopied);
-                      },
-              ),
-              if (diagnostics.state.hasData)
-                KButton(
-                  key: const ValueKey('status-log-clear'),
-                  label: l.settingsDiagnosticsClear,
-                  icon: Icons.delete_sweep_outlined,
-                  onPressed: () async {
-                    await diagnostics.clear();
-                    if (context.mounted) {
-                      _say(context, l.settingsDiagnosticsCleared);
-                    }
-                  },
-                ),
-            ],
+        if (enabled)
+          SettingsTile(
+            key: const ValueKey('status-log-open'),
+            icon: Icons.receipt_long_outlined,
+            title: l.statusLogOpen,
+            value: l.statusLogLines(lines),
+            onTap: onOpen,
           ),
-          const SizedBox(height: 12),
-          if (shown.isEmpty)
-            Padding(
-              key: const ValueKey('status-log-empty'),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Text(l.statusLogEmpty, style: theme.textTheme.bodySmall),
-            )
-          else
-            LogView(lines: shown),
-        ],
+        if (enabled && diagnostics.state.hasData)
+          SettingsTile(
+            key: const ValueKey('status-log-clear'),
+            icon: Icons.delete_sweep_outlined,
+            title: l.settingsDiagnosticsClear,
+            trailing: const SizedBox.shrink(),
+            onTap: () async {
+              await diagnostics.clear();
+              if (context.mounted) _say(context, l.settingsDiagnosticsCleared);
+            },
+          ),
       ],
     );
   }
 }
 
-/// The log lines in a box of their own: newest at the bottom, scrolled
-/// there on open; with focus (TV remote, keyboard) the arrows scroll it and
-/// leave it at its ends.
+/// The log on a page of its own, as wide as the window (DSN-054): newest at
+/// the bottom, opened there.
+class LogScreen extends StatefulWidget {
+  const LogScreen({super.key, required this.diagnostics});
+
+  final Diagnostics diagnostics;
+
+  @override
+  State<LogScreen> createState() => _LogScreenState();
+}
+
+class _LogScreenState extends State<LogScreen> {
+  List<String>? _lines;
+  bool _errorsOnly = false;
+  final _filters = FocusNode(
+    debugLabel: 'log-filters',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_reload());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The remote sees where it is: on the chosen filter.
+      if (!mounted || !KDensity.of(context).isTv) return;
+      _filters.traversalDescendants.firstOrNull?.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _filters.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    final lines = await widget.diagnostics.recentLog(maxLines: statusLogLines);
+    if (mounted) setState(() => _lines = lines);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final lines = _lines;
+    final shown = _errorsOnly ? lines?.where(statusIsError).toList() : lines;
+    return Scaffold(
+      key: const ValueKey('status-log-page'),
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            d.pageInsets.top + (d.isTv ? 12 : 0),
+            d.pageInsets.right,
+            16,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  if (!d.isTv) ...[
+                    IconButton(
+                      tooltip: l.commonBack,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const BackButtonIcon(),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(l.statusLogTitle, style: theme.headlineLarge),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Focus(
+                focusNode: _filters,
+                child: FocusTraversalGroup(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilterPill(
+                        key: const ValueKey('status-log-all'),
+                        label: l.statusLogAll,
+                        selected: !_errorsOnly,
+                        onTap: () => setState(() => _errorsOnly = false),
+                      ),
+                      FilterPill(
+                        key: const ValueKey('status-log-errors'),
+                        label: l.statusLogErrorsOnly,
+                        selected: _errorsOnly,
+                        onTap: () => setState(() => _errorsOnly = true),
+                      ),
+                      FilterPill(
+                        key: const ValueKey('status-log-refresh'),
+                        label: l.statusLogRefresh,
+                        icon: Icons.refresh_rounded,
+                        selected: false,
+                        onTap: _reload,
+                      ),
+                      if (shown != null && shown.isNotEmpty)
+                        FilterPill(
+                          key: const ValueKey('status-log-copy'),
+                          label: l.statusCopy,
+                          icon: Icons.copy_rounded,
+                          selected: false,
+                          onTap: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: shown.join('\n')),
+                            );
+                            if (context.mounted) _say(context, l.statusCopied);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: shown == null
+                    ? const Center(child: KWaiting(size: 44))
+                    : shown.isEmpty
+                    ? Text(
+                        l.statusLogEmpty,
+                        key: const ValueKey('status-log-empty'),
+                        style: theme.bodyLarge?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
+                      )
+                    : LogView(lines: shown),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The lines of the log, newest at the bottom, scrolled there on open; with
+/// focus (TV remote, keyboard) the arrows scroll it and leave it at its ends.
 class LogView extends StatefulWidget {
   const LogView({super.key, required this.lines});
 
@@ -691,7 +678,6 @@ class LogView extends StatefulWidget {
 
 class _LogViewState extends State<LogView> {
   final _scroll = ScrollController();
-  final _focus = FocusNode(debugLabel: 'status-log-view');
   bool _focused = false;
 
   @override
@@ -715,73 +701,49 @@ class _LogViewState extends State<LogView> {
   @override
   void dispose() {
     _scroll.dispose();
-    _focus.dispose();
     super.dispose();
-  }
-
-  KeyEventResult _key(FocusNode _, KeyEvent e) {
-    if (e is KeyUpEvent || !_scroll.hasClients) return KeyEventResult.ignored;
-    final p = _scroll.position;
-    final step = switch (e.logicalKey) {
-      LogicalKeyboardKey.arrowUp => -72.0,
-      LogicalKeyboardKey.arrowDown => 72.0,
-      LogicalKeyboardKey.pageUp => -p.viewportDimension * .9,
-      LogicalKeyboardKey.pageDown => p.viewportDimension * .9,
-      _ => 0.0,
-    };
-    if (step == 0) return KeyEventResult.ignored;
-    // At the end the arrow moves focus on (the next section).
-    if ((step < 0 && p.pixels <= p.minScrollExtent) ||
-        (step > 0 && p.pixels >= p.maxScrollExtent)) {
-      return KeyEventResult.ignored;
-    }
-    _scroll.jumpTo(
-      (p.pixels + step).clamp(p.minScrollExtent, p.maxScrollExtent),
-    );
-    return KeyEventResult.handled;
   }
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final error = KColors.statusProblem;
-    return Focus(
-      focusNode: _focus,
-      onKeyEvent: _key,
-      onFocusChange: (f) => setState(() => _focused = f),
-      child: Semantics(
-        label: context.l10n.statusLogTitle,
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+      height: 1.5,
+    );
+    return Semantics(
+      label: context.l10n.statusLogTitle,
+      child: KeyScroll(
+        controller: _scroll,
+        onFocusChange: (f) => setState(() => _focused = f),
         child: AnimatedContainer(
           key: const ValueKey('status-log-view'),
           duration: KMotion.focus,
-          height: d.isTv ? 300 : 360,
           decoration: BoxDecoration(
-            color: KColors.bgBase,
-            borderRadius: BorderRadius.circular(10),
+            color: KColors.overlay(.04),
+            borderRadius: BorderRadius.circular(d.panelRadius * .75),
             border: Border.all(
-              color: _focused ? KColors.accentSoft : KColors.stroke,
-              width: _focused ? 2 : 1,
+              color: _focused && KFocusLook.of(context)
+                  ? KColors.focusFill
+                  : KColors.overlay(.06),
+              width: 1.5,
             ),
           ),
           child: Scrollbar(
             controller: _scroll,
             child: SingleChildScrollView(
               controller: _scroll,
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(16),
               child: SelectionArea(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final line in widget.lines)
                       Text(
                         line,
-                        style: TextStyle(
-                          fontFamily: kFontFamily,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          fontSize: d.isTv ? 13 : 12,
-                          height: 1.35,
+                        style: style?.copyWith(
                           color: line.contains(' ERROR ')
-                              ? error
+                              ? KColors.statusProblem
                               : line.contains(' WARN ')
                               ? KColors.statusWarning
                               : KColors.textSecondary,

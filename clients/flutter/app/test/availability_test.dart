@@ -67,13 +67,13 @@ void main() {
       ),
     );
     await settle(t, 6);
-    expect(find.text(_en.sourcesStatusOffline), findsWidgets);
+    expect(find.textContaining(_en.sourcesStatusOffline), findsWidgets);
 
     monitor.targets = [
       for (final m in s.managedSources) _source(m.id, Availability.available),
     ];
     await settle(t, 2);
-    expect(find.text(_en.sourcesStatusOffline), findsNothing);
-    expect(find.text(_en.sourcesStatusOnline), findsWidgets);
+    expect(find.textContaining(_en.sourcesStatusOffline), findsNothing);
+    expect(find.textContaining(_en.sourcesStatusOnline), findsWidgets);
   });
 }

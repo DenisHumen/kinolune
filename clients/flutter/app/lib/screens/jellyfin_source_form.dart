@@ -22,6 +22,7 @@ import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 import '../widgets/calm_error.dart';
 import '../widgets/liquid_tabs.dart';
+import '../widgets/form_window.dart';
 
 /// The server address as typed, normalized: `http://` added when no scheme
 /// is given, no trailing slash.
@@ -241,11 +242,15 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
     _checking = true;
     try {
       if (!await link.quickConnectPoll(t.handle)) return;
+      // Left in the meantime.
+      if (_ticket != t) return;
       _poll?.cancel();
       _poll = null;
       _ticket = null;
       await _done(await link.quickConnectFinish(t.handle, name: _nameOrNull));
     } catch (e) {
+      if (_ticket != null && _ticket != t) return;
+      if (_ticket == null && _poll == null && !_busy) return;
       _cancelQuickConnect();
       _fail(e);
     } finally {
@@ -269,211 +274,170 @@ class _JellyfinSourceFormState extends State<JellyfinSourceForm> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final ticket = _ticket;
-    const gap = SizedBox(height: 12);
-    final title = _editing
-        ? l.sourcesEditTitle
-        : '${l.addSourceTitle}: ${sourceTypeLabel(l, widget.server)}';
-
-    final fields = <Widget>[
-      TextField(
-        key: const ValueKey('jellyfin-address'),
-        controller: _address,
-        enabled: ticket == null,
-        keyboardType: TextInputType.url,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: l.sourcesFormUrl,
-          hintText: l.sourcesJellyfinAddressHint,
-          errorText: _addressError(),
-          errorMaxLines: 3,
-        ),
-      ),
-      gap,
-      TextField(
-        key: const ValueKey('jellyfin-alt-addresses'),
+    final found = widget.discovered != null;
+    final others = [
+      KField(
+        fieldKey: const ValueKey('jellyfin-alt-addresses'),
+        label: l.sourcesJellyfinAltAddresses,
         controller: _alt,
-        enabled: ticket == null,
+        enabled: !_busy,
         keyboardType: TextInputType.url,
-        autocorrect: false,
         minLines: 1,
         maxLines: 3,
-        decoration: InputDecoration(
-          labelText: l.sourcesJellyfinAltAddresses,
-          helperText: l.sourcesJellyfinAltAddressesHelper,
-          helperMaxLines: 5,
-        ),
+        help: l.sourcesJellyfinAltAddressesHelper,
       ),
-      if (!_editing) ...[
-        if (!_emby) gap,
-        if (!_emby)
-          // The switch of the app, as over the seasons of a show (DSN-053).
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: LiquidTabs(
-                key: const ValueKey('jellyfin-mode'),
-                children: [
-                  for (final (mode, label) in [
-                    (_Mode.password, l.sourcesJellyfinModePassword),
-                    (_Mode.quickConnect, l.sourcesJellyfinModeQuickConnect),
-                  ])
-                    LiquidTab(
-                      label: label,
-                      selected: _mode == mode,
-                      onTap: () {
-                        if (_busy) return;
-                        setState(() {
-                          _mode = mode;
-                          _error = null;
-                        });
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
-        if (_mode == _Mode.password) ...[
-          gap,
-          TextField(
-            key: const ValueKey('jellyfin-user'),
-            controller: _user,
-            autocorrect: false,
-            decoration: InputDecoration(labelText: l.addSourceUsername),
-          ),
-          gap,
-          TextField(
-            key: const ValueKey('jellyfin-password'),
-            controller: _password,
-            obscureText: true,
-            decoration: InputDecoration(labelText: l.addSourcePassword),
-            onSubmitted: (_) => _busy ? null : _submit(),
-          ),
-        ],
-        if (ticket != null) ...[
-          gap,
-          Center(
-            child: SelectableText(
-              ticket.code,
-              key: const ValueKey('jellyfin-code'),
-              style: theme.textTheme.displaySmall?.copyWith(letterSpacing: 6),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(l.sourcesJellyfinQuickConnectHow, textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(width: 8),
-              Text(l.sourcesJellyfinQuickConnectWaiting),
-            ],
-          ),
-        ],
-        const SizedBox(height: 8),
-        if (_emby) ...[
-          Text(
-            l.sourcesEmbyLocalUserNote,
-            key: const ValueKey('emby-local-user-note'),
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 4),
-        ],
-        Text(l.sourcesJellyfinTokenNote, style: theme.textTheme.bodySmall),
-      ],
-      gap,
-      TextField(
-        key: const ValueKey('jellyfin-name'),
+      KField(
+        fieldKey: const ValueKey('jellyfin-name'),
+        label: l.addSourceDisplayName,
         controller: _name,
-        decoration: InputDecoration(labelText: l.addSourceDisplayName),
+        enabled: !_busy,
       ),
-      if (_error case final e?) ...[
-        gap,
-        if (_quickConnectOff(e))
-          CalmErrorText(
-            l.sourcesJellyfinQuickConnectUnavailable,
-            textKey: const ValueKey('jellyfin-quick-connect-off'),
-            style: theme.textTheme.bodyMedium,
-          )
-        else
-          SourceErrorView(code: e.code, detail: e.detail),
-      ],
     ];
-
-    final submitLabel = _editing
-        ? l.commonSave
-        : (_mode == _Mode.password
-              ? l.sourcesJellyfinSignIn
-              : l.sourcesJellyfinGetCode);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            widget.onBack == null ? 24 : 8,
-            20,
-            24,
-            8,
-          ),
-          child: Row(
-            children: [
-              if (widget.onBack != null)
-                IconButton(
-                  tooltip: l.commonBack,
-                  onPressed: _busy && ticket == null
-                      ? null
-                      : () {
-                          _cancelQuickConnect();
-                          widget.onBack!();
-                        },
-                  icon: const BackButtonIcon(),
-                ),
-              Expanded(
-                child: Text(title, style: theme.textTheme.headlineSmall),
-              ),
-            ],
-          ),
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: fields,
+    return FormWindow(
+      title: _editing
+          ? l.sourcesEditTitle
+          : found
+          ? widget.discovered!.name
+          : sourceTypeLabel(l, widget.server),
+      place: ticket == null,
+      // From the code back to the answers, which are still there.
+      onBack: ticket != null
+          ? () => setState(() {
+              _cancelQuickConnect();
+              _busy = false;
+            })
+          : widget.onBack == null
+          ? null
+          : () {
+              _cancelQuickConnect();
+              widget.onBack!();
+            },
+      locked: _busy && ticket == null,
+      onCancel: () {
+        _cancelQuickConnect();
+        Navigator.pop(context);
+      },
+      main: ticket != null
+          ? null
+          : FormAction(
+              key: const ValueKey('jellyfin-submit'),
+              icon: _editing
+                  ? Icons.check_rounded
+                  : _mode == _Mode.password
+                  ? Icons.login_rounded
+                  : Icons.pin_outlined,
+              busy: _busy,
+              onPressed: _submit,
+              label: _editing
+                  ? l.commonSave
+                  : _mode == _Mode.password
+                  ? l.sourcesJellyfinSignIn
+                  : l.sourcesJellyfinGetCode,
             ),
+      children: [
+        if (ticket != null)
+          WaitingCode(
+            codeKey: const ValueKey('jellyfin-code'),
+            code: ticket.code,
+            how: l.sourcesJellyfinQuickConnectHow,
+            waiting: l.sourcesJellyfinQuickConnectWaiting,
+          )
+        else ...[
+          KField(
+            fieldKey: const ValueKey('jellyfin-address'),
+            label: l.sourcesFormUrl,
+            controller: _address,
+            enabled: !_busy,
+            keyboardType: TextInputType.url,
+            hint: l.sourcesJellyfinAddressHint,
+            error: _addressError(),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              TextButton(
-                onPressed: () {
-                  _cancelQuickConnect();
-                  Navigator.pop(context);
-                },
-                child: Text(l.commonCancel),
-              ),
-              if (ticket == null)
-                FilledButton(
-                  key: const ValueKey('jellyfin-submit'),
-                  onPressed: _busy ? null : _submit,
-                  child: Text(submitLabel),
+          if (_editing)
+            ...others
+          else ...[
+            if (!_emby)
+              // The switch of the app, as over the seasons of a show.
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 18),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: LiquidTabs(
+                      key: const ValueKey('jellyfin-mode'),
+                      children: [
+                        for (final (mode, label) in [
+                          (_Mode.password, l.sourcesJellyfinModePassword),
+                          (
+                            _Mode.quickConnect,
+                            l.sourcesJellyfinModeQuickConnect,
+                          ),
+                        ])
+                          LiquidTab(
+                            label: label,
+                            selected: _mode == mode,
+                            onTap: () {
+                              if (_busy) return;
+                              setState(() {
+                                _mode = mode;
+                                _error = null;
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
+              ),
+            if (_mode == _Mode.password) ...[
+              KField(
+                fieldKey: const ValueKey('jellyfin-user'),
+                label: l.addSourceUsername,
+                controller: _user,
+                enabled: !_busy,
+              ),
+              KField(
+                fieldKey: const ValueKey('jellyfin-password'),
+                label: l.addSourcePassword,
+                controller: _password,
+                secret: true,
+                enabled: !_busy,
+                onSubmitted: (_) => _busy ? null : _submit(),
+              ),
             ],
+          ],
+        ],
+        if (_error case final e?)
+          FormTrouble(
+            child: _quickConnectOff(e)
+                ? CalmErrorText(
+                    l.sourcesJellyfinQuickConnectUnavailable,
+                    textKey: const ValueKey('jellyfin-quick-connect-off'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  )
+                : SourceErrorView(code: e.code, detail: e.detail),
           ),
-        ),
+        if (!_editing && ticket == null) ...[
+          if (_emby)
+            FormNote(
+              l.sourcesEmbyLocalUserNote,
+              key: const ValueKey('emby-local-user-note'),
+              icon: Icons.info_outline_rounded,
+              gap: 10,
+            ),
+          FormNote(
+            l.sourcesJellyfinTokenNote,
+            icon: Icons.lock_outline_rounded,
+            gap: 8,
+          ),
+          FormMore(
+            rowKey: const ValueKey('jellyfin-more'),
+            title: l.sourcesMoreServer,
+            detail: l.sourcesMoreServerHint,
+            children: others,
+          ),
+        ],
       ],
     );
   }

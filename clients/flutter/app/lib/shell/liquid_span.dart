@@ -183,12 +183,16 @@ class BarsStepBack extends StatefulWidget {
 class _BarsStepBackState extends State<BarsStepBack> {
   double _way = 0;
 
+  /// Where the page was scrolled last.
+  BuildContext? _page;
+
   bool _onScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return false;
     if (n is UserScrollNotification && n.direction == ScrollDirection.idle) {
       _way = 0;
     }
     if (n is! ScrollUpdateNotification) return false;
+    _page = n.context;
     widget.scrolled.value = n.metrics.pixels > BarsStepBack.scrolledFrom;
     final by = n.scrollDelta ?? 0;
     if (n.metrics.pixels < BarsStepBack._keep) {
@@ -209,11 +213,31 @@ class _BarsStepBackState extends State<BarsStepBack> {
     if (widget.back.value != v) widget.back.value = v;
   }
 
+  /// What is on the page became too short to scroll (another tab of it):
+  /// nobody scrolls back, yet it stands at its top. Only the page that was
+  /// scrolled: one that opens over it is laid out with nothing in it first.
+  bool _onMetrics(ScrollMetricsNotification n) {
+    final m = n.metrics;
+    if (!identical(n.context, _page) ||
+        m.axis != Axis.vertical ||
+        m.maxScrollExtent > BarsStepBack.scrolledFrom ||
+        !TickerMode.getValuesNotifier(n.context).value.enabled) {
+      return false;
+    }
+    _way = 0;
+    widget.scrolled.value = false;
+    _set(false);
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) =>
       NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
-        child: widget.child,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetrics,
+          child: widget.child,
+        ),
       );
 }
 

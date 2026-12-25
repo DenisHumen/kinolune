@@ -52,7 +52,7 @@ void main() {
       await settle(t, 6);
       if (name == 'desktop') await capture(t, '02-kinds-$name');
 
-      await t.tap(find.text(ru.sourcesTypeSftp));
+      await pickSourceKind(t, SourceType.sftp);
       await settle(t, 6);
       await _enter(t, 'source-url', 'sftp://nas.local/srv/media');
       await _enter(t, 'source-user', 'anna');
@@ -94,7 +94,7 @@ void main() {
       await t.ensureVisible(find.text(ru.addSourceTitle).first);
       await t.tap(find.text(ru.addSourceTitle).first);
       await settle(t, 6);
-      await t.tap(find.text(ru.sourcesTypeFtp));
+      await pickSourceKind(t, SourceType.ftp);
       await settle(t, 6);
       await _enter(t, 'source-url', 'ftpes://nas.local/video');
       await _enter(t, 'source-user', 'anna');

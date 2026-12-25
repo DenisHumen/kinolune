@@ -21,7 +21,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_backend.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
-import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/screens/detail_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -93,8 +93,7 @@ Future<void> _comeBack(WidgetTester t) async {
 }
 
 String _label(WidgetTester t) => switch (t.widget(_follow.first)) {
-  KButton(:final label) => label,
-  IconButton(:final tooltip) => tooltip!,
+  DetailRoundButton(:final label) => label,
   _ => throw StateError('no follow button'),
 };
 
@@ -192,10 +191,13 @@ void main() {
     expect(_follow, findsNothing);
     final star = find.byKey(const ValueKey('twitch-channel-favorite'));
     final l = t.element(star).l10n;
-    expect(t.widget<KButton>(star).label, l.twitchAddFavorite);
+    expect(t.widget<DetailRoundButton>(star).label, l.twitchAddFavorite);
     await _tap(t, star);
     expect(services.twitch.isFavorite(_login), isTrue);
-    expect(t.widget<KButton>(star).label, l.twitchInKinoluneFavorites);
+    expect(
+      t.widget<DetailRoundButton>(star).label,
+      l.twitchInKinoluneFavorites,
+    );
     expect(opened, isEmpty);
     await _close(t);
   });

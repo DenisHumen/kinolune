@@ -14,10 +14,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
+import '../../../widgets/focusable.dart';
 import '../../../widgets/named_field.dart';
+import '../../../widgets/thing_row.dart' show RowButton;
 import 'chat_autocomplete.dart';
 import 'chat_controller.dart';
 import 'chat_model.dart';
@@ -260,14 +263,23 @@ class TwitchChatInputState extends State<TwitchChatInput> {
     final children = <Widget>[];
     if (modes.isNotEmpty) {
       children.add(
-        Container(
+        Padding(
           key: const ValueKey('twitch-chat-modes'),
-          width: double.infinity,
-          color: KColors.accent.withValues(alpha: .12),
           padding: style.padding.add(
             EdgeInsets.symmetric(vertical: style.lineGap),
           ),
-          child: Text(modes.join(' · '), style: small),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                size: style.fontSize * 1.1,
+                color: style.secondary,
+              ),
+              SizedBox(width: style.fontSize * .5),
+              Expanded(child: Text(modes.join(' · '), style: small)),
+            ],
+          ),
         ),
       );
     }
@@ -302,7 +314,7 @@ class TwitchChatInputState extends State<TwitchChatInput> {
       );
     }
     return ColoredBox(
-      color: style.background,
+      color: style.fill,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -321,7 +333,11 @@ class TwitchChatInputState extends State<TwitchChatInput> {
     final text = reply.plainText;
     return Container(
       key: const ValueKey('twitch-chat-reply-bar'),
-      color: KColors.bgElevated2,
+      margin: style.padding,
+      decoration: BoxDecoration(
+        color: KColors.overlay(.09),
+        borderRadius: BorderRadius.circular(style.fontSize),
+      ),
       padding: EdgeInsetsDirectional.only(
         start: style.padding.left,
         top: style.lineGap / 2,
@@ -332,7 +348,7 @@ class TwitchChatInputState extends State<TwitchChatInput> {
           Icon(
             Icons.reply_rounded,
             size: style.fontSize * 1.1,
-            color: KColors.accentSoft,
+            color: style.text,
           ),
           SizedBox(width: style.fontSize * .4),
           Expanded(
@@ -355,11 +371,10 @@ class TwitchChatInputState extends State<TwitchChatInput> {
               style: small,
             ),
           ),
-          IconButton(
+          RowButton(
             key: const ValueKey('twitch-chat-reply-cancel'),
-            tooltip: l.twitchChatUxCancelReply,
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close_rounded),
+            label: l.twitchChatUxCancelReply,
+            icon: Icons.close_rounded,
             onPressed: _c.cancelReply,
           ),
         ],
@@ -379,10 +394,11 @@ class TwitchChatInputState extends State<TwitchChatInput> {
           ),
         ),
         if (action != null)
-          TextButton(
-            onPressed: action,
-            child: Text(
-              signedIn ? l.twitchChatAllowSending : l.twitchChatSignIn,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            child: KButton(
+              onPressed: action,
+              label: signedIn ? l.twitchChatAllowSending : l.twitchChatSignIn,
             ),
           ),
       ],
@@ -419,61 +435,189 @@ class TwitchChatInputState extends State<TwitchChatInput> {
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _send(),
               style: style.body,
-              decoration: InputDecoration(
-                hintText: l.twitchChatInputHint,
-                isDense: true,
-              ),
+              decoration: _capsule(context, l, blocked),
             ),
           ),
-        ),
-        IconButton(
-          key: const ValueKey('twitch-chat-send'),
-          tooltip: l.twitchChatSend,
-          onPressed: blocked ? null : _send,
-          icon: const Icon(Icons.send_rounded),
         ),
       ],
     );
   }
 
-  Widget _suggestionList(ChatStyle style) => ConstrainedBox(
-    constraints: BoxConstraints(maxHeight: style.fontSize * 2.4 * 5),
-    child: Material(
-      color: KColors.bgElevated2,
-      child: ListView.builder(
-        key: const ValueKey('twitch-chat-suggestions'),
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        itemCount: _suggestions.length,
-        itemBuilder: (context, i) {
-          final s = _suggestions[i];
-          final emote = s.emote;
-          final img = emote == null ? null : _c.image(emote.key);
-          return ListTile(
-            dense: true,
-            selected: i == _selected,
-            leading: emote == null
-                ? const Icon(Icons.alternate_email_rounded)
-                : (img == null
-                      ? const Icon(Icons.emoji_emotions_outlined)
-                      : Image(
-                          image: ResizeImage(
-                            FileImage(File(img.path)),
-                            height:
-                                (style.emoteHeight *
-                                        MediaQuery.devicePixelRatioOf(context))
-                                    .round(),
-                            policy: ResizeImagePolicy.fit,
-                          ),
+  /// The field and «Send» are one capsule.
+  InputDecoration _capsule(
+    BuildContext context,
+    AppLocalizations l,
+    bool blocked,
+  ) {
+    OutlineInputBorder line(Color c) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(24),
+      borderSide: BorderSide(color: c),
+    );
+    return InputDecoration(
+      hintText: l.twitchChatInputHint,
+      isDense: true,
+      filled: true,
+      fillColor: KColors.overlay(.09),
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 13, 0, 13),
+      border: line(KColors.overlay(0)),
+      enabledBorder: line(KColors.overlay(0)),
+      focusedBorder: line(KColors.overlay(.34)),
+      suffixIconConstraints: const BoxConstraints(minHeight: 48, minWidth: 51),
+      suffixIcon: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 3),
+        child: ValueListenableBuilder(
+          valueListenable: _text,
+          builder: (context, value, _) => _Send(
+            label: l.twitchChatSend,
+            ready: value.text.trim().isNotEmpty,
+            onPressed: blocked ? null : _send,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _suggestionList(ChatStyle style) => Padding(
+    padding: style.padding,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: style.fontSize * 2.8 * 5),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(style.fontSize),
+        child: ColoredBox(
+          color: KColors.bgElevated2,
+          child: ListView.builder(
+            key: const ValueKey('twitch-chat-suggestions'),
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(4),
+            itemCount: _suggestions.length,
+            itemBuilder: (context, i) {
+              final s = _suggestions[i];
+              final emote = s.emote;
+              final img = emote == null ? null : _c.image(emote.key);
+              return Semantics(
+                selected: i == _selected,
+                child: KFocusable(
+                  onActivate: () => _accept(s),
+                  light: false,
+                  shadow: false,
+                  focusScale: 1,
+                  radius: style.fontSize * .75,
+                  semanticLabel: s.label,
+                  builder: (context, active) => Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: style.fontSize * .7,
+                      vertical: style.fontSize * .35,
+                    ),
+                    decoration: BoxDecoration(
+                      color: KColors.overlay(
+                        i == _selected || active ? .14 : 0,
+                      ),
+                      borderRadius: BorderRadius.circular(style.fontSize * .75),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: style.emoteHeight * 1.2,
                           height: style.emoteHeight,
-                        )),
-            title: Text(s.label, style: style.body),
-            onTap: () => _accept(s),
-          );
-        },
+                          child: img == null
+                              ? Icon(
+                                  emote == null
+                                      ? Icons.alternate_email_rounded
+                                      : Icons.emoji_emotions_outlined,
+                                  size: style.fontSize * 1.3,
+                                  color: style.secondary,
+                                )
+                              : Image(
+                                  image: ResizeImage(
+                                    FileImage(File(img.path)),
+                                    height:
+                                        (style.emoteHeight *
+                                                MediaQuery.devicePixelRatioOf(
+                                                  context,
+                                                ))
+                                            .round(),
+                                    policy: ResizeImagePolicy.fit,
+                                  ),
+                                ),
+                        ),
+                        SizedBox(width: style.fontSize * .6),
+                        Expanded(
+                          child: ExcludeSemantics(
+                            child: Text(
+                              s.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style.body,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
       ),
     ),
   );
+}
+
+/// «Send» at the end of the field: a white disc once there is something to
+/// send, a quiet sign before.
+class _Send extends StatelessWidget {
+  const _Send({
+    required this.label,
+    required this.ready,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool ready;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = ready && onPressed != null;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        enabled: onPressed != null,
+        child: KFocusable(
+          key: const ValueKey('twitch-chat-send'),
+          onActivate: onPressed,
+          radius: 999,
+          light: false,
+          semanticLabel: label,
+          builder: (context, active) => SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: AnimatedContainer(
+                duration: PaMotion.of(context).duration(KMotion.focus),
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: lit ? KColors.focusFill : KColors.overlay(0),
+                ),
+                child: Icon(
+                  Icons.arrow_upward_rounded,
+                  size: 20,
+                  color: lit
+                      ? KColors.focusLabel
+                      : KColors.textPrimary.withValues(
+                          alpha: onPressed == null ? .35 : .72,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Room modes as short texts, in a fixed order.

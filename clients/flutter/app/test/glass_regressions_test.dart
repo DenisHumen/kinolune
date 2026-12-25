@@ -284,6 +284,10 @@ void main() {
           testApp(services, formFactor: ff, section: Section.twitch),
         );
         await settle(t, 20);
+        await t.ensureVisible(
+          find.byKey(const ValueKey('twitch-row-favorites')),
+        );
+        await settle(t, 4);
         final add = find.byKey(const ValueKey('twitch-favorite-add'));
         await t.scrollUntilVisible(
           add,

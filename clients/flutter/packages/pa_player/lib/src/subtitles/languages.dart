@@ -57,3 +57,45 @@ String? normalizeLanguage(String? tag) {
   if (cut > 0) t = t.substring(0, cut);
   return _byAlias[t];
 }
+
+/// The own names of the languages above: a name in its own language needs no
+/// translation.
+const Map<String, String> _ownNames = {
+  'rus': 'Русский',
+  'eng': 'English',
+  'ukr': 'Українська',
+  'bel': 'Беларуская',
+  'kaz': 'Қазақша',
+  'jpn': '日本語',
+  'ger': 'Deutsch',
+  'fre': 'Français',
+  'spa': 'Español',
+  'ita': 'Italiano',
+  'por': 'Português',
+  'chi': '中文',
+  'kor': '한국어',
+  'pol': 'Polski',
+  'cze': 'Čeština',
+  'dut': 'Nederlands',
+  'swe': 'Svenska',
+  'nor': 'Norsk',
+  'dan': 'Dansk',
+  'fin': 'Suomi',
+  'tur': 'Türkçe',
+  'ara': 'العربية',
+  'heb': 'עברית',
+  'hin': 'हिन्दी',
+  'gre': 'Ελληνικά',
+  'hun': 'Magyar',
+  'rum': 'Română',
+  'bul': 'Български',
+  'srp': 'Српски',
+  'hrv': 'Hrvatski',
+  'tha': 'ไทย',
+  'vie': 'Tiếng Việt',
+  'ind': 'Bahasa Indonesia',
+};
+
+/// The own name of the language of [tag] (any form [normalizeLanguage]
+/// reads), else [tag] itself.
+String ownLanguageName(String tag) => _ownNames[normalizeLanguage(tag)] ?? tag;

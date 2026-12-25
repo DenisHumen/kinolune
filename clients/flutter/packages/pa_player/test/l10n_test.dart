@@ -267,6 +267,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(NowPlayingScreen), findsOneWidget);
     expect(find.text('Сейчас играет'), findsOneWidget);
+    await t.tap(find.byTooltip('Показать очередь'));
+    await t.pumpAndSettle();
     expect(find.text('Далее'), findsOneWidget);
     expect(find.byTooltip('Повтор выключен'), findsOneWidget);
     await t.pumpWidget(const SizedBox());

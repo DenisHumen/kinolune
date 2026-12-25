@@ -36,8 +36,7 @@ Future<FakeSourceManager> _openForm(
   await settle(tester);
   await tester.tap(find.text(en.addSourceTitle).first);
   await settle(tester, 4);
-  await tester.ensureVisible(find.text(en.sourcesTypeSubsonic));
-  await tester.tap(find.text(en.sourcesTypeSubsonic));
+  await pickSourceKind(tester, SourceType.subsonic);
   await settle(tester, 4);
   return manager;
 }

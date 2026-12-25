@@ -16,6 +16,9 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/k_window.dart';
 
 /// The section; nothing for music or unknown items.
 class KnowledgeSection extends StatefulWidget {
@@ -78,20 +81,22 @@ class _KnowledgeSectionState extends State<KnowledgeSection> {
     final l = context.l10n;
     return await showKDialog<bool>(
           context: context,
-          builder: (c) => AlertDialog(
+          builder: (c) => KWindow(
             key: const ValueKey('knowledge-replace-dialog'),
-            title: Text(l.reviewNfoReplaceTitle),
-            content: Text(l.reviewNfoReplaceBody),
+            title: l.reviewNfoReplaceTitle,
+            message: l.reviewNfoReplaceBody,
             actions: [
-              TextButton(
+              KButton(
                 key: const ValueKey('knowledge-replace-cancel'),
+                autofocus: KDensity.of(c).isTv,
                 onPressed: () => Navigator.pop(c, false),
-                child: Text(l.commonCancel),
+                label: l.commonCancel,
               ),
-              FilledButton(
+              KButton(
                 key: const ValueKey('knowledge-replace-ok'),
+                primary: true,
                 onPressed: () => Navigator.pop(c, true),
-                child: Text(l.reviewNfoReplace),
+                label: l.reviewNfoReplace,
               ),
             ],
           ),
@@ -125,76 +130,86 @@ class _KnowledgeSectionState extends State<KnowledgeSection> {
     final p = _plan;
     if (p == null) return const SizedBox.shrink();
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final small = theme.textTheme.bodySmall;
-    final quiet = small?.copyWith(color: KColors.textTertiary);
+    final quiet = rowDetailStyle(context);
+    Widget words(String text, Key key) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(text, key: key, style: quiet),
+    );
+    Widget row({
+      required Key key,
+      required IconData icon,
+      required String title,
+      required List<String> what,
+      required VoidCallback onTap,
+    }) => FormOutset(
+      child: ThingRow(
+        key: key,
+        picture: ThingPicture(icon: icon),
+        title: title,
+        detail: what.join('\n'),
+        detailLines: 6,
+        enabled: !_busy,
+        onTap: onTap,
+      ),
+    );
     return FocusTraversalGroup(
-      child: Column(
+      child: FormMore(
         key: const ValueKey('knowledge'),
-        crossAxisAlignment: CrossAxisAlignment.start,
+        rowKey: const ValueKey('knowledge-open'),
+        title: l.reviewKnowledgeSection,
+        detail: l.reviewKnowledgeShort,
         children: [
-          Text(l.reviewKnowledgeSection, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(l.reviewKnowledgeHint, style: small),
-          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(l.reviewKnowledgeHint, style: quiet),
+          ),
           if (p.ids.isEmpty)
-            Text(
-              l.reviewKnowledgeNoIds,
-              key: const ValueKey('knowledge-no-ids'),
-              style: small,
-            )
+            words(l.reviewKnowledgeNoIds, const ValueKey('knowledge-no-ids'))
           else ...[
-            if (p.nfoPaths.isNotEmpty) ...[
-              KButton(
+            if (p.nfoPaths.isNotEmpty)
+              row(
                 key: const ValueKey('knowledge-nfo'),
-                label: l.reviewNfoExport,
                 icon: Icons.description_outlined,
-                onPressed: _busy ? null : _export,
+                title: l.reviewNfoExport,
+                what: [
+                  for (final path in p.nfoPaths)
+                    p.existingNfo.contains(path)
+                        ? l.reviewNfoExists(path)
+                        : path,
+                ],
+                onTap: _export,
               ),
-              const SizedBox(height: 4),
-              for (final path in p.nfoPaths)
-                Text(
-                  p.existingNfo.contains(path) ? l.reviewNfoExists(path) : path,
-                  style: quiet,
-                ),
-            ],
-            if (p.renames.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              KButton(
+            if (p.renames.isNotEmpty)
+              row(
                 key: const ValueKey('knowledge-rename'),
-                label: l.reviewIdRename,
-                icon: Icons.drive_file_rename_outline,
-                onPressed: _busy ? null : _rename,
+                icon: Icons.drive_file_rename_outline_rounded,
+                title: l.reviewIdRename,
+                what: [
+                  for (final (_, name) in p.renames) l.reviewIdRenameHint(name),
+                ],
+                onTap: _rename,
               ),
-              const SizedBox(height: 4),
-              for (final (_, name) in p.renames)
-                Text(l.reviewIdRenameHint(name), style: quiet),
-            ],
             if (p.nfoPaths.isEmpty && p.renames.isEmpty && !p.readOnly)
-              Text(
+              words(
                 l.reviewKnowledgeNowhere,
-                key: const ValueKey('knowledge-nowhere'),
-                style: small,
+                const ValueKey('knowledge-nowhere'),
               ),
           ],
           if (p.readOnly)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                l.reviewKnowledgeReadOnly,
-                key: const ValueKey('knowledge-read-only'),
-                style: small,
-              ),
+            words(
+              l.reviewKnowledgeReadOnly,
+              const ValueKey('knowledge-read-only'),
             ),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(bottom: 12),
               child: CalmErrorText(
                 _error!,
                 textKey: const ValueKey('knowledge-error'),
-                style: small,
+                style: quiet,
               ),
             ),
+          const SizedBox(height: 8),
         ],
       ),
     );

@@ -123,10 +123,12 @@ void main() {
 
       final list = t
           .state<ScrollableState>(
-            find.descendant(
-              of: _key('files-list'),
-              matching: find.byType(Scrollable),
-            ),
+            find
+                .ancestor(
+                  of: _key('files-list'),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
           )
           .position;
       list.jumpTo(list.maxScrollExtent);
@@ -187,10 +189,12 @@ void main() {
 
       final list = t
           .state<ScrollableState>(
-            find.descendant(
-              of: _key('files-list'),
-              matching: find.byType(Scrollable),
-            ),
+            find
+                .ancestor(
+                  of: _key('files-list'),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
           )
           .position;
       list.jumpTo(list.maxScrollExtent);
@@ -198,14 +202,15 @@ void main() {
       list.jumpTo(list.maxScrollExtent);
       await settle(t);
       expect(_key('files-menu-Folder 39').hitTestable(), findsOneWidget);
+      list.jumpTo(0);
+      await settle(t);
 
-      // The music stops: the card and the button come down together.
+      // The music stops: the card comes down.
       s.music.pause();
       await s.music.stop();
       await settle(t);
       expect(_key('now-playing-bar'), findsNothing);
       expect(t.getRect(_card).top, greaterThan(card.top));
-      expect(t.getRect(_key('files-upload')).top, greaterThan(upload.top));
       expect(_key('files-upload').hitTestable(), findsOneWidget);
     });
   }

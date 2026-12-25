@@ -117,6 +117,11 @@ void main() {
         // Several seasons: their tabs are a capsule of their own.
         expect(find.byKey(const ValueKey('season-tabs')), findsOneWidget);
         await count('show');
+        // DSN-054: the pages that joined the look later.
+        for (final s in [Section.music, Section.search, Section.settings]) {
+          await open(s);
+          await count(s.name);
+        }
         await open(Section.movies);
         await count('movies');
         final poster = find.byWidgetPredicate(
@@ -138,7 +143,7 @@ void main() {
         }
         for (final MapEntry(key: page, value: n) in seen.entries) {
           // A weak device blurs nothing at all.
-          final most = weak ? 0 : _most[page]![name]!;
+          final most = weak ? 0 : _most[page]?[name] ?? 3;
           expect(n, lessThanOrEqualTo(most), reason: '$page, $device');
         }
         await t.pumpWidget(const SizedBox());

@@ -241,14 +241,20 @@ void main() {
           testApp(services, section: Section.twitch, formFactor: form),
         );
         await settle(t);
-        final card = find
-            .byKey(const ValueKey('twitch-live-viewers-pixelheron'))
-            .first;
+        // On a phone the most watched stream stands over the page only.
+        final card = find.byKey(
+          ValueKey(
+            form == FormFactor.phone
+                ? 'twitch-lead-viewers-pixelheron'
+                : 'twitch-live-viewers-pixelheron',
+          ),
+        );
         expect(card, findsOneWidget);
         expect(count(t, card).value, 18400);
         expect(count(t, card).compact, isTrue);
+        // On a card the red dot says what the number is.
         expect(
-          find.descendant(of: card, matching: find.byIcon(liveViewersIcon)),
+          find.ancestor(of: card, matching: find.byType(LiveMark)),
           findsOneWidget,
         );
         // Twitch counts more viewers: the next poll rolls the number.
