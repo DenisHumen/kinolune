@@ -28,4 +28,4 @@ if [[ -f /usr/lib/alpha-media/BUILDINFO.txt ]]; then
     cp /usr/lib/alpha-media/BUILDINFO.txt "${dir}/ffmpeg.txt"
 fi
 chmod 0644 "${dir}"/*
-test -s "${dir}/README.txt"
+test -s "${dir}/README.md"

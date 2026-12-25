@@ -127,7 +127,7 @@ hits="$(grep -l '^countme[[:space:]]*=[[:space:]]*1' /etc/yum.repos.d/*.repo /us
 [ -z "${hits}" ] && ok "no counting of installations" || bad "countme=1 in ${hits}"
 # BUG-388: what the image is made of and where its source code is.
 src=/usr/share/kinolune-os/sources
-[ -s "$src/README.txt" ] || bad "no notice about the source code"
+[ -s "$src/README.md" ] || bad "no notice about the source code"
 missing="$(rpm -qa --qf '%{SOURCERPM}\t%{NAME}\n' | grep -v '^(none)' | while IFS="$(printf '\t')" read -r s p; do
     grep -q -F "$(printf '%s\t%s\t' "$s" "$p")" "$src/packages.tsv" 2>/dev/null || echo "$p"; done | head -5)"
 [ -z "${missing}" ] && ok "$(($(wc -l < "$src/packages.tsv") - 1)) packages in the list of sources" \
