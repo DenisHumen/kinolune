@@ -70,7 +70,7 @@ class GitHub:
             return {"total_count": len(runs), "check_runs": runs}
         if path.startswith("actions/runs?"):
             branch = path.split("branch=")[1]
-            return {"workflow_runs": [r for r in self.runs if r["branch"] == branch and r["id"] not in self.stopped]}
+            return {"workflow_runs": [dict(r) for r in self.runs if r["branch"] == branch and r["id"] not in self.stopped]}
         if what == "actions":
             self.stopped.append(path.split("/")[2])
             return None
@@ -274,6 +274,30 @@ class Landing(unittest.TestCase):
         self.land(1, 2)
         self.assertEqual(self.on_main("a"), "1\n2\nsolved\n4\n5")
 
+    def test_a_solved_chain_goes_on_after_a_stop(self) -> None:
+        for revert in (True, False):
+            with self.subTest(revert=revert):
+                self.setUp()
+                self.save("one", {"b": "one\n"}, "main")
+                self.save("two", {"a": "1\n2\ntwo\n4\n5\n"}, "one")
+                self.hub.open(1, "one")
+                self.land(1)
+                self.elsewhere({"a": "1\n2\nother\n4\n5\n"})
+                self.git.run("checkout", "-q", "two")
+                self.git.run("merge", "-q", "-m", "take main", "other", ok=(0, 1))
+                self.save("two", {"a": "1\n2\nsolved\n4\n5\n"})
+                last = {"three": "x\n"} if revert else {"a": "1\n2\nlast\n4\n5\n"}
+                self.save("three", last, "two")
+                self.hub.open(2, "two")
+                self.hub.open(3, "three")
+                self.hub.refusals = {3: 99}
+                self.refused("#3 not merged", 1, 2, 3)
+                self.hub.refusals = {}
+                if revert:
+                    self.elsewhere({"a": "1\n2\nother\n4\n5\n"}, "revert")
+                self.land(1, 2, 3)
+                self.assertEqual(self.on_main("a").split()[2], "other" if revert else "last")
+
     def test_a_revert_just_before_the_merge_is_kept(self) -> None:
         self.save("one", {"b": "one\n"}, "main")
         self.save("two", {"two": "x\n"}, "one")
@@ -298,6 +322,8 @@ class Landing(unittest.TestCase):
                 self.hub.refusals = {number: 99}
                 self.refused(f"#{number} not merged, run this again", 1, 2, 3)
                 self.assertTrue(self.hub.pushed(number))
+                # The push has stopped the heavy jobs that still ran.
+                self.hub.checks[number] = {**GREEN, "nextest": ("completed", "cancelled"), "all-green": ("completed", "failure")}
                 self.elsewhere({"b": "later\n"})
                 self.refused(f"#{number} not merged", 1, 2, 3)
                 self.hub.refusals = {}
@@ -378,6 +404,23 @@ class Landing(unittest.TestCase):
         self.refused("#2 failed: clippy", 1, 2, 3)
         self.hub.checks[2] = {}
         self.refused("#2: no green DCO", 1, 2, 3)
+
+    def test_a_run_that_starts_while_looking_holds_it(self) -> None:
+        self.chain()
+        self.run_of("three", "7", "Rust", "pending", self.hub.prs[3]["head"]["sha"])
+        checks = self.lander.checks
+
+        def starts(sha: str) -> dict:
+            found = checks(sha)
+            self.hub.runs[0]["status"] = "in_progress"
+            return found
+
+        self.lander.checks = starts
+        self.refused("waits for Rust", 1, 2, 3)
+
+    def test_no_answer_is_a_stop(self) -> None:
+        with self.assertRaisesRegex(land.Stop, "no answer in 0 s"):
+            land.run_tool(["sleep", "5"], timeout=0)
 
     # What is no chain
 

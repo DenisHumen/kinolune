@@ -56,11 +56,16 @@ class Stop(Exception):
     """Why nothing more is landed."""
 
 
+def run_tool(command: list[str], timeout: int, **how: Any) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, **how)
+    except subprocess.TimeoutExpired:
+        raise Stop(f"{' '.join(command[:3])}: no answer in {timeout} s, run this again") from None
+
+
 def gh(path: str, *args: str) -> Any:
     """`gh api` on the repository."""
-    done = subprocess.run(
-        ["gh", "api", f"repos/{REPO}/{path}", *args], capture_output=True, text=True, timeout=60
-    )
+    done = run_tool(["gh", "api", f"repos/{REPO}/{path}", *args], timeout=60)
     if done.returncode:
         raise Stop(f"gh api {path}: {(done.stderr or done.stdout).strip()[:300]}")
     return json.loads(done.stdout) if done.stdout.strip() else None
@@ -71,7 +76,7 @@ class Git:
         self.cwd, self.remote = cwd, remote
 
     def run(self, *args: str, ok: tuple[int, ...] = (0,), text: str | None = None) -> tuple[int, str]:
-        done = subprocess.run(["git", *args], cwd=self.cwd, capture_output=True, text=True, input=text, timeout=120)
+        done = run_tool(["git", *args], timeout=120, cwd=self.cwd, input=text)
         if done.returncode not in ok:
             raise Stop(f"git {args[0]}: {(done.stderr or done.stdout).strip()[:300]}")
         return done.returncode, done.stdout.strip()
@@ -191,8 +196,13 @@ class Lander:
             if pr["merged"]:
                 continue
             last = pr is prs[-1]
-            n, checks = pr["number"], self.checks(pr["content"])
-            bad = sorted(name for name, (_, end) in checks.items() if end in BAD and (last or name not in SUMMARIES))
+            # The runs first: one that starts in between then shows its checks.
+            n, runs = pr["number"], self.runs(pr) if last else []
+            checks = self.checks(pr["content"])
+            # The push of an earlier try has stopped the heavy jobs of the
+            # tested commit, and that alone makes a summary red.
+            whole = last and pr["content"] == pr["head"]["sha"]
+            bad = sorted(name for name, (_, end) in checks.items() if end in BAD and (whole or name not in SUMMARIES))
             if bad:
                 raise Stop(f"#{n} failed: {', '.join(bad)}")
             for must in MUST if last else MUST[:1]:
@@ -210,7 +220,7 @@ class Lander:
             # A run that waits for its turn has no checks to show yet.
             waiting = [
                 r["name"]
-                for r in self.runs(pr)
+                for r in runs
                 if r["head_sha"] == pr["content"]
                 and r["status"] in ("pending", "waiting", "requested")
                 and r["name"] not in NOT_CHECKS
@@ -248,9 +258,9 @@ class Lander:
         before = start  # What the chain up to here makes of `start`.
         for pr in prs:
             n = pr["number"]
-            if not pr["merged"] and not self.git.contains(start, self.git.newest_shared(main, pr["content"])):
+            if not self.git.contains(start, self.git.newest_shared(main, pr["content"])):
                 # The branch took a newer main, with what landed before it.
-                start = before = main
+                start = before = self.git.parent(pr["merge_commit_sha"]) if pr["merged"] else main
             tree = self.git.merge(start, pr["content"])
             if tree is None:
                 raise Stop(f"#{n} conflicts with main: merge main into it")
