@@ -14,6 +14,8 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../screens/title_facts.dart';
 import '../theme/kinolune_theme.dart';
+import 'cards.dart' show KProgressBar;
+import 'focusable.dart' show KButton;
 import 'preview_stills.dart';
 
 /// Content of the preview popup of [item].
@@ -100,46 +102,35 @@ class KItemPreview extends StatelessWidget {
               ),
             ),
           ],
-          if (progress case final p?) ...[
+          // The ring of the button shows how far it was watched; without a
+          // button there is the bar.
+          if (progress case final p? when onPlay == null) ...[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                value: p.clamp(0, 1),
-                minHeight: 4,
-                color: KColors.accent,
-                backgroundColor: KColors.overlay(.18),
-              ),
-            ),
+            KProgressBar(value: p),
           ],
           if (onPlay != null || onDetails != null) ...[
             const SizedBox(height: 14),
             Wrap(
-              spacing: 8,
+              spacing: 10,
               runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (onPlay case final play?)
-                  FilledButton.icon(
+                  KButton(
                     key: const ValueKey('card-preview-play'),
+                    label: l.commonPlay,
+                    icon: Icons.play_arrow_rounded,
+                    primary: true,
+                    lens: true,
+                    progress: progress?.clamp(0, 1),
                     onPressed: play,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: KColors.accent,
-                      foregroundColor: KColors.onAccent,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                    label: Text(l.commonPlay),
                   ),
                 if (onDetails case final open?)
-                  TextButton(
+                  KButton(
                     key: const ValueKey('card-preview-details'),
+                    label: l.homeDetails,
+                    tall: true,
                     onPressed: open,
-                    style: TextButton.styleFrom(
-                      foregroundColor: KColors.textPrimary,
-                      backgroundColor: KColors.overlay(.1),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    child: Text(l.homeDetails),
                   ),
               ],
             ),

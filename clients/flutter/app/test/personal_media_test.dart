@@ -165,6 +165,7 @@ void main() {
     );
     await t.tap(poster.first, buttons: kSecondaryMouseButton);
     await settle(t, 4);
+    await openMenuMore(t);
     await t.tap(_key('item-menu-personal'));
     await settle(t, 4);
     // Two libraries: choose the one without a lock.

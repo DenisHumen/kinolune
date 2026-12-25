@@ -270,7 +270,8 @@ void main() {
       expect(_playLabel(t), 'Resume S2 · E1');
       // The tab of the episode to resume is open (on TV below the fold).
       if (ff != FormFactor.tv) expect(_cards(t), ['e-2-1', 'e-2-2']);
-      expect(find.byKey(const ValueKey('show-resume-source')), findsOneWidget);
+      // DSN-054: only a place from another device is named under the button.
+      expect(find.byKey(const ValueKey('show-resume-source')), findsNothing);
       await _close(t);
     });
   }

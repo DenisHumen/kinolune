@@ -738,7 +738,16 @@ void main() {
       await t.tap(find.byKey(showAllEpisodesKey));
       await settle(t, 8);
       expect(find.byType(SeasonEpisodesScreen), findsOneWidget);
-      expect(find.text('Long Voyage · Season 1'), findsOneWidget);
+      // DSN-054: a phone names the season, the show is a step back.
+      expect(
+        find.descendant(
+          of: find.byType(SeasonEpisodesScreen),
+          matching: find.text(
+            name == 'phone' ? 'Season 1' : 'Long Voyage · Season 1',
+          ),
+        ),
+        findsOneWidget,
+      );
       final grid = find
           .descendant(
             of: find.byType(SeasonEpisodesScreen),

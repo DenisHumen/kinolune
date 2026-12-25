@@ -425,69 +425,69 @@ void main() {
   });
 
   group('context menu', () {
-    testWidgets('right click: entries, "soon" ones disabled, (un)watched', (
-      t,
-    ) async {
-      await _pump(t, await _services(_items, progress: _progress));
-      await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
-      await settle(t, 4);
-      for (final a in [
-        'play',
-        'markWatched',
-        'favorite',
-        'playlist',
-        'editMetadata',
-        'download',
-      ]) {
-        expect(find.byKey(ValueKey('item-menu-$a')), findsOneWidget, reason: a);
-      }
-      // QA-015: no "Delete" until the library can delete.
-      expect(find.byKey(const ValueKey('item-menu-delete')), findsNothing);
-      bool enabled(String a) => t
-          .widget<LongPressMenuEntry>(find.byKey(ValueKey('item-menu-$a')))
-          .enabled;
-      for (final a in [
-        'play',
-        'markWatched',
-        'editMetadata',
-        'favorite',
-        'playlist',
-      ]) {
-        expect(enabled(a), isTrue, reason: a);
-      }
-      expect(enabled('download'), isFalse);
-      expect(find.text('soon'), findsOneWidget);
+    testWidgets(
+      'right click: entries, what cannot be done is left out, (un)watched',
+      (t) async {
+        await _pump(t, await _services(_items, progress: _progress));
+        await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
+        await settle(t, 4);
+        for (final a in [
+          'play',
+          'markWatched',
+          'favorite',
+          'playlist',
+          'more',
+        ]) {
+          expect(
+            find.byKey(ValueKey('item-menu-$a')),
+            findsOneWidget,
+            reason: a,
+          );
+        }
+        // QA-015: no "Delete" until the library can delete.
+        expect(find.byKey(const ValueKey('item-menu-delete')), findsNothing);
+        bool enabled(String a) => t
+            .widget<LongPressMenuEntry>(find.byKey(ValueKey('item-menu-$a')))
+            .enabled;
+        for (final a in ['play', 'markWatched', 'favorite', 'playlist']) {
+          expect(enabled(a), isTrue, reason: a);
+        }
+        // DSN-054: a local file is not offered for download, not even greyed.
+        expect(find.byKey(const ValueKey('item-menu-download')), findsNothing);
 
-      expect(
-        find.byKey(const ValueKey('badge-watched-m-charlie')),
-        findsNothing,
-      );
-      await _tapKey(t, 'item-menu-markWatched');
-      expect(
-        find.byKey(const ValueKey('badge-watched-m-charlie')),
-        findsOneWidget,
-      );
+        expect(
+          find.byKey(const ValueKey('badge-watched-m-charlie')),
+          findsNothing,
+        );
+        await _tapKey(t, 'item-menu-markWatched');
+        expect(
+          find.byKey(const ValueKey('badge-watched-m-charlie')),
+          findsOneWidget,
+        );
 
-      // A watched title offers "unwatched" (QA-015), which clears it.
-      await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
-      await settle(t, 4);
-      expect(find.byKey(const ValueKey('item-menu-markWatched')), findsNothing);
-      expect(enabled('markUnwatched'), isTrue);
-      expect(find.text('soon'), findsOneWidget);
-      await _tapKey(t, 'item-menu-markUnwatched');
-      expect(
-        find.byKey(const ValueKey('badge-watched-m-charlie')),
-        findsNothing,
-      );
-      await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
-      await settle(t, 4);
-      expect(
-        find.byKey(const ValueKey('item-menu-markWatched')),
-        findsOneWidget,
-      );
-      await t.sendKeyEvent(LogicalKeyboardKey.escape);
-      await settle(t, 4);
-    });
+        // A watched title offers "unwatched" (QA-015), which clears it.
+        await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
+        await settle(t, 4);
+        expect(
+          find.byKey(const ValueKey('item-menu-markWatched')),
+          findsNothing,
+        );
+        expect(enabled('markUnwatched'), isTrue);
+        await _tapKey(t, 'item-menu-markUnwatched');
+        expect(
+          find.byKey(const ValueKey('badge-watched-m-charlie')),
+          findsNothing,
+        );
+        await t.tap(_poster('m-charlie'), buttons: kSecondaryMouseButton);
+        await settle(t, 4);
+        expect(
+          find.byKey(const ValueKey('item-menu-markWatched')),
+          findsOneWidget,
+        );
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(t, 4);
+      },
+    );
 
     testWidgets('long press on a phone, Play opens the player', (t) async {
       await _pump(
@@ -625,6 +625,7 @@ void main() {
       await _pump(t, await _services(_items));
       await t.tap(_poster('m-delta'), buttons: kSecondaryMouseButton);
       await settle(t, 4);
+      await openMenuMore(t);
       await _tapKey(t, 'item-menu-editMetadata');
       expect(find.text('Fix match'), findsOneWidget);
       await t.sendKeyEvent(LogicalKeyboardKey.escape);

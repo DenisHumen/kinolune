@@ -289,12 +289,15 @@ void main() {
     expect(heroStillUrl('demo:still'), 'demo:still');
   });
 
-  testWidgets('switching seasons cross-fades backdrop and poster', (t) async {
+  testWidgets('switching seasons cross-fades the backdrop; no small poster', (
+    t,
+  ) async {
     final s = await _services();
     await _open(t, s);
     // Season 1 (where watching starts): its own art.
     expect(_backdrops(t).keys, ['demo:s1-backdrop']);
-    expect(_posters(t), {'demo:s1-poster': 1.0});
+    // DSN-054: a page with a wide picture has no poster beside the title.
+    expect(_posters(t), isEmpty);
 
     await _tapSeason(t, 2);
     // Frame by frame through the fade: the old picture stays whole under
@@ -308,18 +311,14 @@ void main() {
         final incoming = b['demo:still-2-2']!;
         if (incoming > 0 && incoming < 1) {
           sawBoth = true;
-          final p = _posters(t);
-          expect(p['demo:s1-poster'], 1.0);
-          expect(p[_showPoster], inExclusiveRange(0, 1));
         }
       }
       await t.pump(const Duration(milliseconds: 16));
     }
     expect(sawBoth, isTrue);
     await settle(t, 6);
-    // Season 2 has no art of its own: its episode's still, the show poster.
+    // Season 2 has no art of its own: its episode's still.
     expect(_backdrops(t), {'demo:still-2-2': 1.0});
-    expect(_posters(t), {_showPoster: 1.0});
 
     // Season 3: no still either — the show's backdrop.
     await _tapSeason(t, 3);
@@ -390,8 +389,6 @@ void main() {
     await settle(t, 6);
     await _scrollTop(t);
     expect(_backdrops(t), {_showBackdrop: 1.0});
-    // The poster still follows the season.
-    expect(_posters(t), {_showPoster: 1.0});
     await _close(t);
   });
 }

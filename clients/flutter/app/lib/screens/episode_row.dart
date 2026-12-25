@@ -664,22 +664,79 @@ class _SnapPhysics extends ScrollPhysics {
 }
 
 /// The season tabs of the show page (DSN-030): one glass capsule with a
-/// tab per season; many seasons wrap onto more lines of the same panel.
+/// tab per season; many seasons wrap onto more lines of the same panel, on a
+/// phone they are one line that slides under the finger (DSN-054).
 /// DSN-039: the selected season is the liquid bubble of [LiquidTabs].
-class SeasonTabs extends StatelessWidget {
-  const SeasonTabs({super.key, required this.children});
+class SeasonTabs extends StatefulWidget {
+  const SeasonTabs({super.key, required this.children, this.scroll = false});
   final List<LiquidTab> children;
 
+  /// One line that scrolls, the chosen season in its middle.
+  final bool scroll;
+
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: LiquidTabs(
+  State<SeasonTabs> createState() => _SeasonTabsState();
+}
+
+class _SeasonTabsState extends State<SeasonTabs> {
+  int get _at => widget.children.indexWhere((t) => t.selected);
+
+  void _centre({required bool animate}) {
+    if (!widget.scroll) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = mounted && _at >= 0
+          ? widget.children[_at].focusNode?.context
+          : null;
+      if (ctx == null || !ctx.mounted) return;
+      // Only the line itself: the page stays where it is.
+      Scrollable.maybeOf(ctx, axis: Axis.horizontal)?.position.ensureVisible(
+        ctx.findRenderObject()!,
+        alignment: .5,
+        duration: !animate || MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _centre(animate: false);
+  }
+
+  @override
+  void didUpdateWidget(SeasonTabs old) {
+    super.didUpdateWidget(old);
+    if (_at != old.children.indexWhere((t) => t.selected)) {
+      _centre(animate: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = LiquidTabs(
       glassKey: const ValueKey('season-tabs'),
       tone: LiquidTone.art,
-      wrap: true,
-      children: children,
-    ),
-  );
+      wrap: !widget.scroll,
+      children: widget.children,
+    );
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      // As wide as its tabs where it may be: the count and «Все серии» stand
+      // on the same line.
+      widthFactor: 1,
+      heightFactor: 1,
+      child: widget.scroll
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: tabs,
+            )
+          : tabs,
+    );
+  }
 }
 
 /// A pill: the range chips of the show page.

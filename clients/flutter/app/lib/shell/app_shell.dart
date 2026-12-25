@@ -563,7 +563,10 @@ class AppShellState extends State<AppShell> {
         onGenerateRoute: (_) => MaterialPageRoute<void>(
           builder: (_) => switch (s) {
             // Their pictures run on under the bar.
-            Section.home || Section.movies || Section.shows => _rootFor(s),
+            Section.home ||
+            Section.movies ||
+            Section.shows ||
+            Section.search => _rootFor(s),
             _ => BelowBar(child: _rootFor(s)),
           },
         ),
@@ -1749,7 +1752,9 @@ class _BarLayout extends StatelessWidget {
               // A page opened from another has «Back» in this place.
               child: _StepAside(
                 away: shell._nestedCanPop,
-                child: const Center(child: KinoluneLogo(size: 22)),
+                child: const Center(
+                  child: KinoluneLogo(size: 22, onPicture: true),
+                ),
               ),
             ),
           Positioned(
@@ -1901,22 +1906,7 @@ class _BarShade extends StatelessWidget {
           duration: PaMotion.of(context).normal,
           child: child,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              // Eased by hand: a straight ramp shows where it ends.
-              // Behind the logo and the sections solid: words of the
-              // page never mix with theirs.
-              colors: [
-                for (final a in const [1.0, 1.0, .9, .64, .34, .1, 0.0])
-                  KColors.bgBase.withValues(alpha: a),
-              ],
-              stops: const [0, .54, .64, .74, .84, .94, 1],
-            ),
-          ),
-        ),
+        child: const PageTopShade(),
       ),
     ),
   );
@@ -2220,7 +2210,7 @@ class _TvLayout extends StatelessWidget {
             left: d.pageInsets.left,
             top: _top,
             height: bar,
-            child: const Center(child: KinoluneLogo(size: 22)),
+            child: const Center(child: KinoluneLogo(size: 22, onPicture: true)),
           ),
           Positioned(
             left: d.pageInsets.left,

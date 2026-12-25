@@ -329,7 +329,9 @@ void main() {
       reason: 'badges are text, no logos',
     );
     expect(find.text('TMDB 7.6'), findsOneWidget);
-    expect(find.text('Stopped at 1:23:45 · 5 minutes ago'), findsOneWidget);
+    // DSN-054: the button says where it goes on from, nothing repeats it.
+    expect(find.text('Resume 1:23:45'), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail-resume-source')), findsNothing);
     expect(find.textContaining('Drama, Sci-Fi'), findsOneWidget);
     expect(find.byKey(const ValueKey('detail-trailer')), findsOneWidget);
     expect(find.byKey(const ValueKey('detail-favorite')), findsOneWidget);
@@ -352,6 +354,9 @@ void main() {
     expect(find.text('Director'), findsOneWidget);
     expect(find.text('Arrival Trailer'), findsOneWidget);
     expect(find.text('Technical info'), findsOneWidget);
+    await showClearOfBar(t, find.byKey(const ValueKey('detail-tech-fold')));
+    await t.tap(find.byKey(const ValueKey('detail-tech-fold')));
+    await settle(t, 4);
     expect(find.text('48.0 GB'), findsOneWidget);
     expect(
       find.textContaining('HEVC Main 10  ·  3840×1600  ·  10-bit'),
@@ -380,6 +385,9 @@ void main() {
           )
           .first,
     );
+    await settle(t, 4);
+    await showClearOfBar(t, find.byKey(const ValueKey('detail-tech-fold')));
+    await t.tap(find.byKey(const ValueKey('detail-tech-fold')));
     await settle(t, 4);
     expect(find.text('/media/Movies/plain.avi'), findsOneWidget);
     await _close(t);

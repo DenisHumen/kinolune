@@ -325,6 +325,7 @@ void main() {
     await settle(t, 2);
     await t.tap(card.hitTestable().first, buttons: kSecondaryMouseButton);
     await settle(t, 4);
+    await openMenuMore(t);
     expect(
       find.descendant(
         of: _key('item-menu-editMetadata'),

@@ -16,9 +16,20 @@ PreferredSizeWidget kLargeTitleBar(
 }) {
   final d = KDensity.of(context);
   final style = Theme.of(context).textTheme.headlineLarge;
+  // On a TV «Назад» stands on the edge of the page, inside the part of the
+  // picture every TV shows (DSN-054).
+  final back =
+      d.isTv && (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
   return AppBar(
     toolbarHeight: d.isTv ? 64 : 76,
-    titleSpacing: d.isTv ? d.pageInsets.left : null,
+    leadingWidth: back ? d.pageInsets.left + 48 : null,
+    leading: back
+        ? Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: const SizedBox.square(dimension: 48, child: BackButton()),
+          )
+        : null,
+    titleSpacing: d.isTv ? (back ? 16 : d.pageInsets.left) : null,
     title: Text(
       title,
       style: style,

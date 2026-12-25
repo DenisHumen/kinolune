@@ -239,42 +239,39 @@ class TrackSettingsScreen extends StatelessWidget {
 
 /// Languages offered in the list (ISO 639-2/B) with their own names: a
 /// name in its own language needs no translation.
-const List<(String, String)> kTrackLanguages = [
-  ('rus', 'Русский'),
-  ('eng', 'English'),
-  ('ukr', 'Українська'),
-  ('bel', 'Беларуская'),
-  ('kaz', 'Қазақша'),
-  ('ger', 'Deutsch'),
-  ('fre', 'Français'),
-  ('spa', 'Español'),
-  ('ita', 'Italiano'),
-  ('por', 'Português'),
-  ('pol', 'Polski'),
-  ('cze', 'Čeština'),
-  ('dut', 'Nederlands'),
-  ('swe', 'Svenska'),
-  ('nor', 'Norsk'),
-  ('dan', 'Dansk'),
-  ('fin', 'Suomi'),
-  ('tur', 'Türkçe'),
-  ('jpn', '日本語'),
-  ('kor', '한국어'),
-  ('chi', '中文'),
-  ('ara', 'العربية'),
-  ('heb', 'עברית'),
-  ('hin', 'हिन्दी'),
+final List<(String, String)> kTrackLanguages = [
+  for (final c in const [
+    'rus',
+    'eng',
+    'ukr',
+    'bel',
+    'kaz',
+    'ger',
+    'fre',
+    'spa',
+    'ita',
+    'por',
+    'pol',
+    'cze',
+    'dut',
+    'swe',
+    'nor',
+    'dan',
+    'fin',
+    'tur',
+    'jpn',
+    'kor',
+    'chi',
+    'ara',
+    'heb',
+    'hin',
+  ])
+    (c, ownLanguageName(c)),
 ];
 
 /// The own name of [code] (any form [normalizeLanguage] reads), else the
 /// code itself.
-String languageName(String code) {
-  final c = normalizeLanguage(code) ?? code;
-  for (final (k, name) in kTrackLanguages) {
-    if (k == c) return name;
-  }
-  return code;
-}
+String languageName(String code) => ownLanguageName(code);
 
 /// Asks for an ordered list of languages: tapping a language adds it at
 /// the end or removes it. Null if cancelled.

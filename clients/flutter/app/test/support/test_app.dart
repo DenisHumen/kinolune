@@ -400,6 +400,14 @@ void setSurface(WidgetTester tester, Size logical, {double dpr = 1}) {
   addTearDown(tester.view.reset);
 }
 
+/// Opens the second level of the menu of a card (DSN-054): «More actions».
+Future<void> openMenuMore(WidgetTester tester) async {
+  final more = find.byKey(const ValueKey('item-menu-more'));
+  await tester.ensureVisible(more);
+  await tester.tap(more);
+  await settle(tester, 4);
+}
+
 /// Pumps a few frames without waiting for repeating animations to settle.
 Future<void> settle(WidgetTester tester, [int frames = 12]) async {
   for (var i = 0; i < frames; i++) {

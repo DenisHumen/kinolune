@@ -8,8 +8,9 @@
 // it (watch marks, lists, download, details, edit, the link, removal). An
 // episode (a «Continue watching» or «Up next» card) gets its own menu:
 // play or resume it, its watched mark, «Go to show», its link and file.
-// Entries the library cannot do here are shown disabled with a «soon»
-// mark. "Download" makes an offline copy of a network item (NET-019); a
+// Entries the library cannot do here are left out; what is asked for once in
+// a while (fix the match, move to personal media, the file, the link) is a
+// level below, behind «Ещё действия» (DSN-054). "Download" makes an offline copy of a network item (NET-019); a
 // downloaded one offers «Удалить загрузку» in red at the bottom, with a
 // confirmation. Favorites and playlists (LIB-010) need a library with
 // [LibraryLists]. "Mark unwatched" clears the watched mark through the
@@ -88,6 +89,9 @@ enum LibraryItemAction {
   hideContinue,
   markPrevious,
   markSeason,
+
+  /// The second level: what is asked for once in a while.
+  more,
 }
 
 /// Actions that need [LibraryLists] (LIB-010).
@@ -136,7 +140,7 @@ Future<void> showLibraryItemMenu(
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
   final marks = watchMarksOf(services.library);
-  final soon = {
+  final missing = {
     if (marks == null) LibraryItemAction.markUnwatched,
     if (lists == null) ..._needLists,
     if (offline == null || !offlineCapable(item)) LibraryItemAction.download,
@@ -171,7 +175,7 @@ Future<void> showLibraryItemMenu(
   final delete = await deleteCheck;
   // A read-only source: «Удалить» greyed out with «только чтение».
   if (delete == MediaDeleteOffer.readOnly) {
-    soon.add(LibraryItemAction.deleteMedia);
+    missing.add(LibraryItemAction.deleteMedia);
   }
   if (!context.mounted) return;
   // UI-063: «Trailer» where something can find one (the core or the media
@@ -185,35 +189,59 @@ Future<void> showLibraryItemMenu(
       peek.progress != null &&
       (item.kind != ItemKind.show || peek.resume != null);
   bool shown(LibraryItemAction a) => !(kid && _notForKids.contains(a));
-  LongPressMenuAction<LibraryItemAction> entry(LibraryItemAction a) =>
-      LongPressMenuAction(
-        value: a,
-        key: ValueKey('item-menu-${a.name}'),
-        icon: _icon(a, favorite: favorite, listed: listed),
-        label: _label(
-          l,
-          a,
-          favorite: favorite,
-          listed: listed,
-          started: started,
-          rating: rating,
-        ),
-        enabled: !soon.contains(a),
-        note: !soon.contains(a)
-            ? null
-            : a == LibraryItemAction.deleteMedia
-            ? l.libraryDeleteReadOnlyNote
-            : l.libraryMenuSoon,
-        destructive:
-            a == LibraryItemAction.deleteDownload ||
-            a == LibraryItemAction.deleteMedia,
-      );
+  LongPressMenuAction<LibraryItemAction> entry(
+    LibraryItemAction a, {
+    List<LongPressMenuAction<LibraryItemAction>> more = const [],
+  }) => LongPressMenuAction(
+    more: more,
+    value: a,
+    key: ValueKey('item-menu-${a.name}'),
+    icon: _icon(a, favorite: favorite, listed: listed),
+    label: _label(
+      l,
+      a,
+      favorite: favorite,
+      listed: listed,
+      started: started,
+      rating: rating,
+    ),
+    ring: a == LibraryItemAction.play,
+    progress: a == LibraryItemAction.play ? peek.progress : null,
+    enabled: !missing.contains(a),
+    note: missing.contains(a) ? l.libraryDeleteReadOnlyNote : null,
+    destructive:
+        a == LibraryItemAction.deleteDownload ||
+        a == LibraryItemAction.deleteMedia,
+  );
   List<LongPressMenuAction<LibraryItemAction>> group(
     List<LibraryItemAction> actions,
   ) => [
     for (final a in actions)
-      if (shown(a)) entry(a),
+      // DSN-054: what this library cannot do is not in the menu; only
+      // «Удалить» of a read-only source stays, with the reason (BUG-129).
+      if (shown(a) &&
+          (a == LibraryItemAction.deleteMedia || !missing.contains(a)))
+        entry(a),
   ];
+  final rare = group([
+    LibraryItemAction.editMetadata,
+    if (personal) LibraryItemAction.personal,
+    if (details != null) LibraryItemAction.fileInfo,
+    LibraryItemAction.copyLink,
+  ]);
+
+  final marksGroup = group([
+    watched ? LibraryItemAction.markUnwatched : LibraryItemAction.markWatched,
+    if (episodeMarks && (item.episode ?? 0) > 1) LibraryItemAction.markPrevious,
+    if (episodeMarks) LibraryItemAction.markSeason,
+    if (continueAt != null) LibraryItemAction.hideContinue,
+    if (!downloaded) LibraryItemAction.download,
+  ]);
+  final listsGroup = group([
+    LibraryItemAction.playlist,
+    if (labels != null) LibraryItemAction.rate,
+    if (traktShown) LibraryItemAction.traktWatchlist,
+  ]);
 
   final chosen = await showLongPressMenu<LibraryItemAction>(
     context,
@@ -259,31 +287,24 @@ Future<void> showLibraryItemMenu(
       if (!tv) LibraryItemAction.share,
     ]),
     sections: [
-      group([
-        watched
-            ? LibraryItemAction.markUnwatched
-            : LibraryItemAction.markWatched,
-        if (episodeMarks && (item.episode ?? 0) > 1)
-          LibraryItemAction.markPrevious,
-        if (episodeMarks) LibraryItemAction.markSeason,
-        if (continueAt != null) LibraryItemAction.hideContinue,
-      ]),
-      group([
-        LibraryItemAction.playlist,
-        if (labels != null) LibraryItemAction.rate,
-        if (traktShown) LibraryItemAction.traktWatchlist,
-        if (personal) LibraryItemAction.personal,
-      ]),
-      group([if (!downloaded) LibraryItemAction.download]),
-      group([
-        LibraryItemAction.details,
-        if (episode && item.showId != null) LibraryItemAction.goToShow,
-      ]),
-      group([LibraryItemAction.editMetadata]),
-      group([
-        if (details != null) LibraryItemAction.fileInfo,
-        LibraryItemAction.copyLink,
-      ]),
+      // One entry between two lines is not a group: the marks and the lists
+      // stand together until both have something to say.
+      if (marksGroup.length == 1 || listsGroup.length == 1)
+        [...marksGroup, ...listsGroup]
+      else ...[
+        marksGroup,
+        listsGroup,
+      ],
+      [
+        ...group([
+          LibraryItemAction.details,
+          if (episode && item.showId != null) LibraryItemAction.goToShow,
+        ]),
+        if (rare.length > 1)
+          entry(LibraryItemAction.more, more: rare)
+        else
+          ...rare,
+      ],
       group([
         if (downloaded) LibraryItemAction.deleteDownload,
         if (delete != MediaDeleteOffer.none) LibraryItemAction.deleteMedia,
@@ -358,7 +379,8 @@ Future<void> showLibraryItemMenu(
         item,
         season: chosen == LibraryItemAction.markSeason,
       );
-    case LibraryItemAction.markUnwatched ||
+    case LibraryItemAction.more ||
+        LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
         LibraryItemAction.playlist ||
         LibraryItemAction.rate ||
@@ -667,8 +689,8 @@ typedef _Peek = ({double? progress, LibraryItem? resume});
 Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
   try {
     if (item.kind == ItemKind.show) {
-      final next = await _resumeEpisode(library, item);
-      return (progress: next?.$2, resume: next?.$1);
+      final next = await resumePoint(library, item);
+      return (progress: next?.$2.fraction, resume: next?.$1);
     }
     final known = badge?.progress;
     if (known != null) return (progress: known, resume: null);
@@ -683,16 +705,18 @@ Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
   }
 }
 
-/// The episode of [show] in progress and its watched share, or null.
-Future<(LibraryItem, double?)?> _resumeEpisode(
+/// Where [playLibraryItem] goes on: the film itself or the episode of a show
+/// in progress. Null when it starts from the beginning.
+Future<(LibraryItem, Progress)?> resumePoint(
   Library library,
-  LibraryItem show,
+  LibraryItem item,
 ) async {
+  if (item.kind != ItemKind.show) {
+    final p = await library.progress(item.id);
+    return p == null || resumePositionMs(p) <= 0 ? null : (item, p);
+  }
   for (final (i, p) in await library.continueWatching().first) {
-    if (i.showId == show.id) {
-      final d = p.durationMs;
-      return (i, d > 0 ? (p.positionMs / d).clamp(0.0, 1.0) : null);
-    }
+    if (i.showId == item.id) return (i, p);
   }
   return null;
 }
@@ -771,6 +795,7 @@ IconData _icon(
   LibraryItemAction.hideContinue => Icons.visibility_off_outlined,
   LibraryItemAction.markPrevious => Icons.done_all,
   LibraryItemAction.markSeason => Icons.playlist_add_check_rounded,
+  LibraryItemAction.more => Icons.more_horiz_rounded,
 };
 
 String _label(
@@ -781,6 +806,7 @@ String _label(
   bool started = false,
   int? rating,
 }) => switch (a) {
+  LibraryItemAction.more => l.detailMenuMore,
   LibraryItemAction.play => started ? l.libraryMenuResume : l.commonPlay,
   LibraryItemAction.markWatched => l.libraryMenuMarkWatched,
   LibraryItemAction.markUnwatched => l.libraryMenuMarkUnwatched,

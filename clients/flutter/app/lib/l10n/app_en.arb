@@ -1636,21 +1636,9 @@
       }
     }
   },
-  "detailResumeSource": "Stopped at {time} · {ago}",
-  "@detailResumeSource": {
-    "description": "Under the Resume button: where playback stopped and when, e.g. Stopped at 1:23:45 · 5 minutes ago.",
-    "placeholders": {
-      "time": {
-        "type": "String"
-      },
-      "ago": {
-        "type": "String"
-      }
-    }
-  },
   "detailResumeSourceDevice": "Stopped at {time} on {device} · {ago}",
   "@detailResumeSourceDevice": {
-    "description": "Like detailResumeSource, with the device that played it last (sync).",
+    "description": "The line under Resume when the saved place comes from another device (sync).",
     "placeholders": {
       "time": {
         "type": "String"
@@ -3005,6 +2993,39 @@
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
+  "genreAction": "Action",
+  "@genreAction": {
+    "description": "Names of the common genres (genre*): shown for a genre of the metadata in the language of the app."
+  },
+  "genreActionAdventure": "Action & Adventure",
+  "genreAdventure": "Adventure",
+  "genreAnimation": "Animation",
+  "genreBiography": "Biography",
+  "genreComedy": "Comedy",
+  "genreCrime": "Crime",
+  "genreDocumentary": "Documentary",
+  "genreDrama": "Drama",
+  "genreFamily": "Family",
+  "genreFantasy": "Fantasy",
+  "genreHistory": "History",
+  "genreHorror": "Horror",
+  "genreKids": "Kids",
+  "genreMusic": "Music",
+  "genreMystery": "Mystery",
+  "genreNews": "News",
+  "genreReality": "Reality",
+  "genreRomance": "Romance",
+  "genreScienceFiction": "Science Fiction",
+  "genreScienceFictionFantasy": "Sci-Fi & Fantasy",
+  "genreShort": "Short",
+  "genreSoap": "Soap",
+  "genreSport": "Sport",
+  "genreTalk": "Talk",
+  "genreThriller": "Thriller",
+  "genreTvMovie": "TV Movie",
+  "genreWar": "War",
+  "genreWarPolitics": "War & Politics",
+  "genreWestern": "Western",
   "healthAddSource": "Add",
   "@healthAddSource": {
     "description": "Health screen: button that opens the sources."
@@ -3642,10 +3663,6 @@
   "@libraryMenuShare": {
     "description": "Long-press menu: quick button that opens the system share menu with the kinolune:// link."
   },
-  "libraryMenuSoon": "soon",
-  "@libraryMenuSoon": {
-    "description": "Mark of a context menu entry that is not available yet."
-  },
   "libraryMenuTrailer": "Trailer",
   "@libraryMenuTrailer": {
     "description": "Long-press menu: quick button that plays the trailer full screen."
@@ -3823,6 +3840,10 @@
   },
   "libraryViewGrid": "Grid",
   "libraryViewList": "List",
+  "libraryWaiting": "Reading the library…",
+  "@libraryWaiting": {
+    "description": "Read out while a page of titles is being read."
+  },
   "liveUploadAdding": "Adding to the library…",
   "@liveUploadAdding": {
     "description": "LIB-028: the copy is done; the item appears in a moment."
@@ -6602,11 +6623,16 @@
   "@searchEpisodes": {
     "description": "Search result group of TV episodes."
   },
-  "searchFailed": "Search failed. Try again.",
+  "searchFailed": "Search failed",
   "searchFromPhone": "Type on phone",
   "@searchFromPhone": {
     "description": "TV: button next to the search field; the paired phone opens a keyboard for it (UI-027, UI-045)."
   },
+  "searchGenreEmpty": "Nothing in this genre now",
+  "searchGenreEmptyHint": "Its titles were moved, or their source is switched off.",
+  "searchGenreFailed": "Could not read the library",
+  "searchGenresAll": "All genres",
+  "searchGenresTitle": "Browse by genre",
   "searchGroupAudiobooks": "Audiobooks",
   "@searchGroupAudiobooks": {
     "description": "Search result group of audiobooks (UI-045)."
@@ -6620,6 +6646,10 @@
     "description": "Search result group of videos from open personal libraries (UI-045)."
   },
   "searchHint": "Movies, shows, artists, albums, tracks…",
+  "searchHintShort": "Movies, shows, music…",
+  "@searchHintShort": {
+    "description": "The same on a narrow phone: must fit about 24 letters"
+  },
   "searchHistoryClear": "Clear history",
   "searchHistoryRemove": "Remove “{query}” from history",
   "@searchHistoryRemove": {
@@ -6630,6 +6660,7 @@
     }
   },
   "searchHistoryTitle": "Recent searches",
+  "searchMaybe": "Did you mean",
   "searchNoResults": "No results for “{query}”",
   "@searchNoResults": {
     "placeholders": {
@@ -6638,6 +6669,7 @@
       }
     }
   },
+  "searchNoResultsHint": "Check the spelling or try fewer words.",
   "searchPersonalIn": "In “{library}”",
   "@searchPersonalIn": {
     "description": "Search: the personal library a found video is in (UI-045).",
@@ -6656,6 +6688,10 @@
   "searchVoicePrompt": "Say what to find",
   "@searchVoicePrompt": {
     "description": "Prompt on the system listening screen of voice search (UI-045)."
+  },
+  "searchWaiting": "Searching…",
+  "@searchWaiting": {
+    "description": "Read out while the results of a search are on their way."
   },
   "secretsNoticeFallback": "{appName} keeps passwords and tokens in an encrypted file in its data folder because the system keychain {why}. This keeps them out of plain sight, but programs running under your account can still read them. Settings → Privacy shows where they are.",
   "@secretsNoticeFallback": {

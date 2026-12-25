@@ -64,6 +64,7 @@ export 'package:pa_player/pa_player.dart'
         TrackMemory,
         TrackPolicy,
         normalizeLanguage,
+        ownLanguageName,
         SubtitleOverlay,
         SubtitleSettings,
         SystemCaptionStyle,

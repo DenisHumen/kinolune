@@ -65,10 +65,16 @@ class DetailMenuEntry {
     this.note,
     this.enabled = true,
     this.destructive = false,
+    this.selected,
   });
 
   final Key key;
-  final IconData icon;
+
+  /// None: only the words (an order that is not the chosen one).
+  final IconData? icon;
+
+  /// One of a choice: is it the chosen one (the focus starts on it).
+  final bool? selected;
   final String label;
 
   /// A short grey mark after the label (the current episode order).
@@ -168,6 +174,7 @@ Future<void> showDetailMenu(
               note: e.note,
               enabled: e.enabled,
               destructive: e.destructive,
+              selected: e.selected,
             ),
         ],
     ],
