@@ -47,11 +47,23 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import 'popup_route_watch.dart';
+
 /// Turns the TV focus engine on for everything below (the app on TV).
 class TvFocusEngine extends StatefulWidget {
-  const TvFocusEngine({super.key, this.enabled = true, required this.child});
+  const TvFocusEngine({
+    super.key,
+    this.enabled = true,
+    this.above,
+    required this.child,
+  });
 
   final bool enabled;
+
+  /// An element above the navigator (the demo's banner, PKG-013). Moves stop
+  /// at the edge of the navigator's page, so Up from the top edge goes here;
+  /// not while a dialog or a menu is open. Skipped while it is not on screen.
+  final FocusNode? above;
   final Widget child;
 
   @override
@@ -59,7 +71,7 @@ class TvFocusEngine extends StatefulWidget {
 }
 
 class _TvFocusEngineState extends State<TvFocusEngine> {
-  late final _action = _TvDirectionalFocusAction();
+  late final _action = _TvDirectionalFocusAction(() => widget.above);
 
   @override
   void initState() {
@@ -409,6 +421,11 @@ class _LeaveFieldAction extends Action<_LeaveFieldIntent> {
 /// The D-pad arrows: Up and Down by rows, Left and Right along the line.
 /// Text fields keep their own action (the caret), which is nearer to them.
 class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
+  _TvDirectionalFocusAction(this._above);
+
+  /// [TvFocusEngine.above] of now.
+  final FocusNode? Function() _above;
+
   @override
   void invoke(DirectionalFocusIntent intent) {
     final from = FocusManager.instance.primaryFocus;
@@ -441,7 +458,16 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      from.focusInDirection(intent.direction);
+      final moved = from.focusInDirection(intent.direction);
+      final above = _above();
+      if (!moved &&
+          intent.direction == TraversalDirection.up &&
+          above != null &&
+          (above.context?.mounted ?? false) &&
+          above.canRequestFocus &&
+          PopupRouteWatch.open.value == 0) {
+        above.requestFocus();
+      }
     } else {
       FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
         to,

@@ -317,6 +317,31 @@ void main() {
       h.sleep!.dispose();
     });
 
+    // BUG-356: without a mouse over it nothing was there for VoiceOver.
+    testWidgets('has its buttons for a screen reader', (t) async {
+      final semantics = t.ensureSemantics();
+      final h = _Harness();
+      await h.open(t);
+      expect(find.bySemanticsLabel('Pause'), findsOneWidget);
+      final toggle = find.bySemanticsLabel(RegExp('^Video'));
+      expect(toggle, findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await t.pumpAndSettle();
+      expect(_key('mini-window'), findsOneWidget);
+      expect(toggle, findsNothing);
+      for (final name in ['Close', 'Pause', 'Back to the window']) {
+        expect(find.bySemanticsLabel(name), findsOneWidget, reason: name);
+      }
+      t.semantics.tap(find.semantics.byLabel('Pause'));
+      await t.pump();
+      expect(h.engine.state.value.playing, isFalse);
+      t.semantics.tap(find.semantics.byLabel('Back to the window'));
+      await t.pumpAndSettle();
+      expect(_key('mini-window'), findsNothing);
+      await _close(t);
+      semantics.dispose();
+    });
+
     testWidgets('shows an error with Retry, however small it is', (t) async {
       final h = _Harness();
       await h.open(t);

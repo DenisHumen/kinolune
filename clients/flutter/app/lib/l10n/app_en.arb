@@ -1344,6 +1344,26 @@
   "@browserUp": {
     "description": "Tooltip of the back button of the file browser inside a folder."
   },
+  "carplayChooseProfile": "Choose a profile on iPhone",
+  "@carplayChooseProfile": {
+    "description": "CarPlay: shown instead of the library while the app on the phone asks who is watching or for a profile's PIN."
+  },
+  "carplayNoFavorites": "No favorite tracks yet",
+  "@carplayNoFavorites": {
+    "description": "CarPlay: the empty Favorites list (music only)."
+  },
+  "carplayNoMusic": "No music in this profile",
+  "@carplayNoMusic": {
+    "description": "CarPlay: shown instead of the library when the active profile may not play music."
+  },
+  "carplayNothingPlayed": "Nothing played yet",
+  "@carplayNothingPlayed": {
+    "description": "CarPlay: the empty Recently played list."
+  },
+  "carplayUnlock": "Unlock Kinolune on iPhone",
+  "@carplayUnlock": {
+    "description": "CarPlay: shown instead of the library while App Lock is on."
+  },
   "castAirPlay": "AirPlay",
   "@castAirPlay": {
     "description": "The AirPlay entry in the cast device list (PLAY-012)."
@@ -1580,6 +1600,8 @@
   "@commonUnsavedTitle": {
     "description": "Title of the dialog when a page is left with unsaved changes"
   },
+  "demoBanner": "Demo library",
+  "demoLeave": "Leave the demo",
   "detailActionFailed": "That didn't work. Try again.",
   "@detailActionFailed": {
     "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
@@ -3029,6 +3051,10 @@
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
+  "handoffNotHere": "This title is not in the library here",
+  "@handoffNotHere": {
+    "description": "Notice (UI-082): another Apple device handed over a film or show that this library does not have."
+  },
   "healthAddSource": "Add",
   "@healthAddSource": {
     "description": "Health screen: button that opens the sources."
@@ -4081,6 +4107,10 @@
       }
     }
   },
+  "menuAudio": "Audio",
+  "@menuAudio": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the audio tracks of the film (⌥⌘A)."
+  },
   "menuBack": "Back",
   "@menuBack": {
     "description": "macOS menu bar, View: goes back like Esc (⌘[)."
@@ -4113,6 +4143,10 @@
         "example": "Kinolune"
       }
     }
+  },
+  "menuMute": "Mute",
+  "@menuMute": {
+    "description": "Menu bar of macOS and iPadOS, Playback: sound off and on (⌥⌘↓)."
   },
   "menuNext": "Next",
   "@menuNext": {
@@ -4153,6 +4187,14 @@
   "@menuSettings": {
     "description": "macOS menu bar, app menu: opens Settings (⌘,)."
   },
+  "menuSkipBack": "Skip Back",
+  "@menuSkipBack": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds back (⌘J)."
+  },
+  "menuSkipForward": "Skip Forward",
+  "@menuSkipForward": {
+    "description": "Menu bar of macOS and iPadOS, Playback: a few seconds forward (⌘L)."
+  },
   "menuSources": "Sources…",
   "@menuSources": {
     "description": "macOS menu bar, File: opens the Sources screen (⇧⌘O)."
@@ -4161,10 +4203,22 @@
   "@menuStop": {
     "description": "macOS menu bar, Playback: stops playback (⌘.)."
   },
+  "menuSubtitles": "Subtitles",
+  "@menuSubtitles": {
+    "description": "Menu bar of macOS and iPadOS, Playback: the subtitles of the film (⌥⌘S)."
+  },
   "menuUndo": "Undo",
   "menuView": "View",
   "@menuView": {
     "description": "macOS menu bar: the View menu (sections, back, full screen)."
+  },
+  "menuVolumeDown": "Volume Down",
+  "@menuVolumeDown": {
+    "description": "Menu bar of macOS and iPadOS, Playback: quieter (⌘↓)."
+  },
+  "menuVolumeUp": "Volume Up",
+  "@menuVolumeUp": {
+    "description": "Menu bar of macOS and iPadOS, Playback: louder (⌘↑)."
   },
   "menuWindow": "Window",
   "@menuWindow": {
@@ -5109,6 +5163,14 @@
   "nextcloudUntrusted": "The server's certificate is not signed by a known authority (a self-signed certificate). Trust it only if this fingerprint is the one of your server:",
   "nextcloudUseAppPassword": "Use an app password",
   "nextcloudWaiting": "Waiting for access to be granted…",
+  "noticeActionLater": "In an hour",
+  "@noticeActionLater": {
+    "description": "Button of a notification about a title, also on the watch: shows it again in an hour (EXT-003)."
+  },
+  "noticeActionTv": "On the TV",
+  "@noticeActionTv": {
+    "description": "Button of a notification about a title, also on the watch: plays it on the TV (EXT-003)."
+  },
   "noticeDownloadOffline": "Downloaded: available offline",
   "noticeDownloadTwitch": "Download finished",
   "noticeDownloadsOffline": "{count, plural, one{{count} download is ready} other{{count} downloads are ready}}",
@@ -5191,9 +5253,81 @@
   "@noticeOpen": {
     "description": "UI-026: default primary button of an in-app notice card."
   },
+  "noticeOpenOnPhone": "Open Kinolune on iPhone",
+  "@noticeOpenOnPhone": {
+    "description": "Notification after a button that could not be carried out (EXT-003)."
+  },
   "noticePlay": "Play",
   "noticeRecordingSaved": "Recording saved",
   "noticeResumeHere": "Resume here",
+  "noticeTitleGone": "Not in the library any more",
+  "@noticeTitleGone": {
+    "description": "Notification after «On the TV»: the title is gone."
+  },
+  "noticeTvCannotOpen": "{device} cannot open the file",
+  "@noticeTvCannotOpen": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvDisabled": "Control is turned off on {device}",
+  "@noticeTvDisabled": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvNoFile": "{device} does not have this file",
+  "@noticeTvNoFile": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvNone": "Open Kinolune on the TV",
+  "@noticeTvNone": {
+    "description": "Notification after «On the TV»: no TV is in the network."
+  },
+  "noticeTvOpenThere": "Open Kinolune on {device} and choose your profile",
+  "@noticeTvOpenThere": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvSilent": "{device} does not answer",
+  "@noticeTvSilent": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
+  "noticeTvSlow": "{device} is taking long to start",
+  "@noticeTvSlow": {
+    "description": "Notification after «On the TV»: why the title does not play there.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room"
+      }
+    }
+  },
   "noticeTwitchVideo": "Twitch video",
   "noticeWatch": "Watch",
   "offlineActionCancel": "Cancel",
@@ -7943,6 +8077,14 @@
   "@settingsExperimentalAchievements": {
     "description": "Experimental features (SUB-023)"
   },
+  "settingsExperimentalAppleEngine": "New player engine",
+  "@settingsExperimentalAppleEngine": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
+  "settingsExperimentalAppleEngineHint": "Films play through Apple's video system",
+  "@settingsExperimentalAppleEngineHint": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
   "settingsExperimentalOwnAudio": "Own music engine",
   "@settingsExperimentalOwnAudio": {
     "description": "Switch in the experimental features: music plays through the own engine (MUS-011)"
@@ -8718,7 +8860,7 @@
   "@settingsTwitchLiveDesktop": {
     "description": "Subtitle of the live notifications switch on desktop."
   },
-  "settingsTwitchLiveIos": "Only while Kinolune is open: iOS does not let apps check in the background reliably.",
+  "settingsTwitchLiveIos": "Arrive while Kinolune runs; iOS may stop it",
   "@settingsTwitchLiveIos": {
     "description": "Subtitle of the live notifications switch on iOS."
   },

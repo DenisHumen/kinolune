@@ -20,6 +20,9 @@ abstract class Preferences {
   static const remoteAllowed = 'remote_allowed';
   static const remotePanel = 'remote_panel';
 
+  /// EXT-005: id of the device the watch started a title on last.
+  static const watchLastDevice = 'watch_last_device';
+
   /// BUG-072: milliseconds since the epoch until which the Home banner
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
@@ -168,6 +171,9 @@ abstract class Preferences {
 
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
+
+  /// PLAY-APL-014: 'true' — films play on our own Apple engine (Mac, iPhone).
+  static const appleEngine = 'experimental_apple_engine';
 
   /// MUS-011: 'true' — music plays through the own engine, on this device
   /// (iPhone, iPad, Mac).

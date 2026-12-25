@@ -13,7 +13,7 @@
 
 ### 1. Коротко
 
-- **Мы не собираем ваши данные.** У проекта нет серверов, нет учётных записей, нет аналитики, рекламы и трекинга. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
+- **Мы не собираем ваши данные.** В сегодняшних сборках нет связи с серверами проекта и учётных записей, а рекламы и трекинга нет ни в каких. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
 - Единственное, что приложение и ваш медиасервер сами сообщают проекту, — **обезличенный счётчик установок** раз в день. Он есть только в сборках, которые знают адрес нашего сервера, о нём предупреждают до первой отправки, и он выключается (§5.1). Сегодня таких сборок нет.
 - Всё хранится **на ваших устройствах**: в приложении, на вашем медиасервере или NAS, в ваших сетевых папках.
 - Чтобы найти обложки, описания, субтитры и тексты песен, приложение **само обращается к публичным сервисам** (TMDB, AniList и др.). Эти сервисы видят ваш IP-адрес и сам запрос. Их список — в §4.
@@ -34,6 +34,8 @@
 | Настройки | Там же | Работа приложения |
 | Адреса ваших источников (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, ваш сервер) | Там же | Подключение к источникам |
 | **Пароли, токены и API-ключи** (сетевые папки, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, ваши ключи TMDB, TVDB, LLM и др.) | **Системное защищённое хранилище:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). Если на Linux его нет — зашифрованный файл, и приложение предупредит об этом | Вход в ваши сервисы. В логи и отчёты секреты не попадают: они маскируются |
+| Копия для Apple Watch: последний главный экран (названия, прогресс до шести недосмотренных) и показанные картинки, до 20 МБ и не дольше 30 дней | Кэш приложения на ваших часах. **Не хранится**, если включён App Lock или у профиля свой PIN; стирается, когда часы узнают от iPhone о блокировке или смене профиля | Показ медиатеки на часах. Данные идут с iPhone на часы средствами Apple и не попадают к нам |
+| Что играет сейчас, для циферблата Apple Watch: название, устройство, место в фильме | Один файл на ваших часах, всегда только последнее состояние. **Без названия**, если включён App Lock или у профиля свой PIN | Виджет «Пульт». К нам не попадает |
 | Логи | Папка приложения, с ротацией | Диагностика; пути и токены из логов вырезаются |
 | Отчёты о сбоях | Папка приложения, **только при включённой настройке** | Диагностика (§6) |
 
@@ -41,7 +43,7 @@
 
 ### 4. Что приложение отправляет напрямую сторонним сервисам
 
-Запросы идут **с вашего устройства или с вашего сервера прямо в сервис**, минуя любые серверы проекта (их нет). Каждый сервис видит ваш **IP-адрес**, **User-Agent** (имя и версия приложения) и **содержимое запроса**. Как сервис обрабатывает эти данные, определяет его собственная политика конфиденциальности. Большинство интеграций можно выключить в настройках, а некоторые работают только после того, как вы их включите.
+Запросы идут **с вашего устройства или с вашего сервера прямо в сервис**, минуя серверы проекта. Каждый сервис видит ваш **IP-адрес**, **User-Agent** (имя и версия приложения) и **содержимое запроса**. Как сервис обрабатывает эти данные, определяет его собственная политика конфиденциальности. Большинство интеграций можно выключить в настройках, а некоторые работают только после того, как вы их включите.
 
 | Сервис | Когда | Что передаётся (кроме IP и User-Agent) |
 |---|---|---|
@@ -144,7 +146,7 @@
 
 ### 1. Summary
 
-- **We do not collect your data.** The project runs no servers, has no accounts, no analytics, no ads and no tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
+- **We do not collect your data.** Today's builds have no connection to project servers and no accounts, and no build has ads or tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
 - The only thing the app and your media server themselves tell the project is an **anonymous install count** once a day. It exists only in builds that know our server's address, you are told before the first one is sent, and you can turn it off (§5.1). There are no such builds today.
 - Everything stays **on your devices**: in the app, on your own media server or NAS, in your own network shares.
 - To fetch artwork, descriptions, subtitles and lyrics, the app **contacts public services directly** (TMDB, AniList, etc.). Those services see your IP address and the request itself; see §4.
@@ -165,6 +167,8 @@ It does not cover the third-party services the app contacts (§4), app stores (A
 | Settings | Same | App operation |
 | Your sources (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, your server) | Same | Connecting to them |
 | **Passwords, tokens and API keys** (shares, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, your own TMDB/TVDB/LLM keys, …) | **OS secure storage:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). If unavailable on Linux, an encrypted file is used and the app warns you | Signing in to your services. Secrets are masked in logs and reports |
+| Copy for Apple Watch: the last home screen (titles, progress of up to six unfinished ones) and the pictures shown, up to 20 MB and no longer than 30 days | Cache of the app on your watch. **Not kept** when App Lock is on or the profile has its own PIN; erased once the watch hears from the iPhone about a lock or another profile | Showing your library on the watch. The data goes from the iPhone to the watch by Apple's means and never reaches us |
+| What plays now, for the Apple Watch face: title, device, position | One file on your watch, only the latest state. **Without the title** when App Lock is on or the profile has its own PIN | The «Remote» widget. Never reaches us |
 | Logs | App folder, rotated | Diagnostics; paths and tokens are stripped |
 | Crash reports | App folder, **only if enabled** | Diagnostics (§6) |
 
@@ -172,7 +176,7 @@ You can delete everything by uninstalling the app or clearing its data in system
 
 ### 4. What the app sends directly to third-party services
 
-Requests go **from your device or your own server straight to the service**, never through project servers (there are none). Each service sees your **IP address**, the **User-Agent** (app name and version) and the **request content**, and handles them under its own privacy policy. Most integrations can be turned off in settings; some work only after you turn them on.
+Requests go **from your device or your own server straight to the service**, never through project servers. Each service sees your **IP address**, the **User-Agent** (app name and version) and the **request content**, and handles them under its own privacy policy. Most integrations can be turned off in settings; some work only after you turn them on.
 
 | Service | When | What is sent (besides IP and User-Agent) |
 |---|---|---|

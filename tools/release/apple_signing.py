@@ -92,6 +92,13 @@ STORE_CODE: dict[str, tuple[StoreCode, ...]] = {
     ),
 }
 
+# Rights the project has only in the simulator: Apple grants CarPlay audio per
+# app (PKG-012), and a profile without it would fail the store build. Once it is
+# granted, the right moves to the store entitlements and leaves this list.
+SIMULATOR_ONLY: dict[str, dict[str, bool]] = {
+    "app.kinolune": {"com.apple.developer.carplay-audio": True},  # MUS-014
+}
+
 STORE_COMMON = (
     "APPLE_DISTRIBUTION_P12",
     "APPLE_DISTRIBUTION_P12_PASSWORD",

@@ -25,6 +25,19 @@ import Foundation
 import PACore
 import SwiftUI
 
+/// The first of two answers; the other one is dropped.
+@MainActor
+private final class FirstAnswer {
+    private var continuation: CheckedContinuation<String?, Never>?
+
+    init(_ continuation: CheckedContinuation<String?, Never>) { self.continuation = continuation }
+
+    func give(_ why: String?) {
+        continuation?.resume(returning: why)
+        continuation = nil
+    }
+}
+
 @MainActor
 final class PlayerModel: ObservableObject {
     enum Phase: Equatable {
@@ -88,6 +101,9 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var scrubPreview: CGImage?
 
     private(set) var itemID: String
+    /// EXT-002: where another device of the family is in the first title; its
+    /// saved place may still be on the way.
+    private var startAt: UInt64?
     let library: PlaybackLibrary
     private let makeBackend: (PlayTarget) throws -> PlayerBackend
     private(set) var backend: PlayerBackend?
@@ -132,6 +148,7 @@ final class PlayerModel: ObservableObject {
 
     init(
         itemID: String,
+        startAt: UInt64? = nil,
         library: PlaybackLibrary,
         makeBackend: @escaping (PlayTarget) throws -> PlayerBackend = PlayerBackends.make(for:),
         now: @escaping () -> Date = Date.init,
@@ -141,6 +158,7 @@ final class PlayerModel: ObservableObject {
     ) {
         self.remote = remote ?? .shared
         self.itemID = itemID
+        self.startAt = startAt
         self.library = library
         self.makeBackend = makeBackend
         self.now = now
@@ -149,6 +167,14 @@ final class PlayerModel: ObservableObject {
     }
 
     // MARK: Derived
+
+    /// The engine opened the file of [itemID] (EXT-005).
+    var isOpen: Bool { phase == .playing && fileOpened }
+    /// On the way there: the source is asked or the engine opens the file.
+    var isOpening: Bool { phase == .preparing || phase == .playing && !fileOpened }
+
+    /// [playNext] works.
+    var hasNext: Bool { target?.next != nil }
 
     /// The skippable segment under the playhead (not credits when Next Up
     /// takes over), unless it was skipped already.
@@ -184,6 +210,7 @@ final class PlayerModel: ObservableObject {
     func start() async {
         guard !cancelled else { return }
         phase = .preparing
+        remote.preparing(self)
         resetItemState()
         let library = library
         let id = itemID
@@ -197,8 +224,13 @@ final class PlayerModel: ObservableObject {
         guard !cancelled, !Task.isCancelled else { return }
         switch loaded {
         case let .failure(error):
-            phase = .failed(Self.describe(error))
-        case let .success((target, check)):
+            fail(Self.describe(error))
+        case let .success((stored, check)):
+            var target = stored
+            if let startAt, target.durationMs == 0 || startAt < target.durationMs {
+                target.startPositionMs = startAt
+            }
+            startAt = nil
             self.target = target
             durationMs = target.durationMs
             positionMs = target.startPositionMs
@@ -222,7 +254,50 @@ final class PlayerModel: ObservableObject {
         lastTickMs = 0
     }
 
+    /// Nothing plays: the card says `message`, the device that asked for the
+    /// title hears `why` (EXT-005).
+    private func fail(_ message: String, why: String = "failed") {
+        phase = .failed(message)
+        remote.failed(itemID: itemID, why: why)
+    }
+
+    /// The reason another device hears; nil: the file opens.
+    nonisolated static func why(_ check: PlayCheck) -> String? {
+        switch check {
+        case .ready: nil
+        case .passwordNeeded: "password"
+        case .unreachable: "source_off"
+        case .notFound: "not_found"
+        case .failed: "failed"
+        }
+    }
+
+    /// EXT-005: why `itemID` cannot open here, before what plays is closed;
+    /// nil: it can. A source that is silent for `limit` counts as off.
+    static func refusal(
+        of itemID: String, in library: PlaybackLibrary, limit: Duration = .seconds(20)
+    ) async -> String? {
+        await withCheckedContinuation { continuation in
+            let first = FirstAnswer(continuation)
+            // The core's call cannot be cancelled: a late answer is dropped.
+            Task.detached {
+                let why: String?
+                do {
+                    why = try Self.why(library.checkPlay(library.playTarget(itemID: itemID)))
+                } catch {
+                    why = "failed"
+                }
+                await first.give(why)
+            }
+            Task {
+                try? await Task.sleep(for: limit)
+                first.give("source_off")
+            }
+        }
+    }
+
     private func handle(_ check: PlayCheck, target: PlayTarget, refused: Bool = false) {
+        let why = Self.why(check) ?? "failed"
         switch check {
         case .ready:
             open(target)
@@ -230,12 +305,13 @@ final class PlayerModel: ObservableObject {
             phase = .needsPassword(PasswordRequest(
                 sourceID: sourceId, sourceName: sourceName, username: username, refused: refused
             ))
+            remote.failed(itemID: itemID, why: why)
         case let .unreachable(details):
-            phase = .failed(String(localized: "The source «\(target.sourceName)» does not answer. Check that it is on and on this network. (\(details))"))
+            fail(String(localized: "The source «\(target.sourceName)» does not answer. Check that it is on and on this network. (\(details))"), why: why)
         case let .notFound(details):
-            phase = .failed(String(localized: "The file is no longer on «\(target.sourceName)». (\(details))"))
+            fail(String(localized: "The file is no longer on «\(target.sourceName)». (\(details))"), why: why)
         case let .failed(details):
-            phase = .failed(details)
+            fail(details, why: why)
         }
     }
 
@@ -255,7 +331,7 @@ final class PlayerModel: ObservableObject {
         case let .success(check):
             handle(check, target: target, refused: true)
         case let .failure(error):
-            phase = .failed(Self.describe(error))
+            fail(Self.describe(error))
         }
     }
 
@@ -305,7 +381,7 @@ final class PlayerModel: ObservableObject {
                 }
             }
         } catch {
-            phase = .failed(Self.describe(error))
+            fail(Self.describe(error))
         }
     }
 
@@ -320,7 +396,7 @@ final class PlayerModel: ObservableObject {
             }
             open(target)
         } catch {
-            phase = .failed(reason)
+            fail(reason)
         }
     }
 
@@ -419,6 +495,8 @@ final class PlayerModel: ObservableObject {
         }
         remote.changed(self)
         switch event {
+        case .loaded:
+            remote.loaded(itemID: itemID)
         case .position:
             // The end report is clamped to the duration; the ticks before
             // it say how far the file really played.
@@ -448,7 +526,7 @@ final class PlayerModel: ObservableObject {
             if !fileOpened, let target, let next = backend?.fallback {
                 fallBack(to: next, for: target, reason: message)
             } else if lastTickMs == 0, !playing {
-                phase = .failed(message)
+                fail(message)
             } else {
                 playbackStopped(message)
             }
@@ -480,7 +558,7 @@ final class PlayerModel: ObservableObject {
             ? String(localized: "Playback stopped at \(at) of \(TimeText.clock(durationMs)).")
             : String(localized: "Playback stopped at \(at).")
         let why = reason ?? String(localized: "«\(source)» stopped sending the file: check that it is on and on this network.")
-        phase = .failed("\(place) \(why) " + String(localized: "Your place is saved."))
+        fail("\(place) \(why) " + String(localized: "Your place is saved."))
     }
 
     // MARK: Progress
@@ -507,6 +585,8 @@ final class PlayerModel: ObservableObject {
         saveQueue.async {
             try? library.saveProgress(itemID: id, positionMs: position, durationMs: duration, watched: watched)
         }
+        // PKG-013: the other devices have no such item.
+        if library is DemoLibrary { return }
         LivePlayback.shared.beat(id, positionMs: position, durationMs: duration, playing: playing && !cancelled && !watched)
     }
 
@@ -670,8 +750,11 @@ final class PlayerModel: ObservableObject {
     }
 
     func setVolume(_ volume: Double) {
-        guard phase == .playing else { return }
-        try? backend?.setVolume(min(max(volume, 0), 100))
+        guard phase == .playing, let backend else { return }
+        let to = min(max(volume, 0), 100)
+        // The engine reports it a moment later; steps of a watch's crown come
+        // faster and must add up (EXT-002).
+        if (try? backend.setVolume(to)) != nil { self.volume = to }
     }
 
     private func commitScrub(_ position: UInt64) {

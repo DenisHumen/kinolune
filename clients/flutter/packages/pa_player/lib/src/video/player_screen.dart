@@ -473,6 +473,11 @@ class PlayerScreenState extends State<PlayerScreen>
   bool get _isDesktop =>
       !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
 
+  /// Systems with a menu bar, where ⌘ combinations are its shortcuts.
+  static bool get _menuBarPlatform =>
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   // ---- PLAY-AND-008: media session and picture-in-picture -----------------
 
   late final MediaSessionClaim _sessionClaim;
@@ -506,15 +511,22 @@ class PlayerScreenState extends State<PlayerScreen>
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(
       _onSessionCommand,
       debugLabel: 'video',
+      controls: MediaSessionControls(
+        seekBy: ({required forward}) =>
+            seekBy(forward ? widget.seekStep : -widget.seekStep),
+        canSeek: _menuCanSeek,
+        openAudio: () => _menuPanel(OsdPanel.audio),
+        openSubtitles: () => _menuPanel(OsdPanel.subtitles),
+        changeVolume: (by) => setVolume(engine.state.value.volume + by),
+        toggleMute: toggleMute,
+      ),
     );
     pip = widget.pip ?? SystemPip.instance;
     pip.dismissals.addListener(_onPipDismissed);
     pip.active.addListener(_syncDimming);
     windowFullscreen.addListener(_onWindowFullscreen);
     if (_fullscreen) _syncDimming();
-    pip.supported().then((v) {
-      if (mounted && v != pipSupported) setState(() => pipSupported = v);
-    });
+    _watchPip();
     _loadNext = widget.loadNext;
     _watchSkipSegments();
     upNext = UpNextController(
@@ -550,7 +562,48 @@ class PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// Asks once whether there is a PiP window at all; where it belongs to the
+  /// engine ([SystemPip.overApp]), the button follows the engine.
+  Future<void> _watchPip() async {
+    final can = await pip.supported();
+    if (!mounted || !can) return;
+    if (!pip.overApp) {
+      setState(() => pipSupported = true);
+      return;
+    }
+    final player = engine;
+    if (player is! SystemPipEngine) return;
+    _systemPip = (player as SystemPipEngine).systemPip
+      ..addListener(_onSystemPip);
+    _onSystemPip();
+  }
+
+  ValueListenable<bool>? _systemPip;
+
+  void _onSystemPip() {
+    final can = _systemPip?.value ?? false;
+    if (mounted && !_closing && can != pipSupported) {
+      setState(() => pipSupported = can);
+    }
+  }
+
   bool get _live => widget.liveBar != null;
+
+  bool _menuCanSeek() {
+    if (widget.canSeek?.call() == false) return false;
+    return _live
+        ? widget.onLiveSeek != null
+        : engine.state.value.duration > Duration.zero;
+  }
+
+  /// Audio and Subtitles of the menu bar (UI-081): the panel opens, the
+  /// same item closes it.
+  Future<void> _menuPanel(OsdPanel panel) async {
+    if (playbackError != null) return;
+    if (osd.panel == panel) return closePanel();
+    if (pip.window && pip.active.value) await leaveMiniWindow();
+    if (mounted && !_closing) osd.openPanel(panel);
+  }
 
   /// Publishes the playback to the system: the media session's state and
   /// whether leaving the app enters PiP (only while a picture plays).
@@ -645,6 +698,7 @@ class PlayerScreenState extends State<PlayerScreen>
     // BUG-094: no engine and none of the late fields; callers may still
     // reach these through a GlobalKey (the Twitch screens do).
     if (_engineUnavailable || _enteringPip || _callingOffPip) return;
+    if (pip.overApp && pip.active.value) return pip.leave();
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
@@ -759,6 +813,9 @@ class PlayerScreenState extends State<PlayerScreen>
     final e0 = engine;
     if (e0 is StreamLanguageEngine) {
       (e0 as StreamLanguageEngine).setStreamLanguages(request.streamLanguages);
+    }
+    if (e0 is FileFactsEngine) {
+      (e0 as FileFactsEngine).setFileFacts(request.fileFacts);
     }
     final opened = engine.open(
       [request.uri],
@@ -1444,6 +1501,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_ownSleepTimer) sleepTimer.dispose();
     _sessionClaim.release();
     pip.dismissals.removeListener(_onPipDismissed);
+    _systemPip?.removeListener(_onSystemPip);
     pip.active.removeListener(_syncDimming);
     pip.active.removeListener(_syncFilmHaptics);
     unawaited(_filmHaptics?.dispose());
@@ -2009,6 +2067,10 @@ class PlayerScreenState extends State<PlayerScreen>
       return KeyEventResult.handled;
     }
     sleepTimer.userInput();
+    // UI-081: ⌘ and a key belong to the menu bar (Mac, iPad): ⌘P is not P.
+    if (_menuBarPlatform && HardwareKeyboard.instance.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
     if (sleepTimer.warning &&
         !wasVisible &&
         (k == LogicalKeyboardKey.select ||
@@ -2334,8 +2396,11 @@ class PlayerScreenState extends State<PlayerScreen>
                       fit: StackFit.expand,
                       children: [
                         Semantics(
-                          label: PaPlayerStrings.of(context).toggleControls,
-                          onTap: osd.toggle,
+                          // A mini window has no bar to show (BUG-356).
+                          label: inPip && pip.window
+                              ? null
+                              : PaPlayerStrings.of(context).toggleControls,
+                          onTap: inPip && pip.window ? null : osd.toggle,
                           child: GestureDetector(
                             key: const ValueKey('osd-video'),
                             excludeFromSemantics: true,
@@ -2377,7 +2442,7 @@ class PlayerScreenState extends State<PlayerScreen>
                         ),
                         _BufferingIndicator(engine: engine),
                         // In a PiP window: the picture and subtitles only.
-                        if (!inPip) ...[
+                        if (!inPip || pip.overApp) ...[
                           ValueListenableBuilder<bool>(
                             valueListenable: statsVisible,
                             builder: (context, on, _) => on

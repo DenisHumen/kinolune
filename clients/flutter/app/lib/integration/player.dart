@@ -46,6 +46,8 @@ export 'package:pa_player/pa_player.dart'
         PaPlayerStrings,
         PlayerEngine,
         PlayerEngineFactory,
+        // PLAY-APL-014 films on our own Apple engine
+        AppleEngine,
         UpNextItem,
         ensurePaPlayerInitialized,
         // SUB-023 the sound of an achievement
@@ -86,8 +88,10 @@ export 'package:pa_player/pa_player.dart'
         SkipKind,
         SkipMode,
         SkipSegment,
-        // UI-022 the macOS Playback menu
+        // UI-022 the Playback menu of macOS, UI-081 of iPadOS
         MediaSessionCommand,
+        MediaSessionControls,
+        MediaSessionKind,
         SystemMediaSession,
         // PLAY-DSK-005 the mini window and the other monitors
         SystemPip,

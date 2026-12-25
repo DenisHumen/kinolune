@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- The app itself: the App Group it shares with its widgets (UI-040; the widgets have AppGroup.entitlements) and CarPlay Audio (MUS-014). Simulator builds only, until the app is signed with our own team and Apple grants CarPlay (PKG-012). -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.carplay-audio</key>
+	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.app.kinolune</string>
+	</array>
+</dict>
+</plist>

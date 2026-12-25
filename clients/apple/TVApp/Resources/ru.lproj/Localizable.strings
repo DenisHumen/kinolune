@@ -75,6 +75,10 @@
 "Recently Added Movies" = "Новые фильмы";
 "Recently Added Shows" = "Новые сериалы";
 "Refresh" = "Обновить";
+"Try the demo" = "Открыть демо";
+"Demo library" = "Демо-медиатека";
+"Leave the demo" = "Выйти из демо";
+"Demo" = "Демо";
 "No movies yet" = "Фильмов пока нет";
 "No shows yet" = "Сериалов пока нет";
 "They appear here after a source is scanned." = "Они появятся здесь после проверки источника.";

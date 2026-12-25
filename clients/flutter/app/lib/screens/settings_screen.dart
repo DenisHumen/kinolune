@@ -41,6 +41,7 @@ import '../flavor.dart';
 import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
 import '../platform/form_factor.dart';
 import '../integration/library.dart';
+import '../integration/player.dart' show AppleEngine;
 import '../l10n/l10n.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_flows.dart';
@@ -1096,6 +1097,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.settingsExperimentalTitle,
           l.settingsExperimentalSubtitle,
           if (services.achievements.available) l.achievementsTitle,
+          if (AppleEngine.available.value) l.settingsExperimentalAppleEngine,
           if (OwnMusicEngine.available) l.settingsExperimentalOwnAudio,
         ],
       ),

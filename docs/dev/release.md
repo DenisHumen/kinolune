@@ -24,6 +24,10 @@
 
 Выпуск без release PR (тег прямо с main) сбивает манифест: следующий release PR снова предложит ту же версию. Тогда поправить версию в `.github/release-please-manifest.json` отдельным PR.
 
+## 0.1. Сборка для магазинов: ролик демо (PKG-013)
+
+До сборки для App Store: `python3 tools/demo/clips.py fetch`, затем `python3 tools/demo/clips.py check --require`. Ролик в git не хранится. Дальше — [приватность](../legal/store-privacy.md), [шифрование](../legal/export-compliance.md), [заметки для проверяющего](../legal/app-review-notes.md).
+
 ## 1. precheck на сервере сборки (10–20 минут)
 
 ```sh
