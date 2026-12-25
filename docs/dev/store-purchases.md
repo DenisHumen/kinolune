@@ -29,7 +29,7 @@ Kinolune+ — подписка на функции нашего бэкенда (
 
 ## Store-релиз: подключить RevenueCat
 
-Store-сборка подменяет пакет биллинга файлом `clients/flutter/app/pubspec_overrides.yaml` (в git его нет):
+Store-сборка подменяет пакет биллинга файлом `clients/flutter/app/pubspec_overrides.yaml` (в git его нет; раздел `dependency_overrides` из `pubspec.yaml` pub при этом не читает, поэтому его строки — `gamepads_android`, `media_kit_*` — скопируйте туда же):
 
 ```yaml
 dependency_overrides:

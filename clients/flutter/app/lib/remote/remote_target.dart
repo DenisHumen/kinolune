@@ -11,7 +11,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:pa_player/pa_player.dart'
-    show EngineState, PlayerEngine, PlayerScreen;
+    show
+        EngineState,
+        MediaSessionCommand,
+        MediaSessionKind,
+        PlayerEngine,
+        PlayerScreen,
+        SystemMediaSession;
 
 import '../platform/key_press.dart';
 import '../sync/device_sync.dart';
@@ -20,9 +26,6 @@ import 'remote_protocol.dart';
 
 /// The state is sent again this often (`pa_sync::remote::RESEND_MS`).
 const remoteResend = Duration(seconds: 5);
-
-/// A step of the volume buttons.
-const remoteVolumeStep = 5.0;
 
 /// Names of what plays, for the remote.
 typedef RemoteTitle = ({String title, String? subtitle, String? poster});
@@ -35,7 +38,10 @@ class RemoteTarget {
     required this.navigator,
     required this.goHome,
     required this.allowed,
-  });
+    required this.open,
+    this.announce = true,
+    SystemMediaSession? mediaSession,
+  }) : _media = mediaSession ?? SystemMediaSession.instance;
 
   final DeviceSync sync;
   final HandoffController handoff;
@@ -50,6 +56,22 @@ class RemoteTarget {
   /// «Управление с других устройств».
   final ValueListenable<bool> allowed;
 
+  /// Plays a library item here from [positionMs], where the other device
+  /// is; false: it cannot (App Lock, no such title).
+  final Future<bool> Function(String itemId, int positionMs) open;
+
+  /// False on a phone: it tells the family nothing and takes no commands
+  /// from it; [here] and [run] serve the user's own watch (EXT-002).
+  final bool announce;
+
+  /// Where the next episode is known (the player's «next»).
+  final SystemMediaSession _media;
+
+  /// What the player here does, and when that was true.
+  final ValueNotifier<({RemoteState state, DateTime at})?> here = ValueNotifier(
+    null,
+  );
+
   StreamSubscription<SyncEvent>? _sub;
   Timer? _resend;
   String? _itemId;
@@ -62,10 +84,16 @@ class RemoteTarget {
 
   /// What was sent last and when: a jump is what does not fit it.
   EngineState? _sent;
+  bool _sentNext = false;
+
+  /// The volume asked for last. The engine reports it a moment later, and
+  /// steps of a crown come faster than that.
+  double? _volumeAsked;
+  final Stopwatch _volumeSince = Stopwatch();
   final Stopwatch _since = Stopwatch();
 
   void start() {
-    _sub ??= sync.events.listen(_onEvent);
+    if (announce) _sub ??= sync.events.listen(_onEvent);
     handoff.session.addListener(_onSession);
     allowed.addListener(_onSession);
     _onSession();
@@ -76,6 +104,7 @@ class RemoteTarget {
     handoff.session.removeListener(_onSession);
     allowed.removeListener(_onSession);
     _leave();
+    here.dispose();
   }
 
   // ---- telling
@@ -114,11 +143,13 @@ class RemoteTarget {
   void _leave() {
     _engine?.state.removeListener(_onEngine);
     _engine = null;
+    _volumeAsked = null;
     _itemId = null;
     _title = null;
     _sent = null;
     _resend?.cancel();
     _resend = null;
+    here.value = null;
     if (!_announced) return;
     _announced = false;
     unawaited(_quiet(() => sync.sendRemote(RemoteFrameKind.ended, '{"v":1}')));
@@ -132,11 +163,18 @@ class RemoteTarget {
     final jump = (s.position - was.position - moved).abs();
     if (s.playing != was.playing ||
         s.rate != was.rate ||
+        _hasNext != _sentNext ||
         s.duration != was.duration ||
         (s.volume - was.volume).abs() >= 1 ||
         jump > const Duration(milliseconds: 1500)) {
       _tell();
     }
+  }
+
+  /// The player here knows a next episode.
+  bool get _hasNext {
+    final info = _media.active?.info;
+    return info != null && info.kind == MediaSessionKind.video && info.hasNext;
   }
 
   void _tell() {
@@ -146,22 +184,29 @@ class RemoteTarget {
     _since
       ..reset()
       ..start();
+    _sentNext = _hasNext;
+    RemoteState state(String profile) => RemoteState(
+      profile: profile,
+      title: title.title,
+      subtitle: title.subtitle,
+      posterUrl: title.poster,
+      positionMs: s.position.inMilliseconds,
+      durationMs: s.duration.inMilliseconds,
+      playing: s.playing,
+      rate: s.rate,
+      volume: s.volume,
+      next: _sentNext,
+    );
+    here.value = (state: state(''), at: DateTime.now());
+    if (!announce) return;
     _announced = true;
+    // Read now: the notifier may tell again before the profile is known.
+    final now = here.value!.state;
     unawaited(
       _quiet(() async {
         await sync.sendRemote(
           RemoteFrameKind.state,
-          RemoteState(
-            profile: await sync.syncProfile(),
-            title: title.title,
-            subtitle: title.subtitle,
-            posterUrl: title.poster,
-            positionMs: s.position.inMilliseconds,
-            durationMs: s.duration.inMilliseconds,
-            playing: s.playing,
-            rate: s.rate,
-            volume: s.volume,
-          ).encode(),
+          now.of(await sync.syncProfile()).encode(),
         );
       }),
     );
@@ -181,23 +226,59 @@ class RemoteTarget {
     final frame = e.remote;
     if (frame == null || frame.kind != RemoteFrameKind.command) return;
     final command = RemoteCommand.decode(frame.body);
-    if (command != null) unawaited(_quiet(() => _obey(command)));
+    if (command == null) return;
+    unawaited(_quiet(() => _obey(command, frame.deviceId)));
   }
 
   /// A remote works while a title plays here, for the profile that watches.
-  Future<void> _obey(RemoteCommand command) async {
-    if (!allowed.value || _engine == null) return;
+  Future<void> _obey(RemoteCommand command, String sender) async {
+    if (!allowed.value) return;
+    final take = command.button == RemoteButton.take;
+    if (_engine == null && !take) return;
     if (command.profile != await sync.syncProfile()) return;
+    if (take) return _take(command, sender);
     final id = command.id;
     if (id == null || !_done.contains(id)) {
-      if (id != null) {
-        _done.add(id);
-        if (_done.length > 32) _done.removeAt(0);
-      }
+      if (id != null) _remember(id);
       await run(command);
     }
     // The answer: the remote sees that the key arrived.
     _tell();
+  }
+
+  /// Plays here what another device plays (EXT-002). The answer is the
+  /// state of the player that opens, or at once `ended`: it cannot.
+  Future<void> _take(RemoteCommand c, String sender) async {
+    final id = c.id;
+    // Sent again while the title opens.
+    if (id != null && _done.contains(id)) return;
+    if (id != null) _remember(id);
+    final item = await _playsOn(c.from);
+    if (item != null && await open(item.id, item.positionMs)) return;
+    await sync.sendRemote(RemoteFrameKind.ended, '{"v":1}', to: sender);
+    if (_engine != null) _tell();
+  }
+
+  /// The title [device] plays, in this library, and where it is. Its
+  /// heartbeat may still be on the way.
+  Future<({String id, int positionMs})?> _playsOn(String? device) async {
+    for (var i = 0; i < 4; i++) {
+      if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 500));
+      await handoff.refreshElsewhere();
+      final there = handoff.elsewhere
+          .where((p) => p.deviceId == device)
+          .firstOrNull;
+      final id = there?.itemId;
+      if (there != null && id != null) {
+        return (id: id, positionMs: there.positionMs);
+      }
+    }
+    return null;
+  }
+
+  void _remember(String id) {
+    _done.add(id);
+    if (_done.length > 32) _done.removeAt(0);
   }
 
   /// Does [c] here.
@@ -244,6 +325,10 @@ class RemoteTarget {
         }
       case RemoteButton.home:
         goHome();
+      case RemoteButton.next:
+        if (_hasNext) _media.send(MediaSessionCommand.next);
+      case RemoteButton.take:
+        break; // [_take]: it needs a sender to answer.
     }
   }
 
@@ -260,9 +345,21 @@ class RemoteTarget {
     );
   }
 
+  /// By then the engine has reported the volume it was given.
+  static const _volumeReport = Duration(seconds: 1);
+
   Future<void> _volume(double by) async {
     final engine = _engine;
     if (engine == null) return;
-    await engine.setVolume((engine.state.value.volume + by).clamp(0, 100));
+    final asked = _volumeAsked;
+    final from = asked != null && _volumeSince.elapsed < _volumeReport
+        ? asked
+        : engine.state.value.volume;
+    final double to = (from + by).clamp(0, 100);
+    _volumeAsked = to;
+    _volumeSince
+      ..reset()
+      ..start();
+    await engine.setVolume(to);
   }
 }

@@ -88,6 +88,9 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var scrubPreview: CGImage?
 
     private(set) var itemID: String
+    /// EXT-002: where another device of the family is in the first title; its
+    /// saved place may still be on the way.
+    private var startAt: UInt64?
     let library: PlaybackLibrary
     private let makeBackend: (PlayTarget) throws -> PlayerBackend
     private(set) var backend: PlayerBackend?
@@ -132,6 +135,7 @@ final class PlayerModel: ObservableObject {
 
     init(
         itemID: String,
+        startAt: UInt64? = nil,
         library: PlaybackLibrary,
         makeBackend: @escaping (PlayTarget) throws -> PlayerBackend = PlayerBackends.make(for:),
         now: @escaping () -> Date = Date.init,
@@ -141,6 +145,7 @@ final class PlayerModel: ObservableObject {
     ) {
         self.remote = remote ?? .shared
         self.itemID = itemID
+        self.startAt = startAt
         self.library = library
         self.makeBackend = makeBackend
         self.now = now
@@ -149,6 +154,9 @@ final class PlayerModel: ObservableObject {
     }
 
     // MARK: Derived
+
+    /// [playNext] works.
+    var hasNext: Bool { target?.next != nil }
 
     /// The skippable segment under the playhead (not credits when Next Up
     /// takes over), unless it was skipped already.
@@ -198,7 +206,12 @@ final class PlayerModel: ObservableObject {
         switch loaded {
         case let .failure(error):
             phase = .failed(Self.describe(error))
-        case let .success((target, check)):
+        case let .success((stored, check)):
+            var target = stored
+            if let startAt, target.durationMs == 0 || startAt < target.durationMs {
+                target.startPositionMs = startAt
+            }
+            startAt = nil
             self.target = target
             durationMs = target.durationMs
             positionMs = target.startPositionMs
@@ -672,8 +685,11 @@ final class PlayerModel: ObservableObject {
     }
 
     func setVolume(_ volume: Double) {
-        guard phase == .playing else { return }
-        try? backend?.setVolume(min(max(volume, 0), 100))
+        guard phase == .playing, let backend else { return }
+        let to = min(max(volume, 0), 100)
+        // The engine reports it a moment later; steps of a watch's crown come
+        // faster and must add up (EXT-002).
+        if (try? backend.setVolume(to)) != nil { self.volume = to }
     }
 
     private func commitScrub(_ position: UInt64) {

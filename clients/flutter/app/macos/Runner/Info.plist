@@ -48,6 +48,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- UI-082: Handoff of the title on screen (darwin/Handoff). -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>app.kinolune.title</string>
+	</array>
 	<!-- UI-079: «Open With» and a drop on the Dock icon. Alternate: the player
 	     the user has chosen stays. -->
 	<key>CFBundleDocumentTypes</key>

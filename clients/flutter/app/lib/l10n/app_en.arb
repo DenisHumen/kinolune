@@ -3031,6 +3031,10 @@
   "@frameSearchNoticeWhere": {
     "description": "Home card: where the switch is in Settings (META-042)."
   },
+  "handoffNotHere": "This title is not in the library here",
+  "@handoffNotHere": {
+    "description": "Notice (UI-082): another Apple device handed over a film or show that this library does not have."
+  },
   "healthAddSource": "Add",
   "@healthAddSource": {
     "description": "Health screen: button that opens the sources."
@@ -7972,6 +7976,14 @@
   "settingsExperimentalAchievements": "A page in the profile and a window when one unlocks",
   "@settingsExperimentalAchievements": {
     "description": "Experimental features (SUB-023)"
+  },
+  "settingsExperimentalAppleEngine": "New player engine",
+  "@settingsExperimentalAppleEngine": {
+    "description": "Experimental features (PLAY-APL-014)"
+  },
+  "settingsExperimentalAppleEngineHint": "Films play through Apple's video system",
+  "@settingsExperimentalAppleEngineHint": {
+    "description": "Experimental features (PLAY-APL-014)"
   },
   "settingsExperimentalSubtitle": "Not finished yet and may change. Turned on for this device only",
   "@settingsExperimentalSubtitle": {

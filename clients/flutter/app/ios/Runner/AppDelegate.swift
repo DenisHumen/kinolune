@@ -11,6 +11,8 @@ import UserNotifications
     // NET-022: downloads while the app is not on the screen.
     BackgroundDownloads.shared.registerPlugins = { [weak self] in self?.register($0) }
     BackgroundDownloads.shared.start()
+    // EXT-002: a key of the watch may be what started the app.
+    WatchBridge.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -46,6 +48,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneRemoteIsland") {
       RemoteIsland.shared.attach(registrar.messenger())
     }
+    // EXT-002: the remote on an Apple Watch.
+    if let registrar = registry.registrar(forPlugin: "KinoluneWatchRemote") {
+      WatchBridge.shared.attach(registrar.messenger())
+    }
     // UI-040: «Continue Watching» on the home screen.
     if let registrar = registry.registrar(forPlugin: "KinoluneContinueWidget") {
       ContinueWidgetBridge.shared.attach(registrar.messenger())
@@ -53,6 +59,10 @@ import UserNotifications
     // UI-077: the library for Siri, Shortcuts and Spotlight.
     if let registrar = registry.registrar(forPlugin: "KinoluneSystemIndex") {
       SystemIndexBridge.shared.attach(registrar.messenger())
+    }
+    // UI-082: the title on screen for the other devices (Handoff).
+    if let registrar = registry.registrar(forPlugin: "KinoluneTitleHandoff") {
+      TitleHandoffBridge.shared.attach(registrar.messenger())
     }
     // UI-078: the quick actions of the icon and the button of Control Center.
     if let registrar = registry.registrar(forPlugin: "KinoluneQuickActions") {

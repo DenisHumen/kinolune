@@ -28,6 +28,8 @@ public final class PaPlayerApplePlugin: NSObject, FlutterPlugin {
     private weak var hostView: NSView?
     #endif
     private var session: PlayerSession?
+    /// PLAY-APL-014: the engine under the app's own player screen.
+    private var appEngine: AppEngineHost?
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let plugin = PaPlayerApplePlugin()
@@ -39,7 +41,19 @@ public final class PaPlayerApplePlugin: NSObject, FlutterPlugin {
         #endif
         let channel = FlutterMethodChannel(name: "pa_player_apple", binaryMessenger: messenger)
         registrar.addMethodCallDelegate(plugin, channel: channel)
+        plugin.appEngine = AppEngineHost(messenger: messenger) { registrar.viewController as? FlutterViewController }
+        #if os(iOS)
+        // Tells the plugin when the Flutter engine goes.
+        registrar.publish(plugin)
+        #endif
     }
+
+    #if os(iOS)
+    public func detachFromEngine(for _: FlutterPluginRegistrar) {
+        appEngine?.shutDown()
+        appEngine = nil
+    }
+    #endif
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         let args = call.arguments as? [String: Any] ?? [:]
