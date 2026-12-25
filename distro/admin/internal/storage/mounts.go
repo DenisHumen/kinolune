@@ -32,8 +32,10 @@ var (
 // the new name. So the names in utab are kept right here, under the lock of
 // libmount; a remount does not do it.
 //
-// It runs every five minutes, when a disk goes (90-kinolune-pools.rules), after a replacement and after a pool is made, in
-// the mount namespace of the system. That also repairs pools made earlier.
+// It runs after every mount of a pool (kinolune-pool-mounts.service), when a
+// disk goes (90-kinolune-pools.rules), after a replacement, after a pool is
+// made and every five minutes, always in the mount namespace of the system.
+// That also repairs pools made earlier.
 func KeepMounted(ctx context.Context, run Runner, p Paths) error {
 	var errs []error
 	var targets []string

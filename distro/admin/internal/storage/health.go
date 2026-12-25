@@ -410,6 +410,10 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	// come back the replacement goes on, and the state says so (FolderAway).
 	media := c.unitName(filepath.Join(c.Paths.Media, pool))
 	_, _ = run("systemctl", "start", media)
+	// It may have come under the name of another disk than the pool has
+	// (BUG-398). kinolune-pool-mounts.service sees to that as well; here the
+	// answer waits for it.
+	_, _ = run("systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
 	return nil
 }
 

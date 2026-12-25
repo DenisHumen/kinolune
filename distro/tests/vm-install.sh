@@ -658,9 +658,14 @@ if (( HDDS >= 7 )); then
     present=(5 6) spare=7
     # BUG-398: systemd must not have tied a mount of the pool to one of its disks.
     tied() {
-        vm "for u in var-srv-pools-mirror var-srv-media-mirror var-srv-media-mirror-.snapshots; do
+        vm "for u in var-srv-pools-mirror var-srv-media-mirror var-srv-media-mirror-.snapshots \
+            var-srv-pools-media var-srv-media-media var-srv-media-media-.snapshots; do
             systemctl show -p BindsTo -p StopPropagatedFrom --value \$u.mount; done | grep '\.device' || true"
     }
+    # The versions of a pool are mounted anew: once more under whatever name.
+    check "not tied to a disk after the pool was made" test -z "$(tied)"
+    vm "systemctl restart var-srv-media-mirror-.snapshots.mount && sleep 1"
+    check "not tied to a disk after a mount by hand" test -z "$(tied)"
     in_place() { vm "for d in pools/mirror media/mirror media/mirror/.snapshots; do mountpoint -q /var/srv/\$d || exit 1; done"; }
     for round in $(seq 1 "${MIRROR_ROUNDS:-5}"); do
         out="${present[0]}"
@@ -713,6 +718,7 @@ if (( HDDS >= 7 )); then
     wait_ssh
     vm systemctl is-system-running --wait >/dev/null || true
     check "the disk is really not there" vm "! lsblk -dno SERIAL | grep -q kinolunehdd${out}"
+    check "started without a disk: the other pool is not tied to a disk after the start" test -z "$(tied)"
     check "started without a disk: nothing can be written past the pool" vm "mountpoint -q /var/srv/media/mirror || ! touch /var/srv/media/mirror/past 2>/dev/null"
     log "NOTE after the start without the disk: pool $(vm "mountpoint -q /var/srv/pools/mirror && echo mounted || echo not mounted"), system $(vm systemctl is-system-running || true)"
     wait_pool mirror degraded 180
