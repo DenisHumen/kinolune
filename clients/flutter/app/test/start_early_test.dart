@@ -23,8 +23,6 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/sources/source_manager.dart';
-import 'package:kinolune/sources/source_text.dart';
 import 'package:kinolune/start/app_start.dart';
 import 'package:kinolune/start/join_services.dart';
 import 'package:kinolune/start/late_device_sync.dart';
