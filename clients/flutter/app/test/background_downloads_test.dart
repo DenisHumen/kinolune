@@ -8,9 +8,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/branding.dart';
 import 'package:kinolune/fakes/fake_offline.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/offline/background_downloads.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
+import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/services/preferences.dart';
 
 const _channel = MethodChannel(BackgroundDownloads.channelName);
@@ -147,6 +150,32 @@ void main() {
       await offline.refresh();
       await pumpEventQueue();
       expect(updates.last['active'], 0);
+    });
+
+    test('BUG-267: a PIN takes the film out of the notification', () async {
+      final profiles = ProfileController(
+        store: FakeProfiles(),
+        preferences: MemoryPreferences(),
+      );
+      await profiles.init();
+      binding = BackgroundDownloads(
+        offline,
+        preferences: prefs,
+        profiles: profiles,
+        progressInterval: Duration.zero,
+      );
+      await binding.start();
+      expect(updates.last['title'], anyOf('Arrival', 'Dune'));
+      final titled = updates.last['title'];
+      await profiles.setPin(profiles.active!.id, '2468');
+      await profiles.setAppLock(true);
+      await pumpEventQueue();
+      expect(updates.last['title'], kAppName);
+      expect(updates.last['active'], 2, reason: 'the rest is there');
+      await profiles.setAppLock(false);
+      await profiles.setPin(profiles.active!.id, null);
+      await pumpEventQueue();
+      expect(updates.last['title'], titled);
     });
 
     test('pause, resume and cancel from the notification', () async {

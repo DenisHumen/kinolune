@@ -35,11 +35,17 @@ class PlayRequest {
     this.angles = const [],
     this.streamLanguages = const {},
     this.fileFacts = const {},
+    this.outsideName,
   }) : _artworkUri = artworkUri;
 
   /// File path, `file://` URI or any URI libmpv understands.
   final String uri;
   final String title;
+
+  /// What the lock screen, the notification and the media panel show instead
+  /// of [title], artist, album and cover (BUG-267): a video of a library
+  /// behind a PIN is not named where nobody asks for it. Null: its own.
+  final String? outsideName;
 
   /// Resume position. `0` starts from the beginning.
   final int startPositionMs;
