@@ -5,10 +5,13 @@
 // menu holds the choices of a chip, the heard stream is the larger one, a
 // page that slides in still has its light, words taken off a list come back.
 
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_twitch_archive.dart';
 import 'package:kinolune/features/twitch/chat/chat_settings.dart';
 import 'package:kinolune/features/twitch/chat/chat_settings_page.dart';
+import 'package:kinolune/features/twitch/chat/name_color.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/stream_parts.dart';
@@ -170,6 +173,35 @@ void main() {
       final even = multiviewSlots(MultiviewLayout.pair, 2, area);
       expect(even[0].size, even[1].size);
     });
+  });
+
+  test('names of the chat keep 4.5:1 on the page in any light', () {
+    // The page under the brightest lamp of each hue, as the shader adds it.
+    final base = KColors.bgBase;
+    double lift(double b, double c) =>
+        math.min(1, b + math.pow(math.min(c, 1), 1 / 2.2) * (1 - b));
+    for (final (r, g, b) in [
+      (1.0, 1.0, 1.0), (1.0, .0, .0), (.0, 1.0, .0), (.0, .0, 1.0), //
+      (1.0, .5, .0), (.0, 1.0, 1.0), (1.0, .0, 1.0), (.5, .5, 1.0), //
+    ]) {
+      final k = roomCeiling / (.2126 * r + .7152 * g + .0722 * b);
+      final page = Color.from(
+        alpha: 1,
+        red: lift(base.r, r * k),
+        green: lift(base.g, g * k),
+        blue: lift(base.b, b * k),
+      );
+      for (final name in const [
+        Color(0xFF0000FF), Color(0xFF8A2BE2), Color(0xFFB22222), //
+        Color(0xFF2E8B57), Color(0xFF483D8B), Color(0xFF000000), //
+      ]) {
+        expect(
+          contrastRatio(readable(name, roomLightest), page),
+          greaterThanOrEqualTo(4.5),
+          reason: '$name on $page',
+        );
+      }
+    }
   });
 
   testWidgets('a page with its own room that slides in: its lamp stands '

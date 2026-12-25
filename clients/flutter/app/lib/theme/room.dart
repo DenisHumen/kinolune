@@ -15,6 +15,7 @@
 // frame draws one quad and only while the light changes or the art scrolls.
 // On a weak device the light stands still while the page scrolls.
 
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +41,20 @@ double get roomCeiling {
 }
 
 (Color, Color, double)? _ceiling;
+
+/// The lightest the page gets under a lamp: what colours chosen by other
+/// people (the names of a chat) are corrected against.
+Color get roomLightest {
+  final add = math.pow(roomCeiling, 1 / 2.2).toDouble();
+  double on(double base) => math.min(1, base + add * (1 - base) + 1 / 255);
+  final base = KColors.bgBase;
+  return Color.from(
+    alpha: 1,
+    red: on(base.r),
+    green: on(base.g),
+    blue: on(base.b),
+  );
+}
 
 /// Where the light comes from now, and how far it has changed.
 class KRoom extends ChangeNotifier {

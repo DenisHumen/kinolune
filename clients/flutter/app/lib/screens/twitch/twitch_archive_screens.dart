@@ -756,13 +756,16 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
     ];
     return FocusTraversalGroup(
       child: Wrap(
-        spacing: 8,
+        spacing: 6,
         runSpacing: d.isTv ? 8 : 12,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (final w in words)
             if (int.tryParse(w) case final i? when w.startsWith(' '))
-              chips[i]
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: chips[i],
+              )
             else
               for (final word in w.trim().split(' '))
                 if (word.isNotEmpty) Text(word, style: style),

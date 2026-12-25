@@ -33,6 +33,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
+import '../../../theme/room.dart' show roomLightest;
 import '../../../widgets/focusable.dart';
 import '../../../widgets/k_waiting.dart';
 import 'chat_controller.dart';
@@ -70,12 +71,11 @@ class ChatStyle {
     final d = KDensity.of(context);
     final c = KColors.palette.dark;
     final font = d.type.body;
+    final onPage = ChatOnPage.of(context);
     return ChatStyle(
       fontSize: font,
-      background: c.bgElevated,
-      fill: ChatOnPage.of(context)
-          ? c.bgElevated.withValues(alpha: 0)
-          : c.bgElevated,
+      background: onPage ? roomLightest : c.bgElevated,
+      fill: onPage ? c.bgElevated.withValues(alpha: 0) : c.bgElevated,
       text: c.textPrimary,
       secondary: c.textSecondary,
       lineGap: d.isTv ? font * .35 : font * .25,
