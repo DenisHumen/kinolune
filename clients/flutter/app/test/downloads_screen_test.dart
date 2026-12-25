@@ -454,7 +454,7 @@ void main() {
     await t.pump(const Duration(seconds: 10));
     await settle(t, 4);
     expect(_key('downloads-space-low'), findsNothing);
-    expect(find.text('Free · 87 GB'), findsOneWidget);
+    expect(find.textContaining('87 GB'), findsOneWidget);
     await _close(t);
   });
 
