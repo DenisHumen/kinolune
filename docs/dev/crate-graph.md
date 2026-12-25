@@ -100,7 +100,6 @@ flowchart LR
   pa_catalog --> pa_probe
   pa_catalog --> pa_proxy
   pa_catalog --> pa_recognition
-  pa_catalog -. dev .-> pa_runtime
   pa_catalog --> pa_scanner
   pa_catalog --> pa_secrets
   pa_catalog --> pa_sources
