@@ -11,6 +11,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
@@ -79,15 +80,15 @@ void main() {
         'changed: {"since":4,"files":[{"path":"a","size":7,"updated_ms":9}]}';
     expect(lines.take(':'), isNull);
     expect(lines.take(named), isNull);
-    final both = lines.take('data: 6')!;
+    final both = lines.take('data: 6')! as SyncSignal;
     expect((both.writes, both.changed!.since), (6, 4));
     expect(both.changed!.files.single, (path: 'a', size: 7, updatedMs: 9));
     // The names belong to their own event only.
-    expect(lines.take('data: 7')!.changed, isNull);
+    expect((lines.take('data: 7')! as SyncSignal).changed, isNull);
     lines
       ..take(named)
       ..take('');
-    expect(lines.take('data: 8')!.changed, isNull);
+    expect((lines.take('data: 8')! as SyncSignal).changed, isNull);
     // What cannot be read is as if it were not there.
     for (final bad in [
       '{',
@@ -99,7 +100,7 @@ void main() {
       '{"since":-4,"files":[]}',
     ]) {
       lines.take('changed: $bad');
-      final event = lines.take('data: 9')!;
+      final event = lines.take('data: 9')! as SyncSignal;
       expect((event.writes, event.changed), (9, null), reason: bad);
     }
     expect(lines.take('data: x'), isNull);
@@ -190,6 +191,32 @@ void main() {
       expect(c.blocked, 'plus_required');
     });
 
+    test(
+      'a device event before the news of Kinolune+ takes no round',
+      () async {
+        final account = ValueNotifier(0);
+        addTearDown(account.dispose);
+        allowed = false;
+        final c = CloudSyncController(
+          sync: sync,
+          accountId: () => 'acc-1',
+          syncToken: () async => 'svc-sync',
+          baseUrl: () => Uri.parse('https://api.example.org'),
+          allowed: () => allowed,
+          account: account,
+        );
+        addTearDown(c.dispose);
+        await c.setEnabled(true);
+        expect(c.blocked, 'plus_required');
+        allowed = true;
+        sync.remoteHere(const []); // the devices changed
+        await _wait(20);
+        account.value++;
+        await _until('a round at once', () => sync.cloudRounds.length == 1);
+        expect(c.blocked, isNull);
+      },
+    );
+
     test('a refusal asks the account what happened', () async {
       await c.setEnabled(true);
       sync.cloudError = FolderSyncError.denied;
@@ -222,7 +249,7 @@ void main() {
             accountId: () => 'acc-1',
             syncToken: () async => 'svc-sync',
             baseUrl: () => Uri.parse('https://api.example.org'),
-            remoteWrites: () {
+            events: ({peer}) {
               opened.add(async.elapsed.inMilliseconds);
               return (stream = StreamController<SyncSignal>()).stream;
             },
@@ -589,7 +616,8 @@ void main() {
       account = AccountController(
         backend: HttpAccountBackend(server.baseUrl),
         store: MemorySecureStore(),
-        entitlements: MemoryEntitlements(),
+        // Cloud sync alone: the remote has its own group below.
+        entitlements: MemoryEntitlements(plan: const ['cloud_sync']),
         deviceKeys: FakeDeviceKeys(),
       );
       sync = FakeDeviceSync.demo();
@@ -699,7 +727,7 @@ void main() {
       final backend = HttpAccountBackend(
         Uri.parse('http://127.0.0.1:${raw.port}'),
       );
-      final first = Completer<SyncSignal>();
+      final first = Completer<CloudEvent>();
       final sub = backend
           .syncEvents(
             'svc',
@@ -711,7 +739,7 @@ void main() {
             }) async => 'proof',
           )
           .listen(first.complete);
-      expect((await first.future).writes, 7);
+      expect((await first.future as SyncSignal).writes, 7);
       await sub.cancel();
       await left.future.timeout(const Duration(seconds: 2));
     });
@@ -744,6 +772,179 @@ void main() {
       await _wait(1300);
       expect(server.requests, hasLength(asked));
       expect(sync.cloudRounds, isEmpty);
+    });
+  });
+
+  group('the remote away from home', () {
+    const me = 'kdemo-desktop';
+    late FakeAccountServer server;
+    late AccountController account;
+    late FakeDeviceSync sync;
+    late CloudSyncController c;
+
+    setUp(() async {
+      server = await FakeAccountServer.start();
+      server
+        ..pendingPolls = 0
+        ..entitlement = {'plan': 'plus', 'until_ms': 4102444800000};
+      account = AccountController(
+        backend: HttpAccountBackend(server.baseUrl),
+        store: MemorySecureStore(),
+        entitlements: MemoryEntitlements(plan: const ['remote_control']),
+        deviceKeys: FakeDeviceKeys(),
+      );
+      sync = FakeDeviceSync.demo();
+      c = CloudSyncController.forAccount(sync, account);
+    });
+    tearDown(() async {
+      c.dispose();
+      account.dispose();
+      await server.close();
+    });
+
+    Future<void> signIn() async {
+      await account.signIn(AccountProvider.google, (_) async => true);
+    }
+
+    Future<void> streamOpen() =>
+        _until('the stream', () => server.eventStreams.length == 1);
+
+    bool away() => sync.devices().any((d) => d.away);
+
+    test('needs no cloud sync: who listens is away, frames come in', () async {
+      await signIn();
+      await streamOpen();
+      expect(server.peers, [me]);
+      await server.send('here', ['kdemo-phone', 'kdemo-tv']);
+      await _until('the phone is away', away);
+      expect(sync.devices().where((d) => d.away).map((d) => d.id), [
+        'kdemo-phone',
+      ], reason: 'the TV is at home');
+      await server.send('remote', {'action': 'command'});
+      await _until('the frame', () => sync.awayFrames.length == 1);
+      expect(sync.awayFrames.single, '{"action":"command"}');
+      await server.send('news', 1);
+      await server.send('here', 'not a list');
+      await server.wake();
+      await server.send('remote', {'action': 'state'});
+      await _until('the next frame', () => sync.awayFrames.length == 2);
+      expect(sync.heres, hasLength(1));
+      expect(sync.cloudRounds, isEmpty, reason: 'cloud sync is off');
+    });
+
+    test('what the core made ready is posted, in order', () async {
+      await signIn();
+      await streamOpen();
+      for (var i = 0; i < 5; i++) {
+        sync.postAway('{"to":["kdemo-phone"],"frame":{"n":$i}}');
+      }
+      await _until('the posts', () => server.remotePosts.length == 5);
+      expect(server.remotePosts.map((p) => (p['frame']! as Map)['n']), [
+        0,
+        1,
+        2,
+        3,
+        4,
+      ]);
+    });
+
+    test('a post that breaks does not hold the next ones', () async {
+      final posted = <String>[];
+      final broken = CloudSyncController(
+        sync: sync,
+        accountId: () => 'acc-1',
+        syncToken: () async => 'svc',
+        baseUrl: () => server.baseUrl,
+        remoteAllowed: () => true,
+        postRemote: (body) async {
+          posted.add(body);
+          if (posted.length == 1) throw StateError('broken');
+        },
+      );
+      addTearDown(broken.dispose);
+      sync
+        ..postAway('1')
+        ..postAway('2');
+      await _until('both', () => posted.length == 2);
+      expect(posted, ['1', '2']);
+    });
+
+    test('a lost stream, a hidden app: nobody is away', () async {
+      await signIn();
+      await streamOpen();
+      await server.send('here', ['kdemo-phone']);
+      await _until('away', away);
+      await server.closeEvents();
+      await _until('gone', () => !away());
+      await _until('again', () => server.peers.length == 2);
+      await streamOpen();
+      await server.send('here', ['kdemo-phone']);
+      await _until('away again', away);
+      c.onHide();
+      expect(c.listening, isFalse);
+      expect(away(), isFalse);
+    });
+
+    test('a phone the watch woke listens for a moment', () async {
+      c.dispose();
+      c = CloudSyncController(
+        sync: sync,
+        accountId: () => account.account?.id,
+        syncToken: () async => 'svc',
+        baseUrl: () => account.backendUrl,
+        events: account.syncEvents,
+        remoteAllowed: () => account.remoteAwayAllowed,
+        postRemote: (_) async {},
+        account: account,
+        awakeFor: const Duration(milliseconds: 300),
+      );
+      c.onHide();
+      await signIn();
+      expect(c.listening, isFalse, reason: 'in the background');
+      await sync.reconnect();
+      await streamOpen();
+      await _until('asleep again', () => !c.listening);
+    });
+
+    test('without the subscription, a family or a backend: nothing', () async {
+      server.entitlement = {'plan': 'free'};
+      await signIn();
+      final asked = server.requests.length;
+      c.onResume();
+      await _wait(300);
+      expect(server.requests, hasLength(asked));
+
+      // Alone: nobody to reach.
+      server.entitlement = {'plan': 'plus', 'until_ms': 4102444800000};
+      await sync.unpair(me);
+      await account.refresh();
+      await _wait(300);
+      expect(server.eventStreams, isEmpty);
+
+      // A build without the backend address.
+      final none = CloudSyncController(
+        sync: FakeDeviceSync.demo(),
+        accountId: () => 'acc-1',
+        syncToken: () async => 'svc',
+        baseUrl: () => null,
+        events: ({peer}) => fail('no backend, no request'),
+        remoteAllowed: () => true,
+        postRemote: (_) async {},
+      );
+      addTearDown(none.dispose);
+      await none.load();
+      expect(none.listening, isFalse);
+    });
+
+    test('the end of Kinolune+ closes it', () async {
+      await signIn();
+      await streamOpen();
+      await server.send('here', ['kdemo-phone']);
+      await _until('away', away);
+      server.entitlement = {'plan': 'free'};
+      await account.refresh();
+      expect(c.listening, isFalse);
+      expect(away(), isFalse);
     });
   });
 }

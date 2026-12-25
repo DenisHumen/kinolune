@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SYNC-022, SYNC-025: what the open event stream of the account backend says:
-// how often the other devices wrote to the cloud, and which files.
+// SYNC-022, SYNC-025, SUB-039: what the open event stream of the account
+// backend says: how often the other devices wrote to the cloud and which files,
+// which of them listen, and the frames of the remote.
 import 'dart:convert';
 
 /// One file another device wrote, as it is now.
@@ -51,9 +52,26 @@ class SyncChanged {
   }
 }
 
-/// One event: the number of the others' writes and, when the server is
+/// What the backend says on the event stream.
+sealed class CloudEvent {
+  const CloudEvent();
+}
+
+/// The family ids of the other devices that listen now (SUB-039).
+final class CloudHere extends CloudEvent {
+  const CloudHere(this.devices);
+  final List<String> devices;
+}
+
+/// A sealed frame of the remote for this device, its JSON (SUB-039).
+final class CloudRemoteFrame extends CloudEvent {
+  const CloudRemoteFrame(this.json);
+  final String json;
+}
+
+/// One event without a name: the number of the others' writes and, when the server is
 /// certain of them, the files written since the number before.
-class SyncSignal {
+final class SyncSignal extends CloudEvent {
   const SyncSignal(this.writes, [this.changed]);
 
   final int writes;
@@ -64,21 +82,48 @@ class SyncSignal {
 class SyncEventLines {
   static const _data = 'data: ';
   static const _changed = 'changed: ';
+  static const _event = 'event: ';
+
+  String _name = '';
 
   SyncChanged? _next;
 
   /// The event [line] completes, null for every other line.
-  SyncSignal? take(String line) {
+  CloudEvent? take(String line) {
     if (line.startsWith(_changed)) {
       _next = SyncChanged.parse(line.substring(_changed.length));
       return null;
     }
     // An empty line ends an event: what it named is not the next one's.
-    if (line.isEmpty) _next = null;
+    if (line.isEmpty) {
+      _next = null;
+      _name = '';
+    }
+    if (line.startsWith(_event)) _name = line.substring(_event.length);
     if (!line.startsWith(_data)) return null;
-    final n = int.tryParse(line.substring(_data.length));
+    final data = line.substring(_data.length);
+    if (_name.isNotEmpty) return _named(_name, data);
+    final n = int.tryParse(data);
     final changed = _next;
     _next = null;
     return n == null ? null : SyncSignal(n, changed);
+  }
+
+  /// Null: an event of a newer backend, or a broken one.
+  static CloudEvent? _named(String name, String data) {
+    switch (name) {
+      case 'here':
+        try {
+          return CloudHere(List<String>.from(jsonDecode(data) as List));
+        } on FormatException {
+          return null;
+        } on TypeError {
+          return null;
+        }
+      case 'remote':
+        return CloudRemoteFrame(data);
+      default:
+        return null;
+    }
   }
 }

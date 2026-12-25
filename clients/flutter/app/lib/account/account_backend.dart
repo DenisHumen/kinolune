@@ -475,8 +475,12 @@ abstract class AccountBackend {
   /// backend names them (SYNC-025). The stream ends when
   /// the backend closes it (the token ran out, a deploy); it fails with
   /// [AccountException] when it is refused or the connection is lost.
-  Stream<SyncSignal> syncEvents(
+  ///
+  /// With [peer], the id of this device in its family, also who else
+  /// listens and the frames of the remote for it (SUB-039).
+  Stream<CloudEvent> syncEvents(
     String serviceToken, {
+    String? peer,
     required RequestProver prove,
   });
 
@@ -921,13 +925,14 @@ class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
   static const _silence = Duration(seconds: 50);
 
   @override
-  Stream<SyncSignal> syncEvents(
+  Stream<CloudEvent> syncEvents(
     String serviceToken, {
+    String? peer,
     required RequestProver prove,
   }) {
     // Not `async*`: a cancel must close the connection at once, not when
     // the next number comes.
-    late final StreamController<SyncSignal> out;
+    late final StreamController<CloudEvent> out;
     StreamSubscription<String>? lines;
     var cancelled = false;
     Future<void> fail(Object e) async {
@@ -942,7 +947,8 @@ class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
 
     Future<void> open() async {
       try {
-        final url = _url('v1/sync/events');
+        final url = _url('v1/sync/events')
+            .replace(queryParameters: peer == null ? null : {'peer': peer});
         final proof = await prove(
           method: 'GET',
           path: signedPath(url),
@@ -992,7 +998,7 @@ class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
       }
     }
 
-    out = StreamController<SyncSignal>(
+    out = StreamController<CloudEvent>(
       onListen: () => unawaited(open()),
       onCancel: () {
         cancelled = true;
