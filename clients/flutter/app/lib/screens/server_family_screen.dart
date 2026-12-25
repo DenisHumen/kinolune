@@ -385,6 +385,7 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
           children: [
             if (rows.length < 2)
               WorkEmpty(
+                key: const ValueKey('family-need-two'),
                 picture: const DevicePath(
                   maxWidth: 280,
                   from: DeviceArt(kind: SyncDeviceKind.server, height: 92),

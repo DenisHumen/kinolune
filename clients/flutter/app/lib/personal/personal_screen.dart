@@ -934,15 +934,14 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   Future<void> _more(BuildContext at) async {
     final l = context.l10n;
     LongPressMenuAction<String> entry(
+      Key key,
       String value,
       IconData icon,
       String label, {
       bool destructive = false,
     }) => LongPressMenuAction(
       value: value,
-      key: ValueKey(
-        value == 'files' ? 'personal-files' : 'personal-menu-$value',
-      ),
+      key: key,
       icon: icon,
       label: label,
       destructive: destructive,
@@ -953,19 +952,17 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       anchor: globalBoxOf(at),
       sections: [
         [
-          entry(
-            'folder',
+          entry(const ValueKey('personal-menu-folder'), 'folder',
             Icons.create_new_folder_outlined,
             l.personalAddFolder,
           ),
           if (Services.read(context).filesControl != null)
-            entry('files', Icons.folder_open_outlined, l.filesTitle),
-          entry('rename', Icons.edit_outlined, l.personalRename),
-          entry('lock-change', Icons.lock_reset_rounded, l.personalChangeLock),
+            entry(const ValueKey('personal-files'), 'files', Icons.folder_open_outlined, l.filesTitle),
+          entry(const ValueKey('personal-menu-rename'), 'rename', Icons.edit_outlined, l.personalRename),
+          entry(const ValueKey('personal-menu-lock'), 'lock-change', Icons.lock_reset_rounded, l.personalChangeLock),
         ],
         [
-          entry(
-            'delete',
+          entry(const ValueKey('personal-menu-delete'), 'delete',
             Icons.delete_outline_rounded,
             l.personalDelete,
             destructive: true,
@@ -1450,13 +1447,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       maxWidth: 440,
       builder: (c) {
         Widget row(
-          String key,
+          Key key,
           IconData icon,
           String title,
           String action, [
           String? detail,
         ]) => ThingRow(
-          key: ValueKey(key),
+          key: key,
           picture: ThingPicture(icon: icon, size: 40),
           title: title,
           detail: detail,
@@ -1467,7 +1464,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           padded: false,
           children: [
             row(
-              'personal-video-play',
+              const ValueKey('personal-video-play'),
               Icons.play_arrow_rounded,
               l.commonPlay,
               'play',
@@ -1479,14 +1476,14 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                 onRate: (s) => Navigator.pop(c, 'rate:${s == v.stars ? 0 : s}'),
               ),
               row(
-                'personal-video-tags',
+                const ValueKey('personal-video-tags'),
                 Icons.sell_outlined,
                 l.personalTags,
                 'tags',
                 v.tags.isEmpty ? null : v.tags.map((t) => '#$t').join('  '),
               ),
               row(
-                'personal-video-categories',
+                const ValueKey('personal-video-categories'),
                 Icons.category_outlined,
                 l.personalCategories,
                 'categories',
@@ -1494,14 +1491,14 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             ],
             if (v.progress != null)
               row(
-                'personal-video-clear-progress',
+                const ValueKey('personal-video-clear-progress'),
                 Icons.restart_alt_rounded,
                 l.personalClearProgress,
                 'clear-progress',
               ),
             if (v.moved)
               row(
-                'personal-video-move-back',
+                const ValueKey('personal-video-move-back'),
                 Icons.undo_rounded,
                 l.personalMoveBack,
                 'back',

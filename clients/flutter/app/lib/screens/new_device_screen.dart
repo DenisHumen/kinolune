@@ -584,7 +584,7 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
     };
     final page = switch (_stage) {
       _Stage.code => StagePage(
-        key: const ValueKey('send-setup'),
+        key: const ValueKey('send-setup-code'),
         place: _stage,
         art: art,
         name: l.newDeviceSendTitle,
@@ -633,6 +633,7 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
         ],
       ),
       _Stage.confirm => StagePage(
+        key: const ValueKey('send-setup-confirm'),
         place: _stage,
         art: art,
         name: l.newDeviceSendTitle,
@@ -651,12 +652,14 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
         children: [?trouble],
       ),
       _Stage.waiting => StagePage(
+        key: const ValueKey('send-setup-waiting'),
         place: _stage,
         art: art,
         name: l.newDeviceSendTitle,
         title: l.newDeviceSendWaiting(_target(context)),
       ),
       _Stage.done => StagePage(
+        key: const ValueKey('send-setup-done'),
         place: _stage,
         art: art,
         name: l.newDeviceSendTitle,
@@ -670,9 +673,6 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
         ),
       ),
     };
-    return KeyedSubtree(
-      key: ValueKey('send-setup-${_stage.name}'),
-      child: page,
-    );
+    return page;
   }
 }

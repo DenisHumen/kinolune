@@ -356,6 +356,7 @@ class _ServerTwitchSectionState extends State<ServerTwitchSection> {
           )
         else ...[
           ThingRow(
+            key: const ValueKey('server-twitch-account'),
             picture: const ThingPicture(icon: Icons.person_outline_rounded),
             title: l.serverTwitchSignedIn(t.login ?? ''),
             actions: [
