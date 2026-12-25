@@ -63,6 +63,63 @@ void main() {
     });
   });
 
+  group('ProgressReporter: a seek still under way (BUG-346)', () {
+    const start = Duration(seconds: 45), target = Duration(seconds: 35);
+    void run(
+      void Function(
+        FakeAsync fa,
+        FakePlayerEngine e,
+        ProgressReporter r,
+        List<int> out,
+      )
+      body,
+    ) => fakeAsync((fa) {
+      final e = FakePlayerEngine(loadedDuration: const Duration(seconds: 100));
+      final out = <int>[];
+      e.open(['x']);
+      fa.flushMicrotasks();
+      e.seek(start);
+      final r = ProgressReporter(engine: e, onProgress: (p, _) => out.add(p));
+      body(fa, e, r, out);
+      r.close();
+      expect(fa.pendingTimers, isEmpty);
+    });
+
+    test('leaving at once keeps the target', () {
+      run((fa, e, r, out) {
+        e.pause();
+        fa.flushMicrotasks();
+        // Within the gap after the report of the pause, and after it.
+        r.onSeek(target);
+        r.close();
+        expect(out.last, 35000);
+      });
+      run((fa, e, r, out) {
+        r.onSeek(target);
+        r.close();
+        expect(out, [35000]);
+      });
+    });
+
+    test('a landing on a keyframe beside the target counts', () {
+      run((fa, e, r, out) {
+        r.onSeek(target);
+        e.seek(const Duration(seconds: 33));
+        r.close();
+        expect(out.last, 33000);
+      });
+    });
+
+    test('a seek that never lands is forgotten', () {
+      run((fa, e, r, out) {
+        r.onSeek(target);
+        fa.elapse(const Duration(seconds: 6));
+        r.close();
+        expect(out.last, 45000);
+      });
+    });
+  });
+
   test('formatDuration', () {
     expect(formatDuration(const Duration(seconds: 65)), '1:05');
     expect(
