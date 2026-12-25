@@ -24,13 +24,12 @@ import '../../shell/glass_nav_bar.dart' show BarBack;
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
-import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/hero_scrim.dart' show textOnHero;
 import '../../widgets/liquid_tabs.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
 import '../detail_actions.dart';
-import '../detail_sections.dart' show DetailPageBody, heroTitleStyle;
+import '../detail_sections.dart' show DetailPageBody;
 import 'channel/channel_data.dart';
 import 'channel/channel_reminders.dart';
 import 'channel/channel_tabs.dart';
@@ -405,7 +404,32 @@ class _TwitchCategoryScreenState extends State<TwitchCategoryScreen> {
             title: c.name,
             // The cover is the lamp of the page.
             poster: twitchCover(c),
-            header: _CategoryHead(category: c),
+            header: CoverHead(
+              cover: twitchCover(c),
+              seed: 'category-${c.id}',
+              kind: l.twitchCategoryKind,
+              name: c.name,
+              more: DetailMoreButton(
+                key: const ValueKey('twitch-category-more'),
+                title: c.name,
+                sections: () => [
+                  DetailMenuSection([
+                    DetailMenuEntry(
+                      key: const ValueKey('twitch-open-on-twitch'),
+                      icon: Icons.open_in_new_rounded,
+                      label: l.twitchOpenOnTwitch,
+                      onPick: () => showOpenOnTwitch(context, c.url),
+                    ),
+                    DetailMenuEntry(
+                      key: const ValueKey('twitch-category-copy-link'),
+                      icon: Icons.link_rounded,
+                      label: l.twitchCopyLink,
+                      onPick: () => copyLink(context, c.url),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
             children: [
               TwitchCategoryStreams(category: c, scrollEnd: _scrollEnd),
               // The favourites' VODs with this game (TWI-008), after the
@@ -433,104 +457,6 @@ class _TwitchCategoryScreenState extends State<TwitchCategoryScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-/// The cover of the category, its name and «•••».
-class _CategoryHead extends StatelessWidget {
-  const _CategoryHead({required this.category});
-
-  final TwitchCategory category;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    final l = context.l10n;
-    final theme = Theme.of(context).textTheme;
-    final width = d.isTv ? 92.0 : (d.isPhone ? 96.0 : 128.0);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        d.pageInsets.left,
-        d.safeTop(context) +
-            (d.isTv || BarBack.maybeOf(context) != null ? 8 : 64),
-        d.pageInsets.right,
-        d.isTv ? 16 : 22,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(d.cardRadius),
-              boxShadow: [
-                BoxShadow(
-                  color: KColors.sunken.withValues(alpha: .4),
-                  blurRadius: 30,
-                  offset: const Offset(0, 12),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(d.cardRadius),
-              child: SizedBox(
-                width: width,
-                height: width * 4 / 3,
-                child: ExcludeSemantics(
-                  child: Artwork(
-                    url: twitchCover(category),
-                    seed: 'category-${category.id}',
-                    style: ArtStyle.poster,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(width: d.isPhone ? 16 : 24),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l.twitchCategoryKind,
-                  style: theme.bodyMedium?.copyWith(color: textOnHero),
-                ),
-                const SizedBox(height: 4),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    category.name,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: heroTitleStyle(context, scale: .78),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          DetailMoreButton(
-            key: const ValueKey('twitch-category-more'),
-            title: category.name,
-            sections: () => [
-              DetailMenuSection([
-                DetailMenuEntry(
-                  key: const ValueKey('twitch-open-on-twitch'),
-                  icon: Icons.open_in_new_rounded,
-                  label: l.twitchOpenOnTwitch,
-                  onPick: () => showOpenOnTwitch(context, category.url),
-                ),
-                DetailMenuEntry(
-                  key: const ValueKey('twitch-category-copy-link'),
-                  icon: Icons.link_rounded,
-                  label: l.twitchCopyLink,
-                  onPick: () => copyLink(context, category.url),
-                ),
-              ]),
-            ],
-          ),
-        ],
       ),
     );
   }

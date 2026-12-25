@@ -14,6 +14,7 @@ import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
+import '../../shell/glass_nav_bar.dart' show BarBack;
 import '../../shell/section_active.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/live_stats.dart';
@@ -1252,6 +1253,112 @@ class ChannelWords extends StatelessWidget {
         ],
         line,
       ],
+    );
+  }
+}
+
+/// The head of a page about a game: its cover, what this is, the name as the
+/// large line and what can be done.
+class CoverHead extends StatelessWidget {
+  const CoverHead({
+    super.key,
+    required this.cover,
+    required this.seed,
+    required this.kind,
+    required this.name,
+    this.facts,
+    this.action,
+    this.more,
+  });
+
+  final String? cover;
+  final String seed;
+  final String kind;
+  final String name;
+  final String? facts;
+
+  /// The main action, under the words.
+  final Widget? action;
+
+  /// «•••» at the end.
+  final Widget? more;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final compact = d.isCompact(context);
+    final width = d.isTv ? 104.0 : (compact ? 104.0 : 148.0);
+    final quiet = theme.bodyMedium?.copyWith(color: textOnHero);
+    final picture = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(d.cardRadius),
+        boxShadow: [
+          BoxShadow(
+            color: KColors.sunken.withValues(alpha: .4),
+            blurRadius: 30,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(d.cardRadius),
+        child: SizedBox(
+          width: width,
+          height: width * 4 / 3,
+          child: ExcludeSemantics(
+            child: Artwork(url: cover, seed: seed, style: ArtStyle.poster),
+          ),
+        ),
+      ),
+    );
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(kind, style: quiet),
+        const SizedBox(height: 4),
+        Semantics(
+          header: true,
+          child: Text(
+            name,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: heroTitleStyle(context, scale: compact ? .72 : .78),
+          ),
+        ),
+        if (facts case final f? when f.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(f, style: quiet),
+        ],
+        if (!compact)
+          if (action case final a?) ...[const SizedBox(height: 18), a],
+      ],
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left,
+        d.safeTop(context) +
+            (d.isTv || BarBack.maybeOf(context) != null ? 8 : 64),
+        d.pageInsets.right,
+        d.isTv ? 18 : 26,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              picture,
+              SizedBox(width: compact ? 16 : 26),
+              Expanded(child: words),
+              if (more case final m?) ...[const SizedBox(width: 12), m],
+            ],
+          ),
+          if (compact)
+            if (action case final a?) ...[const SizedBox(height: 20), a],
+        ],
+      ),
     );
   }
 }

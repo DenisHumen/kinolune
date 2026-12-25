@@ -10430,6 +10430,10 @@
   "@twitchChatExtraBots": {
     "description": "List of logins the user marks as bots."
   },
+  "twitchChatExtraBotsHint": "Their messages are hidden together with the known bots.",
+  "@twitchChatExtraBotsHint": {
+    "description": "Chat settings, under «Your bots»: what the list does."
+  },
   "twitchChatHideBots": "Hide bots",
   "@twitchChatHideBots": {
     "description": "Switch in the chat settings."
@@ -10463,6 +10467,10 @@
   "twitchChatKeywords": "Highlight words",
   "@twitchChatKeywords": {
     "description": "List of words that highlight a chat message."
+  },
+  "twitchChatKeywordsHint": "Messages with these words stand out and are kept under “Mentions”.",
+  "@twitchChatKeywordsHint": {
+    "description": "Chat settings, under «Highlight words»: what the list does."
   },
   "twitchChatListEmpty": "Empty",
   "@twitchChatListEmpty": {
@@ -10589,6 +10597,15 @@
       "item": {
         "type": "String",
         "example": "some_user"
+      }
+    }
+  },
+  "twitchChatRemoved": "“{item}” removed",
+  "@twitchChatRemoved": {
+    "description": "Chat settings, snack bar after a word or a name was taken off a list, with «Undo».",
+    "placeholders": {
+      "item": {
+        "type": "String"
       }
     }
   },
@@ -10853,6 +10870,10 @@
   "twitchChatWords": "Word filter",
   "@twitchChatWords": {
     "description": "Section of the chat settings."
+  },
+  "twitchChatWordsHint": "The word is masked, or the whole message is hidden.",
+  "@twitchChatWordsHint": {
+    "description": "Chat settings, under «Word filter»: what the list does."
   },
   "twitchClip": "Clip",
   "@twitchClip": {
@@ -11957,6 +11978,14 @@
       }
     }
   },
+  "twitchRuleKeepEvery": "every broadcast",
+  "@twitchRuleKeepEvery": {
+    "description": "Part of the auto-record sentence: every broadcast is kept."
+  },
+  "twitchRuleKeepForever": "any time",
+  "@twitchRuleKeepForever": {
+    "description": "Part of the auto-record sentence: recordings are never deleted by their age."
+  },
   "twitchRuleKeepLast": "Last broadcasts",
   "twitchRuleKeepLastValue": "{count, plural, one{The last {count}} other{The last {count}}}",
   "@twitchRuleKeepLastValue": {
@@ -11968,11 +11997,33 @@
   },
   "twitchRuleOffHint": "Off",
   "twitchRuleOnHint": "New broadcasts are recorded while the app runs",
+  "twitchRuleOtherNumber": "Another number…",
+  "@twitchRuleOtherNumber": {
+    "description": "The last entry of the menu with numbers of broadcasts or days: asks for another number."
+  },
   "twitchRuleQuality": "Quality",
   "twitchRuleQualityAudio": "Audio only",
   "twitchRuleQualityBest": "Best",
   "twitchRuleRetention": "Keep",
   "twitchRuleRetentionSubtitle": "Older recordings go to the trash for 7 days",
+  "twitchRuleSentence": "Record in quality {quality} {chat} and keep {last} for {days}",
+  "@twitchRuleSentence": {
+    "description": "The auto-record rule of a channel as one sentence. Each placeholder is a button that changes it: the quality («Best»), the chat («with chat»), how many broadcasts are kept («The last 10»), how long («14 days»).",
+    "placeholders": {
+      "quality": {
+        "type": "String"
+      },
+      "chat": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
   "twitchRuleTitle": "Record {name}",
   "@twitchRuleTitle": {
     "placeholders": {
@@ -11980,6 +12031,14 @@
         "type": "String"
       }
     }
+  },
+  "twitchRuleWithChat": "with chat",
+  "@twitchRuleWithChat": {
+    "description": "Part of the auto-record sentence: the chat is saved next to the video."
+  },
+  "twitchRuleWithoutChat": "without chat",
+  "@twitchRuleWithoutChat": {
+    "description": "Part of the auto-record sentence: the chat is not saved."
   },
   "twitchSearchCategories": "Categories",
   "twitchSearchChannels": "Channels",

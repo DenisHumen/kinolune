@@ -899,3 +899,24 @@ Future<T?> pickInWindow<T extends Object>(
     ),
   ),
 );
+
+/// A matte field of a page or a window: no line at rest, a quiet one while
+/// it is typed in. Its name stands over it.
+InputDecoration matteField(BuildContext context, {String? hint}) {
+  final d = KDensity.of(context);
+  OutlineInputBorder line(Color c) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(d.controlRadius),
+    borderSide: BorderSide(color: c),
+  );
+  return InputDecoration(
+    hintText: hint,
+    isDense: true,
+    filled: true,
+    fillColor: KColors.overlay(.09),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+    border: line(KColors.overlay(0)),
+    enabledBorder: line(KColors.overlay(0)),
+    focusedBorder: line(KColors.overlay(.5)),
+    errorMaxLines: 3,
+  );
+}
