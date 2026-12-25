@@ -11,7 +11,7 @@
 # Same pinned base as distro/Containerfile on purpose: squashfs stores identical files
 # once, so the payload's base layers cost (almost) nothing on top of this live system.
 # Keep the ARG in sync with distro/Containerfile (build-iso.sh passes the same value).
-ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:f3afa8b1d590ba2842366e0bca4f921ba4a0c7b5ee72679b632aeaa08f170a1e
+ARG BASE_IMAGE=ghcr.io/denishumen/fedora-bootc:45@sha256:7e2f11b6594020e7af7f4f3dd81009bb150704183aacd8fb37eba15a1f847c16
 
 # alpha-installer: static Go binary built with the Go toolchain of the same base. The
 # TUI (DIST-006) uses Bubble Tea and friends (MIT/BSD, see ADR-0170): modules come from
