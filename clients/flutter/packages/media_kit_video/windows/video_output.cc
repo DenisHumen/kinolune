@@ -203,6 +203,9 @@ void VideoOutput::Render() {
     // new ID is a picture.
     announce_ = false;
     texture_update_callback_(current_->id, current_->width, current_->height);
+    if (surface_manager_ != nullptr) {
+      surface_manager_->Trim();
+    }
   }
 }
 

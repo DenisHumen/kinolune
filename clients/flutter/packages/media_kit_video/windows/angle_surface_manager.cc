@@ -7,6 +7,8 @@
 // LICENSE file.
 #include "angle_surface_manager.h"
 
+#include <dxgi1_3.h>
+
 #include <iostream>
 
 #pragma comment(lib, "dxgi.lib")
@@ -84,6 +86,30 @@ void ANGLESurfaceManager::Read() {
     d3d_11_device_context_->CopyResource(d3d_11_texture_2D_.Get(),
                                          internal_d3d_11_texture_2D_.Get());
     d3d_11_device_context_->Flush();
+  }
+}
+
+void ANGLESurfaceManager::Trim() {
+  // The device ANGLE draws with; |d3d_11_device_| only holds the textures.
+  auto query_display = reinterpret_cast<PFNEGLQUERYDISPLAYATTRIBEXTPROC>(
+      eglGetProcAddress("eglQueryDisplayAttribEXT"));
+  auto query_device = reinterpret_cast<PFNEGLQUERYDEVICEATTRIBEXTPROC>(
+      eglGetProcAddress("eglQueryDeviceAttribEXT"));
+  EGLAttrib egl_device = 0;
+  EGLAttrib d3d_11_device = 0;
+  if (!query_display || !query_device ||
+      !query_display(display_, EGL_DEVICE_EXT, &egl_device) ||
+      !query_device(reinterpret_cast<EGLDeviceEXT>(egl_device),
+                    EGL_D3D11_DEVICE_ANGLE, &d3d_11_device) ||
+      !d3d_11_device) {
+    // ANGLE draws through Direct3D 9.
+    return;
+  }
+  // Windows 8.1 or greater.
+  Microsoft::WRL::ComPtr<IDXGIDevice3> dxgi_device = nullptr;
+  if (SUCCEEDED(reinterpret_cast<ID3D11Device*>(d3d_11_device)
+                    ->QueryInterface(IID_PPV_ARGS(&dxgi_device)))) {
+    dxgi_device->Trim();
   }
 }
 
