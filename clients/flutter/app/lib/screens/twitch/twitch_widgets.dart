@@ -1101,7 +1101,7 @@ class TwitchRowTitle extends StatelessWidget {
       padding: EdgeInsets.only(
         left: d.pageInsets.left,
         right: d.pageInsets.right,
-        bottom: d.isTv ? 6 : 10,
+        bottom: 10,
       ),
       child: Text(
         text,
@@ -1216,11 +1216,7 @@ class ChannelWords extends StatelessWidget {
     required this.channel,
     required this.line,
     this.title = '',
-    this.dim = false,
   });
-
-  /// The channel is off air and that is what the page says.
-  final bool dim;
 
   final TwitchChannel channel;
   final String title;
@@ -1250,7 +1246,7 @@ class ChannelWords extends StatelessWidget {
     // words come after it.
     final avatar = FilmLanding(
       radius: size / 2,
-      child: TwitchAvatar(channel: channel, size: size, dim: dim),
+      child: TwitchAvatar(channel: channel, size: size),
     );
     return Column(
       key: const ValueKey('twitch-channel-status'),

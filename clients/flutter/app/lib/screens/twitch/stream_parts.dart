@@ -256,7 +256,11 @@ class StreamHero extends StatelessWidget {
     this.centred = false,
     this.bare = false,
     this.landing = false,
+    this.veil = 0,
   });
+
+  /// How far the picture steps back into the dark: nothing is on air there.
+  final double veil;
 
   /// A part of [words] is where the picture that opened the page lands
   /// ([ChannelWords]): they come in by themselves.
@@ -305,6 +309,8 @@ class StreamHero extends StatelessWidget {
               seed: seed,
             ),
           ),
+          if (veil > 0)
+            ColoredBox(color: KColors.bgBase.withValues(alpha: veil)),
           HeroScrim(
             words:
                 DockInset.of(context) +

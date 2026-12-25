@@ -1710,7 +1710,18 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     ),
                   SizedBox(
                     width: width,
-                    child: SafeArea(left: false, child: chat),
+                    child: SafeArea(
+                      left: false,
+                      // A TV may cut the edges of the picture.
+                      minimum: tv
+                          ? const EdgeInsets.only(
+                              top: 12,
+                              right: 14,
+                              bottom: 16,
+                            )
+                          : EdgeInsets.zero,
+                      child: chat,
+                    ),
                   ),
                 ],
               );
@@ -2734,9 +2745,10 @@ class _FailedState extends State<_Failed> {
                 top: 88,
                 bottom: d.isTv ? 44 : (compact ? 36 : 56),
                 centred: compact,
+                // Nothing plays here: the picture is only its light.
+                veil: offline ? .5 : .34,
                 words: ChannelWords(
                   channel: channel,
-                  dim: offline,
                   line: Text(
                     said,
                     textAlign: compact ? TextAlign.center : TextAlign.start,
@@ -2771,10 +2783,17 @@ class _FailedState extends State<_Failed> {
                               unawaited(playTwitchVideo(context, last)),
                         ),
                       ),
-                    if (offline) retry,
+                    if (offline && !compact) retry,
                     if (embed) useEmbed,
                   ],
                   round: [
+                    if (offline && compact)
+                      DetailRoundButton(
+                        key: const ValueKey('twitch-player-retry'),
+                        icon: Icons.refresh_rounded,
+                        label: l.twitchPlayerRetry,
+                        onPressed: widget.onRetry,
+                      ),
                     if (!offline)
                       DetailRoundButton(
                         key: const ValueKey('twitch-player-channel'),

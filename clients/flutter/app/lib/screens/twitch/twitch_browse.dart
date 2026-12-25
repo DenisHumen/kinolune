@@ -281,7 +281,8 @@ class TwitchCategoryCard extends StatelessWidget {
               return AspectRatio(aspectRatio: 3 / 4, child: cover());
             },
           ),
-          SizedBox(height: d.isTv ? 8 : 6),
+          // The line of the focus stays clear of the name.
+          SizedBox(height: d.isTv ? 13 : 6),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: open,
@@ -409,7 +410,7 @@ Widget twitchGrid(
           artAspect: artAspect,
           extraHeight:
               cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
-              8 +
+              (d.isTv ? 13 : 8) +
               extra,
         ),
         itemCount: count,

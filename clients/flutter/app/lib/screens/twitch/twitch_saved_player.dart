@@ -376,7 +376,18 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
                     ),
                   SizedBox(
                     width: width,
-                    child: SafeArea(left: false, child: chat),
+                    child: SafeArea(
+                      left: false,
+                      // A TV may cut the edges of the picture.
+                      minimum: tv
+                          ? const EdgeInsets.only(
+                              top: 12,
+                              right: 14,
+                              bottom: 16,
+                            )
+                          : EdgeInsets.zero,
+                      child: chat,
+                    ),
                   ),
                 ],
               );

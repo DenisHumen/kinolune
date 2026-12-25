@@ -16,6 +16,7 @@ import 'package:kinolune/flavor.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/twitch/stream_parts.dart' show StreamHero;
 import 'package:kinolune/screens/twitch/twitch_player_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -810,6 +811,13 @@ void main() {
         findsNothing,
       );
       expect(h.source.sessions, isEmpty);
+      // DSN-054: the page of the channel, lit, with a way on.
+      expect(find.byType(StreamHero), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('twitch-player-channel')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('twitch-player-last')), findsOneWidget);
 
       // Retry after it comes online.
       h.source.error = null;

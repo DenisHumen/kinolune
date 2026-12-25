@@ -1691,7 +1691,7 @@ class _SearchTabState extends State<_SearchTab> {
                     height:
                         d.posterWidth * 4 / 3 +
                         cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
-                        8,
+                        (d.isTv ? 13 : 8),
                     itemBuilder: (context, i) {
                       final c = r.categories[i];
                       return TwitchCategoryCard(
