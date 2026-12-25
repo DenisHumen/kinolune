@@ -67,3 +67,5 @@ terminus-fonts-console
 plymouth
 plymouth-plugin-script
 plymouth-plugin-label
+# Plymouth wants the pictures of a system: neutral ones, not the Fedora logo.
+generic-logos
