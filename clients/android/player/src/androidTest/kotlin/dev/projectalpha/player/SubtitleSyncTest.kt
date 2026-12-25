@@ -33,10 +33,10 @@ import kotlin.math.abs
  * the viewer sees them) give, for the same instant, the video frame N and the karaoke position K; K − N must stay
  * within one frame of its value on still frames (paused after a seek), which is the libass timing itself.
  *
- * An emulator without a GPU (`softwareGpu=1`, CI) shows every picture of the app's window some frames after the
- * video, which has a layer of its own: 2 to 9 frames, as its host has time (BUG-359). That delay is not the
- * player's, so there [WindowClock], drawn in the same window without libass, says which frame the window was meant
- * for, and the karaoke must be within one frame of it. The still frames are as strict as on a device.
+ * An emulator without a GPU (`softwareGpu=1`, CI) takes a third of a second of its two processors for a screenshot,
+ * and the subtitles wait for them: 2 to 9 frames, and only while screenshots are taken (BUG-359). So there the
+ * playing part looks into the window instead, at every vsync: the frame of the picture that is up against the frame
+ * the window is drawn for ([WindowClock], which knows nothing of libass). Still frames are as strict as on a device.
  */
 @OptIn(UnstableApi::class)
 class SubtitleSyncTest {
@@ -52,10 +52,13 @@ class SubtitleSyncTest {
      * video's own, from the release times Media3 reports. The plainest view there is: what the emulator adds to it,
      * it adds to the subtitles too.
      */
-    private class WindowClock(context: Context) : View(context), Choreographer.FrameCallback {
+    private class WindowClock(context: Context, private val ass: AssOverlayView) : View(context), Choreographer.FrameCallback {
         private val released = ArrayDeque<Pair<Int, Long>>()
         private var shown = 0
         private val paint = Paint()
+
+        /** At every vsync of a window drawn before: how many frames the subtitles were off it. Main thread. */
+        var subtitlesOff: ArrayList<Int>? = null
 
         /** Playback thread. */
         fun release(frame: Int, releaseNs: Long) = synchronized(released) {
@@ -83,6 +86,8 @@ class SubtitleSyncTest {
             onVsync(frameTimeNanos + 2 * (1_000_000_000.0 / (display?.refreshRate ?: 60f)).toLong())
 
         private fun onVsync(presentNs: Long) {
+            // Before either of them moves on: what both drew last.
+            if (ass.shownMediaTimeMs >= 0) subtitlesOff?.add(Math.round(ass.shownMediaTimeMs / 40.0).toInt() - shown)
             val frame = synchronized(released) { released.lastOrNull { it.second <= presentNs }?.first }
             if (frame != null && frame != shown) {
                 shown = frame
@@ -107,7 +112,7 @@ class SubtitleSyncTest {
 
     private fun addWindowClock(under: EngineUnderTest) = onMain {
         val overlay = under.activity.video.subtitles
-        val clock = WindowClock(overlay.context)
+        val clock = WindowClock(overlay.context, overlay.ass)
         val match = FrameLayout.LayoutParams.MATCH_PARENT
         overlay.addView(clock, FrameLayout.LayoutParams(match, match))
         under.engine.exoPlayer.setVideoFrameMetadataListener(
@@ -116,6 +121,7 @@ class SubtitleSyncTest {
                 overlay.ass.frameListener.onVideoFrameAboutToBeRendered(ptsUs, releaseNs, format, mediaFormat)
             },
         )
+        clock
     }
 
     @Test
@@ -125,7 +131,7 @@ class SubtitleSyncTest {
             val engine = under.engine
             engine.openMedia(OpenRequest(listOf(MediaSource(Fixtures.uri("karaoke.mkv"), null)), 0u, 0uL, false))
             under.advance(0)
-            addWindowClock(under)
+            val clock = addWindowClock(under)
             val ass = engine.state().subtitleTracks.single { it.codec == "ass" }
             assertEquals("ru", ass.language)
             engine.setSubtitleTrack(ass.id)
@@ -146,6 +152,22 @@ class SubtitleSyncTest {
             val offset = still.first().diff
             assertTrue("still frames: ${still.map { it.diff }}", still.all { it.diff == offset } && abs(offset) <= 1)
 
+            if (softwareGpu) {
+                val alone = subtitlesOff(under, clock) { Thread.sleep(37) }
+                val watched = subtitlesOff(under, clock) {
+                    InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.recycle()
+                    Thread.sleep(37)
+                }
+                Log.i(TAG, "subtitles off the window, frames: ${histogram(alone)}, with screenshots ${histogram(watched)}")
+                assertTrue("too few vsyncs while playing: ${alone.size}", alone.size >= 100)
+                val (early, late) = alone.chunked((alone.size + 1) / 2).map { median(it) }
+                assertTrue(
+                    "the subtitles are $early, then $late frames off the video: ${histogram(alone)}",
+                    abs(early) <= 1 && abs(late) <= 1,
+                )
+                return
+            }
+
             // Playing: every screenshot within one frame of that offset.
             engine.seek(0uL)
             under.advance(300)
@@ -157,23 +179,32 @@ class SubtitleSyncTest {
                 Thread.sleep(37)
             }
             val diffs = playing.map { it.diff - offset }
-            Log.i(TAG, "playing: ${playing.size} screenshots, frames ${playing.firstOrNull()?.frame}..${playing.lastOrNull()?.frame}, K-N-offset histogram ${diffs.groupingBy { it }.eachCount().toSortedMap()}")
+            Log.i(TAG, "playing: ${playing.size} screenshots, frames ${playing.firstOrNull()?.frame}..${playing.lastOrNull()?.frame}, K-N-offset histogram ${histogram(diffs)}")
             assertTrue("too few screenshots while playing: ${playing.size}", playing.size >= 15)
             assertTrue("video did not advance: ${playing.map { it.frame }}", playing.last().frame - playing.first().frame >= 100)
-            val behindWindow = playing.map { it.karaoke - it.window - offset }
-            val windowDelay = playing.map { it.window - it.frame }
-            Log.i(TAG, "playing: karaoke - window $behindWindow, window - video $windowDelay")
-            if (softwareGpu) {
-                val (early, late) = behindWindow.chunked((behindWindow.size + 1) / 2).map { median(it) }
-                val what = "the bar is $early, then $late frames off its window: $behindWindow " +
-                    "(the window off the video, the emulator's part: $windowDelay)"
-                assertTrue(what, abs(early) <= 1 && abs(late) <= 1)
-                return
-            }
             val off = playing.filter { abs(it.diff - offset) > 1 }
             assertTrue("out of ±1 frame: ${off.map { "N=${it.frame} K=${it.karaoke}" }}", off.isEmpty())
         }
     }
+
+    /** Plays the sample from the start and returns [WindowClock.subtitlesOff]; [meanwhile] runs over and over. */
+    private fun subtitlesOff(under: EngineUnderTest, clock: WindowClock, meanwhile: () -> Unit): List<Int> {
+        val engine = under.engine
+        engine.pause()
+        engine.seek(0uL)
+        under.advance(300)
+        val off = ArrayList<Int>()
+        onMain { clock.subtitlesOff = off }
+        engine.play()
+        val deadline = SystemClock.elapsedRealtime() + 20_000
+        while (SystemClock.elapsedRealtime() < deadline && engine.state().positionMs < 9_400uL && !engine.state().completed) {
+            meanwhile()
+        }
+        onMain { clock.subtitlesOff = null }
+        return off
+    }
+
+    private fun histogram(values: List<Int>) = values.groupingBy { it }.eachCount().toSortedMap()
 
     private fun median(values: List<Int>) = values.sorted()[values.size / 2]
 
@@ -228,67 +259,6 @@ class SubtitleSyncTest {
         val square = Bar.SQUARE * sx
         if (green + magenta < Bar.SQUARES * square * 0.9) return null
         return Math.round(green / square).toInt()
-    }
-
-    /** Diagnosis of BUG-359, not for the final version: where the time of a picture goes, by thread priority. */
-    @Test
-    fun whereTheTimeOfAPictureGoes() {
-        assumeTrue("libass (libmpv.so) must be in the test APK", LibAss.available)
-        for (priority in listOf(0, -4, -10)) EngineUnderTest().use { under ->
-            val engine = under.engine
-            engine.openMedia(OpenRequest(listOf(MediaSource(Fixtures.uri("karaoke.mkv"), null)), 0u, 0uL, false))
-            under.advance(0)
-            val overlay = under.activity.video.subtitles
-            val lead = java.util.Collections.synchronizedList(ArrayList<Long>())
-            val arrived = java.util.concurrent.ConcurrentHashMap<Long, Long>()
-            onMain {
-                engine.exoPlayer.setVideoFrameMetadataListener { ptsUs, releaseNs, format, mediaFormat ->
-                    val now = System.nanoTime()
-                    arrived[ptsUs / 1000] = now
-                    lead.add((releaseNs - now) / 1_000_000)
-                    overlay.ass.frameListener.onVideoFrameAboutToBeRendered(ptsUs, releaseNs, format, mediaFormat)
-                }
-            }
-            engine.setSubtitleTrack(engine.state().subtitleTracks.single { it.codec == "ass" }.id)
-            under.advance(300)
-            val starts = java.util.Collections.synchronizedList(ArrayList<Long>())
-            val cpu = java.util.Collections.synchronizedList(ArrayList<Long>())
-            overlay.ass.beforeRender = {
-                if (starts.isEmpty()) android.os.Process.setThreadPriority(priority)
-                starts.add(System.nanoTime())
-                cpu.add(android.os.Debug.threadCpuTimeNanos())
-            }
-            // When each picture's time is first seen on the main thread, against its frame's arrival.
-            val shownAfter = java.util.Collections.synchronizedList(ArrayList<Long>())
-            val vsyncs = java.util.Collections.synchronizedList(ArrayList<Long>())
-            val running = java.util.concurrent.atomic.AtomicBoolean(true)
-            var last = Long.MIN_VALUE
-            val tick = object : Choreographer.FrameCallback {
-                override fun doFrame(t: Long) {
-                    vsyncs.add(System.nanoTime())
-                    val shown = overlay.ass.shownMediaTimeMs
-                    if (shown != last) {
-                        last = shown
-                        arrived[shown]?.let { shownAfter.add((System.nanoTime() - it) / 1_000_000) }
-                    }
-                    if (running.get()) Choreographer.getInstance().postFrameCallback(this)
-                }
-            }
-            onMain { Choreographer.getInstance().postFrameCallback(tick) }
-            engine.play()
-            Thread.sleep(8_000)
-            running.set(false)
-            fun stats(v: List<Long>): String {
-                val o = ArrayList(v).sorted()
-                return if (o.isEmpty()) "none" else "n=${o.size} p10=${o[o.size / 10]} p50=${o[o.size / 2]} p90=${o[o.size * 9 / 10]}"
-            }
-            fun steps(v: List<Long>) = ArrayList(v).zipWithNext { a, b -> (b - a) / 1_000_000 }
-            Log.i(
-                TAG,
-                "priority $priority, ms: lead ${stats(lead)}; between pictures ${stats(steps(starts))}; " +
-                    "CPU per picture ${stats(steps(cpu))}; arrival to shown ${stats(shownAfter)}; vsync ${stats(steps(vsyncs))}",
-            )
-        }
     }
 
     /** BUG-255: when a picture takes longer than a frame, frames are skipped and the lag does not grow. */
