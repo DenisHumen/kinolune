@@ -106,7 +106,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: distro/console/go.mod
+          # The last step builds the demo server of the panel, which needs the newer Go.
+          go-version-file: distro/admin/go.mod
           cache-dependency-path: |
             distro/console/go.sum
             distro/admin/go.sum
