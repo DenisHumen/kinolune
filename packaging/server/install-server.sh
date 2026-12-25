@@ -39,7 +39,8 @@
 #
 # Running it again updates the server and keeps the data. If the new version
 # does not start, or the update is interrupted, the old server comes back with
-# its data as they were; an install that fails leaves nothing. Options:
+# its data as they were; an install that fails takes back what it added.
+# Without a terminal to ask at, a first install needs --yes. Options:
 #
 #   --media PATH       a folder with films; several times for several folders
 #   --port N           port of the server, default 8487 or the next free one
@@ -87,9 +88,13 @@ STAMP=$CONF_DIR/installed-by
 SECRETS_KEY=$CONF_DIR/secrets.key
 SECRETS_DROPIN=/etc/systemd/system/$SERVICE.service.d/secrets-key.conf
 PORT=8487
+# The firewall rules this script added, one per line.
 FIREWALL_MARK=$CONF_DIR/firewall-port
-# The working server during an update, until the new one answers.
+# The working server during an update, until the new one answers: its program
+# and settings, and its data. Both belong to root, so that a server somebody
+# broke into cannot lead us anywhere with a link in its own folder.
 OLD=/usr/local/lib/$SERVICE.before-update
+KEPT=/var/lib/$SERVICE.before-update
 # Home-network ranges, the same as the server's own filter (server/src/net.rs).
 LAN4="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16"
 LAN6="fc00::/7 fe80::/10"
@@ -107,6 +112,11 @@ firewall=1
 action=install
 purge=
 yes=
+# What finish() has to know: a server that listens on this computer only, one
+# behind Docker Desktop, and who may connect.
+only_here=
+in_vm=
+clients=
 
 # ---------------------------------------------------------------- messages
 
@@ -132,8 +142,15 @@ die() {
     exit 1
 }
 
+# Whether $0 is this script. Under `curl … | sh` it is the word «sh», and a
+# file of that name in the current folder is somebody else's program.
+script_is_file() {
+    case $0 in */*) ;; *) return 1 ;; esac
+    [ -f "$0" ] && tail -n 1 "$0" | grep -q '^{ main "$@"; exit; }$'
+}
+
 usage() {
-    if [ -f "$0" ]; then
+    if script_is_file; then
         sed -n '4,/^set -eu$/p' "$0" | sed -e '/^set -eu$/d' -e '/^#\( shellcheck.*\)\{0,1\}$/{/shellcheck/d;}' -e 's/^# \{0,1\}//'
     else
         echo "Options: --media PATH, --port N, --docker, --service, --version X.Y.Z, --from-file PATH, --from-image REF, --with-vaapi, --no-firewall, --no-open, --uninstall [--purge], --yes."
@@ -185,14 +202,16 @@ parse_args() {
         shift
     done
 }
+
 # ---------------------------------------------------------------- questions
 
 # Whether a person is at the terminal (also under `curl … | sh`).
 has_tty() { [ -t 1 ] && (: < /dev/tty) 2>/dev/null; }
 
-# ask "question": yes by default; without a terminal or with --yes, yes.
+# ask "question": yes by default. Nobody to ask: only --yes agrees.
 confirm() {
-    [ -z "$yes" ] && has_tty || return 0
+    [ -z "$yes" ] || return 0
+    has_tty || die "nobody is here to answer: add --yes to agree" "некому ответить: добавьте --yes, чтобы согласиться" "нема кому відповісти: додайте --yes, щоб погодитися"
     printf '%s [Y/n] ' "$(say "$@")"
     read -r answer < /dev/tty || answer=n
     case $answer in
@@ -201,17 +220,85 @@ confirm() {
     esac
 }
 
+# sudo clears the environment, and without its proxy a computer behind one has
+# no internet. By a file: a password in it must not show in the process list.
+proxy_file=
+keep_proxy() {
+    for v in http_proxy https_proxy HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY; do
+        eval "value=\${$v:-}"
+        [ -n "$value" ] || continue
+        proxy_file=$work/proxy
+        (umask 077 && printf "%s='%s'; export %s\n" "$v" "$(printf %s "$value" | sed "s/'/'\\\\''/g")" "$v" >> "$proxy_file")
+    done
+}
+
 # Runs a command as root: directly or through sudo.
 as_root() {
-    if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo -- "$@"; fi
+    if [ "$(id -u)" -eq 0 ]; then
+        "$@"
+    elif [ -n "$proxy_file" ]; then
+        # shellcheck disable=SC2016 # expands in the inner shell
+        sudo -- sh -c '. "$1"; shift; exec "$@"' sh "$proxy_file" "$@"
+    else
+        sudo -- "$@"
+    fi
+}
+
+# ---------------------------------------------------------------- one at a time
+
+# Two runs at once would undo each other. The lock is held by this process on
+# the folder /etc, which is on every Linux and readable by everybody: there is
+# no file that a power cut could leave behind.
+lock_dir=
+lock() {
+    tries=0
+    if command -v flock >/dev/null 2>&1; then
+        exec 9< /etc
+        until flock -n 9; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 10 ] || already_running
+            sleep 1
+        done
+        return 0
+    fi
+    # A Mac: a folder is made by one of two at once, too.
+    boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || sysctl -n kern.boottime 2>/dev/null) || boot=
+    try=/tmp/kinolune-installer.lock
+    until mkdir "$try" 2>/dev/null; do
+        if [ "$(cat "$try/boot" 2>/dev/null)" != "$boot" ] || ! ps -p "$(cat "$try/pid" 2>/dev/null || echo 0)" >/dev/null 2>&1; then
+            # Left by a run that was killed; made a moment ago, it has a second.
+            [ "$tries" -lt 2 ] || rm -rf "$try" 2>/dev/null || true
+        fi
+        tries=$((tries + 1))
+        [ "$tries" -lt 10 ] || already_running
+        sleep 1
+    done
+    lock_dir=$try
+    printf '%s\n' "$boot" > "$try/boot"
+    echo "$$" > "$try/pid"
+}
+unlock() {
+    exec 9<&-
+    [ -z "$lock_dir" ] || rm -rf "$lock_dir"
+    lock_dir=
+}
+already_running() {
+    die "this command is already running on this computer: wait until it ends. Nothing was changed" \
+        "эта команда уже выполняется на этом компьютере: дождитесь, пока она закончит. Ничего не изменено" \
+        "ця команда вже виконується на цьому комп’ютері: дочекайтеся, поки вона закінчить. Нічого не змінено"
 }
 
 # ---------------------------------------------------------------- port
 
+# The address where this computer reaches its own server.
+at=127.0.0.1
+# A proxy of the network has nothing to do with this computer.
+local_curl() { curl --noproxy '*' "$@"; }
+
 # Something listens on port $1 of this computer.
 port_busy() {
     rc=0
-    curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" || rc=$?
+    local_curl -s -o /dev/null --max-time 2 "http://$at:$1/" || rc=$?
     [ "$rc" -ne 7 ]
 }
 
@@ -219,7 +306,7 @@ port_busy() {
 pick_port() {
     port=${port_wanted:-$PORT}
     port_busy "$port" || return 0
-    if curl -fsk --max-time 3 "https://127.0.0.1:$port/health" 2>/dev/null | grep -q '"service":"alpha-media"'; then
+    if local_curl -fsk --max-time 3 "https://$at:$port/health" 2>/dev/null | grep -q '"service":"alpha-media"'; then
         die "another Kinolune server already runs on this computer (port $port). Open https://localhost:$port, or remove it first" \
             "на этом компьютере уже работает другой сервер Kinolune (порт $port). Откройте https://localhost:$port или сначала удалите его" \
             "на цьому комп’ютері вже працює інший сервер Kinolune (порт $port). Відкрийте https://localhost:$port або спершу видаліть його"
@@ -243,7 +330,20 @@ lan_address() {
         a=$(ipconfig getifaddr "$(route -n get default 2>/dev/null | sed -n 's/.*interface: //p')" 2>/dev/null) || a=
     fi
     [ -n "$a" ] || a=$(hostname -I 2>/dev/null | cut -d ' ' -f 1) || a=
-    echo "${a:-127.0.0.1}"
+    case $a in
+    '') echo 127.0.0.1 ;;
+    *:*) echo "[$a]" ;;
+    *) echo "$a" ;;
+    esac
+}
+
+# An address of a home network, the same ranges as in the server.
+is_home() {
+    case $1 in
+    127.* | 10.* | 192.168.* | 169.254.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) return 0 ;;
+    '[::1]' | '['[Ff][CcDd]??:* | '['[Ff][Ee][89AaBb]?:*) return 0 ;;
+    *) return 1 ;;
+    esac
 }
 
 # ---------------------------------------------------------------- the end
@@ -257,7 +357,8 @@ wait_health() {
     i=0
     end=${2:-${KINOLUNE_HEALTH_TIMEOUT:-300}}
     while [ "$i" -lt "$end" ]; do
-        health=$(curl -fsk --max-time 3 "https://127.0.0.1:$port/health" 2>/dev/null) || health=
+        health=$(local_curl -fsk --max-time 3 "https://$at:$port/health" 2>/dev/null) ||
+            health=$(local_curl -fs --max-time 3 "http://$at:$port/health" 2>/dev/null) || health=
         if printf '%s' "$health" | grep -q '"status":"ok"'; then
             return 0
         fi
@@ -272,9 +373,18 @@ wait_health() {
 # The last lines: where to go on. $1: the program that prints a QR code,
 # $2: the setup code, if known, $3: how to show it again.
 finish() {
+    # The browser we may open must not hold the lock.
+    unlock
     addr=$(lan_address)
+    here=localhost
+    [ "$at" = 127.0.0.1 ] || here=$at
+    # Who can open it from elsewhere: home, nobody (this computer has a public
+    # address, and the server refuses those), or this computer only.
+    from=home
+    is_home "$addr" || [ "$clients" = any ] || from=nobody
+    [ -z "$only_here" ] || from=here
     page=
-    curl -fsk --max-time 5 "https://127.0.0.1:$port/api/v1/web/info" >/dev/null 2>&1 && page=1
+    local_curl -fsk --max-time 5 "https://$at:$port/api/v1/web/info" >/dev/null 2>&1 && page=1
     echo
     if [ -n "$page" ]; then
         if printf '%s' "$health" | grep -q '"setup_required":true'; then
@@ -285,15 +395,31 @@ finish() {
             say "The page of your server:" "Страница вашего сервера:" "Сторінка вашого сервера:"
         fi
         echo
-        say "  On this computer:  http://localhost:$port" "  На этом компьютере:    http://localhost:$port" "  На цьому комп’ютері:  http://localhost:$port"
-        say "  On other devices:  http://$addr:$port" "  На других устройствах: http://$addr:$port" "  На інших пристроях:   http://$addr:$port"
-        if [ -t 1 ]; then
-            echo
-            $1 qr "http://$addr:$port/" 2>/dev/null || true
+        say "  On this computer:  http://$here:$port" "  На этом компьютере:    http://$here:$port" "  На цьому комп’ютері:  http://$here:$port"
+        if [ "$from" = home ]; then
+            say "  On other devices:  http://$addr:$port" "  На других устройствах: http://$addr:$port" "  На інших пристроях:   http://$addr:$port"
+            if [ -t 1 ]; then
+                echo
+                $1 qr "http://$addr:$port/" 2>/dev/null || true
+            fi
         fi
-    else
+    elif [ "$from" = home ]; then
         # A release from before the page: the app does the rest.
-        say "  Address:  https://$addr:$port  (home network only)" "  Адрес:    https://$addr:$port  (только домашняя сеть)" "  Адреса:   https://$addr:$port  (лише домашня мережа)"
+        say "  Address:  https://$addr:$port" "  Адрес:    https://$addr:$port" "  Адреса:   https://$addr:$port"
+    else
+        say "  Address on this computer:  https://$here:$port" "  Адрес на этом компьютере:  https://$here:$port" "  Адреса на цьому комп’ютері:  https://$here:$port"
+    fi
+    if [ "$from" = nobody ]; then
+        echo
+        say "This computer has an address on the internet ($addr), and the server refuses connections from the internet." \
+            "У этого компьютера адрес в интернете ($addr), а подключения из интернета сервер отклоняет." \
+            "У цього комп’ютера адреса в інтернеті ($addr), а з’єднання з інтернету сервер відхиляє."
+        to=${addr#[}
+        to=${to%]}
+        say "To open the page from your own computer, run there:  ssh -L $port:$here:$port <user>@$to" \
+            "Чтобы открыть страницу со своего компьютера, выполните на нём:  ssh -L $port:$here:$port <имя>@$to" \
+            "Щоб відкрити сторінку зі свого комп’ютера, виконайте на ньому:  ssh -L $port:$here:$port <ім’я>@$to"
+        say "and open http://localhost:$port while it runs." "и, пока она работает, откройте http://localhost:$port." "і, поки вона працює, відкрийте http://localhost:$port."
     fi
     # No owner yet (/health "setup_required": true): from another device the
     # page and the app ask for the one-time setup code (ADR-0162, ADR-0203).
@@ -305,15 +431,24 @@ finish() {
             "  Він підтверджує, що сервер ваш: сторінка або застосунок запитає його один раз."
         say "  To show it again: $3" "  Показать снова: $3" "  Показати знову: $3"
     fi
-    echo
-    say "Open Kinolune on your phone or TV: the server will be found automatically." \
-        "Откройте Kinolune на телефоне или ТВ — сервер найдётся сам." \
-        "Відкрийте Kinolune на телефоні або ТБ — сервер знайдеться сам."
+    if [ "$from" = home ]; then
+        echo
+        if [ -n "$in_vm" ]; then
+            # Its announcement does not leave Docker Desktop.
+            say "Open Kinolune on your phone or TV and give it the address above." \
+                "Откройте Kinolune на телефоне или ТВ и введите адрес, который указан выше." \
+                "Відкрийте Kinolune на телефоні або ТБ і введіть адресу, яку вказано вище."
+        else
+            say "Open Kinolune on your phone or TV: the server will be found automatically." \
+                "Откройте Kinolune на телефоне или ТВ — сервер найдётся сам." \
+                "Відкрийте Kinolune на телефоні або ТБ — сервер знайдеться сам."
+        fi
+    fi
     [ -n "$page" ] && [ -n "$open_page" ] && has_tty && [ -z "${SSH_CONNECTION:-}" ] || return 0
     if [ "$(uname -s)" = Darwin ]; then
-        open "http://localhost:$port" 2>/dev/null || true
+        open "http://$here:$port" 2>/dev/null || true
     elif [ "$(id -u)" -ne 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null 2>&1; then
-        xdg-open "http://localhost:$port" >/dev/null 2>&1 || true
+        xdg-open "http://$here:$port" >/dev/null 2>&1 || true
     fi
 }
 
@@ -329,54 +464,97 @@ ufw_active() {
     fi
 }
 
-# Opens $port for the home network.
-firewall_open() {
-    [ -n "$firewall" ] || return 0
-    if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-        step "firewalld: opening $port/tcp and mDNS for the home network only" \
-            "firewalld: открываю $port/tcp и mDNS только для домашней сети" \
-            "firewalld: відкриваю $port/tcp і mDNS лише для домашньої мережі"
-        for net in $LAN4 $LAN6; do
-            fam=ipv4; case $net in *:*) fam=ipv6 ;; esac
-            for pp in "$port/tcp" 5353/udp; do
-                rule="rule family=$fam source address=$net port port=${pp%/*} protocol=${pp#*/} accept"
-                as_root firewall-cmd -q --permanent --add-rich-rule="$rule" 2>/dev/null || true
-            done
-        done
-        as_root firewall-cmd -q --reload
-        echo "$port" > "$FIREWALL_MARK"
-    elif ufw_active; then
-        step "ufw: opening $port/tcp and mDNS for the home network only" \
-            "ufw: открываю $port/tcp и mDNS только для домашней сети" \
-            "ufw: відкриваю $port/tcp і mDNS лише для домашньої мережі"
-        for net in $LAN4 $LAN6; do
-            as_root ufw allow from "$net" to any port "$port" proto tcp comment "$SERVICE" >/dev/null
-            as_root ufw allow from "$net" to any port 5353 proto udp comment "$SERVICE" >/dev/null
-        done
-        echo "$port" > "$FIREWALL_MARK"
+# The firewall that is on: firewalld, ufw or nothing.
+firewall_kind() {
+    if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then echo firewalld
+    elif ufw_active; then echo ufw
     fi
 }
 
+rich_rule() { # <net> <port> <protocol>
+    fam=ipv4; case $1 in *:*) fam=ipv6 ;; esac
+    printf '%s' "rule family=$fam source address=$1 port port=$2 protocol=$3 accept"
+}
+
+# fw <kind> has|add|delete <net> <port> <protocol>
+fw() {
+    case $1-$2 in
+    firewalld-has) as_root firewall-cmd -q --permanent --query-rich-rule="$(rich_rule "$3" "$4" "$5")" 2>/dev/null ;;
+    firewalld-add) as_root firewall-cmd -q --permanent --add-rich-rule="$(rich_rule "$3" "$4" "$5")" 2>/dev/null ;;
+    firewalld-delete) as_root firewall-cmd -q --permanent --remove-rich-rule="$(rich_rule "$3" "$4" "$5")" 2>/dev/null ;;
+    ufw-has) as_root ufw show added 2>/dev/null | grep -Eq "^ufw allow from $3 to any port $4 proto $5( .*)?\$" ;;
+    ufw-add) as_root ufw allow from "$3" to any port "$4" proto "$5" comment "$SERVICE" >/dev/null ;;
+    ufw-delete) as_root ufw delete allow from "$3" to any port "$4" proto "$5" >/dev/null 2>&1 ;;
+    esac
+}
+
+# Opens $port for the home network. A rule that is there already belongs to
+# the person: it is neither changed now nor removed later.
+firewall_open() {
+    [ -n "$firewall" ] || return 0
+    kind=$(firewall_kind)
+    [ -n "$kind" ] || return 0
+    step "$kind: opening $port/tcp and mDNS for the home network only" \
+        "$kind: открываю $port/tcp и mDNS только для домашней сети" \
+        "$kind: відкриваю $port/tcp і mDNS лише для домашньої мережі"
+    for net in $LAN4 $LAN6; do
+        for pp in "$port tcp" "5353 udp"; do
+            ! fw "$kind" has "$net" "${pp% *}" "${pp#* }" || continue
+            echo "$kind $net $pp" | as_root tee -a "$FIREWALL_MARK" >/dev/null
+            fw "$kind" add "$net" "${pp% *}" "${pp#* }" || true
+        done
+    done
+    [ "$kind" != firewalld ] || as_root firewall-cmd -q --reload || true
+}
+
+# Removes the rules this script added, and no others.
 firewall_close() {
     [ -n "$firewall" ] || return 0
-    [ -r "$FIREWALL_MARK" ] || return 0
-    port=$(cat "$FIREWALL_MARK")
-    if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-        for net in $LAN4 $LAN6; do
-            fam=ipv4; case $net in *:*) fam=ipv6 ;; esac
-            for pp in "$port/tcp" 5353/udp; do
-                rule="rule family=$fam source address=$net port port=${pp%/*} protocol=${pp#*/} accept"
-                as_root firewall-cmd -q --permanent --remove-rich-rule="$rule" 2>/dev/null || true
-            done
-        done
-        as_root firewall-cmd -q --reload || true
-    elif command -v ufw >/dev/null 2>&1; then
-        for net in $LAN4 $LAN6; do
-            as_root ufw delete allow from "$net" to any port "$port" proto tcp >/dev/null 2>&1 || true
-            as_root ufw delete allow from "$net" to any port 5353 proto udp >/dev/null 2>&1 || true
-        done
+    reload=
+    for mark in "$FIREWALL_MARK" ${FIREWALL_MARK_OLD:+"$FIREWALL_MARK_OLD"}; do
+        [ -r "$mark" ] || continue
+        while read -r kind net p proto; do
+            case $kind in
+            firewalld) reload=1; fw firewalld delete "$net" "$p" "$proto" < /dev/null || true ;;
+            ufw) fw ufw delete "$net" "$p" "$proto" < /dev/null || true ;;
+            *[!0-9]* | '') ;;
+            *) # Only the port, from before SRV-027: ours are the rules with our name.
+                p=$kind
+                for net in $LAN4 $LAN6; do
+                    for pp in "$p tcp" "5353 udp"; do
+                        if command -v firewall-cmd >/dev/null 2>&1; then
+                            reload=1
+                            fw firewalld delete "$net" "${pp% *}" "${pp#* }" < /dev/null || true
+                        elif command -v ufw >/dev/null 2>&1 &&
+                            as_root ufw show added 2>/dev/null < /dev/null | grep -Eq "^ufw allow from $net to any port ${pp% *} proto ${pp#* } comment '$SERVICE'\$"; then
+                            fw ufw delete "$net" "${pp% *}" "${pp#* }" < /dev/null || true
+                        fi
+                    done
+                done
+                ;;
+            esac
+        done < "$mark"
+        as_root rm -f "$mark"
+    done
+    [ -z "$reload" ] || as_root firewall-cmd -q --reload || true
+}
+
+# After the port changed: the old one is closed, the new one opened, if it was
+# this script that opened it. Otherwise the person decided about the firewall.
+firewall_move() {
+    if [ -r "$FIREWALL_MARK" ] || [ -r "${FIREWALL_MARK_OLD:-/nowhere}" ]; then
+        firewall_close
+        firewall_open
+    elif [ -n "$(firewall_kind)" ]; then
+        firewall_hint
     fi
-    rm -f "$FIREWALL_MARK"
+}
+
+firewall_hint() {
+    say "A firewall is on: other devices cannot connect until you allow port $port." \
+        "Включён брандмауэр: другие устройства не подключатся, пока вы не разрешите порт $port." \
+        "Увімкнено брандмауер: інші пристрої не під’єднаються, доки ви не дозволите порт $port."
+    say "  For example: sudo ufw allow from 192.168.0.0/16 to any port $port proto tcp" "  Например: sudo ufw allow from 192.168.0.0/16 to any port $port proto tcp" "  Наприклад: sudo ufw allow from 192.168.0.0/16 to any port $port proto tcp"
 }
 
 # ---------------------------------------------------------------- undo
@@ -397,41 +575,38 @@ on_exit() {
         $run
     fi
     [ -z "$work" ] || rm -rf "$work"
+    unlock
     exit "$rc"
 }
 
 # A newer server changes the databases when it starts, and an older one cannot
 # always read them after that. So the files of the data directory itself
 # (databases, keys, settings; not the cache) are copied before an update, and
-# come back with the old server. What the failed version left goes to
-# .failed-update until the next update, nothing is deleted.
-# Both run as: sh -c "$KEEP_DATA" sh <data directory>, here or in a container.
+# come back with the old server. What the failed version left goes to a
+# .failed-update-<date> in the data directory; the last two of them stay.
+#
+# A copy is only for undoing: once a server has worked on the data after it
+# was made, the data win and the copy is never put over them.
+#
+# Whatever touches the data directory runs as the user of the server, here or
+# in a container: sh -c "$…" sh <data directory> [arguments].
 # shellcheck disable=SC2016 # expands in the inner shell
-KEEP_DATA='set -eu
-cd "$1"
-rm -rf .before-update .before-update.new .failed-update
-need=1024
-for f in *; do [ ! -f "$f" ] || need=$((need + $(wc -c < "$f") / 1024 + 4)); done
-free=$(df -Pk . | { read -r _; read -r _ _ _ free _; echo "$free"; })
-[ "$free" -gt "$need" ] || exit 28
-mkdir -m 0700 .before-update.new
-for f in *; do [ ! -f "$f" ] || cp -p "$f" .before-update.new/; done
-mv .before-update.new .before-update'
+PRUNE_FAILED='set -- "$1"/.failed-update-*
+while [ $# -gt 2 ]; do rm -rf "$1"; shift; done'
+# $2: the name for this one.
 # shellcheck disable=SC2016
-BRING_BACK='set -eu
+SET_ASIDE='set -eu
 cd "$1"
-rm -rf .before-update.new
-[ -d .before-update ] || exit 0
-mkdir -p -m 0700 .failed-update
-for f in *; do [ ! -f "$f" ] || mv -f "$f" .failed-update/; done
-for f in .before-update/*; do
-    [ ! -f "$f" ] || ln "$f" "${f##*/}" 2>/dev/null || cp -p "$f" "${f##*/}"
-done
-rm -rf .before-update'
-# shellcheck disable=SC2016
-DROP_KEPT='rm -rf "$1/.before-update" "$1/.before-update.new"'
+mkdir -m 0700 "$2"
+for f in *; do if [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; then mv "$f" "$2/"; fi; done'
 
-no_space_for_copy() {
+failed_name() { echo ".failed-update-$(date +%Y%m%d-%H%M%S)"; }
+
+# $1: how the copy failed.
+no_copy() {
+    [ "$1" = 28 ] || die "the server's data could not be copied, so nothing was updated: see the message above" \
+        "не удалось скопировать данные сервера, поэтому ничего не обновлено: сообщение выше" \
+        "не вдалося скопіювати дані сервера, тому нічого не оновлено: повідомлення вище"
     die "there is no room for a copy of the server's data, so nothing was updated. Free some space and run this command again" \
         "нет места для копии данных сервера, поэтому ничего не обновлено. Освободите место и повторите команду" \
         "немає місця для копії даних сервера, тому нічого не оновлено. Звільніть місце й повторіть команду"
@@ -462,6 +637,10 @@ nas_name() {
     fi
 }
 
+need_curl() {
+    die "curl is needed: install it and run this command again" "нужен curl: установите его и повторите команду" "потрібен curl: встановіть його й повторіть команду"
+}
+
 # What no option can help with.
 computer_fits() {
     if [ -d /run/WSL ] || [ -n "${WSL_DISTRO_NAME:-}" ]; then
@@ -474,7 +653,8 @@ computer_fits() {
     aarch64 | arm64) arch=aarch64 ;;
     *) die "unsupported CPU $(uname -m): x86_64 and aarch64 only" "процессор $(uname -m) не поддерживается: только x86_64 и aarch64" "процесор $(uname -m) не підтримується: лише x86_64 та aarch64" ;;
     esac
-    command -v curl >/dev/null 2>&1 || [ "$(id -u)" -eq 0 ] || die "curl is needed: install it and run this command again" "нужен curl: установите его и повторите команду" "потрібен curl: встановіть його й повторіть команду"
+    # Root gets it with the service (deps).
+    command -v curl >/dev/null 2>&1 || [ "$(id -u)" -eq 0 ] || need_curl
     ram=$(sed -n 's/^MemTotal: *\([0-9]*\) kB$/\1/p' /proc/meminfo 2>/dev/null) || ram=
     [ "${ram:-999999}" -ge 256000 ] || die "this computer has $((ram / 1024)) MB of memory; the server needs at least 256 MB, better 1 GB" \
         "у этого компьютера $((ram / 1024)) МБ памяти; серверу нужно хотя бы 256 МБ, лучше 1 ГБ" \
@@ -483,13 +663,13 @@ computer_fits() {
 
 # At least $2 MB on the disk of folder $1 (or of the nearest one that exists).
 need_space() {
-    at=$1
-    while [ -n "$at" ] && [ ! -d "$at" ]; do at=${at%/*}; done
-    free=$(df -Pk "${at:-/}" 2>/dev/null | { read -r _; read -r _ _ _ free _; echo "$free"; }) || free=
+    disk=$1
+    while [ -n "$disk" ] && [ ! -d "$disk" ]; do disk=${disk%/*}; done
+    free=$(df -Pk "${disk:-/}" 2>/dev/null | { read -r _; read -r _ _ _ free _; echo "$free"; }) || free=
     case $free in '' | *[!0-9]*) return 0 ;; esac
-    [ "$free" -ge $(($2 * 1024)) ] || die "not enough space on the disk of ${at:-/}: $((free / 1024)) MB free, $2 MB needed. Nothing was changed" \
-        "мало места на диске с ${at:-/}: свободно $((free / 1024)) МБ, нужно $2 МБ. Ничего не изменено" \
-        "замало місця на диску з ${at:-/}: вільно $((free / 1024)) МБ, потрібно $2 МБ. Нічого не змінено"
+    [ "$free" -ge $(($2 * 1024)) ] || die "not enough space on the disk of ${disk:-/}: $((free / 1024)) MB free, $2 MB needed. Nothing was changed" \
+        "мало места на диске с ${disk:-/}: свободно $((free / 1024)) МБ, нужно $2 МБ. Ничего не изменено" \
+        "замало місця на диску з ${disk:-/}: вільно $((free / 1024)) МБ, потрібно $2 МБ. Нічого не змінено"
 }
 
 find_distro() {
@@ -525,8 +705,11 @@ pkg_install() {
 # ---------------------------------------------------------------- Docker
 
 DOCKER=docker
-docker_exists() { command -v docker >/dev/null 2>&1 && docker container inspect "$1" >/dev/null 2>&1; }
 label() { $DOCKER container inspect -f "{{index .Config.Labels \"$2\"}}" "$1" 2>/dev/null || true; }
+exists() { $DOCKER container inspect "$1" >/dev/null 2>&1; }
+ours() { [ "$(label "$1" app.kinolune.installer)" = 1 ]; }
+# $1: a field of the container $2.
+of() { $DOCKER container inspect -f "{{$1}}" "$2" 2>/dev/null || true; }
 
 # The program is there, but the service behind it does not run.
 docker_stopped() { systemd_here && systemctl cat docker.service >/dev/null 2>&1 && ! systemctl -q is-active docker; }
@@ -615,13 +798,23 @@ docker_in_vm() {
 # ---------------------------------------------------------------- Docker itself
 
 DOCKER_SITE=https://download.docker.com/linux
-DOCKER_KEY=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+# The keys that sign Docker's packages, as files: comparing needs no gpg.
+DOCKER_DEB_SHA256=1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570
+DOCKER_RPM_SHA256=e6c650e0700b1bf4868b693b30761b926844befc8a0acb7ac0dd9b1faf1b7423
 DOCKER_PACKAGES="docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
 
 no_docker_for() {
     die "Docker cannot be installed by itself on ${1:-this system}. Install it by hand (https://docs.docker.com/engine/install/) and run this command again, or try --service" \
         "на ${1:-этой системе} Docker сам не поставится. Установите его вручную (https://docs.docker.com/engine/install/) и повторите команду или попробуйте --service" \
         "на ${1:-цій системі} Docker сам не встановиться. Встановіть його вручну (https://docs.docker.com/engine/install/) і повторіть команду або спробуйте --service"
+}
+
+installed() {
+    case $distro in
+    debian) [ "$(dpkg-query -W -f '${db:Status-Status}' "$1" 2>/dev/null)" = installed ] ;;
+    arch) pacman -Qq "$1" >/dev/null 2>&1 ;;
+    *) rpm -q "$1" >/dev/null 2>&1 ;;
+    esac
 }
 
 # Whether Docker can be installed here; says what to do if not. Sets
@@ -678,12 +871,10 @@ docker_installable() {
     docker_from=$(say "Docker's own repository (download.docker.com, signed packages)" "официального репозитория Docker (download.docker.com, подписанные пакеты)" "офіційного репозиторію Docker (download.docker.com, підписані пакети)")
     # Packages of the system that Docker's own would push out: not ours to decide.
     clash=
-    for p in docker.io docker-engine moby-engine podman-docker containerd runc; do
-        if [ "$distro" = debian ]; then
-            [ "$(dpkg-query -W -f '${db:Status-Status}' "$p" 2>/dev/null)" != installed ] || clash="$clash $p"
-        else
-            ! rpm -q "$p" >/dev/null 2>&1 || clash="$clash $p"
-        fi
+    # A containerd.io or docker-ce without the command docker serves something
+    # else (Kubernetes): installing would update and restart it.
+    for p in docker.io docker-engine moby-engine podman-docker containerd runc containerd.io docker-ce; do
+        ! installed "$p" || clash="$clash $p"
     done
     if [ -n "$clash" ]; then
         remove="apt remove"; [ "$distro" = debian ] || remove="dnf remove"
@@ -707,63 +898,103 @@ too_old() {
         "$1 застара: для неї більше немає оновлень. Потрібна $2 або новіша"
 }
 
-# Removes only what docker_install added.
+# Removes only what docker_install added: these packages were not here before,
+# and neither were these folders.
 docker_install_undo() {
-    step "Docker did not start: removing it again" "Docker не заработал: убираю его" "Docker не запрацював: прибираю його" >&2
-    case $distro in
-    debian)
-        # shellcheck disable=SC2086 # a list of packages
-        as_root env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 purge -y -qq $DOCKER_PACKAGES >/dev/null 2>&1
-        ;;
-    fedora)
-        # shellcheck disable=SC2086
-        as_root dnf remove -y -q $DOCKER_PACKAGES >/dev/null 2>&1
-        ;;
-    arch)
+    step "Docker was not installed completely: removing what was added" "Docker не установился до конца: убираю то, что добавлено" "Docker не встановився до кінця: прибираю те, що додано" >&2
+    # A folder with settings from before keeps them: remove, not purge.
+    how=remove
+    case " $docker_dirs " in *" /etc/docker "*" /etc/containerd "*) how=purge ;; esac
+    if [ -n "$docker_new" ]; then
+        # A socket that outlives its package would keep the next try from starting.
         as_root systemctl disable --now docker.socket docker >/dev/null 2>&1
-        as_root pacman -Rns --noconfirm docker >/dev/null 2>&1
-        ;;
-    esac
+        case $distro in
+        debian)
+            # shellcheck disable=SC2086 # a list of packages
+            as_root env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 "$how" -y -qq $docker_new >/dev/null 2>&1
+            ;;
+        fedora)
+            # Without its dependencies: one of them can be protected
+            # (selinux-policy), and then dnf removes nothing at all.
+            # shellcheck disable=SC2086
+            as_root dnf remove -y -q --setopt=clean_requirements_on_remove=False $docker_new >/dev/null 2>&1
+            ;;
+        arch)
+            as_root pacman -Rs --noconfirm docker >/dev/null 2>&1
+            ;;
+        esac
+        as_root systemctl daemon-reload >/dev/null 2>&1
+        as_root systemctl reset-failed docker.socket docker >/dev/null 2>&1
+    fi
     # shellcheck disable=SC2086 # a list of files
     [ -z "$docker_added" ] || as_root rm -f $docker_added
-    [ -n "$docker_had_data" ] || as_root rm -rf /var/lib/docker /var/lib/containerd /etc/docker
+    # shellcheck disable=SC2086 # a list of folders
+    [ -z "$docker_dirs" ] || as_root rm -rf $docker_dirs
+}
+
+# The downloaded key is the known one: $1 the file, $2 its SHA-256.
+docker_key() {
+    [ "$(sha256sum < "$1" | cut -d ' ' -f 1)" = "$2" ] ||
+        die "download.docker.com answered with something else than its known key: is there a login page in this network? Docker was not installed. You can install it by hand (https://docs.docker.com/engine/install/) or use --service" \
+            "download.docker.com ответил не тем ключом, который известен: в этой сети есть страница входа? Docker не установлен. Можно поставить его вручную (https://docs.docker.com/engine/install/) или использовать --service" \
+            "download.docker.com відповів не тим ключем, який відомий: у цій мережі є сторінка входу? Docker не встановлено. Можна встановити його вручну (https://docs.docker.com/engine/install/) або скористатися --service"
+}
+
+# The package manager can get docker-ce already: the repository was added
+# before, and it is not switched off.
+docker_repo_works() {
+    case $distro in
+    debian)
+        grep -rqs 'download\.docker\.com' /etc/apt/sources.list /etc/apt/sources.list.d || return 1
+        as_root env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 update -qq >/dev/null 2>&1 || true
+        LC_ALL=C apt-cache policy docker-ce 2>/dev/null | grep -q 'Candidate: [0-9]'
+        ;;
+    fedora)
+        grep -rqs 'download\.docker\.com' /etc/yum.repos.d || return 1
+        as_root dnf -q repoquery --available docker-ce 2>/dev/null < /dev/null | grep -q docker-ce
+        ;;
+    esac
 }
 
 docker_install() {
     step "Installing Docker" "Устанавливаю Docker" "Встановлюю Docker"
-    docker_added=
-    docker_had_data=
-    [ ! -e /var/lib/docker ] || docker_had_data=1
-    [ ! -e /var/lib/containerd ] || docker_had_data=1
-    undo=docker_install_undo
-    case $distro in
-    debian)
-        if ! grep -rqs 'download\.docker\.com' /etc/apt/sources.list /etc/apt/sources.list.d; then
-            fetch "$docker_repo/gpg" "$work/docker.asc"
-            grep -q 'BEGIN PGP PUBLIC KEY' "$work/docker.asc" || die "download.docker.com answered with something else than its key: is there a login page in this network?" \
-                "download.docker.com вместо ключа ответил чем-то другим: в этой сети есть страница входа?" \
-                "download.docker.com замість ключа відповів чимось іншим: у цій мережі є сторінка входу?"
-            if command -v gpg >/dev/null 2>&1; then
-                gpg --homedir "$work" --batch --show-keys --with-colons "$work/docker.asc" 2>/dev/null | grep -q "^fpr:*$DOCKER_KEY:" ||
-                    die "the key of Docker's repository is not the known one: not installing" "ключ репозитория Docker не тот, что известен: не устанавливаю" "ключ репозиторію Docker не той, що відомий: не встановлюю"
-            fi
-            printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: stable\nSigned-By: /etc/apt/keyrings/docker.asc\n' "$docker_repo" "$suite" > "$work/docker.sources"
-            docker_added="/etc/apt/sources.list.d/docker.sources /etc/apt/keyrings/docker.asc"
-            as_root install -d -m 0755 /etc/apt/keyrings
-            as_root install -m 0644 "$work/docker.asc" /etc/apt/keyrings/docker.asc
-            as_root install -m 0644 "$work/docker.sources" /etc/apt/sources.list.d/docker.sources
-        fi
-        ;;
-    fedora)
-        if ! grep -rqs 'download\.docker\.com' /etc/yum.repos.d; then
-            fetch "$docker_repo/docker-ce.repo" "$work/docker-ce.repo"
-            docker_added=/etc/yum.repos.d/docker-ce.repo
-            as_root install -m 0644 "$work/docker-ce.repo" /etc/yum.repos.d/docker-ce.repo
-        fi
-        ;;
-    esac
     packages=$DOCKER_PACKAGES
     [ "$distro" != arch ] || packages=docker
+    docker_added=
+    docker_new=
+    for p in $packages; do installed "$p" || docker_new="$docker_new $p"; done
+    docker_dirs=
+    for d in /etc/docker /etc/containerd /var/lib/docker /var/lib/containerd; do
+        [ -e "$d" ] || docker_dirs="$docker_dirs $d"
+    done
+    undo=docker_install_undo
+    if [ "$distro" != arch ] && ! docker_repo_works; then
+        # Files of the person with these names (switched off) stay as they are.
+        file=docker
+        for f in /etc/apt/sources.list.d/docker.sources /etc/apt/keyrings/docker.asc /etc/yum.repos.d/docker-ce.repo /etc/pki/rpm-gpg/docker.asc; do
+            [ ! -e "$f" ] || file=kinolune-docker
+        done
+        fetch "$docker_repo/gpg" "$work/docker.asc"
+        if [ "$distro" = debian ]; then
+            docker_key "$work/docker.asc" "$DOCKER_DEB_SHA256"
+            key=/etc/apt/keyrings/$file.asc
+            list=/etc/apt/sources.list.d/$file.sources
+            printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: stable\nSigned-By: %s\n' "$docker_repo" "$suite" "$key" > "$work/list"
+        else
+            docker_key "$work/docker.asc" "$DOCKER_RPM_SHA256"
+            key=/etc/pki/rpm-gpg/$file.asc
+            list=/etc/yum.repos.d/$file-ce.repo
+            fetch "$docker_repo/docker-ce.repo" "$work/docker-ce.repo"
+            # dnf takes the key we have checked, not one from the network.
+            sed -e "s|^gpgkey=.*|gpgkey=file://$key|" -e 's/^gpgcheck=.*/gpgcheck=1/' "$work/docker-ce.repo" > "$work/list"
+            [ "$file" = docker ] || sed 's/^\[docker-ce/[kinolune-docker-ce/' "$work/list" > "$work/list2"
+            [ "$file" = docker ] || mv -f "$work/list2" "$work/list"
+        fi
+        docker_added="$list $key"
+        as_root install -d -m 0755 "${key%/*}"
+        as_root install -m 0644 "$work/docker.asc" "$key"
+        as_root install -m 0644 "$work/list" "$list"
+    fi
     # shellcheck disable=SC2086
     if ! pkg_install $packages; then
         [ "$distro" != arch ] || say "The list of packages may be old: sudo pacman -Syu, restart the computer and run this command again." \
@@ -828,9 +1059,15 @@ group_of() { stat -c %g "$1" 2>/dev/null || stat -f %g "$1"; }
 docker_image() {
     cannot_download() {
         cat "$work/pull" >&2
+        proxy_hint
         die "cannot download the server ($image): check the internet connection and the space on the disk, then run this command again${old:+. The old server works on}" \
             "не удалось скачать сервер ($image): проверьте интернет и место на диске и повторите команду${old:+. Прежний сервер работает}" \
             "не вдалося завантажити сервер ($image): перевірте інтернет і місце на диску та повторіть команду${old:+. Попередній сервер працює}"
+    }
+    proxy_hint() {
+        [ -z "${http_proxy:-}${https_proxy:-}${HTTPS_PROXY:-}${all_proxy:-}${ALL_PROXY:-}" ] || say "This computer uses a proxy, and Docker needs to be told about it on its own: https://docs.docker.com/engine/daemon/proxy/" \
+            "Этот компьютер выходит в интернет через прокси, а Docker нужно указать его отдельно: https://docs.docker.com/engine/daemon/proxy/" \
+            "Цей комп’ютер виходить в інтернет через проксі, а Docker треба вказати його окремо: https://docs.docker.com/engine/daemon/proxy/" >&2
     }
     if [ -n "${KINOLUNE_IMAGE:-}" ]; then
         image=$KINOLUNE_IMAGE
@@ -843,13 +1080,57 @@ docker_image() {
     if [ -z "$version" ] && [ "$($DOCKER image inspect -f '{{index .Config.Labels "app.kinolune.web-setup"}}' "$image" 2>/dev/null)" != 1 ]; then
         image=$IMAGE_REPO:edge
         $DOCKER pull -q "$image" >/dev/null 2>"$work/pull" || cannot_download
+        v=$($DOCKER image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image" 2>/dev/null) || v=
+        say "  The last release has no web page yet, so this is the newest test build: ${v:-edge}." \
+            "  В последнем выпуске ещё нет веб-страницы, поэтому ставится самая новая тестовая сборка: ${v:-edge}." \
+            "  В останньому випуску ще немає веб-сторінки, тому ставиться найновіша тестова збірка: ${v:-edge}."
     fi
 }
 
-# Runs $2 on the data volume with the programs of image $1.
+# Runs $2 on the data volume with the programs of image $1; the rest are its
+# arguments, after the folder.
 in_data() {
-    $DOCKER run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$NAME-data:/data" --entrypoint /bin/sh "$1" -c "$2" sh /data
+    img=$1
+    run=$2
+    shift 2
+    $DOCKER run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$NAME-data:/data" --entrypoint /bin/sh "$img" -c "$run" sh /data "$@"
 }
+
+# The copy of the data lies in the volume itself: .before-update, complete or
+# not there. Beside it .update says how far an update got: «copied <when the
+# old server was started last>» or «restoring».
+# $2: that time; $3: empty when an earlier update was undone in this run.
+# shellcheck disable=SC2016 # these expand in the container
+KEEP_DATA='set -eu
+[ -z "$3" ] || sh -c "$4" sh "$1"
+cd "$1"
+rm -rf .update .before-update .before-update.new .before-update.done
+need=1024
+for f in *; do [ ! -f "$f" ] || need=$((need + $(wc -c < "$f") / 1024 + 4)); done
+free=$(df -Pk . | { read -r _; read -r _ _ _ free _; echo "$free"; })
+[ "$free" -gt "$need" ] || exit 28
+mkdir -m 0700 .before-update.new
+for f in *; do if [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; then cp -p "$f" .before-update.new/; fi; done
+sync
+mv .before-update.new .before-update
+echo "copied $2" > .update'
+# Every step can be cut short and done again.
+# shellcheck disable=SC2016
+BRING_BACK='set -eu
+cd "$1"
+echo restoring > .update.new
+mv -f .update.new .update
+[ -d .before-update ] || exit 0
+sh -c "$3" sh "$1" "$2"
+for f in .before-update/*; do
+    [ ! -f "$f" ] || ln "$f" "${f##*/}" 2>/dev/null || cp -p "$f" "${f##*/}"
+done
+sync
+mv .before-update .before-update.done'
+# shellcheck disable=SC2016
+DROP_KEPT='cd "$1" && rm -rf .before-update .before-update.new .before-update.done .update'
+# shellcheck disable=SC2016
+SAVE_KEPT='cd "$1" && mv .before-update "$2" && rm -f .update'
 
 # For wait_health: false when the server only falls over again and again.
 docker_alive() {
@@ -859,55 +1140,131 @@ docker_alive() {
     esac
 }
 
-docker_undo() {
-    if $DOCKER container inspect "$NAME-previous" >/dev/null 2>&1; then
-        $DOCKER rm -f "$NAME" >/dev/null 2>&1 || true
-        in_data "$($DOCKER container inspect -f '{{.Image}}' "$NAME-previous")" "$BRING_BACK" || true
-        $DOCKER rename "$NAME-previous" "$NAME" || true
-    elif [ -n "$old" ]; then
-        in_data "$old_image" "$DROP_KEPT" || true
-    else
-        $DOCKER rm -f "$NAME" >/dev/null 2>&1 || true
-        # shellcheck disable=SC2086 # volumes made a moment ago, or nothing
-        [ -z "$new_volumes" ] || $DOCKER volume rm $new_volumes >/dev/null 2>&1 || true
-        say "Nothing of the server is left on this computer." "На компьютере ничего от сервера не осталось." "На комп’ютері нічого від сервера не лишилося." >&2
-        return 0
+# Goes back from container $new_id (or nothing) to $old_id. Containers are
+# named by their ids: a name may mean another one by now. $data_back: the new
+# server has worked on the data, so the copy comes back too.
+docker_back() {
+    if [ -n "$new_id" ]; then
+        $DOCKER update --restart no "$new_id" >/dev/null 2>&1 || true
+        $DOCKER stop "$new_id" >/dev/null 2>&1 || true
     fi
-    $DOCKER update --restart unless-stopped "$NAME" >/dev/null 2>&1 || true
-    $DOCKER start "$NAME" >/dev/null || true
-    port=$(label "$NAME" app.kinolune.port)
+    if [ -n "$data_back" ] && ! in_data "$old_image" "$BRING_BACK" "$(failed_name)" "$SET_ASIDE"; then
+        say "The data could not be put back: is the disk full? The copy is safe in the volume $NAME-data (.before-update). Free some space and run this command again." \
+            "Не удалось вернуть данные: диск заполнен? Копия цела, она в томе $NAME-data (.before-update). Освободите место и повторите команду." \
+            "Не вдалося повернути дані: диск заповнено? Копія ціла, вона в томі $NAME-data (.before-update). Звільніть місце й повторіть команду." >&2
+        return 1
+    fi
+    [ -z "$new_id" ] || $DOCKER rm -f "$new_id" >/dev/null 2>&1 || true
+    [ "$(of .Name "$old_id")" = "/$NAME" ] || $DOCKER rename "$old_id" "$NAME" || true
+    # «always» until it runs: it would come up after a power cut now, too.
+    $DOCKER update --restart always "$old_id" >/dev/null 2>&1 || true
+    in_data "$old_image" "$DROP_KEPT" || true
+    $DOCKER start "$old_id" >/dev/null || true
+    $DOCKER update --restart unless-stopped "$old_id" >/dev/null 2>&1 || true
+    port=$(label "$old_id" app.kinolune.port)
     old_is_back docker_alive
 }
 
-# The last update was cut short (power, a closed window): finish it, if the
-# new server works, or bring the old one back.
+started() { of .State.StartedAt "$1"; }
+never_started() { case $(started "$1") in '' | 0001-*) return 0 ;; *) return 1 ;; esac; }
+
+docker_undo() {
+    # Made by this run, or nothing.
+    new_id=
+    [ ! -s "$work/new" ] || new_id=$(cat "$work/new" 2>/dev/null || as_root cat "$work/new") # sudo may have a strict umask
+    if [ -z "$old_id" ]; then
+        [ -z "$new_id" ] || $DOCKER rm -f "$new_id" >/dev/null 2>&1 || true
+        # shellcheck disable=SC2086 # volumes made a moment ago, or nothing
+        [ -z "$new_volumes" ] || $DOCKER volume rm $new_volumes >/dev/null 2>&1 || true
+        say "What this run added is removed again." "То, что добавил этот запуск, убрано." "Те, що додав цей запуск, прибрано." >&2
+        return 0
+    fi
+    data_back=1
+    [ -n "$new_id" ] && ! never_started "$new_id" || data_back=
+    docker_back || true
+}
+
+foreign_previous() {
+    die "a container named $NAME-previous exists and is not ours: rename or remove it first. Nothing was changed" \
+        "контейнер с именем $NAME-previous уже есть, и он не наш: сначала переименуйте или удалите его. Ничего не изменено" \
+        "контейнер з іменем $NAME-previous вже є, і він не наш: спершу перейменуйте або видаліть його. Нічого не змінено"
+}
+
+# The last update was cut short (power, a closed window). Whichever server has
+# worked on the data since then goes on with them; the copy comes back only
+# when the new one never worked.
 docker_recover() {
-    [ "$(label "$NAME-previous" app.kinolune.installer)" = 1 ] || return 0
-    if [ "$($DOCKER container inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = true ]; then
-        port=$(label "$NAME" app.kinolune.port)
-        if wait_health docker_alive 30; then
-            in_data "$($DOCKER container inspect -f '{{.Image}}' "$NAME")" "$DROP_KEPT" || true
-            $DOCKER rm -f "$NAME-previous" >/dev/null
+    exists "$NAME-previous" || return 0
+    ours "$NAME-previous" || foreign_previous
+    old_id=$(of .Id "$NAME-previous")
+    old_image=$(of .Image "$old_id")
+    new_id=
+    if exists "$NAME"; then
+        ours "$NAME" || die "a container named $NAME exists and is not ours: rename or remove it first" \
+            "контейнер с именем $NAME уже есть, и он не наш: сначала переименуйте или удалите его" \
+            "контейнер з іменем $NAME вже є, і він не наш: спершу перейменуйте або видаліть його"
+        new_id=$(of .Id "$NAME")
+    fi
+    # shellcheck disable=SC2016 # expands in the container
+    state=$(in_data "$old_image" 'cat "$1/.update" 2>/dev/null' || true)
+    data_back=
+    if [ "$state" = restoring ]; then
+        data_back=1
+    elif [ "$(of .State.Running "$old_id")" != true ] && [ -n "$new_id" ] && ! never_started "$new_id"; then
+        step "The last update was interrupted: looking whether the new server works" "Прошлое обновление прервалось: проверяю, работает ли новый сервер" "Минуле оновлення перервалося: перевіряю, чи працює новий сервер"
+        port=$(label "$new_id" app.kinolune.port)
+        [ "$(of .State.Running "$new_id")" = true ] || $DOCKER start "$new_id" >/dev/null 2>&1 || true
+        if wait_health docker_alive; then
+            docker_accept
             return 0
         fi
+        if $DOCKER logs "$new_id" 2>&1 | grep -q listening; then
+            # It worked before it broke, and people may have used it.
+            saved=.saved-before-update-$(date +%Y%m%d-%H%M%S)
+            in_data "$old_image" "$SAVE_KEPT" "$saved" || true
+            say "The new server worked and stopped working: its data stay. The copy from before the update is in the volume $NAME-data, $saved." \
+                "Новый сервер работал и перестал: его данные остаются. Копия, сделанная до обновления, лежит в томе $NAME-data, $saved." \
+                "Новий сервер працював і перестав: його дані лишаються. Копія, зроблена до оновлення, лежить у томі $NAME-data, $saved."
+            $DOCKER rm "$old_id" >/dev/null 2>&1 || true
+            return 0
+        fi
+        # The old one was started by hand in between: the data are its own.
+        [ "$state" = "copied $(started "$old_id")" ] && data_back=1
+        [ -n "$state" ] || data_back=1
     fi
+    recovered=1
     step "The last update was interrupted: bringing the server back first" "Прошлое обновление прервалось: сначала возвращаю сервер" "Минуле оновлення перервалося: спершу повертаю сервер"
-    docker_undo
+    docker_back || exit 1
+}
+
+# The new server works: the old one and the copy have done their work.
+docker_accept() {
+    $DOCKER rm -f "$old_id" >/dev/null 2>&1 || true
+    in_data "$(of .Image "$NAME")" "$DROP_KEPT" || true
 }
 
 docker_main() {
-    FIREWALL_MARK=${XDG_CONFIG_HOME:-$HOME/.config}/$NAME/firewall-port
+    # Before SRV-027 the port stood in the home folder of whoever installed.
+    FIREWALL_MARK=/etc/$NAME.firewall
+    FIREWALL_MARK_OLD=${XDG_CONFIG_HOME:-$HOME/.config}/$NAME/firewall-port
+    work=$(mktemp -d)
+    keep_proxy
+    old_id=
+    new_id=
+    recovered=
     if [ "$action" = uninstall ]; then
         if ! command -v docker >/dev/null 2>&1; then
             say "Kinolune server is not installed." "Сервер Kinolune не установлен." "Сервер Kinolune не встановлено."
             return 0
         fi
+        lock
         docker_ready
         docker_uninstall
         return 0
     fi
     computer_fits
-    work=$(mktemp -d)
+    command -v curl >/dev/null 2>&1 || need_curl
+    lock
     docker_from=
     old=
     if command -v docker >/dev/null 2>&1; then
@@ -919,22 +1276,27 @@ docker_main() {
         docker_installable
         need_space /var/lib/docker 2500
     fi
-    if [ -z "$docker_from" ] && $DOCKER container inspect "$NAME" >/dev/null 2>&1; then
+    if [ -z "$docker_from" ] && docker_in_vm; then in_vm=1; fi
+    if [ -z "$docker_from" ] && exists "$NAME"; then
         project=$(label "$NAME" com.docker.compose.project.working_dir)
         [ -z "$project" ] || die "this server was started with Docker Compose; update it there: cd $project && docker compose pull && docker compose up -d" \
             "этот сервер запущен через Docker Compose; обновите его там: cd $project && docker compose pull && docker compose up -d" \
             "цей сервер запущено через Docker Compose; оновіть його там: cd $project && docker compose pull && docker compose up -d"
-        [ "$(label "$NAME" app.kinolune.installer)" = 1 ] || die "a container named $NAME exists and is not ours: rename or remove it first" \
+        ours "$NAME" || die "a container named $NAME exists and is not ours: rename or remove it first" \
             "контейнер с именем $NAME уже есть, и он не наш: сначала переименуйте или удалите его" \
             "контейнер з іменем $NAME вже є, і він не наш: спершу перейменуйте або видаліть його"
         old=1
-        [ -n "$media" ] || media=$(label "$NAME" app.kinolune.media | tr ':' '\n')
+        if [ -z "$media" ]; then
+            media=$(label "$NAME" app.kinolune.media | tr ':' '\n')
+            media_missing
+        fi
         old_port=$(label "$NAME" app.kinolune.port)
         if [ -z "$port_wanted" ] || [ "$port_wanted" = "$old_port" ]; then port=$old_port; else pick_port; fi
     else
         pick_port
         [ -n "$media" ] || media=$(usual_folders)
     fi
+    case $port in '' | *[!0-9]*) port=$PORT ;; esac
     [ -n "$media" ] || die "tell me where your films are: --media /path/to/films" "укажите, где ваши фильмы: --media /путь/к/фильмам" "вкажіть, де ваші фільми: --media /шлях/до/фільмів"
 
     if [ -z "$old" ]; then
@@ -949,10 +1311,14 @@ docker_main() {
         say "  - it can read, but not change, these folders:" "  - он может читать, но не менять эти папки:" "  - він може читати, але не змінювати ці теки:"
         printf '%s\n' "$media" | sed -e '/^$/d' -e 's/^/      /'
         say "    (only your own: add  --media /path/to/films)" "    (только свои: добавьте  --media /путь/к/фильмам)" "    (лише свої: додайте  --media /шлях/до/фільмів)"
-        say "  - only your home network can connect" "  - подключиться можно только из домашней сети" "  - під’єднатися можна лише з домашньої мережі"
+        if [ -n "$in_vm" ]; then
+            say "  - Docker Desktop hides from the server who connects: do not forward port $port on your router" \
+                "  - Docker Desktop скрывает от сервера, кто подключается: не пробрасывайте порт $port на роутере" \
+                "  - Docker Desktop приховує від сервера, хто під’єднується: не прокидайте порт $port на роутері"
+        else
+            say "  - only your home network can connect" "  - подключиться можно только из домашней сети" "  - під’єднатися можна лише з домашньої мережі"
+        fi
         say "  Remove later: the same command with  --uninstall  at the end" "  Удалить потом: та же команда с  --uninstall  в конце" "  Видалити потім: та сама команда з  --uninstall  у кінці"
-        # Nobody to ask: a program as big as Docker needs a plain yes.
-        [ -z "$docker_from" ] || [ -n "$yes" ] || has_tty || die "nobody is here to answer: add --yes to agree" "некому ответить: добавьте --yes, чтобы согласиться" "нема кому відповісти: додайте --yes, щоб погодитися"
         confirm "Continue?" "Продолжить?" "Продовжити?" || exit 1
     fi
     [ -z "$docker_from" ] || docker_install
@@ -974,7 +1340,7 @@ docker_main() {
     if $DOCKER info -f '{{.SecurityOptions}}' 2>/dev/null | grep -q 'name=selinux'; then
         set -- "$@" --security-opt label=disable
     fi
-    if docker_in_vm; then
+    if [ -n "$in_vm" ]; then
         # Behind the bridge the server cannot see its address at home, and
         # its announcement does not leave it: the page gives the address.
         set -- "$@" -p "$port:$PORT" -e "ALPHA_MEDIA_ADDRESS=$(lan_address):$port"
@@ -987,7 +1353,10 @@ docker_main() {
         fi
     fi
     # Groups of the folders, so that the server reads what your user reads.
+    # The label keeps the whole list: a disk that is not plugged in today is
+    # there again at the next update.
     roots=
+    wanted=
     groups=" 0 "
     g=$(person_group) || g=
     [ -z "$g" ] || { groups="$groups$g "; set -- "$@" --group-add "$g"; }
@@ -996,7 +1365,8 @@ docker_main() {
 '
     for d in $media; do
         [ -n "$d" ] || continue
-        [ -d "$d" ] || { say "  skipping $d: it is gone" "  пропускаю $d: её больше нет" "  пропускаю $d: її більше немає"; continue; }
+        wanted="$wanted${wanted:+:}$d"
+        [ -d "$d" ] || continue
         # Disks plugged in later show up too, where the system shares its mounts.
         later=
         [ -z "$slave" ] || case $(findmnt -n -o PROPAGATION -T "$d" 2>/dev/null) in
@@ -1011,28 +1381,34 @@ docker_main() {
         esac
     done
     IFS=$old_ifs
-    set -- "$@" -e "ALPHA_MEDIA_ROOTS=$roots" --label "app.kinolune.media=$roots"
+    set -- "$@" -e "ALPHA_MEDIA_ROOTS=$roots" --label "app.kinolune.media=$wanted"
 
     old_image=
     new_volumes=
-    undo=docker_undo
+    old_id=
     if [ -n "$old" ]; then
         step "Updating" "Обновляю" "Оновлюю"
-        old_image=$($DOCKER container inspect -f '{{.Image}}' "$NAME")
+        old_id=$(of .Id "$NAME")
+        old_image=$(of .Image "$NAME")
+        undo=docker_undo
         # If the power goes out from here on, the old server starts again
         # with the computer (a stopped container would not).
         $DOCKER update --restart always "$NAME" >/dev/null
         $DOCKER stop "$NAME" >/dev/null
-        in_data "$old_image" "$KEEP_DATA" || no_space_for_copy
+        in_data "$old_image" "$KEEP_DATA" "$(started "$old_id")" "${recovered:-prune}" "$PRUNE_FAILED" || no_copy $?
         $DOCKER rename "$NAME" "$NAME-previous"
     else
         step "Starting" "Запускаю" "Запускаю"
+        undo=docker_undo
         for v in "$NAME-data" "$NAME-keys"; do
-            $DOCKER volume inspect "$v" >/dev/null 2>&1 || new_volumes="$new_volumes $v"
+            $DOCKER volume inspect "$v" >/dev/null 2>&1 && continue
+            $DOCKER volume create "$v" >/dev/null
+            new_volumes="$new_volumes $v"
         done
     fi
-    $DOCKER create --name "$NAME" "$@" "$image" >/dev/null
-    [ -z "$old" ] || $DOCKER update --restart no "$NAME-previous" >/dev/null
+    # The undo removes the container that is named in this file, no other.
+    $DOCKER create --cidfile "$work/new" --name "$NAME" "$@" "$image" >/dev/null
+    [ -z "$old" ] || $DOCKER update --restart no "$old_id" >/dev/null
     if ! $DOCKER start "$NAME" >/dev/null || ! wait_health docker_alive; then
         $DOCKER logs --tail 30 "$NAME" >&2 || true
         [ -z "$old" ] || die "the new version did not start: see the log above" "новая версия не запустилась: журнал выше" "нова версія не запустилася: журнал вище"
@@ -1040,21 +1416,18 @@ docker_main() {
     fi
     undo=
     if [ -n "$old" ]; then
-        $DOCKER rm "$NAME-previous" >/dev/null 2>&1 || true
-        in_data "$image" "$DROP_KEPT" || true
+        docker_accept
         # The old version of the server would only take space now.
         [ "$old_image" = "$($DOCKER container inspect -f '{{.Image}}' "$NAME")" ] || $DOCKER image rm "$old_image" >/dev/null 2>&1 || true
     fi
-    if [ -z "$old" ] && [ "$(uname -s)" = Linux ] && [ -n "$firewall" ]; then
-        if ufw_active || { command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; }; then
+    if [ -n "$old" ]; then
+        [ "$port" = "$old_port" ] || firewall_move
+    elif [ "$(uname -s)" = Linux ] && [ -n "$firewall" ]; then
+        if [ -n "$(firewall_kind)" ]; then
             if [ "$(id -u)" -eq 0 ] || { has_tty && confirm "A firewall is on. Let your home network reach the server (sudo)?" "Включён брандмауэр. Открыть сервер для домашней сети (нужен sudo)?" "Увімкнено брандмауер. Відкрити сервер для домашньої мережі (потрібен sudo)?"; }; then
-                mkdir -p "${FIREWALL_MARK%/*}"
                 firewall_open
             else
-                say "A firewall is on: other devices cannot connect until you allow port $port." \
-                    "Включён брандмауэр: другие устройства не подключатся, пока вы не разрешите порт $port." \
-                    "Увімкнено брандмауер: інші пристрої не під’єднаються, доки ви не дозволите порт $port."
-                say "  For example: sudo ufw allow from 192.168.0.0/16 to any port $port proto tcp" "  Например: sudo ufw allow from 192.168.0.0/16 to any port $port proto tcp" "  Наприклад: sudo ufw allow from 192.168.0.0/16 to any port $port proto tcp"
+                firewall_hint
             fi
         fi
     fi
@@ -1070,8 +1443,25 @@ docker_main() {
     fi
 }
 
+# An update without --media, and a folder from before is not here: a disk that
+# is not plugged in, most of the time.
+media_missing() {
+    gone=$(printf '%s\n' "$media" | while read -r d; do [ -z "$d" ] || [ -d "$d" ] || printf '      %s\n' "$d"; done)
+    [ -n "$gone" ] || return 0
+    say "These folders of the server are not on this computer now:" "Этих папок сервера сейчас нет на компьютере:" "Цих тек сервера зараз немає на комп’ютері:"
+    printf '%s\n' "$gone"
+    say "Is a disk not plugged in? Plug it in and run this command again. Without it the server will not see these films until the next update. To forget the folder, name the ones you need: --media /path" \
+        "Не подключён диск? Подключите его и повторите команду. Без него сервер не увидит эти фильмы до следующего обновления. Чтобы забыть папку, перечислите нужные: --media /путь" \
+        "Не під’єднано диск? Під’єднайте його й повторіть команду. Без нього сервер не побачить ці фільми до наступного оновлення. Щоб забути теку, перелічіть потрібні: --media /шлях"
+    [ -z "$yes" ] || return 0
+    has_tty || die "nothing was changed. Add --yes to update without them" "ничего не изменено. Чтобы обновить без них, добавьте --yes" "нічого не змінено. Щоб оновити без них, додайте --yes"
+    printf '%s [y/N] ' "$(say "Update without them?" "Обновить без них?" "Оновити без них?")"
+    read -r answer < /dev/tty || answer=n
+    case $answer in [YyДдТт]*) ;; *) exit 1 ;; esac
+}
+
 docker_uninstall() {
-    if ! $DOCKER container inspect "$NAME" >/dev/null 2>&1 && [ -z "$purge" ]; then
+    if ! exists "$NAME" && ! ours "$NAME-previous" && [ -z "$purge" ]; then
         say "Kinolune server is not installed." "Сервер Kinolune не установлен." "Сервер Kinolune не встановлено."
         return 0
     fi
@@ -1087,35 +1477,76 @@ docker_uninstall() {
     [ -z "$project" ] || die "this server was started with Docker Compose; remove it there: cd $project && docker compose down" \
         "этот сервер запущен через Docker Compose; удалите его там: cd $project && docker compose down" \
         "цей сервер запущено через Docker Compose; видаліть його там: cd $project && docker compose down"
+    ! exists "$NAME" || ours "$NAME" || die "the container $NAME is not ours: not touching it" "контейнер $NAME не наш: не трогаю" "контейнер $NAME не наш: не чіпаю"
+    if [ -n "$purge" ]; then
+        # Data that another container uses would stay behind.
+        others=$(for v in "$NAME-data" "$NAME-keys"; do $DOCKER ps -a --filter "volume=$v" --format '{{.Names}}'; done | sort -u | grep -vx -e "$NAME" -e "$NAME-previous" | tr '\n' ' ') || others=
+        ! exists "$NAME-previous" || ours "$NAME-previous" || others="$others$NAME-previous "
+        [ -z "$others" ] || die "other containers use the server's data: $others- remove them first. Nothing was changed" \
+            "данные сервера использует другой контейнер: $others- сначала удалите его. Ничего не изменено" \
+            "дані сервера використовує інший контейнер: $others- спершу видаліть його. Нічого не змінено"
+    elif ours "$NAME-previous"; then
+        # An update was interrupted: the data that stay must be whole.
+        docker_recover
+    fi
     step "Removing the Kinolune server" "Удаляю сервер Kinolune" "Видаляю сервер Kinolune"
-    if $DOCKER container inspect "$NAME" >/dev/null 2>&1; then
-        [ "$(label "$NAME" app.kinolune.installer)" = 1 ] || die "the container $NAME is not ours: not touching it" "контейнер $NAME не наш: не трогаю" "контейнер $NAME не наш: не чіпаю"
+    if exists "$NAME"; then
         $DOCKER stop "$NAME" >/dev/null
         $DOCKER rm "$NAME" >/dev/null
     fi
-    $DOCKER rm -f "$NAME-previous" >/dev/null 2>&1 || true
+    ! ours "$NAME-previous" || $DOCKER rm -f "$NAME-previous" >/dev/null 2>&1 || true
     firewall_close
     if [ -n "$purge" ]; then
-        $DOCKER volume rm "$NAME-data" "$NAME-keys" >/dev/null 2>&1 || true
+        $DOCKER volume rm "$NAME-data" "$NAME-keys" >/dev/null 2>"$work/rm" || true
+        for v in "$NAME-data" "$NAME-keys"; do
+            ! $DOCKER volume inspect "$v" >/dev/null 2>&1 || {
+                cat "$work/rm" >&2
+                die "the server is removed, but its data are still in the volume $v: see the message above" "сервер удалён, но его данные остались в томе $v: сообщение выше" "сервер видалено, але його дані лишилися в томі $v: повідомлення вище"
+            }
+        done
         say "Removed, together with all data." "Удалено вместе со всеми данными." "Видалено разом з усіма даними."
     else
         say "Removed. Your library and accounts stay in the Docker volumes $NAME-data and $NAME-keys:" \
             "Удалено. Медиатека и пользователи остались в томах Docker $NAME-data и $NAME-keys:" \
             "Видалено. Медіатека й користувачі лишилися в томах Docker $NAME-data і $NAME-keys:"
-        say "install again to get them back, or run with --uninstall --purge to delete them." \
-            "установите снова, чтобы вернуть их, или запустите с --uninstall --purge, чтобы удалить." \
-            "встановіть знову, щоб повернути їх, або запустіть з --uninstall --purge, щоб видалити."
+        say "install again to get them back, or end the command with  --docker --uninstall --purge  to delete them." \
+            "установите снова, чтобы вернуть их, или закончите команду на  --docker --uninstall --purge , чтобы удалить." \
+            "встановіть знову, щоб повернути їх, або закінчіть команду на  --docker --uninstall --purge , щоб видалити."
     fi
     [ "$(uname -s)" = Darwin ] || say "Docker itself stays." "Сам Docker остаётся." "Сам Docker лишається."
 }
 
 # ---------------------------------------------------------------- which way
 
+# What there is of each kind to remove. Data count only when they would go.
+service_there() {
+    if [ -e "$UNIT" ] || [ -e "$STAMP" ]; then return 0; fi
+    [ -n "$purge" ] && { [ -e "$DATA_DIR" ] || [ -L "$DATA_DIR" ] || [ -e "$CONF_DIR" ]; }
+}
+docker_there() {
+    command -v docker >/dev/null 2>&1 || return 1
+    # Stopped, or not allowed to look: it may be there, and guessing deletes.
+    docker info >/dev/null 2>&1 || return 0
+    if ours "$NAME" || ours "$NAME-previous"; then return 0; fi
+    [ -n "$purge" ] && docker volume inspect "$NAME-data" >/dev/null 2>&1
+}
+
 choose_mode() {
+    if [ -z "$mode" ] && [ "$action" = uninstall ]; then
+        there=
+        ! service_there || there=service
+        if docker_there; then
+            [ -z "$there" ] || die "which one? This computer has traces of both the system service and the server in Docker. End the command with --service or with --docker. Nothing was changed" \
+                "какой из двух? На этом компьютере есть следы и службы, и сервера в Docker. Закончите команду на --service или --docker. Ничего не изменено" \
+                "який із двох? На цьому комп’ютері є сліди і служби, і сервера в Docker. Закінчіть команду на --service або --docker. Нічого не змінено"
+            there=docker
+        fi
+        mode=$there
+    fi
     if [ -z "$mode" ]; then
         if [ -n "$version$from_file$from_image$with_vaapi" ] || [ -e "$UNIT" ]; then
             mode=service
-        elif docker_exists "$NAME"; then
+        elif command -v docker >/dev/null 2>&1 && exists "$NAME"; then
             mode=docker
         elif [ "$(id -u)" -eq 0 ] && systemd_here; then
             # `curl … | sudo sh` has always meant the system service.
@@ -1144,7 +1575,7 @@ service_plan() {
     say "  - data in $DATA_DIR, settings in $CONF_DIR" "  - данные в $DATA_DIR, настройки в $CONF_DIR" "  - дані в $DATA_DIR, налаштування в $CONF_DIR"
     say "  - its own user $SVC_USER: it reads your films and changes nothing" "  - отдельный пользователь $SVC_USER: он читает ваши фильмы и ничего не меняет" "  - окремий користувач $SVC_USER: він читає ваші фільми й нічого не змінює"
     say "  - only your home network can connect" "  - подключиться можно только из домашней сети" "  - під’єднатися можна лише з домашньої мережі"
-    say "  Remove later: the same command with  -s -- --uninstall  after sh" "  Удалить потом: та же команда с  -s -- --uninstall  после sh" "  Видалити потім: та сама команда з  -s -- --uninstall  після sh"
+    say "  Remove later: the same command with  --uninstall  at the end" "  Удалить потом: та же команда с  --uninstall  в конце" "  Видалити потім: та сама команда з  --uninstall  у кінці"
     confirm "Continue?" "Продолжить?" "Продовжити?" || exit 1
 }
 
@@ -1159,8 +1590,9 @@ service_as_root() {
         "Для системной службы нужны права администратора: sudo может спросить ваш пароль." \
         "Для системної служби потрібні права адміністратора: sudo може запитати ваш пароль."
     work=$(mktemp -d)
+    keep_proxy
     self=$0
-    if [ ! -f "$self" ]; then
+    if ! script_is_file; then
         # Read from a pipe: the same script once more, as a file for sudo.
         self=$work/install.sh
         curl -fsSL "$SELF_URL" -o "$self" 2>/dev/null || curl -fsSL "$SELF_URL_2" -o "$self" 2>/dev/null || : > "$self"
@@ -1170,7 +1602,7 @@ service_as_root() {
             "не вдалося завантажити інсталятор: перевірте інтернет і повторіть команду"
     fi
     # sudo clears the environment: what concerns us goes along by name.
-    sudo -- env LC_ALL="$locale" KINOLUNE_REPO="$REPO" KINOLUNE_INSTALLER_URL="$SELF_URL" \
+    as_root env LC_ALL="$locale" KINOLUNE_REPO="$REPO" KINOLUNE_INSTALLER_URL="$SELF_URL" \
         KINOLUNE_HEALTH_TIMEOUT="${KINOLUNE_HEALTH_TIMEOUT:-300}" WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-}" \
         sh "$self" ${version:+--version "$version"} "$@" --service --planned
     exit 0
@@ -1227,13 +1659,16 @@ fetch() {
 }
 
 latest_version() {
-    curl -fsSL --proto '=https' --retry 3 "https://api.github.com/repos/$REPO/releases?per_page=100" 2>/dev/null |
-        sed -n 's/.*"tag_name": *"server-v\([^"]*\)".*/\1/p' | head -n 1
+    curl -fsSL --proto '=https' --retry 3 -o "$work/releases" "https://api.github.com/repos/$REPO/releases?per_page=100" 2>/dev/null ||
+        die "cannot ask GitHub for the last release: there is no connection, or it was asked too often from your address. Nothing was changed. Try again in an hour" \
+            "не удалось узнать у GitHub последний выпуск: нет связи или с вашего адреса было слишком много запросов. Ничего не изменено. Повторите через час" \
+            "не вдалося дізнатися в GitHub останній випуск: немає зв’язку або з вашої адреси було забагато запитів. Нічого не змінено. Повторіть за годину"
+    version=$(sed -n 's/.*"tag_name": *"server-v\([^"]*\)".*/\1/p' "$work/releases" | head -n 1)
 }
 
 # Puts alpha-media (and the systemd files when the source has them) in $work/pkg.
 get_from_release() {
-    [ -n "$version" ] || version=$(latest_version)
+    [ -n "$version" ] || latest_version
     [ -n "$version" ] || die "no server release (server-v*) found yet; use --from-image ghcr.io/denishumen/kinolune-server:edge or --from-file" \
         "выпуска сервера (server-v*) ещё нет; используйте --from-image ghcr.io/denishumen/kinolune-server:edge или --from-file" \
         "випуску сервера (server-v*) ще немає; скористайтеся --from-image ghcr.io/denishumen/kinolune-server:edge або --from-file"
@@ -1242,17 +1677,18 @@ get_from_release() {
     step "Downloading Kinolune server $version ($target)" "Скачиваю сервер Kinolune $version ($target)" "Завантажую сервер Kinolune $version ($target)"
     fetch "$base/$name.tar.gz" "$work/$name.tar.gz"
     fetch "$base/SHA256SUMS" "$work/SHA256SUMS"
-    if fetch "$base/SHA256SUMS.cosign.bundle" "$work/SHA256SUMS.cosign.bundle" 2>/dev/null; then
-        if command -v cosign >/dev/null 2>&1; then
-            cosign verify-blob --bundle "$work/SHA256SUMS.cosign.bundle" \
-                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-                --certificate-identity-regexp "^https://github.com/$REPO/\.github/workflows/server\.yml@" \
-                "$work/SHA256SUMS" >/dev/null 2>&1 ||
-                die "the signature of SHA256SUMS does not verify: not installing" "подпись SHA256SUMS не сходится: не устанавливаю" "підпис SHA256SUMS не збігається: не встановлюю"
-            say "  signature of SHA256SUMS: ok (cosign)" "  подпись SHA256SUMS: в порядке (cosign)" "  підпис SHA256SUMS: гаразд (cosign)"
-        else
-            say "  cosign is not installed: checking SHA-256 only" "  cosign не установлен: проверяю только SHA-256" "  cosign не встановлено: перевіряю лише SHA-256"
-        fi
+    # Every release has a signature: one that is not there is as bad as a wrong one.
+    if command -v cosign >/dev/null 2>&1; then
+        fetch "$base/SHA256SUMS.cosign.bundle" "$work/SHA256SUMS.cosign.bundle" ||
+            die "the signature of SHA256SUMS cannot be downloaded: not installing" "не удалось скачать подпись SHA256SUMS: не устанавливаю" "не вдалося завантажити підпис SHA256SUMS: не встановлюю"
+        cosign verify-blob --bundle "$work/SHA256SUMS.cosign.bundle" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp "^https://github.com/$REPO/\.github/workflows/server\.yml@" \
+            "$work/SHA256SUMS" >/dev/null 2>&1 ||
+            die "the signature of SHA256SUMS does not verify: not installing" "подпись SHA256SUMS не сходится: не устанавливаю" "підпис SHA256SUMS не збігається: не встановлюю"
+        say "  signature of SHA256SUMS: ok (cosign)" "  подпись SHA256SUMS: в порядке (cosign)" "  підпис SHA256SUMS: гаразд (cosign)"
+    else
+        say "  cosign is not installed: the signature is not checked, SHA-256 only" "  cosign не установлен: подпись не проверяется, только SHA-256" "  cosign не встановлено: підпис не перевіряється, лише SHA-256"
     fi
     (cd "$work" && grep " $name.tar.gz\$" SHA256SUMS | sha256sum -c - >/dev/null) ||
         die "checksum of $name.tar.gz does not match: not installing" "контрольная сумма $name.tar.gz не сходится: не устанавливаю" "контрольна сума $name.tar.gz не збігається: не встановлюю"
@@ -1296,7 +1732,13 @@ get_from_image() {
 # directory (a repository checkout) or from the repository at the release tag.
 unit_files() {
     here=
-    [ -f "$0" ] && here=$(cd "$(dirname "$0")" && pwd)
+    if script_is_file; then
+        here=$(cd "$(dirname "$0")" && pwd)
+        # In a shared folder somebody else could have put them beside it.
+        for f in "$here/systemd" "$here/systemd"/*; do
+            [ "$(stat -c %u "$f" 2>/dev/null)" = "$(stat -c %u "$0")" ] || { here=; break; }
+        done
+    fi
     for f in kinolune-server.service kinolune-server.sysusers; do
         [ -f "$work/pkg/$f" ] && continue
         if [ -n "$here" ] && [ -f "$here/systemd/$f" ]; then
@@ -1309,26 +1751,88 @@ unit_files() {
     done
 }
 
+# What the settings say: «host:port», or nothing.
+listen_value() {
+    [ ! -r "$ENV_FILE" ] || sed -n 's/^ALPHA_MEDIA_LISTEN=//p' "$ENV_FILE" | tail -n 1 | tr -d "\"' \t\r"
+}
 listen_port() {
-    p=
-    [ -r "$ENV_FILE" ] && p=$(sed -n 's/^ALPHA_MEDIA_LISTEN=.*:\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$ENV_FILE" | tail -n 1)
-    echo "${p:-$PORT}"
+    p=$(listen_value)
+    p=${p##*:}
+    case $p in '' | *[!0-9]*) p=$PORT ;; esac
+    echo "$p"
+}
+# Sets $port, and $at: a server told to listen on one address answers there.
+where_it_listens() {
+    port=$(listen_port)
+    at=$(listen_value)
+    at=${at%:*}
+    only_here=
+    case $at in
+    '' | 0.0.0.0 | '[::]') at=127.0.0.1 ;;
+    127.* | '[::1]') only_here=1 ;;
+    esac
+    clients=
+    [ ! -r "$ENV_FILE" ] || clients=$(sed -n 's/^ALPHA_MEDIA_CLIENTS=//p' "$ENV_FILE" | tail -n 1 | tr -d "\"' \t\r")
+    [ "$clients" != local ] || only_here=1
+}
+
+# Runs a command as the user of the server. The fallback is for a system
+# without runuser (Fedora in a container); systemd reads $ in its arguments.
+as_server() {
+    if command -v runuser >/dev/null 2>&1; then
+        runuser -u "$SVC_USER" -- "$@"
+    else
+        for a in "$@"; do
+            shift
+            set -- "$@" "$(printf '%s' "$a" | sed 's/\$/$$/g')"
+        done
+        systemd-run --quiet --wait --pipe --collect -p User="$SVC_USER" -- "$@"
+    fi
 }
 
 # ---------------------------------------------------------------- uninstall
 
-# The service, the program and what was opened for it; not the data.
+# The service, the program and what was opened for it; not the data, and not
+# the drop-ins the person wrote.
 service_remove() {
     systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
     firewall_close
-    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP"
-    rm -rf "$BUNDLE" "$BUNDLE.new" "/etc/systemd/system/$SERVICE.service.d" "$OLD"
+    rm -f "$UNIT" "$BIN" "$BIN.new" "$STAMP" "$SECRETS_DROPIN"
+    rm -rf "$BUNDLE" "$BUNDLE.new" "$OLD" "$OLD.new"
+    rmdir "${SECRETS_DROPIN%/*}" 2>/dev/null || true
     systemctl daemon-reload
     systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
 }
+
+# Deleting must not reach the films: a disk or a folder connected inside the
+# folder of the server, or the whole of it being a link to elsewhere.
+purge_is_safe() {
+    for d in "$DATA_DIR" "$CONF_DIR"; do
+        if [ -L "$d" ] && [ -e "$d" ]; then
+            die "$d is a link to $(readlink -f "$d"). Look what is in that folder, delete the server's data there yourself, then the link, and run this command again. Nothing was changed" \
+                "$d — это ссылка на $(readlink -f "$d"). Посмотрите, что лежит в этой папке, сами удалите там данные сервера, потом ссылку, и повторите команду. Ничего не изменено" \
+                "$d — це посилання на $(readlink -f "$d"). Подивіться, що лежить у цій теці, самі видаліть там дані сервера, потім посилання, і повторіть команду. Нічого не змінено"
+        fi
+        # Field 5 is the mount point, with a space written as \040.
+        inside=$(while read -r _ _ _ _ m _; do
+            m=$(printf '%b' "$m")
+            case $m in "$d" | "$d"/*) printf '%s ' "$m" ;; esac
+        done < /proc/self/mountinfo) ||
+            die "cannot see what is mounted: nothing was deleted" "не удалось узнать, что подключено: ничего не удалено" "не вдалося дізнатися, що під’єднано: нічого не видалено"
+        [ -z "$inside" ] || die "a disk or another folder is connected at $inside and deleting would delete what is on it. Disconnect it (sudo umount) and run this command again. Nothing was changed" \
+            "в $inside подключён диск или другая папка: удаление стёрло бы и то, что там. Отключите его (sudo umount) и повторите команду. Ничего не изменено" \
+            "у $inside під’єднано диск або іншу теку: видалення стерло б і те, що там. Від’єднайте його (sudo umount) і повторіть команду. Нічого не змінено"
+    done
+}
+
 service_purge() {
-    rm -rf "$DATA_DIR" "$CONF_DIR" "$SYSUSERS"
+    rm -rf --one-file-system "$DATA_DIR" "$CONF_DIR" "$SYSUSERS" "$KEPT" "$KEPT.new" "$KEPT.done" /var/lib/"$SERVICE".saved-* || true
     userdel "$SVC_USER" >/dev/null 2>&1 || true
+    for d in "$DATA_DIR" "$CONF_DIR"; do
+        if [ -e "$d" ] || [ -L "$d" ]; then
+            die "the server is removed, but $d could not be deleted: see the message above" "сервер удалён, но удалить $d не вышло: сообщение выше" "сервер видалено, але видалити $d не вдалося: повідомлення вище"
+        fi
+    done
 }
 
 service_uninstall() {
@@ -1336,11 +1840,17 @@ service_uninstall() {
         say "Kinolune server is not installed." "Сервер Kinolune не установлен." "Сервер Kinolune не встановлено."
         return 0
     fi
+    if [ -n "$purge" ]; then
+        purge_is_safe
+    elif [ -d "$OLD" ]; then
+        # An update was interrupted: the data that stay must be whole.
+        service_recover
+    fi
     if [ -n "$purge" ] && [ -z "$yes" ]; then
         if has_tty; then
-            say "Delete ALL server data in $DATA_DIR (library database, settings, users)? Type yes:" \
-                "Удалить ВСЕ данные сервера в $DATA_DIR (база медиатеки, настройки, пользователи)? Введите yes:" \
-                "Видалити ВСІ дані сервера в $DATA_DIR (база медіатеки, налаштування, користувачі)? Введіть yes:"
+            say "Delete EVERYTHING in $DATA_DIR and $CONF_DIR (library database, settings, users, keys)? Type yes:" \
+                "Удалить ВСЁ, что лежит в $DATA_DIR и $CONF_DIR (база медиатеки, настройки, пользователи, ключи)? Введите yes:" \
+                "Видалити ВСЕ, що лежить у $DATA_DIR і $CONF_DIR (база медіатеки, налаштування, користувачі, ключі)? Введіть yes:"
             read -r answer < /dev/tty
             [ "$answer" = yes ] || exit 1
         else
@@ -1356,9 +1866,9 @@ service_uninstall() {
         say "Removed. Your library and settings stay in $DATA_DIR and $CONF_DIR;" \
             "Удалено. Медиатека и настройки остались в $DATA_DIR и $CONF_DIR;" \
             "Видалено. Медіатека й налаштування лишилися в $DATA_DIR і $CONF_DIR;"
-        say "install again to get them back, or run with --uninstall --purge to delete them." \
-            "установите снова, чтобы вернуть их, или запустите с --uninstall --purge, чтобы удалить." \
-            "встановіть знову, щоб повернути їх, або запустіть з --uninstall --purge, щоб видалити."
+        say "install again to get them back, or end the command with  --service --uninstall --purge  to delete them." \
+            "установите снова, чтобы вернуть их, или закончите команду на  --service --uninstall --purge , чтобы удалить." \
+            "встановіть знову, щоб повернути їх, або закінчіть команду на  --service --uninstall --purge , щоб видалити."
     fi
 }
 
@@ -1373,24 +1883,58 @@ service_alive() {
     [ "${restarts:-0}" -lt 3 ]
 }
 
-# Puts the server back as it was before this run.
-service_undo() {
-    systemctl stop "$SERVICE" >/dev/null 2>&1 || true
-    if [ ! -d "$OLD" ]; then
-        rm -rf "$OLD.new"
-        if [ -n "$old_version" ]; then
-            sh -c "$DROP_KEPT" sh "$DATA_DIR" || true
-            systemctl start "$SERVICE" || true
-            port=$(listen_port)
-            old_is_back service_alive
-        else
-            service_remove
-            [ -n "$had_data" ] || service_purge
-            say "Nothing of the server is left on this computer." "На компьютере ничего от сервера не осталось." "На комп’ютері нічого від сервера не лишилося." >&2
-        fi
-        return 0
+# Copies the data to $KEPT: read by the user of the server, kept by root.
+service_keep_data() {
+    [ -d "$DATA_DIR" ] || return 0
+    rm -rf "$KEPT" "$KEPT.new" "$KEPT.done"
+    [ -n "$recovered" ] || as_server sh -c "$PRUNE_FAILED" sh "$DATA_DIR" || true
+    # shellcheck disable=SC2016 # these expand in the inner shell
+    need=$(as_server sh -c 'cd "$1" && need=1024 && for f in *; do [ ! -f "$f" ] || need=$((need + $(wc -c < "$f") / 1024 + 4)); done; echo "$need"' sh "$DATA_DIR") || return 1
+    free=$(df -Pk "${KEPT%/*}" | { read -r _; read -r _ _ _ free _; echo "$free"; })
+    [ "$free" -gt "$need" ] || return 28
+    mkdir -m 0700 "$KEPT.new" || return 1
+    # shellcheck disable=SC2016
+    as_server sh -c 'cd "$1" && shift && for f in *; do if [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; then set -- "$@" "./$f"; fi; done
+        [ $# -eq 0 ] || exec tar -cf - -- "$@"' sh "$DATA_DIR" > "$KEPT.new/data.tar" || return 1
+    sync
+    mv "$KEPT.new" "$KEPT"
+}
+
+# Puts the copy back: what the failed version left goes aside first.
+service_data_back() {
+    [ -d "$KEPT" ] || return 0
+    aside=$(failed_name)
+    as_server sh -c "$SET_ASIDE" sh "$DATA_DIR" "$aside" || return 1
+    if [ -s "$KEPT/data.tar" ]; then
+        # No room for both: the version that never worked gives way.
+        as_server tar -xpf - -C "$DATA_DIR" < "$KEPT/data.tar" || {
+            as_server rm -rf "$DATA_DIR/$aside"
+            as_server tar -xpf - -C "$DATA_DIR" < "$KEPT/data.tar" || return 1
+        }
     fi
-    sh -c "$BRING_BACK" sh "$DATA_DIR" || true
+    sync
+    mv "$KEPT" "$KEPT.done"
+    rm -rf "$KEPT.done"
+}
+
+# The program that is in place is still the old one.
+old_program_here() { cmp -s "$BIN" "$OLD/alpha-media"; }
+
+# Puts the server from $OLD back. $data_back: the new one has worked on the
+# data. Every step can be cut short and done again; until the data are whole
+# the service does not start with the computer.
+service_back() {
+    systemctl stop "$SERVICE" >/dev/null 2>&1 || true
+    if [ -n "$data_back" ]; then
+        : > "$OLD/restoring"
+        systemctl disable "$SERVICE" >/dev/null 2>&1 || true
+        service_data_back || {
+            say "The data could not be put back: is the disk full? The copy is safe in $KEPT. Free some space and run this command again." \
+                "Не удалось вернуть данные: диск заполнен? Копия цела, она в $KEPT. Освободите место и повторите команду." \
+                "Не вдалося повернути дані: диск заповнено? Копія ціла, вона в $KEPT. Звільніть місце й повторіть команду." >&2
+            return 1
+        }
+    fi
     if [ -d "$OLD/bundle" ]; then
         rm -rf "$BUNDLE"
         mv "$OLD/bundle" "$BUNDLE" || true
@@ -1399,27 +1943,76 @@ service_undo() {
     cp -p "$OLD/unit" "$UNIT" || true
     [ ! -f "$OLD/env" ] || cat "$OLD/env" > "$ENV_FILE" || true
     [ ! -f "$OLD/stamp" ] || cp -p "$OLD/stamp" "$STAMP" || true
-    rm -rf "$OLD"
     systemctl daemon-reload || true
     systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
+    systemctl enable "$SERVICE" >/dev/null 2>&1 || true
+    rm -rf "$OLD.done"
+    mv "$OLD" "$OLD.done" && rm -rf "$OLD.done"
+    rm -rf "$KEPT"
     systemctl start "$SERVICE" || true
-    port=$(listen_port)
+    where_it_listens
     old_is_back service_alive
 }
 
-# The last update was cut short: finish it, if the new server works, or
-# bring the old one back.
-service_recover() {
-    rm -rf "$OLD.new"
-    [ -d "$OLD" ] || return 0
-    port=$(listen_port)
-    if systemctl -q is-active "$SERVICE" && wait_health service_alive 30; then
-        rm -rf "$OLD"
-        sh -c "$DROP_KEPT" sh "$DATA_DIR"
-        return 0
+# Puts the server back as it was before this run.
+service_undo() {
+    if [ -z "$old_version" ]; then
+        # The first install: away with what this run added, and nothing else.
+        systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
+        # shellcheck disable=SC2086 # paths of ours, without spaces
+        [ -z "$added" ] || rm -rf --one-file-system $added
+        [ ! -f "$work/env.before" ] || cat "$work/env.before" > "$ENV_FILE"
+        [ -z "$added_user" ] || userdel "$SVC_USER" >/dev/null 2>&1 || true
+        systemctl daemon-reload || true
+        systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
+        say "What this run added is removed again." "То, что добавил этот запуск, убрано." "Те, що додав цей запуск, прибрано." >&2
+    elif [ -d "$OLD" ]; then
+        data_back=1
+        ! old_program_here || data_back=
+        service_back || true
+    else
+        rm -rf "$OLD.new" "$KEPT" "$KEPT.new"
+        systemctl start "$SERVICE" || true
+        where_it_listens
+        old_is_back service_alive
     fi
+}
+
+# The last update was cut short. Whichever server has worked on the data since
+# then goes on with them; the copy comes back only when the new one never worked.
+service_recover() {
+    rm -rf "$OLD.new" "$OLD.done" "$KEPT.new"
+    [ -d "$OLD" ] || return 0
+    data_back=1
+    if [ -e "$OLD/restoring" ]; then
+        :
+    elif old_program_here; then
+        data_back=
+    else
+        step "The last update was interrupted: looking whether the new server works" "Прошлое обновление прервалось: проверяю, работает ли новый сервер" "Минуле оновлення перервалося: перевіряю, чи працює новий сервер"
+        where_it_listens
+        systemctl -q is-active "$SERVICE" || {
+            systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
+            systemctl start "$SERVICE" >/dev/null 2>&1 || true
+        }
+        if wait_health service_alive; then
+            rm -rf "$OLD" "$KEPT"
+            return 0
+        fi
+        if [ -d "$KEPT" ] && journalctl -u "$SERVICE" --no-pager --since "@$(stat -c %Y "$KEPT")" 2>/dev/null | grep -q listening; then
+            # It worked before it broke, and people may have used it.
+            saved=/var/lib/$SERVICE.saved-before-update-$(date +%Y%m%d-%H%M%S)
+            mv "$KEPT" "$saved"
+            say "The new server worked and stopped working: its data stay. The copy from before the update is in $saved." \
+                "Новый сервер работал и перестал: его данные остаются. Копия, сделанная до обновления, лежит в $saved." \
+                "Новий сервер працював і перестав: його дані лишаються. Копія, зроблена до оновлення, лежить у $saved."
+            rm -rf "$OLD"
+            return 0
+        fi
+    fi
+    recovered=1
     step "The last update was interrupted: bringing the server back first" "Прошлое обновление прервалось: сначала возвращаю сервер" "Минуле оновлення перервалося: спершу повертаю сервер"
-    service_undo
+    service_back || exit 1
 }
 
 # Copies the program and the settings of the working server to $OLD, complete
@@ -1428,9 +2021,29 @@ service_keep_old() {
     mkdir -m 0700 "$OLD.new"
     cp -p "$BIN" "$OLD.new/alpha-media"
     cp -p "$UNIT" "$OLD.new/unit"
-    [ ! -f "$ENV_FILE" ] || cp -p "$ENV_FILE" "$OLD.new/env"
+    # The settings only if this run is about to change them.
+    [ -z "$new_port" ] || [ ! -f "$ENV_FILE" ] || cp -p "$ENV_FILE" "$OLD.new/env"
     [ ! -f "$STAMP" ] || cp -p "$STAMP" "$OLD.new/stamp"
+    sync
     mv "$OLD.new" "$OLD"
+}
+
+# A first install: what is not here yet is ours to remove if it fails.
+remember_added() {
+    added=
+    added_user=
+    getent passwd "$SVC_USER" >/dev/null || added_user=1
+    for f in "$DATA_DIR" "$SYSUSERS" "$ENV_FILE" "$SECRETS_KEY" "$CONF_DIR" "${SECRETS_DROPIN%/*}"; do
+        [ -e "$f" ] || [ -L "$f" ] || added="$added $f"
+    done
+    if [ ! -e "$STAMP" ]; then
+        for f in "$BIN" "$BUNDLE" "$UNIT"; do
+            [ ! -e "$f" ] || die "$f is here, and this script did not install it: move it away and run this command again. Nothing was changed" \
+                "$f уже есть, и ставил его не этот скрипт: уберите его и повторите команду. Ничего не изменено" \
+                "$f вже є, і встановлював його не цей скрипт: приберіть його й повторіть команду. Нічого не змінено"
+        done
+    fi
+    added="$added $BIN $BIN.new $BUNDLE $BUNDLE.new $UNIT $STAMP $SECRETS_DROPIN"
 }
 
 service_install() {
@@ -1438,17 +2051,18 @@ service_install() {
     work=$(mktemp -d "/var/tmp/$SERVICE.XXXXXX")
     find_distro
     deps
+    recovered=
     service_recover
     old_version=
     if [ -x "$BIN" ] && [ -e "$UNIT" ]; then
         old_version=$(sed -n 's/^install-server.sh //p' "$STAMP" 2>/dev/null) || old_version=
         [ -n "$old_version" ] || old_version=$("$BIN" --version 2>/dev/null | sed 's/.* //') || old_version=unknown
     fi
-    had_data=
-    [ ! -e "$DATA_DIR" ] || had_data=1
+    [ -n "$old_version" ] || remember_added
     # What can stop us stops us now, before anything is changed. A new server
     # on a taken port moves to the next free one; --port changes it.
-    port=$(listen_port)
+    where_it_listens
+    old_port=$port
     new_port=
     if [ -z "$old_version" ] && [ "$port" = "$PORT" ] || [ -n "$port_wanted" ] && [ "$port_wanted" != "$port" ]; then
         pick_port
@@ -1483,26 +2097,8 @@ service_install() {
     same=
     cmp -s "$work/pkg/alpha-media" "$BIN" && same=1
 
+    # The user, the folders and the rights first: the server works meanwhile.
     undo=service_undo
-    if [ -n "$old_version" ]; then
-        step "Updating" "Обновляю" "Оновлюю"
-        systemctl stop "$SERVICE"
-        sh -c "$KEEP_DATA" sh "$DATA_DIR" || no_space_for_copy
-        service_keep_old
-    fi
-    if [ -f "$loader" ]; then
-        rm -rf "$BUNDLE.new"
-        mkdir -p "${BUNDLE%/*}"
-        cp -R "$work/pkg/bundle" "$BUNDLE.new"
-        chown -R root:root "$BUNDLE.new"
-        chmod -R u=rwX,go=rX "$BUNDLE.new"
-        if [ -d "$BUNDLE" ]; then
-            if [ -d "$OLD" ]; then mv "$BUNDLE" "$OLD/bundle"; else rm -rf "$BUNDLE"; fi
-        fi
-        mv "$BUNDLE.new" "$BUNDLE"
-        command -v restorecon >/dev/null 2>&1 && restorecon -R "$BUNDLE" 2>/dev/null || true
-    fi
-
     [ -n "$old_version" ] || step "Creating the user $SVC_USER and $DATA_DIR" "Создаю пользователя $SVC_USER и $DATA_DIR" "Створюю користувача $SVC_USER і $DATA_DIR"
     install -D -m 0644 "$work/pkg/kinolune-server.sysusers" "$SYSUSERS"
     if command -v systemd-sysusers >/dev/null 2>&1; then
@@ -1531,12 +2127,6 @@ ENV
         chgrp "$SVC_USER" "$ENV_FILE"
     fi
 
-    if [ -n "$new_port" ]; then
-        sed '/^ALPHA_MEDIA_LISTEN=/d' "$ENV_FILE" > "$work/env"
-        echo "ALPHA_MEDIA_LISTEN=0.0.0.0:$new_port" >> "$work/env"
-        cat "$work/env" > "$ENV_FILE"
-    fi
-
     # Films in the home folder of whoever runs this: through the group of that
     # folder, which can read what the owner lets the group read, nothing more.
     if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
@@ -1550,18 +2140,49 @@ ENV
     if [ -n "$media" ]; then
         old_ifs=$IFS
         IFS='
-    '
+'
         for d in $media; do
             command -v setfacl >/dev/null 2>&1 || pkg_install acl || true
-            up=${d%/*}
-            while [ -n "$up" ]; do
-                su -s /bin/sh "$SVC_USER" -c "test -x '$(printf %s "$up" | sed "s/'/'\\\\''/g")'" || setfacl -m "u:$SVC_USER:x" "$up" || true
-                up=${up%/*}
+            up=$d
+            while up=${up%/*} && [ -n "$up" ]; do
+                as_server test -x "$up" || setfacl -m "u:$SVC_USER:x" "$up" || true
+                case $up in */*) ;; *) break ;; esac
             done
             setfacl -R -m "u:$SVC_USER:rX" "$d" 2>/dev/null ||
                 say "  could not give the server access to $d" "  не удалось дать серверу доступ к $d" "  не вдалося дати серверу доступ до $d"
         done
         IFS=$old_ifs
+    fi
+
+    if [ -n "$old_version" ]; then
+        step "Updating" "Обновляю" "Оновлюю"
+        systemctl stop "$SERVICE"
+        service_keep_data || no_copy $?
+        service_keep_old
+    fi
+    # Before the program: it says whose the program is, if the light goes out.
+    printf 'install-server.sh %s\n' "$new_version" > "$STAMP"
+    if [ -f "$loader" ]; then
+        rm -rf "$BUNDLE.new"
+        mkdir -p "${BUNDLE%/*}"
+        cp -R "$work/pkg/bundle" "$BUNDLE.new"
+        chown -R root:root "$BUNDLE.new"
+        chmod -R u=rwX,go=rX "$BUNDLE.new"
+        if [ -d "$BUNDLE" ]; then
+            if [ -d "$OLD" ]; then mv "$BUNDLE" "$OLD/bundle"; else rm -rf "$BUNDLE"; fi
+        fi
+        mv "$BUNDLE.new" "$BUNDLE"
+        command -v restorecon >/dev/null 2>&1 && restorecon -R "$BUNDLE" 2>/dev/null || true
+    fi
+
+    if [ -n "$new_port" ]; then
+        # The port and nothing else: who may reach the server is not ours to change.
+        host=$(listen_value)
+        host=${host%:*}
+        [ -n "$old_version" ] || cp -p "$ENV_FILE" "$work/env.before"
+        sed '/^ALPHA_MEDIA_LISTEN=/d' "$ENV_FILE" > "$work/env"
+        echo "ALPHA_MEDIA_LISTEN=${host:-0.0.0.0}:$new_port" >> "$work/env"
+        cat "$work/env" > "$ENV_FILE"
     fi
 
     # The secrets key: made once, never replaced (the server cannot open its
@@ -1586,11 +2207,12 @@ DROPIN
     install -m 0755 "$work/pkg/alpha-media" "$BIN.new"
     mv -f "$BIN.new" "$BIN"
     install -m 0644 "$work/pkg/kinolune-server.service" "$UNIT"
-    printf 'install-server.sh %s\n' "$new_version" > "$STAMP"
     systemctl daemon-reload
     systemctl enable "$SERVICE" >/dev/null 2>&1
+    # The restarts of a server that kept falling over are not those of this one.
+    systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
     systemctl start "$SERVICE"
-    port=$(listen_port)
+    where_it_listens
 
     step "Waiting for the server to answer" "Жду, пока сервер ответит" "Чекаю, поки сервер відповість"
     if ! wait_health service_alive; then
@@ -1599,9 +2221,10 @@ DROPIN
         die "the server did not start: see the log above" "сервер не запустился: журнал выше" "сервер не запустився: журнал вище"
     fi
     undo=
-    rm -rf "$OLD"
-    sh -c "$DROP_KEPT" sh "$DATA_DIR"
-    firewall_open
+    rm -rf "$OLD" "$KEPT"
+    if [ -z "$old_version" ]; then firewall_open
+    elif [ "$port" != "$old_port" ]; then firewall_move
+    fi
 
     echo
     if [ -n "$old_version" ] && [ "$old_version" != "$new_version" ]; then
@@ -1620,7 +2243,7 @@ DROPIN
     say "  Log:      journalctl -u $SERVICE -f" "  Журнал:   journalctl -u $SERVICE -f" "  Журнал:   journalctl -u $SERVICE -f"
     code_file=$DATA_DIR/setup-code.txt
     code=
-    [ -r "$code_file" ] && code=$(tr -d '[:space:]' < "$code_file")
+    code=$(as_server cat "$code_file" 2>/dev/null | tr -d '[:space:]') || code=
     finish "$BIN" "$code" "sudo cat $code_file"
 }
 
@@ -1631,6 +2254,12 @@ main() {
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
     trap 'exit 141' PIPE
+    # cloud-init and systemd start scripts without it.
+    if [ -z "${HOME:-}" ]; then
+        HOME=$(getent passwd "$(id -u)" 2>/dev/null | cut -d : -f 6) || HOME=
+        HOME=${HOME:-/}
+        export HOME
+    fi
     parse_args "$@"
     version=${version#server-v}
     version=${version#v}
@@ -1640,6 +2269,7 @@ main() {
     choose_mode
     service_checks
     service_as_root "$@"
+    lock
     if [ "$action" = uninstall ]; then service_uninstall; else service_install; fi
 }
 
