@@ -228,6 +228,7 @@ void main() {
         ]),
       );
       await settle(t, 6);
+      await _openCard(t);
       expect(
         find.text(
           '2023 · ${en.noticeNewEpisode('${en.showEpisodeCode(2, 3)} The Northern Plateau')}',
@@ -446,6 +447,7 @@ void main() {
         ),
       );
       await settle(t, 6);
+      await _openCard(t);
       expect(_action, findsOneWidget);
       await t.tap(_next);
       await settle(t, 6);

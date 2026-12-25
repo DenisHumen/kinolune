@@ -255,7 +255,10 @@ void main() {
 
       if (name == 'desktop') {
         // The filters go away with the page: back to its top.
-        await t.drag(_key('personal-videos'), const Offset(0, 900));
+        await t.drag(
+          find.byType(CustomScrollView).last,
+          const Offset(0, 900),
+        );
         await settle(t, 4);
         await _stars(t, 5);
         await capture(t, '05-filter-stars-$name');

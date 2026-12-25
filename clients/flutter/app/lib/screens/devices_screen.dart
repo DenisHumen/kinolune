@@ -67,6 +67,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
   /// Bumped when this device may have joined a family: the folder tries
   /// again at once (UI-064).
   int _family = 0;
+  final _folder = GlobalKey();
   bool _busy = false;
 
   /// The window «Add a device» says itself what happened.
@@ -227,6 +228,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
           SliverToBoxAdapter(child: SizedBox(height: d.isTv ? 16 : 28)),
           row(
             _FolderSyncPanel(
+              // Once linked the offer above it goes: it stays the same one.
+              key: _folder,
               onPair: () => unawaited(_add(join: true)),
               family: _family,
             ),
@@ -811,7 +814,7 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
 /// (advanced) picks another folder or turns it off; «Автоматически» gives
 /// the choice back to the app.
 class _FolderSyncPanel extends StatefulWidget {
-  const _FolderSyncPanel({required this.onPair, this.family = 0});
+  const _FolderSyncPanel({super.key, required this.onPair, this.family = 0});
 
   /// «Подключить к семье» when the folder waits for a family (UI-064).
   final VoidCallback onPair;
