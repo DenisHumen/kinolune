@@ -93,7 +93,7 @@ next() {
 # After power on the start screen still has the graphics card; kinolune-splash-end takes it away
 # as soon as this session is there (DIST-043). Never wait for long.
 for ((i = 0; i < 60; i++)); do
-    [[ -e "${KL_SPLASH:-/run/plymouth/pid}" ]] || break
+    [[ -e "${KL_SPLASH:-/run/plymouth/pid}" && ! -e "${KL_SPLASH_FREE:-/run/kinolune/splash-free}" ]] || break
     sleep 0.05
 done
 

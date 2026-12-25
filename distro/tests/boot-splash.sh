@@ -40,6 +40,7 @@ for k in quiet splash loglevel=3 vt.global_cursor_default=0; do
     grep -qF "\"${k}\"" <<< "${kargs}" || bad "no kernel argument ${k}"
 done
 grep -q '^set timeout_style=hidden' /usr/lib/bootupd/grub2-static/configs.d/13_kinolune_quiet.cfg || bad "the GRUB menu is not hidden"
+[ -s /usr/share/kinolune-os/boot-duration ] || bad "no typical times for the first start"
 for u in kinolune-boot-progress kinolune-update-screen; do
     [ "$(systemctl is-enabled "${u}.service")" = enabled ] || bad "${u} is off"
 done

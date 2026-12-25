@@ -155,6 +155,10 @@ settled
 times >/dev/null # the first start of a new deployment is slower
 without="$(times)"
 vm "rpm-ostree kargs --delete=plymouth.enable=0 --delete=rd.plymouth=0" >/dev/null
+old="$(boot_id)" # the arguments of the running kernel count for its shutdown too
+vm systemctl reboot || true
+wait_for 420 "the machine restarted" restarted "${old}"
+settled
 log "TIME kernel -> ${goal}: ${with} s with the start screen, ${without} s without"
 echo "kernel to ${goal}: with ${with} s, without ${without} s" > "${FILMS}/times.txt"
 python3 -c "import sys; sys.exit(${with} - ${without} > ${START_LIMIT})" || bad "the start is slower by more than ${START_LIMIT} s"

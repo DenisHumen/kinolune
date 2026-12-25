@@ -218,9 +218,8 @@ if [[ -r /proc/sys/kernel/random/boot_id ]]; then
     echo "ok: the health check fails only when a session was given up in this boot"
 fi
 # --- from the start screen to the session (DIST-043) ---
-export KL_SESSIONS="${T}/sessions" KL_PLYMOUTH="${T}/bin/plymouth"
-stub plymouth 'echo "plymouth $*" >> "${LOG}"; rm -f "${T}/plymouth.pid"'
-export T
+export KL_SESSIONS="${T}/sessions" KL_PLYMOUTH="${T}/bin/plymouth" KL_SPLASH_FREE="${T}/splash/free" KL_SPLASH_UNDER=0
+stub plymouth 'echo "plymouth $*" >> "${LOG}"'
 end_splash() { : > "${LOG}"; KL_SPLASH_WAIT="${1:-20}" bash "${ROOT}/usr/libexec/kinolune/kinolune-splash-end"; }
 rm -rf "${KL_SESSIONS}"; mkdir -p "${KL_SESSIONS}"
 printf 'UID=0\nTYPE=tty\nREMOTE=1\n' > "${KL_SESSIONS}/1"
@@ -232,6 +231,17 @@ sleep 0.3
 [[ ! -s "${LOG}" ]] || { echo "FAIL: the moon ended before the session" >&2; exit 1; }
 printf 'UID=1000\nSEAT=seat0\nTYPE=wayland\n' > "${KL_SESSIONS}/2"
 wait $!
-expect "the session is there: the last picture stays" "plymouth quit --retain-splash"
+expect "the session is there: the card is free, the last picture stays" "plymouth pause-progress plymouth deactivate plymouth quit --retain-splash"
+fresh
+KL_SPLASH="${T}/plymouth.pid" # still running, the card is free: nothing to wait for
+export KL_SPLASH
+: > "${KL_SPLASH}"
+session
+expect "the compositor starts under the last picture" "kwin app"
+rm "${KL_SPLASH_FREE}"
+fresh
+(sleep 0.5; echo free >> "${LOG}"; : > "${KL_SPLASH_FREE}") &
+session
+expect "the compositor waits for the card" "free kwin app"
 
 echo "PASS: launcher session"
