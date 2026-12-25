@@ -137,7 +137,8 @@ log "DONE Esc"
 
 # --- 2. times ----------------------------------------------------------------------------------
 goal=multi-user.target
-[[ "${EDITION}" == server ]] || goal=graphical.target
+# graphical.target of Desktop waits for the health check, 10 s and more after the session is there.
+[[ "${EDITION}" == server ]] || goal=plasmalogin.service
 times() { # seconds from the kernel to the goal, the middle one of ROUNDS starts
     local i
     for ((i = 0; i < ROUNDS; i++)); do
