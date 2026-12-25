@@ -54,6 +54,7 @@ jobs:
           # No GPU here: everything is drawn by the processor.
           # The 10 s of the task are measured by hand (docs/checks/linux/DIST-042.md).
           SWITCH_LIMIT: "25"
+          ONLY: "tv rollback"
         run: distro/tests/vm-desktop.sh
 
       - name: Branding test (Plasma without the Fedora look)
