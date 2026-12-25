@@ -28,8 +28,14 @@ import 'server_owner_session.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
 import 'server_twitch_section.dart';
-import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
+import '../sync/device_sync.dart' show SyncDeviceKind;
+import '../widgets/device_art.dart';
+import '../widgets/form_window.dart';
+import '../widgets/stage_page.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart';
+import '../widgets/long_press_menu.dart' show confirmDestructive;
 
 /// The «Сервер» section of the settings: one row per own server.
 class ServerSettingsSection extends StatelessWidget {
@@ -274,46 +280,34 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     // LIB-031: the app sorts what a folder holds, so nothing is asked; the
     // type (music, own videos…) can still be told as an optional hint.
     var tell = false;
-    final picked = await showKDialog<ChosenFolder>(
+    final picked = await showKForm<ChosenFolder>(
       context: context,
-      builder: (dialog) => Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600, maxHeight: 640),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                StatefulBuilder(
-                  builder: (context, setTell) => SwitchListTile.adaptive(
-                    key: const ValueKey('server-add-kind-hint'),
-                    contentPadding: EdgeInsets.zero,
-                    secondary: const Icon(Icons.tune),
-                    title: Text(context.l10n.serverSetupKindChange),
-                    value: tell,
-                    onChanged: (v) => setTell(() => tell = v),
-                  ),
-                ),
-                ServerFolderPicker(
-                  session: s,
-                  taken: taken,
-                  onPick: (folder) async {
-                    final kind = tell
-                        ? await askServerFolderKind(dialog, folder.name)
-                        : ServerFolderKind.auto;
-                    if (kind != null && dialog.mounted) {
-                      Navigator.pop(
-                        dialog,
-                        ChosenFolder(folder: folder, kind: kind),
-                      );
-                    }
-                  },
-                ),
-              ],
+      maxWidth: 600,
+      builder: (dialog) => FormWindow(
+        title: dialog.l10n.serverManageAddFolder,
+        children: [
+          ServerFolderPicker(
+            session: s,
+            taken: taken,
+            onPick: (folder) async {
+              final kind = tell
+                  ? await askServerFolderKind(dialog, folder.name)
+                  : ServerFolderKind.auto;
+              if (kind != null && dialog.mounted) {
+                Navigator.pop(dialog, ChosenFolder(folder: folder, kind: kind));
+              }
+            },
+          ),
+          const SizedBox(height: 10),
+          StatefulBuilder(
+            builder: (context, setTell) => FormSwitch(
+              key: const ValueKey('server-add-kind-hint'),
+              title: context.l10n.serverSetupKindChange,
+              value: tell,
+              onChanged: (v) => setTell(() => tell = v),
             ),
           ),
-        ),
+        ],
       ),
     );
     if (picked == null || !mounted) return;
@@ -334,212 +328,257 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
 
   Future<void> _remove(ServerLibrary lib) async {
     final l = context.l10n;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        content: Text(l.serverManageRemoveConfirm(lib.name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('server-remove-confirm'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l.serverManageRemove),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: lib.name,
+      message: l.serverManageRemoveConfirm(lib.name),
+      confirmLabel: l.serverManageRemove,
+      confirmKey: const ValueKey('server-remove-confirm'),
     );
-    if (ok == true) await _act((s) => s.removeLibrary(lib.id));
+    if (ok) await _act((s) => s.removeLibrary(lib.id));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final d = KDensity.of(context);
-    final theme = Theme.of(context);
-    final session = _session;
-    final status = _status;
-    final children = <Widget>[
-      // PKG-001: «обновите приложение» / «обновите сервер».
-      ServerCompatNotice(
-        address: widget.source.address,
-        fingerprint: widget.source.tlsPin,
+  Widget _trouble(BuildContext context) => switch (_error) {
+    final e? => FormTrouble(
+      child: CalmErrorText(
+        e,
+        textKey: const ValueKey('server-manage-error'),
+        style: Theme.of(context).textTheme.bodyMedium,
       ),
-    ];
-    if (session == null) {
-      children.addAll([
-        Text(l.serverManageSignInTitle, style: theme.textTheme.headlineSmall),
-        const SizedBox(height: 8),
-        Text(
-          l.serverManageSignInBody,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: KColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const ValueKey('server-manage-user'),
+    ),
+    null => const SizedBox.shrink(),
+  };
+
+  @override
+  Widget build(BuildContext context) => KeyedSubtree(
+    key: const ValueKey('server-manage'),
+    child: _session == null ? _signInPage(context) : _page(context),
+  );
+
+  /// PKG-001: «обновите приложение» / «обновите сервер».
+  Widget _compat() => ServerCompatNotice(
+    address: widget.source.address,
+    fingerprint: widget.source.tlsPin,
+  );
+
+  /// SRV-013: this device reaching the server outside the home; no owner
+  /// sign-in needed.
+  Widget? _remote(BuildContext context) => switch (Services.of(context)
+      .remoteAccess) {
+    final link? => ServerRemoteSection(link: link, sourceId: widget.source.id),
+    null => null,
+  };
+
+  Widget _signInPage(BuildContext context) {
+    final l = context.l10n;
+    final height = KDensity.of(context).isTv ? 100.0 : 112.0;
+    return StagePage(
+      place: 'sign-in',
+      name: widget.source.name,
+      art: DevicePath(
+        maxWidth: 320,
+        from: DeviceArt(kind: thisDeviceKind(context), height: height),
+        to: DeviceArt(kind: SyncDeviceKind.server, height: height, busy: _busy),
+        state: _busy
+            ? PathState.busy
+            : _error != null
+            ? PathState.broken
+            : PathState.idle,
+      ),
+      title: l.serverManageSignInTitle,
+      lead: l.serverManageSignInBody,
+      children: [
+        _compat(),
+        KField(
+          fieldKey: const ValueKey('server-manage-user'),
+          label: l.serverSetupOwnerName,
           controller: _user,
           enabled: !_busy,
-          autocorrect: false,
-          decoration: InputDecoration(labelText: l.serverSetupOwnerName),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('server-manage-password'),
+        KField(
+          fieldKey: const ValueKey('server-manage-password'),
+          label: l.serverSetupPassword,
           controller: _password,
           enabled: !_busy,
           autofocus: true,
-          obscureText: true,
-          decoration: InputDecoration(labelText: l.serverSetupPassword),
+          secret: true,
+          textInputAction: TextInputAction.done,
           onSubmitted: (_) => _busy ? null : _signIn(),
         ),
-        const SizedBox(height: 16),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: KButton(
-            key: const ValueKey('server-manage-sign-in'),
-            primary: true,
-            icon: Icons.login,
-            label: l.serverManageSignIn,
-            onPressed: _busy ? null : _signIn,
+        _trouble(context),
+        FormFrame(
+          sheet: KDensity.of(context).isCompact(context),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FormAction(
+              key: const ValueKey('server-manage-sign-in'),
+              icon: Icons.login_rounded,
+              label: l.serverManageSignIn,
+              busy: _busy,
+              onPressed: _signIn,
+            ),
           ),
         ),
-      ]);
-    } else {
-      final scan = _scan;
-      final running = status?.scanRunning ?? false;
-      final services = Services.of(context);
-      children.addAll([
-        // SRV-023: «Найден новый сервер» from this server's event.
-        for (final e in _newServers.entries)
-          if (!services.dismissedServerNotices.contains(e.key))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: KButton(
-                key: ValueKey('server-manage-new-${e.key}'),
-                primary: true,
-                icon: Icons.dns_outlined,
-                label: l.serverSetupBannerLine(e.value),
-                onPressed: () => openNewServer(context, e.key),
-              ),
-            ),
-        Row(
-          children: [
-            Icon(running ? Icons.sync : Icons.check_circle_outline),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                running
-                    ? l.serverManageStatusScanning
-                    : l.serverManageStatusIdle,
-                key: const ValueKey('server-manage-status'),
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-          ],
-        ),
-        if (running) ...[
-          const SizedBox(height: 8),
-          LinearProgressIndicator(value: scan?.progress),
-          const SizedBox(height: 4),
-          Text(
-            l.serverSetupScanFiles(scan?.filesFound ?? status!.filesFound),
-            style: theme.textTheme.bodySmall,
+        if (_remote(context) case final remote?) FormOutset(child: remote),
+      ],
+    );
+  }
+
+  Widget _page(BuildContext context) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final session = _session!;
+    final status = _status;
+    final scan = _scan;
+    final running = status?.scanRunning ?? false;
+    final services = Services.of(context);
+    final sections = <Widget>[
+      _compat(),
+      // SRV-023: «Найден новый сервер» from this server's event.
+      for (final e in _newServers.entries)
+        if (!services.dismissedServerNotices.contains(e.key))
+          ThingRow(
+            key: ValueKey('server-manage-new-${e.key}'),
+            picture: const DeviceArt(kind: SyncDeviceKind.server, height: 48),
+            title: l.serverSetupBannerLine(e.value),
+            trailing: const RowChevron(),
+            onTap: () => openNewServer(context, e.key),
           ),
-        ],
-        const SizedBox(height: 20),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            KButton(
-              key: const ValueKey('server-manage-add'),
-              autofocus: true,
-              primary: true,
-              icon: Icons.create_new_folder_outlined,
-              label: l.serverManageAddFolder,
-              onPressed: _addFolder,
-            ),
-            KButton(
-              key: const ValueKey('server-manage-rescan-all'),
-              icon: Icons.refresh,
-              label: l.serverManageRescanAll,
-              onPressed: () => _act((s) => s.rescan()),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Text(l.serverManageLibraries, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        if (status == null)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: LinearProgressIndicator(),
-          )
-        else if (status.libraries.isEmpty)
-          Text(
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+        child: _trouble(context),
+      ),
+      RowsHeading(l.serverManageLibraries),
+      if (status == null)
+        const WorkWaiting(rows: 3)
+      else if (status.libraries.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
             l.serverSetupFoldersNone,
             key: const ValueKey('server-manage-empty'),
-          )
-        else
-          for (final lib in status.libraries)
-            _LibraryRow(
-              key: ValueKey('server-library-${lib.id}'),
-              library: lib,
-              onRescan: () => _act((s) => s.rescan(lib.id)),
-              onRemove: lib.editable ? () => _remove(lib) : null,
+            style: rowDetailStyle(context),
+          ),
+        )
+      else
+        for (final lib in status.libraries)
+          _LibraryRow(
+            key: ValueKey('server-library-${lib.id}'),
+            library: lib,
+            onRescan: () => _act((s) => s.rescan(lib.id)),
+            onRemove: lib.editable ? () => _remove(lib) : null,
+          ),
+      // UI-064: the server's AniDB account (SRV-024).
+      ServerAnidbSection(session: session, revision: _revision),
+      // SRV-016: the server records Twitch broadcasts by itself.
+      if (AppFlavor.twitchArchive)
+        ServerTwitchSection(session: session, revision: _revision),
+      // DIST-035: only on a server with Kinolune OS.
+      ServerOsSection(session: session, revision: _revision),
+      ?_remote(context),
+    ];
+    return WorkPage(
+      title: widget.source.name,
+      measure: 860,
+      slivers: [
+        // How the server is, in one sentence, and the one thing to do.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, d.isTv ? 8 : 16),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final large = MediaQuery.textScalerOf(context).scale(10) / 10;
+                final narrow = box.maxWidth / large < 560;
+                final art = DeviceArt(
+                  kind: SyncDeviceKind.server,
+                  height: narrow ? 104 : 124,
+                  lit: status != null,
+                  busy: running,
+                );
+                final words = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        running
+                            ? l.serverManageStatusScanning
+                            : l.serverManageStatusIdle,
+                        key: const ValueKey('server-manage-status'),
+                        style: theme.headlineSmall,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      running
+                          ? l.serverSetupScanFiles(
+                              scan?.filesFound ?? status!.filesFound,
+                            )
+                          : widget.source.address,
+                      style: rowDetailStyle(context),
+                    ),
+                  ],
+                );
+                final actions = Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    KButton(
+                      key: const ValueKey('server-manage-add'),
+                      autofocus: true,
+                      lens: true,
+                      icon: Icons.create_new_folder_outlined,
+                      label: l.serverManageAddFolder,
+                      onPressed: _addFolder,
+                    ),
+                    KButton(
+                      key: const ValueKey('server-manage-rescan-all'),
+                      tall: true,
+                      icon: Icons.refresh_rounded,
+                      label: l.serverManageRescanAll,
+                      onPressed: () => _act((s) => s.rescan()),
+                    ),
+                  ],
+                );
+                return narrow
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              art,
+                              const SizedBox(width: 20),
+                              Expanded(child: words),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          actions,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          art,
+                          const SizedBox(width: 28),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                words,
+                                const SizedBox(height: 18),
+                                actions,
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+              },
             ),
-        // UI-064: the server's AniDB account (SRV-024).
-        ServerAnidbSection(session: session, revision: _revision),
-        // SRV-016: the server records Twitch broadcasts by itself.
-        if (AppFlavor.twitchArchive)
-          ServerTwitchSection(session: session, revision: _revision),
-        // DIST-035: only on a server with Kinolune OS.
-        ServerOsSection(session: session, revision: _revision),
-      ]);
-    }
-    // SRV-013: this device reaching the server outside the home; no owner
-    // sign-in needed.
-    if (Services.of(context).remoteAccess case final link?) {
-      children.add(ServerRemoteSection(link: link, sourceId: widget.source.id));
-    }
-    if (_error case final e?) {
-      children.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: CalmErrorText(
-            e,
-            textKey: const ValueKey('server-manage-error'),
-            style: theme.textTheme.bodyMedium,
           ),
         ),
-      );
-    }
-    return Scaffold(
-      key: const ValueKey('server-manage'),
-      appBar: AppBar(title: Text(widget.source.name)),
-      body: SafeArea(
-        child: FocusTraversalGroup(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  d.pageInsets.left,
-                  16,
-                  d.pageInsets.right,
-                  d.bottomOf(context) + 24,
-                ),
-                children: children,
-              ),
-            ),
-          ),
-        ),
-      ),
+        SliverList.list(children: sections),
+      ],
     );
   }
 }
@@ -561,58 +600,50 @@ class _LibraryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final lines = [
-      l.serverSetupScanFiles(library.files),
-      ?library.path,
-      if (!library.editable) l.serverManageConfigLibrary,
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Icon(switch (library.content) {
-            'music' => Icons.library_music_outlined,
-            'personal' => Icons.folder_special_outlined,
-            _ => Icons.video_library_outlined,
-          }),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(library.name, style: theme.textTheme.titleMedium),
-                Text(
-                  lines.join(' · '),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (library.lastError case final e?)
-                  CalmErrorText(
-                    l.serverSetupErrorOther(e),
-                    style: theme.textTheme.bodySmall,
-                  ),
-              ],
-            ),
-          ),
-          IconButton(
-            key: ValueKey('server-library-rescan-${library.id}'),
-            tooltip: l.serverManageRescan,
-            icon: const Icon(Icons.refresh),
-            onPressed: onRescan,
-          ),
-          if (onRemove != null)
-            IconButton(
-              key: ValueKey('server-library-remove-${library.id}'),
-              tooltip: l.serverManageRemove,
-              icon: const Icon(Icons.delete_outline),
-              onPressed: onRemove,
-            ),
-        ],
+    final failed = library.lastError;
+    return ThingRow(
+      picture: ThingPicture(
+        icon: switch (library.content) {
+          'music' => Icons.library_music_outlined,
+          'personal' => Icons.folder_special_outlined,
+          _ => Icons.video_library_outlined,
+        },
+        tone: failed == null ? null : KColors.statusProblem,
       ),
+      title: library.name,
+      detail: [
+        l.serverSetupScanFiles(library.files),
+        ?library.path,
+        if (!library.editable) l.serverManageConfigLibrary,
+      ].join(' · '),
+      below: failed == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                l.serverSetupErrorOther(failed),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: rowDetailStyle(context)
+                    ?.copyWith(color: KColors.textPrimary),
+              ),
+            ),
+      actions: [
+        RowButton(
+          key: ValueKey('server-library-rescan-${library.id}'),
+          icon: Icons.refresh_rounded,
+          label: l.serverManageRescan,
+          onPressed: onRescan,
+        ),
+        if (onRemove != null)
+          RowButton(
+            key: ValueKey('server-library-remove-${library.id}'),
+            icon: Icons.delete_outline_rounded,
+            label: l.serverManageRemove,
+            destructive: true,
+            onPressed: onRemove,
+          ),
+      ],
     );
   }
 }

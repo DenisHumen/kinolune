@@ -15,14 +15,20 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/k_overlays.dart';
-import '../widgets/page_bar.dart';
+import '../sync/device_sync.dart' show SyncDeviceKind;
+import '../widgets/device_art.dart';
+import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
+import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart';
 
 class ServerFamilyScreen extends StatefulWidget {
   const ServerFamilyScreen({super.key});
@@ -116,8 +122,9 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
       }
     }
     if (!mounted) return null;
-    final signed = await showKDialog<FamilyAdmin>(
+    final signed = await showKForm<FamilyAdmin>(
       context: context,
+      maxWidth: 460,
       builder: (_) => _OwnerDialog(family: _family, server: r.server),
     );
     if (signed == null) return null;
@@ -278,24 +285,14 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
   Future<void> _forget(FamilyMemberState gone) async {
     final l = context.l10n;
     final name = gone.name ?? l.familyServerUnnamed;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        content: Text(l.familyForgetConfirm(name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('family-forget-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.familyForget),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: name,
+      message: l.familyForgetConfirm(name),
+      confirmLabel: l.familyForget,
+      confirmKey: const ValueKey('family-forget-confirm'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _busy = true);
     // One of them is enough: the list reaches the rest from it.
     var done = false;
@@ -313,24 +310,14 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
 
   Future<void> _remove(_Row gone) async {
     final l = context.l10n;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        content: Text(l.familyRemoveConfirm(gone.server.name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('family-remove-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.familyRemove),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: gone.server.name,
+      message: l.familyRemoveConfirm(gone.server.name),
+      confirmLabel: l.familyRemove,
+      confirmKey: const ValueKey('family-remove-confirm'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     setState(() => _busy = true);
     final stay = [
       for (final r in _members)
@@ -381,117 +368,241 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final rows = _rows.values.toList();
     final members = _members;
-    return Scaffold(
-      appBar: kLargeTitleBar(context, l.settingsServerFamily),
-      body: ListView(
-        key: const ValueKey('family-screen'),
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(l.familyIntro, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 16),
-          if (rows.length < 2)
-            Text(
-              l.familyNeedTwo,
-              key: const ValueKey('family-need-two'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: KColors.textSecondary,
+    Widget inset(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: child,
+    );
+    return WorkPage(
+      title: l.settingsServerFamily,
+      under: Text(l.familyIntro, style: rowDetailStyle(context)),
+      measure: 860,
+      scrollKey: const ValueKey('family-screen'),
+      slivers: [
+        SliverList.list(
+          children: [
+            if (rows.length < 2)
+              WorkEmpty(
+                picture: const DevicePath(
+                  maxWidth: 280,
+                  from: DeviceArt(kind: SyncDeviceKind.server, height: 92),
+                  to: DeviceArt(
+                    kind: SyncDeviceKind.server,
+                    height: 92,
+                    lit: false,
+                  ),
+                  state: PathState.idle,
+                ),
+                title: l.familyNeedTwo,
+                action: workWayOut(context),
+              )
+            else ...[
+              inset(
+                Text(
+                  l.familyPickHint,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-            )
-          else ...[
-            Text(l.familyPickHint, style: theme.textTheme.titleSmall),
-            for (final (i, r) in rows.indexed)
-              CheckboxListTile(
-                key: ValueKey('family-pick-${r.server.sourceId}'),
-                autofocus: i == 0,
-                value: _picked.contains(r.server.sourceId),
-                onChanged: _busy || r.status?.managed == FamilyManaged.config
-                    ? null
-                    : (on) => setState(
-                        () => on == true
-                            ? _picked.add(r.server.sourceId)
-                            : _picked.remove(r.server.sourceId),
+              SizedBox(height: d.isTv ? 6 : 14),
+              // The picked ones move together, a line of light between them
+              // while they are being merged.
+              FocusTraversalGroup(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  runSpacing: 8,
+                  children: [
+                    for (final (i, r) in rows.indexed)
+                      _ServerPick(
+                        key: ValueKey('family-pick-${r.server.sourceId}'),
+                        autofocus: i == 0,
+                        name: r.server.name,
+                        state: _stateOf(l, r),
+                        stateKey: ValueKey('family-state-${r.server.sourceId}'),
+                        lit:
+                            !r.unreachable &&
+                            r.server.state != FamilyServerState.offline,
+                        busy: _busy && _picked.contains(r.server.sourceId),
+                        picked: _picked.contains(r.server.sourceId),
+                        onChanged:
+                            _busy || r.status?.managed == FamilyManaged.config
+                            ? null
+                            : (on) => setState(
+                                () => on
+                                    ? _picked.add(r.server.sourceId)
+                                    : _picked.remove(r.server.sourceId),
+                              ),
                       ),
-                secondary: const Icon(Icons.dns_outlined),
-                title: Text(r.server.name),
-                subtitle: Text(
-                  _stateOf(l, r),
-                  key: ValueKey('family-state-${r.server.sourceId}'),
+                  ],
                 ),
               ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                key: const ValueKey('family-merge'),
-                onPressed: _busy || _picked.length < 2 ? null : _merge,
-                icon: _busy
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.merge_type),
-                label: Text(_busy ? l.familyMerging : l.familyMerge),
-              ),
-            ),
-          ],
-          if (members.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            Text(l.familyMembers, style: theme.textTheme.titleMedium),
-            for (final r in members)
-              ListTile(
-                key: ValueKey('family-member-${r.server.sourceId}'),
-                leading: Icon(
-                  _connected(r) ? Icons.link : Icons.link_off,
-                  color: _connected(r) ? KColors.accent : KColors.textSecondary,
+              SizedBox(height: d.isTv ? 12 : 22),
+              Center(
+                child: FormAction(
+                  key: const ValueKey('family-merge'),
+                  icon: Icons.merge_type_rounded,
+                  label: _busy ? l.familyMerging : l.familyMerge,
+                  busy: _busy,
+                  onPressed: _picked.length < 2 ? null : _merge,
                 ),
-                title: Text(r.server.name),
-                subtitle: Text(
-                  [
+              ),
+            ],
+            if (members.isNotEmpty) ...[
+              RowsHeading(l.familyMembers),
+              for (final r in members)
+                ThingRow(
+                  key: ValueKey('family-member-${r.server.sourceId}'),
+                  picture: ThingPicture(
+                    icon: _connected(r)
+                        ? Icons.link_rounded
+                        : Icons.link_off_rounded,
+                    tone: _connected(r) ? null : KColors.textTertiary,
+                  ),
+                  title: r.server.name,
+                  detail: [
                     _stateOf(l, r),
                     ?(_outdated(r)
                         ? l.familyNeedsUpdate
                         : _trouble(l, _heard(r.status?.serverId))),
                   ].join(' · '),
-                ),
-                trailing: r.status?.managed == FamilyManaged.api
-                    ? TextButton(
+                  actions: [
+                    if (r.status?.managed == FamilyManaged.api)
+                      RowButton(
                         key: ValueKey('family-remove-${r.server.sourceId}'),
+                        icon: Icons.link_off_rounded,
+                        label: l.familyRemove,
+                        destructive: true,
                         onPressed: _busy ? null : () => _remove(r),
-                        child: Text(l.familyRemove),
-                      )
-                    : null,
-              ),
-            for (final m in _strangers)
-              ListTile(
-                key: ValueKey('family-other-${m.serverId}'),
-                leading: Icon(
-                  _strangerConnected(m.serverId!) ? Icons.link : Icons.link_off,
-                  color: _strangerConnected(m.serverId!)
-                      ? KColors.accent
-                      : KColors.textSecondary,
+                      ),
+                  ],
                 ),
-                title: Text(m.name ?? m.address ?? l.familyServerUnnamed),
-                subtitle: Text(
-                  [
+              for (final m in _strangers)
+                ThingRow(
+                  key: ValueKey('family-other-${m.serverId}'),
+                  picture: ThingPicture(
+                    icon: _strangerConnected(m.serverId!)
+                        ? Icons.link_rounded
+                        : Icons.link_off_rounded,
+                    tone: _strangerConnected(m.serverId!)
+                        ? null
+                        : KColors.textTertiary,
+                  ),
+                  title: m.name ?? m.address ?? l.familyServerUnnamed,
+                  detail: [
                     _strangerConnected(m.serverId!)
                         ? l.familyConnected
                         : l.familyNotConnected,
                     ?_trouble(l, m),
                   ].join(' · '),
-                ),
-                trailing: _strangerConnected(m.serverId!)
-                    ? null
-                    : TextButton(
+                  actions: [
+                    if (!_strangerConnected(m.serverId!))
+                      RowButton(
                         key: ValueKey('family-forget-${m.serverId}'),
+                        icon: Icons.delete_outline_rounded,
+                        label: l.familyForget,
+                        destructive: true,
                         onPressed: _busy ? null : () => _forget(m),
-                        child: Text(l.familyForget),
                       ),
-              ),
+                  ],
+                ),
+            ],
           ],
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A server to pick for the family.
+class _ServerPick extends StatelessWidget {
+  const _ServerPick({
+    super.key,
+    required this.name,
+    required this.state,
+    required this.stateKey,
+    required this.lit,
+    required this.picked,
+    required this.busy,
+    required this.onChanged,
+    this.autofocus = false,
+  });
+
+  final String name;
+  final String state;
+  final Key stateKey;
+  final bool lit;
+  final bool picked;
+  final bool busy;
+  final bool autofocus;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final large = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final motion = PaMotion.of(context);
+    final change = onChanged;
+    return AnimatedContainer(
+      duration: motion.normal,
+      curve: motion.emphasized,
+      width: (picked ? 136 : 166) * large,
+      child: Semantics(
+        enabled: change != null,
+        child: KFocusable(
+          autofocus: autofocus,
+          focusable: change != null,
+          onActivate: change == null ? null : () => change(!picked),
+          toggled: picked,
+          radius: d.cardRadius,
+          focusScale: 1.03,
+          light: false,
+          shadow: false,
+          semanticLabel: '$name, $state',
+          builder: (context, active) => AnimatedContainer(
+            duration: motion.duration(KMotion.focus),
+            padding: const EdgeInsets.fromLTRB(6, 14, 6, 12),
+            decoration: BoxDecoration(
+              color: KColors.overlay(active ? .08 : 0),
+              borderRadius: BorderRadius.circular(d.cardRadius),
+            ),
+            child: ExcludeSemantics(
+              child: Opacity(
+                opacity: change == null && !busy ? .5 : 1,
+                child: Column(
+                  children: [
+                    DeviceArt(
+                      kind: SyncDeviceKind.server,
+                      height: 104,
+                      lit: lit,
+                      busy: busy,
+                      icon: picked ? Icons.check_rounded : null,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      state,
+                      key: stateKey,
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: rowDetailStyle(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -545,42 +656,35 @@ class _OwnerDialogState extends State<_OwnerDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
+    return FormWindow(
       key: const ValueKey('family-owner'),
-      title: Text(l.familyOwnerTitle(widget.server.name)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l.familyOwnerBody),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('family-owner-name'),
-            controller: _name,
-            autofocus: true,
-            decoration: InputDecoration(labelText: l.familyOwnerName),
-          ),
-          TextField(
-            key: const ValueKey('family-owner-password'),
-            controller: _password,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: l.familyOwnerPassword,
-              errorText: _failed ? l.familyFailed(widget.server.name) : null,
-            ),
-            onSubmitted: (_) => _signIn(),
-          ),
-        ],
+      title: l.familyOwnerTitle(widget.server.name),
+      lead: l.familyOwnerBody,
+      locked: _busy,
+      main: FormAction(
+        key: const ValueKey('family-owner-sign-in'),
+        icon: Icons.login_rounded,
+        label: l.familySignIn,
+        busy: _busy,
+        onPressed: _signIn,
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
+      children: [
+        KField(
+          fieldKey: const ValueKey('family-owner-name'),
+          label: l.familyOwnerName,
+          controller: _name,
+          autofocus: true,
+          textInputAction: TextInputAction.next,
         ),
-        FilledButton(
-          key: const ValueKey('family-owner-sign-in'),
-          onPressed: _busy ? null : _signIn,
-          child: Text(l.familySignIn),
+        KField(
+          fieldKey: const ValueKey('family-owner-password'),
+          label: l.familyOwnerPassword,
+          controller: _password,
+          secret: true,
+          textInputAction: TextInputAction.done,
+          error: _failed ? l.familyFailed(widget.server.name) : null,
+          gap: 4,
+          onSubmitted: (_) => _signIn(),
         ),
       ],
     );

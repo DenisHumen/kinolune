@@ -16,6 +16,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -25,9 +26,12 @@ import '../services/preferences.dart';
 import '../sync/device_sync.dart';
 import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/device_art.dart';
 import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/stage_page.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'qr_scan_screen.dart';
 import '../widgets/calm_error.dart';
@@ -35,6 +39,9 @@ import '../widgets/calm_error.dart';
 /// `123456` as `123 456`.
 String _spaced(String code) =>
     code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+
+/// A pairing code in two groups.
+String spacedCode(String code) => _spaced(code);
 
 class _Card extends StatelessWidget {
   const _Card({required this.child});
@@ -61,6 +68,7 @@ class NewDeviceQrPanel extends StatefulWidget {
     this.onDone,
     this.gapAfter = 0,
     this.plain = false,
+    this.strip = false,
   });
 
   /// «Смотреть» after the transfer: ends the first run.
@@ -71,6 +79,17 @@ class NewDeviceQrPanel extends StatefulWidget {
 
   /// Without a card of its own, the code in the middle: inside a sheet.
   final bool plain;
+
+  /// One low row across the page: the code, what to do with it, the digits
+  /// (DSN-054, the hello on a computer and a TV).
+  final bool strip;
+
+  /// How high the [strip] is at most with text of the usual size.
+  static double stripHeight(BuildContext context) =>
+      _stripCode(KDensity.of(context)) + 2 * _stripPad;
+
+  static double _stripCode(KDensity d) => d.isTv ? 128 : 136;
+  static const _stripPad = 14.0;
 
   @override
   State<NewDeviceQrPanel> createState() => _NewDeviceQrPanelState();
@@ -185,6 +204,7 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final d = KDensity.of(context);
+    if (widget.strip) return _strip(context, offer);
     // One node for the text: next to the tall QR code Flutter's reading
     // order by position put «Waiting…» before the code (UI-059).
     final text = Semantics(
@@ -215,8 +235,8 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
           Row(
             children: [
               const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                dimension: 16,
+                child: PaMoonRing(busy: true, inset: 1),
               ),
               const SizedBox(width: 10),
               Flexible(
@@ -275,6 +295,68 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _strip(BuildContext context, SetupOffer offer) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final quiet = theme.textTheme.bodyMedium?.copyWith(
+      color: KColors.textSecondary,
+    );
+    return KPanel(
+      borderRadius: BorderRadius.circular(d.panelRadius),
+      padding: const EdgeInsets.all(NewDeviceQrPanel._stripPad),
+      child: Row(
+        children: [
+          QrCodeView(
+            key: const ValueKey('new-device-qr'),
+            data: offer.qr,
+            size: NewDeviceQrPanel._stripCode(d),
+          ),
+          SizedBox(width: d.isTv ? 20 : 24),
+          Expanded(
+            // One node: the reading order by position put «Waiting…» before
+            // the code (UI-059).
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: Column(
+                key: const ValueKey('new-device-qr-text'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l.newDeviceQrTitle, style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(l.newDeviceQrBody(kAppName), style: quiet),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 20,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        l.newDeviceQrCode(_spaced(offer.code)),
+                        key: const ValueKey('new-device-code'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        l.newDeviceQrWaiting,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -469,160 +551,128 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final d = KDensity.of(context);
     final camera =
         canScanQr(FormFactorScope.of(context)) || widget.scanQr != null;
-    final Widget body = switch (_stage) {
-      _Stage.code => Column(
-        key: const ValueKey('send-setup-code'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l.newDeviceSendCodeHint, style: theme.textTheme.bodyLarge),
-          const SizedBox(height: 16),
-          if (camera) ...[
-            KButton(
-              key: const ValueKey('send-setup-scan'),
-              autofocus: true,
-              primary: true,
-              icon: Icons.qr_code_scanner,
-              label: l.devicesScanQr,
-              onPressed: _scan,
-            ),
-            const SizedBox(height: 16),
-          ],
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                width: 220,
-                child: TextField(
-                  key: const ValueKey('send-setup-field'),
-                  controller: _field,
-                  autofocus: !camera,
-                  keyboardType: TextInputType.number,
-                  maxLength: 7,
-                  decoration: InputDecoration(
-                    labelText: l.newDeviceSendCodeField,
-                    counterText: '',
-                  ),
-                  onSubmitted: (_) => _typed(),
-                ),
-              ),
-              KButton(
+    final height = d.isTv ? 104.0 : 124.0;
+    // This device and the new one: what goes over is the light between them.
+    final art = DevicePath(
+      maxWidth: 340,
+      from: DeviceArt(kind: thisDeviceKind(context), height: height),
+      to: DeviceArt(
+        kind: d.isTv ? SyncDeviceKind.phone : SyncDeviceKind.tv,
+        height: height,
+        lit: _stage == _Stage.done,
+        icon: _stage == _Stage.done ? Icons.check_rounded : null,
+      ),
+      state: switch (_stage) {
+        _Stage.code ||
+        _Stage.confirm => _error == null ? PathState.idle : PathState.broken,
+        _Stage.waiting => PathState.busy,
+        _Stage.done => PathState.open,
+      },
+    );
+    final trouble = switch (_error) {
+      final error? => FormTrouble(
+        child: CalmErrorText(
+          error,
+          textKey: const ValueKey('send-setup-error'),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      ),
+      null => null,
+    };
+    final page = switch (_stage) {
+      _Stage.code => StagePage(
+        key: const ValueKey('send-setup'),
+        place: _stage,
+        art: art,
+        name: l.newDeviceSendTitle,
+        title: l.newDeviceSendTitle,
+        lead: l.newDeviceSendCodeHint,
+        main: camera
+            ? FormAction(
+                key: const ValueKey('send-setup-scan'),
+                autofocus: true,
+                icon: Icons.qr_code_scanner_rounded,
+                label: l.devicesScanQr,
+                onPressed: _scan,
+              )
+            : FormAction(
                 key: const ValueKey('send-setup-next'),
-                icon: Icons.arrow_forward,
+                icon: Icons.arrow_forward_rounded,
                 label: l.newDeviceSendNext,
                 onPressed: _typed,
               ),
-            ],
-          ),
-        ],
-      ),
-      _Stage.confirm => Column(
-        key: const ValueKey('send-setup-confirm'),
-        crossAxisAlignment: CrossAxisAlignment.start,
+        other: camera
+            ? KButton(
+                key: const ValueKey('send-setup-next'),
+                tall: true,
+                icon: Icons.arrow_forward_rounded,
+                label: l.newDeviceSendNext,
+                onPressed: _typed,
+              )
+            : null,
         children: [
-          Text(
-            _code?.deviceName != null
-                ? l.newDeviceSendTarget(_code!.deviceName!)
-                : l.newDeviceSendTargetUnnamed,
-            style: theme.textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            l.newDeviceSendWhat,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: KColors.textSecondary,
+          Semantics(
+            container: true,
+            child: KField(
+              fieldKey: const ValueKey('send-setup-field'),
+              label: l.newDeviceSendCodeField,
+              hint: '000 000',
+              controller: _field,
+              autofocus: !camera,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              maxLength: 7,
+              gap: 4,
+              onSubmitted: (_) => _typed(),
             ),
           ),
-          const SizedBox(height: 18),
-          KButton(
-            key: const ValueKey('send-setup-send'),
-            autofocus: true,
-            primary: true,
-            icon: Icons.send,
-            label: l.newDeviceSendButton,
-            onPressed: _busy ? null : _send,
-          ),
+          if (trouble != null) ...[const SizedBox(height: 14), trouble],
         ],
       ),
-      _Stage.waiting => Row(
-        key: const ValueKey('send-setup-waiting'),
-        children: [
-          const SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              l.newDeviceSendWaiting(_target(context)),
-              style: theme.textTheme.bodyLarge,
-            ),
-          ),
-        ],
+      _Stage.confirm => StagePage(
+        place: _stage,
+        art: art,
+        name: l.newDeviceSendTitle,
+        title: _code?.deviceName != null
+            ? l.newDeviceSendTarget(_code!.deviceName!)
+            : l.newDeviceSendTargetUnnamed,
+        lead: l.newDeviceSendWhat,
+        main: FormAction(
+          key: const ValueKey('send-setup-send'),
+          autofocus: true,
+          icon: Icons.arrow_forward_rounded,
+          label: l.newDeviceSendButton,
+          busy: _busy,
+          onPressed: _send,
+        ),
+        children: [?trouble],
       ),
-      _Stage.done => Column(
-        key: const ValueKey('send-setup-done'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l.newDeviceSendDone(_joinedName ?? _target(context)),
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: 18),
-          KButton(
-            key: const ValueKey('send-setup-close'),
-            autofocus: true,
-            primary: true,
-            icon: Icons.check,
-            label: l.newDeviceSendClose,
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-        ],
+      _Stage.waiting => StagePage(
+        place: _stage,
+        art: art,
+        name: l.newDeviceSendTitle,
+        title: l.newDeviceSendWaiting(_target(context)),
       ),
-    };
-    return Scaffold(
-      appBar: AppBar(title: Text(l.newDeviceSendTitle)),
-      body: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            d.pageInsets.left,
-            16,
-            d.pageInsets.right,
-            d.bottomOf(context) + 24,
-          ),
-          children: [
-            // DSN-030: a centred glass card on a computer and a TV, not a
-            // small card in the corner of an empty page.
-            Align(
-              alignment: d.isPhone ? Alignment.topLeft : Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: d.isTv ? 620 : 560),
-                child: _Card(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      body,
-                      if (_error case final error?) ...[
-                        const SizedBox(height: 12),
-                        CalmErrorText(
-                          error,
-                          textKey: const ValueKey('send-setup-error'),
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
+      _Stage.done => StagePage(
+        place: _stage,
+        art: art,
+        name: l.newDeviceSendTitle,
+        title: l.newDeviceSendDone(_joinedName ?? _target(context)),
+        main: FormAction(
+          key: const ValueKey('send-setup-close'),
+          autofocus: true,
+          icon: Icons.check_rounded,
+          label: l.newDeviceSendClose,
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
+    };
+    return KeyedSubtree(
+      key: ValueKey('send-setup-${_stage.name}'),
+      child: page,
     );
   }
 }

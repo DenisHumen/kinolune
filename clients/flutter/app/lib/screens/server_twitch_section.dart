@@ -19,7 +19,10 @@ import '../twitch/twitch_archive.dart' show TwitchRecordRule;
 import '../widgets/calm_error.dart';
 import '../widgets/cards.dart' show PageTitle;
 import '../widgets/focusable.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
+import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkNotice;
 import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/undo_snack.dart';
@@ -59,8 +62,9 @@ Future<bool> showServerTwitchSignIn(
   BuildContext context,
   ServerSession session,
 ) async =>
-    await showKDialog<bool>(
+    await showKForm<bool>(
       context: context,
+      maxWidth: 480,
       builder: (_) => _SignInDialog(session: session),
     ) ??
     false;
@@ -139,66 +143,46 @@ class _SignInDialogState extends State<_SignInDialog> {
     final login = _login;
     final error = _error;
     final tv = FormFactorScope.of(context) == FormFactor.tv;
-    return AlertDialog(
+    return FormWindow(
       key: const ValueKey('server-twitch-sign-in-dialog'),
-      title: Text(l.serverTwitchSignIn),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (error != null)
-              CalmErrorText(
-                error,
-                textKey: const ValueKey('server-twitch-sign-in-error'),
-                style: theme.textTheme.bodyMedium,
-              )
-            else if (login == null)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              )
-            else ...[
-              Text(
-                l.twitchSignInSteps('twitch.tv/activate'), // l10n-ignore
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 12),
-              SelectableText(
-                login.userCode,
-                key: const ValueKey('server-twitch-code'),
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  letterSpacing: 4,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              QrCodeView(data: login.verificationUri, size: 160),
-              const SizedBox(height: 12),
-              Text(l.twitchSignInWaiting, style: theme.textTheme.bodySmall),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          autofocus: tv && error == null,
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l.commonCancel),
-        ),
+      title: l.serverTwitchSignIn,
+      onCancel: () => Navigator.of(context).pop(false),
+      main: error != null
+          ? FormAction(
+              key: const ValueKey('server-twitch-again'),
+              autofocus: true,
+              icon: Icons.refresh_rounded,
+              label: l.serverTwitchSignInAgain,
+              onPressed: _again,
+            )
+          : login != null && !tv
+          ? FormAction(
+              key: const ValueKey('server-twitch-open'),
+              icon: Icons.open_in_new_rounded,
+              label: l.serverTwitchOpenPage,
+              onPressed: () =>
+                  unawaited(openExternalLink(Uri.parse(login.verificationUri))),
+            )
+          : null,
+      children: [
         if (error != null)
-          FilledButton(
-            key: const ValueKey('server-twitch-again'),
-            autofocus: true,
-            onPressed: _again,
-            child: Text(l.serverTwitchSignInAgain),
+          CalmErrorText(
+            error,
+            textKey: const ValueKey('server-twitch-sign-in-error'),
+            style: theme.textTheme.bodyMedium,
           )
-        else if (login != null && !tv)
-          FilledButton(
-            key: const ValueKey('server-twitch-open'),
-            onPressed: () =>
-                unawaited(openExternalLink(Uri.parse(login.verificationUri))),
-            child: Text(l.serverTwitchOpenPage),
+        else if (login == null)
+          WaitingSign(icon: Icons.login_rounded, text: l.twitchSignInWaiting)
+        else ...[
+          Center(child: QrCodeView(data: login.verificationUri, size: 176)),
+          const SizedBox(height: 18),
+          WaitingCode(
+            codeKey: const ValueKey('server-twitch-code'),
+            code: login.userCode,
+            how: l.twitchSignInSteps('twitch.tv/activate'), // l10n-ignore
+            waiting: l.twitchSignInWaiting,
           ),
+        ],
       ],
     );
   }
@@ -298,25 +282,14 @@ class _ServerTwitchSectionState extends State<ServerTwitchSection> {
 
   Future<void> _signOut() async {
     final l = context.l10n;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        content: Text(l.serverTwitchSignOutConfirm),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('server-twitch-sign-out-confirm'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l.serverTwitchSignOut),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: l.serverTwitchSignOut,
+      message: l.serverTwitchSignOutConfirm,
+      confirmLabel: l.serverTwitchSignOut,
+      confirmKey: const ValueKey('server-twitch-sign-out-confirm'),
     );
-    if (ok == true && mounted) await _act(_session.twitchSignOut);
+    if (ok && mounted) await _act(_session.twitchSignOut);
   }
 
   Future<void> _add() async {
@@ -350,122 +323,106 @@ class _ServerTwitchSectionState extends State<ServerTwitchSection> {
     }
     final l = context.l10n;
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: KColors.textSecondary,
+    Widget words(String text, {Key? key}) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Text(text, key: key, style: rowDetailStyle(context)),
     );
-    return Padding(
+    return Column(
       key: const ValueKey('server-twitch'),
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l.serverTwitchTitle, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(l.serverTwitchBody, style: muted),
-          const SizedBox(height: 12),
-          if (!t.available)
-            Text(
-              t.unavailableReason == 'disabled'
-                  ? l.serverTwitchDisabled
-                  : l.serverTwitchNoClientId,
-              key: const ValueKey('server-twitch-unavailable'),
-              style: theme.textTheme.bodyMedium,
-            )
-          else if (!t.signedIn)
-            Align(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RowsHeading(l.serverTwitchTitle),
+        words(l.serverTwitchBody),
+        if (!t.available)
+          WorkNotice(
+            icon: Icons.block_rounded,
+            text: t.unavailableReason == 'disabled'
+                ? l.serverTwitchDisabled
+                : l.serverTwitchNoClientId,
+            textKey: const ValueKey('server-twitch-unavailable'),
+          )
+        else if (!t.signedIn)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: KButton(
                 key: const ValueKey('server-twitch-sign-in'),
-                icon: Icons.login,
+                icon: Icons.login_rounded,
                 label: l.serverTwitchSignIn,
                 onPressed: _busy ? null : _signIn,
               ),
-            )
-          else ...[
-            Row(
-              children: [
-                const Icon(Icons.check_circle_outline),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l.serverTwitchSignedIn(t.login ?? ''),
-                    key: const ValueKey('server-twitch-account'),
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                ),
-              ],
             ),
-            if (!t.recordingAllowed)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  l.serverTwitchBlocked,
-                  key: const ValueKey('server-twitch-blocked'),
-                  style: theme.textTheme.bodySmall,
-                ),
+          )
+        else ...[
+          ThingRow(
+            picture: const ThingPicture(icon: Icons.person_outline_rounded),
+            title: l.serverTwitchSignedIn(t.login ?? ''),
+            actions: [
+              RowButton(
+                key: const ValueKey('server-twitch-sign-out'),
+                icon: Icons.logout_rounded,
+                label: l.serverTwitchSignOut,
+                onPressed: _busy ? null : _signOut,
               ),
-          ],
-          if (t.available && (t.signedIn || _rules.isNotEmpty)) ...[
-            const SizedBox(height: 16),
-            Text(l.serverTwitchChannels, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 4),
-            if (_rules.isEmpty)
-              Text(
-                l.serverTwitchNoChannels,
-                key: const ValueKey('server-twitch-no-channels'),
-                style: muted,
-              ),
-            for (final r in _rules)
-              SettingsTile(
-                key: ValueKey('server-twitch-rule-${r.userId}'),
-                icon: Icons.fiber_manual_record_outlined,
-                title: r.name,
-                subtitle: _summary(l, r.rule),
-                onTap: () => unawaited(_open(r)),
-              ),
-          ],
-          if (t.signedIn) ...[
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('server-twitch-channel'),
-              controller: _channel,
-              enabled: !_busy,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(labelText: l.serverTwitchAddLabel),
-              onSubmitted: (_) => _busy ? null : unawaited(_add()),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                KButton(
-                  key: const ValueKey('server-twitch-add'),
-                  icon: Icons.fiber_manual_record_outlined,
-                  label: l.serverTwitchAdd,
-                  onPressed: _busy ? null : _add,
-                ),
-                KButton(
-                  key: const ValueKey('server-twitch-sign-out'),
-                  icon: Icons.logout,
-                  label: l.serverTwitchSignOut,
-                  onPressed: _busy ? null : _signOut,
-                ),
-              ],
-            ),
-          ],
-          if (_error case final e?)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: CalmErrorText(
-                e,
-                textKey: const ValueKey('server-twitch-error'),
-                style: theme.textTheme.bodyMedium,
-              ),
+            ],
+          ),
+          if (!t.recordingAllowed)
+            WorkNotice(
+              icon: Icons.warning_amber_rounded,
+              tone: KColors.statusWarning,
+              text: l.serverTwitchBlocked,
+              textKey: const ValueKey('server-twitch-blocked'),
             ),
         ],
-      ),
+        if (t.available && (t.signedIn || _rules.isNotEmpty)) ...[
+          FormHeading(l.serverTwitchChannels),
+          if (_rules.isEmpty)
+            words(
+              l.serverTwitchNoChannels,
+              key: const ValueKey('server-twitch-no-channels'),
+            ),
+          for (final r in _rules)
+            ThingRow(
+              key: ValueKey('server-twitch-rule-${r.userId}'),
+              picture: ThingPicture(
+                icon: Icons.fiber_manual_record_outlined,
+                tone: r.rule.enabled ? null : KColors.textTertiary,
+              ),
+              title: r.name,
+              detail: _summary(l, r.rule),
+              trailing: const RowChevron(),
+              onTap: () => unawaited(_open(r)),
+            ),
+        ],
+        if (t.signedIn)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+            child: KField(
+              fieldKey: const ValueKey('server-twitch-channel'),
+              label: l.serverTwitchAddLabel,
+              controller: _channel,
+              enabled: !_busy,
+              gap: 4,
+              onSubmitted: (_) => _busy ? null : unawaited(_add()),
+              trailing: KButton(
+                key: const ValueKey('server-twitch-add'),
+                icon: Icons.add_rounded,
+                label: l.serverTwitchAdd,
+                onPressed: _busy ? null : _add,
+              ),
+            ),
+          ),
+        if (_error case final e?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: CalmErrorText(
+              e,
+              textKey: const ValueKey('server-twitch-error'),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -648,10 +605,11 @@ class _ServerTwitchRuleScreenState extends State<ServerTwitchRuleScreen> {
             padding: side + const EdgeInsets.symmetric(vertical: 8),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
+              child: KButton(
                 key: const ValueKey('server-twitch-rule-remove'),
-                icon: const Icon(Icons.delete_outline),
-                label: Text(l.serverTwitchRemove),
+                destructive: true,
+                icon: Icons.delete_outline_rounded,
+                label: l.serverTwitchRemove,
                 onPressed: _remove,
               ),
             ),

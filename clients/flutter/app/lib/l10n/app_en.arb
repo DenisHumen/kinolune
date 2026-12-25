@@ -1753,6 +1753,10 @@
     "description": "DSN-038: label of the round watched button of a movie that is watched and cannot be unmarked."
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
+  "devicesAddLead": "Both devices must be on the same network.",
+  "@devicesAddLead": {
+    "description": "Window «Add a device», over the ways to do it."
+  },
   "devicesAddTitle": "Add a device",
   "devicesClockDiverged": "Clock is off",
   "@devicesClockDiverged": {
@@ -1900,7 +1904,24 @@
   "devicesLeave": "Leave",
   "devicesLeaveBody": "This device forgets its paired devices. Its own progress stays.",
   "devicesLeaveTitle": "Stop syncing this device?",
+  "devicesLinkedBody": "Progress and Continue Watching are now shared.",
+  "@devicesLinkedBody": {
+    "description": "Under devicesLinkedTitle."
+  },
+  "devicesLinkedTitle": "Linked with {name}",
+  "@devicesLinkedTitle": {
+    "description": "Window «Add a device»: the other device joined.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "devicesNone": "No other devices yet",
+  "devicesNoneHint": "Link a phone, a TV or a computer: the film goes on where you stopped.",
+  "@devicesNoneHint": {
+    "description": "Page Devices without other devices: what linking gives."
+  },
   "devicesOffline": "Offline",
   "devicesOnline": "Online",
   "devicesPaired": "{name} is paired",
@@ -1955,6 +1976,18 @@
         "type": "String"
       }
     }
+  },
+  "devicesWayEnterHint": "The other device shows it",
+  "@devicesWayEnterHint": {
+    "description": "Under «Enter code»."
+  },
+  "devicesWayNewHint": "Sources, profiles and settings go over",
+  "@devicesWayNewHint": {
+    "description": "Under «Set up a new device»."
+  },
+  "devicesWayShowHint": "For a device with Kinolune already set up",
+  "@devicesWayShowHint": {
+    "description": "Under «Show code»: what it is for."
   },
   "downloadsCleanupOff": "Auto-cleanup is off: copies stay until you delete them",
   "@downloadsCleanupOff": {

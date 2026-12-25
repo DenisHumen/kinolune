@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../l10n/l10n.dart';
 import '../sources/server_admin.dart';
@@ -17,7 +18,9 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/thing_row.dart';
 import 'server_setup_screen.dart';
 
 /// How often the section asks while something goes on.
@@ -150,27 +153,25 @@ class _ServerOsSectionState extends State<ServerOsSection> {
     final watching = _os?.watching ?? 0;
     final ok = await showKDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: Text(
-          watching > 0
-              ? '${l.serverOsRestartNote} ${l.serverOsWatching(watching)}'
-              : l.serverOsRestartNote,
-        ),
+      builder: (dialog) => KWindow(
+        title: title,
+        message: watching > 0
+            ? '${l.serverOsRestartNote} ${l.serverOsWatching(watching)}'
+            : l.serverOsRestartNote,
         actions: [
-          TextButton(
+          KButton(
             autofocus: true,
+            label: l.commonCancel,
             onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l.commonCancel),
           ),
-          FilledButton(
+          KButton(
             key: const ValueKey('server-os-confirm'),
+            primary: action != ServerOsAction.rollback,
+            destructive: action == ServerOsAction.rollback,
+            label: action == ServerOsAction.rollback
+                ? l.serverOsRollbackDo
+                : l.serverOsInstall,
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(
-              action == ServerOsAction.rollback
-                  ? l.serverOsRollbackDo
-                  : l.serverOsInstall,
-            ),
           ),
         ],
       ),
@@ -242,9 +243,6 @@ class _ServerOsSectionState extends State<ServerOsSection> {
     if (os == null) return const SizedBox.shrink();
     final l = context.l10n;
     final theme = Theme.of(context);
-    final small = theme.textTheme.bodySmall?.copyWith(
-      color: KColors.textSecondary,
-    );
     final working = _restarting != null || os.operation != null;
     final idle = !_busy && !working;
     final (icon, headline) = _headline(os);
@@ -259,115 +257,120 @@ class _ServerOsSectionState extends State<ServerOsSection> {
       key: const ValueKey('server-os'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 28),
-        Text('Kinolune OS', style: theme.textTheme.titleMedium), // l10n-ignore
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      headline,
-                      key: const ValueKey('server-os-state'),
-                      style: theme.textTheme.bodyLarge,
-                    ),
+        const RowsHeading('Kinolune OS'), // l10n-ignore
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 64,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: working ? KColors.lens : KColors.overlay(.08),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    [
-                      if (os.version case final v?) l.serverOsVersion(v),
-                      if (os.lastCheck case final t?)
-                        l.serverOsChecked(_when(t)),
-                    ].join('. '),
-                    key: const ValueKey('server-os-version'),
-                    style: small,
-                  ),
-                ],
+                  child: working
+                      ? PaMoonRing(
+                          busy: true,
+                          inset: 4,
+                          scale: 1.4,
+                          child: Center(
+                            child: Icon(icon, size: 26, color: KColors.onArt),
+                          ),
+                        )
+                      : Icon(icon, size: 26, color: KColors.textPrimary),
+                ),
               ),
-            ),
-          ],
-        ),
-        if (working) ...[
-          const SizedBox(height: 12),
-          const LinearProgressIndicator(),
-        ],
-        if (os.error case final e? when !working) ...[
-          const SizedBox(height: 8),
-          CalmErrorText(
-            l.serverOsLastError(e),
-            textKey: const ValueKey('server-os-last-error'),
-            style: theme.textTheme.bodySmall,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        headline,
+                        key: const ValueKey('server-os-state'),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (os.version case final v?) l.serverOsVersion(v),
+                        if (os.lastCheck case final t?)
+                          l.serverOsChecked(_when(t)),
+                      ].join('. '),
+                      key: const ValueKey('server-os-version'),
+                      style: rowDetailStyle(context),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
+        if (os.error case final e? when !working)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: CalmErrorText(
+              l.serverOsLastError(e),
+              textKey: const ValueKey('server-os-last-error'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
         // Nothing to press until it is done.
         if (!working) ...[
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              if (waits)
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                if (waits)
+                  KButton(
+                    key: const ValueKey('server-os-install'),
+                    primary: true,
+                    icon: Icons.system_update_alt_rounded,
+                    label: l.serverOsInstall,
+                    onPressed: idle
+                        ? () => _restart(
+                            ServerOsAction.install,
+                            l.serverOsInstallConfirm(os.availableVersion ?? ''),
+                          )
+                        : null,
+                  ),
+                if (os.installLater)
+                  KButton(
+                    key: const ValueKey('server-os-cancel'),
+                    icon: Icons.event_busy,
+                    label: l.serverOsCancel,
+                    onPressed: idle
+                        ? () => _run((s) => s.osUpdateDo(ServerOsAction.cancel))
+                        : null,
+                  )
+                else if (waits)
+                  KButton(
+                    key: const ValueKey('server-os-later'),
+                    icon: Icons.schedule,
+                    label: l.serverOsInstallLater(from, to),
+                    onPressed: idle
+                        ? () => _run(
+                            (s) => s.osUpdateDo(ServerOsAction.installLater),
+                          )
+                        : null,
+                  ),
                 KButton(
-                  key: const ValueKey('server-os-install'),
-                  primary: true,
-                  icon: Icons.system_update_alt,
-                  label: l.serverOsInstall,
+                  key: const ValueKey('server-os-check'),
+                  icon: Icons.refresh_rounded,
+                  label: l.serverOsCheck,
                   onPressed: idle
-                      ? () => _restart(
-                          ServerOsAction.install,
-                          l.serverOsInstallConfirm(os.availableVersion ?? ''),
-                        )
+                      ? () => _run((s) => s.osUpdateDo(ServerOsAction.check))
                       : null,
                 ),
-              if (os.installLater)
-                KButton(
-                  key: const ValueKey('server-os-cancel'),
-                  icon: Icons.event_busy,
-                  label: l.serverOsCancel,
-                  onPressed: idle
-                      ? () => _run((s) => s.osUpdateDo(ServerOsAction.cancel))
-                      : null,
-                )
-              else if (waits)
-                KButton(
-                  key: const ValueKey('server-os-later'),
-                  icon: Icons.schedule,
-                  label: l.serverOsInstallLater(from, to),
-                  onPressed: idle
-                      ? () => _run(
-                          (s) => s.osUpdateDo(ServerOsAction.installLater),
-                        )
-                      : null,
-                ),
-              KButton(
-                key: const ValueKey('server-os-check'),
-                icon: Icons.refresh,
-                label: l.serverOsCheck,
-                onPressed: idle
-                    ? () => _run((s) => s.osUpdateDo(ServerOsAction.check))
-                    : null,
-              ),
-              if (os.previousVersion case final previous?
-                  when os.state != ServerOsState.rollbackQueued)
-                KButton(
-                  key: const ValueKey('server-os-rollback'),
-                  icon: Icons.history,
-                  label: l.serverOsRollback(previous),
-                  onPressed: idle
-                      ? () => _restart(
-                          ServerOsAction.rollback,
-                          l.serverOsRollbackConfirm(previous),
-                        )
-                      : null,
-                ),
-            ],
+              ],
+            ),
           ),
         ],
         const SizedBox(height: 12),
@@ -399,9 +402,23 @@ class _ServerOsSectionState extends State<ServerOsSection> {
             if (idle) unawaited(_run((s) => s.setOsUpdate(channel: v)));
           },
         ),
+        // Seldom needed: a row at the end, not a button beside «Install».
+        if (os.previousVersion case final previous?
+            when !working && os.state != ServerOsState.rollbackQueued)
+          SettingsTile(
+            key: const ValueKey('server-os-rollback'),
+            icon: Icons.history_rounded,
+            title: l.serverOsRollback(previous),
+            onTap: idle
+                ? () => _restart(
+                    ServerOsAction.rollback,
+                    l.serverOsRollbackConfirm(previous),
+                  )
+                : null,
+          ),
         if (_error case final e?)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: CalmErrorText(
               e,
               textKey: const ValueKey('server-os-error'),

@@ -32,6 +32,18 @@ IconData deviceIcon(SyncDeviceKind kind) => switch (kind) {
   SyncDeviceKind.server => Icons.dns_rounded,
 };
 
+/// The device the app runs on.
+SyncDeviceKind thisDeviceKind(BuildContext context) {
+  final d = KDensity.of(context);
+  return d.isTv
+      ? SyncDeviceKind.tv
+      : d.isDesktop
+      ? SyncDeviceKind.desktop
+      : d.isCompact(context)
+      ? SyncDeviceKind.phone
+      : SyncDeviceKind.tablet;
+}
+
 class DeviceArt extends StatelessWidget {
   const DeviceArt({
     super.key,
@@ -570,4 +582,37 @@ class _PathPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PathPainter old) =>
       old.state != state || old.open != open || old.still != still;
+}
+
+/// A code to compare on two screens or to type on the other one: large, in
+/// groups, on a quiet plate.
+class CodePlate extends StatelessWidget {
+  const CodePlate(this.code, {super.key, this.textKey});
+
+  final String code;
+  final Key? textKey;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    heightFactor: 1,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      decoration: BoxDecoration(
+        color: KColors.overlay(.08),
+        borderRadius: BorderRadius.circular(KDensity.of(context).controlRadius),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          code,
+          key: textKey,
+          maxLines: 1,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+            letterSpacing: 3,
+          ),
+        ),
+      ),
+    ),
+  );
 }
