@@ -247,7 +247,7 @@ Future<void> _frame(WidgetTester t, String name) async {
   if (dir.isEmpty) return;
   // The clock of a test runs fast: the screen is not left alone (TV-003).
   if (name.contains('tv') && find.byType(PlayerScreen).evaluate().isEmpty) {
-    await t.sendKeyEvent(LogicalKeyboardKey.f13);
+    await t.sendKeyEvent(LogicalKeyboardKey.f12);
   }
   await settle(t, 4);
   await precacheScreen(t);

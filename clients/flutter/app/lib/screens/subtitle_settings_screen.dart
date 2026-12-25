@@ -549,12 +549,7 @@ class _Choice extends StatelessWidget {
               Expanded(child: Text(title, style: theme.titleMedium)),
               if (value case final v?)
                 ExcludeSemantics(
-                  child: Text(
-                    v,
-                    style: theme.bodyMedium?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
-                  ),
+                  child: Text(v, style: settingsAnswerStyle(context)),
                 ),
             ],
           ),
