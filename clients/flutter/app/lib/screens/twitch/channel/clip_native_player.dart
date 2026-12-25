@@ -23,7 +23,11 @@ import '../../../twitch/twitch_native.dart';
 import '../../../widgets/dialog_option.dart';
 import '../twitch_player_screen.dart' show qualityLabel;
 import '../twitch_widgets.dart' show showOpenOnTwitch;
-import '../../../widgets/k_overlays.dart';
+import '../../../widgets/focusable.dart';
+import '../../../widgets/k_waiting.dart';
+import '../../detail_actions.dart';
+import '../../detail_sections.dart' show GlassBackButton;
+import '../stream_parts.dart' show boxOf;
 
 /// The clip [clip] in the native player over [source]. [onEmbed]: the
 /// clip embed replaces this screen (the core said it may play the clip).
@@ -127,37 +131,35 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
     );
   }
 
-  Future<void> _chooseQuality(BuildContext context) async {
-    final stream = _stream;
-    if (stream == null) return;
+  Future<void> _options(BuildContext context, Rect? anchor) {
     final l = context.l10n;
-    final picked = await showKDialog<TwitchQuality>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        key: const ValueKey('twitch-clip-quality-dialog'),
-        title: Text(l.twitchPlayerQuality),
-        children: [
-          for (final q in stream.qualities)
-            DialogOption(
-              key: ValueKey('twitch-clip-quality-${q.id}'),
-              onPressed: () => Navigator.pop(context, q),
-              child: Row(
-                children: [
-                  Icon(
-                    q == _quality
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(qualityLabel(l, q))),
-                ],
+    final qualities = _stream?.qualities ?? const <TwitchQuality>[];
+    return showDetailMenu(
+      context,
+      label: l.twitchPlayerOptions,
+      anchor: anchor,
+      sections: [
+        if (qualities.length > 1)
+          DetailMenuSection(title: l.twitchPlayerQuality, [
+            for (final q in qualities)
+              DetailMenuEntry(
+                key: ValueKey('twitch-clip-quality-${q.id}'),
+                icon: Icons.check_rounded,
+                selected: q == _quality,
+                label: qualityLabel(l, q),
+                onPick: () => setQuality(q),
               ),
-            ),
-        ],
-      ),
+          ]),
+        DetailMenuSection([
+          DetailMenuEntry(
+            key: const ValueKey('twitch-clip-native-open-on-twitch'),
+            icon: Icons.open_in_new_rounded,
+            label: l.twitchOpenOnTwitch,
+            onPick: () => showOpenOnTwitch(context, widget.clip.url),
+          ),
+        ]),
+      ],
     );
-    if (picked != null) await setQuality(picked);
   }
 
   @override
@@ -194,7 +196,7 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
     } else if (session == null || q == null) {
       body = const Center(
         key: ValueKey('twitch-clip-native-loading'),
-        child: CircularProgressIndicator(),
+        child: KWaiting(size: 48),
       );
     } else {
       body = PlayerScreen(
@@ -216,20 +218,16 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
         sleepTimer: _services.sleepTimer,
         sleepEndOfItem: false,
         osdActions: (context) => [
-          if ((_stream?.qualities.length ?? 0) > 1)
-            TextButton.icon(
-              key: const ValueKey('twitch-clip-quality'),
-              style: TextButton.styleFrom(foregroundColor: KColors.onArt),
-              onPressed: () => _chooseQuality(context),
-              icon: const Icon(Icons.high_quality_rounded),
-              label: Text(qualityLabel(l, q)),
+          OnGlass(
+            child: Builder(
+              builder: (context) => DetailRoundButton(
+                key: const ValueKey('twitch-clip-options'),
+                label: l.twitchPlayerOptions,
+                icon: Icons.tune_rounded,
+                onPressed: () =>
+                    unawaited(_options(this.context, boxOf(context))),
+              ),
             ),
-          IconButton(
-            key: const ValueKey('twitch-clip-native-open-on-twitch'),
-            color: KColors.onArt,
-            tooltip: l.twitchOpenOnTwitch,
-            icon: const Icon(Icons.open_in_new),
-            onPressed: () => showOpenOnTwitch(context, clip.url),
           ),
         ],
       );
@@ -256,57 +254,57 @@ class _ClipFailed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return SafeArea(
-      child: Stack(
-        children: [
-          Align(
-            alignment: Alignment.topLeft,
-            child: IconButton(
+    return Stack(
+      children: [
+        Center(
+          key: const ValueKey('twitch-clip-native-failed'),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 72, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: KColors.onArt),
+                ),
+                const SizedBox(height: 22),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    KButton(
+                      key: const ValueKey('twitch-clip-native-retry'),
+                      autofocus: true,
+                      primary: true,
+                      icon: Icons.refresh_rounded,
+                      onPressed: onRetry,
+                      label: l.twitchPlayerRetry,
+                    ),
+                    KButton(
+                      key: const ValueKey('twitch-clip-native-open'),
+                      onPressed: onOpen,
+                      label: l.twitchOpenOnTwitch,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(KDensity.of(context).isPhone ? 12 : 24),
+            child: GlassBackButton(
               key: const ValueKey('twitch-clip-native-back'),
               tooltip: l.commonBack,
-              color: KColors.onArt,
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: const BackButtonIcon(),
             ),
           ),
-          Center(
-            key: const ValueKey('twitch-clip-native-failed'),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyLarge
-                        ?.copyWith(color: KColors.onArt),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      FilledButton(
-                        key: const ValueKey('twitch-clip-native-retry'),
-                        autofocus: true,
-                        onPressed: onRetry,
-                        child: Text(l.twitchPlayerRetry),
-                      ),
-                      OutlinedButton(
-                        key: const ValueKey('twitch-clip-native-open'),
-                        onPressed: onOpen,
-                        child: Text(l.twitchOpenOnTwitch),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

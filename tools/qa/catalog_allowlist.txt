@@ -34,6 +34,7 @@ book-speed-value  # DSN-054: the speed under the thumb, text
 book-title  # book title text
 browser-breadcrumbs  # container of the breadcrumbs; crumbs cited as browser-crumb-*
 browser-scroll  # scroll view of the file browser
+choice-*  # tick of a choice in a menu of a chip (DSN-054); the choices have their own keys
 connection-status-channel-*  # UI-053: sync channel status text
 connection-status-folder-outbox  # UI-053: folder outbox count text, cited as SRC-158
 connection-status-history  # UI-053: section container
@@ -207,6 +208,8 @@ smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 stage-scroll  # DSN-054: scroll view of Now Playing with large text
+stream-art-*-*  # picture of the large stream over a page (DSN-054)
+stream-hero-tap  # the same picture as a target of the mouse and finger (DSN-054); the action is cited as TWI-830
 subsearch-*  # subtitle search panel view keyed by the file uri
 subtitles-page  # DSN-054: scrolling content of the subtitle style
 title-*  # rebuilds a title page whose title was corrected, not interactive
@@ -233,6 +236,7 @@ twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is 
 twitch-downloads-later  # placeholder info text, no action
 twitch-downloads-page  # downloads page scaffold
 twitch-embed-surface-*  # embed WebView subtree container
+twitch-lead-viewers-*  # viewer count of the large stream (DSN-054)
 twitch-panel-grid  # columns of the channel's panels (DSN-047)
 twitch-player  # native player page scaffold
 twitch-player-loading  # loading spinner
@@ -240,6 +244,7 @@ twitch-player-video  # video subtree container
 twitch-playthrough-parts  # row container of a playthrough's parts (TWI-190)
 twitch-record-live-busy  # spinner while a recording starts (TWI-035)
 twitch-record-live-recording  # row of the recording indicator; its parts are cited as TWI-182, TWI-183
+twitch-remote-chat-page  # keeps the chat in place when the light behind it changes (DSN-054)
 twitch-replay-loading  # spinner of the VOD chat replay until the first lines (TWI-016)
 twitch-rule-page-*  # record rule page scaffold
 twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the tappable bubble is cited as TWI-165

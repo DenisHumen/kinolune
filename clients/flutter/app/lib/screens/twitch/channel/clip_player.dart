@@ -30,6 +30,9 @@ import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
 import '../../../services/app_services.dart';
 import '../../../services/external_links.dart';
+import '../../../widgets/focusable.dart';
+import '../../../widgets/k_waiting.dart';
+import '../../../widgets/thing_row.dart' show RowButton;
 import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/twitch_embed.dart';
 import '../../../twitch/twitch_models.dart';
@@ -332,16 +335,19 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
           children: [
             FocusTraversalGroup(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 child: Row(
                   children: [
                     if (!tv)
-                      IconButton(
+                      RowButton(
                         key: const ValueKey('twitch-clip-back'),
-                        tooltip: l.commonBack,
-                        color: KColors.onArt,
+                        label: l.commonBack,
+                        filled: true,
                         onPressed: _back,
-                        icon: const BackButtonIcon(),
+                        icon: Icons.arrow_back_rounded,
                       ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -367,20 +373,18 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
                       ),
                     ),
                     if (!tv)
-                      IconButton(
+                      RowButton(
                         key: const ValueKey('twitch-clip-copy-link'),
-                        tooltip: l.twitchCopyLink,
-                        color: KColors.onArt,
+                        label: l.twitchCopyLink,
                         onPressed: () => copyLink(context, clip.url),
-                        icon: const Icon(Icons.link),
+                        icon: Icons.link_rounded,
                       ),
-                    IconButton(
+                    RowButton(
                       key: const ValueKey('twitch-clip-open-on-twitch'),
-                      tooltip: l.twitchOpenOnTwitch,
-                      color: KColors.onArt,
+                      label: l.twitchOpenOnTwitch,
                       autofocus: tv,
                       onPressed: () => showOpenOnTwitch(context, clip.url),
-                      icon: const Icon(Icons.open_in_new),
+                      icon: Icons.open_in_new_rounded,
                     ),
                   ],
                 ),
@@ -403,7 +407,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
                     const IgnorePointer(
                       child: Center(
                         key: ValueKey('twitch-clip-loading'),
-                        child: CircularProgressIndicator(),
+                        child: KWaiting(size: 48),
                       ),
                     ),
                 ],
@@ -481,7 +485,9 @@ class TwitchClipCodecNotice extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: KColors.scrimStrong,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(
+                      KDensity.of(context).controlRadius,
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -495,11 +501,10 @@ class TwitchClipCodecNotice extends StatelessWidget {
                           ),
                         ),
                       ),
-                      IconButton(
+                      RowButton(
                         key: const ValueKey('twitch-clip-codec-copy'),
-                        tooltip: l.twitchClipCodecCopy,
-                        color: KColors.onArt,
-                        icon: const Icon(Icons.copy_rounded),
+                        label: l.twitchClipCodecCopy,
+                        icon: Icons.copy_rounded,
                         onPressed: () => unawaited(_copy(context, command)),
                       ),
                     ],
@@ -507,12 +512,13 @@ class TwitchClipCodecNotice extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
-              FilledButton.icon(
+              KButton(
                 key: const ValueKey('twitch-clip-codec-open'),
                 autofocus: true,
+                primary: true,
                 onPressed: () => showOpenOnTwitch(context, url),
-                icon: const Icon(Icons.open_in_new),
-                label: Text(l.twitchOpenOnTwitch),
+                icon: Icons.open_in_new_rounded,
+                label: l.twitchOpenOnTwitch,
               ),
             ],
           ),

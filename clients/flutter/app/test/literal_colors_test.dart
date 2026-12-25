@@ -28,7 +28,6 @@ const _legacy = <String, int>{
   'lib/features/twitch/chat/sent_bubble.dart': 1,
   'lib/profiles/just_watch_screen.dart': 1,
   'lib/screens/subtitle_settings_screen.dart': 2,
-  'lib/screens/twitch/twitch_archive_screens.dart': 1,
   'lib/screens/twitch/twitch_widgets.dart': 8,
   'lib/services/local_profile.dart': 8,
   'lib/shell/app_shell.dart': 1,

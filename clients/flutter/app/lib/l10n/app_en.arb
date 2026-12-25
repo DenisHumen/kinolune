@@ -10901,6 +10901,10 @@
   },
   "twitchChannelWatch": "Watch",
   "twitchChannelWeekClips": "Top clips this week",
+  "twitchChannelsNone": "No channels here with this filter",
+  "@twitchChannelsNone": {
+    "description": "The chosen filter leaves no channels in the list."
+  },
   "twitchChapterAt": "{game} from {time}",
   "@twitchChapterAt": {
     "description": "A chapter on the player's chapter strip (TWI-027): the category and its start; tapping seeks there.",
@@ -11011,6 +11015,10 @@
   "@twitchChatExtraBots": {
     "description": "List of logins the user marks as bots."
   },
+  "twitchChatExtraBotsHint": "Their messages are hidden together with the known bots.",
+  "@twitchChatExtraBotsHint": {
+    "description": "Chat settings, under «Your bots»: what the list does."
+  },
   "twitchChatHideBots": "Hide bots",
   "@twitchChatHideBots": {
     "description": "Switch in the chat settings."
@@ -11044,6 +11052,10 @@
   "twitchChatKeywords": "Highlight words",
   "@twitchChatKeywords": {
     "description": "List of words that highlight a chat message."
+  },
+  "twitchChatKeywordsHint": "Messages with these words stand out and are kept under “Mentions”.",
+  "@twitchChatKeywordsHint": {
+    "description": "Chat settings, under «Highlight words»: what the list does."
   },
   "twitchChatListEmpty": "Empty",
   "@twitchChatListEmpty": {
@@ -11170,6 +11182,15 @@
       "item": {
         "type": "String",
         "example": "some_user"
+      }
+    }
+  },
+  "twitchChatRemoved": "“{item}” removed",
+  "@twitchChatRemoved": {
+    "description": "Chat settings, snack bar after a word or a name was taken off a list, with «Undo».",
+    "placeholders": {
+      "item": {
+        "type": "String"
       }
     }
   },
@@ -11435,6 +11456,10 @@
   "@twitchChatWords": {
     "description": "Section of the chat settings."
   },
+  "twitchChatWordsHint": "The word is masked, or the whole message is hidden.",
+  "@twitchChatWordsHint": {
+    "description": "Chat settings, under «Word filter»: what the list does."
+  },
   "twitchClip": "Clip",
   "@twitchClip": {
     "description": "Button on the live player that makes a Twitch clip (TWI-040)."
@@ -11614,6 +11639,10 @@
   "twitchFavoritesEmptyTitle": "No favorite channels yet",
   "twitchFilterAll": "All",
   "twitchFilterLive": "Live",
+  "twitchFilterName": "Show",
+  "@twitchFilterName": {
+    "description": "Name of the choice «All / Live / Offline» over the list of channels, for screen readers and as the title of its menu."
+  },
   "twitchFilterOffline": "Offline",
   "twitchFollow": "Follow",
   "twitchFollowOpened": "{name} is in your Kinolune favorites. Press «Follow» on Twitch and come back — the button will update.",
@@ -11649,6 +11678,10 @@
   "twitchLanguageAll": "All languages",
   "@twitchLanguageAll": {
     "description": "TWI-034: the broadcast language filter off."
+  },
+  "twitchLanguageName": "Broadcast language",
+  "@twitchLanguageName": {
+    "description": "Name of the choice of the broadcast language on a category page, for screen readers and as the title of its menu."
   },
   "twitchLanguageOther": "Other language",
   "@twitchLanguageOther": {
@@ -11873,6 +11906,14 @@
   "@twitchMultiviewHint": {
     "description": "Multiview: hint in the top bar (TWI-022)."
   },
+  "twitchMultiviewHintTouch": "Tap a stream to hear it",
+  "@twitchMultiviewHintTouch": {
+    "description": "Multiview on a tablet: hint in the top bar (DSN-054)."
+  },
+  "twitchMultiviewHintTv": "Press OK on a stream to hear it",
+  "@twitchMultiviewHintTv": {
+    "description": "Multiview on a TV: hint in the top bar (DSN-054)."
+  },
   "twitchMultiviewLayoutFocus": "One big",
   "@twitchMultiviewLayoutFocus": {
     "description": "Multiview layout: one big tile and small ones (TWI-022)."
@@ -11942,6 +11983,14 @@
   "twitchNoClips": "No clips",
   "twitchNoSchedule": "No schedule",
   "twitchNoVods": "No videos",
+  "twitchNobodyLive": "Nobody is live right now",
+  "@twitchNobodyLive": {
+    "description": "Streams home, title: nobody the user follows is on air."
+  },
+  "twitchNobodyLiveHint": "When one of your channels goes live, it lights up here.",
+  "@twitchNobodyLiveHint": {
+    "description": "Streams home, under «Nobody is live right now»."
+  },
   "twitchNotResolved": "Waiting for Twitch",
   "@twitchNotResolved": {
     "description": "Status of a channel added by name that Twitch has not confirmed yet (no sign-in)."
@@ -12060,6 +12109,10 @@
         "example": "some_streamer"
       }
     }
+  },
+  "twitchPlayerOptions": "Quality and options",
+  "@twitchPlayerOptions": {
+    "description": "The button of the stream player that opens quality, latency, clip and recording in one menu."
   },
   "twitchPlayerQuality": "Quality",
   "@twitchPlayerQuality": {
@@ -12522,6 +12575,14 @@
       }
     }
   },
+  "twitchRuleKeepEvery": "every broadcast",
+  "@twitchRuleKeepEvery": {
+    "description": "Part of the auto-record sentence: every broadcast is kept."
+  },
+  "twitchRuleKeepForever": "any time",
+  "@twitchRuleKeepForever": {
+    "description": "Part of the auto-record sentence: recordings are never deleted by their age."
+  },
   "twitchRuleKeepLast": "Last broadcasts",
   "twitchRuleKeepLastValue": "{count, plural, one{The last {count}} other{The last {count}}}",
   "@twitchRuleKeepLastValue": {
@@ -12533,11 +12594,33 @@
   },
   "twitchRuleOffHint": "Off",
   "twitchRuleOnHint": "New broadcasts are recorded while the app runs",
+  "twitchRuleOtherNumber": "Another number…",
+  "@twitchRuleOtherNumber": {
+    "description": "The last entry of the menu with numbers of broadcasts or days: asks for another number."
+  },
   "twitchRuleQuality": "Quality",
   "twitchRuleQualityAudio": "Audio only",
   "twitchRuleQualityBest": "Best",
   "twitchRuleRetention": "Keep",
   "twitchRuleRetentionSubtitle": "Older recordings go to the trash for 7 days",
+  "twitchRuleSentence": "Record in quality {quality} {chat} and keep {last} for {days}",
+  "@twitchRuleSentence": {
+    "description": "The auto-record rule of a channel as one sentence. Each placeholder is a button that changes it: the quality («Best»), the chat («with chat»), how many broadcasts are kept («The last 10»), how long («14 days»).",
+    "placeholders": {
+      "quality": {
+        "type": "String"
+      },
+      "chat": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
   "twitchRuleTitle": "Record {name}",
   "@twitchRuleTitle": {
     "placeholders": {
@@ -12545,6 +12628,14 @@
         "type": "String"
       }
     }
+  },
+  "twitchRuleWithChat": "with chat",
+  "@twitchRuleWithChat": {
+    "description": "Part of the auto-record sentence: the chat is saved next to the video."
+  },
+  "twitchRuleWithoutChat": "without chat",
+  "@twitchRuleWithoutChat": {
+    "description": "Part of the auto-record sentence: the chat is not saved."
   },
   "twitchSearchCategories": "Categories",
   "twitchSearchChannels": "Channels",
@@ -12670,6 +12761,10 @@
         "type": "String"
       }
     }
+  },
+  "twitchWaiting": "Loading streams",
+  "@twitchWaiting": {
+    "description": "Screen readers: streams, categories or videos are being loaded."
   },
   "twitchWatchLive": "Watch live",
   "twitchWatchOnTwitch": "Watch on Twitch",

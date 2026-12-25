@@ -443,9 +443,10 @@ class FakeTwitchArchive implements TwitchArchive {
 
     final dir = render(folder, ' [v2290012345]', '');
     final v =
-        '${render(vod, ' [v2290012345]', 'Elden Ring, Hades II')}'
+        '${render(vod, ' [v2290012345]', 'Starfall Tactics, Neon Drift')}'
         ' [v2290012345]';
-    final l = '${render(live, ' [s51234567890]', 'Elden Ring')} [s51234567890]';
+    final l =
+        '${render(live, ' [s51234567890]', 'Starfall Tactics')} [s51234567890]';
     return ('$dir/$v/$v.mkv', '$dir/$l/$l.mkv');
   }
 

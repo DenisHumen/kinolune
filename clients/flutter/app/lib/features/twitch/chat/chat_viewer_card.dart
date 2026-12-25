@@ -14,6 +14,8 @@ import 'chat_controller.dart';
 import 'chat_model.dart';
 import 'chat_view.dart';
 import 'name_color.dart';
+import '../../../widgets/focusable.dart';
+import '../../../widgets/glass_pill.dart' show MatteSurface;
 import '../../../widgets/k_overlays.dart';
 
 /// What the viewer picked on the card.
@@ -135,37 +137,51 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
         ),
       ],
     );
+    KButton action(
+      Key key,
+      ChatViewerAction value,
+      IconData icon,
+      String label, {
+      bool primary = false,
+    }) => KButton(
+      key: key,
+      primary: primary,
+      autofocus: primary,
+      icon: icon,
+      label: label,
+      onPressed: () => Navigator.of(context).pop(value),
+    );
     final actions = Wrap(
-      spacing: d.gap / 2,
-      runSpacing: d.gap / 4,
+      spacing: 10,
+      runSpacing: 10,
       children: [
         if (widget.canSend) ...[
-          FilledButton.icon(
-            key: const ValueKey('twitch-viewer-reply'),
-            onPressed: () => Navigator.of(context).pop(ChatViewerAction.reply),
-            icon: const Icon(Icons.reply_rounded),
-            label: Text(l.twitchChatUxReply),
+          action(
+            const ValueKey('twitch-viewer-reply'),
+            ChatViewerAction.reply,
+            Icons.reply_rounded,
+            l.twitchChatUxReply,
+            primary: true,
           ),
-          OutlinedButton.icon(
-            key: const ValueKey('twitch-viewer-mention'),
-            onPressed: () =>
-                Navigator.of(context).pop(ChatViewerAction.mention),
-            icon: const Icon(Icons.alternate_email_rounded),
-            label: Text(l.twitchChatUxMention),
+          action(
+            const ValueKey('twitch-viewer-mention'),
+            ChatViewerAction.mention,
+            Icons.alternate_email_rounded,
+            l.twitchChatUxMention,
           ),
         ],
         if (widget.controller.threadOf(line).length > 1)
-          TextButton.icon(
-            key: const ValueKey('twitch-viewer-thread'),
-            onPressed: () => Navigator.of(context).pop(ChatViewerAction.thread),
-            icon: const Icon(Icons.forum_outlined),
-            label: Text(l.twitchChatThreadOpen),
+          action(
+            const ValueKey('twitch-viewer-thread'),
+            ChatViewerAction.thread,
+            Icons.forum_outlined,
+            l.twitchChatThreadOpen,
           ),
-        TextButton.icon(
-          key: const ValueKey('twitch-viewer-hide'),
-          onPressed: () => Navigator.of(context).pop(ChatViewerAction.hide),
-          icon: const Icon(Icons.visibility_off_outlined),
-          label: Text(l.twitchChatUxHideForMe),
+        action(
+          const ValueKey('twitch-viewer-hide'),
+          ChatViewerAction.hide,
+          Icons.visibility_off_outlined,
+          l.twitchChatUxHideForMe,
         ),
       ],
     );
@@ -175,7 +191,7 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
         key: const ValueKey('twitch-viewer-card'),
         constraints: BoxConstraints(maxHeight: height * .8),
         child: Padding(
-          padding: EdgeInsets.all(d.gap / 2),
+          padding: EdgeInsets.fromLTRB(20, d.isTv ? 24 : 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -188,22 +204,29 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
                   runSpacing: d.gap / 4,
                   children: [
                     for (final b in badges)
-                      Chip(
-                        label: Text(b, style: small),
-                        visualDensity: VisualDensity.compact,
+                      MatteSurface(
+                        borderRadius: BorderRadius.circular(999),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(b, style: small),
+                        ),
                       ),
                   ],
                 ),
               ],
               SizedBox(height: d.gap / 2),
-              Text(
-                l.twitchChatUxViewerSession,
-                style: TextStyle(
-                  color: KColors.accentSoft,
-                  fontWeight: FontWeight.w600,
-                  fontSize: d.type.caption,
+              if (lines.isNotEmpty)
+                Text(
+                  l.twitchChatUxViewerSession,
+                  style: TextStyle(
+                    color: KColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: d.type.caption,
+                  ),
                 ),
-              ),
               Flexible(
                 child: ListView(
                   key: const ValueKey('twitch-viewer-lines'),

@@ -530,9 +530,13 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
+    this.leading,
   });
 
   final IconData icon;
+
+  /// Drawn instead of [icon] (the picture of who it is about).
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final bool value;
@@ -549,6 +553,7 @@ class SettingsSwitchTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsTile(
     icon: icon,
+    leading: leading,
     title: title,
     subtitle: subtitle,
     subtitleLines: 2,

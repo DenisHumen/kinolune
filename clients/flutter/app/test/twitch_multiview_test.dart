@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -456,9 +457,15 @@ void main() {
       );
       expect(streams['charlie'].muted, isTrue);
       // × on the heard tile: its player stops, the sound goes on.
+      // It comes with the mouse; a finger finds it in the menu of the tile.
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(t.getCenter(_tile('alpha')));
+      await settle(t, 2);
       final remove = find.descendant(
         of: _tile('alpha'),
-        matching: find.byIcon(Icons.close),
+        matching: find.byIcon(Icons.close_rounded),
       );
       await t.tap(remove);
       await settle(t, 4);
@@ -510,7 +517,7 @@ void main() {
       // OK on the heard tile: its menu.
       await pressKey(t, LogicalKeyboardKey.select);
       expect(
-        find.byKey(const ValueKey('twitch-multiview-tile-menu')),
+        find.byKey(const ValueKey('twitch-multiview-remove')),
         findsOneWidget,
       );
       await t.tap(find.byKey(const ValueKey('twitch-multiview-remove')));

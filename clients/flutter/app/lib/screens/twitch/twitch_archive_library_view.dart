@@ -17,11 +17,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCrescent;
 
 import '../../integration/library.dart' show Progress;
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
+import '../../shell/film_route.dart' show FilmOrigin, filmRoute;
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_archive_library.dart';
@@ -31,12 +33,16 @@ import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../episode_row.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
-import '../../widgets/liquid_tabs.dart';
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_menu.dart';
 import 'twitch_saved_player.dart';
+import '../../widgets/cards.dart' show EmptyState, KProgressBar;
 import '../../widgets/k_overlays.dart';
+import '../../widgets/k_window.dart';
+import '../../widgets/thing_row.dart';
+import 'stream_parts.dart';
+import 'twitch_widgets.dart' show CoverHead;
 import '../../widgets/named_field.dart';
 
 /// The title of a playthrough: «Прохождение X», «Прохождение X (2)».
@@ -153,14 +159,13 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
     final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
     final lib = _lib;
     final f = _filter;
-    if (widget.loaded && lib.streamers.isEmpty) {
-      return Padding(
-        padding: pad.add(const EdgeInsets.symmetric(vertical: 24)),
-        child: Text(
-          l.twitchArchiveEmptyLibrary,
-          key: const ValueKey('twitch-archive-library-empty'),
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
+    if (!widget.loaded) return const StreamShapes(aspect: 3 / 4, width: 160);
+    if (lib.streamers.isEmpty) {
+      return EmptyState(
+        key: const ValueKey('twitch-archive-library-empty'),
+        icon: Icons.video_library_outlined,
+        picture: PaCrescent(size: d.isTv ? 96 : 120),
+        title: l.twitchArchiveEmptyLibrary,
       );
     }
     final games = lib.games(userId: f.userId);
@@ -179,9 +184,9 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
                   child: TextField(
                     key: const ValueKey('twitch-archive-search'),
                     controller: _search,
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search_rounded),
+                    decoration: searchDecoration(
                       hintText: l.twitchArchiveSearchHint,
+                      prefixIcon: const Icon(Icons.search_rounded),
                       isDense: true,
                     ),
                     onChanged: (q) =>
@@ -190,18 +195,20 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton(
+              RowButton(
                 key: const ValueKey('twitch-archive-calendar'),
-                tooltip: l.twitchArchiveCalendar,
-                icon: const Icon(Icons.calendar_month_outlined),
+                label: l.twitchArchiveCalendar,
+                icon: Icons.calendar_month_outlined,
+                filled: true,
                 onPressed: _pickDay,
               ),
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        if (lib.streamers.length > 1 || day != null)
-          _Pills(
+        const SizedBox(height: 12),
+        // One row of chips: whose, which game, which day.
+        if (lib.streamers.length > 1 || games.length > 1 || day != null)
+          ChipRow(
             children: [
               if (day != null)
                 FilterPill(
@@ -213,64 +220,53 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
                     () => _filter = _filter.copyWith(day: () => null),
                   ),
                 ),
-              // One streamer at a time: the liquid tabs (DSN-039); the day
-              // chip before them is a «remove» action, it stays a pill.
               if (lib.streamers.length > 1)
-                LiquidTabs(
-                  wrap: true,
-                  children: [
-                    LiquidTab(
-                      key: const ValueKey('twitch-archive-streamer-all'),
+                ChoicePill<String?>(
+                  key: const ValueKey('twitch-archive-streamer'),
+                  name: l.twitchTabChannels,
+                  value: f.userId,
+                  choices: [
+                    (
+                      value: null,
                       label: l.twitchArchiveAllStreamers,
-                      selected: f.userId == null,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(
-                          userId: () => null,
-                          gameId: () => null,
-                        ),
-                      ),
+                      key: const ValueKey('twitch-archive-streamer-all'),
                     ),
                     for (final s in lib.streamers)
-                      LiquidTab(
-                        key: ValueKey('twitch-archive-streamer-${s.userId}'),
+                      (
+                        value: s.userId,
                         label: s.channel,
-                        selected: f.userId == s.userId,
-                        onTap: () => setState(
-                          () => _filter = _filter.copyWith(
-                            userId: () => s.userId,
-                            gameId: () => null,
-                          ),
-                        ),
+                        key: ValueKey('twitch-archive-streamer-${s.userId}'),
                       ),
                   ],
-                ),
-            ],
-          ),
-        if (games.length > 1)
-          _Pills(
-            children: [
-              LiquidTabs(
-                wrap: true,
-                children: [
-                  LiquidTab(
-                    key: const ValueKey('twitch-archive-game-all'),
-                    label: l.twitchArchiveAllGames,
-                    selected: f.gameId == null,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(gameId: () => null),
+                  onPicked: (id) => setState(
+                    () => _filter = _filter.copyWith(
+                      userId: () => id,
+                      gameId: () => null,
                     ),
                   ),
-                  for (final (id, name) in games)
-                    LiquidTab(
-                      key: ValueKey('twitch-archive-game-$id'),
-                      label: name ?? l.twitchArchiveUnknownGame(id),
-                      selected: f.gameId == id,
-                      onTap: () => setState(
-                        () => _filter = _filter.copyWith(gameId: () => id),
-                      ),
+                ),
+              if (games.length > 1)
+                ChoicePill<String?>(
+                  key: const ValueKey('twitch-archive-game'),
+                  name: l.twitchCategories,
+                  value: f.gameId,
+                  choices: [
+                    (
+                      value: null,
+                      label: l.twitchArchiveAllGames,
+                      key: const ValueKey('twitch-archive-game-all'),
                     ),
-                ],
-              ),
+                    for (final (id, name) in games)
+                      (
+                        value: id,
+                        label: name ?? l.twitchArchiveUnknownGame(id),
+                        key: ValueKey('twitch-archive-game-$id'),
+                      ),
+                  ],
+                  onPicked: (id) => setState(
+                    () => _filter = _filter.copyWith(gameId: () => id),
+                  ),
+                ),
             ],
           ),
         const SizedBox(height: 4),
@@ -294,15 +290,9 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
     final l = context.l10n;
     if (r.parts.isEmpty && r.other.isEmpty) {
       return [
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: KDensity.of(context).pageInsets.left,
-            vertical: 16,
-          ),
-          child: Text(
-            l.twitchArchiveNoMatches,
-            key: const ValueKey('twitch-archive-no-matches'),
-          ),
+        StreamNote(
+          key: const ValueKey('twitch-archive-no-matches'),
+          text: l.twitchArchiveNoMatches,
         ),
       ];
     }
@@ -384,7 +374,7 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
           d.pageInsets.right,
           8,
         ),
-        child: Text(s.channel, style: theme.textTheme.titleMedium),
+        child: Text(s.channel, style: theme.textTheme.titleLarge),
       ),
       if (s.playthroughs.isNotEmpty)
         EpisodeRow(
@@ -420,27 +410,14 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
           ),
           child: Text(
             l.twitchArchiveOtherStreams,
-            style: theme.textTheme.labelLarge,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: KColors.textSecondary,
+            ),
           ),
         ),
         for (final f in s.other) _otherTile(context, f),
       ],
     ];
-  }
-}
-
-class _Pills extends StatelessWidget {
-  const _Pills({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 0, d.pageInsets.right, 8),
-      child: Wrap(spacing: 8, runSpacing: 8, children: children),
-    );
   }
 }
 
@@ -467,6 +444,23 @@ class _PlaythroughCard extends StatelessWidget {
     final theme = Theme.of(context);
     final p = playthrough;
     final title = playthroughTitle(l, p);
+    // The page grows out of the cover.
+    BuildContext? picture;
+    Widget cover() => Artwork(
+      url: twitchImage(p.boxArtUrl ?? twitchBoxArtTemplate(p.gameId), 285, 380),
+      seed: 'category-${p.gameId}',
+      style: ArtStyle.poster,
+    );
+    void open() {
+      FilmOrigin.mark(
+        picture,
+        _originOf(p),
+        radius: KDensity.of(context).cardRadius,
+        art: (_) => cover(),
+      );
+      onTap();
+    }
+
     return SizedBox(
       width: width,
       child: Column(
@@ -474,25 +468,18 @@ class _PlaythroughCard extends StatelessWidget {
         children: [
           KFocusable(
             focusNode: focusNode,
-            onActivate: onTap,
+            onActivate: open,
+            lift: true,
             semanticLabel: '$title, $status',
-            builder: (context, focused) => AspectRatio(
-              aspectRatio: 3 / 4,
-              child: Artwork(
-                url: twitchImage(
-                  p.boxArtUrl ?? twitchBoxArtTemplate(p.gameId),
-                  285,
-                  380,
-                ),
-                seed: 'category-${p.gameId}',
-                style: ArtStyle.poster,
-              ),
-            ),
+            builder: (context, focused) {
+              picture = context;
+              return AspectRatio(aspectRatio: 3 / 4, child: cover());
+            },
           ),
           const SizedBox(height: 6),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: onTap,
+            onTap: open,
             excludeFromSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -544,64 +531,32 @@ class _PartTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final theme = Theme.of(context);
     final p = progress;
-    return KFocusable(
-      onActivate: onTap,
-      onContextMenu: onMenu,
-      radius: 8,
-      light: false,
-      semanticLabel: '$title, $subtitle',
-      builder: (context, focused) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left,
-          6,
-          d.pageInsets.right,
-          6,
+    final started = p != null && !p.watched && p.durationMs > 0;
+    // A cover of a game stands, a frame of a stream lies.
+    final frame = seed.startsWith('stream-');
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left - 12),
+      child: ThingRow(
+        picture: ThingPicture(
+          icon: p?.watched ?? false
+              ? Icons.check_rounded
+              : Icons.play_arrow_rounded,
+          url: twitchImage(art, frame ? 320 : 90, frame ? 180 : 120),
+          aspect: frame ? 16 / 9 : 3 / 4,
+          seed: seed,
+          size: frame ? null : 56,
+          // Watched to here.
+          progress: started
+              ? (p.positionMs / p.durationMs).clamp(0.0, 1.0)
+              : null,
+          dim: p?.watched ?? false,
         ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 42,
-              height: 56,
-              child: art == null
-                  ? Icon(
-                      Icons.radio_button_checked,
-                      color: KColors.textSecondary,
-                    )
-                  : Artwork(
-                      url: twitchImage(art, 90, 120),
-                      seed: seed,
-                      style: ArtStyle.poster,
-                    ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  if (p != null) ...[
-                    const SizedBox(height: 6),
-                    _ProgressBar(progress: p),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
+        title: title,
+        detail: subtitle,
+        semanticLabel: '$title, $subtitle',
+        onTap: onTap,
+        onMenu: onMenu,
       ),
     );
   }
@@ -620,15 +575,7 @@ class _ProgressBar extends StatelessWidget {
         : p.durationMs <= 0
         ? 0.0
         : (p.positionMs / p.durationMs).clamp(0.0, 1.0);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: LinearProgressIndicator(
-        value: v,
-        minHeight: 3,
-        backgroundColor: KColors.onArt.withValues(alpha: .12),
-        color: KColors.accent,
-      ),
-    );
+    return KProgressBar(value: v);
   }
 }
 
@@ -646,12 +593,18 @@ Future<DateTime?> showArchiveCalendar(
       : sorted.last;
   return showKDialog<DateTime>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => KWindow(
       key: const ValueKey('twitch-archive-calendar-dialog'),
-      title: Text(context.l10n.twitchArchiveCalendar),
-      content: SizedBox(
-        width: 340,
-        height: 360,
+      title: context.l10n.twitchArchiveCalendar,
+      maxWidth: 400,
+      actions: [
+        KButton(
+          onPressed: () => Navigator.of(context).pop(),
+          label: context.l10n.commonCancel,
+        ),
+      ],
+      child: SizedBox(
+        height: 330,
         child: CalendarDatePicker(
           initialDate: initial,
           firstDate: DateTime(sorted.first.year, sorted.first.month),
@@ -662,24 +615,23 @@ Future<DateTime?> showArchiveCalendar(
               Navigator.of(context).pop(DateTime(d.year, d.month, d.day)),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-        ),
-      ],
     ),
   );
 }
 
 // ------------------------------------------------------------ playthrough
 
+String _originOf(TwitchPlaythrough p) => 'twitch-playthrough-${p.id}';
+
+/// The page of [playthrough], out of its cover when that was activated.
 Future<void> openTwitchPlaythrough(
   BuildContext context,
   TwitchPlaythrough playthrough,
 ) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => TwitchPlaythroughScreen(playthrough: playthrough),
+  filmRoute(
+    context,
+    _originOf(playthrough),
+    (_) => TwitchPlaythroughScreen(playthrough: playthrough),
   ),
 );
 
@@ -725,7 +677,6 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
     final run = widget.playthrough;
     final progress = _progress ?? const <String, Progress>{};
     final next = nextPartIndex(run.parts, progress);
@@ -736,105 +687,76 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
     ].where((s) => s.isNotEmpty).join(' – ');
     final cardWidth = d.isPhone ? 260.0 : (d.isTv ? 260.0 : 280.0);
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    return Scaffold(
+    final cover = twitchImage(
+      run.boxArtUrl ?? twitchBoxArtTemplate(run.gameId),
+      285,
+      380,
+    );
+    final title = playthroughTitle(l, run);
+    // How much of the playthrough has been watched.
+    final watched =
+        run.parts
+            .where((x) => progress[x.file.progressKey]?.watched ?? false)
+            .length /
+        run.parts.length;
+    return StreamPage(
       key: const ValueKey('twitch-playthrough-page'),
-      appBar: AppBar(),
-      body: ListView(
-        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
-              0,
-              d.pageInsets.right,
-              16,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: d.isPhone ? 96 : 140,
-                  child: AspectRatio(
-                    aspectRatio: 3 / 4,
-                    child: Artwork(
-                      url: twitchImage(
-                        run.boxArtUrl ?? twitchBoxArtTemplate(run.gameId),
-                        285,
-                        380,
-                      ),
-                      seed: 'category-${run.gameId}',
-                      style: ArtStyle.poster,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        playthroughTitle(l, run),
-                        style: theme.textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(run.channel, style: theme.textTheme.titleSmall),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          l.twitchArchiveParts(run.parts.length),
-                          if (range.isNotEmpty) range,
-                          if (run.gameTime > Duration.zero)
-                            l.twitchArchiveGameTime(run.gameTime.inHours),
-                        ].join(' · '),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        key: const ValueKey('twitch-playthrough-continue'),
-                        onPressed: () => _play(next),
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(
-                          started
-                              ? l.twitchArchiveContinuePart(next + 1)
-                              : l.twitchArchiveStartPart(next + 1),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          EpisodeRow(
-            key: const ValueKey('twitch-playthrough-parts'),
-            count: run.parts.length,
-            cardWidth: cardWidth,
-            cardHeight: cardWidth * 9 / 16 + 76 * textScale,
-            startIndex: _progress == null ? null : next,
-            rangeLabel: (first, last) => (
-              l.showEpisodeRange(first + 1, last + 1),
-              l.showEpisodeRangeLabel(first + 1, last + 1),
-            ),
-            itemBuilder: (context, i, node) => _PartCard(
-              key: ValueKey('twitch-part-${run.parts[i].file.assetId}'),
-              focusNode: node,
-              part: run.parts[i],
-              count: run.parts.length,
-              width: cardWidth,
-              next: i == next && started,
-              progress: progress[run.parts[i].file.progressKey],
-              onTap: () => _play(i),
-              onMenu: (at) => showSavedFileMenu(
-                context,
-                run.parts[i].file,
-                position: at,
-                progress: progress[run.parts[i].file.progressKey],
-                onPlay: () => _play(i),
-              ),
-            ),
-          ),
-        ],
+      title: title,
+      poster: cover,
+      header: CoverHead(
+        cover: cover,
+        seed: 'category-${run.gameId}',
+        kind: run.channel,
+        name: title,
+        facts: [
+          l.twitchArchiveParts(run.parts.length),
+          if (range.isNotEmpty) range,
+          if (run.gameTime > Duration.zero)
+            l.twitchArchiveGameTime(run.gameTime.inHours),
+        ].join(' · '),
+        action: KButton(
+          key: const ValueKey('twitch-playthrough-continue'),
+          primary: true,
+          lens: true,
+          autofocus: true,
+          progress: started ? watched : null,
+          onPressed: () => _play(next),
+          icon: Icons.play_arrow_rounded,
+          label: started
+              ? l.twitchArchiveContinuePart(next + 1)
+              : l.twitchArchiveStartPart(next + 1),
+        ),
       ),
+      children: [
+        EpisodeRow(
+          key: const ValueKey('twitch-playthrough-parts'),
+          count: run.parts.length,
+          cardWidth: cardWidth,
+          cardHeight: cardWidth * 9 / 16 + 76 * textScale,
+          startIndex: _progress == null ? null : next,
+          rangeLabel: (first, last) => (
+            l.showEpisodeRange(first + 1, last + 1),
+            l.showEpisodeRangeLabel(first + 1, last + 1),
+          ),
+          itemBuilder: (context, i, node) => _PartCard(
+            key: ValueKey('twitch-part-${run.parts[i].file.assetId}'),
+            focusNode: node,
+            part: run.parts[i],
+            count: run.parts.length,
+            width: cardWidth,
+            next: i == next && started,
+            progress: progress[run.parts[i].file.progressKey],
+            onTap: () => _play(i),
+            onMenu: (at) => showSavedFileMenu(
+              context,
+              run.parts[i].file,
+              position: at,
+              progress: progress[run.parts[i].file.progressKey],
+              onPlay: () => _play(i),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -880,55 +802,36 @@ class _PartCard extends StatelessWidget {
             focusNode: focusNode,
             onActivate: onTap,
             onContextMenu: onMenu,
+            lift: true,
             semanticLabel: '$label, ${f.title}',
             builder: (context, focused) => AspectRatio(
               aspectRatio: 16 / 9,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                    KDensity.of(context).cardRadius,
-                  ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      KColors.accent.withValues(alpha: next ? .55 : .28),
-                      KColors.bgBase,
-                    ],
-                  ),
-                  border: next
-                      ? Border.all(color: KColors.accent, width: 2)
-                      : null,
-                ),
+              child: ColoredBox(
+                color: KColors.bgElevated2,
                 child: Stack(
                   children: [
                     // TWI-028: the cover saved with the stream, offline.
                     if (f.thumbnailPath case final cover?)
                       Positioned.fill(
                         key: ValueKey('twitch-part-cover-${f.assetId}'),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            KDensity.of(context).cardRadius,
-                          ),
-                          child: Opacity(
-                            opacity: .55,
-                            child: Artwork(
-                              url: cover,
-                              seed: 'stream-${f.assetId}',
-                              style: ArtStyle.backdrop,
+                        child: Artwork(
+                          url: cover,
+                          seed: 'stream-${f.assetId}',
+                          style: ArtStyle.backdrop,
+                        ),
+                      )
+                    else
+                      Center(
+                        child: Text(
+                          '${part.number}',
+                          style: theme.textTheme.displayMedium?.copyWith(
+                            color: KColors.onArt.withValues(
+                              alpha: next ? .95 : .6,
                             ),
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                    Center(
-                      child: Text(
-                        '${part.number}',
-                        style: theme.textTheme.displayMedium?.copyWith(
-                          color: KColors.onArt.withValues(alpha: .9),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
                     if (p?.watched ?? false)
                       const Positioned(
                         right: 8,
@@ -942,17 +845,14 @@ class _PartCard extends StatelessWidget {
                     if (f.duration case final du?)
                       Positioned(
                         right: 8,
-                        bottom: 10,
-                        child: Text(
-                          archiveDuration(du),
-                          style: theme.textTheme.labelSmall,
-                        ),
+                        bottom: p == null || p.watched ? 8 : 14,
+                        child: ArtMark(child: Text(archiveDuration(du))),
                       ),
                     if (p != null && !p.watched)
                       Positioned(
                         left: 8,
                         right: 8,
-                        bottom: 4,
+                        bottom: 6,
                         child: _ProgressBar(progress: p),
                       ),
                   ],

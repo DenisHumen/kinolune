@@ -21,6 +21,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
+import 'package:kinolune/widgets/focusable.dart' show KFocusable;
 import 'package:material_ui/material_ui.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
@@ -337,13 +338,13 @@ void main() {
       expect(feed.sent, ['good luck']);
       expect(tester.widget<TextField>(input).controller!.text, isEmpty);
       expect(tester.widget<Text>(notice).data, en.twitchChatSlowWait(3));
-      expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
+      expect(tester.widget<KFocusable>(sendButton).onActivate, isNull);
 
       await tester.pump(const Duration(seconds: 1));
       expect(tester.widget<Text>(notice).data, en.twitchChatSlowWait(2));
       await tester.pump(const Duration(seconds: 2));
       expect(notice, findsNothing);
-      expect(tester.widget<IconButton>(sendButton).onPressed, isNotNull);
+      expect(tester.widget<KFocusable>(sendButton).onActivate, isNotNull);
     });
 
     testWidgets("Twitch's drop reasons, localised", (tester) async {
@@ -426,8 +427,11 @@ void main() {
       await tester.pump();
       await tester.longPress(find.textContaining('buy my stuff'));
       await tester.pumpAndSettle();
-      expect(find.text(en.twitchChatMentionUser('noisy_otter')), findsOne);
-      await tester.tap(find.text(en.twitchChatBlockUser('noisy_otter')));
+      expect(
+        find.byKey(const ValueKey('twitch-chat-action-mention')),
+        findsOne,
+      );
+      await tester.tap(find.byKey(const ValueKey('twitch-chat-action-block')));
       await tester.pumpAndSettle();
       expect(saved.single.blocked, ['noisy_otter']);
       expect(feed.filters!.blocked, ['noisy_otter']);
@@ -442,7 +446,9 @@ void main() {
       await tester.pump();
       await tester.longPress(find.textContaining('hello'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(en.twitchChatMentionUser('lunafox')));
+      await tester.tap(
+        find.byKey(const ValueKey('twitch-chat-action-mention')),
+      );
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(input).controller!.text, '@lunafox ');
     });

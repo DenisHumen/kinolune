@@ -19,6 +19,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:kinolune/widgets/round_photo.dart';
+import 'package:kinolune/screens/detail_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -251,9 +252,13 @@ void main() {
           testApp(services, section: Section.twitch, formFactor: form),
         );
         await settle(t);
-        final name = find.byKey(const ValueKey('twitch-account-name'));
-        expect(name, findsOneWidget);
-        expect(t.widget<Text>(name).data, 'Demo_Viewer');
+        // The name is said by the picture and stands over its menu.
+        String said() => t
+            .widget<DetailRoundButton>(
+              find.byKey(const ValueKey('twitch-account')),
+            )
+            .label;
+        expect(said(), contains('Demo_Viewer'));
         expect(
           find.byKey(const ValueKey('twitch-account-avatar')),
           findsOneWidget,
@@ -269,9 +274,10 @@ void main() {
         );
         await t.tap(find.byKey(const ValueKey('twitch-account')));
         await settle(t, 4);
+        expect(find.text('Demo_Viewer'), findsOneWidget);
         await t.tap(find.text('Update name and avatar'));
         await settle(t, 6);
-        expect(find.text('Viewer_Renamed'), findsOneWidget);
+        expect(said(), contains('Viewer_Renamed'));
         await t.pumpWidget(const SizedBox());
         await settle(t, 2);
       });

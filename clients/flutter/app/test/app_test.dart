@@ -280,19 +280,39 @@ void main() {
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
       expect(tester.takeException(), isNull);
-      final save = find.byKey(const ValueKey('settings-anidb-save'));
-      await Scrollable.ensureVisible(tester.element(save), alignment: .5);
+      // DSN-054: the keys have a page of their own, a field is kept when it
+      // is left.
+      final open = find.byKey(const ValueKey('settings-keys-open'));
+      await Scrollable.ensureVisible(tester.element(open), alignment: .5);
       await tester.pump();
-      await tester.tap(save);
-      await settle(tester, 3);
-      expect(find.text('AniDB account removed'), findsNothing);
+      await tester.tap(open);
+      await settle(tester, 8);
+      final user = find.byKey(const ValueKey('settings-anidb-user'));
+      final password = find.byKey(const ValueKey('settings-anidb-password'));
+      await Scrollable.ensureVisible(tester.element(user), alignment: .5);
+      await settle(tester, 2);
+      expect(tester.widget<TextField>(user).controller!.text, isEmpty);
 
-      // The empty fields were never filled: saving reads the account first.
-      store.locked = false;
-      await tester.tap(save);
-      await settle(tester, 3);
+      // Typed while the keychain is locked: said, and nothing is lost.
+      await tester.enterText(user, 'other');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(tester, 4);
+      expect(
+        find.textContaining('the system keychain is unavailable'),
+        findsOneWidget,
+      );
       expect(store.values[SecureStore.anidbUser], 'viewer');
       expect(store.values[SecureStore.anidbPassword], 'kept');
+
+      // The empty password was never filled: saving reads the account first.
+      store.locked = false;
+      await tester.showKeyboard(user);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(tester, 4);
+      expect(store.values[SecureStore.anidbUser], 'other');
+      expect(store.values[SecureStore.anidbPassword], 'kept');
+      expect(tester.widget<TextField>(password).controller!.text, 'kept');
     }, skip: !AppServices.anidbAvailable);
   });
 
