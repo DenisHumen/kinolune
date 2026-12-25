@@ -279,7 +279,8 @@ void main() {
       await capture(t, 'twi-019-kid/01-parent-streams-with-recordings');
     }
 
-    await s.profileControl.switchTo(kid(s));
+    // The services were made in real time: so is what waits for them.
+    await t.runAsync(() => s.profileControl.switchTo(kid(s)));
     await settle(t, 8);
     t.state<AppShellState>(find.byType(AppShell)).select(Section.twitch);
     await settle(t, 6);

@@ -7,6 +7,7 @@ library;
 
 export 'src/ai_fallback.dart';
 export 'src/airing.dart';
+export 'src/for_you.dart' hide forYouReasonOf;
 export 'src/franchise.dart';
 export 'src/anime_db.dart';
 export 'src/audiobooks.dart';

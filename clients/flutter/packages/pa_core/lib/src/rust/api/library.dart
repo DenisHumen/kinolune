@@ -13,6 +13,7 @@ import 'disc.dart';
 import 'episodes.dart';
 import 'files.dart';
 import 'folder_rules.dart';
+import 'for_you.dart';
 import 'franchise.dart';
 import 'hash_dataset.dart';
 import 'knowledge.dart';
@@ -181,6 +182,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<bool> clearPersonalProgress({
     required PlatformInt64 id,
     required PlatformInt64 fileId,
+  });
+
+  /// «Очистить историю подборок». A supervised profile needs the parent
+  /// token.
+  Future<void> clearRecommendations({
+    required PlatformInt64 atMs,
+    String? parentToken,
   });
 
   Future<List<CoreItem>> collectionItems({required PlatformInt64 id});
@@ -451,6 +459,16 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// rules.
   Future<CoreFolderRules> folderRules({required String itemId});
 
+  /// The row «Для вас сейчас», up to `limit` cards. Other calls do not
+  /// wait for it.
+  Future<CoreForYou> forYou({required CoreMoment moment, required int limit});
+
+  /// These cards were on the screen.
+  Future<void> forYouShown({
+    required List<String> itemIds,
+    required CoreMoment moment,
+  });
+
   /// «Забыть правило папки»: the folder rules of an item's work go here
   /// and on the family's devices; decisions already made stay. Returns
   /// how many went.
@@ -478,6 +496,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Imports a `pa_library` v0 database (read-only; renaming it is the
   /// caller's job). Safe to repeat.
   Future<CoreImportReport> importV0({required String path});
+
+  /// «Отменить»: as if the mark had never been.
+  Future<bool> interestedAgain({required String itemId});
+
+  /// «Вернуть все»: how many titles came back. A supervised profile needs
+  /// the parent token.
+  Future<int> interestedAgainAll({String? parentToken});
 
   Future<bool> isFavorite({required String itemId});
 
@@ -591,6 +616,13 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// Music tracks with album, credits, format and play counts, by artist,
   /// album, disc and track number.
   Future<List<CoreMusicTrack>> musicTracks();
+
+  /// «Не интересно»; with `similar` «Меньше похожего».
+  Future<bool> notInterested({
+    required String itemId,
+    required bool similar,
+    required PlatformInt64 atMs,
+  });
 
   /// «Это не то» on folder `path` (relative, `""` for the whole source):
   /// its files become the other kind of their medium and the folder
@@ -777,6 +809,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<List<CoreItem>> recentlyAdded({
     required CoreItemKind kind,
     required int limit,
+  });
+
+  /// What is remembered of the active profile, switched on or not.
+  Future<CoreRecommendationsState> recommendationsState({
+    required PlatformInt64 nowMs,
   });
 
   /// Counts a play of a track (it started in the player); returns the new
@@ -1088,6 +1125,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     String? parentToken,
   });
 
+  /// «Учитывать мои просмотры» of the active profile. Call it on start
+  /// and after every change of the profile: until then nothing is
+  /// written and there is no row.
+  Future<void> setRecommendations({required bool enabled});
+
   /// Sets what a source holds; `personal` needs an unlocked library.
   /// Call it before the first scan of a new source.
   Future<void> setSourceContent({
@@ -1335,6 +1377,39 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Saved preferences of a view, or its defaults.
   Future<CoreViewPrefs> viewPrefs({required String view});
+
+  /// `item_id` starts to play. The number for the other calls, `None`
+  /// when it is not recorded.
+  Future<PlatformInt64?> watchBegin({
+    required String itemId,
+    required PlatformInt64 positionMs,
+    required CoreMoment moment,
+  });
+
+  /// The player was closed.
+  Future<void> watchEnd({
+    required PlatformInt64 id,
+    required PlatformInt64 positionMs,
+    required PlatformInt64 durationMs,
+    required PlatformInt64 atMs,
+  });
+
+  /// Media3 tells after a crash of the app how far `item_id` came.
+  Future<bool> watchRecover({
+    required String itemId,
+    required PlatformInt64 positionMs,
+    required PlatformInt64 durationMs,
+    required PlatformInt64 atMs,
+  });
+
+  /// Where a play is; as often as the player reports. `duration_ms` 0 if
+  /// unknown. `false`: it is not recorded (any more).
+  Future<bool> watchReport({
+    required PlatformInt64 id,
+    required PlatformInt64 positionMs,
+    required PlatformInt64 durationMs,
+    required PlatformInt64 atMs,
+  });
 }
 
 /// An entry of "Continue watching".

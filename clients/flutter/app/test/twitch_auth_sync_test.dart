@@ -8,11 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/fakes/fake_twitch_history.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/twitch/removed_device_warning.dart';
 import 'package:kinolune/twitch/twitch_auth_sync.dart';
 import 'package:kinolune/widgets/thing_row.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_core/pa_core.dart' as core;
 
 import 'support/test_app.dart';
 
@@ -31,6 +34,8 @@ Future<FakeTwitchAuthSync> _pump(
   WidgetTester t, {
   bool twitch = true,
   bool removedDeviceMaySignIn = false,
+  bool removedDeviceTookSignIn = false,
+  String? login = 'kinolune_demo',
   FakeTwitchHistory? history,
   Map<String, bool> devices = const {
     'kdemo-desktop': true,
@@ -51,6 +56,8 @@ Future<FakeTwitchAuthSync> _pump(
     thisDevice: 'kdemo-desktop',
     devices: devices,
     removedDeviceMaySignIn: removedDeviceMaySignIn,
+    removedDeviceTookSignIn: removedDeviceTookSignIn,
+    login: login,
   );
   twitchAuthSync.value = auth;
   addTearDown(() => twitchAuthSync.value = null);
@@ -58,6 +65,37 @@ Future<FakeTwitchAuthSync> _pump(
   await settle(t);
   await _openDevices(t);
   return auth;
+}
+
+/// The core, refusing the first [failures] rounds as without a network.
+class _Core implements core.CoreTwitchAuthSync {
+  _Core({this.failures = 0});
+
+  int failures;
+  int rounds = 0;
+
+  @override
+  Future<core.CoreTwitchSharedState> reconcile() async {
+    rounds++;
+    if (failures > 0) {
+      failures--;
+      throw const core.TwitchAuthSyncError(code: 'network', message: '');
+    }
+    return state();
+  }
+
+  @override
+  core.CoreTwitchSharedState state() => const core.CoreTwitchSharedState(
+    signedInHere: true,
+    offHere: false,
+    shared: false,
+    devices: [],
+    removedDeviceMaySignIn: false,
+    removedDeviceTookSignIn: false,
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
 Finder _row(String id) => find.byKey(ValueKey('devices-twitch-$id'));
@@ -226,6 +264,11 @@ void main() {
     final auth = await _pump(t, removedDeviceMaySignIn: true);
     expect(warning, findsOneWidget);
     expect(find.text(_en.twitchRevokeRotationWarning), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('devices-twitch-disconnected')),
+      findsNothing,
+      reason: 'signing out on all devices is the way',
+    );
     final all = find.byKey(const ValueKey('devices-twitch-signout-all'));
     await t.ensureVisible(all);
     await t.tap(all);
@@ -236,6 +279,78 @@ void main() {
     await settle(t, 4);
     expect(auth.actions, ['everywhere']);
     expect(warning, findsNothing);
+  });
+
+  // Signing out here cannot end what the removed device has made its own.
+  for (final login in ['kinolune_demo', null]) {
+    testWidgets('a sign-in the removed device took, here: $login', (t) async {
+      final opened = <Uri>[];
+      final open = openExternalLink;
+      openExternalLink = (url) async {
+        opened.add(url);
+        return true;
+      };
+      addTearDown(() => openExternalLink = open);
+      final warning = find.byKey(
+        const ValueKey('devices-twitch-removed-device-warning'),
+      );
+      final auth = await _pump(t, removedDeviceTookSignIn: true, login: login);
+      expect(find.text(_en.twitchRemovedDeviceTook), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('devices-twitch-signout-all')),
+        login == null ? findsNothing : findsOneWidget,
+      );
+      await auth.signOutEverywhere();
+      await settle(t, 4);
+      expect(warning, findsOneWidget, reason: 'it goes on over there');
+
+      final connections = find.byKey(
+        const ValueKey('devices-twitch-connections'),
+      );
+      await t.ensureVisible(connections);
+      await t.tap(connections);
+      await settle(t, 2);
+      expect(opened.single.toString(), kTwitchConnectionsUrl);
+      await t.tap(find.byKey(const ValueKey('devices-twitch-disconnected')));
+      await settle(t, 4);
+      expect(auth.actions, ['everywhere', 'disconnected']);
+      expect(warning, findsNothing);
+    });
+  }
+
+  testWidgets('a round that failed is tried again without an event', (t) async {
+    final fake = _Core(failures: 2);
+    final service = CoreTwitchAuthSyncService.of(fake, null);
+    await t.pump(const Duration(seconds: 1));
+    expect(fake.rounds, 1);
+    await t.pump(CoreTwitchAuthSyncService.firstRetry);
+    expect(fake.rounds, 2);
+    // Longer the second time.
+    await t.pump(CoreTwitchAuthSyncService.firstRetry);
+    expect(fake.rounds, 2);
+    await t.pump(CoreTwitchAuthSyncService.firstRetry);
+    expect(fake.rounds, 3);
+    // It worked: nothing more is asked.
+    await t.pump(const Duration(hours: 2));
+    expect(fake.rounds, 3);
+    service.dispose();
+  });
+
+  testWidgets('a disposed service does not try again', (t) async {
+    final fake = _Core(failures: 1);
+    final service = CoreTwitchAuthSyncService.of(fake, null);
+    await t.pump(const Duration(seconds: 1));
+    service.dispose();
+    await t.pump(const Duration(hours: 1));
+    expect(fake.rounds, 1);
+  });
+
+  test('the warning shows without a family and without a sign-in', () {
+    expect(
+      const TwitchSharedState(removedDeviceMaySignIn: true).visible,
+      isTrue,
+    );
+    expect(const TwitchSharedState(login: 'someone').visible, isFalse);
   });
 
   testWidgets('no warning after a clean rotation', (t) async {
