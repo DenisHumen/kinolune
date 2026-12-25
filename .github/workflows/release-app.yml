@@ -541,6 +541,10 @@ jobs:
     timeout-minutes: 120
     env:
       VERSION: ${{ needs.meta.outputs.version }}
+      # PLAY-APL-014: `on` puts our own Apple engine into the app (off in its
+      # settings). It waits for the first checked build on a Mac
+      # (docs/checks/macos/PLAY-APL-014.md); `off` builds the app as before.
+      APPLE_ENGINE: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -587,6 +591,15 @@ jobs:
         # aarch64-apple-darwin and x86_64-apple-darwin come from the crate's
         # rust-toolchain.toml; the hook builds both slices of the universal app.
         run: rustup toolchain install
+      - name: Our own engine for the app (PLAY-APL-014)
+        if: env.APPLE_ENGINE == 'on'
+        env:
+          PA_FLAVOR: full
+        run: |
+          rustup toolchain install
+          tools/bindings/build-xcframework.sh macos
+          clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks \
+            "$RUNNER_TEMP/libmpv/libmpv-macos-arm64" "$RUNNER_TEMP/libmpv/libmpv-macos-x86_64"
       - name: Bundled anime database (META-030, ODbL; BUG-077)
         run: |
           rustup toolchain install
@@ -638,6 +651,11 @@ jobs:
         run: |
           xcodebuild -version
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
+          if [ "$APPLE_ENGINE" = on ]; then
+            # Swaps the empty pa_player_apple for the real one, nothing else changes.
+            "$GITHUB_WORKSPACE/packaging/app/apple-engine.sh" on macos
+            flutter pub get
+          fi
           flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
             --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
           # What CocoaPods and SwiftPM wrote into the runner project; commit it

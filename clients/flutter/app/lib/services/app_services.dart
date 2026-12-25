@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart'
     show getApplicationCacheDirectory, getApplicationDocumentsDirectory;
 import 'package:pa_player/pa_player.dart'
     show
+        AppleEngine,
         AudioProfile,
         Equalizer,
         LinuxExclusiveDevice,
@@ -67,6 +68,7 @@ import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../remote/remote_controller.dart';
 import '../remote/remote_island.dart';
+import '../remote/watch_remote.dart';
 import '../sync/handoff.dart';
 import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
@@ -720,6 +722,13 @@ class AppServices extends ChangeNotifier {
     privacy: profileControl,
   );
 
+  /// EXT-002: the same remote on an Apple Watch.
+  late final WatchRemote watchRemote = WatchRemote(
+    remote,
+    mayShowTitle: () => profileControl.mayLeaveApp,
+    privacy: profileControl,
+  );
+
   /// UI-051: the remote outside the window of a Mac.
   final ValueNotifier<bool> remotePanel = ValueNotifier(true);
 
@@ -1106,6 +1115,11 @@ class AppServices extends ChangeNotifier {
   /// the screen goes dark for a second when the rate changes.
   final ValueNotifier<bool> monitorFrameRate = ValueNotifier(false);
 
+  /// «Новый движок плеера» (PLAY-APL-014): films on our own Apple engine.
+  /// Off until the user turns it on; only where the build has the engine
+  /// ([AppleEngine.available]).
+  final ValueNotifier<bool> appleEngine = ValueNotifier(false);
+
   /// «Звук» (PLAY-AND-004): passthrough to a receiver that takes the
   /// format, or always PCM. By default as [AudioOutputMode.standard].
   final ValueNotifier<AudioOutputMode> audioOutputMode = ValueNotifier(
@@ -1161,6 +1175,17 @@ class AppServices extends ChangeNotifier {
 
   /// Overrides the media_kit engine (tests use pa_player's FakePlayerEngine).
   final PlayerEngineFactory? playerEngineFactory;
+
+  /// Our own Apple engine is in the build and turned on.
+  bool get filmsOnAppleEngine =>
+      appleEngine.value && AppleEngine.available.value;
+
+  /// The engine of films and episodes: with [appleEngine] our own, which
+  /// hands over to the usual one by itself. Music, trailers and Twitch stay
+  /// with [playerEngineFactory].
+  PlayerEngineFactory? get filmEngineFactory => filmsOnAppleEngine
+      ? AppleEngine.wrap(playerEngineFactory)
+      : playerEngineFactory;
 
   /// Name and avatar of the active profile (UI-004); null until it is
   /// named. On the Rust core it is the core's active profile (LIB-012).
@@ -1502,6 +1527,8 @@ class AppServices extends ChangeNotifier {
     );
     monitorFrameRate.value =
         await preferences.read(Preferences.monitorFrameRate) == 'true';
+    appleEngine.value =
+        await preferences.read(Preferences.appleEngine) == 'true';
     displayMatch.value = _displayMatchOf(
       await preferences.read(Preferences.displayMatch),
     );
@@ -1696,6 +1723,9 @@ class AppServices extends ChangeNotifier {
       // Pairing still works from the Devices screen; sync retries there.
       debugPrint('Sync not started: $e');
     }
+    // The family is known now: a key of the watch that started the app can
+    // find its device.
+    watchRemote.start();
   }
 
   /// Progress or lists changed behind the library's back (another device,
@@ -2593,6 +2623,11 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<void> setAppleEngine(bool value) async {
+    appleEngine.value = value;
+    await preferences.write(Preferences.appleEngine, value ? 'true' : null);
+  }
+
   Future<void> setSkipSeconds(int value) async {
     skipSeconds.value = value;
     await preferences.write(
@@ -3073,6 +3108,7 @@ class AppServices extends ChangeNotifier {
     musicHandoff.dispose();
     twitchWatch.dispose();
     remoteIsland.dispose();
+    watchRemote.dispose();
     remote.dispose();
     remoteAllowed.dispose();
     remotePanel.dispose();
@@ -3115,6 +3151,7 @@ class AppServices extends ChangeNotifier {
     trickplayGenerate.dispose();
     displayMatch.dispose();
     monitorFrameRate.dispose();
+    appleEngine.dispose();
     audioOutputMode.dispose();
     androidPlayer.dispose();
     animeDataUpdates.dispose();

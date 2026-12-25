@@ -48,6 +48,7 @@ import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
 import '../offline/offline_ui.dart';
+import '../platform/title_handoff.dart' show TitlePage;
 import '../library/library_queries.dart' show combineLatest2;
 import '../library/show_airing.dart';
 import '../services/app_services.dart';
@@ -433,18 +434,21 @@ class _ShowDetailState extends State<_ShowDetail> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<ShowEpisodes>(
-      stream: _episodes,
-      builder: (context, snap) {
-        final eps = snap.data ?? ShowEpisodes.empty;
-        final target = _target(eps);
-        if (snap.hasData) _loadTarget(target);
-        if (snap.hasData) _episodesChanged(eps);
-        return ValueListenableBuilder<bool>(
-          valueListenable: Services.of(context).hideSpoilers,
-          builder: (context, hide, _) => _page(context, eps, target, hide),
-        );
-      },
+    return TitlePage(
+      item: _show,
+      child: StreamBuilder<ShowEpisodes>(
+        stream: _episodes,
+        builder: (context, snap) {
+          final eps = snap.data ?? ShowEpisodes.empty;
+          final target = _target(eps);
+          if (snap.hasData) _loadTarget(target);
+          if (snap.hasData) _episodesChanged(eps);
+          return ValueListenableBuilder<bool>(
+            valueListenable: Services.of(context).hideSpoilers,
+            builder: (context, hide, _) => _page(context, eps, target, hide),
+          );
+        },
+      ),
     );
   }
 

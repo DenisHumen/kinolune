@@ -79,10 +79,13 @@ final class VideoLayer: NSObject {
 
   private func close() {
     guard let host else { return }
-    flutter?.backgroundColor = .black
     // libmpv keeps the layer itself for as long as it draws.
     host.removeFromSuperview()
     self.host = nil
+    // Unless the film of our own engine lies there (PLAY-APL-014).
+    if let flutter, flutter.view.superview?.subviews.first === flutter.view {
+      flutter.backgroundColor = .black
+    }
   }
 }
 

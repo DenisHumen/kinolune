@@ -28,6 +28,7 @@ import '../review/field_sources.dart';
 import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_ui.dart';
+import '../platform/title_handoff.dart' show TitlePage;
 import '../services/app_services.dart';
 import '../sources/source_text.dart' show formatAgo;
 import '../sync/live_progress.dart';
@@ -255,19 +256,22 @@ class _MovieDetailState extends State<_MovieDetail> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<Progress?>(
-      stream: _cw,
-      // SYNC-023: while another device plays it, the page moves with it.
-      builder: (context, snap) => LiveProgress(
-        itemId: _item.id,
-        // At its very start and end there is nothing to resume.
-        builder: (context, live) => _page(
-          context,
-          live == null
-              ? snap.data
-              : resumePositionMs(live) > 0
-              ? live
-              : null,
+    return TitlePage(
+      item: _item,
+      child: StreamBuilder<Progress?>(
+        stream: _cw,
+        // SYNC-023: while another device plays it, the page moves with it.
+        builder: (context, snap) => LiveProgress(
+          itemId: _item.id,
+          // At its very start and end there is nothing to resume.
+          builder: (context, live) => _page(
+            context,
+            live == null
+                ? snap.data
+                : resumePositionMs(live) > 0
+                ? live
+                : null,
+          ),
         ),
       ),
     );
