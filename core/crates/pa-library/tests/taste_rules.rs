@@ -201,8 +201,11 @@ fn what_is_shown_and_not_picked_steps_back() {
         )]);
         before - score(&e)
     };
-    assert_eq!(after(2, 0), 0.0);
-    assert!((after(3, 0) - 0.15).abs() < 1e-9);
+    assert_eq!(after(2, 1), 0.0);
+    assert!((after(3, 1) - 0.15).abs() < 1e-9);
+    // Today is not counted before it is over.
+    assert_eq!(after(3, 0), 0.0);
+    assert!((after(4, 0) - 0.15).abs() < 1e-9);
     assert!((after(30, 0) - 0.9).abs() < 1e-9);
     assert_eq!(after(30, 14), 0.0);
 }
@@ -407,4 +410,122 @@ fn the_line_of_the_row_holds_for_half_of_it() {
     // Half of the row are dramas, but nobody watches them here.
     let dramas = [&lib[15], &lib[16]];
     assert_eq!(facts.common(&dramas, &taste), None);
+}
+
+#[test]
+fn one_rare_film_does_not_take_over_the_row() {
+    // Two thousand titles, eight westerns among them.
+    let mut lib: Vec<Candidate> = (0..8)
+        .map(|i| title(&format!("western{i}"), &["genre:western"]))
+        .collect();
+    for i in 0..1992 {
+        let g = ["comedy", "drama", "horror", "crime", "action"][i % 5];
+        lib.push(title(&format!("{g}{i}"), &[&format!("genre:{g}")]));
+    }
+    let comedies: Vec<&Candidate> = lib
+        .iter()
+        .filter(|t| t.work_key.starts_with("comedy"))
+        .collect();
+    for n in [10, 20, 40] {
+        let mut v: Vec<Viewing> = (0..n).map(|i| seen(comedies[i], i as i64, 20)).collect();
+        v.push(seen(&lib[0], n as i64, 20));
+        let e = of(v);
+        let r = row(&lib, &e, &now(n as i64 + 1, 20));
+        assert!(count(&r, "western") <= 3, "after {n}: {r:?}");
+        assert!(count(&r, "comedy") >= 6, "after {n}: {r:?}");
+    }
+    // Whoever does watch them gets them.
+    let v = (0..5).map(|i| seen(&lib[i], i as i64, 20)).collect();
+    let r = row(&lib, &of(v), &now(6, 20));
+    assert_eq!(count(&r, "western"), 3, "all that are left: {r:?}");
+}
+
+#[test]
+fn one_series_is_no_habit_of_a_genre() {
+    let show = title("show", &["genre:crime", "genre:drama", "genre:horror"]);
+    let mut v: Vec<Viewing> = (0..8)
+        .map(|i| {
+            let mut e = seen(&show, i, 20);
+            e.media_key = format!("ep{i}");
+            e.series = true;
+            e
+        })
+        .collect();
+    let target = title("other", &["genre:crime"]);
+    let n = now(9, 20);
+    assert_eq!(why(&target, &v, &n), None);
+    let crime = title("second", &["genre:crime"]);
+    v.push(seen(&crime, 8, 20));
+    assert_eq!(why(&target, &v, &n), None, "nor two titles");
+    v.push(seen(&title("third", &["genre:crime"]), 8, 21));
+    assert!(matches!(
+        why(&target, &v, &n),
+        Some(Reason::Time { genre, .. }) if genre == "crime"
+    ));
+}
+
+#[test]
+fn a_favourite_seen_again_and_again_stays_one() {
+    let lib = library();
+    let cartoon = title("cartoon", &["genre:animation"]);
+    let mut all = lib.clone();
+    all.push(cartoon.clone());
+    all.push(title("cartoon2", &["genre:animation"]));
+    let gain = |v: Vec<Viewing>| {
+        TasteRecommender::new(&all, &of(v), &now(140, 20)).gain("genre:animation")
+    };
+    let weekly = gain((0..20).map(|w| seen(&cartoon, w * 7, 20)).collect());
+    let last = gain(vec![seen(&cartoon, 19 * 7, 20)]);
+    assert!(weekly > last, "{weekly} against {last}");
+    // A viewing that took weeks is as old as its last evening.
+    let mut long = seen(&cartoon, 0, 20);
+    long.last_at_ms = START + 139 * DAY;
+    assert!((gain(vec![long]) - last).abs() < 0.1);
+}
+
+#[test]
+fn looking_at_the_row_does_not_change_it() {
+    let lib = library();
+    let mut e = of((0..6).map(|i| seen(&lib[i], i as i64, 20)).collect());
+    for day in 7..28 {
+        let n = now(day, 20);
+        let first = row(&lib, &e, &n);
+        for p in &first {
+            let s = e.shown.entry(p.work_key.clone()).or_insert(Shown {
+                days: 0,
+                last_day: n.day,
+            });
+            s.days += 1;
+            s.last_day = n.day;
+        }
+        let keys = |r: &[Pick]| -> Vec<String> { r.iter().map(|p| p.work_key.clone()).collect() };
+        assert_eq!(keys(&row(&lib, &e, &n)), keys(&first), "day {day}");
+    }
+}
+
+#[test]
+fn a_film_seen_to_the_end_is_not_called_unfinished() {
+    let mut target = title("left", &["genre:drama"]);
+    target.started = true;
+    assert_eq!(why(&target, &[seen(&target, 0, 20)], &now(40, 20)), None);
+}
+
+#[test]
+fn a_reason_tells_which_titles_it_speaks_of() {
+    let by = |key: &str| title(key, &["genre:drama", "director:tmdb:31"]);
+    let v = [seen(&by("a"), 0, 20), seen(&by("b"), 1, 20)];
+    let franchises = HashMap::new();
+    let facts = Facts::new(&v, &HashSet::new(), &franchises, &now(3, 20));
+    let person = Reason::Person {
+        role: Role::Director,
+        person: "tmdb:31".into(),
+        titles: 2,
+        series: false,
+    };
+    assert_eq!(facts.behind(&person), ["b", "a"]);
+    let because = Reason::BecauseOf {
+        work_key: "a".into(),
+    };
+    assert_eq!(facts.behind(&because), ["a"]);
+    assert!(facts.behind(&Reason::LongAgo).is_empty());
 }

@@ -40,16 +40,20 @@ pub const SAME_AGAIN: f64 = 0.35;
 pub const SEED_WEIGHT: f64 = 0.5;
 /// …and all of it together: «mark all as watched» is not a taste.
 pub const SEED_MAX: f64 = 15.0;
-/// A series counts `1 + ln(episodes)`, up to this.
+/// A series counts `1 + ln(episodes)`, a title seen again and again
+/// `1 + ln(times)`, up to this.
 pub const SERIES_MAX: f64 = 2.5;
 /// A person of one title in a huge library is no rarer than this.
 const PERSON_SHARE_MIN: f64 = 0.01;
+/// Nor is a genre, a kind, a length or a decade rarer than this: one western
+/// among two thousand titles would be «hundreds of times more often».
+const SHARE_MIN: f64 = 0.03;
 /// Cards of one main genre in a row of twelve: most of the row may be what
 /// the evening is for, not all of it. With 5 whoever wants comedies got
 /// fewer of them than «popular by genre» gives.
 const PER_GENRE: usize = 7;
 /// Cards of one franchise.
-const PER_FRANCHISE: usize = 2;
+const PER_FRANCHISE: usize = 1;
 /// Places (from 0) for something new.
 const EXPLORE_AT: [usize; 2] = [3, 8];
 /// So many of the best are compared with the row.
@@ -151,7 +155,19 @@ impl<'a> Plays<'a> {
 
     /// `ln` of how many times more often than the library has it.
     fn lift(&self, feature: &str, in_library: f64) -> f64 {
-        ((self.own(feature) + PRIOR * in_library) / (self.all + PRIOR) / in_library).ln()
+        let share = in_library.max(SHARE_MIN);
+        ((self.own(feature) + PRIOR * share) / (self.all + PRIOR) / share).ln()
+    }
+
+    /// [`lift`](Self::lift), less sure of a gain that one viewing makes than
+    /// of one that many do.
+    fn liked(&self, feature: &str, in_library: f64) -> f64 {
+        let (own, lift) = (self.own(feature), self.lift(feature, in_library));
+        if lift > 0.0 {
+            lift * own / (own + 1.0)
+        } else {
+            lift
+        }
     }
 
     /// The gain of a person against one never seen, less sure for one
@@ -221,21 +237,21 @@ impl TasteRecommender {
             .collect();
         // Choices of the person: how famous they are, all and weighted.
         let (mut fame, mut choices) = (0.0, 0.0);
-        let mut episodes: HashMap<&str, u32> = HashMap::new();
-        for v in evidence.viewings.iter().filter(|v| v.series) {
+        let mut times: HashMap<&str, u32> = HashMap::new();
+        for v in &evidence.viewings {
             if v.verdict != Verdict::Dropped {
-                *episodes.entry(&v.work_key).or_default() += 1;
+                *times.entry(&v.work_key).or_default() += 1;
             }
         }
         // An evening of six episodes is one habit, not six.
         let mut evenings: HashMap<(&str, i64, DayPart), (f64, &Viewing)> = HashMap::new();
         for v in &evidence.viewings {
-            let age = fresh(v.started_at_ms);
+            let age = fresh(v.last_at_ms);
             if v.verdict == Verdict::Dropped {
                 dropped.add(&v.features, age);
                 continue;
             }
-            let n = f64::from(episodes.get(v.work_key.as_str()).copied().unwrap_or(1));
+            let n = f64::from(times.get(v.work_key.as_str()).copied().unwrap_or(1));
             let weight = age * v.signal() * (1.0 + n.ln()).min(SERIES_MAX) / n;
             always.add(&v.features, weight);
             fame += weight
@@ -296,7 +312,7 @@ impl TasteRecommender {
                 } else {
                     0.0
                 };
-                WEIGHT_ALWAYS * always.lift(f, share) + WEIGHT_NOW * here.lift(f, share)
+                WEIGHT_ALWAYS * always.liked(f, share) + WEIGHT_NOW * here.liked(f, share)
                     - WEIGHT_DROPPED * away
                     + holiday
             };
@@ -340,11 +356,15 @@ impl TasteRecommender {
     }
 
     fn fatigue(&self, work_key: &str, day: i64) -> f64 {
-        match self.shown.get(work_key) {
-            Some(s) if day - s.last_day < FRESH_AGAIN_DAYS && s.days > FATIGUE_AFTER_DAYS => {
-                (FATIGUE * f64::from(s.days - FATIGUE_AFTER_DAYS)).min(FATIGUE_MAX)
-            }
-            _ => 0.0,
+        let Some(s) = self.shown.get(work_key) else {
+            return 0.0;
+        };
+        // Today does not count: looking at the row must not change it.
+        let days = s.days - u32::from(s.last_day == day && s.days > 0);
+        if day - s.last_day < FRESH_AGAIN_DAYS && days > FATIGUE_AFTER_DAYS {
+            (FATIGUE * f64::from(days - FATIGUE_AFTER_DAYS)).min(FATIGUE_MAX)
+        } else {
+            0.0
         }
     }
 

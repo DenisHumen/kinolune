@@ -2,7 +2,8 @@
 //! Rows of the journal as viewings (docs/design/recommendations.md §3).
 //!
 //! A pause for the night, a switch from the player to the TV and a second
-//! start are one viewing; a minute by accident is none.
+//! start are one viewing; a minute by accident is none. Watched to the end
+//! and begun anew is another viewing, however soon.
 
 use std::collections::HashMap;
 
@@ -63,6 +64,32 @@ pub fn is_accident(watched_ms: i64, duration_ms: Option<i64>) -> bool {
     }
 }
 
+/// To the end, and at least half of it really watched.
+fn is_finished(watched: i64, furthest: i64, duration: i64) -> bool {
+    furthest * 10 >= duration * 9 && watched * 2 >= duration
+}
+
+/// How many of `plays` (of one item, by time) are its first viewing.
+fn first_viewing(plays: &[&Play]) -> usize {
+    let (mut watched, mut furthest) = (0, 0);
+    let mut duration = None;
+    for (n, p) in plays.iter().enumerate() {
+        if n > 0 {
+            let pause = p.started_at_ms - plays[n - 1].reported_at_ms;
+            // The credits another day are still the same viewing.
+            let anew = duration
+                .is_some_and(|d| is_finished(watched, furthest, d) && p.start_position_ms * 2 < d);
+            if pause >= SAME_VIEWING_MS || anew {
+                return n;
+            }
+        }
+        watched += p.watched_ms;
+        furthest = furthest.max(p.furthest_ms);
+        duration = p.duration_ms.filter(|d| *d > 0).or(duration);
+    }
+    plays.len()
+}
+
 fn judge(
     watched: i64,
     furthest: i64,
@@ -77,10 +104,10 @@ fn judge(
     let Some(duration) = duration.filter(|d| *d > 0) else {
         return Some(Verdict::Partial);
     };
-    let at_the_end = furthest * 10 >= duration * 9;
-    if at_the_end && watched * 2 >= duration {
+    if is_finished(watched, furthest, duration) {
         return Some(Verdict::Finished);
     }
+    let at_the_end = furthest * 10 >= duration * 9;
     if watched * 5 > duration {
         return Some(Verdict::Partial);
     }
@@ -99,13 +126,9 @@ pub fn viewings(plays: &[Play], now_ms: i64) -> Vec<Viewing> {
     for mut plays in by_item.into_values() {
         plays.sort_by_key(|p| (p.started_at_ms, p.id));
         let mut rest = plays.as_slice();
+        let mut liked = false;
         while let [first, ..] = rest {
-            let mut n = 1;
-            while n < rest.len()
-                && rest[n].started_at_ms - rest[n - 1].reported_at_ms < SAME_VIEWING_MS
-            {
-                n += 1;
-            }
+            let n = first_viewing(rest);
             let (same, later) = rest.split_at(n);
             rest = later;
             let last = same[n - 1];
@@ -120,6 +143,12 @@ pub fn viewings(plays: &[Play], now_ms: i64) -> Vec<Viewing> {
                 now_ms,
             );
             let Some(verdict) = verdict else { continue };
+            // Seen to the end once and switched on again for a while: that is
+            // not giving it up.
+            if verdict == Verdict::Dropped && liked {
+                continue;
+            }
+            liked |= verdict == Verdict::Finished;
             out.push(Viewing {
                 media_key: last.media_key.clone(),
                 work_key: last.work_key.clone(),
@@ -199,10 +228,59 @@ mod tests {
         // The clock was set back: no time passed.
         p.report(60_000, None, 0);
         assert_eq!(p.watched_ms, before + 1000);
-        // Double speed counts in full, a rare report too.
+        // Double speed counts in full.
         let mut fast = play(EVENING, 0, 0);
-        fast.report(96 * 60_000, None, EVENING + 48 * 60_000);
+        for m in 1..=48 {
+            fast.report(2 * m * 60_000, None, EVENING + m * 60_000);
+        }
         assert_eq!(verdicts(&[fast]), [Verdict::Finished]);
+    }
+
+    /// Media3 answers once, at its end.
+    #[test]
+    fn a_single_report_proves_only_its_time() {
+        let once = |from: i64, to: i64, minutes: i64| {
+            let mut p = play(EVENING, from, from);
+            p.report(to * 60_000, None, EVENING + minutes * 60_000);
+            p
+        };
+        // The whole of it, with a pause too.
+        assert_eq!(verdicts(&[once(0, 97, 97)]), [Verdict::Finished]);
+        assert_eq!(verdicts(&[once(0, 97, 150)]), [Verdict::Finished]);
+        // A quarter, then to the end by seeking: it was not seen to the end.
+        let p = once(0, 100, 26);
+        assert_eq!(p.watched_ms, 26 * 60_000);
+        assert_eq!(verdicts(&[p]), [Verdict::Partial]);
+        // Most of the time, but not all of it.
+        assert_eq!(verdicts(&[once(0, 100, 60)]), [Verdict::Partial]);
+        // Resumed at 40, went back to the beginning and watched 39.
+        let p = once(40, 39, 39);
+        assert_eq!(p.watched_ms, 39 * 60_000);
+        // A slow start a few seconds before the place is not a way back.
+        let mut p = play(EVENING, 40, 40);
+        p.report(40 * 60_000 - 5000, None, EVENING + 3 * 60_000);
+        assert_eq!(p.watched_ms, 0);
+    }
+
+    #[test]
+    fn a_favourite_is_seen_anew_each_time() {
+        // Every Saturday for twenty weeks, the last time yesterday.
+        let weekly: Vec<Play> = (0..20)
+            .map(|w| play(EVENING + w * 7 * DAY_MS, 0, 95))
+            .collect();
+        let v = viewings(&weekly, EVENING + (19 * 7 + 1) * DAY_MS);
+        assert_eq!(v.len(), 20);
+        assert_eq!(v[19].started_at_ms, EVENING + 19 * 7 * DAY_MS);
+        // Every evening.
+        let nightly: Vec<Play> = (0..30).map(|d| play(EVENING + d * DAY_MS, 0, 95)).collect();
+        assert_eq!(viewings(&nightly, LATER).len(), 30);
+        // The credits the next day, and a glance a week later: one viewing.
+        let one = [
+            play(EVENING, 0, 92),
+            play(EVENING + DAY_MS, 92, 99),
+            play(EVENING + 7 * DAY_MS, 0, 10),
+        ];
+        assert_eq!(verdicts(&one), [Verdict::Finished]);
     }
 
     #[test]

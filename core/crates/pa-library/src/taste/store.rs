@@ -21,6 +21,14 @@ use crate::Error;
 /// Plays older than this are of no use to the taste.
 pub const KEEP_MS: i64 = 400 * DAY_MS;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+/// A year by a wrong clock ages nothing: plays are at most so much older
+/// than the newest of them.
+const CLOCK_AHEAD_MS: i64 = 60 * DAY_MS;
+/// The players of the app tell every few seconds. Between reports further
+/// apart nobody was watched ([`Play::report`]).
+const BLIND_MS: i64 = 2 * 60_000;
+/// Further back than this is a way back, not a slow start.
+const WENT_BACK_MS: i64 = 30_000;
 /// `PRAGMA user_version`. A file of another version starts anew.
 const VERSION: i64 = 1;
 
@@ -96,13 +104,30 @@ impl Play {
     /// way the position went, but not more than twice the time that passed
     /// (speed ×2): seeking to the end does not make a film watched, going
     /// back does not take anything away.
+    ///
+    /// Media3 tells only once, at its end, and what it did in between is
+    /// not known. Then a minute is worth a minute, the end counts as reached
+    /// only if there was time for most of the way, and what was watched
+    /// after going back is not more than where it stopped.
     pub fn report(&mut self, position_ms: i64, duration_ms: Option<i64>, at_ms: i64) {
         let position = position_ms.max(0);
         let passed = at_ms.saturating_sub(self.reported_at_ms).max(0);
-        let moved = (position - self.position_ms).max(0);
-        self.watched_ms += moved.min(passed.saturating_mul(2).saturating_add(1000));
+        let moved = position - self.position_ms;
+        let mut reached = position;
+        if passed <= BLIND_MS {
+            let most = passed.saturating_mul(2).saturating_add(1000);
+            self.watched_ms += moved.clamp(0, most);
+        } else if moved >= 0 {
+            let watched = moved.min(passed);
+            self.watched_ms += watched;
+            if watched.saturating_mul(5) < moved.saturating_mul(4) {
+                reached = self.position_ms + watched;
+            }
+        } else if -moved > WENT_BACK_MS {
+            self.watched_ms += position.min(passed);
+        }
         self.position_ms = position;
-        self.furthest_ms = self.furthest_ms.max(position);
+        self.furthest_ms = self.furthest_ms.max(reached);
         self.reported_at_ms = self.reported_at_ms.max(at_ms);
         if let Some(d) = duration_ms.filter(|d| *d > 0) {
             self.duration_ms = Some(d);
@@ -247,7 +272,7 @@ impl TasteStore {
     }
 
     /// Forgets profiles that are not in `known` and plays nobody needs any
-    /// more.
+    /// more. A box whose clock jumped years ahead forgets nothing by it.
     pub fn tidy(&mut self, known: &HashSet<String>, now_ms: i64) -> Result<(), Error> {
         let tx = self.conn.transaction()?;
         for table in ["plays", "feedback", "shown", "state"] {
@@ -259,10 +284,15 @@ impl TasteStore {
                 tx.execute(&format!("DELETE FROM {table} WHERE profile = ?1"), [p])?;
             }
         }
-        tx.execute(
-            "DELETE FROM plays WHERE started_at_ms < ?1",
-            [now_ms - KEEP_MS],
-        )?;
+        let newest: Option<i64> =
+            tx.query_row("SELECT max(reported_at_ms) FROM plays", [], |r| r.get(0))?;
+        if let Some(newest) = newest {
+            let now_ms = now_ms.min(newest + CLOCK_AHEAD_MS);
+            tx.execute(
+                "DELETE FROM plays WHERE started_at_ms < ?1",
+                [now_ms - KEEP_MS],
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }

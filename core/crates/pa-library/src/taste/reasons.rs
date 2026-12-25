@@ -14,6 +14,8 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const WINDOW_MS: i64 = 90 * DAY_MS;
 const BECAUSE_OF_MS: i64 = 60 * DAY_MS;
 const LONG_AGO_MS: i64 = 21 * DAY_MS;
+/// One series is not «crime»: a habit has so many different titles.
+const HABIT_TITLES: usize = 3;
 
 /// Weekdays or weekends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -68,6 +70,7 @@ pub enum Reason {
 
 /// An evening with a title: its habit counts by days, not by episodes.
 struct Evening<'a> {
+    work_key: &'a str,
     day: i64,
     weekend: bool,
     genres: HashSet<&'a str>,
@@ -90,6 +93,8 @@ pub struct Facts<'a> {
     finished: Vec<Finished<'a>>,
     franchises: &'a HashMap<String, i64>,
     begun: HashMap<&'a str, i64>,
+    /// Films seen to the end, however long ago.
+    seen: HashSet<&'a str>,
 }
 
 impl<'a> Facts<'a> {
@@ -105,16 +110,21 @@ impl<'a> Facts<'a> {
         let mut evenings: HashMap<(&str, i64), Evening<'a>> = HashMap::new();
         let mut finished: HashMap<&str, Finished<'a>> = HashMap::new();
         let mut begun: HashMap<&str, i64> = HashMap::new();
+        let mut seen: HashSet<&str> = HashSet::new();
         for v in viewings {
             let last = begun.entry(&v.work_key).or_insert(v.last_at_ms);
             *last = (*last).max(v.last_at_ms);
-            if v.verdict == Verdict::Dropped || now.at_ms - v.started_at_ms > WINDOW_MS {
+            if v.verdict == Verdict::Finished && !v.series {
+                seen.insert(&v.work_key);
+            }
+            if v.verdict == Verdict::Dropped || now.at_ms - v.last_at_ms > WINDOW_MS {
                 continue;
             }
             if v.context.day_part() == part {
                 evenings
                     .entry((&v.work_key, v.day))
                     .or_insert_with(|| Evening {
+                        work_key: &v.work_key,
                         day: v.day,
                         weekend: v.context.weekend,
                         genres: genres(&v.features).collect(),
@@ -139,6 +149,7 @@ impl<'a> Facts<'a> {
             finished,
             franchises,
             begun,
+            seen,
         }
     }
 
@@ -146,7 +157,7 @@ impl<'a> Facts<'a> {
     /// all days; `None` when it is not enough to speak of a habit.
     fn habit(&self, genre: &str, weekend: Option<bool>) -> Option<f64> {
         let (mut all, mut with) = (0_usize, 0_usize);
-        let mut days = HashSet::new();
+        let (mut days, mut titles) = (HashSet::new(), HashSet::new());
         for e in &self.evenings {
             if weekend.is_some_and(|w| w != e.weekend) {
                 continue;
@@ -155,9 +166,11 @@ impl<'a> Facts<'a> {
             if e.genres.contains(genre) {
                 with += 1;
                 days.insert(e.day);
+                titles.insert(e.work_key);
             }
         }
-        (with >= 5 && days.len() >= 4 && with * 5 >= all * 2).then(|| with as f64 / all as f64)
+        (with >= 5 && days.len() >= 4 && titles.len() >= HABIT_TITLES && with * 5 >= all * 2)
+            .then(|| with as f64 / all as f64)
     }
 
     fn time(&self, genre: &str) -> Option<Reason> {
@@ -207,16 +220,39 @@ impl<'a> Facts<'a> {
         self.time(genre).or_else(|| self.genre(genre))
     }
 
+    /// Titles with the person seen to the end here.
+    fn with_person(&self, feature: &str) -> Vec<&Finished<'a>> {
+        self.finished
+            .iter()
+            .filter(|f| f.whole && f.features.iter().any(|x| x == feature))
+            .collect()
+    }
+
+    /// The titles `reason` speaks of (work keys): when one of them may no
+    /// longer be seen, nor may the reason.
+    pub fn behind(&self, reason: &Reason) -> Vec<&str> {
+        match reason {
+            Reason::Person { role, person, .. } => self
+                .with_person(&format!("{}:{person}", role.as_str()))
+                .iter()
+                .map(|f| f.work_key)
+                .collect(),
+            Reason::BecauseOf { work_key } => self
+                .finished
+                .iter()
+                .filter(|f| f.work_key == work_key)
+                .map(|f| f.work_key)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     fn person(&self, feature: &str) -> Option<Reason> {
         let (role, person) = feature
             .strip_prefix("director:")
             .map(|p| (Role::Director, p))
             .or_else(|| Some((Role::Actor, feature.strip_prefix("actor:")?)))?;
-        let with: Vec<_> = self
-            .finished
-            .iter()
-            .filter(|f| f.whole && f.features.iter().any(|x| x == feature))
-            .collect();
+        let with = self.with_person(feature);
         (with.len() >= 2).then(|| Reason::Person {
             role,
             person: person.to_owned(),
@@ -257,6 +293,9 @@ impl<'a> Facts<'a> {
     /// Why `t` is offered: among what is proven, what pulled it most.
     pub fn why(&self, t: &Candidate, taste: &TasteRecommender) -> Option<Reason> {
         if t.started {
+            if self.seen.contains(t.work_key.as_str()) {
+                return None;
+            }
             return self
                 .begun
                 .get(t.work_key.as_str())
