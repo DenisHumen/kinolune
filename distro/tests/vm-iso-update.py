@@ -308,7 +308,7 @@ def overlay():
     with open(f"{d}/Containerfile", "w") as f:
         f.write(f"FROM {A.image}\nCOPY rootfs/ /\nCOPY alpha-updated /usr/libexec/alpha/alpha-updated\n"
                 "RUN chmod 0755 /usr/libexec/alpha/* && systemctl mask boot.automount && "
-                "{ ! [ -e /usr/share/alpha/selinux/kinolune-passwd.cil ] || semodule -n -i /usr/share/alpha/selinux/kinolune-passwd.cil; }\n")
+                "{ ! [ -e /usr/share/alpha/selinux/kinolune-passwd.cil ] || semodule -n -i /usr/share/alpha/selinux/*.cil; }\n")
     sh(["docker", "build", "-q", "-t", "kl-iso-update-overlay", "-f", f"{d}/Containerfile", d])
     A.image = "kl-iso-update-overlay"
     record("fact: the image under test has the files of the working tree", None, A.overlay)
