@@ -80,7 +80,7 @@ Apple относит запуски приложения к *Product Interaction
 
 Дополнительно для App Store:
 - **Privacy manifest** (`PrivacyInfo.xcprivacy`): `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` пусто, `NSPrivacyCollectedDataTypes` пусто (или как в консервативном варианте). Причины **Required Reason API** указаны по факту кода (PKG-013), сверяет `python3 tools/legal/privacy_manifests.py check`, а собранное приложение — `check-binary`. Для `statfs` в SQLite и libmpv (тип файловой системы) точной причины у Apple нет, указана ближайшая — E174.1 **[проверить при первой загрузке]**.
-- **Манифест часов** — свой: `clients/apple/WatchApp/Resources/PrivacyInfo.xcprivacy`, данных не собирает, причин Required Reason API нет (EXT-005: возраст картинок хранится в своём файле, даты файлов и `UserDefaults` не читаются). Попал ли он в собранное приложение, ещё не проверено **[проверить при первой сборке]**.
+- **Манифест часов** — свой: `clients/apple/WatchApp/Resources/PrivacyInfo.xcprivacy` (такой же у виджета, `Widget/PrivacyInfo.xcprivacy`, EXT-003), данных не собирает, причин Required Reason API нет (EXT-005: возраст картинок хранится в своём файле, даты файлов и `UserDefaults` не читаются). Попал ли он в собранное приложение, ещё не проверено **[проверить при первой сборке]**.
 - Строки разрешений: `NSLocalNetworkUsageDescription` и `NSBonjourServices` (mDNS, SMB, наш сервер) — объяснить, что приложение ищет медиасерверы и устройства в домашней сети.
 
 ## 2. Google Play — Data safety

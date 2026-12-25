@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# EXT-002, EXT-005 (ADR-NNNN «watch remote», «watch library»): the library and
-# the remote on an Apple Watch. XcodeGen spec: the source of truth for
-# WatchApp.xcodeproj, which is generated and not committed (ADR-0023).
+# EXT-002, EXT-005, EXT-003 (ADR-NNNN «watch remote», «watch library», «watch
+# notices»): the library, the remote and the widget on an Apple Watch. XcodeGen
+# spec: the source of truth for WatchApp.xcodeproj, which is generated and not
+# committed (ADR-0023).
 #   cd clients/apple/WatchApp && xcodegen generate
 # The app belongs to the iPhone app `app.kinolune` and is put into it by
 # packaging/app/ios/embed-watch.sh; Runner.xcodeproj does not know it (a
@@ -47,6 +48,13 @@ targets:
         buildPhase: resources
     dependencies:
       - package: WatchRemoteKit
+      - target: WatchNow
+    # EXT-003: the app leaves here what the widget shows. Written by XcodeGen,
+    # not committed.
+    entitlements:
+      path: WatchApp.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.kinolune.watch]
     info:
       path: Info.plist
       properties:
@@ -56,11 +64,46 @@ targets:
         CFBundleLocalizations: [en, ru, uk]
         WKApplication: true
         WKCompanionAppBundleIdentifier: app.kinolune
+        # EXT-003: a tap on the Live Activity of the remote (UI-050) opens
+        # this app. The name of the type in ios/Shared of the iPhone app.
+        WKSupportsLiveActivityLaunchAttributeTypes: [RemoteActivityAttributes]
     settings:
       base:
         PRODUCT_NAME: WatchApp
         PRODUCT_BUNDLE_IDENTIFIER: app.kinolune.watchkitapp
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+
+  # EXT-003: «now playing» on the watch face and in the Smart Stack. Reads one
+  # file of the App Group; has no connection to the iPhone.
+  WatchNow:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: Widget
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: Widget/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: WatchRemoteKit
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Kinolune
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, ru, uk]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/WatchNow.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.kinolune.watch]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kinolune.watchkitapp.now
+        APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
 

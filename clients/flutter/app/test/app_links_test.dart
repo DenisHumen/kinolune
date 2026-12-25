@@ -63,6 +63,13 @@ void main() {
       expect((vod as TwitchVodLink).startMs, 1500);
     });
 
+    test('links of notifications about titles (EXT-003)', () {
+      final item = AppLink.parse('kinolune://item/e40?s=0123456789abcdef');
+      expect((item! as ItemLink).id, 'e40');
+      expect(AppLink.parse('kinolune://downloads'), isA<DownloadsLink>());
+      expect(AppLink.parse('kinolune://downloads/x'), isNull);
+    });
+
     test('a live stream link names a checked login (BUG-028)', () {
       final live = AppLink.parse('kinolune://twitch/live/Dariya_Willis');
       expect((live! as TwitchLiveLink).login, 'dariya_willis');

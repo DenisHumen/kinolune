@@ -4,7 +4,7 @@
 
 Общие правила — в корневом [AGENTS.md](../../AGENTS.md).
 
-- **Что здесь:** Swift-пакеты и приложения: `AlphaPlayerKit/` (плеер, PLAY-APL), `TVApp/` (tvOS на SwiftUI, TV), `WatchApp/` (медиатека и пульт на Apple Watch, EXT-002, EXT-005), `AudioKit/` (музыка, модуль `AlphaAudioKit`, MUS-016), CarPlay. Ядро подключается как SwiftPM-пакет `PACore` (xcframework из `tools/bindings/`, CORE-003). Решения: ADR-0002, ADR-0003.
+- **Что здесь:** Swift-пакеты и приложения: `AlphaPlayerKit/` (плеер, PLAY-APL), `TVApp/` (tvOS на SwiftUI, TV), `WatchApp/` (медиатека, пульт и виджет на Apple Watch, EXT-002, EXT-005, EXT-003), `AudioKit/` (музыка, модуль `AlphaAudioKit`, MUS-016), CarPlay. Ядро подключается как SwiftPM-пакет `PACore` (xcframework из `tools/bindings/`, CORE-003). Решения: ADR-0002, ADR-0003.
 - **Нужна macOS** с Xcode (версия закрепляется в `.config/xcode-version`, REPO-008). На Linux эти цели не собираются — не пытайтесь, отметьте в PR как непроверенное.
 
 ## Сборка и тесты

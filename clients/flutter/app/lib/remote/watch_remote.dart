@@ -12,6 +12,9 @@
 // EXT-005: the pages of the library (watch_library.dart) and `start`, which
 // opens a title on a device of the family or here. «Nothing plays» is said
 // only once it is known; the privacy fields are said at once.
+//
+// EXT-003: `notice`, a button of a notification about a title or a channel
+// (ios/Runner/NoticeActions.swift), pressed on the iPhone or on the watch.
 
 import 'dart:async';
 import 'dart:io';
@@ -19,6 +22,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../sync/device_sync.dart';
 import 'remote_controller.dart';
 import 'remote_island.dart';
@@ -53,12 +57,15 @@ class _Deadline {
 
 /// One press of «play» on the watch, with its repeats.
 class _Start {
-  _Start(this.turn, this.attempt, this.id, this.device);
+  _Start(this.turn, this.attempt, this.id, this.device, {this.awake = false});
 
   final int turn;
   final String attempt;
   final String id;
   final String device;
+
+  /// The family was woken for this press already.
+  final bool awake;
 
   /// The work of the repeat that came first.
   Future<Map<String, Object?>>? running;
@@ -149,7 +156,8 @@ class WatchRemote {
         .where((e) => e.kind == SyncEventKind.devicesChanged)
         .listen((_) => _onChange());
     library?.changes.addListener(_onDoor);
-    unawaited(_call('ready'));
+    // Swift shows it when Dart cannot be asked (EXT-003).
+    unawaited(_call('ready', {'fallback': ?library?.l10n.noticeOpenOnPhone}));
     _onDoor();
     _onChange();
   }
@@ -382,6 +390,8 @@ class WatchRemote {
           return await _whereTo(time);
         case 'start':
           return await _start(args, time);
+        case 'notice':
+          return await _notice(args, time);
       }
       final library = this.library;
       if (library == null) return _no('starting');
@@ -488,7 +498,11 @@ class WatchRemote {
 
   /// The watch repeats `start` with the same `try` until the last word; a
   /// repeat joins the work, another `try` takes its place.
-  Future<Map<String, Object?>> _start(Map args, _Deadline time) async {
+  Future<Map<String, Object?>> _start(
+    Map args,
+    _Deadline time, {
+    bool awake = false,
+  }) async {
     final library = this.library;
     if (library == null) return _no('starting');
     if (library.gate case final no?) return _no(no);
@@ -515,7 +529,7 @@ class WatchRemote {
         // A newer press was looked up faster.
         if (now != null && now.turn > turn) return _refused(RemoteNo.failed);
         now?.dropped.complete();
-        _starting = _Start(turn, attempt, id, device);
+        _starting = _Start(turn, attempt, id, device, awake: awake);
       }
     }
     final s = _starting!;
@@ -551,7 +565,7 @@ class WatchRemote {
         );
       } else {
         if (!await _ready(time)) return _no('starting');
-        if (_slept) await _wake(time);
+        if (_slept && !s.awake) await _wake(time);
         if (!remote.sync.devices().any(
           (d) => d.id == s.device && !d.thisDevice,
         )) {
@@ -608,6 +622,115 @@ class WatchRemote {
         since.elapsed < (left < most ? left : most)) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
+  }
+
+  // ---- buttons of a notification (EXT-003)
+
+  /// `ok`, or with it `say`: the one line of the notification that takes the
+  /// place of the old one. `bare`: that one names no title.
+  Future<Map<String, Object?>> _notice(Map args, _Deadline time) async {
+    final library = this.library;
+    if (library == null || library.gate == 'starting') return _no('starting');
+    if (args case {'do': 'mute', 'login': final String login}) {
+      await library.muteChannel(login);
+      return {'ok': true};
+    }
+    if (args case {
+      'do': 'tv',
+      'id': final String id,
+      'scope': final String scope,
+      'try': final String attempt,
+    }) {
+      return _onTv(library, id, scope, attempt, time);
+    }
+    return {'ok': false};
+  }
+
+  Future<Map<String, Object?>> _onTv(
+    WatchLibrary library,
+    String id,
+    String scope,
+    String attempt,
+    _Deadline time,
+  ) async {
+    final l = library.l10n;
+    // The device is a TV here, and nobody confirms it.
+    Future<Map<String, Object?>> say(
+      Map<String, Object?> no, {
+      String device = '',
+      String? text,
+    }) async {
+      final privacy = await library.privacy();
+      final why = no['no'];
+      return {
+        ...no,
+        'say':
+            text ??
+            switch (why) {
+              'refused' => refusalText(l, no['why'] as String?, device),
+              'opening' => l.noticeTvSlow(device),
+              'gone' => l.noticeTitleGone,
+              _ => l.noticeOpenOnPhone,
+            },
+        if (why == 'gone' ||
+            privacy['keep'] != true ||
+            privacy['scope'] != scope)
+          'bare': true,
+      };
+    }
+
+    if (library.gate case final no?) return say(_no(no));
+    // The notice of another profile.
+    if ((await library.privacy())['scope'] != scope) return say(_no('gone'));
+    if (await library.startable(id) == null) return say(_no('gone'));
+    if (!await _ready(time)) return say(_no('starting'));
+    if (_slept) await _wake(time);
+    final devices = _devices(_players, start: true);
+    final tv = noticeTv(devices, last: await library.lastDevice());
+    if (tv == null) {
+      return say(_refused(RemoteNo.offline), text: l.noticeTvNone);
+    }
+    final name = devices.firstWhere((d) => d['id'] == tv)['name']! as String;
+    final done = await _start(
+      {'id': id, 'device': tv, 'try': attempt},
+      time,
+      awake: true,
+    );
+    // Another title was asked for since: that one has the last word, and
+    // «cannot open the file» would not be true of this one.
+    if (done['why'] == RemoteNo.failed.wire && _starting?.attempt != attempt) {
+      return {'ok': true};
+    }
+    return done['ok'] == true ? done : say(done, device: name);
+  }
+
+  /// The TV for a press nobody confirms: the last one, one that plays
+  /// nothing, the first one. Never a computer: the button says «TV».
+  @visibleForTesting
+  static String? noticeTv(List<Map<String, Object?>> devices, {String? last}) {
+    final tvs = devices.where((d) => d['kind'] == SyncDeviceKind.tv.name);
+    final to =
+        tvs.where((d) => d['id'] == last).firstOrNull ??
+        tvs.where((d) => d['plays'] != true).firstOrNull ??
+        tvs.firstOrNull;
+    return to?['id'] as String?;
+  }
+
+  /// The five texts of docs/design/watch/contract.md §1.7.
+  @visibleForTesting
+  static String refusalText(AppLocalizations l, String? why, String device) {
+    final no = RemoteNo.values.where((n) => n.wire == why).firstOrNull;
+    return switch (no) {
+      RemoteNo.notFound || RemoteNo.noKey => l.noticeTvNoFile(device),
+      RemoteNo.background ||
+      RemoteNo.locked ||
+      RemoteNo.picker ||
+      RemoteNo.profile ||
+      RemoteNo.notReady => l.noticeTvOpenThere(device),
+      RemoteNo.disabled => l.noticeTvDisabled(device),
+      RemoteNo.offline || RemoteNo.silent => l.noticeTvSilent(device),
+      _ => l.noticeTvCannotOpen(device),
+    };
   }
 
   Future<bool> _press(String device, RemoteCommand command, int times) async {

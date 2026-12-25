@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/remote/remote_controller.dart';
 import 'package:kinolune/remote/remote_protocol.dart';
@@ -371,10 +372,12 @@ void main() {
           ..start();
         if (ready) watch.familyStarted();
         await pumpEventQueue();
+        // A test may open twice: each time takes down its own.
+        final (w, r, services) = (watch, remote, s);
         addTearDown(() {
-          watch.dispose();
-          remote.dispose();
-          s.dispose();
+          w.dispose();
+          r.dispose();
+          services.dispose();
         });
       }
 
@@ -673,6 +676,169 @@ void main() {
         expect(heard, isEmpty);
         // The remote itself is not the library.
         expect(await ask('refresh'), isTrue);
+      });
+
+      group('buttons of a notification (EXT-003)', () {
+        final en = lookupAppLocalizations(const Locale('en'));
+
+        Future<void> openOwn(FakeDeviceSync phone) async {
+          await open(phone, profiles: FakeProfiles());
+          s.locale.value = const Locale('en');
+        }
+
+        Future<Map<Object?, Object?>> onTv(
+          String id, {
+          String? scope,
+          String attempt = 'press-1',
+          int leftMs = 22000,
+        }) async => await ask('notice', {
+          'do': 'tv',
+          'id': id,
+          'scope': scope ?? shown()['scope'],
+          'try': attempt,
+          'leftMs': leftMs,
+        }) as Map<Object?, Object?>;
+
+        test('Swift gets the line for the time without Dart', () async {
+          final (_, _, phone) = await _family();
+          await openOwn(phone);
+          final ready = calls.firstWhere((c) => c.method == 'ready');
+          expect((ready.arguments as Map)['fallback'], isNotEmpty);
+        });
+
+        test('plays on the TV with the id of the press', () async {
+          final (tv, pc, phone) = await _family();
+          await openOwn(phone);
+          await _tell(pc, _state);
+          await pumpEventQueue();
+          final onPc = hears(pc);
+          final heard = hears(tv, (c, answer) async {
+            await _tell(tv, _state);
+            await answer(RemoteAnswerAt.playing);
+          });
+          expect(await onTv(film), {'ok': true});
+          expect(heard.single.id, 'press-1');
+          expect(onPc, isEmpty, reason: 'the button says «TV»');
+        });
+
+        test('a refusal is one line with the name of the TV', () async {
+          final (tv, _, phone) = await _family();
+          await openOwn(phone);
+          hears(
+            tv,
+            (c, answer) => answer(RemoteAnswerAt.no, RemoteNo.notFound),
+          );
+          expect(await onTv(film), {
+            'ok': false,
+            'no': 'refused',
+            'why': 'not_found',
+            'say': en.noticeTvNoFile('Big TV'),
+          });
+        });
+
+        test('no last word in time: it may still start', () async {
+          final (tv, _, phone) = await _family();
+          await openOwn(phone);
+          hears(tv, (c, answer) => answer(RemoteAnswerAt.opening));
+          final said = await onTv(film, leftMs: 4000);
+          expect(said['no'], 'opening');
+          expect(said['say'], en.noticeTvSlow('Big TV'));
+        });
+
+        test('a newer press takes its place without a word', () async {
+          final (tv, _, phone) = await _family();
+          await openOwn(phone);
+          hears(tv, (c, answer) async {
+            if (c.id == 'press-1') return;
+            await _tell(tv, _state);
+            await answer(RemoteAnswerAt.playing);
+          });
+          final first = onTv(film);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          expect(await onTv(other, attempt: 'press-2'), {'ok': true});
+          expect(await first, {'ok': true}, reason: 'the TV has the file');
+        });
+
+        test('no TV in the network, though a computer is', () async {
+          final (tv, _, phone) = await _family();
+          await openOwn(phone);
+          phone.setOnline(tv.id, false);
+          await pumpEventQueue();
+          final said = await onTv(film);
+          expect(said['ok'], isFalse);
+          expect(said['say'], en.noticeTvNone);
+        });
+
+        test('another profile, a missing title, a lock: no title', () async {
+          final (tv, _, phone) = await _family();
+          await openOwn(phone);
+          final heard = hears(tv);
+          for (final said in [
+            await onTv(film, scope: 'another'),
+            await onTv('movie-nowhere'),
+          ]) {
+            expect(said['no'], 'gone');
+            expect(said['say'], en.noticeTitleGone);
+            expect(said['bare'], isTrue);
+          }
+          await open(phone, profiles: FakeProfiles.demo());
+          s.locale.value = const Locale('en');
+          final scope = shown()['scope']! as String;
+          await s.profileControl.setAppLock(true);
+          s.profileControl.onBackground();
+          final said = await onTv(film, scope: scope);
+          expect(said['no'], 'locked');
+          expect(said['say'], en.noticeOpenOnPhone);
+          expect(said['bare'], isTrue);
+          expect(heard, isEmpty);
+        });
+
+        test('mute turns the bell of the channel off', () async {
+          final (_, _, phone) = await _family();
+          await openOwn(phone);
+          final login = s.twitch.favorites.firstOrNull?.login ?? 'lunaforge';
+          expect(await ask('notice', {'do': 'mute', 'login': login}), {
+            'ok': true,
+          });
+          expect(
+            s.twitch.favorites.where((f) => f.login == login && f.notify),
+            isEmpty,
+          );
+          expect(await ask('notice', {'do': 'dance'}), {'ok': false});
+        });
+
+        test('which TV: the last, a free one, the first', () {
+          Map<String, Object?> d(
+            String id,
+            String kind, [
+            bool plays = false,
+          ]) => {'id': id, 'name': id, 'kind': kind, 'plays': plays};
+          final all = [
+            d('a', 'tv', true),
+            d('pc', 'desktop'),
+            d('b', 'tv'),
+            d('c', 'tv'),
+          ];
+          expect(WatchRemote.noticeTv(all), 'b');
+          expect(WatchRemote.noticeTv(all, last: 'c'), 'c');
+          expect(WatchRemote.noticeTv(all, last: 'a'), 'a');
+          expect(WatchRemote.noticeTv(all, last: 'pc'), 'b');
+          expect(WatchRemote.noticeTv([all[0], all[1]]), 'a');
+          expect(WatchRemote.noticeTv([all[1]]), isNull);
+        });
+
+        test('every refusal has a line', () {
+          for (final no in RemoteNo.values) {
+            expect(
+              WatchRemote.refusalText(en, no.wire, 'Big TV'),
+              contains('Big TV'),
+            );
+          }
+          expect(
+            WatchRemote.refusalText(en, null, 'Big TV'),
+            en.noticeTvCannotOpen('Big TV'),
+          );
+        });
       });
 
       test('pages do not touch what the remote shows', () async {

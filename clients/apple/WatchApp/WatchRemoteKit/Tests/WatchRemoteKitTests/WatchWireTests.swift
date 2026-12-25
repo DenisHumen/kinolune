@@ -53,6 +53,44 @@ final class WatchWireTests: XCTestCase {
         XCTAssertEqual(WatchPrivacy(["locked": false]), WatchPrivacy(keep: false, locked: false))
     }
 
+    /// EXT-003: which news are worth a wake-up of the watch.
+    func testWhatWakesTheWatchFace() {
+        let open = WatchPrivacy(scope: "aa", keep: true, locked: false)
+        func state(
+            _ title: String? = "Harbor Lights", device: String = "ktv", playing: Bool = true, position: Int = 0,
+            volume: Int = 50, known: Bool = true, _ privacy: WatchPrivacy? = nil
+        ) -> WatchState {
+            WatchState(
+                player: title.map {
+                    WatchPlayer(
+                        device: device, name: "Big TV", title: $0, positionMs: position, playing: playing,
+                        volume: volume)
+                }, known: known, privacy: privacy ?? open, at: at)
+        }
+        let shown = state()
+        XCTAssertFalse(state(position: 60000, volume: 80).wakes(after: shown, left: 50))
+        XCTAssertTrue(state(playing: false).wakes(after: shown, left: 50))
+        XCTAssertTrue(state("Salt Wind").wakes(after: shown, left: 50))
+        XCTAssertTrue(state(device: "kpc").wakes(after: shown, left: 50))
+        XCTAssertTrue(state(nil).wakes(after: shown, left: 50))
+        XCTAssertFalse(state(nil, known: false).wakes(after: shown, left: 50), "not known is no news")
+        // A new process of the iPhone app.
+        XCTAssertTrue(shown.wakes(after: nil, left: 50))
+        XCTAssertFalse(state(nil).wakes(after: nil, left: 50))
+
+        // The last ones are for hiding.
+        let locked = state(nil, known: false, WatchPrivacy(scope: "aa", keep: false, locked: true))
+        let other = state(nil, known: false, WatchPrivacy(scope: "bb", keep: true, locked: false))
+        XCTAssertFalse(state(playing: false).wakes(after: shown, left: 5))
+        XCTAssertTrue(locked.wakes(after: shown, left: 5))
+        XCTAssertTrue(locked.wakes(after: nil, left: 1))
+        XCTAssertTrue(other.wakes(after: shown, left: 1))
+        XCTAssertFalse(other.wakes(after: other, left: 50), "sent already")
+        XCTAssertFalse(locked.wakes(after: shown, left: 0))
+        XCTAssertFalse(locked.wakes(after: locked, left: 50), "hidden already")
+        XCTAssertTrue(shown.wakes(after: locked, left: 50))
+    }
+
     func testRequestsSurviveTheWay() {
         for request in [
             WatchRequest.refresh, .select(device: "kpc"), .key(.skipBack, device: "ktv", times: 1),
