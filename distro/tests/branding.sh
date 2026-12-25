@@ -118,6 +118,25 @@ if [ "${VARIANT_ID:-}" = desktop ]; then
     ok "Plasma has our look, one session, the app $(rpm -q --qf '%{version}' kinolune)"
 fi
 
+# --- no counting, sources of the programs, firmware ----------------------------
+# BUG-389: nothing tells Fedora that this machine exists.
+for u in rpm-ostree-countme.timer rpm-ostree-countme.service; do
+    [ "$(systemctl is-enabled "$u" 2>/dev/null)" = masked ] || bad "$u is not masked: installations are counted"
+done
+hits="$(grep -l '^countme[[:space:]]*=[[:space:]]*1' /etc/yum.repos.d/*.repo /usr/share/dnf5/repos.d/*.repo 2>/dev/null)"
+[ -z "${hits}" ] && ok "no counting of installations" || bad "countme=1 in ${hits}"
+# BUG-388: what the image is made of and where its source code is.
+src=/usr/share/kinolune-os/sources
+[ -s "$src/README.txt" ] || bad "no notice about the source code"
+missing="$(rpm -qa --qf '%{SOURCERPM}\t%{NAME}\n' | grep -v '^(none)' | while IFS="$(printf '\t')" read -r s p; do
+    grep -q -F "$(printf '%s\t%s\t' "$s" "$p")" "$src/packages.tsv" 2>/dev/null || echo "$p"; done | head -5)"
+[ -z "${missing}" ] && ok "$(($(wc -l < "$src/packages.tsv") - 1)) packages in the list of sources" \
+    || bad "not in the list of sources: ${missing}"
+# BUG-311: Intel Wi-Fi; the base has the firmware of the other makers only.
+for f in iwlwifi-9000 iwlwifi-ty iwlwifi-so iwlwifi-bz; do
+    [ -n "$(find /usr/lib/firmware -name "${f}*" -print -quit)" ] || bad "no firmware ${f}* for Intel Wi-Fi"
+done
+
 # --- updates and recovery: what the build has to leave in the image -----------
 # BUG-310: this automount of systemd can lose an update at shutdown.
 [ "$(systemctl is-enabled boot.automount 2>/dev/null)" = masked ] && ok "no automount over /boot" \

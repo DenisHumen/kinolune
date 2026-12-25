@@ -16,6 +16,12 @@ firewalld
 NetworkManager
 NetworkManager-wifi
 wpa_supplicant
+# Firmware of Intel Wi-Fi adapters: the bootc base has that of the others only (BUG-311).
+# Installed first, in the version of the base (see distro/Containerfile). About 93 MB.
+# Not here: iwlbluetooth-firmware, Server has no Bluetooth.
+iwlwifi-mvm-firmware
+iwlwifi-mld-firmware
+iwlwifi-dvm-firmware
 polkit
 
 # Disks and storage (udisks2: D-Bus API of the admin backend, DIST-013)

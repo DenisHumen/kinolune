@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Last step of every image build (Server, Desktop, the live installer), when all
+# packages are in. Not used on a running system.
+#
+#  - BUG-389: no counting of installations. The base image counts for Fedora once a
+#    week: a timer, and countme=1 in the repository files. Nobody was asked, so both
+#    are off. Updates of the system do not use these repositories.
+#  - BUG-388: the list of what the image is built from, for whoever wants the source
+#    code: /usr/share/kinolune-os/sources. distro/scripts/collect-sources.py reads it.
+set -euo pipefail
+
+systemctl mask rpm-ostree-countme.timer rpm-ostree-countme.service
+for f in /etc/yum.repos.d/*.repo /etc/distro.repos.d/*.repo /usr/share/dnf5/repos.d/*.repo; do
+    if [[ -f "${f}" ]]; then sed -i 's/^countme[[:space:]]*=.*/countme=0/' "${f}"; fi
+done
+
+dir=/usr/share/kinolune-os/sources
+mkdir -p "${dir}"
+{
+    printf 'source\tpackage\tversion\tlicence\n'
+    # gpg-pubkey entries are keys, not packages.
+    rpm -qa --qf '%{SOURCERPM}\t%{NAME}\t%{EVR}\t%{LICENSE}\n' | grep -v '^(none)' | LC_ALL=C sort
+} > "${dir}/packages.tsv"
+[[ "$(wc -l < "${dir}/packages.tsv")" -gt 100 ]] || { echo "the package list is too short"; exit 1; }
+# Built by us, not from Fedora packages.
+if [[ -f /usr/lib/alpha-media/BUILDINFO.txt ]]; then
+    cp /usr/lib/alpha-media/BUILDINFO.txt "${dir}/ffmpeg.txt"
+fi
+chmod 0644 "${dir}"/*
+test -s "${dir}/README.txt"

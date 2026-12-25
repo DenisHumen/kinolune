@@ -21,6 +21,7 @@ usr/lib/sysusers.d/kinolune.conf
 usr/libexec/alpha/alpha-branding
 usr/libexec/alpha/alpha-greenboot-unfinalized
 usr/libexec/alpha/alpha-health-lib.sh
+usr/libexec/alpha/alpha-image-finish
 usr/libexec/alpha/alpha-rescue-login
 usr/libexec/alpha/alpha-signature-policy
 usr/libexec/alpha/alpha-ssh-firstboot
