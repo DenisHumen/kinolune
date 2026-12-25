@@ -8,7 +8,7 @@
 
 | Факт | Источник |
 |---|---|
-| В **сегодняшних** сборках адреса нашего сервера нет, данные о пользователях разработчикам не приходят. В сборке с `KINOLUNE_ACCOUNT_URL` это **уже не так**: счётчик установок, аккаунт, Kinolune+ (§1) | ADR-0136, ADR-0228 |
+| До `0.1.0-alpha.30` включительно адреса нашего сервера в сборках нет, данные о пользователях разработчикам не приходят. С `0.1.0-alpha.31` (`KINOLUNE_ACCOUNT_URL` задан) это **уже не так**: счётчик установок, аккаунт, Kinolune+ (§1) | ADR-0136, ADR-0228 |
 | SDK аналитики, рекламы и крэш-репортинга нет | ROADMAP §0.3 п. 10 |
 | Обезличенный счётчик установок (SUB-030) есть **только в сборках с `KINOLUNE_ACCOUNT_URL`**: включён по умолчанию, до первой отправки — карточка на Главной, выключатель в «Конфиденциальности». Пока адреса нет, данные разработчику не приходят | privacy-policy §5.1, ADR-0228 |
 | Crash-отчёты сохраняются локально только по opt-in и отправляются вручную пользователем (через issue на GitHub) | CORE-008, UI-017 |
@@ -28,9 +28,9 @@
 
 | Вариант | Когда | Ответ |
 |---|---|---|
-| А | Нет `KINOLUNE_ACCOUNT_URL` и RevenueCat (так собираются все сборки на 2026-12-23) | **Data Not Collected** |
-| Б | Есть `KINOLUNE_ACCOUNT_URL`, аккаунты и покупки не включены | Счётчик установок (таблица ниже) |
-| В | Аккаунты, Kinolune+ и покупки включены | Таблица «Аккаунты и Kinolune+» ниже |
+| А | Нет `KINOLUNE_ACCOUNT_URL` и RevenueCat (так собраны все сборки до `0.1.0-alpha.30`) | **Data Not Collected** |
+| Б | Есть только счётчик (таких сборок нет: адрес включает и аккаунт) | Счётчик установок (таблица ниже) |
+| В | Есть `KINOLUNE_ACCOUNT_URL` и вход в аккаунт (с `0.1.0-alpha.31`, SUB-040) | Таблица «Аккаунты и Kinolune+» ниже; строка о покупках — только когда они включены |
 
 Анкета одна на карточку приложения, поэтому отвечать надо по самой полной из сборок в сторе. Приложение Apple TV счётчик не отправляет.
 
@@ -59,7 +59,7 @@ Apple относит запуски приложения к *Product Interaction
 | Категория → тип | Что это | Связано с пользователем | Трекинг | Цель |
 |---|---|---|---|---|
 | Contact Info → Email Address | почта от Apple или Google при входе | Да | Нет | App Functionality |
-| Identifiers → User ID | номер аккаунта | Да | Нет | App Functionality |
+| Identifiers → User ID | номер аккаунта, случайный номер для магазинов | Да | Нет | App Functionality |
 | Identifiers → Device ID | ключ устройства, токен пушей | Да | Нет | App Functionality |
 | Purchases → Purchase History | подписка, через RevenueCat | Да | Нет | App Functionality |
 | Usage Data → Product Interaction | достижения | Да | Нет | App Functionality |
@@ -67,7 +67,8 @@ Apple относит запуски приложения к *Product Interaction
 | User Content → Customer Support | отзыв, который отправил сам пользователь | Да | Нет | App Functionality |
 
 - RevenueCat — «third-party partner» в смысле Apple: его данные декларируем мы.
-- Имя сервер приложению не возвращает. Хранит ли он его, сверить с бэкендом: если да, добавить Contact Info → Name.
+- Имя не запрашивается и не хранится (вход просит только `openid` и `email`), строка Contact Info → Name не нужна.
+- Токен пушей уходит на сервер только у аккаунта с Kinolune+ (SUB-040). У остальных Device ID — это открытый ключ устройства.
 - Если облачная синхронизация хранит на нашем сервере записи, которые мы не можем прочитать, вопрос о них решать при её включении.
 - Для аккаунтов Apple требует удаление аккаунта из приложения.
 - `NSPrivacyCollectedDataTypes` в манифестах сейчас пуст. Для вариантов Б и В его надо заполнить теми же строками **до** сборки.
@@ -147,7 +148,7 @@ Apple относит запуски приложения к *Product Interaction
 
 Draft answers for the App Store "App Privacy" label and the Google Play Data safety form for **store builds** (not legal advice; items marked **[проверить]** need owner confirmation at submission time).
 
-- **App Store:** **"Data Not Collected"** holds only for builds without `KINOLUNE_ACCOUNT_URL`, accounts and RevenueCat (all builds as of 2026-12-23). There the developer receives no data; there are no third-party SDKs ("third-party partners" in Apple's definition means code you add to the app); crash reports are exported manually by the user; data collected by Apple itself is not the developer's to disclose. Conservative alternative: *Search History — not linked to user, no tracking, App Functionality*. Tracking: No. Also ship a `PrivacyInfo.xcprivacy` with no tracking and correct Required Reason API entries.
+- **App Store:** **"Data Not Collected"** holds only for builds without `KINOLUNE_ACCOUNT_URL`, accounts and RevenueCat (all builds up to `0.1.0-alpha.30`). There the developer receives no data; there are no third-party SDKs ("third-party partners" in Apple's definition means code you add to the app); crash reports are exported manually by the user; data collected by Apple itself is not the developer's to disclose. Conservative alternative: *Search History — not linked to user, no tracking, App Functionality*. Tracking: No. Also ship a `PrivacyInfo.xcprivacy` with no tracking and correct Required Reason API entries.
 - **Builds with the install count** (`KINOLUNE_ACCOUNT_URL` is set, SUB-030): "Data Not Collected" no longer holds; declare *Usage Data — Product Interaction, not linked to the user, no tracking, Analytics* (App Store) and *Other app performance data, optional, Analytics* (Google Play).
 - **Builds with accounts and Kinolune+** additionally declare, linked to the user and without tracking: Email Address, User ID, Device ID, Purchase History (RevenueCat), Product Interaction (achievements) and Customer Support. The privacy manifests must then list the same types.
 - **Twitch conversations** (TWI-053) stay on the device; they reach the Kinolune+ cloud only if the user turns that on, and only end-to-end encrypted with the family's key, so their content is not declared as collected in either store (**[проверить]**). The Kinolune+ account itself is a separate question.

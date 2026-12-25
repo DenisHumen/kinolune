@@ -16,6 +16,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
+import '../branding.dart' show kPrivacyPolicyUrl;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
@@ -30,9 +31,11 @@ import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
+import 'sign_in_ways.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/kinolune_plus.dart' show kinolunePlusLaunched;
 import '../widgets/k_window.dart';
 import '../widgets/page_bar.dart';
 
@@ -117,6 +120,12 @@ class _AccountScreenState extends State<AccountScreen> {
   Future<void> _signOut() async {
     await _c.signOut();
     if (mounted && _c.notSaved) _say(context.l10n.secretsNotSaved);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_c.loadSignInWays());
   }
 
   /// The gift code field (the dialog's closing animation still reads it,
@@ -241,7 +250,9 @@ class _AccountScreenState extends State<AccountScreen> {
     if (!mounted) return;
     _say(
       !ok
-          ? accountErrorText(l, _c.error ?? 'server')
+          ? _c.error == 'unauthorized'
+                ? l.accountDeleteSessionEnded
+                : accountErrorText(l, _c.error ?? 'server')
           : _c.storeSubscriptionMayContinue
           ? l.accountDeletedStoreNote
           : l.accountDeleted,
@@ -318,34 +329,65 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  Widget _signedOut(AppLocalizations l) => Column(
-    key: const ValueKey('account-signed-out'),
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _message(title: l.accountSignInTitle, text: l.accountSignInHint),
-      _Rows([
-        SettingsTile(
-          key: const ValueKey('account-sign-in-apple'),
-          autofocus: KDensity.of(context).isTv,
-          icon: Icons.apple,
-          title: l.accountSignInApple,
-          onTap: _c.busy ? null : () => _signIn(AccountProvider.apple),
-        ),
-        SettingsTile(
-          key: const ValueKey('account-sign-in-google'),
-          icon: Icons.g_mobiledata,
-          title: l.accountSignInGoogle,
-          onTap: _c.busy ? null : () => _signIn(AccountProvider.google),
-        ),
-      ]),
-      Text(
-        l.accountFreeWithout,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: KColors.textSecondary),
-      ),
-    ],
-  );
+  Widget _signedOut(AppLocalizations l) {
+    final tv = KDensity.of(context).isTv;
+    final first = _c.signInWays.where((w) => w.ready).firstOrNull;
+    return Column(
+      key: const ValueKey('account-signed-out'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _message(title: l.accountSignInTitle, text: l.accountSignInHint),
+        _Rows([
+          for (final way in _c.signInWays)
+            Semantics(
+              label: signInWaySemantics(l, way),
+              button: true,
+              enabled: way.ready,
+              excludeSemantics: !way.ready,
+              child: SettingsTile(
+                key: switch (way.provider) {
+                  AccountProvider.apple => const ValueKey(
+                    'account-sign-in-apple',
+                  ),
+                  AccountProvider.google => const ValueKey(
+                    'account-sign-in-google',
+                  ),
+                },
+                autofocus: tv && way == first,
+                icon: switch (way.provider) {
+                  AccountProvider.apple => Icons.apple,
+                  AccountProvider.google => Icons.g_mobiledata,
+                },
+                title: signInWayTitle(l, way),
+                subtitle: signInWayNote(l, way),
+                onTap: _c.busy || !way.ready
+                    ? null
+                    : () => _signIn(way.provider),
+              ),
+            ),
+        ]),
+        for (final text in [l.accountFreeGives, l.accountFreeWithout])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: KColors.textSecondary),
+            ),
+          ),
+        const SizedBox(height: 16),
+        _Rows([
+          SettingsLinkTile(
+            key: const ValueKey('account-privacy'),
+            icon: Icons.privacy_tip_outlined,
+            title: l.accountPrivacy,
+            url: kPrivacyPolicyUrl,
+          ),
+        ]),
+      ],
+    );
+  }
 
   /// The confirmation code, large, with what to do with it (and what not).
   Widget _code(AppLocalizations l, String code, {required bool centred}) {
@@ -431,7 +473,11 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          codeFirst ? l.accountCodeFirstHint : l.accountWaitingHint,
+          _c.reconnecting
+              ? l.accountReconnecting
+              : codeFirst
+              ? l.accountCodeFirstHint
+              : l.accountWaitingHint,
           textAlign: align,
           style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
         ),
@@ -591,7 +637,12 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ]),
         _Rows([
-          if (widget.cloudSync case final cloud?)
+          // SUB-040: no switch that only answers "Kinolune+ needed" while
+          // Kinolune+ cannot be bought.
+          if (widget.cloudSync case final cloud?
+              when kinolunePlusLaunched ||
+                  _c.cloudAllowed ||
+                  cloud.state.enabled)
             ListenableBuilder(
               listenable: cloud,
               builder: (context, _) => SettingsSwitchTile(
@@ -752,7 +803,6 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
   _ => feature,
 };
 
-/// An [AccountException.code] in words.
 /// The status line of cloud sync (SUB-012).
 String _cloudText(AppLocalizations l, CloudSyncController c) {
   if (c.busy) return l.accountCloudSyncBusy;
@@ -768,14 +818,6 @@ String _cloudText(AppLocalizations l, CloudSyncController c) {
       : l.accountCloudSyncDone(s.devices);
 }
 
-String accountErrorText(AppLocalizations l, String code) => switch (code) {
-  'network' => l.accountErrorNetwork,
-  'denied' => l.accountErrorDenied,
-  // A native sheet handed an identity token that was already used: ask
-  // again, like an expired sign-in page.
-  'expired' || 'id_token_reused' => l.accountErrorExpired,
-  'unauthorized' => l.accountErrorUnauthorized,
-  // BUG-259: the keychain did not take the session.
-  'not_saved' => l.secretsNotSaved,
-  _ => l.accountErrorServer,
-};
+/// The words of an [AccountException.code].
+String accountErrorText(AppLocalizations l, String code) =>
+    signInErrorText(l, code);

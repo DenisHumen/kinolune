@@ -21,7 +21,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// In-memory backend: the browser sign-in completes on the first poll
 /// (unless [pending]).
-class _Backend implements AccountBackend {
+class _Backend implements AccountBackend, SignInProvidersSource {
+  @override
+  Future<Set<AccountProvider>?> signInProviders() async => {
+    AccountProvider.apple,
+    AccountProvider.google,
+  };
+
   AccountSubscription sub = AccountSubscription.none;
   final calls = <String>[];
   bool deny = false;
@@ -137,10 +143,12 @@ class _Backend implements AccountBackend {
   Future<void> signOut(String token) async => calls.add('signOut');
 
   bool storeContinues = false;
+  bool ended = false;
 
   @override
   Future<bool> deleteAccount(String token) async {
     calls.add('delete');
+    if (ended) throw const AccountException('unauthorized');
     return storeContinues;
   }
 
@@ -188,7 +196,7 @@ void main() {
     ),
   );
 
-  setUp(() {
+  setUp(() async {
     backend = _Backend();
     entitlements = MemoryEntitlements();
     controller = AccountController(
@@ -196,6 +204,7 @@ void main() {
       store: MemorySecureStore(),
       entitlements: entitlements,
     );
+    await controller.loadSignInWays();
     opened = [];
     exported = [];
   });
@@ -405,6 +414,22 @@ void main() {
     expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
   });
 
+  testWidgets('delete in an ended session does not say it is deleted', (
+    t,
+  ) async {
+    backend.ended = true;
+    await t.pumpWidget(screen());
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    await _press(t, 'account-delete');
+    await t.pumpAndSettle();
+    await _press(t, 'account-delete-confirm');
+    await t.pumpAndSettle();
+    expect(find.text('Account deleted'), findsNothing);
+    expect(find.textContaining('Nothing was deleted'), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
+  });
+
   testWidgets('delete with a store subscription says to cancel it there', (
     t,
   ) async {
@@ -429,7 +454,7 @@ void main() {
     await t.pumpWidget(_app(const Scaffold(body: KinolunePlusAccountSlot())));
     await t.pump();
     expect(find.byKey(const ValueKey('kinolune-plus-account')), findsOneWidget);
-    expect(find.text('Kinolune+ account'), findsOneWidget);
+    expect(find.text('Kinolune account'), findsOneWidget);
   });
 
   testWidgets('a gift code turns Kinolune+ on; wrong codes say why', (t) async {
