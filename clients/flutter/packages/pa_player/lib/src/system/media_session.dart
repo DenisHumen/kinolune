@@ -45,6 +45,7 @@ class MediaSessionInfo {
     this.hasPrevious = false,
     this.seekable = true,
     this.id,
+    this.outsideName,
   });
 
   final MediaSessionKind kind;
@@ -73,6 +74,10 @@ class MediaSessionInfo {
 
   /// Identifies the item (library id or URI); a new id is a new item.
   final String? id;
+
+  /// The name the system gets instead of all of the above, whatever
+  /// [SystemMediaSession.coverVideo] says (BUG-267). Null: its own.
+  final String? outsideName;
 
   bool get live => kind == MediaSessionKind.live;
 
@@ -246,9 +251,9 @@ class SystemMediaSession {
   }
 
   MediaSessionInfo _outside(MediaSessionInfo info) {
-    final name = info.kind == MediaSessionKind.music
-        ? null
-        : coverVideo?.call();
+    final name =
+        info.outsideName ??
+        (info.kind == MediaSessionKind.music ? null : coverVideo?.call());
     return name == null ? info : info.covered(name);
   }
 

@@ -174,6 +174,24 @@ void main() {
       expect(s.lastUpdate['title'], 'Song');
     });
 
+    test('BUG-267: an item may keep its name inside without a cover', () {
+      final s = _System();
+      final video = s.media.claim((_, _) {});
+      video.update(
+        const MediaSessionInfo(
+          kind: MediaSessionKind.video,
+          id: '/private/First steps.mp4',
+          title: 'First steps',
+          artworkUri: '/private/first.jpg',
+          outsideName: 'App',
+        ),
+      );
+      expect(s.lastUpdate['title'], 'App');
+      expect(s.lastUpdate['id'], 'App');
+      expect(s.lastUpdate['artworkUri'], isNull);
+      expect(video.info!.title, 'First steps', reason: 'the app knows');
+    });
+
     test('UI-081: changes tell of the state, not of the playhead', () async {
       final s = _System();
       var told = 0;

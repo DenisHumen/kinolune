@@ -641,6 +641,7 @@ class PlayerScreenState extends State<PlayerScreen>
         subtitle: r.artist,
         album: r.album,
         artworkUri: r.artworkUri,
+        outsideName: r.outsideName,
         duration: _live ? Duration.zero : s.duration,
         position: s.position,
         playing: s.playing,
