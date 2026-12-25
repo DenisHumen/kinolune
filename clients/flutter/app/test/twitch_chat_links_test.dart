@@ -133,7 +133,7 @@ void main() {
     );
 
     await t.tap(tab);
-    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('twitch-panel-901')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('twitch-channel-extensions')),

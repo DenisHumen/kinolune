@@ -462,7 +462,7 @@ class TwitchChatInputState extends State<TwitchChatInput> {
       border: line(KColors.overlay(0)),
       enabledBorder: line(KColors.overlay(0)),
       focusedBorder: line(KColors.overlay(.34)),
-      suffixIconConstraints: const BoxConstraints(minHeight: 44, minWidth: 50),
+      suffixIconConstraints: const BoxConstraints(minHeight: 48, minWidth: 51),
       suffixIcon: Padding(
         padding: const EdgeInsetsDirectional.only(end: 3),
         child: ValueListenableBuilder(

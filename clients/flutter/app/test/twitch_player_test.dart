@@ -528,11 +528,7 @@ void main() {
       expect(sync.started, contains('twitch:vod:9101'));
 
       // Another quality reopens at the same position and is remembered.
-      await _tap(t, find.byKey(const ValueKey('twitch-quality')));
-      expect(
-        find.byKey(const ValueKey('twitch-quality-dialog')),
-        findsOneWidget,
-      );
+      await _tap(t, find.byKey(const ValueKey('twitch-options')));
       expect(find.text('1080p60 (source)'), findsWidgets);
       expect(find.text('Audio only'), findsOneWidget);
       await _tap(t, find.byKey(const ValueKey('twitch-quality-720p60')));
@@ -552,7 +548,7 @@ void main() {
       );
 
       // Audio only: the note over the black picture.
-      await _tap(t, find.byKey(const ValueKey('twitch-quality')));
+      await _tap(t, find.byKey(const ValueKey('twitch-options')));
       await _tap(t, find.byKey(const ValueKey('twitch-quality-audio_only')));
       expect(find.byKey(const ValueKey('twitch-audio-only')), findsOneWidget);
       expect(h.engines.last.uris, [_vodProxy]);
@@ -709,7 +705,7 @@ void main() {
 
       // "Stable": the proxy switches and a new engine gets its options.
       h.source.telemetry.next = _report();
-      await _tap(t, find.byKey(const ValueKey('twitch-latency-mode')));
+      await _tap(t, find.byKey(const ValueKey('twitch-options')));
       expect(find.text('Low latency'), findsOneWidget);
       // TWI-048: «Догонять прямой эфир» in the same dialog, remembered.
       await _tap(t, find.byKey(const ValueKey('twitch-auto-catch-up')));
@@ -718,6 +714,7 @@ void main() {
         await h.services.preferences.read(Preferences.twitchAutoCatchUp),
         'off',
       );
+      await _tap(t, find.byKey(const ValueKey('twitch-options')));
       await _tap(t, find.byKey(const ValueKey('twitch-mode-stable')));
       expect(session.mode, LiveLatencyMode.stable);
       expect(h.engines.modes, [
@@ -730,12 +727,13 @@ void main() {
       );
 
       // Quality: the proxy follows the variant.
-      await _tap(t, find.byKey(const ValueKey('twitch-quality')));
+      await _tap(t, find.byKey(const ValueKey('twitch-options')));
       await _tap(t, find.byKey(const ValueKey('twitch-quality-480p30')));
       expect(session.variant, 'https://usher.test/live/pixelheron/480p30.m3u8');
       expect(h.engines.last.uris, [session.playlistUrl]);
 
       // Theater: the chat over the video; hidden on request.
+      await _tap(t, find.byKey(const ValueKey('twitch-options')));
       await _tap(t, find.byKey(const ValueKey('twitch-theater')));
       expect(find.byKey(const ValueKey('twitch-chat-overlay')), findsOneWidget);
       await _tap(t, find.byKey(const ValueKey('twitch-chat-toggle')));
@@ -879,7 +877,7 @@ void main() {
                 formFactor: form,
               );
               await _tap(t, find.byKey(const ValueKey('osd-settings')));
-              await t.pumpAndSettle();
+              await settle(t, 6);
               await _tap(t, find.byKey(const ValueKey('osd-sleep')));
               expect(find.byKey(const ValueKey('osd-panel')), findsOneWidget);
               expect(find.text(x.m30), findsOneWidget);
@@ -945,6 +943,7 @@ void main() {
     final archive = FakeTwitchArchive();
     final h = await _harness(archive: archive);
     await _play(t, h, const TwitchPlayTarget.live('pixelheron'));
+    await _tap(t, find.byKey(const ValueKey('twitch-options')));
     final record = find.byKey(const ValueKey('twitch-record-live'));
     if (!AppFlavor.twitchArchive) {
       expect(record, findsNothing);
@@ -959,10 +958,13 @@ void main() {
       Preferences.twitchRecordWarningAccepted,
       'true',
     );
-    await _tap(t, record);
+    await t.tap(record);
+    await settle(t, 4);
     expect(archive.recordCalls.single.$3, 'pixelheron');
     await settle(t, 4);
     expect(find.byKey(const ValueKey('twitch-recording-badge')), findsOne);
+    // Its time stands among the buttons; «Stop» is one press away.
+    await _tap(t, find.byKey(const ValueKey('twitch-record-live-recording')));
     expect(find.byKey(const ValueKey('twitch-record-live-stop')), findsOne);
     await _close(t);
   });
@@ -1002,15 +1004,12 @@ void main() {
         );
         t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
         await settle(t, 3);
+        noOverlap(t, ['twitch-options', 'osd-settings', 'twitch-chat-toggle']);
+        // «Clip» leads the menu of the stream.
+        await _tap(t, find.byKey(const ValueKey('twitch-options')));
         final clip = find.byKey(const ValueKey('twitch-clip'));
         expect(clip, findsOneWidget);
-        noOverlap(t, [
-          'twitch-clip',
-          'twitch-record-live',
-          'osd-settings',
-          'twitch-chat-toggle',
-        ]);
-        await _tap(t, clip);
+        await t.tap(clip);
         await settle(t, 6);
         expect(backend.clipRequests, ['7001']);
         expect(find.byKey(const ValueKey('twitch-clip-ready')), findsOneWidget);
@@ -1048,12 +1047,12 @@ void main() {
           mention: true,
         );
         final notice = find.byKey(const ValueKey('twitch-chat-mention-notice'));
-        Badge badge() {
-          t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
-          return t.widget<Badge>(
-            find.byKey(const ValueKey('twitch-chat-toggle-mentions')),
-          );
-        }
+        final missed = find.descendant(
+          of: find.byKey(const ValueKey('twitch-chat-toggle-mentions')),
+          matching: find.byType(Text),
+        );
+        void osd() =>
+            t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
 
         t.state<PlayerScreenState>(find.byType(PlayerScreen)).osd.show();
         feed.add([LineAdded(answer('one'))]);
@@ -1069,8 +1068,8 @@ void main() {
         feed.add([LineAdded(answer('two', toMe: false))]);
         await settle(t, 4);
         expect(find.text('text two'), findsNothing);
-        expect(badge().isLabelVisible, isTrue);
-        expect((badge().label! as Text).data, '2');
+        osd();
+        expect(t.widget<Text>(missed).data, '2');
         await t.pump(const Duration(seconds: 6));
         expect(notice, findsNothing);
 
@@ -1079,7 +1078,8 @@ void main() {
         await settle(t, 4);
         _state(t).toggleChat();
         await settle(t, 4);
-        expect(badge().isLabelVisible, isFalse);
+        osd();
+        expect(missed, findsNothing);
         await _close(t);
       });
     }

@@ -551,7 +551,11 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
             children: [
               // The chat keeps its place and pause under the mentions.
               Positioned.fill(
-                child: Offstage(offstage: _tab != 0, child: chat),
+                // Under another list nothing in it has to move.
+                child: TickerMode(
+                  enabled: _tab == 0,
+                  child: Offstage(offstage: _tab != 0, child: chat),
+                ),
               ),
               if (_tab == 1)
                 Positioned.fill(

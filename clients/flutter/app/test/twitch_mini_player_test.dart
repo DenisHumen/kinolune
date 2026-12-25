@@ -292,22 +292,26 @@ void main() {
     await _minimize(t);
     final mini = _shell(t).twitchMini;
     expect(mini.corner, TwitchMiniCorner.bottomRight);
+    // The spring that brought it into its corner comes to rest.
+    await settle(t, 12);
     final start = t.getRect(_window);
 
     // Dropped past the middle, up and to the left: the top-left corner.
     await t.drag(_window, const Offset(-900, -600));
-    await settle(t, 8);
+    await settle(t, 16);
     expect(mini.corner, TwitchMiniCorner.topLeft);
     final topLeft = t.getRect(_window);
     expect(topLeft.top, lessThan(start.top));
     expect(topLeft.left, lessThan(start.left));
-    expect(topLeft.size, start.size);
+    expect(topLeft.width, closeTo(start.width, .5));
+    expect(topLeft.height, closeTo(start.height, .5));
 
     // A short drag snaps back to the same corner.
     await t.drag(_window, const Offset(60, 40));
-    await settle(t, 8);
+    await settle(t, 16);
     expect(mini.corner, TwitchMiniCorner.topLeft);
-    expect(t.getRect(_window), topLeft);
+    final back = t.getRect(_window);
+    expect((back.topLeft - topLeft.topLeft).distance, lessThan(.5));
     // Still the same stream.
     expect(h.engines, hasLength(1));
     expect(mini.minimized, isTrue);

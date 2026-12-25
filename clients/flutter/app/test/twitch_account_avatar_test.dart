@@ -251,9 +251,8 @@ void main() {
           testApp(services, section: Section.twitch, formFactor: form),
         );
         await settle(t);
-        final name = find.byKey(const ValueKey('twitch-account-name'));
-        expect(name, findsOneWidget);
-        expect(t.widget<Text>(name).data, 'Demo_Viewer');
+        // The name is said by the picture and stands over its menu.
+        expect(find.bySemanticsLabel(RegExp('Demo_Viewer')), findsWidgets);
         expect(
           find.byKey(const ValueKey('twitch-account-avatar')),
           findsOneWidget,
@@ -269,9 +268,10 @@ void main() {
         );
         await t.tap(find.byKey(const ValueKey('twitch-account')));
         await settle(t, 4);
+        expect(find.text('Demo_Viewer'), findsOneWidget);
         await t.tap(find.text('Update name and avatar'));
         await settle(t, 6);
-        expect(find.text('Viewer_Renamed'), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('Viewer_Renamed')), findsWidgets);
         await t.pumpWidget(const SizedBox());
         await settle(t, 2);
       });

@@ -306,12 +306,12 @@ void main() {
     await settle(t, 10);
     final bell = find.byKey(const ValueKey('twitch-channel-notify'));
     expect(bell, findsOneWidget);
-    expect(find.text('Live alerts on'), findsOneWidget);
+    expect(find.byTooltip('Live alerts on'), findsOneWidget);
     await t.ensureVisible(bell);
     await t.tap(bell);
     await settle(t, 4);
     expect(services.twitch.notifyOf(channel.login), isFalse);
-    expect(find.text('Live alerts off'), findsOneWidget);
+    expect(find.byTooltip('Live alerts off'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

@@ -78,7 +78,7 @@ void main() {
       final mouse = await t.createGesture(kind: .mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(t.getCenter(find.text('NovaMarsh').first));
+      await mouse.moveTo(t.getCenter(_key('twitch-live-viewers-novamarsh')));
       await settle(t, 20);
       expect(lead(), 'NovaMarsh');
       // It stays when the mouse goes to its button.
@@ -238,10 +238,13 @@ void main() {
     expect(find.text('Second'), findsNothing);
     await t.tap(_key('chip'));
     await settle(t, 8);
-    expect(
-      t.getSemantics(_key('c1')).flagsCollection.isSelected.toBoolOrNull(),
-      isTrue,
+    // Only the chosen one has the tick.
+    Finder tick(String k) => find.descendant(
+      of: _key(k),
+      matching: find.byIcon(Icons.check_rounded),
     );
+    expect(tick('c1'), findsOne);
+    expect(tick('c2'), findsNothing);
     await t.tap(_key('c2'));
     await settle(t, 8);
     expect(picked, [2]);

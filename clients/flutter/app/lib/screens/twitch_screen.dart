@@ -361,7 +361,10 @@ class _TwitchScreenState extends State<TwitchScreen> {
     if (!has) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final now = FocusManager.instance.primaryFocus;
-      if (!mounted || now == null || _tabFocus.context == null) return;
+      bool there(FocusNode n) =>
+          n.context?.mounted == true &&
+          (n.context!.findRenderObject()?.attached ?? false);
+      if (!mounted || now == null || !there(now) || !there(_tabFocus)) return;
       if (now.rect.center.dy < _tabFocus.rect.bottom &&
           now.rect.left > _tabFocus.rect.right) {
         _tabFocus.requestFocus();
@@ -449,21 +452,26 @@ class _Header extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   clipBehavior: large && !d.isTv ? Clip.hardEdge : Clip.none,
                   padding: EdgeInsets.only(left: d.pageInsets.left),
-                  child: LiquidTabs(
-                    children: [
-                      for (final (t, label) in [
-                        (TwitchTab.home, l.twitchTabHome),
-                        (TwitchTab.browse, l.twitchTabBrowse),
-                        (TwitchTab.channels, l.twitchTabChannels),
-                      ])
-                        LiquidTab(
-                          key: ValueKey('twitch-tab-${t.name}'),
-                          label: label,
-                          selected: tab == t,
-                          focusNode: tab == t ? focus : null,
-                          onTap: () => onTab(t),
-                        ),
-                    ],
+                  // Like the bar of the sections: the names of a tool do
+                  // not grow past what lets all three be seen.
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: d.isPhone ? 1.25 : double.infinity,
+                    child: LiquidTabs(
+                      children: [
+                        for (final (t, label) in [
+                          (TwitchTab.home, l.twitchTabHome),
+                          (TwitchTab.browse, l.twitchTabBrowse),
+                          (TwitchTab.channels, l.twitchTabChannels),
+                        ])
+                          LiquidTab(
+                            key: ValueKey('twitch-tab-${t.name}'),
+                            label: label,
+                            selected: tab == t,
+                            focusNode: tab == t ? focus : null,
+                            onTap: () => onTab(t),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

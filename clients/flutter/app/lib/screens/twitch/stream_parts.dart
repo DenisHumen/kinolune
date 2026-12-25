@@ -141,7 +141,10 @@ class LiveMark extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            LiveDot(size: d.isTv ? 7 : 6.5, breathing: breathing),
+            LiveDot(
+              size: MediaQuery.textScalerOf(context).scale(d.isTv ? 7 : 6.5),
+              breathing: breathing,
+            ),
             const SizedBox(width: 5),
             if (said != null) Text(said),
             if (said != null && viewers != null) const SizedBox(width: 7),
