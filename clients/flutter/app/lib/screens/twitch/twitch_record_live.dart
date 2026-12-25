@@ -26,6 +26,7 @@ import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart' show formatOfflineSize;
 import '../../services/app_services.dart';
 import '../../sources/source_manager.dart';
+import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_downloads.dart';
 import '../../twitch/twitch_live_recordings.dart';
@@ -313,28 +314,63 @@ class TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
     final paused = r.activity == RecordingActivity.paused;
     final text = status(context, r);
     return Builder(
-      builder: (context) => DetailRoundButton(
-        key: const ValueKey('twitch-record-live-recording'),
-        icon: Icons.pause_rounded,
-        picture: paused ? null : const LiveDot(size: 14, breathing: true),
-        busy: !paused,
-        label: text,
-        onPressed: () => unawaited(
-          showDetailMenu(
-            context,
-            label: text,
-            anchor: boxOf(context),
-            sections: [
-              DetailMenuSection(title: text, [
-                DetailMenuEntry(
-                  key: const ValueKey('twitch-record-live-stop'),
-                  icon: Icons.stop_rounded,
-                  label: l.twitchRecordingStop,
-                  onPick: () => _stop(r),
-                ),
-              ]),
-            ],
+      builder: (context) => Tooltip(
+        message: text,
+        excludeFromSemantics: true,
+        child: KFocusable(
+          key: const ValueKey('twitch-record-live-recording'),
+          radius: 999,
+          light: false,
+          semanticLabel: text,
+          onActivate: () => unawaited(
+            showDetailMenu(
+              context,
+              label: text,
+              anchor: boxOf(context),
+              sections: [
+                DetailMenuSection(title: text, [
+                  DetailMenuEntry(
+                    key: const ValueKey('twitch-record-live-stop'),
+                    icon: Icons.stop_rounded,
+                    label: l.twitchRecordingStop,
+                    onPick: () => _stop(r),
+                  ),
+                ]),
+              ],
+            ),
           ),
+          builder: (context, active) {
+            final ink = active ? KColors.focusLabel : KColors.onArt;
+            return AnimatedContainer(
+              duration: KMotion.focus,
+              constraints: const BoxConstraints(minHeight: 42),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: active ? KColors.focusFill : KColors.overlay(0),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (paused)
+                    Icon(Icons.pause_rounded, size: 16, color: ink)
+                  else
+                    const LiveDot(size: 10, breathing: true),
+                  const SizedBox(width: 7),
+                  ExcludeSemantics(
+                    child: Text(
+                      formatLength(recordingElapsed(r, DateTime.now())),
+                      key: const ValueKey('twitch-record-live-status'),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

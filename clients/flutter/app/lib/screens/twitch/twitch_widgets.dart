@@ -1007,7 +1007,6 @@ Future<void> showOpenOnTwitch(
         key: const ValueKey('twitch-open-dialog'),
         title: l.twitchOpenOnTwitch,
         message: message,
-        child: LinkCode(url: url, hint: l.twitchOpenOnTwitchHint),
         actions: [
           KButton(
             label: l.twitchCopyLink,
@@ -1030,6 +1029,7 @@ Future<void> showOpenOnTwitch(
               },
             ),
         ],
+        child: LinkCode(url: url, hint: l.twitchOpenOnTwitchHint),
       );
     },
   );

@@ -221,6 +221,45 @@ class TwitchClipReadyCard extends StatelessWidget {
       key: const ValueKey('twitch-clip-ready'),
       title: l.twitchClipReady,
       message: details,
+
+      actions: [
+        KButton(
+          key: const ValueKey('twitch-clip-close'),
+          onPressed: () => Navigator.of(context).pop(),
+          label: l.twitchClose,
+        ),
+        KButton(
+          key: const ValueKey('twitch-clip-edit'),
+          onPressed: () async {
+            if (tv || !await openExternalLink(Uri.parse(clip.editUrl))) {
+              if (context.mounted) {
+                await showOpenOnTwitch(
+                  context,
+                  clip.editUrl,
+                  message: l.twitchClipEditHint,
+                );
+              }
+            }
+          },
+          label: l.twitchOpenOnTwitch,
+        ),
+        if (phone)
+          KButton(
+            key: const ValueKey('twitch-clip-share'),
+            onPressed: () async {
+              if (!await shareTwitchLink(clip.url) && context.mounted) {
+                await copyLink(context, clip.url);
+              }
+            },
+            label: l.twitchClipShare,
+          ),
+        KButton(
+          key: const ValueKey('twitch-clip-copy'),
+          primary: true,
+          onPressed: () => copyLink(context, clip.url),
+          label: l.twitchCopyLink,
+        ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -290,44 +329,6 @@ class TwitchClipReadyCard extends StatelessWidget {
           ),
         ],
       ),
-      actions: [
-        KButton(
-          key: const ValueKey('twitch-clip-close'),
-          onPressed: () => Navigator.of(context).pop(),
-          label: l.twitchClose,
-        ),
-        KButton(
-          key: const ValueKey('twitch-clip-edit'),
-          onPressed: () async {
-            if (tv || !await openExternalLink(Uri.parse(clip.editUrl))) {
-              if (context.mounted) {
-                await showOpenOnTwitch(
-                  context,
-                  clip.editUrl,
-                  message: l.twitchClipEditHint,
-                );
-              }
-            }
-          },
-          label: l.twitchOpenOnTwitch,
-        ),
-        if (phone)
-          KButton(
-            key: const ValueKey('twitch-clip-share'),
-            onPressed: () async {
-              if (!await shareTwitchLink(clip.url) && context.mounted) {
-                await copyLink(context, clip.url);
-              }
-            },
-            label: l.twitchClipShare,
-          ),
-        KButton(
-          key: const ValueKey('twitch-clip-copy'),
-          primary: true,
-          onPressed: () => copyLink(context, clip.url),
-          label: l.twitchCopyLink,
-        ),
-      ],
     );
   }
 }

@@ -429,36 +429,37 @@ class _Day extends StatelessWidget {
     final tag = Localizations.localeOf(context).toLanguageTag();
     final side = ThingPicture.heightOf(context);
     return ExcludeSemantics(
-      child: Container(
-        width: side,
-        height: side,
-        decoration: BoxDecoration(
-          color: KColors.overlay(.09),
-          borderRadius: BorderRadius.circular(d.cardRadius * .5),
-        ),
-        // The leaf keeps its size: what it says stands beside it in words.
-        child: MediaQuery.withNoTextScaling(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                DateFormat.E(tag).format(day),
-                style: TextStyle(
-                  fontSize: side * .22,
-                  height: 1.1,
-                  color: KColors.textSecondary,
+      child: SizedBox.square(
+        dimension: side,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: KColors.overlay(.09),
+            borderRadius: BorderRadius.circular(d.cardRadius * .5),
+          ),
+          // The leaf keeps its size: what it says stands beside it in words.
+          child: MediaQuery.withNoTextScaling(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  DateFormat.E(tag).format(day),
+                  style: TextStyle(
+                    fontSize: side * .22,
+                    height: 1.1,
+                    color: KColors.textSecondary,
+                  ),
                 ),
-              ),
-              Text(
-                '${day.day}',
-                style: TextStyle(
-                  fontSize: side * .42,
-                  height: 1.1,
-                  fontWeight: FontWeight.w600,
-                  color: KColors.textPrimary,
+                Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    fontSize: side * .42,
+                    height: 1.1,
+                    fontWeight: FontWeight.w600,
+                    color: KColors.textPrimary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

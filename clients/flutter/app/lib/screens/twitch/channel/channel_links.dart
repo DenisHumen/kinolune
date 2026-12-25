@@ -338,15 +338,7 @@ Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
       return KWindow(
         key: const ValueKey('twitch-link-qr'),
         title: l.twitchLinksOpenOnPhone,
-        child: LinkCode(
-          url: url,
-          hint: l.twitchLinksQrHint,
-          name: Text(
-            link.domain,
-            key: const ValueKey('twitch-link-qr-domain'),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
+
         actions: [
           if (channelLinkToPhone case final send?)
             KButton(
@@ -376,6 +368,15 @@ Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
+        child: LinkCode(
+          url: url,
+          hint: l.twitchLinksQrHint,
+          name: Text(
+            link.domain,
+            key: const ValueKey('twitch-link-qr-domain'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
       );
     },
   );
