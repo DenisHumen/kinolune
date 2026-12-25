@@ -423,6 +423,9 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       key: const ValueKey('server-setup'),
       appBar: AppBar(title: Text(l.serverSetupTitle)),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: FocusTraversalGroup(
           child: Align(
             alignment: Alignment.topCenter,

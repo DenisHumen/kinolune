@@ -17,6 +17,7 @@ class MinTapTarget extends SingleChildRenderObjectWidget {
     super.key,
     this.minSize = const Size(48, 48),
     this.enabled = true,
+    this.ownNode = false,
     required Widget super.child,
   });
 
@@ -26,9 +27,14 @@ class MinTapTarget extends SingleChildRenderObjectWidget {
   /// reached with a pointer or focus).
   final bool enabled;
 
+  /// A semantics node of its own also when the child is large enough and when
+  /// off. Without it the only button of a column takes the texts beside it
+  /// into its label (BUG-384).
+  final bool ownNode;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      RenderMinTapTarget(minSize: minSize, enabled: enabled);
+      RenderMinTapTarget(minSize: minSize, enabled: enabled, ownNode: ownNode);
 
   @override
   void updateRenderObject(
@@ -37,14 +43,19 @@ class MinTapTarget extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..minSize = minSize
-      ..enabled = enabled;
+      ..enabled = enabled
+      ..ownNode = ownNode;
   }
 }
 
 class RenderMinTapTarget extends RenderProxyBox {
-  RenderMinTapTarget({required Size minSize, required bool enabled})
-    : _minSize = minSize,
-      _enabled = enabled;
+  RenderMinTapTarget({
+    required Size minSize,
+    required bool enabled,
+    bool ownNode = false,
+  }) : _minSize = minSize,
+       _enabled = enabled,
+       _ownNode = ownNode;
 
   Size get minSize => _minSize;
   Size _minSize;
@@ -59,6 +70,14 @@ class RenderMinTapTarget extends RenderProxyBox {
   set enabled(bool v) {
     if (v == _enabled) return;
     _enabled = v;
+    markNeedsSemanticsUpdate();
+  }
+
+  bool get ownNode => _ownNode;
+  bool _ownNode;
+  set ownNode(bool v) {
+    if (v == _ownNode) return;
+    _ownNode = v;
     markNeedsSemanticsUpdate();
   }
 
@@ -83,7 +102,7 @@ class RenderMinTapTarget extends RenderProxyBox {
     super.describeSemanticsConfiguration(config);
     // Own node, so its rectangle is [semanticBounds] and the child's label
     // and actions merge into it.
-    if (_grows) config.isSemanticBoundary = true;
+    if (_grows || _ownNode) config.isSemanticBoundary = true;
   }
 
   @override

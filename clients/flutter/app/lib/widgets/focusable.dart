@@ -102,6 +102,7 @@ class KFocusable extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.semanticLabel,
+    this.ownNode = false,
     this.light = true,
     this.onContextMenu,
     this.selected,
@@ -161,6 +162,11 @@ class KFocusable extends StatefulWidget {
   final bool autofocus;
   final FocusNode? focusNode;
   final String? semanticLabel;
+
+  /// Its own item for screen readers. Off for the cards, which are one item
+  /// together with their caption; on for the buttons, which would take the
+  /// texts beside them into their label (BUG-384).
+  final bool ownNode;
 
   /// Draw the specular light overlay (cards/posters; off for text buttons).
   final bool light;
@@ -456,6 +462,7 @@ class _KFocusableState extends State<KFocusable>
     // drawn element is smaller (chips, capsule buttons).
     return MinTapTarget(
       enabled: d.isPhone && widget.onActivate != null,
+      ownNode: widget.ownNode,
       child: Semantics(
         button:
             (widget.onActivate != null || widget.disabled) &&
@@ -1145,6 +1152,7 @@ class _KButtonState extends State<KButton> {
       focusScale: d.focusScaleButton,
       radius: 999,
       light: false,
+      ownNode: true,
       semanticLabel: widget.detail == null
           ? widget.label
           : '${widget.label}, ${widget.detail}',

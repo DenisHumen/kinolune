@@ -870,9 +870,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                     height: tileWidth * 13 / 16,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: d.pageInsets.left,
-                      ),
+                      padding: d.pageSides,
                       itemCount: resume.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 16),
                       itemBuilder: (_, i) => SizedBox(
@@ -1020,7 +1018,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                 child: ListView.separated(
                   key: const ValueKey('personal-filters'),
                   scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+                  padding: d.pageSides,
                   itemCount: chips.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (_, i) => Center(child: chips[i]),

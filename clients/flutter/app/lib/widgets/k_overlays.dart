@@ -21,6 +21,7 @@
 
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
@@ -161,6 +162,11 @@ Future<T?> showKSheet<T>({
     constraints: constraints,
     barrierColor: barrierColor,
     routeSettings: routeSettings,
+    // UI-080: on a half-open iPhone Duo the sheet takes the half in the hand,
+    // below the fold or right of it; also when it was open before the fold.
+    anchorPoint: defaultTargetPlatform == TargetPlatform.iOS
+        ? const Offset(double.maxFinite, double.maxFinite)
+        : null,
     // BUG-134: the sheet appears in place instead of sliding up.
     sheetAnimationStyle: PaMotion.of(context).reduceMotion
         ? AnimationStyle.noAnimation

@@ -250,7 +250,7 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+          padding: d.pageSides,
           child: FocusTraversalGroup(
             child: Wrap(
               spacing: 12,

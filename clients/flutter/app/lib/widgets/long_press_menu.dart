@@ -23,6 +23,7 @@
 // computer (a popover), in the middle of the screen on a TV (a glass
 // sheet); sections may carry a small grey title («Серии», «Медиатека»).
 
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
@@ -380,17 +381,22 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final size = mq.size;
+    final origin = widget.origin;
+    // UI-080: on a half-open iPhone Duo the menu keeps to the side of the fold
+    // it was called from.
+    final side =
+        PaFold.of(context)?.at(origin ?? Offset.zero) ??
+        (Offset.zero & mq.size);
+    final size = side.size;
     final d = KDensity.of(context);
     final opaque = PaGlassSettings.modeOf(context) == PaGlassMode.opaque;
     final wide = size.width >= 640 && size.width > size.height * .9;
     final a = widget.animation;
-    final origin = widget.origin;
     final align = origin == null || size.isEmpty
         ? Alignment.center
         : Alignment(
-            (origin.dx / size.width * 2 - 1).clamp(-1, 1),
-            (origin.dy / size.height * 2 - 1).clamp(-1, 1),
+            ((origin.dx - side.left) / size.width * 2 - 1).clamp(-1, 1),
+            ((origin.dy - side.top) / size.height * 2 - 1).clamp(-1, 1),
           );
     final menuOnly = widget.preview == null;
     // DSN-038: the «•••» menu of a button opens next to it (a popover);
@@ -448,10 +454,10 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
       ),
     );
     final insets = EdgeInsets.fromLTRB(
-      16 + mq.padding.left,
-      16 + mq.padding.top,
-      16 + mq.padding.right,
-      16 + mq.padding.bottom,
+      16 + math.max(mq.padding.left, side.left),
+      16 + math.max(mq.padding.top, side.top),
+      16 + math.max(mq.padding.right, mq.size.width - side.right),
+      16 + math.max(mq.padding.bottom, mq.size.height - side.bottom),
     );
     if (anchor != null) {
       final layout = _AnchorLayout(anchor: anchor, insets: insets);
@@ -459,13 +465,13 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
         opacity: a,
         child: ScaleTransition(
           scale: Tween<double>(begin: .9, end: 1).animate(a),
-          alignment: layout.growFrom(size),
+          alignment: layout.growFrom(mq.size),
           child: FocusTraversalGroup(
             child: FocusScope(
               autofocus: true,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: (size.height - insets.vertical).clamp(
+                  maxHeight: (mq.size.height - insets.vertical).clamp(
                     0.0,
                     double.infinity,
                   ),

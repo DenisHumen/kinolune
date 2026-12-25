@@ -87,9 +87,11 @@ class _TwitchDownloadsScreenState extends State<TwitchDownloadsScreen> {
           PageTitle(l.twitchDownloads),
           if (items != null && items.isEmpty)
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: d.pageInsets.left,
-                vertical: 24,
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left,
+                24,
+                d.pageInsets.right,
+                24,
               ),
               child: EmptyState(
                 icon: Icons.download_for_offline_outlined,

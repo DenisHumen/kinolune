@@ -15,6 +15,7 @@ import '../../profiles/grown_ups_only.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
 import '../sources_screen.dart';
+import '../../widgets/anchored_grid.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
@@ -119,9 +120,10 @@ class AudiobooksScreen extends StatelessWidget {
               ),
               SliverPadding(
                 padding: musicPagePadding(d),
-                sliver: SliverGrid(
+                sliver: AnchoredSliverGrid(
                   key: const ValueKey('audiobooks-grid'),
                   gridDelegate: CardGridDelegate(
+                    foldGutter: d.foldGutter,
                     minItemWidth: d.albumWidth,
                     mainSpacing: 18,
                     crossSpacing: d.gap,

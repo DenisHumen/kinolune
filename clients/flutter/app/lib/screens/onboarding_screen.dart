@@ -131,6 +131,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
           SafeArea(
+            // UI-080: the sides are in pageInsets.
+            left: false,
+            right: false,
             child: FocusTraversalGroup(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,9 +179,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           : Alignment.center,
                       child: SingleChildScrollView(
                         key: ValueKey(_step),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: d.pageInsets.left,
-                          vertical: d.isTv ? 8 : 16,
+                        padding: EdgeInsets.fromLTRB(
+                          d.pageInsets.left,
+                          d.isTv ? 8 : 16,
+                          d.pageInsets.right,
+                          d.isTv ? 8 : 16,
                         ),
                         child: ConstrainedBox(
                           constraints: BoxConstraints(

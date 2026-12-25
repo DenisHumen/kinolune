@@ -194,6 +194,9 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
           child: page!,
         ),
         child: SafeArea(
+          // UI-080: the sides are in pageInsets.
+          left: false,
+          right: false,
           child: StreamBuilder<List<ContinueEntry>>(
             stream: _continue,
             builder: (context, c) => StreamBuilder<List<UpNextEntry>>(

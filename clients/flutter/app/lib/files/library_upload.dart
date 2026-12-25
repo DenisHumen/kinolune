@@ -1113,7 +1113,7 @@ class _LibraryUploadTile extends StatelessWidget {
     };
     return ListTile(
       key: ValueKey('library-upload-${j.name}'),
-      contentPadding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      contentPadding: d.pageSides,
       leading: Icon(switch (j.state) {
         UploadState.done => Icons.check_circle_outline,
         UploadState.failed when j.retryAt != null => Icons.wifi_off_rounded,

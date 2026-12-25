@@ -294,10 +294,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _GroupBody(group: selected, entries: entries, header: true),
               );
             }
-            Widget column(Widget child) => Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-              child: child,
-            );
+            Widget column(Widget child) =>
+                Padding(padding: d.pageSides, child: child);
             if (d.isTv) {
               return _tvPanes(
                 context,
@@ -524,6 +522,9 @@ class SettingsGroupScreen extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: SingleChildScrollView(
           key: const ValueKey('settings-content'),
           padding: EdgeInsets.fromLTRB(
