@@ -161,6 +161,10 @@ func TestRequestIsNotFilledWithAnotherVersion(t *testing.T) {
 	if st.Update.PendingApply || st.Update.LastError == nil || st.Update.LastError.Op != OpApply {
 		t.Fatalf("the request is dropped silently or not at all: %+v", st.Update)
 	}
+	// The screens say it in the language of the person by this code.
+	if le := st.Update.LastError; le.Code != CodeReplaced || le.Version != v3.Version {
+		t.Fatalf("no code to translate: %+v", le)
+	}
 }
 
 // An update that is on its way (unlocked: any restart installs it) stays.
@@ -205,14 +209,99 @@ func TestWithdrawnVersionIsForgotten(t *testing.T) {
 	}
 	e.wantOffer(PhaseDownloaded, v2, v2.Digest)
 
-	// «Install now» on a withdrawn version does not install the older one.
+	// «Install now» on a withdrawn version does not install the older one, not
+	// at the next restart either: nobody agreed to it.
 	e.check()
+	e.wantOffer(PhaseAvailable, v3, v2.Digest)
+	e.now()
+	st := e.a.Status(context.Background())
+	if le := st.Update.LastError; e.reboots.Load() != 0 || le == nil || le.Code != CodeWithdrawn || le.Version != v3.Version {
+		t.Fatalf("reboots %d, error %+v", e.reboots.Load(), le)
+	}
+	if e.wantOffer(PhaseDownloaded, v2, v2.Digest); !st.Staged.DownloadOnly {
+		t.Fatal("the older version is unlocked")
+	}
+	e.fb.Boot() // the power went off
+	if e.fb.Booted() != v1.Digest {
+		t.Fatalf("a restart installed %s", e.fb.Booted())
+	}
+}
+
+// now presses «install now» and waits for the end.
+func (e *env) now() {
+	e.t.Helper()
 	if _, err := e.a.Apply("now"); err != nil {
-		t.Fatal(err)
+		e.t.Fatal(err)
 	}
 	e.a.Wait()
-	if st := e.a.Status(context.Background()); e.reboots.Load() != 0 || st.Update.LastError == nil {
-		t.Fatalf("reboots %d, error %+v", e.reboots.Load(), st.Update.LastError)
+}
+
+// The tag moved on once more between the check and «install now»: v4 is not
+// installed in the name of v3. It waits here, the next press installs it.
+func TestInstallNowDoesNotInstallAnotherVersion(t *testing.T) {
+	e := waiting(t, settings.AutoOff)
+	e.check()
+	e.fb.Publish(ref, v4)
+	e.now()
+	st := e.a.Status(context.Background())
+	if le := st.Update.LastError; e.reboots.Load() != 0 || le == nil || le.Code != CodeReplaced || le.Version != v4.Version {
+		t.Fatalf("reboots %d, error %+v", e.reboots.Load(), le)
+	}
+	if e.wantOffer(PhaseDownloaded, v4, v4.Digest); !st.Staged.DownloadOnly {
+		t.Fatal("v4 is unlocked")
+	}
+	e.now()
+	if e.fb.Booted() != v4.Digest || e.reboots.Load() != 1 {
+		t.Fatalf("booted %s, reboots %d", e.fb.Booted(), e.reboots.Load())
+	}
+}
+
+// No network or no space: «install now» on v3 fails, and the next press
+// installs v2, which is here. Also when v3 had been asked for in the window.
+func TestInstallNowFallsBackToTheDownloadedVersion(t *testing.T) {
+	for _, asked := range []bool{false, true} {
+		e := waiting(t, settings.AutoOff)
+		e.check()
+		if asked {
+			e.a.Apply("maintenance")
+		}
+		for _, cmd := range []string{"upgrade", "upgrade --check", "upgrade --download-only"} {
+			e.fb.SetFail(cmd, "error: network is unreachable")
+		}
+		e.now()
+		if le := e.a.Status(context.Background()).Update.LastError; le == nil || le.Op != OpApply || le.Code != "" {
+			t.Fatalf("asked %v: the failure is not shown: %+v", asked, le)
+		}
+		e.wantOffer(PhaseDownloaded, v2, v2.Digest)
+		e.tick()
+		if e.reboots.Load() != 0 {
+			t.Fatalf("asked %v: v2 was installed without a word", asked)
+		}
+		e.now()
+		if e.fb.Booted() != v2.Digest || e.reboots.Load() != 1 {
+			t.Fatalf("asked %v: booted %s, reboots %d", asked, e.fb.Booted(), e.reboots.Load())
+		}
+	}
+}
+
+// Asked for v3 «in the window», and it cannot be downloaded: v2 is not
+// installed in its name, the request stays and is tried again.
+func TestRequestedVersionIsWaitedFor(t *testing.T) {
+	e := waiting(t, settings.AutoOff)
+	e.check()
+	e.a.Apply("maintenance")
+	e.fb.SetFail("upgrade --download-only", "error: No space left on device")
+	night(e)
+	e.tick()
+	e.wantOffer(PhaseAvailable, v3, v2.Digest)
+	if st := e.a.Status(context.Background()); !st.Update.PendingApply || e.reboots.Load() != 0 {
+		t.Fatalf("pending %v, reboots %d", st.Update.PendingApply, e.reboots.Load())
+	}
+	e.fb.SetFail("upgrade --download-only", "")
+	e.clk.Set(e.clk.Now().Add(31 * 60 * 1e9))
+	e.tick()
+	if e.fb.Booted() != v3.Digest || e.reboots.Load() != 1 {
+		t.Fatalf("booted %s, reboots %d", e.fb.Booted(), e.reboots.Load())
 	}
 }
 

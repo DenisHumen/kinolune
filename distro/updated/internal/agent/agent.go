@@ -29,7 +29,6 @@ type Bootc interface {
 	Check(ctx context.Context) error
 	Download(ctx context.Context) error
 	Unlock(ctx context.Context) error
-	Upgrade(ctx context.Context) error
 	Switch(ctx context.Context, image string) error
 	Rollback(ctx context.Context) error
 }
@@ -55,6 +54,28 @@ var (
 	// ErrHalted: the rollout of this update is stopped (DIST-012).
 	ErrHalted = errors.New("the rollout of this update is halted")
 )
+
+// Codes of the failures that are told to the person in their language: the
+// screens translate the code, the message stays for the log (BUG-380).
+const (
+	// CodeReplaced: another version (OpError.Version) is out instead of the
+	// chosen one, choose again.
+	CodeReplaced = "version-replaced"
+	// CodeWithdrawn: the chosen version (OpError.Version) is not in the
+	// registry any more.
+	CodeWithdrawn = "version-withdrawn"
+)
+
+// versionError: the version the person agreed to is not the one that could
+// be installed now, so nothing is.
+type versionError struct{ code, version string }
+
+func (e versionError) Error() string {
+	if e.code == CodeWithdrawn {
+		return "version " + e.version + " is no longer in the registry"
+	}
+	return "the chosen version was replaced by " + e.version + ": choose again"
+}
 
 // Rollout decides whether this device installs an update now (DIST-012,
 // rollout.Source). Nil: every update is installed as soon as it is found.
@@ -119,9 +140,21 @@ type Operation struct {
 
 // OpError is the last failed operation.
 type OpError struct {
-	Op      string    `json:"op"`
-	Message string    `json:"message"`
+	Op      string `json:"op"`
+	Message string `json:"message"`
+	// Code and Version: see CodeReplaced; empty for the words of bootc.
+	Code    string    `json:"code,omitempty"`
+	Version string    `json:"version,omitempty"`
 	At      time.Time `json:"at"`
+}
+
+func (a *Agent) opError(op string, err error) *OpError {
+	e := &OpError{Op: op, Message: err.Error(), At: a.cfg.Now()}
+	var v versionError
+	if errors.As(err, &v) {
+		e.Code, e.Version = v.code, v.version
+	}
+	return e
 }
 
 // ApplyRecord remembers the last applied update across the reboot.
@@ -456,7 +489,7 @@ func (a *Agent) finish(kind string, auto bool, started time.Time, err error) {
 	a.op = nil
 	dur := a.cfg.Now().Sub(started)
 	if err != nil {
-		a.st.LastError = &OpError{Op: kind, Message: err.Error(), At: a.cfg.Now()}
+		a.st.LastError = a.opError(kind, err)
 		if auto {
 			a.failedAt[kind] = a.cfg.Now()
 		}
@@ -552,16 +585,25 @@ func (a *Agent) doDownload(ctx context.Context) error {
 			return ErrNoUpdate
 		}
 	}
+	_, err = a.fetch(ctx, h, want)
+	return err
+}
+
+// fetch downloads want, the version newer than h has, behind the lock: no
+// restart installs anything until Unlock. It returns what waits now, which
+// is another version when the tag has moved meanwhile, and the old one (or
+// nil) when the registry took want back.
+func (a *Agent) fetch(ctx context.Context, h *bootc.Host, want *bootc.ImageStatus) (*bootc.BootEntry, error) {
 	old := h.Status.Staged.Digest()
 	if err := a.bootc.Download(ctx); err != nil {
 		a.mu.Lock()
 		a.undelivered = want.ImageDigest
 		a.mu.Unlock()
-		return err
+		return nil, err
 	}
-	h, err = a.bootc.Status(ctx)
+	h, err := a.bootc.Status(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	got := h.Status.Staged.Digest()
 	a.mu.Lock()
@@ -573,10 +615,10 @@ func (a *Agent) doDownload(ctx context.Context) error {
 	a.mu.Unlock()
 	if got == old {
 		a.log.Warn("the registry no longer has this version", "digest", want.ImageDigest, "staged", got)
-		return nil
+	} else {
+		a.log.Info("update downloaded", "digest", got, "instead_of", old)
 	}
-	a.log.Info("update downloaded", "digest", got, "instead_of", old)
-	return nil
+	return h.Status.Staged, nil
 }
 
 // lockedNewer is newer for callers that do not hold a.mu.
@@ -597,41 +639,42 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 	a.mu.Unlock()
 	switch ph {
 	case PhaseDownloaded:
-		if err := a.bootc.Unlock(ctx); err != nil {
+		if err := a.unlock(ctx); err != nil {
 			return err
 		}
-		a.mu.Lock()
-		a.st.Downloaded = "" // unlocked: from now on a normal staged deployment
-		a.mu.Unlock()
 	case PhaseStaged:
 		// nothing to do: the staged deployment boots next
-	case PhaseAvailable:
-		want, old := a.lockedNewer(h), h.Status.Staged.Digest()
-		if err := a.bootc.Upgrade(ctx); err != nil {
-			return err
+	case PhaseAvailable, PhaseUpToDate:
+		if ph == PhaseUpToDate {
+			if err := a.doCheck(ctx); err != nil {
+				return err
+			}
+			if h, err = a.bootc.Status(ctx); err != nil {
+				return err
+			}
 		}
-		if h, err = a.bootc.Status(ctx); err != nil {
-			return err
-		}
-		if want != nil && old != "" && h.Status.Staged.Digest() == old {
-			// The registry took the newer version back. The person agreed to
-			// that one, not to the older one that waits.
-			a.mu.Lock()
-			a.gone = want.ImageDigest
-			a.mu.Unlock()
-			return fmt.Errorf("%w: version %s is no longer in the registry", ErrNoUpdate, want.Version)
-		}
-	case PhaseUpToDate:
-		if err := a.doCheck(ctx); err != nil {
-			return err
-		}
-		if h, err = a.bootc.Status(ctx); err != nil {
-			return err
-		}
-		if h.Available() == nil {
+		want := a.lockedNewer(h)
+		if want == nil {
 			return ErrNoUpdate
 		}
-		if err := a.bootc.Upgrade(ctx); err != nil {
+		// Not a plain `bootc upgrade`: when the registry has nothing newer
+		// than the version that waits here, that unlocks it, and the next
+		// restart installs what nobody agreed to.
+		got, err := a.fetch(ctx, h, want)
+		if err != nil {
+			if !auto && h.Status.Staged != nil {
+				a.forgetWindow(want.ImageDigest)
+			}
+			return err
+		}
+		switch got.Digest() {
+		case want.ImageDigest:
+		case h.Status.Staged.Digest():
+			return versionError{CodeWithdrawn, want.Version}
+		default:
+			return versionError{CodeReplaced, got.Image.Version}
+		}
+		if err := a.unlock(ctx); err != nil {
 			return err
 		}
 	default:
@@ -668,6 +711,28 @@ func (a *Agent) doApply(ctx context.Context, auto bool) error {
 	a.mu.Unlock()
 	a.log.Info("rebooting into the update", "digest", rec.Digest, "version", rec.Version, "auto", auto)
 	return a.reboot.Reboot(ctx)
+}
+
+// unlock lets the next restart install the downloaded version.
+func (a *Agent) unlock(ctx context.Context) error {
+	if err := a.bootc.Unlock(ctx); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.st.Downloaded = "" // unlocked: from now on a normal staged deployment
+	a.mu.Unlock()
+	return nil
+}
+
+// forgetWindow: «install now» was pressed for the version asked for in the
+// window and it could not be downloaded. The press took the place of that
+// request, so the version that is here already can be offered.
+func (a *Agent) forgetWindow(digest string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.st.PendingDigest == digest {
+		a.st.PendingApply, a.st.PendingDigest = false, ""
+	}
 }
 
 // --- public API ---------------------------------------------------------
@@ -755,8 +820,7 @@ func (a *Agent) bindPending(h *bootc.Host) {
 	a.log.Warn("the version asked for in the window was replaced, the request is dropped",
 		"asked", a.st.PendingDigest, "now", off.ImageDigest, "version", off.Version)
 	a.st.PendingApply, a.st.PendingDigest = false, ""
-	a.st.LastError = &OpError{Op: OpApply, At: a.cfg.Now(),
-		Message: "the version chosen for the maintenance window was replaced by " + off.Version + ": choose again"}
+	a.st.LastError = a.opError(OpApply, versionError{CodeReplaced, off.Version})
 	a.saveState()
 }
 

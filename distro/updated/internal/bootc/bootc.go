@@ -224,12 +224,6 @@ func (c Client) Unlock(ctx context.Context) error {
 	return err
 }
 
-// Upgrade runs `bootc upgrade` (pull and stage, applied on the next reboot).
-func (c Client) Upgrade(ctx context.Context) error {
-	_, err := c.R.Run(ctx, "upgrade")
-	return err
-}
-
 // Switch runs `bootc switch IMAGE` (channel change: pull and stage).
 func (c Client) Switch(ctx context.Context, image string) error {
 	if image == "" || strings.HasPrefix(image, "-") {

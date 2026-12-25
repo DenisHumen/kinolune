@@ -96,7 +96,7 @@ func TestClientArgs(t *testing.T) {
 	r := &recorder{}
 	c := Client{R: r}
 	ctx := context.Background()
-	for _, f := range []func(context.Context) error{c.Check, c.Download, c.Unlock, c.Upgrade, c.Rollback} {
+	for _, f := range []func(context.Context) error{c.Check, c.Download, c.Unlock, c.Rollback} {
 		if err := f(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +109,7 @@ func TestClientArgs(t *testing.T) {
 	}
 	want := []string{
 		"upgrade --check", "upgrade --download-only", "upgrade --from-downloaded",
-		"upgrade", "rollback", "switch ghcr.io/o/alpha-os:beta", "status --format=json",
+		"rollback", "switch ghcr.io/o/alpha-os:beta", "status --format=json",
 	}
 	if strings.Join(r.calls, "|") != strings.Join(want, "|") {
 		t.Errorf("calls = %q\nwant  %q", r.calls, want)
