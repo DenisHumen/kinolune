@@ -36,6 +36,7 @@ import yaml
 
 ENVIRONMENT = "release"
 STORE = "store"
+OS_RELEASE = "os-release"
 
 # Enforced: secret -> the only environment whose jobs may read it.
 SIGNING_SECRETS = {
@@ -56,6 +57,11 @@ SIGNING_SECRETS = {
     "APPLE_PROFILE_IOS_REMOTE_ACTIVITY": STORE,
     "APPLE_PROFILE_TVOS_APP": STORE,
     "APPLE_PROFILE_TVOS_TOPSHELF": STORE,
+    # Installer images of Kinolune OS: their signature and the bucket (DIST-044).
+    "OS_ISO_MINISIGN_KEY": OS_RELEASE,
+    "R2_ENDPOINT": OS_RELEASE,
+    "R2_ACCESS_KEY_ID": OS_RELEASE,
+    "R2_SECRET_ACCESS_KEY": OS_RELEASE,
 }
 
 # Known signing secrets not gated yet (owner decision, BUG-047 PR): only
