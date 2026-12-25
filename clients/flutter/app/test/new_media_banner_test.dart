@@ -151,7 +151,8 @@ Future<AppServices> _app(
 Future<void> _openCard(WidgetTester t) async {
   final more = find.byKey(const ValueKey('notice-more'));
   if (more.evaluate().isEmpty) return;
-  await t.tap(more);
+  // Its words: the button stands under long ones (DSN-054).
+  await t.tapAt(t.getTopLeft(more) + const Offset(24, 24));
   await settle(t, 6);
 }
 

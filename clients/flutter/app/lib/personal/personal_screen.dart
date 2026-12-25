@@ -992,7 +992,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       ],
     );
     if (action == null || !mounted) return;
-    if (action == 'files') return openPersonalFiles(context, _library);
+    if (action == 'files') {
+      // The menu goes first: a page that opens under a closing one had no
+      // place yet in the accessibility tree, and the app fell there.
+      await Future<void>.delayed(const Duration(milliseconds: 240));
+      if (!mounted) return;
+      return openPersonalFiles(context, _library);
+    }
     await _menu(action);
   }
 
