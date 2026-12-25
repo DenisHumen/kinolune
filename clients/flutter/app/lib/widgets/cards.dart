@@ -720,14 +720,19 @@ class MediaRow extends StatelessWidget {
             children: [
               Expanded(
                 // Its own node, not a part of the card beside it (BUG-341).
-                child: Semantics(
-                  container: true,
-                  header: true,
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleLarge,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                // As wide as its words: a reader outlines them, not the row.
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text(
+                      title,
+                      style: theme.textTheme.titleLarge,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ),
