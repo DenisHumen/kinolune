@@ -2,8 +2,8 @@
 # One pool operation of the admin backend (DIST-015), started per connection
 # by alpha-admin-storage.socket. Root with the disks (wipefs, mdadm,
 # mkfs.btrfs, mount) and systemd (the mount units); it accepts only
-# `pool_create`, typed, with disks checked again here and an
-# administrator's password checked with PAM.
+# typed operations on pools and on versions of files (DIST-027), with disks
+# checked again here and an administrator's password checked with PAM.
 [Unit]
 Description=Kinolune OS storage helper (pools)
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/admin

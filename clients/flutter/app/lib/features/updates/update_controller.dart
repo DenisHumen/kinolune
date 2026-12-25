@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../plus/plus_store.dart' show plusEntitlements;
 import '../../services/preferences.dart';
 import '../../widgets/kinolune_plus.dart';
 import 'app_version.dart';
@@ -40,14 +41,11 @@ typedef ArtifactVerifier = Future<void> Function({
 /// Where status changes go: pa-log (CORE-008) in the app.
 typedef UpdateLog = void Function(String level, String message);
 
-/// `Entitlements` answer for `beta_channel` (ADR-0136 §2). The core's
-/// `EntitlementService` reaches the UI with accounts (SUB-010); until then
-/// the app passes [noBetaChannelEntitlement], which is what `LocalFree`
-/// answers.
+/// Whether Kinolune+ gives `beta_channel` now (ADR-0136 §2).
 typedef BetaChannelEntitlement = bool Function();
 
-/// `LocalFree`: no account, no backend feature.
-bool noBetaChannelEntitlement() => false;
+/// The app's one answer about Kinolune+ (BUG-348).
+bool plusBetaChannel() => kinolunePlusAllows('beta_channel');
 
 void _debugLog(String level, String message) =>
     debugPrint('updates $level: $message');
@@ -191,7 +189,7 @@ class UpdateController extends ChangeNotifier {
     this.idleApply = UpdateSchedule.idleApply,
     this.meteredNetwork,
     this.requireForeground = true,
-    this.betaChannelEntitled = noBetaChannelEntitlement,
+    this.betaChannelEntitled = plusBetaChannel,
   }) : http = http ?? UpdateHttp(),
        clock = clock ?? DateTime.now,
        log = log ?? _debugLog;
@@ -409,6 +407,7 @@ class UpdateController extends ChangeNotifier {
     _cleanDownloads();
     _lastInput = clock();
     playback?.addListener(_onPlayback);
+    plusEntitlements.addListener(_onEntitlements);
     log(
       'info',
       'Running $current ($target), mode ${_mode.name}, '
@@ -922,12 +921,26 @@ class UpdateController extends ChangeNotifier {
     if (!canChooseChannel) return;
     _channel = c;
     await preferences.write(UpdatePrefs.channel, c.name);
-    // The offer depends on the channel: a pre-release is no update on
-    // stable.
-    if (_release case final r? when c == UpdateChannel.stable && r.prerelease) {
+    _dropPrerelease();
+    notifyListeners();
+  }
+
+  /// The offer depends on the channel: a pre-release is no update on
+  /// stable.
+  void _dropPrerelease() {
+    if (_release case final r?
+        when channel == UpdateChannel.stable && r.prerelease) {
       _release = null;
       _set(UpdatePhase.idle);
     }
+  }
+
+  /// Kinolune+ came or ended: the choice opens or closes at once. When it
+  /// closes, a pre-release only offered goes away; one already being
+  /// downloaded or staged was taken while it was open and finishes.
+  void _onEntitlements() {
+    if (_disposed) return;
+    if (_phase == UpdatePhase.available && !_busy) _dropPrerelease();
     notifyListeners();
   }
 
@@ -980,6 +993,7 @@ class UpdateController extends ChangeNotifier {
     _ticker?.cancel();
     _idleTimer?.cancel();
     playback?.removeListener(_onPlayback);
+    plusEntitlements.removeListener(_onEntitlements);
     super.dispose();
   }
 }
