@@ -8,6 +8,7 @@
 | [сайт: `/<язык>/api/`](https://denishumen.github.io/kinolune/ru/api/) | всё это в браузере: справочник API сервера, события WebSocket, протокол синхронизации | собирается из этой папки ([`docs/site`](../site/)) |
 | [`compat/`](compat/) | замороженные контракты прошлых версий (N-1) | `just server openapi-freeze` |
 | [`sync-protocol.md`](sync-protocol.md) | протокол синхронизации устройств: версии, кадры, совместимость | SYNC-002 |
+| [`remote-away.md`](remote-away.md) | пульт вне дома: почтовый ящик аккаунта Kinolune+ (SUB-039) | `core/crates/pa-sync/src/lan/service/away.rs`; сервер — наш бэкенд |
 | [`remote-config.schema.json`](remote-config.schema.json) | подписанный удалённый конфиг `config/remote-config.json` (флаги Twitch, kill-switch'и, ключ релизов) | `core/crates/pa-remote-config/src/model.rs` |
 | [`releases.schema.json`](releases.schema.json) | поля ответа GitHub Releases API, которые читает встроенное обновление приложения | `clients/flutter/app/lib/features/updates/releases.dart` |
 | [`channels.schema.json`](channels.schema.json) | **черновик** манифеста канала обновлений Kinolune OS | ещё не реализован (SITE-004) |
