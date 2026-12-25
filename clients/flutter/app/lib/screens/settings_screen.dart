@@ -13,6 +13,7 @@
 // remote.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +42,7 @@ import '../flavor.dart';
 import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
 import '../platform/form_factor.dart';
 import '../integration/library.dart';
+import '../integration/player.dart' show FrameRateMatch;
 import '../l10n/l10n.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_flows.dart';
@@ -51,7 +53,8 @@ import '../services/image_cache_control.dart';
 import '../sources/source_address.dart' show playlistDisplay;
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
-import '../subtitles/opensubtitles_section.dart' show OnlineSubtitlesScreen;
+import '../subtitles/opensubtitles_section.dart'
+    show OnlineSubtitlesScreen, kOnlineSubtitlesWords;
 import '../trakt/trakt_settings.dart';
 import '../twitch/live_quiet_hours_tiles.dart';
 import '../widgets/availability_status.dart';
@@ -141,6 +144,7 @@ class _Entry {
     this.group,
     this.child, {
     required this.terms,
+    this.hints = const [],
     this.words = const [],
     this.advanced = false,
     this.advancedParts = const [],
@@ -156,13 +160,23 @@ class _Entry {
   /// The section title first, then its rows as they are named on screen.
   final List<String> terms;
 
+  /// What its rows say under their names or in their menus: they bring only
+  /// those rows, after the settings named so.
+  final List<String> hints;
+
   /// Other words it is looked for by, and rows not every device has: they
   /// bring the whole section.
   final List<String> words;
   final bool advanced;
 
-  bool matches(String query, AppLocalizations l) =>
-      whole(query, l) || terms.any((t) => t.toLowerCase().contains(query));
+  /// How well it answers [query]: 0 by a name, 1 by something said about
+  /// it; null: not at all.
+  int? rank(String query, AppLocalizations l) {
+    bool any(Iterable<String> of) =>
+        of.any((t) => t.toLowerCase().contains(query));
+    if (any(terms) || any([group.title(l)])) return 0;
+    return any(hints) || any(words) ? 1 : null;
+  }
 
   /// The section itself is what [query] names: all of its rows are shown,
   /// not only the ones with these letters.
@@ -232,9 +246,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final entries = _settingsEntries(context);
-    final groups = _groupsOf(entries);
-
     final search = Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Focus(
@@ -291,6 +302,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return ListenableBuilder(
           listenable: _query,
           builder: (context, _) {
+            final entries = _settingsEntries(context);
+            final groups = _groupsOf(entries);
             final query = _query.text.trim().toLowerCase();
             final found = query.isEmpty
                 ? null
@@ -371,7 +384,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required Widget search,
     required List<SettingsGroup> groups,
     required List<_Entry> entries,
-    required Widget? found,
+    required _SearchResults? found,
   }) {
     final l = context.l10n;
     return SettingsTvPanes(
@@ -384,6 +397,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: ValueListenableBuilder<SettingsGroup?>(
           valueListenable: _aimed,
           builder: (context, aimed, _) {
+            // What was looked for and where it is, not a group beside it.
+            if (found != null) {
+              return SettingsTvSign(
+                icon: Icons.search,
+                title: found.shown,
+                lines: [found.of(l).keys.map((g) => g.title(l)).join(', ')],
+              );
+            }
             final group = aimed ?? groups.first;
             return SettingsTvSign(
               icon: group.icon,
@@ -571,6 +592,8 @@ class _GroupsFlowState extends State<_GroupsFlow>
   /// The page shows [g] from its start.
   void openAt(SettingsGroup g) {
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _rest = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _fill());
     final motion = PaMotion.of(context);
     if (motion.reduceMotion) return;
     _in
@@ -583,6 +606,26 @@ class _GroupsFlowState extends State<_GroupsFlow>
     _scroll.dispose();
     _in.dispose();
     super.dispose();
+  }
+
+  /// Where the page stood after it was opened: at the name of the group, or
+  /// higher where nothing would follow it.
+  double _rest = 0;
+
+  /// The last groups are short: the end of the ones before them stays over
+  /// them, and the page is never half empty (DSN-054).
+  void _fill() {
+    if (!mounted || !_scroll.hasClients) return;
+    final page = context.findRenderObject();
+    final last = _places[widget.groups.last]!.currentContext
+        ?.findRenderObject();
+    if (page is! RenderBox || last is! RenderBox || !last.hasSize) return;
+    final end = last.localToGlobal(Offset(0, last.size.height), ancestor: page);
+    final p = _scroll.position;
+    final free = page.size.height - widget.bottom / 2 - end.dy;
+    if (free <= 0) return;
+    _scroll.jumpTo(math.max(p.minScrollExtent, p.pixels - free));
+    _rest = p.pixels;
   }
 
   bool _looking = false;
@@ -606,7 +649,9 @@ class _GroupsFlowState extends State<_GroupsFlow>
     if (!_scroll.hasClients) return;
     final p = _scroll.position;
     // Just opened: that one, however short it is.
-    if (p.pixels == 0) return widget.onShown(widget.opened);
+    if (p.pixels == 0 || (p.pixels - _rest).abs() < 1) {
+      return widget.onShown(widget.opened);
+    }
     // The last groups may be too short to come to the top.
     if (p.pixels > 1 && p.pixels >= p.maxScrollExtent - 1) {
       return widget.onShown(widget.groups.last);
@@ -892,9 +937,8 @@ class _GroupTile extends StatelessWidget {
                       if (selected == null && !d.isTv)
                         Text(
                           group.subtitle(l),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: ink,
-                          ),
+                          style: settingsHintStyle(context)
+                              ?.copyWith(color: ink),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -910,9 +954,8 @@ class _GroupTile extends StatelessWidget {
                         answer,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: ink ?? KColors.textSecondary,
-                        ),
+                        style: settingsAnswerStyle(context)
+                            ?.copyWith(color: ink),
                       ),
                     ),
                   ),
@@ -1077,15 +1120,24 @@ class _SearchResults extends StatelessWidget {
   /// The query as typed, for the empty message.
   final String shown;
 
+  /// The sections found by their groups, the best answers first: what is
+  /// called so stands over what only speaks of it.
+  Map<SettingsGroup, List<(int, _Entry)>> of(AppLocalizations l) {
+    final found = <SettingsGroup, List<(int, _Entry)>>{};
+    for (final rank in const [0, 1]) {
+      for (final (i, e) in entries.indexed) {
+        if (e.rank(query, l) == rank) (found[e.group] ??= []).add((i, e));
+      }
+    }
+    return found;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context).textTheme;
     final d = KDensity.of(context);
-    final found = <SettingsGroup, List<(int, _Entry)>>{};
-    for (final (i, e) in entries.indexed) {
-      if (e.matches(query, l)) (found[e.group] ??= []).add((i, e));
-    }
+    final found = of(l);
     if (found.isEmpty) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(0, 16, 0, 24),
@@ -1176,6 +1228,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.addSourceTitle,
         l.settingsScanNow,
         for (final s in services.sources) s.name,
+        if (services.reviewInbox != null) l.reviewInboxTitle,
       ],
     ),
     // SRV-021: the own Kinolune server — folders, scans, status.
@@ -1194,6 +1247,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.serverManageAddFolder,
           l.serverManageRescanAll,
           l.settingsServerFamily,
+          l.serverManageNoticeSwitch,
         ],
       ),
     _Entry(
@@ -1203,16 +1257,16 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsLanguageTitle,
         l.settingsInterfaceLanguage,
         l.settingsLanguagesSound,
-        l.settingsLanguagesSoundSubtitle,
       ],
-      words: [
-        l.settingsLanguageBasicSubtitle,
+      hints: [
+        l.settingsLanguagesSoundSubtitle,
+        ..._languagesSoundWords(l),
+        l.settingsLanguageSystem,
         l.settingsLanguageRussian,
         l.settingsLanguageUkrainian,
         l.settingsLanguageEnglish,
-        l.tracksAudioLanguage,
-        l.tracksSubtitleLanguage,
       ],
+      words: [l.settingsLanguageBasicSubtitle],
     ),
     // DSN-030: «Уменьшить прозрачность» for the v2 glass.
     // TV-005: a computer as a TV.
@@ -1220,7 +1274,11 @@ List<_Entry> _settingsEntries(BuildContext context) {
       _Entry(
         SettingsGroup.interface,
         const TvModeSettingsSection(),
-        terms: [l.tvModeTitle, l.tvModeOpen, l.tvModeOnStart],
+        terms: [
+          l.tvModeTitle,
+          services.tvMode.on ? l.tvModeLeave : l.tvModeOpen,
+          l.tvModeOnStart,
+        ],
         words: [l.tvModeSubtitle, 'Big Picture'],
       ),
     _Entry(
@@ -1229,14 +1287,15 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.settingsAppearanceTitle,
         l.settingsReduceTransparency,
+        if (hasSidebarChoice(context)) l.settingsNavSidebar,
         // UI-068.
         l.settingsDimWatched,
         l.settingsWatchedLast,
       ],
-      words: [
+      hints: [
         l.settingsReduceTransparencySubtitle,
         l.settingsDimWatchedSubtitle,
-        if (!KDensity.of(context).isTv) l.settingsNavSidebar,
+        l.settingsWatchedLastSubtitle,
       ],
     ),
     // UI-062: haptic feedback, phones only.
@@ -1248,7 +1307,11 @@ List<_Entry> _settingsEntries(BuildContext context) {
         SettingsGroup.interface,
         const HapticsSettingsSection(),
         terms: [l.settingsHapticsTitle],
-        words: [l.settingsHapticsSubtitle, l.settingsHapticsIntensity],
+        words: [
+          l.settingsHapticsSubtitle,
+          l.settingsHapticsSwitch,
+          l.settingsHapticsIntensity,
+        ],
       ),
     // UI-065: interface sounds where the device plays them (Android).
     if (services.uiSounds.supported)
@@ -1256,7 +1319,11 @@ List<_Entry> _settingsEntries(BuildContext context) {
         SettingsGroup.interface,
         const UiSoundsSettingsSection(),
         terms: [l.settingsUiSoundsTitle],
-        words: [l.settingsUiSoundsSubtitle, l.settingsUiSoundsSwitchSubtitle],
+        words: [
+          l.settingsUiSoundsSubtitle,
+          l.settingsUiSoundsSwitch,
+          l.settingsUiSoundsSwitchSubtitle,
+        ],
       ),
     _Entry(
       SettingsGroup.devices,
@@ -1279,6 +1346,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
           l.offlineSettingsFolder,
           l.offlineSettingsWifiOnly,
           l.offlineSettingsDeleteWatched,
+          l.offlineSettingsOpen,
         ],
       ),
     _Entry(
@@ -1289,8 +1357,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsAboutApp(kAppName),
         l.settingsOnboarding,
         l.healthSettingsTile,
-        l.healthSettingsTileSubtitle,
       ],
+      hints: [l.healthSettingsTileSubtitle],
       words: [l.settingsAboutTitle, l.settingsAboutSubtitle(kBuildVersion)],
     ),
     // ------------------------------------------------------- advanced
@@ -1306,24 +1374,32 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsSkipSegments,
         if (services.library is LibraryTrickplay) l.settingsTrickplay,
         if (services.sync.available) l.settingsTakeoverPause,
-      ],
-      words: [
-        'OpenSubtitles',
-        l.settingsFrameRateMatch,
-        l.settingsResolutionMatch,
-        l.settingsDynamicRangeMatch,
+        if (_monitorRate) l.settingsMonitorFrameRate,
+        if (_displayMatch(context)) ...[
+          l.settingsFrameRateMatch,
+          if (services.displayMatch.value.frameRate != FrameRateMatch.off)
+            l.settingsResolutionMatch,
+          if (kNativeHdrPlayback) l.settingsDynamicRangeMatch,
+        ],
+        if (currentDesktopOs != null) l.settingsDimDisplays,
         // BUG-064: PLAY-AND-004 sound output and PLAY-AND-003 player.
-        l.settingsAudioOutput,
-        l.settingsAudioOutputAuto,
-        l.settingsAudioOutputDecode,
-        'passthrough',
-        'Dolby',
-        'DTS',
-        l.settingsAndroidPlayer,
-        l.settingsAndroidPlayerStandard,
-        l.settingsAndroidPlayerMedia3,
-        'Media3',
-        'ExoPlayer',
+        if (audioPassthroughAvailable) l.settingsAudioOutput,
+        if (androidPlayerChoiceAvailable) l.settingsAndroidPlayer,
+        if (_remoteAllowed(context)) l.settingsRemoteAllowed,
+        if (_remotePanel(context)) l.settingsRemotePanel,
+      ],
+      hints: [
+        ...kOnlineSubtitlesWords,
+        if (audioPassthroughAvailable) ...[
+          l.settingsAudioOutputAuto,
+          l.settingsAudioOutputDecode,
+          ...kAudioOutputWords,
+        ],
+        if (androidPlayerChoiceAvailable) ...[
+          l.settingsAndroidPlayerStandard,
+          l.settingsAndroidPlayerMedia3,
+          ...kAndroidPlayerWords,
+        ],
       ],
     ),
     _Entry(
@@ -1355,6 +1431,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMusicTitle,
         l.settingsMusicGapless,
         l.settingsMusicReplayGain,
+        if (AppServices.musicExclusiveAvailable) l.settingsMusicExclusive,
         l.eqTitle,
         l.settingsMusicLyricsOnline,
       ],
@@ -1364,7 +1441,19 @@ List<_Entry> _settingsEntries(BuildContext context) {
       SettingsGroup.playback,
       const ScrobbleSettingsSection(),
       advanced: true,
-      terms: [l.scrobbleTitle, 'Last.fm', 'ListenBrainz'],
+      terms: [
+        l.scrobbleTitle,
+        if (services.scrobbling.available) ...[
+          'Last.fm',
+          services.scrobbling.needsOwnLastfmKey
+              ? l.scrobbleLastfmKey
+              : l.scrobbleLastfmKeyOptional,
+          'ListenBrainz',
+        ],
+      ],
+      words: [
+        if (!services.scrobbling.available) ...['Last.fm', 'ListenBrainz'],
+      ],
     ),
     _Entry(
       SettingsGroup.library,
@@ -1374,19 +1463,17 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsMetadataTitle,
         l.settingsMetadataLanguage,
         l.settingsKeysTitle,
-        l.settingsKeysSubtitle,
         l.settingsAnimeDbTitle,
         l.settingsAnimeDbUpdates,
         l.settingsAnimeFrameSearch,
         l.settingsTitleTranslation,
       ],
-      words: [
-        l.settingsTmdbKeyLabel,
-        l.settingsExtraProvidersTitle,
-        l.settingsAiTitle,
-        'LLM',
-        'Ollama',
+      hints: [
+        l.settingsMetadataLanguageSubtitle,
+        l.settingsKeysSubtitle,
+        ..._keysWords(l),
       ],
+      words: [l.settingsTitleModelsDelete],
     ),
     // NET-006: RSA keys of SFTP sources (RUSTSEC-2023-0071).
     if (!reducedSources)
@@ -1405,8 +1492,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
       terms: [
         l.availabilitySettingsTitle,
         l.availabilitySettingsTile,
-        l.availabilitySettingsTileSubtitle,
+        for (final t in services.availability.targets)
+          if (t.sourceId == null && !t.isPeer) t.name,
       ],
+      hints: [l.availabilitySettingsTileSubtitle],
     ),
     // SYNC-011: Trakt sign-in, sync, the user's own Trakt app.
     if (services.trakt != null)
@@ -1418,7 +1507,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
         words: [
           l.traktSignIn,
           l.traktSyncNow,
+          l.traktSignOut,
           l.traktOwnClientTitle,
+          l.traktOwnClientId,
+          l.traktOwnClientSecret,
           'scrobble',
         ],
       ),
@@ -1429,10 +1521,24 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsTwitchTitle,
         l.settingsShowTwitch,
         l.settingsTwitchLiveNotifications,
+        if (services.liveNotifications.enabled) ...[
+          l.settingsTwitchLiveQuietHours,
+          if (services.liveNotifications.quietHours.on) ...[
+            l.settingsTwitchLiveQuietFrom,
+            l.settingsTwitchLiveQuietTo,
+          ],
+        ],
         l.settingsHomeLiveRefresh,
+        if (_twitchArchive(services)) l.twitchArchiveSettings,
         l.twitchChatPauseAnimations,
       ],
-      words: ['Twitch', l.twitchArchiveSettings],
+      words: [
+        'Twitch',
+        // They come with the notifications: the switch of these is shown.
+        if (!services.liveNotifications.enabled) l.settingsTwitchLiveQuietHours,
+        l.twitchSignIn,
+        l.settingsTwitchAccountSignOut,
+      ],
     ),
     // UI-035: where uploads to «Личное» go.
     if (services.filesControl != null)
@@ -1441,7 +1547,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         const PersonalStorageSettingsSection(),
         advanced: true,
         terms: [l.filesStorageTitle],
-        words: [l.filesStorageHint],
+        words: [l.filesStorageHint, l.filesStorageAuto, l.filesStorageDevice],
       ),
     if (services.achievements.available)
       _Entry(
@@ -1501,6 +1607,52 @@ List<_Entry> _settingsEntries(BuildContext context) {
       ),
   ];
 }
+
+// Which rows this device has: asked by the rows and by the search.
+
+bool get _monitorRate =>
+    currentDesktopOs == DesktopOs.windows ||
+    currentDesktopOs == DesktopOs.macos ||
+    currentDesktopOs == DesktopOs.linux && WindowDisplayMatcher.available;
+
+bool _displayMatch(BuildContext context) =>
+    !_monitorRate && FormFactorScope.of(context) == FormFactor.tv;
+
+bool _remoteAllowed(BuildContext context) =>
+    Services.of(context).sync.available &&
+    FormFactorScope.of(context) != FormFactor.phone;
+
+bool _remotePanel(BuildContext context) =>
+    Services.of(context).sync.available &&
+    FormFactorScope.of(context) == FormFactor.desktop &&
+    currentDesktopOs == DesktopOs.macos;
+
+bool _twitchArchive(AppServices services) =>
+    AppFlavor.twitchArchive &&
+    services.visibleArchive != null &&
+    !services.profileControl.twitchHidden;
+
+/// What is behind «Ключи и аккаунты» and «Языки и звук», for the search.
+List<String> _keysWords(AppLocalizations l) => [
+  l.settingsTmdbKeyLabel,
+  l.settingsExtraProvidersTitle,
+  l.settingsTvdbKeyLabel,
+  l.settingsFanartKeyLabel,
+  if (AppServices.anidbAvailable) l.settingsAnidbTitle,
+  ...kOnlineSubtitlesWords,
+  l.settingsAiTitle,
+  'LLM',
+  'Ollama',
+];
+
+List<String> _languagesSoundWords(AppLocalizations l) => [
+  l.tracksAudioLanguage,
+  l.tracksSubtitleLanguage,
+  l.tracksDownmix,
+  l.tracksNormalize,
+  l.tracksLfe,
+  l.tracksBoost,
+];
 
 void _push(BuildContext context, Widget screen) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
@@ -1760,7 +1912,6 @@ class _ScanTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final services = Services.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context).textTheme;
     final p = services.scanProgress;
     final scanning = services.scanning;
     // What the user started himself comes first.
@@ -1802,7 +1953,7 @@ class _ScanTile extends StatelessWidget {
                     p!.currentPath!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.labelSmall,
+                    style: settingsHintStyle(context),
                   ),
                 ValueListenableBuilder<RecognitionStatus?>(
                   valueListenable: services.recognitionStatus,
@@ -1814,17 +1965,17 @@ class _ScanTile extends StatelessWidget {
                             Text(
                               _checked(context, s),
                               key: const ValueKey('settings-auto-check'),
-                              style: theme.labelSmall,
+                              style: settingsHintStyle(context),
                             ),
                             Text(
                               _recognised(l, s).$1,
                               key: const ValueKey(
                                 'settings-recognition-status',
                               ),
-                              style: theme.labelSmall,
+                              style: settingsHintStyle(context),
                             ),
                             if (_recognised(l, s).$2 case final more?)
-                              Text(more, style: theme.labelSmall),
+                              Text(more, style: settingsHintStyle(context)),
                           ],
                         ),
                 ),
@@ -1869,6 +2020,7 @@ class _PlaybackSection extends StatelessWidget {
           key: const ValueKey('settings-online-subtitles'),
           icon: Icons.travel_explore_outlined,
           title: l.subtitlesOnlineTitle,
+          also: kOnlineSubtitlesWords,
           onTap: () => _push(context, const OnlineSubtitlesScreen()),
         ),
         ValueListenableBuilder<bool>(
@@ -1885,12 +2037,9 @@ class _PlaybackSection extends StatelessWidget {
         // PLAY-AND-005: frame rate and resolution of the TV.
         // PLAY-DSK-008, PLAY-APL-009: the monitor of a computer; on Linux
         // where the desktop lets it be changed.
-        if (currentDesktopOs == DesktopOs.windows ||
-            currentDesktopOs == DesktopOs.macos ||
-            currentDesktopOs == DesktopOs.linux &&
-                WindowDisplayMatcher.available)
+        if (_monitorRate)
           monitorFrameRateTile(context)
-        else if (FormFactorScope.of(context) == FormFactor.tv)
+        else if (_displayMatch(context))
           ...displayMatchTiles(context),
         // PLAY-AND-004: passthrough over HDMI or always PCM (Android).
         ...audioOutputTiles(context),
@@ -1969,8 +2118,7 @@ class _PlaybackSection extends StatelessWidget {
             ),
           ),
         // UI-050: a phone is the one that controls.
-        if (services.sync.available &&
-            FormFactorScope.of(context) != FormFactor.phone)
+        if (_remoteAllowed(context))
           ValueListenableBuilder<bool>(
             valueListenable: services.remoteAllowed,
             builder: (context, on, _) => SettingsSwitchTile(
@@ -1983,9 +2131,7 @@ class _PlaybackSection extends StatelessWidget {
             ),
           ),
         // UI-051: the notch or the menu bar of a Mac.
-        if (services.sync.available &&
-            FormFactorScope.of(context) == FormFactor.desktop &&
-            currentDesktopOs == DesktopOs.macos)
+        if (_remotePanel(context))
           ValueListenableBuilder<bool>(
             valueListenable: services.remotePanel,
             builder: (context, on, _) => SettingsSwitchTile(
@@ -2190,6 +2336,7 @@ class _MetadataSection extends StatelessWidget {
           title: l.settingsKeysTitle,
           subtitle: l.settingsKeysSubtitle,
           subtitleLines: 2,
+          also: _keysWords(l),
           onTap: () => _push(context, const SettingsKeysScreen()),
         ),
         // META-030: the anime database and its daily update.
@@ -2244,6 +2391,7 @@ class _LanguageSection extends StatelessWidget {
               title: l.settingsLanguagesSound,
               subtitle: l.settingsLanguagesSoundSubtitle,
               subtitleLines: 2,
+              also: _languagesSoundWords(l),
               onTap: () => _push(context, const TrackSettingsScreen()),
             ),
           ],
@@ -2359,9 +2507,7 @@ class _TwitchSection extends StatelessWidget {
         LiveQuietHoursTiles(live: services.liveNotifications),
         // TWI-019: folders, quotas, file names and import of downloads and
         // recordings (full builds; never for a profile without Streams).
-        if (AppFlavor.twitchArchive &&
-            services.visibleArchive != null &&
-            !services.profileControl.twitchHidden)
+        if (_twitchArchive(services))
           SettingsTile(
             key: const ValueKey('settings-twitch-archive'),
             icon: Icons.video_library_outlined,
@@ -2409,6 +2555,9 @@ class _TwitchAccountCard extends StatelessWidget {
     if (account == null && !twitch.canSignIn) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final name = twitch.accountName;
+    if (!SettingsFound.shows(context, [name, account?.login])) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       key: const ValueKey('settings-twitch-account'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -2442,7 +2591,7 @@ class _TwitchAccountCard extends StatelessWidget {
                       : l.twitchSignedInAs(account.login),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall,
+                  style: settingsHintStyle(context),
                 ),
               ],
             ),

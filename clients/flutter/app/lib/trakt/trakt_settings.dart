@@ -166,6 +166,22 @@ class _OwnClientState extends State<_OwnClient> {
   final _id = TextEditingController();
   final _secret = TextEditingController();
 
+  /// A field may be kept while the page goes away.
+  late AppLocalizations _l;
+  ScaffoldMessengerState? _messenger;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _l = context.l10n;
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  void _say(String text) {
+    final m = _messenger;
+    if (m != null && m.mounted) m.showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   void dispose() {
     _id.dispose();
@@ -173,27 +189,23 @@ class _OwnClientState extends State<_OwnClient> {
     super.dispose();
   }
 
-  /// Kept once both are there (an id without its secret signs nobody in),
-  /// forgotten when both are gone.
+  /// The id alone is enough (sign-in with a code needs no secret); a secret
+  /// waits for its id; with both gone the built-in app is back.
   Future<bool> _keep() async {
     final id = _id.text.trim(), secret = _secret.text.trim();
-    if (id.isEmpty != secret.isEmpty) return false;
+    if (id.isEmpty && secret.isNotEmpty) return false;
     return _set(id, secret);
   }
 
   Future<bool> _set(String id, String secret) async {
-    final l = mounted ? context.l10n : null;
-    final messenger = mounted ? ScaffoldMessenger.maybeOf(context) : null;
     try {
       await widget.trakt.setOwnClient(id, secret);
+      // Another app: the account of the old one is not signed in there.
+      _say(id.isEmpty ? _l.traktOwnClientRemoved : _l.traktOwnClientSaved);
       if (mounted) widget.onSaved();
       return true;
     } on TraktException catch (e) {
-      if (l != null) {
-        messenger?.showSnackBar(
-          SnackBar(content: Text(traktErrorText(l, e.code))),
-        );
-      }
+      _say(traktErrorText(_l, e.code));
       return false;
     }
   }

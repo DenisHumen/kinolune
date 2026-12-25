@@ -13,6 +13,7 @@ import 'package:pa_design/pa_design.dart'
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'settings_tiles.dart';
 import 'whole_words.dart';
 
 /// Widest column of rows that is still read as one line.
@@ -54,6 +55,11 @@ class SettingsPage extends StatefulWidget {
   /// From this width of the page [beside] stands beside the rows.
   static const besideFrom = 900.0;
 
+  /// Whether [beside] stands beside the rows in a page of [size]: a wide
+  /// one, or a phone on its side, where over them it would leave a strip.
+  static bool isWide(Size size) =>
+      size.width >= besideFrom || size.height < 480 && size.width >= 600;
+
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
@@ -94,8 +100,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ? _tv(context)
           : LayoutBuilder(
               builder: (context, box) =>
-                  widget.beside != null &&
-                      box.maxWidth >= SettingsPage.besideFrom
+                  widget.beside != null && SettingsPage.isWide(box.biggest)
                   ? _wide(context)
                   : _column(context),
             ),
@@ -139,12 +144,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (about != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        about,
-                        style: theme.bodyMedium?.copyWith(
-                          color: KColors.textSecondary,
-                        ),
-                      ),
+                      child: Text(about, style: settingsAnswerStyle(context)),
                     ),
                 ],
               ),

@@ -3,10 +3,12 @@
 // A key, a login or an address in Settings (DSN-054): the name over a matte
 // field, a word of help under it. There is no «Save»: what was typed is kept
 // when the field is left (Enter, Tab, a tap elsewhere, the page closed), and
-// a quiet tick says so.
+// a quiet tick says so. On a TV the remote stands on the field as on a row,
+// and OK opens it: the keyboard does not come up by itself on the way past.
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
@@ -50,6 +52,11 @@ class SettingsField extends StatefulWidget {
 class _SettingsFieldState extends State<SettingsField>
     with WidgetsBindingObserver {
   final _focus = FocusNode(debugLabel: 'settings-field');
+
+  /// A TV: the field as a row of the page, and the eye beside it.
+  final _row = FocusNode(debugLabel: 'settings-field-row');
+  final _eye = FocusNode(debugLabel: 'settings-field-eye');
+  bool _onRow = false;
   late bool _hidden = widget.secret;
 
   /// What the field held when it was entered; null: it is not being typed in.
@@ -62,6 +69,49 @@ class _SettingsFieldState extends State<SettingsField>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _focus.addListener(_focused);
+  }
+
+  /// The keys of a remote: OK opens the field, Right goes to the eye; from
+  /// the open field Up and Down go on, Back closes it.
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final ok =
+        k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.gameButtonA;
+    if (_row.hasPrimaryFocus) {
+      if (ok) {
+        if (e is KeyDownEvent) _focus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowRight && widget.secret) {
+        _eye.requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (_eye.hasPrimaryFocus) {
+      if (k != LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
+      _row.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+      final to = k == LogicalKeyboardKey.arrowUp
+          ? TraversalDirection.up
+          : TraversalDirection.down;
+      if (!_row.focusInDirection(to)) _row.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.escape ||
+        k == LogicalKeyboardKey.goBack ||
+        k == LogicalKeyboardKey.gameButtonB ||
+        k == LogicalKeyboardKey.select) {
+      _row.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   void _focused() {
@@ -98,6 +148,8 @@ class _SettingsFieldState extends State<SettingsField>
     unawaited(_keep());
     _tick?.cancel();
     _focus.dispose();
+    _row.dispose();
+    _eye.dispose();
     super.dispose();
   }
 
@@ -105,6 +157,9 @@ class _SettingsFieldState extends State<SettingsField>
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context).textTheme;
+    final d = KDensity.of(context);
+    _focus.skipTraversal = d.isTv;
+    _eye.skipTraversal = d.isTv;
     if (!SettingsFound.shows(context, [widget.label, widget.hint])) {
       return const SizedBox.shrink();
     }
@@ -144,38 +199,45 @@ class _SettingsFieldState extends State<SettingsField>
             ],
           ),
           const SizedBox(height: 8),
-          Semantics(
-            label: widget.label,
-            child: NamedField(
-              name: widget.label,
-              controller: widget.controller,
-              child: TextField(
-                key: widget.fieldKey,
+          _asRow(
+            d,
+            Semantics(
+              label: widget.label,
+              child: NamedField(
+                name: widget.label,
                 controller: widget.controller,
-                focusNode: _focus,
-                obscureText: _hidden,
-                autocorrect: false,
-                enableSuggestions: !widget.secret,
-                keyboardType: widget.keyboardType,
-                onSubmitted: (_) => unawaited(_keep()),
-                decoration: InputDecoration(
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
+                child: TextField(
+                  key: widget.fieldKey,
+                  controller: widget.controller,
+                  focusNode: _focus,
+                  obscureText: _hidden,
+                  autocorrect: false,
+                  enableSuggestions: !widget.secret,
+                  keyboardType: widget.keyboardType,
+                  onSubmitted: (_) {
+                    unawaited(_keep());
+                    if (d.isTv) _row.requestFocus();
+                  },
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
+                    suffixIcon: widget.secret
+                        ? IconButton(
+                            focusNode: _eye,
+                            tooltip: _hidden ? l.commonShow : l.commonHide,
+                            onPressed: () => setState(() => _hidden = !_hidden),
+                            icon: Icon(
+                              _hidden
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 20,
+                            ),
+                          )
+                        : null,
                   ),
-                  suffixIcon: widget.secret
-                      ? IconButton(
-                          tooltip: _hidden ? l.commonShow : l.commonHide,
-                          onPressed: () => setState(() => _hidden = !_hidden),
-                          icon: Icon(
-                            _hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            size: 20,
-                          ),
-                        )
-                      : null,
                 ),
               ),
             ),
@@ -183,10 +245,30 @@ class _SettingsFieldState extends State<SettingsField>
           if (widget.hint case final hint?)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(hint, style: theme.labelSmall),
+              child: Text(hint, style: settingsHintStyle(context)),
             ),
         ],
       ),
     );
   }
+
+  Widget _asRow(KDensity d, Widget field) => !d.isTv
+      ? field
+      : Focus(
+          focusNode: _row,
+          onKeyEvent: _key,
+          onFocusChange: (_) => setState(() => _onRow = _row.hasPrimaryFocus),
+          child: AnimatedContainer(
+            duration: PaMotion.of(context).duration(KMotion.focus),
+            padding: const EdgeInsets.all(2.5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(d.controlRadius + 2.5),
+              border: Border.all(
+                color: _onRow ? KColors.focusFill : KColors.overlay(0),
+                width: 2,
+              ),
+            ),
+            child: field,
+          ),
+        );
 }

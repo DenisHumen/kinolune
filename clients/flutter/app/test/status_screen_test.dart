@@ -405,6 +405,32 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('TV: the page of the log opens lit, the log is a step below', (
+    t,
+  ) async {
+    setSurface(t, const Size(1920, 1080), dpr: 2);
+    final s = await demoServices();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.tv, section: Section.settings),
+    );
+    await settle(t, 8);
+    final nav = t.state<NavigatorState>(find.byType(Navigator).last);
+    final backend = _Backend()
+      ..logLines = _log
+      ..setEnabled(true);
+    // ignore: unawaited_futures
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => LogScreen(diagnostics: Diagnostics(backend)),
+      ),
+    );
+    await settle(t, 10);
+    expect(_focusedIn('status-log-all'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    expect(_focusedIn('status-log-errors'), isTrue);
+    await _close(t);
+  });
+
   testWidgets('without the core the report button is off', (t) async {
     Diagnostics.instance = Diagnostics.unavailable();
     setSurface(t, const Size(1280, 800));

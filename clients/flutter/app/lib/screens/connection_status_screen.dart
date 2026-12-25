@@ -301,9 +301,12 @@ class ConnectionSettingsSection extends StatelessWidget {
           title: l.availabilitySettingsTitle,
           children: [
             for (final t in servers)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: AvailabilityStatusRow(target: t),
+              SettingsExtra(
+                words: [t.name],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: AvailabilityStatusRow(target: t),
+                ),
               ),
             SettingsTile(
               key: const ValueKey('settings-connection-status'),

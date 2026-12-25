@@ -276,6 +276,7 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final edge = KDensity.of(context).isTv ? 4.0 : 0.0;
     return KWindow(
       key: const ValueKey('tracks-languages-dialog'),
       title: l.tracksLanguagesTitle,
@@ -309,7 +310,8 @@ class _LanguagesDialogState extends State<_LanguagesDialog> {
             stops: [0, math.min(1, _fade / math.max(1, rect.height))],
           ).createShader(rect),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: _fade),
+            // The white row keeps its round corners inside the list.
+            padding: EdgeInsets.fromLTRB(edge, 2, edge, _fade),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -355,19 +357,30 @@ class _Place extends StatelessWidget {
   final int place;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: 24,
-    child: DecoratedBox(
-      decoration: BoxDecoration(shape: BoxShape.circle, color: KColors.lens),
-      child: Center(
-        child: MediaQuery.withNoTextScaling(
-          child: Text(
-            '$place',
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: KColors.onArt),
+  Widget build(BuildContext context) {
+    // A light disc says «chosen» from afar; on the white row of a remote it
+    // turns dark.
+    final onWhite =
+        KDensity.of(context).isTv && Focus.of(context).hasPrimaryFocus;
+    return SizedBox.square(
+      dimension: 24,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: onWhite ? KColors.lens : KColors.focusFill,
+        ),
+        child: Center(
+          child: MediaQuery.withNoTextScaling(
+            child: Text(
+              '$place',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: onWhite ? KColors.onArt : KColors.focusLabel,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

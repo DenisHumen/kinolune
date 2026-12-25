@@ -535,11 +535,27 @@ class LogScreen extends StatefulWidget {
 class _LogScreenState extends State<LogScreen> {
   List<String>? _lines;
   bool _errorsOnly = false;
+  final _filters = FocusNode(
+    debugLabel: 'log-filters',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   @override
   void initState() {
     super.initState();
     unawaited(_reload());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The remote sees where it is: on the chosen filter.
+      if (!mounted || !KDensity.of(context).isTv) return;
+      _filters.traversalDescendants.firstOrNull?.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _filters.dispose();
+    super.dispose();
   }
 
   Future<void> _reload() async {
@@ -586,44 +602,47 @@ class _LogScreenState extends State<LogScreen> {
                 ],
               ),
               const SizedBox(height: 14),
-              FocusTraversalGroup(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilterPill(
-                      key: const ValueKey('status-log-all'),
-                      label: l.statusLogAll,
-                      selected: !_errorsOnly,
-                      onTap: () => setState(() => _errorsOnly = false),
-                    ),
-                    FilterPill(
-                      key: const ValueKey('status-log-errors'),
-                      label: l.statusLogErrorsOnly,
-                      selected: _errorsOnly,
-                      onTap: () => setState(() => _errorsOnly = true),
-                    ),
-                    FilterPill(
-                      key: const ValueKey('status-log-refresh'),
-                      label: l.statusLogRefresh,
-                      icon: Icons.refresh_rounded,
-                      selected: false,
-                      onTap: _reload,
-                    ),
-                    if (shown != null && shown.isNotEmpty)
+              Focus(
+                focusNode: _filters,
+                child: FocusTraversalGroup(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
                       FilterPill(
-                        key: const ValueKey('status-log-copy'),
-                        label: l.statusCopy,
-                        icon: Icons.copy_rounded,
-                        selected: false,
-                        onTap: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: shown.join('\n')),
-                          );
-                          if (context.mounted) _say(context, l.statusCopied);
-                        },
+                        key: const ValueKey('status-log-all'),
+                        label: l.statusLogAll,
+                        selected: !_errorsOnly,
+                        onTap: () => setState(() => _errorsOnly = false),
                       ),
-                  ],
+                      FilterPill(
+                        key: const ValueKey('status-log-errors'),
+                        label: l.statusLogErrorsOnly,
+                        selected: _errorsOnly,
+                        onTap: () => setState(() => _errorsOnly = true),
+                      ),
+                      FilterPill(
+                        key: const ValueKey('status-log-refresh'),
+                        label: l.statusLogRefresh,
+                        icon: Icons.refresh_rounded,
+                        selected: false,
+                        onTap: _reload,
+                      ),
+                      if (shown != null && shown.isNotEmpty)
+                        FilterPill(
+                          key: const ValueKey('status-log-copy'),
+                          label: l.statusCopy,
+                          icon: Icons.copy_rounded,
+                          selected: false,
+                          onTap: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: shown.join('\n')),
+                            );
+                            if (context.mounted) _say(context, l.statusCopied);
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 14),

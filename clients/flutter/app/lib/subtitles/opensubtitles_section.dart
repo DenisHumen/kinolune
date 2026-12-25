@@ -216,6 +216,8 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
   }
 }
 
+const kOnlineSubtitlesWords = ['OpenSubtitles', 'Subdl'];
+
 /// «Субтитры из интернета» on a page of its own (DSN-054): Playback and the
 /// style of the subtitles lead here.
 class OnlineSubtitlesScreen extends StatelessWidget {
@@ -227,8 +229,6 @@ class OnlineSubtitlesScreen extends StatelessWidget {
     return SettingsPage(
       icon: Icons.travel_explore_outlined,
       title: title,
-      // A field in focus opens the keyboard of a TV by itself.
-      focusFirst: false,
       children: [
         SettingsPageTitle(title: title, child: const OpenSubtitlesSection()),
       ],

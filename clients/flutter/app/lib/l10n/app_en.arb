@@ -9735,8 +9735,16 @@
   "@traktOwnClientInUse": {
     "description": "Trakt (SYNC-011)."
   },
+  "traktOwnClientRemoved": "The built-in Trakt app is used again.",
+  "@traktOwnClientRemoved": {
+    "description": "Trakt (SYNC-011)."
+  },
   "traktOwnClientReset": "Use the built-in app",
   "@traktOwnClientReset": {
+    "description": "Trakt (SYNC-011)."
+  },
+  "traktOwnClientSaved": "Saved. Sign in to Trakt again.",
+  "@traktOwnClientSaved": {
     "description": "Trakt (SYNC-011)."
   },
   "traktOwnClientSecret": "Client secret (optional)",

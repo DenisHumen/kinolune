@@ -63,39 +63,43 @@ class AboutScreen extends StatelessWidget {
           UpdatesSection(controller: Services.of(context).updates)
         else
           const NoSelfUpdateSection(),
-        SettingsSection(
-          key: const ValueKey('about-more'),
+        // The page and the moon say the name already.
+        SettingsPageTitle(
           title: l.settingsAboutApp(kAppName),
-          // TMDB asks for this sentence where the app speaks of itself.
-          subtitle: l.commonTmdbNotice,
-          children: [
-            SettingsLinkTile(
-              key: const ValueKey('about-repo'),
-              icon: Icons.public,
-              title: l.aboutSourceCode,
-              url: kRepoUrl,
-              subtitle: kRepoUrl.replaceFirst('https://', ''),
-            ),
-            SettingsTile(
-              key: const ValueKey('about-licences'),
-              icon: Icons.gavel_outlined,
-              title: l.aboutLicensesTitle,
-              value: 'MPL-2.0', // l10n-ignore: licence name
-              onTap: () => open(const LicencesScreen()),
-            ),
-            SettingsTile(
-              key: const ValueKey('about-attribution'),
-              icon: Icons.copyright,
-              title: l.aboutAttributionTitle,
-              onTap: () => open(const AttributionsScreen()),
-            ),
-            SettingsTile(
-              key: const ValueKey('about-build-open'),
-              icon: Icons.build_circle_outlined,
-              title: l.aboutBuildTitle,
-              onTap: () => open(const AboutBuildScreen()),
-            ),
-          ],
+          child: SettingsSection(
+            key: const ValueKey('about-more'),
+            title: l.settingsAboutApp(kAppName),
+            // TMDB asks for this sentence where the app speaks of itself.
+            subtitle: l.commonTmdbNotice,
+            children: [
+              SettingsLinkTile(
+                key: const ValueKey('about-repo'),
+                icon: Icons.public,
+                title: l.aboutSourceCode,
+                url: kRepoUrl,
+                subtitle: kRepoUrl.replaceFirst('https://', ''),
+              ),
+              SettingsTile(
+                key: const ValueKey('about-licences'),
+                icon: Icons.gavel_outlined,
+                title: l.aboutLicensesTitle,
+                value: 'MPL-2.0', // l10n-ignore: licence name
+                onTap: () => open(const LicencesScreen()),
+              ),
+              SettingsTile(
+                key: const ValueKey('about-attribution'),
+                icon: Icons.copyright,
+                title: l.aboutAttributionTitle,
+                onTap: () => open(const AttributionsScreen()),
+              ),
+              SettingsTile(
+                key: const ValueKey('about-build-open'),
+                icon: Icons.build_circle_outlined,
+                title: l.aboutBuildTitle,
+                onTap: () => open(const AboutBuildScreen()),
+              ),
+            ],
+          ),
         ),
         if (AppFlavor.donationLinks)
           _DonationSection(links: donationLinks ?? kDonationLinks),

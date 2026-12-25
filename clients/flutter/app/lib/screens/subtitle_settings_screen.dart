@@ -305,8 +305,7 @@ class _Preview extends StatelessWidget {
           // Over the rows (a phone, a narrow window) it leaves them room.
           constraints: BoxConstraints(
             maxWidth:
-                MediaQuery.sizeOf(context).width < SettingsPage.besideFrom &&
-                    !d.isTv
+                !d.isTv && !SettingsPage.isWide(MediaQuery.sizeOf(context))
                 ? MediaQuery.sizeOf(context).height * .34 * 16 / 9
                 : double.infinity,
           ),

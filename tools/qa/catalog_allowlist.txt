@@ -31,13 +31,13 @@ book-title  # book title text
 browser-breadcrumbs  # container of the breadcrumbs; crumbs cited as browser-crumb-*
 browser-scroll  # scroll view of the file browser
 connection-status-channel-*  # UI-053: sync channel status text
-connection-status-target-*  # UI-053: a target's row; the button of one that is down is in SRC-156
 connection-status-folder-outbox  # UI-053: folder outbox count text, cited as SRC-158
 connection-status-history  # UI-053: section container
 connection-status-list  # UI-053: page scroll view
 connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
 connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
 connection-status-sync  # UI-053: section container
+connection-status-target-*  # UI-053: a target's row; the button of one that is down is in SRC-156
 connection-status-targets  # UI-053: section container
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13

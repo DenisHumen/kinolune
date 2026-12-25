@@ -15,6 +15,7 @@ import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_panel.dart';
@@ -27,6 +28,34 @@ import 'whole_words.dart';
 /// focus of a row in a panel, as in the navigation and in menus: no line
 /// round it (DSN-053); the ring is for what stands by itself.
 const tvPlaqueGap = 1.0;
+
+/// The words under a row: large enough for three metres on a TV, and on a
+/// phone nearer to the name than to small print.
+TextStyle? settingsHintStyle(BuildContext context) {
+  final small = Theme.of(context).textTheme.labelSmall;
+  final d = KDensity.of(context);
+  return switch (d.formFactor) {
+    FormFactor.desktop => small,
+    FormFactor.phone => small?.copyWith(fontSize: d.type.caption),
+    FormFactor.tv => small?.copyWith(fontSize: d.type.body - 1),
+  };
+}
+
+/// The words of a whole section or a page, never louder than its rows.
+TextStyle? settingsAboutStyle(BuildContext context) {
+  final d = KDensity.of(context);
+  return Theme.of(context).textTheme.bodySmall
+      ?.copyWith(fontSize: d.isTv ? d.type.body - 1 : null);
+}
+
+/// The answer of a row: quieter than its name, a step smaller on a phone.
+TextStyle? settingsAnswerStyle(BuildContext context) {
+  final d = KDensity.of(context);
+  return Theme.of(context).textTheme.bodyMedium?.copyWith(
+    color: KColors.textSecondary,
+    fontSize: d.isPhone ? d.type.callout - 1 : null,
+  );
+}
 
 /// A titled group of settings rows (DSN-054): the name stands over a matte
 /// panel, the rows are parted by hairlines, and what has to be explained
@@ -89,7 +118,7 @@ class SettingsSection extends StatelessWidget {
             if (subtitle case final about?)
               Padding(
                 padding: EdgeInsets.fromLTRB(inset, d.isTv ? 4 : 10, inset, 0),
-                child: Text(about, style: theme.textTheme.bodySmall),
+                child: Text(about, style: settingsAboutStyle(context)),
               ),
           ],
         ),
@@ -263,7 +292,7 @@ class SettingsNote extends StatelessWidget {
   Widget build(BuildContext context) => SettingsExtra(
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+      child: Text(text, style: settingsAboutStyle(context)),
     ),
   );
 }
@@ -296,6 +325,7 @@ class SettingsTile extends StatelessWidget {
     this.subtitle,
     this.subtitleLines = 1,
     this.value,
+    this.also = const [],
     this.onTap,
     this.trailing,
     this.sign = Icons.chevron_right,
@@ -324,6 +354,9 @@ class SettingsTile extends StatelessWidget {
   /// The answer of the row, at its end; under the title when there is no
   /// room beside it.
   final String? value;
+
+  /// What the search finds this row by and is not written on it.
+  final List<String> also;
   final VoidCallback? onTap;
   final Widget? trailing;
 
@@ -341,7 +374,7 @@ class SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!SettingsFound.shows(context, [title, subtitle, value])) {
+    if (!SettingsFound.shows(context, [title, subtitle, value, ...also])) {
       return const SizedBox.shrink();
     }
     final theme = Theme.of(context);
@@ -420,18 +453,16 @@ class SettingsTile extends StatelessWidget {
                             name,
                             Text(
                               value!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: ink ?? KColors.textSecondary,
-                              ),
+                              style: settingsAnswerStyle(context)
+                                  ?.copyWith(color: ink),
                             ),
                           ],
                         ),
                       if (subtitle != null)
                         Text(
                           subtitle!,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: ink,
-                          ),
+                          style: settingsHintStyle(context)
+                              ?.copyWith(color: ink),
                           // A phone has no width to cut from: the words that
                           // matter stay (DSN-045).
                           maxLines: KDensity.of(context).isPhone
@@ -571,9 +602,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                   ),
                   Text(
                     widget.value,
-                    style: theme.bodyMedium?.copyWith(
-                      color: ink ?? KColors.textSecondary,
-                    ),
+                    style: settingsAnswerStyle(context)?.copyWith(color: ink),
                   ),
                 ],
               ),
@@ -620,10 +649,14 @@ class SettingsChoiceTile<T> extends StatelessWidget {
     required this.label,
     required this.onChanged,
     this.hint,
+    this.also = const [],
   });
 
   final IconData icon;
   final String title;
+
+  /// Other words the search finds it by, besides the hint and the options.
+  final List<String> also;
 
   /// Shown under the options in the menu.
   final String? hint;
@@ -680,6 +713,7 @@ class SettingsChoiceTile<T> extends StatelessWidget {
     icon: icon,
     title: title,
     value: label(value),
+    also: [?hint, for (final o in options) label(o), ...also],
     onTap: () => _pick(context),
     sign: Icons.unfold_more_rounded,
   );
