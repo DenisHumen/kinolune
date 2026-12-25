@@ -6,9 +6,11 @@
 // size of the window.
 //   resize_race <film> <openings> <frames per second> [ms before closing]
 //               [sizes per opening] [sw]
-// Exit code 0: every opening went through & no frame was blank after the first
-// picture; 1: there were blank frames (the film must not be black). A race ends the process instead
-// (0xC0000409, abort) with "ABORT" on stderr. "sw": without the video card.
+// Exit code 0: every opening showed a picture, the last size came (looked at
+// from 400 ms before closing) & no frame was blank after the first picture;
+// 1: anything of that failed (the film must not be black). A race ends the
+// process instead (0xC0000409, abort) with "ABORT" on stderr. "sw": without the
+// video card.
 #include "video_output.h"
 
 #include <atomic>
@@ -70,6 +72,21 @@ bool FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
 }
 }
 
+// The square in the middle of the picture that is looked at. A smaller texture
+// is the empty one a player starts with.
+static constexpr int kSide = 64;
+
+// Whether the square, four bytes a pixel, has anything but black. The fourth
+// byte is not a colour.
+static bool HasLight(const uint8_t* square, size_t pitch) {
+  for (int row = 0; row < kSide; row++) {
+    for (int i = 0; i < kSide * 4; i++) {
+      if (i % 4 != 3 && square[row * pitch + i] > 12) return true;
+    }
+  }
+  return false;
+}
+
 // Opens the shared texture with a device of its own, as Flutter does, & looks
 // at the middle of the picture.
 class Viewer {
@@ -88,7 +105,6 @@ class Viewer {
 
   bool HasPicture(int64_t id, const FlutterDesktopGpuSurfaceDescriptor* d) {
     if (!d || !d->handle) return false;
-    if (d->width < kSide || d->height < kSide) return true;
     if (id != id_) {
       texture_ = nullptr;
       if (FAILED(device_->OpenSharedResource(d->handle,
@@ -106,22 +122,29 @@ class Viewer {
     if (FAILED(context_->Map(copy_.Get(), 0, D3D11_MAP_READ, 0, &m))) {
       return false;
     }
-    int light = 0;
-    for (int row = 0; row < kSide; row++) {
-      auto* p = static_cast<const uint8_t*>(m.pData) + row * m.RowPitch;
-      for (int i = 0; i < kSide * 4; i++) light += i % 4 != 3 && p[i] > 12;
-    }
+    const bool light =
+        HasLight(static_cast<const uint8_t*>(m.pData), m.RowPitch);
     context_->Unmap(copy_.Get(), 0);
-    return light > 0;
+    return light;
   }
 
  private:
-  static constexpr int kSide = 64;
   Microsoft::WRL::ComPtr<ID3D11Device> device_;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
   Microsoft::WRL::ComPtr<ID3D11Texture2D> copy_, texture_;
   int64_t id_ = 0;
 };
+
+static bool HasPicture(const FlutterDesktopPixelBuffer* d) {
+  if (!d || !d->buffer) return false;
+  // Read all of it, as the upload to the video card does.
+  volatile uint8_t sink = 0;
+  for (size_t n = 0; n < d->width * d->height * 4; n += 64) sink = d->buffer[n];
+  const size_t pitch = d->width * 4;
+  return HasLight(d->buffer + (d->height - kSide) / 2 * pitch +
+                      (d->width - kSide) / 2 * 4,
+                  pitch);
+}
 
 static void Memory(const char* what, int n) {
   PROCESS_MEMORY_COUNTERS_EX m{sizeof(m)};
@@ -172,25 +195,25 @@ static void Raster(int fps) {
         auto it = g.textures.find(id);
         if (it != g.textures.end()) i = it->second;
       }
-      bool picture = false;
+      bool picture = false, start = false;
       if (i.type == kFlutterDesktopGpuSurfaceTexture &&
           i.gpu_surface_config.callback) {
         auto* d = i.gpu_surface_config.callback(1211, 681,
                                                 i.gpu_surface_config.user_data);
-        picture = viewer.HasPicture(id, d);
+        start = d && (d->width < kSide || d->height < kSide);
+        picture = !start && viewer.HasPicture(id, d);
       } else if (i.pixel_buffer_config.callback) {
         auto* d = i.pixel_buffer_config.callback(
             1211, 681, i.pixel_buffer_config.user_data);
-        // Read it as the upload to the video card does.
-        long sum = 0;
-        if (d) {
-          for (size_t n = 0; n < d->width * d->height * 4; n += 64)
-            sum += d->buffer[n];
-        }
-        picture = d && sum >= 0;
+        start = d && (d->width < kSide || d->height < kSide);
+        picture = !start && HasPicture(d);
       }
-      g.frames++;
-      if (!picture) g.blank++;
+      // No picture is expected before the first one; that it came at all is
+      // checked for every opening.
+      if (!start) {
+        g.frames++;
+        if (!picture) g.blank++;
+      }
     }
     t += std::chrono::microseconds(1000000 / fps);
     std::this_thread::sleep_until(t);
@@ -221,6 +244,7 @@ int main(int argc, char** argv) {
       reinterpret_cast<FlutterDesktopPluginRegistrarRef>(&g));
   std::thread raster(Raster, fps);
   ThreadPool pool(1);
+  int failed = 0;
   for (int n = 1; n <= openings; n++) {
     auto* mpv = mpv_create();
     mpv_set_option_string(mpv, "vo", "libmpv");
@@ -230,28 +254,38 @@ int main(int argc, char** argv) {
     mpv_set_option_string(mpv, "loop-file", "inf");
     mpv_set_option_string(mpv, "config", "no");
     mpv_initialize(mpv);
-    std::atomic<int64_t> width{0};
+    std::atomic<int64_t> width{0}, height{0};
     std::atomic<bool> open{true};
     {
       VideoOutput out(
           reinterpret_cast<int64_t>(mpv),
           VideoOutputConfiguration{std::nullopt, std::nullopt, !software},
           registrar.get(), &pool);
-      out.SetTextureUpdateCallback([&](int64_t id, int64_t w, int64_t) {
+      out.SetTextureUpdateCallback([&](int64_t id, int64_t w, int64_t h) {
         width = w;
+        height = h;
         if (open) g.told = id;
       });
       const char* cmd[] = {"loadfile", argv[1], nullptr};
       mpv_command(mpv, cmd);
       for (int i = 0; i < 1000 && width < 100; i++) Sleep(5);
-      if (width < 100) fprintf(stderr, "opening %d: no picture\n", n);
+      const bool shown = width >= 100;
+      if (!shown) fprintf(stderr, "opening %d: no picture\n", n);
+      int64_t last_width = 0, last_height = 0;
       // Sizes 16 ms apart, as while the edge of the window is dragged.
       for (int i = 0; i < sizes; i++) {
         if (i) Sleep(16);
         if (i && i % 150 == 0) Memory("sizes", i);
-        out.SetSize(1211 - i % 25 * 14, 681 - i % 25 * 8);
+        last_width = 1211 - i % 25 * 14;
+        last_height = 681 - i % 25 * 8;
+        out.SetSize(last_width, last_height);
       }
       Sleep(wait);
+      // A quick closing may well come before the new size.
+      const bool sized = wait < 400 || !sizes ||
+                         (width == last_width && height == last_height);
+      if (shown && !sized) fprintf(stderr, "opening %d: old size\n", n);
+      if (!shown || !sized) failed++;
       open = false;  // The page is closed before the player.
       g.told = 0;
       Sleep(40);
@@ -263,8 +297,9 @@ int main(int argc, char** argv) {
   }
   g.stop = true;
   raster.join();
-  fprintf(stderr, "done: %d openings, %ld frames, %ld blank\n", openings,
-          g.frames.load(), g.blank.load());
+  fprintf(stderr, "done: %d openings, %d failed, %ld frames, %ld blank\n",
+          openings, failed, g.frames.load(), g.blank.load());
   fflush(stdout);
-  _exit(g.blank ? 1 : 0);
+  // No frames: nothing was looked at.
+  _exit(failed || g.blank || !g.frames ? 1 : 0);
 }
