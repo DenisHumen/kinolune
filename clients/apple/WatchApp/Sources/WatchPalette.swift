@@ -5,11 +5,19 @@
 import SwiftUI
 
 struct WatchPalette {
+    let text: Color
     let accent: Color
     /// The label on the accent.
     let onAccent: Color
     let muted: Color
     let danger: Color
+
+    /// A tile without its picture and other plain cards on black.
+    static let tile = Color.white.opacity(0.11)
+    /// Second buttons; also on a picture, so it is not see-through.
+    static let soft = Color(.sRGB, red: 0.23, green: 0.23, blue: 0.25, opacity: 0.88)
+    /// The rest of a line of progress.
+    static let track = Color.white.opacity(0.27)
 
     static let current = load()
 
@@ -25,6 +33,7 @@ struct WatchPalette {
             return Color(.sRGB, red: c[0], green: c[1], blue: c[2])
         }
         return WatchPalette(
+            text: color("text", "primary", or: .white),
             accent: color("accent", "default", or: .white), onAccent: color("bg", "base", or: .black),
             muted: color("text", "secondary", or: .secondary), danger: color("status", "danger", or: .red)
         )

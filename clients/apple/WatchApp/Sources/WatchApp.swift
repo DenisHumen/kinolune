@@ -1,44 +1,52 @@
 // SPDX-License-Identifier: MPL-2.0
-// EXT-002: the remote on an Apple Watch.
+// EXT-005: Kinolune on an Apple Watch: the library of the iPhone and the
+// remote of what plays (EXT-002).
 import SwiftUI
 import WatchRemoteKit
 
 @main
 struct KinoluneWatchApp: App {
+    @StateObject private var library: WatchLibrary
     @StateObject private var remote: WatchRemote
+    @StateObject private var router: Router
     private let link: PhoneLink
-    @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        let (link, remote) = Self.make()
+        let (link, library, remote, router) = Self.make()
         self.link = link
+        _library = StateObject(wrappedValue: library)
         _remote = StateObject(wrappedValue: remote)
+        _router = StateObject(wrappedValue: router)
     }
 
     @MainActor
-    private static func make() -> (PhoneLink, WatchRemote) {
+    private static func make() -> (PhoneLink, WatchLibrary, WatchRemote, Router) {
         #if DEBUG
-        if let fixture = FixtureLink(UserDefaults.standard.string(forKey: "WatchFixture")) {
-            return (fixture, WatchRemote(link: fixture))
+        if let fixture = Fixture.current {
+            let link = FixtureLink(fixture)
+            let remote = WatchRemote(link: link)
+            let library = WatchLibrary(link: link, remote: remote, cache: WatchCache(directory: Fixture.directory))
+            library.activated(nil)
+            return (link, library, remote, Router(opensRemote: fixture == .playing))
         }
         #endif
         let link = WatchLink()
         let remote = WatchRemote(link: link)
-        link.remote = remote
+        let library = WatchLibrary(link: link, remote: remote, cache: WatchCache())
+        link.library = library
         link.activate()
-        return (link, remote)
+        return (link, library, remote, Router())
     }
 
     var body: some Scene {
         WindowGroup {
-            RemoteScreen(remote: remote)
-                .task(id: scenePhase) {
-                    // In front only: the iPhone sleeps when nobody looks.
-                    while scenePhase == .active, !Task.isCancelled {
-                        await remote.refresh()
-                        try? await Task.sleep(for: .seconds(WatchRemote.refreshEvery))
-                    }
-                }
+            RootScreen()
+                .environmentObject(library)
+                .environmentObject(remote)
+                .environmentObject(router)
+                #if DEBUG
+                .task { await Fixture.current?.open(router, library, remote) }
+                #endif
         }
     }
 }
