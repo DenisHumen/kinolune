@@ -100,6 +100,12 @@ vm_stop() {
 }
 
 cleanup() {
+    local rc=$?
+    if (( rc != 0 )); then
+        # What the serial console does not show: systemd, mdadm, the admin.
+        timeout 60 ssh "${SSH_OPTS[@]}" -p "${VM_SSH_PORT}" root@127.0.0.1 \
+            journalctl -b --no-pager -o short-precise > "${W}/journal.log" 2>/dev/null || true
+    fi
     if [[ "${KEEP:-0}" == 1 ]]; then
         log "KEEP=1: VM and registry left running"
         return
@@ -321,6 +327,62 @@ if [[ -n "${VM_SMB_PORT:-}" ]]; then
     log "OK anonymous access to Media refused"
 fi
 
+# --- calls to the admin API -----------------------------------------------------------------
+# admin.sh METHOD PATH [JSON]: one call to the admin API as admin; prints the
+# body, fails on an HTTP error.
+cat > "${W}/admin.sh" <<'ADMIN'
+#!/bin/bash
+set -euo pipefail
+A=https://127.0.0.1
+c=(curl -sSk -b /root/admin.cookie -c /root/admin.cookie -H 'Content-Type: application/json' -H "Origin: ${A}")
+# The session of the last call if it is still there: a log-in per call would
+# run into the admin's limit on log-ins (10 a minute).
+csrf="$("${c[@]}" "${A}/api/v1/session" | grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4 || true)"
+if [[ -z "${csrf}" ]]; then
+    csrf="$("${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" |
+        grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4)"
+fi
+args=(-X "$1")
+[[ -n "${3:-}" ]] && args+=(-H "X-CSRF-Token: ${csrf}" --data "$3")
+code="$("${c[@]}" -o /root/admin-out.json -w '%{http_code}' --max-time 340 "${args[@]}" "${A}$2")"
+cat /root/admin-out.json
+echo
+[[ "${code}" =~ ^2 ]] || { echo "HTTP ${code}" >&2; exit 1; }
+ADMIN
+# admin METHOD PATH [JSON]: admin.sh on the VM, the JSON quoted for its shell
+# (ssh joins the arguments into one command line).
+admin() { vm "bash /root/admin.sh $1 $2 $(printf '%q' "${3:-}")"; }
+# pool_state NAME: the pool's health state from the admin API.
+pool_state() {
+    admin GET /api/v1/storage | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+p = [x for x in d["pools"] if x["name"] == sys.argv[1]]
+print((p[0].get("health") or {}).get("state", "none") if p else "none")' "$1"
+}
+wait_pool() { # wait_pool NAME STATE SECONDS
+    local start s=""
+    start=$(date +%s)
+    while (( $(date +%s) - start < $3 )); do
+        s="$(pool_state "$1" 2>/dev/null || true)"
+        [[ "${s}" == "$2" ]] && return 0
+        sleep 5
+    done
+    die "pool $1 is '${s}', expected '$2' (see ${W}/admin.log)"
+}
+# notices FILE: the notices of the admin, saved in FILE.
+notices() { admin GET /api/v1/notices > "$1" 2>/dev/null; }
+# notice_time FILE CODE: when the notice with this code came last, "" when there is none.
+notice_time() {
+    python3 -c '
+import json, sys
+try:
+    listed = json.load(open(sys.argv[1]))["notices"] or []
+except ValueError:
+    listed = []
+print(max((n["last"] for n in listed if n["code"] == sys.argv[2]), default=""))' "$1" "$2"
+}
+
 # --- 5b. a data pool through the admin API (DIST-015) ---------------------------------------
 # RAID 5 from the three empty SATA disks ("balanced"), built by the storage
 # helper; it survives a restart, and the media server's library sees it.
@@ -351,6 +413,7 @@ if [[ "${code}" != 201 ]]; then
 fi
 "${c[@]}" "${A}/api/v1/storage"
 POOL
+    vm_put "${W}/admin.sh" /root/admin.sh
     vm_put "${W}/pool.sh" /root/pool.sh
     vm bash /root/pool.sh | tee "${W}/pool.txt" || die "FAILED: pool through the admin API (see ${W}/pool.txt)"
     check "the pool reports RAID 5" grep -q 'mdadm raid5' "${W}/pool.txt"
@@ -367,6 +430,14 @@ POOL
     check "file kept on the pool" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
     # The media server runs as a dynamic user in alpha-users: the same here.
     check "the media server's user reads the pool" test "$(vm "systemd-run -q --wait --pipe -p DynamicUser=yes -p SupplementaryGroups=alpha-users cat /var/srv/media/media/from-the-pool.txt")" = pool-ok
+    # The first sync goes on over the restart: when it ends, nothing may be left to say
+    # about the pool (the steps below restart the machine three more times).
+    vm "mdadm --wait /dev/md/media" || true
+    for _ in $(seq 1 30); do
+        notices "${W}/notices-synced.json" && ! grep -q '"key":"raid:media"' "${W}/notices-synced.json" && break
+        sleep 5
+    done
+    check "no failure notice after the first sync" sh -c "! grep -q '\"key\":\"raid:media\"' '${W}/notices-synced.json'"
     check "no failed units with the pool" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
 fi
 
@@ -515,75 +586,28 @@ if (( HDDS >= 3 )); then
     victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd2/ {print \$1}'")"
     [[ -n "${victim}" ]] || die "the second SATA disk is not there"
     log "Step 9: removing ${victim} from the pool (as if its cable were pulled)"
-    cat > "${W}/notices.sh" <<'NOTICES'
-#!/bin/bash
-set -euo pipefail
-A=https://127.0.0.1
-c=(curl -sSk -b /root/admin.cookie -c /root/admin.cookie -H 'Content-Type: application/json' -H "Origin: ${A}")
-"${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" >/dev/null
-"${c[@]}" "${A}/api/v1/notices"
-NOTICES
-    vm_put "${W}/notices.sh" /root/notices.sh
+    # Three restarts of a healthy pool since its first sync (BUG-360: each of
+    # them called it degraded, and that notice passed for the one below).
+    notices "${W}/notices-healthy.json" || die "no notices from the admin"
+    check "no failure notice about the healthy pool" sh -c "! grep -q '\"key\":\"raid:media\"' '${W}/notices-healthy.json'"
     vm "echo 1 > /sys/block/${victim}/device/delete"
     start=$(date +%s)
     got=""
     while (( $(date +%s) - start < 300 )); do
-        if vm bash /root/notices.sh 2>/dev/null | tee "${W}/notices.json" | grep -q '"code":"raid_'; then
+        if notices "${W}/notices.json" && [[ -n "$(notice_time "${W}/notices.json" raid_disk_failed)" ]]; then
             got=$(( $(date +%s) - start ))
             break
         fi
-        sleep 10
+        sleep 5
     done
-    check "a notice about the pool within 5 minutes (${got:-none} s)" test -n "${got}"
+    check "a notice about the failed disk within 5 minutes (${got:-none} s)" test -n "${got}"
     check "the notice is critical" grep -q '"level":"critical"' "${W}/notices.json"
     check "the pool still mounted, degraded" test "$(vm findmnt -no FSTYPE /var/srv/pools/media)" = btrfs
 fi
 
 # --- 10, 11. replacing a disk through the admin (DIST-017) ----------------------------------
-# admin.sh METHOD PATH [JSON]: one call to the admin API as admin; prints the
-# body, fails on an HTTP error.
-cat > "${W}/admin.sh" <<'ADMIN'
-#!/bin/bash
-set -euo pipefail
-A=https://127.0.0.1
-c=(curl -sSk -b /root/admin.cookie -c /root/admin.cookie -H 'Content-Type: application/json' -H "Origin: ${A}")
-# The session of the last call if it is still there: a log-in per call would
-# run into the admin's limit on log-ins (10 a minute).
-csrf="$("${c[@]}" "${A}/api/v1/session" | grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4 || true)"
-if [[ -z "${csrf}" ]]; then
-    csrf="$("${c[@]}" --data '{"username":"admin","password":"kinolune-test-pw"}' "${A}/api/v1/session" |
-        grep -o '"csrf_token":"[^"]*"' | cut -d'"' -f4)"
-fi
-args=(-X "$1")
-[[ -n "${3:-}" ]] && args+=(-H "X-CSRF-Token: ${csrf}" --data "$3")
-code="$("${c[@]}" -o /root/admin-out.json -w '%{http_code}' --max-time 340 "${args[@]}" "${A}$2")"
-cat /root/admin-out.json
-echo
-[[ "${code}" =~ ^2 ]] || { echo "HTTP ${code}" >&2; exit 1; }
-ADMIN
-# admin METHOD PATH [JSON]: admin.sh on the VM, the JSON quoted for its shell
-# (ssh joins the arguments into one command line).
-admin() { vm "bash /root/admin.sh $1 $2 $(printf '%q' "${3:-}")"; }
-# pool_state NAME: the pool's health state from the admin API.
-pool_state() {
-    admin GET /api/v1/storage | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-p = [x for x in d["pools"] if x["name"] == sys.argv[1]]
-print((p[0].get("health") or {}).get("state", "none") if p else "none")' "$1"
-}
-wait_pool() { # wait_pool NAME STATE SECONDS
-    local start s=""
-    start=$(date +%s)
-    while (( $(date +%s) - start < $3 )); do
-        s="$(pool_state "$1" 2>/dev/null || true)"
-        [[ "${s}" == "$2" ]] && return 0
-        sleep 5
-    done
-    die "pool $1 is '${s}', expected '$2' (see ${W}/admin.log)"
-}
 if (( HDDS >= 7 )); then
-    vm_put "${W}/admin.sh" /root/admin.sh
+    whole_before="$(notice_time "${W}/notices.json" raid_rebuilt)"
     log "Step 10: RAID 5 — the fourth disk takes the place of the removed one"
     wait_pool media degraded 120   # the kernel settles the array a moment after the disk goes
     log "OK the admin sees the RAID 5 pool degraded"
@@ -593,12 +617,18 @@ if (( HDDS >= 7 )); then
     wait_pool media ok 600
     check "md array whole again: 3 working disks" test "$(vm "mdadm --detail /dev/md/media | sed -n 's/ *Working Devices : //p'")" = 3
     check "the file survived the rebuild" test "$(vm cat /var/srv/media/media/from-the-pool.txt)" = pool-ok
+    # The first sync of the pool left a "whole again" notice too: wait for a
+    # newer one, and for the failure notice to go.
+    noticed() {
+        notices "${W}/notices-after.json" || return 1
+        [[ "$(notice_time "${W}/notices-after.json" raid_rebuilt)" > "${whole_before}" ]] &&
+            ! grep -q '"key":"raid:media"' "${W}/notices-after.json"
+    }
     for _ in $(seq 1 30); do
-        vm bash /root/notices.sh > "${W}/notices-after.json" 2>/dev/null || true
-        grep -q '"code":"raid_rebuilt"' "${W}/notices-after.json" && break
+        noticed && break
         sleep 5
     done
-    check "the rebuild noticed, the failure notice gone" sh -c "grep -q '\"code\":\"raid_rebuilt\"' '${W}/notices-after.json' && ! grep -q '\"key\":\"raid:media\"' '${W}/notices-after.json'"
+    check "the rebuild noticed, the failure notice gone" noticed
 
     log "Step 11: RAID 1 (btrfs) — a mirror loses a disk, the seventh takes its place"
     admin POST /api/v1/storage/pools \

@@ -235,7 +235,7 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 		if err := appendLine(c.Paths.MDConf, "PROGRAM "+NotifyProgram); err != nil {
 			return Plan{}, err
 		}
-		if err := appendLine(c.Paths.MDConf, strings.TrimSpace(line)); err != nil {
+		if err := appendLine(c.Paths.MDConf, arrayLine(line)); err != nil {
 			return Plan{}, err
 		}
 		monitor = true
@@ -370,6 +370,15 @@ func writeFile(path, text string) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// arrayLine is the ARRAY line of `mdadm --detail --brief` without spares=N:
+// during the first sync of a RAID 5 its last disk counts as a spare, and the
+// monitor would miss that spare on every later boot (BUG-360).
+func arrayLine(brief string) string {
+	words := strings.Fields(brief)
+	words = slices.DeleteFunc(words, func(w string) bool { return strings.HasPrefix(w, "spares=") })
+	return strings.Join(words, " ")
 }
 
 func appendLine(path, line string) error {
