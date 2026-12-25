@@ -294,8 +294,20 @@ class _KRoomBackdropState extends State<KRoomBackdrop>
     if (box is! RenderBox || window == null || !box.attached) {
       return Offset.zero;
     }
+    if (_holds(box, window)) return Offset.zero;
     return box.localToGlobal(Offset.zero, ancestor: window);
   }
+}
+
+/// Whether [window] stands inside [navigator]: a page of its own room, such
+/// as the player of a stream. It moves with its transition as a whole, so
+/// the navigator says nothing about where things stand in it.
+bool _holds(RenderBox navigator, RenderBox window) {
+  RenderObject? at = window.parent;
+  while (at != null && !identical(at, navigator)) {
+    at = at.parent;
+  }
+  return at != null;
 }
 
 class _RoomPainter extends CustomPainter {
@@ -435,9 +447,10 @@ class _KRoomSourceState extends State<KRoomSource> {
         return null;
       }
       final page = _pageBox() ?? navigator;
-      final at =
-          box.localToGlobal(Offset.zero, ancestor: page) +
-          navigator.localToGlobal(Offset.zero, ancestor: window);
+      final at = _holds(navigator, window)
+          ? box.localToGlobal(Offset.zero, ancestor: window)
+          : box.localToGlobal(Offset.zero, ancestor: page) +
+                navigator.localToGlobal(Offset.zero, ancestor: window);
       rect = _rect = at & box.size;
       _at = pixels;
     }
