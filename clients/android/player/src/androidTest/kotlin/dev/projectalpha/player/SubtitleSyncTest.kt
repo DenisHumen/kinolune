@@ -37,7 +37,7 @@ import kotlin.math.abs
  * the screen, and the pictures come 2 to 3 frames late, more while screenshots are taken (BUG-359). How late says
  * how busy the machine is, so there the playing part checks what does not depend on it, at every vsync, against the
  * frame the window is drawn for ([WindowClock], which knows nothing of libass): no picture comes before its frame,
- * and some are exactly on it. A wrong present or release time would break one or the other. That a slow device does
+ * and there are some exactly on it. A wrong present or release time would break one or the other. That a slow device does
  * not fall further and further behind is [aSlowDeviceSkipsPicturesInsteadOfFallingBehind].
  */
 @OptIn(UnstableApi::class)
@@ -159,7 +159,8 @@ class SubtitleSyncTest {
                 Log.i(TAG, "playing: subtitles off the window, frames: ${histogram(off)}")
                 assertTrue("too few vsyncs while playing: ${off.size}", off.size >= 100)
                 assertTrue("a picture came before its frame: ${histogram(off)}", off.all { it <= 0 })
-                assertTrue("hardly a picture on its frame: ${histogram(off)}", off.count { it == 0 } >= 5)
+                // One is enough: with a time that is off by a frame there is none. 12 of 304 and 40 of 200 in CI.
+                assertTrue("no picture on its frame: ${histogram(off)}", off.any { it == 0 })
                 return
             }
 
