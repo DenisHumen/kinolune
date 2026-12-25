@@ -280,6 +280,10 @@ void main() {
 
       // Removing the PC: the NAS gets a new key, the PC leaves.
       final old = env.nas.key;
+      // Nothing is left to choose, nothing dead to press (DSN-054).
+      expect(find.text(l.familyPickHint), findsNothing);
+      expect(find.byKey(const ValueKey('family-merge')), findsNothing);
+      await _tap(tester, find.byKey(const ValueKey('family-member-src-2')));
       await _tap(tester, find.byKey(const ValueKey('family-remove-src-2')));
       await _tap(tester, find.byKey(const ValueKey('family-remove-confirm')));
       expect(env.nas.key, isNot(old));
@@ -324,8 +328,10 @@ void main() {
       expect(find.textContaining('2026'), findsOneWidget);
       expect(find.textContaining(l.familyLag(12)), findsOneWidget);
       // One that is connected would come back at once.
+      await _tap(tester, find.byKey(const ValueKey('family-other-srv-old')));
       expect(find.byKey(const ValueKey('family-forget-srv-old')), findsNothing);
       await capture(tester, 'sync-019/members-$lang');
+      await _tap(tester, find.byKey(const ValueKey('family-other-srv-dacha')));
       await _tap(tester, find.byKey(const ValueKey('family-forget-srv-dacha')));
       await _tap(tester, find.byKey(const ValueKey('family-forget-confirm')));
       expect(env.link.calls, contains('remove srv-dacha on NAS'));

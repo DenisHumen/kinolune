@@ -930,3 +930,61 @@ pub fn relay_session(
     }
     Err(status_error("Kinolune+ relay", r.status))
 }
+
+/// An answer of the metadata proxy ([`proxy_query`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProxyAnswer {
+    pub status: u16,
+    /// `Retry-After`, seconds.
+    pub retry_after: Option<u64>,
+    /// `Age`: how many seconds ago the provider said it.
+    pub age: Option<u64>,
+    pub body: String,
+}
+
+/// Largest answer of the metadata proxy.
+const PROXY_LIMIT: u64 = 8 * 1024 * 1024;
+
+/// The connections of the metadata proxy; one per account, cheap to clone.
+#[derive(Debug, Clone)]
+pub struct ProxyHttp(Http);
+
+impl Default for ProxyHttp {
+    fn default() -> Self {
+        // Somebody waits for a poster: not as long as for a file.
+        Self(Http::new(Duration::from_secs(5), Duration::from_secs(20)))
+    }
+}
+
+/// One question to a metadata provider through our service
+/// (`POST /v1/proxy/query`, SUB-014): `body` is `{provider, path, params}`,
+/// the service token has `aud = proxy`. Every status is an answer.
+/// `base`: the backend's origin.
+///
+/// # Errors
+///
+/// No answer: the token could not be got, the network.
+pub fn proxy_query(
+    http: &ProxyHttp,
+    base: &str,
+    auth: &dyn SyncAuth,
+    body: &str,
+) -> pa_vfs::Result<ProxyAnswer> {
+    const PATH: &str = "/v1/proxy/query";
+    let token = auth.token()?;
+    let proof = auth.proof("POST", PATH, body.as_bytes(), &token)?;
+    let mut req = Request::post(format!("{}{PATH}", base.trim_end_matches('/')))
+        .bearer(&token)
+        .header("kinolune-proof", proof)
+        .header("content-type", "application/json");
+    req.body = body.as_bytes().to_vec();
+    req.limit = PROXY_LIMIT;
+    let r = http.0.send(req)?;
+    Ok(ProxyAnswer {
+        status: r.status,
+        retry_after: r.retry_after,
+        age: r.age,
+        body: String::from_utf8(r.body)
+            .map_err(|_| VfsError::new(ErrorKind::Other, "Kinolune+ proxy: not a text"))?,
+    })
+}

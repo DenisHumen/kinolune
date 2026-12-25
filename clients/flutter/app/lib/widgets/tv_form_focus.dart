@@ -80,9 +80,12 @@ class _TvFormFocusState extends State<TvFormFocus> {
   static TvFocusRank _rankOf(BuildContext ctx) {
     final own = ctx.widget;
     if (own is Focus && own.autofocus) return TvFocusRank.asked;
-    if (own is EditableText ||
-        ctx.findAncestorWidgetOfExactType<EditableText>() != null) {
-      return TvFocusRank.field;
+    final field = own is EditableText
+        ? own
+        : ctx.findAncestorWidgetOfExactType<EditableText>();
+    if (field != null) {
+      // A name that is known already: the form asks for the password first.
+      return field.autofocus ? TvFocusRank.asked : TvFocusRank.field;
     }
     return ctx.findAncestorWidgetOfExactType<TvFocusPlace>()?.rank ??
         TvFocusRank.answer;

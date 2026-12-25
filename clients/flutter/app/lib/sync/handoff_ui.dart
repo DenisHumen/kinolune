@@ -7,7 +7,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -15,8 +14,11 @@ import '../screens/playback.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart' show KProgressBar;
+import '../widgets/device_art.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/k_panel.dart';
+import '../widgets/notice_capsule.dart';
 import 'device_sync.dart';
 import 'handoff.dart';
 
@@ -151,7 +153,7 @@ class _HandoffScopeState extends State<HandoffScope>
   }
 }
 
-/// A compact dark toast over the video.
+/// A notice over the video.
 class HandoffToast extends StatelessWidget {
   const HandoffToast({
     super.key,
@@ -169,67 +171,36 @@ class HandoffToast extends StatelessWidget {
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      child: PaGlass(
-        key: const ValueKey('handoff-banner-glass'),
-        level: PaGlassLevel.thick,
-        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.devices, color: KColors.accentSoft, size: 20),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-                if (action != null) ...[
-                  const SizedBox(width: 8),
-                  TextButton(
-                    key: const ValueKey('handoff-action'),
-                    onPressed: onAction,
-                    child: Text(action!),
-                  ),
-                ],
-                if (onClose != null)
-                  IconButton(
-                    key: const ValueKey('handoff-close'),
-                    tooltip: MaterialLocalizations.of(context)
-                        .closeButtonTooltip,
-                    onPressed: onClose,
-                    icon: Icon(Icons.close, color: KColors.textSecondary),
-                  ),
-              ],
-            ),
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 520),
+    child: NoticeCapsule(
+      glassKey: const ValueKey('handoff-banner-glass'),
+      leading: const NoticeSign(Icons.devices_rounded),
+      title: title,
+      titleLines: 2,
+      detail: subtitle,
+      detailLines: 2,
+      hug: true,
+      actions: [
+        if (action case final words?)
+          NoticeButton(
+            key: const ValueKey('handoff-action'),
+            label: words,
+            name: words,
+            main: true,
+            onPressed: onAction,
           ),
-        ),
-      ),
-    );
-  }
+      ],
+      ends: [
+        if (onClose != null)
+          NoticeButton.close(
+            key: const ValueKey('handoff-close'),
+            name: MaterialLocalizations.of(context).closeButtonTooltip,
+            onPressed: onClose,
+          ),
+      ],
+    ),
+  );
 }
 
 /// Home banner: a title another paired device plays right now, with
@@ -296,11 +267,17 @@ class _BannerCard extends StatelessWidget {
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title;
     final button = KButton(
-      // Not white: the film above it is the main action of Home (DSN-054).
       key: const ValueKey('handoff-continue'),
       icon: Icons.play_arrow_rounded,
       label: l.devicesHandoffContinueHere,
       onPressed: () => playVideo(context, item),
+    );
+    // The film on the screen it plays on now; the button brings it here.
+    final there = DeviceArt(
+      kind: SyncDeviceKind.tv,
+      height: d.isTv ? 84 : 76,
+      artUrl: item.backdropUrl ?? item.posterUrl,
+      artSeed: item.id,
     );
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -308,9 +285,9 @@ class _BannerCard extends StatelessWidget {
       children: [
         Text(
           l.devicesHandoffPlayingOn(device),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelMedium?.copyWith(
+          style: theme.textTheme.bodySmall?.copyWith(
             color: KColors.textSecondary,
           ),
         ),
@@ -342,40 +319,43 @@ class _BannerCard extends StatelessWidget {
         d.pageInsets.right,
         4,
       ),
-      child: PaGlass(
-        level: PaGlassLevel.regular,
-        borderRadius: BorderRadius.circular(d.panelRadius),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final icon = Icon(Icons.devices, color: KColors.textSecondary);
-              if (c.maxWidth < 520) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: KPanel(
+            borderRadius: BorderRadius.circular(d.panelRadius),
+            padding: const EdgeInsets.all(16),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                if (c.maxWidth <
+                    520 * MediaQuery.textScalerOf(context).scale(10) / 10) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          there,
+                          const SizedBox(width: 16),
+                          Expanded(child: text),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      button,
+                    ],
+                  );
+                }
+                return Row(
                   children: [
-                    Row(
-                      children: [
-                        icon,
-                        const SizedBox(width: 12),
-                        Expanded(child: text),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
+                    there,
+                    const SizedBox(width: 18),
+                    Expanded(child: text),
+                    const SizedBox(width: 16),
                     button,
                   ],
                 );
-              }
-              return Row(
-                children: [
-                  icon,
-                  const SizedBox(width: 12),
-                  Expanded(child: text),
-                  const SizedBox(width: 12),
-                  button,
-                ],
-              );
-            },
+              },
+            ),
           ),
         ),
       ),

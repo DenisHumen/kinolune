@@ -80,6 +80,18 @@ pub(crate) trait Hooks {
     /// Sees every response, before status handling (quota headers).
     fn observe(&self, _limiter: &RateLimiter, _clock: &dyn Clock, _response: &HttpResponse) {}
 
+    /// The answer of our service, asked instead of the provider (SUB-014):
+    /// status 200 or 404. `None`: the provider itself is asked, unless
+    /// that has no way to go ([`Self::direct`]).
+    fn proxied(&self, _request: &HttpRequest) -> Option<HttpResponse> {
+        None
+    }
+
+    /// Whether the provider itself may be asked; the error if not.
+    fn direct(&self) -> Result<(), FetchError> {
+        Ok(())
+    }
+
     /// Human-readable message of an error response.
     fn error_message(&self, response: &HttpResponse) -> Option<String>;
 
@@ -149,21 +161,22 @@ impl Fetcher {
             .filter(|e| stale_ok && e.is_usable(now))
             .map(|e| e.body);
 
-        let result = self
-            .send_with_retries(request, body, hooks)
-            .and_then(|response| {
-                hooks.check_ok(&response.body)?;
-                Ok(response)
-            });
+        let result = match hooks.proxied(request) {
+            Some(r) if r.status == 200 => Ok(r),
+            Some(r) => Err(self.http_error(request, &r, hooks)),
+            None => hooks
+                .direct()
+                .and_then(|()| self.send_with_retries(request, body, hooks)),
+        };
+        let result = result.and_then(|response| {
+            hooks.check_ok(&response.body)?;
+            Ok(response)
+        });
         match result {
             Ok(response) => {
-                let ttl = hooks.ttl(&response.body).min(MAX_CACHE_AGE);
-                let fetched_at = self.clock.unix_secs();
-                let entry = CacheEntry {
-                    body: response.body,
-                    fetched_at,
-                    expires_at: fetched_at.saturating_add(ttl.as_secs()),
-                };
+                let ttl = hooks.ttl(&response.body);
+                let age = crate::proxy::age(&response);
+                let entry = CacheEntry::received(response.body, self.clock.unix_secs(), age, ttl);
                 // A cache write failure must not fail the request.
                 let _ = self.cache.put(self.provider, &cache_key, &entry);
                 Ok(entry.body)

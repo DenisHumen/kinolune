@@ -171,11 +171,13 @@ void main() {
     await debugResetPlusStore();
   });
 
-  AccountSubscription gift() => AccountSubscription(
-    status: SubscriptionStatus.active,
-    plan: 'plus',
-    expiresAtMs: now.add(const Duration(days: 30)).millisecondsSinceEpoch,
-  );
+  AccountSubscription gift({List<String> services = const []}) =>
+      AccountSubscription(
+        status: SubscriptionStatus.active,
+        plan: 'plus',
+        expiresAtMs: now.add(const Duration(days: 30)).millisecondsSinceEpoch,
+        services: services,
+      );
 
   Future<void> signIn(WidgetTester t) async {
     expect(
@@ -240,6 +242,12 @@ void main() {
     expect(told, isPositive);
     expectShown(t, plus: true);
     expect(await relayGranted(), isTrue);
+    // SUB-014: metadata only when the backend has a provider to ask.
+    for (final f in kPlusFeatures) {
+      expect(kinolunePlusAllows(f), f != 'provider_quota', reason: f);
+    }
+    backend.sub = gift(services: ['provider_quota']);
+    await account.refresh();
     for (final f in kPlusFeatures) {
       expect(kinolunePlusAllows(f), isTrue, reason: f);
     }

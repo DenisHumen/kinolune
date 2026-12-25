@@ -10,14 +10,16 @@ import 'dart:io' show Platform;
 import 'package:material_ui/material_ui.dart';
 
 import '../../branding.dart';
-import '../../integration/player.dart' show PlayerBarSurface;
 import '../../l10n/l10n.dart';
 import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/expand_reveal.dart';
 import '../../widgets/focusable.dart';
+import '../../widgets/form_window.dart';
 import '../../widgets/popup_route_watch.dart';
 import '../../widgets/settings_tiles.dart';
+import '../../widgets/k_waiting.dart';
+import '../../widgets/notice_capsule.dart';
 import 'release_notes.dart';
 import 'releases.dart';
 import 'update_controller.dart';
@@ -131,13 +133,28 @@ class _UpdatesBody extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Text(
-            key: const ValueKey('updates-status'),
-            updateStatusText(context, c),
-            // A problem is a paragraph, a state one line.
-            style: c.phase == UpdatePhase.failed
-                ? theme.textTheme.bodyLarge
-                : theme.textTheme.titleMedium,
+          child: Row(
+            children: [
+              if (checking || _running(c)) ...[
+                KWaiting(
+                  size: 28,
+                  progress: c.phase == UpdatePhase.downloading
+                      ? c.progress
+                      : null,
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Text(
+                  key: const ValueKey('updates-status'),
+                  updateStatusText(context, c),
+                  // A problem is a paragraph, a state one line.
+                  style: c.phase == UpdatePhase.failed
+                      ? theme.textTheme.bodyLarge
+                      : theme.textTheme.titleMedium,
+                ),
+              ),
+            ],
           ),
         ),
         Padding(
@@ -149,11 +166,6 @@ class _UpdatesBody extends StatelessWidget {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        if (c.phase == UpdatePhase.downloading)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: LinearProgressIndicator(value: c.progress),
-          ),
         const SizedBox(height: 10),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -431,24 +443,24 @@ class _Changelog extends StatelessWidget {
   }
 }
 
-/// The strip across the top of the app (app.dart, PKG-022): «Доступна
-/// версия X» with the changelog, «Скачать» and «Позже»; the download's
-/// progress; «Перезапустить» once the update is ready; what went wrong.
+/// The capsule of the app's update (PKG-022): «Доступна версия X» with the
+/// changelog, «Скачать» and «Позже»; the download's progress;
+/// «Перезапустить» once the update is ready; what went wrong. It stands
+/// where every notice does ([InAppNoticeHost.standing], DSN-054). «Что
+/// нового» opens in the same glass, on a TV in a window of its own.
 class UpdateBanner extends StatefulWidget {
   const UpdateBanner({
     super.key,
     required this.controller,
-    this.safeTop = true,
     this.showAvailable = true,
-    this.atBottom = false,
+    this.navigatorKey,
   });
 
   final UpdateController controller;
-  final bool safeTop;
 
-  /// Floats at the bottom of the screen (TV, DSN-034): pads for the
-  /// bottom inset instead of the status bar.
-  final bool atBottom;
+  /// The app's navigator: it is above the capsule, and the window with the
+  /// changelog opens in it.
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   /// Also for a release that is only available (false: the strip appears
   /// once an update runs, needs a restart or failed).
@@ -491,53 +503,49 @@ class _UpdateBannerState extends State<UpdateBanner> {
           c.phase == UpdatePhase.available ||
           c.phase == UpdatePhase.restartNeeded ||
           c.phase == UpdatePhase.readyToInstall;
+      final failed = c.phase == UpdatePhase.failed;
       final actions = <Widget>[
-        if (showsNotes && notes.isNotEmpty)
-          TextButton(
-            key: const ValueKey('update-banner-notes'),
-            onPressed: () => setState(() => _notes = !_notes),
-            child: Text(_notes ? l.updatesHideNotes : l.updatesWhatsNew),
-          ),
         if (c.phase == UpdatePhase.available)
-          FilledButton(
+          _button(
             key: const ValueKey('update-banner-update'),
+            label: l.updatesDownload,
+            main: true,
             onPressed: () => unawaited(
               c.canInstall
                   ? c.update()
                   : _open(context, c.target.downloadLink(release)),
             ),
-            child: Text(l.updatesDownload),
           ),
         if (c.phase == UpdatePhase.readyToInstall)
-          FilledButton(
+          _button(
             key: const ValueKey('update-banner-install'),
+            label: l.updatesInstallNow,
+            main: true,
             onPressed: () => unawaited(c.update()),
-            child: Text(l.updatesInstallNow),
           ),
         if (c.phase == UpdatePhase.restartNeeded)
-          FilledButton(
+          _button(
             key: const ValueKey('update-banner-restart'),
+            label: l.updatesRestart,
+            main: true,
             onPressed: () => unawaited(c.restart()),
-            child: Text(l.updatesRestart),
           ),
-        if (c.phase == UpdatePhase.failed &&
-            c.problem == UpdateProblem.needsPermission)
-          TextButton(
+        if (failed && c.problem == UpdateProblem.needsPermission) ...[
+          _button(
+            label: l.updatesAllowInstalls,
+            main: true,
             onPressed: () => unawaited(c.openInstallPermission()),
-            child: Text(l.updatesAllowInstalls),
           ),
-        if (c.phase == UpdatePhase.failed &&
-            c.problem == UpdateProblem.needsPermission)
-          TextButton(
+          _button(
             key: const ValueKey('update-banner-retry'),
+            label: l.updatesTryAgain,
             onPressed: () => unawaited(c.update()),
-            child: Text(l.updatesTryAgain),
           ),
-        if (c.phase == UpdatePhase.failed &&
-            c.problem == UpdateProblem.signatureMismatch)
-          TextButton(
+        ],
+        if (failed && c.problem == UpdateProblem.signatureMismatch)
+          _button(
+            label: l.updatesOpenReleasePage,
             onPressed: () => unawaited(_open(context, release.page)),
-            child: Text(l.updatesOpenReleasePage),
           ),
       ];
       return _strip(
@@ -548,8 +556,10 @@ class _UpdateBannerState extends State<UpdateBanner> {
         closeKey: const ValueKey('update-banner-later'),
         closeLabel: l.updatesLater,
         onClose: _running(c) ? null : () => unawaited(c.dismiss()),
-        progress: c.phase == UpdatePhase.downloading,
-        progressValue: c.progress,
+        busy: _running(c),
+        notesButton: const ValueKey('update-banner-notes'),
+        progress: c.phase == UpdatePhase.downloading ? c.progress : null,
+        problem: failed,
         notes: showsNotes && notes.isNotEmpty ? notes : null,
         notesKey: const ValueKey('update-banner-changelog'),
         version: version,
@@ -566,14 +576,8 @@ class _UpdateBannerState extends State<UpdateBanner> {
       context,
       key: const ValueKey('update-whats-new'),
       text: l.updatesUpdatedTo(kAppName, w.version.text),
-      actions: [
-        if (notes.isNotEmpty)
-          TextButton(
-            key: const ValueKey('update-whats-new-notes'),
-            onPressed: () => setState(() => _notes = !_notes),
-            child: Text(_notes ? l.updatesHideNotes : l.updatesWhatsNew),
-          ),
-      ],
+      actions: const [],
+      notesButton: const ValueKey('update-whats-new-notes'),
       closeKey: const ValueKey('update-whats-new-close'),
       closeLabel: l.commonDismiss,
       onClose: () => unawaited(c.dismissWhatsNew()),
@@ -583,147 +587,144 @@ class _UpdateBannerState extends State<UpdateBanner> {
     );
   }
 
+  Widget _button({
+    Key? key,
+    required String label,
+    required VoidCallback onPressed,
+    bool main = false,
+  }) => NoticeButton(
+    key: key,
+    label: label,
+    name: label,
+    main: main,
+    onPressed: onPressed,
+  );
+
+  /// A TV reads the changelog in a window: the remote scrolls it, «Back»
+  /// closes it, nothing of the page lies under it.
+  Future<void> _readNotes(
+    String title,
+    String notes,
+    String? version,
+    Key key,
+  ) async {
+    final at = widget.navigatorKey?.currentContext ?? context;
+    await showKForm<void>(
+      context: at,
+      maxWidth: 620,
+      builder: (context) => FormWindow(
+        title: title,
+        cancelLabel: context.l10n.commonDismiss,
+        children: [
+          ReleaseNotesView(
+            key: key,
+            notes: notes,
+            version: version,
+            maxHeight: 300,
+            autofocus: true,
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
   Widget _strip(
     BuildContext context, {
     required Key key,
     required String text,
     required List<Widget> actions,
+    required Key notesButton,
     required Key closeKey,
     required String closeLabel,
     VoidCallback? onClose,
-    bool progress = false,
-    double? progressValue,
+    bool busy = false,
+    double? progress,
+    bool problem = false,
     String? notes,
     required Key notesKey,
     String? version,
   }) {
-    final theme = Theme.of(context);
+    final l = context.l10n;
     final d = KDensity.of(context);
-    // A TV has the strip under its pages, in one row for the remote.
-    final row = widget.atBottom;
-    final close = onClose == null
-        ? null
-        // No tooltip: the card stands above the navigator (app.dart), where
-        // there is no overlay to draw one in.
-        : Semantics(
-            button: true,
-            label: closeLabel,
-            excludeSemantics: true,
-            onTap: onClose,
-            child: InkResponse(
-              key: closeKey,
-              onTap: onClose,
-              radius: 22,
-              child: SizedBox.square(
-                dimension: 48,
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 20,
-                  color: KColors.textSecondary,
-                ),
-              ),
-            ),
-          );
-    final buttons = Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: actions,
-    );
-    // DSN-047: a small card in the corner, in the material of the player
-    // bar. It floats over the page (app.dart stacks it on top) and is as
-    // big as what it says, not as wide as the window.
+    final tv = d.isTv;
+    void toggle() => setState(() => _notes = !_notes);
+    final open = _notes && notes != null && !tv;
+    // DSN-047, DSN-054: a capsule in the corner, as every notice. It floats
+    // over the page and is as big as what it says, not as wide as the
+    // window. All of it opens «What is new», in the same glass.
     return FloatingCard(
       child: Material(
         key: key,
         type: MaterialType.transparency,
-        child: SafeArea(
-          top: widget.safeTop,
-          bottom: widget.atBottom,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              d.isPhone ? 12 : 16,
-              row ? 4 : (d.isPhone ? 8 : 16),
-              d.isPhone ? 12 : 16,
-              row ? 16 : 4,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: tv ? 0 : 300,
+            maxWidth: tv
+                ? double.infinity
+                : d.isCompact(context)
+                ? 560
+                : kUpdateCardWidth,
+          ),
+          child: NoticeCapsule(
+            glassKey: const ValueKey('update-banner-glass'),
+            leading: NoticeSign(
+              problem
+                  ? Icons.error_outline_rounded
+                  : Icons.auto_awesome_rounded,
+              tone: problem ? KColors.statusWarning : null,
+              busy: busy ? true : null,
+              progress: progress,
             ),
-            child: Align(
-              alignment: row ? Alignment.center : Alignment.topRight,
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: row ? kUpdateBannerMaxWidth : kUpdateCardWidth,
+            title: text,
+            titleKey: const ValueKey('update-banner-text'),
+            titleLines: 3,
+            detail: notes == null || tv || open ? null : l.updatesWhatsNew,
+            hug: tv,
+            onTap: notes == null || tv ? null : toggle,
+            actions: [
+              if (tv && notes != null)
+                _button(
+                  key: notesButton,
+                  label: l.updatesWhatsNew,
+                  onPressed: () =>
+                      unawaited(_readNotes(text, notes, version, notesKey)),
                 ),
-                child: Stack(
-                  key: const ValueKey('update-banner-glass'),
-                  children: [
-                    const Positioned.fill(child: PlayerBarSurface(radius: 22)),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.auto_awesome_rounded,
-                                size: 20,
-                                color: KColors.accent,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                  ),
-                                  child: Text(
-                                    key: const ValueKey('update-banner-text'),
-                                    text,
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                ),
-                              ),
-                              if (row) ...[const SizedBox(width: 12), buttons],
-                              ?close,
-                            ],
-                          ),
-                          if (progress)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(32, 6, 8, 4),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: progressValue,
-                                  color: KColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          if (!row && actions.isNotEmpty)
-                            Padding(
-                              // Text buttons have 12 of their own.
-                              padding: const EdgeInsets.only(left: 20),
-                              child: buttons,
-                            ),
-                          if (notes != null)
-                            ExpandReveal(
-                              expanded: _notes,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(32, 8, 8, 4),
-                                child: ReleaseNotesView(
-                                  key: notesKey,
-                                  notes: notes,
-                                  version: version,
-                                  maxHeight: d.isPhone ? 220 : 280,
-                                ),
-                              ),
-                            ),
-                        ],
+              ...actions,
+            ],
+            ends: [
+              if (notes != null && !tv)
+                NoticeButton(
+                  key: notesButton,
+                  icon: open
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  name: open ? l.updatesHideNotes : l.updatesWhatsNew,
+                  onPressed: toggle,
+                ),
+              if (onClose != null)
+                NoticeButton.close(
+                  key: closeKey,
+                  name: closeLabel,
+                  onPressed: onClose,
+                ),
+            ],
+            // Closed, the reveal below stands at nothing.
+            open: !tv,
+            below: notes == null || tv
+                ? null
+                : ExpandReveal(
+                    expanded: _notes,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 10, 16),
+                      child: ReleaseNotesView(
+                        key: notesKey,
+                        notes: notes,
+                        version: version,
+                        maxHeight: d.isCompact(context) ? 260 : 320,
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
         ),
       ),
@@ -732,7 +733,4 @@ class _UpdateBannerState extends State<UpdateBanner> {
 }
 
 /// The update card in the corner of a computer, tablet or phone (DSN-047).
-const double kUpdateCardWidth = 420;
-
-/// The widest the update strip gets on a TV (DSN-034).
-const double kUpdateBannerMaxWidth = 880;
+const double kUpdateCardWidth = 500;

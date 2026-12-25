@@ -193,10 +193,6 @@
   "accountCloudSyncNeedsPlus": "Needs Kinolune+",
   "accountCloudSyncReadOnly": "The subscription ended: the cloud copy is read-only",
   "accountCloudSyncUnpaired": "Link your devices in Devices first: there is no key to encrypt with yet",
-  "accountCodeFirstHint": "Copy the code, open the page and paste it there.",
-  "@accountCodeFirstHint": {
-    "description": "BUG-157: on a phone, above the code for the sign-in page."
-  },
   "accountCopyCodeOpen": "Copy the code and open the page",
   "@accountCopyCodeOpen": {
     "description": "BUG-157: button on a phone: copies the code, then opens the sign-in page."
@@ -351,6 +347,27 @@
   "@accountOpenBrowser": {
     "description": "Button: open the sign-in page in the browser again."
   },
+  "accountPageCodeSafety": "Never enter a code somebody sent you.",
+  "accountPageCodeTitle": "Enter the code in the browser",
+  "accountPageCopied": "Code copied",
+  "accountPageCopy": "Copy the code",
+  "accountPageCopyFirst": "We copy the code and open the page. Then paste it and sign in.",
+  "accountPageFor": "The account is free. Only the cloud features of Kinolune+ need it, everything else works without it.",
+  "accountPageForSoon": "The account is free. Only the Kinolune+ cloud needs it, and its subscription comes later. Everything else works without it.",
+  "accountPageOffer": "Sign in to an account",
+  "accountPageOpenHere": "Open the browser here",
+  "accountPageOpened": "The page is open in the browser. Enter the code and sign in.",
+  "accountPageOptional": "Optional, you can do it later",
+  "accountPageOptionalShort": "Sign in · optional",
+  "accountPagePhoneCode": "Enter this code on the phone",
+  "accountPagePhoneScan": "Point your phone camera at the QR code",
+  "accountPagePhoneTitle": "Sign in on your phone",
+  "accountPagePlanLater": "The subscription comes later",
+  "accountPagePrivacy": "Privacy",
+  "accountPageQrHint": "Or point your phone camera here",
+  "accountPageSkip": "Continue without an account",
+  "accountPageTitle": "Sign in to Kinolune",
+  "accountPageWaiting": "Waiting for you to sign in…",
   "accountPlanActive": "Kinolune+ is active",
   "@accountPlanActive": {
     "description": "Subscription status: active, end unknown."
@@ -418,17 +435,9 @@
   "@accountSignInCode": {
     "description": "Above the short confirmation code the user types on the browser sign-in page."
   },
-  "accountSignInCodeHint": "Enter this code on the sign-in page. Only enter the code from this screen: if someone sends you a sign-in link or code, do not use it.",
-  "@accountSignInCodeHint": {
-    "description": "Under the confirmation code: where to enter it, and a warning against codes or links from other people (link phishing)."
-  },
   "accountSignInGoogle": "Sign in with Google",
   "@accountSignInGoogle": {
     "description": "Button: sign in with a Google account."
-  },
-  "accountSignInHint": "No password: the sign-in opens in your browser.",
-  "@accountSignInHint": {
-    "description": "Explains how the sign-in works."
   },
   "accountSignInSoon": "Soon",
   "@accountSignInSoon": {
@@ -442,10 +451,6 @@
         "type": "String"
       }
     }
-  },
-  "accountSignInTitle": "Sign in",
-  "@accountSignInTitle": {
-    "description": "Section title when signed out."
   },
   "accountSignOut": "Sign out",
   "@accountSignOut": {
@@ -495,10 +500,6 @@
   "accountWaitingBrowser": "Finish signing in in the browser",
   "@accountWaitingBrowser": {
     "description": "While the sign-in page is open in the browser."
-  },
-  "accountWaitingHint": "The sign-in page is open in the browser. On a TV, scan the QR code with your phone.",
-  "@accountWaitingHint": {
-    "description": "Hint under the QR code of the sign-in page."
   },
   "achievementLevelCommon": "Common",
   "@achievementLevelCommon": {
@@ -1822,6 +1823,10 @@
     "description": "DSN-038: label of the round watched button of a movie that is watched and cannot be unmarked."
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
+  "devicesAddLead": "Both devices must be on the same network.",
+  "@devicesAddLead": {
+    "description": "Window «Add a device», over the ways to do it."
+  },
   "devicesAddTitle": "Add a device",
   "devicesAway": "Away from home",
   "@devicesAway": {
@@ -1973,7 +1978,24 @@
   "devicesLeave": "Leave",
   "devicesLeaveBody": "This device forgets its paired devices. Its own progress stays.",
   "devicesLeaveTitle": "Stop syncing this device?",
+  "devicesLinkedBody": "Progress and Continue Watching are now shared.",
+  "@devicesLinkedBody": {
+    "description": "Under devicesLinkedTitle."
+  },
+  "devicesLinkedTitle": "Linked with {name}",
+  "@devicesLinkedTitle": {
+    "description": "Window «Add a device»: the other device joined.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "devicesNone": "No other devices yet",
+  "devicesNoneHint": "Link a phone, a TV or a computer: the film goes on where you stopped.",
+  "@devicesNoneHint": {
+    "description": "Page Devices without other devices: what linking gives."
+  },
   "devicesOffline": "Offline",
   "devicesOnline": "Online",
   "devicesPaired": "{name} is paired",
@@ -2028,6 +2050,18 @@
         "type": "String"
       }
     }
+  },
+  "devicesWayEnterHint": "The other device shows it",
+  "@devicesWayEnterHint": {
+    "description": "Under «Enter code»."
+  },
+  "devicesWayNewHint": "Sources, profiles and settings go over",
+  "@devicesWayNewHint": {
+    "description": "Under «Set up a new device»."
+  },
+  "devicesWayShowHint": "For a device with Kinolune already set up",
+  "@devicesWayShowHint": {
+    "description": "Under «Show code»: what it is for."
   },
   "downloadsCleanupOff": "Auto-cleanup is off: copies stay until you delete them",
   "@downloadsCleanupOff": {
@@ -2350,6 +2384,18 @@
   "@errorUnreachable": {
     "description": "UI-044: error code unreachable."
   },
+  "familyAdd": "Add to the family",
+  "@familyAdd": {
+    "description": "Page «Merge servers»: the button that adds the chosen servers to the family."
+  },
+  "familyAddHint": "Choose a server to add",
+  "@familyAddHint": {
+    "description": "Page «Merge servers»: servers that are not in the family yet."
+  },
+  "familyAgain": "Link again",
+  "@familyAgain": {
+    "description": "Page «Merge servers»: the button that links the servers of the family once more when some have lost each other."
+  },
   "familyClockDiverged": "Its clock is wrong",
   "@familyClockDiverged": {
     "description": "A member whose clock differs from the others by minutes."
@@ -2513,6 +2559,10 @@
   "familyJoinWaitingTitle": "Confirm on one of your devices",
   "@familyJoinWaitingTitle": {
     "description": "SYNC-015: the request is sent."
+  },
+  "familyJoinedTitle": "One library on all of these",
+  "@familyJoinedTitle": {
+    "description": "Page «Merge servers»: these servers are one family now."
   },
   "familyLag": "{count, plural, one{{count} change behind} other{{count} changes behind}}",
   "@familyLag": {
@@ -5959,7 +6009,7 @@
   "personalTags": "Tags",
   "personalTagsHint": "Separated by commas",
   "personalTitle": "Personal media",
-  "personalUnavailable": "Personal media needs the Kinolune core library.",
+  "personalUnavailable": "Personal media will be here once the library is open.",
   "personalUnlock": "Open",
   "personalUnlockTitle": "Open “{name}”",
   "@personalUnlockTitle": {
@@ -7340,6 +7390,27 @@
   "@serverManageConfigLibrary": {
     "description": "A library that only the server's config changes."
   },
+  "serverManageFolderDenied": "The server isn’t allowed to read this folder. Give it access and scan again.",
+  "@serverManageFolderDenied": {
+    "description": "Under a folder of the server: the system does not let the server read it."
+  },
+  "serverManageFolderMissing": "The folder isn’t there. The disk may be off, or the folder was moved.",
+  "@serverManageFolderMissing": {
+    "description": "Under a folder of the server: it is not there any more."
+  },
+  "serverManageFolderSlow": "The folder didn’t answer in time. Check the disk or the network and scan again.",
+  "@serverManageFolderSlow": {
+    "description": "Under a folder of the server: its disk or network share did not answer in time."
+  },
+  "serverManageFolderUnread": "The folder couldn’t be read ({detail}). Scan it again.",
+  "@serverManageFolderUnread": {
+    "description": "Under a folder of the server: another reason, as the server names it.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "serverManageLibraries": "Folders on the server",
   "@serverManageLibraries": {
     "description": "Heading of the server's libraries."
@@ -7384,6 +7455,23 @@
   "serverManageSignInTitle": "Sign in as the owner",
   "@serverManageSignInTitle": {
     "description": "Owner sign-in to manage the server."
+  },
+  "serverManageStatusAway": "The server isn’t answering",
+  "@serverManageStatusAway": {
+    "description": "The large phrase of a server's page: it does not answer."
+  },
+  "serverManageStatusAwayHint": "Check that it is on and in the same network.",
+  "@serverManageStatusAwayHint": {
+    "description": "Under serverManageStatusAway."
+  },
+  "serverManageStatusFolders": "{count, plural, one{One folder needs attention} other{{count} folders need attention}}",
+  "@serverManageStatusFolders": {
+    "description": "The large phrase of a server's page: folders it could not read.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "serverManageStatusIdle": "Everything is up to date",
   "@serverManageStatusIdle": {
@@ -7842,6 +7930,14 @@
   "@serverSetupErrorUpdate": {
     "description": "Incompatible API."
   },
+  "serverSetupFailedBody": "The server itself is set up. Fix the folders and scan them again on the server’s page in Settings.",
+  "@serverSetupFailedBody": {
+    "description": "Under serverSetupFailedTitle."
+  },
+  "serverSetupFailedTitle": "The folders couldn’t be read",
+  "@serverSetupFailedTitle": {
+    "description": "The last step of the setup of a server: none of the folders could be read."
+  },
   "serverSetupFoldersAddThis": "Add this folder",
   "@serverSetupFoldersAddThis": {
     "description": "Adds the open folder as a library."
@@ -7963,6 +8059,10 @@
   "serverSetupPasswordShort": "At least 8 characters",
   "@serverSetupPasswordShort": {
     "description": "Password rule and error."
+  },
+  "serverSetupReadyTitle": "Your library is ready",
+  "@serverSetupReadyTitle": {
+    "description": "The last step of the setup of a server: the folders are read."
   },
   "serverSetupScanBody": "The server is reading the folders. The library is ready to open — it fills while the scan runs.",
   "@serverSetupScanBody": {
@@ -8746,6 +8846,50 @@
     }
   },
   "settingsPrivacyTitle": "Privacy",
+  "settingsProviderProxyDown": "Kinolune+ is not answering now, or there is no internet: your own key or the usual way is used meanwhile.",
+  "@settingsProviderProxyDown": {
+    "description": "Under the switch when the service does not answer."
+  },
+  "settingsProviderProxyDownloads": "Today’s Kinolune+ subtitle downloads are used up until {time}: your own key or the usual way is used until then, everything else works.",
+  "@settingsProviderProxyDownloads": {
+    "description": "Under the switch when only the daily subtitle downloads of the service are used up.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "3:00 AM"
+      }
+    }
+  },
+  "settingsProviderProxyNone": "Kinolune+ does not give metadata now: your own key or the usual way is used.",
+  "@settingsProviderProxyNone": {
+    "description": "SUB-014: under the switch the user turned on, when our service has stopped giving metadata to anyone"
+  },
+  "settingsProviderProxyOff": "Posters, descriptions and subtitles without your own keys. Titles pass through our server; we do not record who looked for what.",
+  "@settingsProviderProxyOff": {
+    "description": "Under the switch while it is off: what it does and what is sent."
+  },
+  "settingsProviderProxyOn": "On. A key of your own, if you have entered one, always comes first.",
+  "@settingsProviderProxyOn": {
+    "description": "Under the switch while it works."
+  },
+  "settingsProviderProxyPartly": "Kinolune+ does not give some of the data now: your own key or the usual way is used for it.",
+  "@settingsProviderProxyPartly": {
+    "description": "Under the switch when the service works, but not for one of the providers."
+  },
+  "settingsProviderProxyQuota": "Today’s Kinolune+ limit is used up until {time}: your own key or the usual way is used until then.",
+  "@settingsProviderProxyQuota": {
+    "description": "Under the switch when the daily limit of the service is used up.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "3:00 AM"
+      }
+    }
+  },
+  "settingsProviderProxyTitle": "Metadata through Kinolune+",
+  "@settingsProviderProxyTitle": {
+    "description": "Settings switch: posters, descriptions and subtitles through the paid service."
+  },
   "settingsRecognitionDone": "Everything is recognised",
   "settingsRecognitionRetry": "{count, plural, one{{count} title could not be loaded, will try again} other{{count} titles could not be loaded, will try again}}",
   "@settingsRecognitionRetry": {
@@ -10686,6 +10830,7 @@
   "subtitlesOnlineNoAccount": "Not signed in: the download limit is per network address",
   "subtitlesOnlineNoKeyHint": "This build has no OpenSubtitles key. Get a free key at opensubtitles.com (Profile → API consumers) and paste it here.",
   "subtitlesOnlinePassword": "Password",
+  "subtitlesOnlinePlusKeyHint": "Subtitles come through Kinolune+: your own key is only needed if you want to use it instead.",
   "subtitlesOnlineQuota": "Signed in. Downloads left today: {left} of {allowed}",
   "@subtitlesOnlineQuota": {
     "description": "Settings, OpenSubtitles account check: downloads left of the daily limit.",

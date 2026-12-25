@@ -14,8 +14,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
-import '../account/account_controller.dart';
-import '../account/account_screen.dart';
+import '../account/account_entry.dart';
 import '../billing/plus_checkout.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -24,13 +23,10 @@ import '../plus/plus_availability.dart';
 import '../plus/plus_purchase_controller.dart';
 import '../plus/plus_store.dart';
 import '../plus/plus_store_button.dart';
-import '../services/app_services.dart';
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_panel.dart';
-import 'settings_tiles.dart';
-import '../sync/cloud_sync_controller.dart';
 
 /// Test override of Kinolune+ being on sale ([PlusAvailability.selling]
 /// and [PlusAvailability.active] both); null — the build and remote config.
@@ -125,7 +121,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     super.key,
     this.checkoutLink,
     this.invite = false,
+    this.sign = 34,
   });
+
+  /// How wide the signs of the list under it are ([AccountCard.sign]).
+  final double sign;
 
   /// On a page that invites (the locked achievements, DSN-054): the button
   /// first and in the middle, the account under it in a panel.
@@ -149,41 +149,25 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     final selling = _launched;
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
-    final account = SettingsTile(
-      icon: Icons.account_circle_outlined,
-      title: context.l10n.accountTitle,
-      trailing: invite ? null : const KinolunePlusBadge(),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) {
-            final services = Services.read(context);
-            final account = sharedAccountController(services.secureStore);
-            return AccountScreen(
-              controller: account,
-              cloudSync: sharedCloudSyncController(services.sync, account),
-            );
-          },
-        ),
-      ),
-    );
-    final side = invite ? Alignment.center : Alignment.centerLeft;
+    // The account itself is free: no badge on its row (DSN-054).
+    final account = invite ? const AccountEntry() : AccountCard(sign: sign);
+    final store = selling && plusStoreBillingForPaywall() != null;
+    final site = selling && plusWebCheckoutAllowed && issuer != null;
     final buttons = Align(
-      alignment: side,
-      child: selling
+      alignment: invite ? Alignment.center : Alignment.centerLeft,
+      child: store || site
           ? Wrap(
               spacing: 12,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 // store builds: IAP (SUB-016)
-                if (plusStoreBillingForPaywall() != null)
-                  PlusStoreButton(lens: invite),
-                if (plusWebCheckoutAllowed && issuer != null)
-                  // full builds: site checkout
-                  _GetPlusButton(issuer: issuer, lens: invite),
+                if (store) PlusStoreButton(lens: invite),
+                // full builds: site checkout
+                if (site) _GetPlusButton(issuer: issuer, lens: invite),
               ],
             )
-          : kinolunePlusPayments
+          : !selling && kinolunePlusPayments
           ? const _RestorePlusButton()
           : const SizedBox.shrink(),
     );
@@ -206,9 +190,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
             ),
           ] else ...[
             account,
-            buttons,
+            Padding(padding: const EdgeInsets.only(top: 8), child: buttons),
           ],
-          if (selling && plusAvailability.sandbox)
+          // It is about the buttons that sell, not about the account, which
+          // costs nothing.
+          if ((store || site) && plusAvailability.sandbox)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(

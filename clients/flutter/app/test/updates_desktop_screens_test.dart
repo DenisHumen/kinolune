@@ -129,7 +129,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Подпись minisign'), findsOneWidget);
-      expect(find.text(ru.updatesHideNotes), findsOneWidget);
+      // The arrow that folds it again says so to a screen reader (DSN-054).
+      expect(find.bySemanticsLabel(ru.updatesHideNotes), findsOneWidget);
       await capture(t, '01-banner-available-changelog');
 
       // «Скачать» runs c.update(); its HTTP needs real time, so the test

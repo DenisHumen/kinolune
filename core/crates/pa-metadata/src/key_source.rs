@@ -5,11 +5,12 @@
 //! Order, the same for every provider with a key:
 //!
 //! 1. the user's own key ("свой ключ"), when set;
-//! 2. the key of the build (`PA_*_API_KEY`, or `CARGO_PA_*_API_KEY` from the
-//!    Flutter build hook; never in git, builds from source have none);
-//! 3. later (SUB-014) our proxy with quotas, only when [`Entitlements`]
-//!    allows [`Feature::ProviderQuota`] and a proxy is configured. Until
-//!    then no proxy exists, so nothing goes anywhere else.
+//! 2. our service with quotas ([`proxy`](crate::proxy), SUB-014), only when
+//!    [`Entitlements`] allows [`Feature::ProviderQuota`] **and** the user
+//!    turned it on; when it has no answer (the share of the day is used up,
+//!    it is down), the client goes on with
+//! 3. the key of the build (`PA_*_API_KEY`, or `CARGO_PA_*_API_KEY` from the
+//!    Flutter build hook; never in git, builds from source have none).
 //!
 //! The compile-time keys of every provider live in one table,
 //! [`Provider::build_key`]; the `Keys::*_from_build` helpers only delegate
@@ -18,8 +19,7 @@
 //! that is how the API wants both keys, not a different choice.
 //!
 //! Limits and quota errors of the providers map to one [`KeyFailure`] with
-//! a stable [`code`](KeyFailure::code), so the UI (and later the switch
-//! "proxy quota used up → your own key", SUB-014) handles them in one way.
+//! a stable [`code`](KeyFailure::code), so the UI handles them in one way.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,6 +29,7 @@ use pa_runtime::{Entitlements, Feature, LocalFree};
 use crate::fetch::FetchError;
 use crate::key::{ApiKey, KeySource, Keys};
 use crate::opensubtitles::OpenSubtitlesError;
+use crate::proxy::ProxyRoute;
 use crate::subdl::SubdlError;
 use crate::tmdb::TmdbError;
 
@@ -102,22 +103,23 @@ impl Provider {
 pub enum KeyChoice {
     /// A key of its own: the user's or the build's.
     Key(ApiKey, KeySource),
-    /// No key of its own; our proxy with quotas may answer (SUB-014).
+    /// Our service may answer (SUB-014); if it does not, the key of the
+    /// build, if any.
     Proxy,
     /// Nothing: the client sends no request (and serves its cache).
     NoKey,
 }
 
 /// Chooses keys for the provider clients (see the module docs).
+#[derive(Clone)]
 pub struct ApiKeySource {
     entitlements: Arc<dyn Entitlements>,
-    proxy_base: Option<String>,
+    proxy: Option<Arc<ProxyRoute>>,
 }
 
 impl std::fmt::Debug for ApiKeySource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ApiKeySource")
-            .field("proxy_base", &self.proxy_base)
             .field("proxy_allowed", &self.proxy_allowed())
             .finish()
     }
@@ -134,8 +136,20 @@ impl ApiKeySource {
     pub fn new(entitlements: Arc<dyn Entitlements>) -> Self {
         Self {
             entitlements,
-            proxy_base: None,
+            proxy: None,
         }
+    }
+
+    /// For tests of callers: Kinolune+ that is there while `open` says so.
+    #[cfg(feature = "plus-emulator")]
+    pub fn emulated(open: Arc<std::sync::atomic::AtomicBool>) -> Self {
+        struct While(Arc<std::sync::atomic::AtomicBool>);
+        impl Entitlements for While {
+            fn allows(&self, _: Feature) -> bool {
+                self.0.load(std::sync::atomic::Ordering::SeqCst)
+            }
+        }
+        Self::new(Arc::new(While(open)))
     }
 
     /// No account, no backend: the user's key, else the build's.
@@ -143,25 +157,27 @@ impl ApiKeySource {
         Self::new(Arc::new(LocalFree))
     }
 
-    /// Sets the base URL of our proxy (SUB-014). The proxy is used only
-    /// while [`Feature::ProviderQuota`] is allowed.
-    pub fn with_proxy(mut self, base_url: &str) -> Self {
-        let base = base_url.trim();
-        self.proxy_base = (!base.is_empty()).then(|| base.to_owned());
+    /// Adds the way through our service (SUB-014). It is used only while
+    /// [`Feature::ProviderQuota`] is allowed and the user has it on.
+    pub fn with_proxy(mut self, route: Arc<ProxyRoute>) -> Self {
+        self.proxy = Some(route);
         self
     }
 
-    /// The proxy's base URL, if one is configured and allowed now.
-    pub fn proxy_base(&self) -> Option<&str> {
-        self.proxy_allowed()
-            .then_some(self.proxy_base.as_deref())
-            .flatten()
-    }
-
-    /// True when the proxy step is available now: configured and
+    /// True when our service may be asked: configured, turned on and
     /// [`Feature::ProviderQuota`] allowed.
     pub fn proxy_allowed(&self) -> bool {
-        self.proxy_base.is_some() && self.entitlements.allows(Feature::ProviderQuota)
+        self.proxy.as_ref().is_some_and(|r| r.is_on())
+            && self.entitlements.allows(Feature::ProviderQuota)
+    }
+
+    /// Our service for the next request to `provider`: not with the user's
+    /// own key, which always wins.
+    pub fn proxy(&self, provider: Provider, keys: &Keys) -> Option<&ProxyRoute> {
+        self.proxy
+            .as_deref()
+            .filter(|_| keys.user().is_none())
+            .filter(|_| ProxyRoute::serves(provider) && self.proxy_allowed())
     }
 
     /// The keys of `provider`: the build's plus the user's own, if given.
@@ -170,11 +186,19 @@ impl ApiKeySource {
         Keys::from_build(provider).with_user_key(user_key)
     }
 
-    /// The choice for the next request: user → build → proxy → none.
-    pub fn choose(&self, keys: &Keys) -> KeyChoice {
+    /// Whether requests to `provider` have any way to go: a key, or our
+    /// service.
+    pub fn usable(&self, provider: Provider, keys: &Keys) -> bool {
+        self.choose(provider, keys) != KeyChoice::NoKey
+    }
+
+    /// The choice for the next request: user → our service → build → none.
+    pub fn choose(&self, provider: Provider, keys: &Keys) -> KeyChoice {
+        if self.proxy(provider, keys).is_some() {
+            return KeyChoice::Proxy;
+        }
         match keys.active() {
             Some((key, source)) => KeyChoice::Key(key.clone(), source),
-            None if self.proxy_allowed() => KeyChoice::Proxy,
             None => KeyChoice::NoKey,
         }
     }
@@ -292,9 +316,23 @@ mod tests {
         }
     }
 
+    struct Nobody;
+
+    impl crate::proxy::ProxySender for Nobody {
+        fn send(&self, _: &str) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            panic!("choosing sends nothing")
+        }
+    }
+
+    fn route(on: bool) -> Arc<ProxyRoute> {
+        let clock = Arc::new(crate::clock::ManualClock::at_unix(1));
+        let route = ProxyRoute::new(Arc::new(Nobody), clock);
+        route.set_on(on);
+        Arc::new(route)
+    }
+
     fn subscribed() -> ApiKeySource {
-        ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota])))
-            .with_proxy("https://proxy.invalid")
+        ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota]))).with_proxy(route(true))
     }
 
     fn key(choice: &KeyChoice) -> Option<(&str, KeySource)> {
@@ -305,40 +343,50 @@ mod tests {
     }
 
     #[test]
-    fn order_is_user_then_build_then_proxy() {
+    fn order_is_user_then_our_service_then_build() {
         let source = subscribed();
         let both = Keys::none()
             .with_project_key(Some("build"))
             .with_user_key(Some("mine"));
-        assert_eq!(key(&source.choose(&both)), Some(("mine", KeySource::User)));
         let build = Keys::none().with_project_key(Some("build"));
-        assert_eq!(
-            key(&source.choose(&build)),
-            Some(("build", KeySource::Project))
-        );
-        assert_eq!(source.choose(&Keys::none()), KeyChoice::Proxy);
+        for p in [Provider::Tmdb, Provider::Fanart, Provider::OpenSubtitles] {
+            assert_eq!(
+                key(&source.choose(p, &both)),
+                Some(("mine", KeySource::User))
+            );
+            assert_eq!(source.choose(p, &build), KeyChoice::Proxy);
+            assert_eq!(source.choose(p, &Keys::none()), KeyChoice::Proxy);
+        }
+        // Our service does not ask these.
+        for p in [Provider::Subdl, Provider::Ai] {
+            assert_eq!(
+                key(&source.choose(p, &build)),
+                Some(("build", KeySource::Project))
+            );
+            assert_eq!(source.choose(p, &Keys::none()), KeyChoice::NoKey);
+        }
     }
 
     #[test]
-    fn no_proxy_without_the_entitlement() {
-        let source = ApiKeySource::local_free().with_proxy("https://proxy.invalid");
-        assert!(!source.proxy_allowed());
-        assert_eq!(source.proxy_base(), None);
-        assert_eq!(source.choose(&Keys::none()), KeyChoice::NoKey);
-        let other = ApiKeySource::new(Arc::new(Only(vec![Feature::Push, Feature::Ai])))
-            .with_proxy("https://proxy.invalid");
-        assert_eq!(other.choose(&Keys::none()), KeyChoice::NoKey);
-    }
-
-    #[test]
-    fn no_proxy_until_one_is_configured() {
-        let source = ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota])));
-        assert!(!source.proxy_allowed());
-        assert_eq!(source.choose(&Keys::none()), KeyChoice::NoKey);
-        let blank =
-            ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota]))).with_proxy("  ");
-        assert!(!blank.proxy_allowed());
-        assert_eq!(subscribed().proxy_base(), Some("https://proxy.invalid"));
+    fn our_service_needs_the_subscription_and_the_switch() {
+        let none = Keys::none();
+        let build = Keys::none().with_project_key(Some("build"));
+        let other = Arc::new(Only(vec![Feature::Push, Feature::Ai]));
+        for source in [
+            ApiKeySource::local_free().with_proxy(route(true)),
+            ApiKeySource::new(other).with_proxy(route(true)),
+            ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota]))),
+            ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota])))
+                .with_proxy(route(false)),
+        ] {
+            assert!(!source.proxy_allowed());
+            assert_eq!(source.choose(Provider::Tmdb, &none), KeyChoice::NoKey);
+            assert!(!source.usable(Provider::Tmdb, &none));
+            assert_eq!(
+                key(&source.choose(Provider::Tmdb, &build)),
+                Some(("build", KeySource::Project))
+            );
+        }
     }
 
     #[test]
@@ -363,7 +411,10 @@ mod tests {
         assert_eq!(Provider::Ai.build_key(), None);
         assert!(!Provider::Ai.has_build_key());
         let keys = ApiKeySource::local_free().keys(Provider::Ai, None);
-        assert_eq!(ApiKeySource::local_free().choose(&keys), KeyChoice::NoKey);
+        assert_eq!(
+            ApiKeySource::local_free().choose(Provider::Ai, &keys),
+            KeyChoice::NoKey
+        );
     }
 
     #[test]
@@ -385,7 +436,7 @@ mod tests {
         let source = subscribed();
         let shown = format!(
             "{source:?} {:?}",
-            source.choose(&Keys::none().with_user_key(Some("s3cret")))
+            source.choose(Provider::Tmdb, &Keys::none().with_user_key(Some("s3cret")))
         );
         assert!(!shown.contains("s3cret"), "{shown}");
     }

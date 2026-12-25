@@ -4,8 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
 import '../l10n/l10n.dart';
+import '../theme/kinolune_theme.dart';
 
-/// A QR code of [data], dark modules on white with a quiet zone (UI-019).
+/// A QR code of [data], dark modules on white with a quiet zone (UI-019): a
+/// soft plate of light in the dark room (DSN-054), the corners as round as
+/// its quiet zone allows.
 class QrCodeView extends StatelessWidget {
   const QrCodeView({super.key, required this.data, this.size = 220});
 
@@ -30,9 +33,15 @@ class QrCodeView extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           color: Colors.white, // color-ignore: QR quiet zone
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(size * .1),
+          boxShadow: [
+            BoxShadow(
+              color: KColors.onArt.withValues(alpha: .12),
+              blurRadius: size * .2,
+            ),
+          ],
         ),
-        padding: EdgeInsets.all(size / 14),
+        padding: EdgeInsets.all(size / 12),
         child: CustomPaint(painter: _QrPainter(image)),
       ),
     );

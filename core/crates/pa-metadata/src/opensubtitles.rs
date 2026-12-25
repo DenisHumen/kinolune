@@ -10,6 +10,9 @@
 //! - the key is the project's (built in, [`Keys::opensubtitles_from_build`])
 //!   or the user's own one; without any key nothing is sent
 //!   ([`OpenSubtitlesError::NoKey`]);
+//! - without a key of the user's own our service is asked first, for a
+//!   subscriber who turned it on ([`OpenSubtitlesClient::with_source`],
+//!   SUB-014); a download with the user's own account stays theirs;
 //! - searching is free; **downloads count against a quota**: per IP
 //!   address without an account, per account after `POST /login` (the
 //!   user's own login and password; the JWT it returns lives in memory
@@ -35,6 +38,8 @@ use serde::de::Deserializer;
 use crate::clock::Clock;
 use crate::http::{HttpRequest, HttpResponse, HttpTransport, TransportError};
 use crate::key::{ApiKey, KeySource, Keys};
+use crate::key_source::{ApiKeySource, Provider};
+use crate::proxy::{Proxied, ProxyTrouble};
 use crate::rate::{RetryPolicy, parse_retry_after};
 
 /// Provider id (logs, explanations).
@@ -660,6 +665,7 @@ pub struct OpenSubtitlesClient {
     gate: Mutex<Option<Duration>>,
     session: Mutex<Option<Session>>,
     quota: Mutex<Option<Quota>>,
+    source: ApiKeySource,
 }
 
 impl fmt::Debug for OpenSubtitlesClient {
@@ -690,6 +696,48 @@ impl OpenSubtitlesClient {
             gate: Mutex::new(None),
             session: Mutex::new(None),
             quota: Mutex::new(None),
+            source: ApiKeySource::local_free(),
+        }
+    }
+
+    /// Asks `source` about every request: it may lead through our service.
+    pub fn with_source(mut self, source: ApiKeySource) -> Self {
+        self.source = source;
+        self
+    }
+
+    /// Requests have a way to go: a key, or our service.
+    pub fn usable(&self) -> bool {
+        self.source.usable(Provider::OpenSubtitles, &self.keys)
+    }
+
+    /// The answer of our service, if it is asked and has one. Without a
+    /// key of any kind its trouble is the error.
+    fn proxied(&self, path: &str, params: &[(String, String)]) -> Result<Option<HttpResponse>> {
+        let provider = Provider::OpenSubtitles;
+        let Some(route) = self.source.proxy(provider, &self.keys) else {
+            return Ok(None);
+        };
+        let keyless = self.keys.active().is_none();
+        let params = params
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone().into()))
+            .collect();
+        match route.query(provider, path, params, keyless) {
+            Proxied::Answer(r) if r.status == 200 => Ok(Some(r)),
+            Proxied::Answer(r) => Err(OpenSubtitlesError::Http {
+                status: r.status,
+                message: "not found".to_owned(),
+            }),
+            Proxied::No(_) if !keyless => Ok(None),
+            Proxied::No(ProxyTrouble::Quota { until_unix, .. }) => {
+                Err(OpenSubtitlesError::QuotaExhausted {
+                    reset_time_utc: Some(iso_utc(until_unix)),
+                })
+            }
+            Proxied::No(_) => Err(OpenSubtitlesError::Transport(
+                "the Kinolune+ service does not answer".to_owned(),
+            )),
         }
     }
 
@@ -699,8 +747,7 @@ impl OpenSubtitlesClient {
     pub fn live(user_key: Option<&str>, account: Option<Account>) -> Self {
         Self::new(
             OpenSubtitlesConfig::default(),
-            crate::key_source::ApiKeySource::local_free()
-                .keys(crate::key_source::Provider::OpenSubtitles, user_key),
+            ApiKeySource::local_free().keys(Provider::OpenSubtitles, user_key),
             account,
             Arc::new(crate::http::UreqTransport::with_timeout(
                 USER_AGENT,
@@ -766,8 +813,14 @@ impl OpenSubtitlesClient {
         if query.is_empty() {
             return Ok(Vec::new());
         }
-        let request = self.request(&self.config.base_url, "/subtitles", query.params(), None)?;
-        let response = self.send(|t| t.get(&request))?;
+        let params = query.params();
+        let response = match self.proxied("/subtitles", &params)? {
+            Some(r) => r,
+            None => {
+                let request = self.request(&self.config.base_url, "/subtitles", params, None)?;
+                self.send(|t| t.get(&request))?
+            }
+        };
         let page: SearchPage = serde_json::from_str(&response.body)
             .map_err(|e| OpenSubtitlesError::Decode(e.to_string()))?;
         Ok(page
@@ -843,6 +896,14 @@ impl OpenSubtitlesClient {
     /// [`OpenSubtitlesError::Login`], and the errors of
     /// [`search`](Self::search).
     pub fn download(&self, file_id: u64) -> Result<DownloadLink> {
+        // The user's own account pays with its own downloads.
+        let own = self.account.is_some() && self.keys.active().is_some();
+        let ours = if own {
+            Ok(None)
+        } else {
+            self.proxied("/download", &[("file_id".to_owned(), file_id.to_string())])
+        };
+        let logged_in = self.account.is_some() && matches!(ours, Ok(None));
         let body = serde_json::json!({ "file_id": file_id }).to_string();
         let call = |token: Option<&str>, base: &str| -> Result<DownloadLink> {
             let request = self.request(base, "/download", Vec::new(), token)?;
@@ -850,10 +911,15 @@ impl OpenSubtitlesClient {
             serde_json::from_str::<DownloadLink>(&response.body)
                 .map_err(|e| OpenSubtitlesError::Decode(e.to_string()))
         };
-        let link = if self.account.is_some() {
-            self.with_session(|token, base| call(Some(token), base))
-        } else {
-            call(None, &self.config.base_url)
+        let link = match ours {
+            Err(e) => Err(e),
+            Ok(Some(r)) => {
+                serde_json::from_str(&r.body).map_err(|e| OpenSubtitlesError::Decode(e.to_string()))
+            }
+            Ok(None) if self.account.is_some() => {
+                self.with_session(|token, base| call(Some(token), base))
+            }
+            Ok(None) => call(None, &self.config.base_url),
         };
         let previous = self.quota();
         let link = match link {
@@ -862,7 +928,7 @@ impl OpenSubtitlesClient {
                     remaining: Some(0),
                     allowed: previous.as_ref().and_then(|q| q.allowed),
                     reset_time_utc: reset_time_utc.clone(),
-                    logged_in: self.account.is_some(),
+                    logged_in,
                 });
                 return Err(OpenSubtitlesError::QuotaExhausted { reset_time_utc });
             }
@@ -876,7 +942,7 @@ impl OpenSubtitlesClient {
                 .and_then(|(r, q)| u32::try_from(r + q).ok())
                 .or(previous.as_ref().and_then(|q| q.allowed)),
             reset_time_utc: link.reset_time_utc.clone(),
-            logged_in: self.account.is_some(),
+            logged_in,
         });
         if link.link.is_empty() {
             if link.remaining.is_some_and(|r| r < 0) {
@@ -1089,6 +1155,26 @@ fn account_base(default: &str, host: &str) -> Option<String> {
     let (scheme, rest) = default.split_once("://")?;
     let path = rest.find('/').map_or("", |i| &rest[i..]);
     Some(format!("{scheme}://{host}{path}"))
+}
+
+/// `YYYY-MM-DDTHH:MM:SSZ`, as the API writes its times.
+fn iso_utc(unix: u64) -> String {
+    let (days, s) = (unix / 86_400, unix % 86_400);
+    // Days to the civil date, from 0000-03-01 (all of it after 1970).
+    let z = days + 719_468;
+    let (era, doe) = (z / 146_097, z % 146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + u64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        s / 60 % 60,
+        s % 60
+    )
 }
 
 /// `https://host/a/b?q` → (`https://host`, `/a/b?q`). The query stays in
