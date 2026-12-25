@@ -714,8 +714,9 @@ impl From<c::PendingWork> for CorePendingWork {
     }
 }
 
-/// The live providers of a metadata run or a review lookup: TMDB with the
-/// user's or the build's key, AniList, Shikimori, and the META-012
+/// The live providers of a metadata run or a review lookup, each request the
+/// way [`super::provider_proxy::key_source`] says: TMDB with the user's or
+/// the build's key, AniList, Shikimori, and the META-012
 /// providers (TVmaze; TheTVDB with the user's key; Fanart.tv with the
 /// build's project key and/or the user's personal key; OpenSubtitles with
 /// the build's key).
@@ -726,7 +727,8 @@ pub(crate) fn live_providers(
     fn key(k: &Option<String>) -> Option<&str> {
         k.as_deref().map(str::trim).filter(|k| !k.is_empty())
     }
-    let mut providers = c::MetadataProviders::live_with(
+    let mut providers = c::MetadataProviders::live_from(
+        super::provider_proxy::key_source(),
         cache,
         key(&settings.tmdb_api_key),
         key(&settings.tvdb_api_key),
@@ -1201,8 +1203,9 @@ impl CoreLibrary {
     /// What recognition still owes (LIB-024): unrecognised files, works
     /// waiting for metadata in `language`, failed works, files waiting for
     /// their headers, unfinished scans. Reads the database only.
-    /// `tmdb_api_key` as in [`CoreMetadataSettings`]: without any TMDB key
-    /// only anime count as waiting.
+    /// `tmdb_api_key` as in [`CoreMetadataSettings`]: when TMDB cannot be
+    /// asked (no key, and not through our service either) only anime count
+    /// as waiting.
     pub fn pending_work(
         &self,
         language: String,
@@ -1212,10 +1215,7 @@ impl CoreLibrary {
             .as_deref()
             .map(str::trim)
             .filter(|k| !k.is_empty());
-        let tmdb = c::pa_metadata::key::Keys::tmdb_from_build()
-            .with_user_key(key)
-            .active()
-            .is_some();
+        let tmdb = super::provider_proxy::usable(c::pa_metadata::key_source::Provider::Tmdb, key);
         Ok(self.catalog.pending_work(&language, tmdb)?.into())
     }
 

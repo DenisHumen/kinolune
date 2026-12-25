@@ -203,6 +203,7 @@ class AccountSubscription {
     this.token,
     this.tokenExpiresAtMs,
     this.cloudReadOnly = false,
+    this.services = const [],
   });
 
   static const none = AccountSubscription();
@@ -235,9 +236,14 @@ class AccountSubscription {
   /// read (restored on a new device), nothing is written.
   final bool cloudReadOnly;
 
+  /// What the backend's services give this account now (stable names).
+  /// Metadata through Kinolune+ (`provider_quota`, SUB-014) is offered only
+  /// when it is named here: a backend may have no provider to ask.
+  final List<String> services;
+
   /// The backend's `GET v1/entitlement`: `{token, plan: free|plus,
-  /// until_ms?, read_only, exp_ms}`. `plus` is the whole plan until
-  /// `until_ms`.
+  /// until_ms?, read_only, exp_ms, services?}`. `plus` is the whole plan
+  /// until `until_ms`.
   factory AccountSubscription.fromWire(Map<String, Object?> j) {
     final plus = j['plan'] == 'plus';
     return AccountSubscription(
@@ -247,6 +253,7 @@ class AccountSubscription {
       token: j['token'] as String?,
       tokenExpiresAtMs: (j['exp_ms'] as num?)?.toInt(),
       cloudReadOnly: !plus && j['read_only'] == true,
+      services: _strings(j['services']),
     );
   }
 
@@ -254,17 +261,21 @@ class AccountSubscription {
       AccountSubscription(
         status: SubscriptionStatus.fromWire(j['status'] as String?),
         plan: j['plan'] as String?,
-        features: [
-          for (final f in (j['features'] as List<Object?>? ?? const []))
-            if (f is String) f,
-        ],
+        features: _strings(j['features']),
         expiresAtMs: (j['expires_at_ms'] as num?)?.toInt(),
         willRenew: j['will_renew'] == true,
         store: j['store'] as String?,
         token: j['token'] as String?,
         tokenExpiresAtMs: (j['token_expires_at_ms'] as num?)?.toInt(),
         cloudReadOnly: j['cloud_read_only'] == true,
+        services: _strings(j['services']),
       );
+
+  static List<String> _strings(Object? list) => [
+    if (list is List)
+      for (final s in list)
+        if (s is String) s,
+  ];
 
   Map<String, Object?> toJson() => {
     'status': status.name,
@@ -276,6 +287,7 @@ class AccountSubscription {
     'token': ?token,
     'token_expires_at_ms': ?tokenExpiresAtMs,
     if (cloudReadOnly) 'cloud_read_only': true,
+    if (services.isNotEmpty) 'services': services,
   };
 }
 

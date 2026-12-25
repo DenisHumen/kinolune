@@ -67,7 +67,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 626157234;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2103172695;
 
 // Section: executor
 
@@ -35152,6 +35152,105 @@ fn wire__crate__api__plus_token__plus_token_verify_impl(
         },
     )
 }
+fn wire__crate__api__provider_proxy__provider_proxy_connect_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "provider_proxy_connect",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_access =
+                decode_DartFn_Inputs_bool_Output_opt_box_autoadd_core_proxy_access_AnyhowException(
+                    <flutter_rust_bridge::DartOpaque>::sse_decode(&mut deserializer),
+                );
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::provider_proxy::provider_proxy_connect(api_access);
+                    })?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__provider_proxy__provider_proxy_set_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "provider_proxy_set",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_enabled = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>({
+                    crate::api::provider_proxy::provider_proxy_set(api_enabled);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__provider_proxy__provider_proxy_status_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "provider_proxy_status",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::provider_proxy::provider_proxy_status())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__library__repair_library_file_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -36034,6 +36133,47 @@ fn wire__crate__api__app_update__update_verify_artifact_impl(
 
 // Section: related_funcs
 
+fn decode_DartFn_Inputs_bool_Output_opt_box_autoadd_core_proxy_access_AnyhowException(
+    dart_opaque: flutter_rust_bridge::DartOpaque,
+) -> impl Fn(
+    bool,
+) -> flutter_rust_bridge::DartFnFuture<Option<crate::api::provider_proxy::CoreProxyAccess>> {
+    use flutter_rust_bridge::IntoDart;
+
+    async fn body(
+        dart_opaque: flutter_rust_bridge::DartOpaque,
+        arg0: bool,
+    ) -> Option<crate::api::provider_proxy::CoreProxyAccess> {
+        let args = vec![arg0.into_into_dart().into_dart()];
+        let message = FLUTTER_RUST_BRIDGE_HANDLER
+            .dart_fn_invoke(dart_opaque, args)
+            .await;
+
+        let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+        let action = deserializer.cursor.read_u8().unwrap();
+        let ans = match action {
+            0 => std::result::Result::Ok(
+                <Option<crate::api::provider_proxy::CoreProxyAccess>>::sse_decode(
+                    &mut deserializer,
+                ),
+            ),
+            1 => std::result::Result::Err(
+                <flutter_rust_bridge::for_generated::anyhow::Error>::sse_decode(&mut deserializer),
+            ),
+            _ => unreachable!(),
+        };
+        deserializer.end();
+        let ans = ans.expect("Dart throws exception but Rust side assume it is not failable");
+        ans
+    }
+
+    move |arg0: bool| {
+        flutter_rust_bridge::for_generated::convert_into_dart_fn_future(body(
+            dart_opaque.clone(),
+            arg0,
+        ))
+    }
+}
 fn decode_DartFn_Inputs_bool_Output_unit_AnyhowException(
     dart_opaque: flutter_rust_bridge::DartOpaque,
 ) -> impl Fn(bool) -> flutter_rust_bridge::DartFnFuture<()> {
@@ -40516,6 +40656,22 @@ impl SseDecode for crate::api::library::CoreProgress {
     }
 }
 
+impl SseDecode for crate::api::provider_proxy::CoreProviderProxyStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_enabled = <bool>::sse_decode(deserializer);
+        let mut var_active = <bool>::sse_decode(deserializer);
+        let mut var_trouble = <Option<String>>::sse_decode(deserializer);
+        let mut var_untilMs = <Option<i64>>::sse_decode(deserializer);
+        return crate::api::provider_proxy::CoreProviderProxyStatus {
+            enabled: var_enabled,
+            active: var_active,
+            trouble: var_trouble,
+            until_ms: var_untilMs,
+        };
+    }
+}
+
 impl SseDecode for crate::api::library::CoreProviderWait {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -40526,6 +40682,20 @@ impl SseDecode for crate::api::library::CoreProviderWait {
             provider: var_provider,
             seconds: var_seconds,
             provider_asked: var_providerAsked,
+        };
+    }
+}
+
+impl SseDecode for crate::api::provider_proxy::CoreProxyAccess {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_baseUrl = <String>::sse_decode(deserializer);
+        let mut var_accountId = <String>::sse_decode(deserializer);
+        let mut var_serviceToken = <String>::sse_decode(deserializer);
+        return crate::api::provider_proxy::CoreProxyAccess {
+            base_url: var_baseUrl,
+            account_id: var_accountId,
+            service_token: var_serviceToken,
         };
     }
 }
@@ -46162,6 +46332,19 @@ impl SseDecode for Option<crate::api::library::CoreProgress> {
     }
 }
 
+impl SseDecode for Option<crate::api::provider_proxy::CoreProxyAccess> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::provider_proxy::CoreProxyAccess>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::sync::CoreRemoteInput> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -49748,62 +49931,68 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        687 => {
+        687 => wire__crate__api__provider_proxy__provider_proxy_connect_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        690 => {
             wire__crate__api__library__repair_library_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        688 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
-        689 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
-        690 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
-        691 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
-        692 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
-        693 => {
+        691 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
+        692 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
+        693 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
+        694 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
+        695 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
+        696 => {
             wire__crate__api__secrets__secrets_open_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        694 => {
+        697 => {
             wire__crate__api__secrets__secrets_open_platform_impl(port, ptr, rust_vec_len, data_len)
         }
-        695 => {
+        698 => {
             wire__crate__api__server_admin__server_compat_impl(port, ptr, rust_vec_len, data_len)
         }
-        696 => wire__crate__api__server_family__server_family_admin_impl(
+        699 => wire__crate__api__server_family__server_family_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        697 => wire__crate__api__server_family__server_family_catalog_impl(
+        700 => wire__crate__api__server_family__server_family_catalog_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        698 => wire__crate__api__server_family__server_family_file_impl(
+        701 => wire__crate__api__server_family__server_family_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        700 => wire__crate__api__server_family__server_family_search_impl(
+        703 => wire__crate__api__server_family__server_family_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        701 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
-        704 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        705 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
+        704 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
+        707 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
+        708 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        707 => wire__crate__api__app_update__update_latest_manifest_impl(
+        710 => wire__crate__api__app_update__update_latest_manifest_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        708 => wire__crate__api__app_update__update_verify_artifact_impl(
+        711 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -50246,18 +50435,26 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         686 => wire__crate__api__plus_token__plus_token_verify_impl(ptr, rust_vec_len, data_len),
-        699 => {
-            wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
+        688 => {
+            wire__crate__api__provider_proxy__provider_proxy_set_impl(ptr, rust_vec_len, data_len)
         }
-        702 => {
-            wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
-        }
-        703 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+        689 => wire__crate__api__provider_proxy__provider_proxy_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        706 => {
+        702 => {
+            wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
+        }
+        705 => {
+            wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
+        }
+        706 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        709 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -55163,6 +55360,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::CoreProgress>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::provider_proxy::CoreProviderProxyStatus {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.enabled.into_into_dart().into_dart(),
+            self.active.into_into_dart().into_dart(),
+            self.trouble.into_into_dart().into_dart(),
+            self.until_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::provider_proxy::CoreProviderProxyStatus
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::provider_proxy::CoreProviderProxyStatus>
+    for crate::api::provider_proxy::CoreProviderProxyStatus
+{
+    fn into_into_dart(self) -> crate::api::provider_proxy::CoreProviderProxyStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::library::CoreProviderWait {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -55181,6 +55401,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::CoreProviderWait>
     for crate::api::library::CoreProviderWait
 {
     fn into_into_dart(self) -> crate::api::library::CoreProviderWait {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::provider_proxy::CoreProxyAccess {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.base_url.into_into_dart().into_dart(),
+            self.account_id.into_into_dart().into_dart(),
+            self.service_token.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::provider_proxy::CoreProxyAccess
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::provider_proxy::CoreProxyAccess>
+    for crate::api::provider_proxy::CoreProxyAccess
+{
+    fn into_into_dart(self) -> crate::api::provider_proxy::CoreProxyAccess {
         self
     }
 }
@@ -62885,12 +63127,31 @@ impl SseEncode for crate::api::library::CoreProgress {
     }
 }
 
+impl SseEncode for crate::api::provider_proxy::CoreProviderProxyStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.enabled, serializer);
+        <bool>::sse_encode(self.active, serializer);
+        <Option<String>>::sse_encode(self.trouble, serializer);
+        <Option<i64>>::sse_encode(self.until_ms, serializer);
+    }
+}
+
 impl SseEncode for crate::api::library::CoreProviderWait {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.provider, serializer);
         <u32>::sse_encode(self.seconds, serializer);
         <bool>::sse_encode(self.provider_asked, serializer);
+    }
+}
+
+impl SseEncode for crate::api::provider_proxy::CoreProxyAccess {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.base_url, serializer);
+        <String>::sse_encode(self.account_id, serializer);
+        <String>::sse_encode(self.service_token, serializer);
     }
 }
 
@@ -66924,6 +67185,16 @@ impl SseEncode for Option<crate::api::library::CoreProgress> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::library::CoreProgress>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::provider_proxy::CoreProxyAccess> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::provider_proxy::CoreProxyAccess>::sse_encode(value, serializer);
         }
     }
 }
