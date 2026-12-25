@@ -294,6 +294,5 @@ devices-folder-picked  # DSN-054: words «picked automatically / by you» under 
 family-join-close  # DSN-054: cross of the sheet «wants to join», answers nothing
 frames  # DSN-054: the frames of a personal library cover
 server-manage-detail  # the line under server-manage-status (DSN-054, SRC-179)
-work-way-out  # DSN-054: «Back» on a TV page with nothing to press
 family-joined  # heading «Одна медиатека на всех» (DSN-054, SRC-464)
 family-pick-hint  # heading over the servers to choose (DSN-054, SRC-464)
