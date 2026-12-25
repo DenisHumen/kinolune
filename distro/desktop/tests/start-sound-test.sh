@@ -34,7 +34,7 @@ machine() { # a TV on the second HDMI output of the graphics card, speakers on t
     rm -rf "${R}" "${T}"/amixer-* "${T}/aplay-exit"
     mkdir -p "${R}"/proc/{asound,1,412} "${R}/run/user/0" "${WP}" "${R}/etc/kinolune" "${R}/usr/share/kinolune-os" \
         "${HOME_DIR}/.local/state/kinolune-session" "${R}"/sys/class/sound/card{0,1} \
-        "${R}"/sys/devices/pci0000:00/0000:00:{01.0/0000:01:00.1,1f.3} "${R}/ostree/boot.1/default/abc"
+        "${R}"/sys/devices/pci0000:00/0000:00:{01.0/0000:01:00.1,1f.3} "${R}/ostree/boot.1/default/abc" "${R}/sys/firmware/efi"
     cp "${WAV}" "${R}/usr/share/kinolune-os/"
     ln -s ../../../devices/pci0000:00/0000:00:01.0/0000:01:00.1 "${R}/sys/class/sound/card0/device"
     ln -s ../../../devices/pci0000:00/0000:00:1f.3 "${R}/sys/class/sound/card1/device"
@@ -176,22 +176,32 @@ machine; mkdir "${R}/run/user/1000"
 quiet "a session is open" "a session is open already"
 machine; at 95.00
 quiet "a card plugged in later" "the sound card came long after the start"
-lead() { # lead UPTIME MS WHAT: the picture began at 1.00 s
-    machine; at "$1"
-    plays "$3" "after $2 ms"
-    python3 - "${T}/played" "${WAV}" "$2" << 'PY' || fail "$3: the stream"
+stream() { # stream MS WHAT: so much silence, then the file
+    python3 - "${T}/played" "${WAV}" "$1" << 'PY' || fail "$2: the stream"
 import sys
 played, wav = (open(p, "rb").read() for p in sys.argv[1:3])
 sys.exit(played != bytes(int(sys.argv[3]) * 192) + wav[44:])
 PY
 }
-lead 1.05 350 "the light is about to appear: wait for it"
-lead 1.30 200 "the light appears now"
-lead 3.00 1400 "wait for the light to flood the moon"
-lead 2.00 200 "the light is too far away: begin at once"
-lead 8.60 800 "the light of the next round"
+lead() { # lead UPTIME MS WHAT: plymouthd began at 1.00 s, the picture at 1.20 s
+    machine; at "$1"
+    plays "$3" "after $2 ms"
+    stream "$2" "$3"
+}
+lead 1.25 350 "the light is about to be born: wait for it"
+lead 1.50 200 "the light is born now"
+lead 3.75 1000 "wait for the light to flood the moon"
+lead 2.20 200 "the light is too far away: begin at once"
+lead 8.80 800 "the light of the next round"
 machine; rm "${R}/proc/412/comm"
-plays "without a picture" "after 200 ms"
+plays "without a picture" "after 200 ms, picture none"
+machine; at 5.00; rmdir "${R}/sys/firmware/efi"
+plays "BIOS, the graphics driver is not there: no picture yet" "after 200 ms, picture none"
+machine; at 5.00; rmdir "${R}/sys/firmware/efi"; mkdir -p "${R}/dev/dri"; : > "${R}/dev/dri/card0"
+PATH="${OLD_PATH}" sleep 1.7
+plays "BIOS: the picture is as old as the screen" "picture 1"
+age="$(sed -n 's/.*picture \([0-9]*\) ms old/\1/p' "${T}/out")"
+((age >= 1450 && age < 2400)) || fail "BIOS: ${age} ms"
 
 # --- the file ---
 python3 - "${WAV}" << 'PY' || fail "the sound file"

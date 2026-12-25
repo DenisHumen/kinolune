@@ -8,6 +8,9 @@ enable bluetooth.service
 enable avahi-daemon.service
 enable firewalld.service
 enable chronyd.service
+enable kinolune-splash-end.service
+enable kinolune-boot-progress.service
+enable kinolune-update-screen.service
 enable alpha-updated.service
 enable alpha-updated.socket
 enable alpha-updated-session.socket

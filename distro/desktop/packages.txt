@@ -110,3 +110,9 @@ glibc-langpack-uk
 
 # System summary with the Kinolune OS logo (DIST-003)
 fastfetch
+
+# Start screen (DIST-043): the moon and the bar; the label plugin draws the words of an
+# update and the question for a disk password. GPL-2.0-or-later, separate programs.
+plymouth
+plymouth-plugin-script
+plymouth-plugin-label

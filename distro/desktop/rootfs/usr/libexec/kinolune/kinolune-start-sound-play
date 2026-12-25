@@ -18,11 +18,14 @@ run="${root}/run/kinolune-start-sound"
 state="${root}/var/lib/kinolune-start-sound"
 sound="${root}/usr/share/kinolune-os/start-sound.wav"
 
-# The picture of the boot screen (distro/branding/plymouth), ms: the length of
-# its loop, and when in it the light appears on the moon and starts to flood it.
-# Change them together with the picture.
+# The picture of the boot screen (design/brand/v3/boot/motion.mjs), ms: the length of its loop,
+# and when the sound begins so that its glass tone (350 ms later, full after 630) meets a light:
+# the one born on the inner side of the moon, or the one that floods it (brightest at 4200).
+# The sound card comes with its driver from the disk, seconds after the first picture: as a rule
+# it is the second. Change these numbers together with the picture.
 LOOP=8000
-LIGHTS=(400 3400)
+LIGHTS=(400 3550)
+SHOWN=200         # from the start of plymouthd, or of the screen, to the first picture
 MAX_WAIT=2000     # further away than this: do not wait for the light
 MIN_LEAD=200      # silence first: a TV needs a moment to open its sound
 MAX_UPTIME=90000  # a card plugged in later is not a start of the machine
@@ -184,14 +187,34 @@ fi
 [[ "${gain}" != 0.0000 ]] || silent "the volume was at zero"
 
 # --- in step with the picture ---
-# Its clock starts with plymouthd. Without a picture, or with the light too far
-# away, the sound begins at once.
+# It begins with plymouthd on the screen that UEFI has set up. An old BIOS leaves text, there it
+# begins when the driver of the graphics card is ready. Without a picture, or with the light too
+# far away, the sound begins at once.
+picture_age() { # ms since the first picture, nothing when there is none
+    local comm stat age="" made card fields
+    for comm in "${root}"/proc/[0-9]*/comm; do
+        [[ "$(first_line "${comm}")" == plymouthd ]] || continue
+        stat="$(first_line "${comm%comm}stat")"
+        read -ra fields <<< "${stat##*) }"
+        age="$(($(uptime_ms) - fields[19] * 10 - SHOWN))"
+        break
+    done
+    [[ -n "${age}" ]] || return
+    if [[ ! -d "${root}/sys/firmware/efi" ]]; then
+        made=""
+        for card in "${root}"/dev/dri/card*; do
+            made="$(stat -c %.3Z "${card}")"
+            made="$(($(date +%s%3N) - ${made/./}))"
+            ((made - SHOWN < age)) && age="$((made - SHOWN))"
+        done
+        [[ -n "${made}" ]] || return
+    fi
+    ((age >= 0)) && echo "${age}"
+}
 lead="${MIN_LEAD}"
-for comm in "${root}"/proc/[0-9]*/comm; do
-    [[ "$(first_line "${comm}")" == plymouthd ]] || continue
-    stat="$(first_line "${comm%comm}stat")"
-    read -ra fields <<< "${stat##*) }"
-    phase="$((($(uptime_ms) - fields[19] * 10) % LOOP))"
+age="$(picture_age)"
+if [[ -n "${age}" ]]; then
+    phase="$((age % LOOP))"
     for light in "${LIGHTS[@]}" "$((LIGHTS[0] + LOOP))"; do
         wait="$((light - phase))"
         if ((wait >= MIN_LEAD)); then
@@ -199,8 +222,7 @@ for comm in "${root}"/proc/[0-9]*/comm; do
             break
         fi
     done
-    break
-done
+fi
 
 # --- play ---
 cat > "${run}/asound.conf" << CONF
@@ -214,7 +236,7 @@ pcm.kinolune_start {
     }
 }
 CONF
-echo "playing on ${kind} ${card},${device}, gain ${gain}, after ${lead} ms"
+echo "playing on ${kind} ${card},${device}, gain ${gain}, after ${lead} ms, picture ${age:-none} ms old"
 # The silence before the light is part of the stream: the card counts it, and the
 # TV has time to wake up. 192 bytes are a millisecond, 44 the header of the file.
 {

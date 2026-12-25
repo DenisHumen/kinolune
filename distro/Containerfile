@@ -162,6 +162,12 @@ RUN --mount=type=bind,from=desktop-settings,source=/out,target=/run/settings \
     dnf clean all; \
     rm -rf /var/cache/* /var/lib/dnf /var/log/* /tmp/*
 
+# Start screen (DIST-043): the theme, its letters and a new initramfs. A layer of its own before
+# everything that changes with every version: 120 MB that an update need not download again.
+COPY branding/plymouth/ /usr/share/plymouth/themes/
+COPY rootfs/usr/libexec/alpha/alpha-boot-splash /tmp/alpha-boot-splash
+RUN bash /tmp/alpha-boot-splash && rm -rf /tmp/* /var/tmp/* /var/cache/* /var/log/*
+
 # The app: a local package (build-image.sh, APP_RPM=...) or the signed DNF
 # repository of the project (PKG-023). KINOLUNE_VERSION pins a version there;
 # the repository keeps only the newest few, so by default it is the newest.
@@ -236,9 +242,9 @@ RUN set -eux; \
     systemctl --global mask plasma-ksplash.service; \
     systemctl --global preset kinolune-keyring.service; \
     systemctl set-default graphical.target; \
-    systemctl preset plasmalogin.service kinolune-session-user.service kinolune-start-sound.service NetworkManager.service bluetooth.service \
+    systemctl preset plasmalogin.service kinolune-splash-end.service kinolune-session-user.service kinolune-start-sound.service NetworkManager.service bluetooth.service \
         avahi-daemon.service firewalld.service chronyd.service sshd.service \
-        alpha-updated.service alpha-updated.socket alpha-updated-session.socket \
+        alpha-updated.service alpha-updated.socket alpha-updated-session.socket kinolune-boot-progress.service kinolune-update-screen.service \
         alpha-var-restore.service alpha-ssh-firstboot.service \
         greenboot-healthcheck.service greenboot-set-rollback-trigger.service; \
     # Nothing is served to the network: only discovery is open.
@@ -266,7 +272,7 @@ COPY packages.txt /usr/share/alpha/packages.txt
 RUN set -eux; \
     subs=/etc/selinux/targeted/contexts/files/file_contexts.subs_dist; \
     cp -a "${subs}" /tmp/subs_dist.base; \
-    dnf -y install --setopt=install_weak_deps=False \
+    dnf -y install --setopt=install_weak_deps=False --exclude='fedora-logos*' \
         $(grep -Ev '^\s*(#|$)' /usr/share/alpha/packages.txt); \
     # An updated selinux-policy brings its stock path substitutions back over the
     # ones the bootc base image ships (/home -> /var/home, rpm-ostree#1754). With
@@ -279,6 +285,12 @@ RUN set -eux; \
     fi; \
     dnf clean all; \
     rm -rf /var/cache/dnf /var/lib/dnf /var/log/dnf* /var/log/hawkey.log
+
+# Start screen (DIST-043): the theme, its letters and a new initramfs. A layer of its own before
+# everything that changes with every version: 120 MB that an update need not download again.
+COPY branding/plymouth/ /usr/share/plymouth/themes/
+COPY rootfs/usr/libexec/alpha/alpha-boot-splash /tmp/alpha-boot-splash
+RUN bash /tmp/alpha-boot-splash && rm -rf /tmp/* /var/tmp/* /var/cache/* /var/log/*
 
 COPY rootfs/ /
 # Update agent (DIST-009), see distro/updated/README.md.
@@ -328,6 +340,8 @@ RUN set -eux; \
     esac; \
     # Kinolune OS name, os-release, issue, motd (DIST-003, see the script).
     /usr/libexec/alpha/alpha-branding "${ALPHA_OS_VERSION}"; \
+    # generic-logos has its neutral pictures under the Fedora names as well.
+    find /usr/share/pixmaps /usr/share/icons -iname '*fedora*' -delete; \
     printf 'ALPHA_OS_VERSION=%s\nALPHA_IMAGE_REPO=%s\nALPHA_SIGNATURE_POLICY=%s\n' \
         "${ALPHA_OS_VERSION}" "${ALPHA_IMAGE_REPO}" "${policy}" > /usr/share/alpha/version; \
     # Updates are driven by our own agent (alpha-updated, DIST-009), never by the
@@ -340,7 +354,7 @@ RUN set -eux; \
         alpha-admin-priv.socket alpha-admin-storage.socket alpha-admin-console.socket alpha-samba-config.service alpha-ssh-firstboot.service alpha-var-restore.service \
         smb.service wsdd.service avahi-daemon.service firewalld.service smartd.service \
         chronyd.service sshd.service cockpit.socket greenboot-healthcheck.service greenboot-set-rollback-trigger.service \
-        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer \
+        alpha-space-check.timer alpha-scrub.timer raid-check.timer mdmonitor.service alpha-notify.service alpha-pool-health.timer kinolune-boot-progress.service kinolune-update-screen.service \
         alpha-admin-backup.socket alpha-snapshots.timer alpha-backups.timer kinolune-console@tty1.service; \
     # restic stops at a feature flag it does not know (internal/backup checks it
     # at run time too): a new version without it only makes copies bigger.
