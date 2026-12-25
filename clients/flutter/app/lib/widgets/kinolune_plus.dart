@@ -51,6 +51,11 @@ bool get kinolunePlusLaunched => _launched;
 bool get kinolunePlusActive =>
     debugKinolunePlusLaunched ?? plusAvailability.active;
 
+/// Whether a store's billing may be asked in this build: its mode fits its
+/// backend (SUB-035), whether or not anything is on sale now.
+bool get kinolunePlusPayments =>
+    debugKinolunePlusLaunched ?? plusAvailability.paymentsConfigured;
+
 /// Whether this person's Kinolune+ gives [feature] now (a name from
 /// `kPlusFeatures`): bought in this device's store, or on the signed-in
 /// account (a gift, the web, another device). False where entitlements do
@@ -178,7 +183,9 @@ class KinolunePlusAccountSlot extends StatelessWidget {
                   _GetPlusButton(issuer: issuer, lens: invite),
               ],
             )
-          : const _RestorePlusButton(),
+          : kinolunePlusPayments
+          ? const _RestorePlusButton()
+          : const SizedBox.shrink(),
     );
     return Padding(
       key: const ValueKey('kinolune-plus-account'),
