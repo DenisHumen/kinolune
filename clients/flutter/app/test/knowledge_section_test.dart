@@ -38,16 +38,7 @@ Future<FakeReviewInbox> _openEntry(WidgetTester t, int workId) async {
   await settle(t, 4);
   await _tapKey(t, 'review-entry-$workId');
   await settle(t, 4);
-  await t.scrollUntilVisible(
-    _key('knowledge'),
-    200,
-    scrollable: find
-        .descendant(
-          of: find.byType(ListView).last,
-          matching: find.byType(Scrollable),
-        )
-        .first,
-  );
+  await _tapKey(t, 'knowledge-open');
   await showClear(t, _key('knowledge'));
   await settle(t, 4);
   return review;
@@ -59,9 +50,14 @@ void main() {
   testWidgets('NFO and the id in the folder name', (t) async {
     final review = await _openEntry(t, 901);
     expect(find.text(ru.reviewKnowledgeSection), findsOneWidget);
-    expect(find.text('/Anime/Fairy Tail OVA/tvshow.nfo'), findsOneWidget);
     expect(
-      find.text(ru.reviewIdRenameHint('Fairy Tail OVA [tmdbid-46261]')),
+      find.textContaining('/Anime/Fairy Tail OVA/tvshow.nfo'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        ru.reviewIdRenameHint('Fairy Tail OVA [tmdbid-46261]'),
+      ),
       findsOneWidget,
     );
     await capture(t, 'lib-014-section');
@@ -74,7 +70,9 @@ void main() {
 
     // Now it exists: the page says so and asks before replacing.
     expect(
-      find.text(ru.reviewNfoExists('/Anime/Fairy Tail OVA/tvshow.nfo')),
+      find.textContaining(
+        ru.reviewNfoExists('/Anime/Fairy Tail OVA/tvshow.nfo'),
+      ),
       findsOneWidget,
     );
     await _tapKey(t, 'knowledge-nfo');

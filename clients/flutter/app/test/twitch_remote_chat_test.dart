@@ -75,6 +75,13 @@ Widget _app(
   return services == null ? app : Services(services: services, child: app);
 }
 
+/// A chat that waits for its connection never stands still.
+Future<void> _calm(WidgetTester t) async {
+  for (var i = 0; i < 12; i++) {
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   group('controller', () {
     test('the phone hears the TV, a switch and the end', () async {
@@ -284,7 +291,7 @@ void main() {
           ),
         ),
       );
-      await t.pumpAndSettle();
+      await _calm(t);
       expect(opened, ['cozy_caster']);
       expect(find.text('CozyCaster'), findsOneWidget);
       expect(
@@ -297,7 +304,7 @@ void main() {
       );
 
       tv.startWatching(_raid);
-      await t.pumpAndSettle();
+      await _calm(t);
       expect(opened, ['cozy_caster', 'raid_target']);
       expect(
         find.text(l.twitchRemoteChatSwitched('TV', 'RaidTarget')),
@@ -306,7 +313,7 @@ void main() {
       expect(find.text('RaidTarget'), findsOneWidget);
 
       tv.stopWatching();
-      await t.pumpAndSettle();
+      await _calm(t);
       expect(
         find.byKey(const ValueKey('twitch-remote-chat-ended')),
         findsOneWidget,
@@ -351,12 +358,12 @@ void main() {
           services: services,
         ),
       );
-      await t.pumpAndSettle();
+      await _calm(t);
       expect(opened, ['cozy_caster']);
       await t.tap(find.byKey(const ValueKey('twitch-remote-chat-device')));
-      await t.pumpAndSettle();
+      await _calm(t);
       await t.tap(find.byKey(const ValueKey('twitch-remote-chat-device-ktv2')));
-      await t.pumpAndSettle();
+      await _calm(t);
       expect(opened, ['cozy_caster', 'raid_target']);
       expect(find.text('RaidTarget'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
@@ -420,9 +427,9 @@ void main() {
         ),
       );
       await t.tap(find.text('qr'));
-      await t.pumpAndSettle();
+      await _calm(t);
       await t.tap(find.byKey(const ValueKey('twitch-link-to-phone')));
-      await t.pumpAndSettle();
+      await _calm(t);
       expect(links, ['https://shop.example.com/cozy']);
       expect(find.byKey(const ValueKey('twitch-link-qr')), findsNothing);
       await t.pumpWidget(const SizedBox());

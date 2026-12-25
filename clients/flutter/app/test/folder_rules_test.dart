@@ -16,6 +16,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/review/folder_rules_section.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/glass_pill.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -49,6 +50,8 @@ Future<FakeReviewInbox> _openEntry(
   await settle(t, 4);
   await _tapKey(t, 'review-entry-$workId');
   await settle(t, 4);
+  // Closed, the row says how it stands (DSN-054).
+  await _tapKey(t, 'folder-rules-open');
   return review;
 }
 
@@ -90,8 +93,8 @@ void main() {
     await _showSection(t);
     // Nothing to touch: one line, the type and the rule of the folder.
     expect(
-      find.text(ru.reviewNumberingAsNamed),
-      findsOneWidget,
+      find.textContaining(ru.reviewNumberingAsNamed),
+      findsNWidgets(2),
       reason: 'the numbering is folded by default',
     );
     expect(_key('folder-numbering-editor'), findsNothing);
@@ -100,14 +103,8 @@ void main() {
       findsOneWidget,
     );
     expect(_key('folder-forget'), findsOneWidget);
-    bool? selected(String kind) => t
-        .widget<KFocusable>(
-          find.descendant(
-            of: _key('folder-kind-$kind'),
-            matching: find.byType(KFocusable),
-          ),
-        )
-        .selected;
+    bool? selected(String kind) =>
+        t.widget<FilterPill>(_key('folder-kind-$kind')).selected;
     expect(selected('anime'), isTrue);
     expect(selected('show'), isFalse);
     await capture(t, 'meta-035-folded');
@@ -129,7 +126,10 @@ void main() {
     await _tapKey(t, 'folder-numbering-apply');
     expect(inbox.log, ['numbering:s901:2:-12:ep']);
     expect(_key('folder-numbering-editor'), findsNothing);
-    expect(find.text(ru.reviewNumberingRule('− 12', 2)), findsOneWidget);
+    expect(
+      find.textContaining(ru.reviewNumberingRule('− 12', 2)),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets('running count and the season «как в имени»', (t) async {

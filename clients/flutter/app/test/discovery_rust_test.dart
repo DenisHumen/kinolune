@@ -74,7 +74,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.text(en.addSourceTitle).first);
     await settle(tester, 4);
-    expect(find.text(en.sourcesAddDiscovered), findsOneWidget);
+    // Looking around: the heading comes with the first answer (DSN-054).
+    expect(find.byKey(const ValueKey('sources-searching')), findsOneWidget);
 
     // Browsing runs on core threads: give real time between frames.
     for (var i = 0; i < 150 && find.text(want).evaluate().isEmpty; i++) {

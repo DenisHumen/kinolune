@@ -63,24 +63,22 @@ void main() {
 
       await t.tap(find.text('Домашний NAS (DLNA)'));
       await settle(t, 6);
-      expect(find.byKey(const ValueKey('source-password')), findsNothing);
-      await capture(t, '02-dlna-form-$name');
-      await t.ensureVisible(find.byKey(const ValueKey('source-submit')));
-      await t.tap(find.byKey(const ValueKey('source-submit')));
-      await settle(t, 8);
+      // It asks nothing: one press adds it (DSN-054).
+      expect(find.byKey(const ValueKey('source-submit')), findsNothing);
+      await settle(t, 4);
 
       // An M3U playlist by link.
       await t.tap(find.text(ru.addSourceTitle).first);
       await settle(t, 6);
-      await t.ensureVisible(find.text(ru.sourcesTypePlaylist));
       await settle(t, 2);
       if (name == 'desktop') await capture(t, '03-kinds-$name');
-      await t.tap(find.text(ru.sourcesTypePlaylist));
+      await pickSourceKind(t, SourceType.playlist);
       await settle(t, 6);
       await t.enterText(
         find.byKey(const ValueKey('source-url')),
         'https://media.example/lists/films.m3u8',
       );
+      await openSourceOptions(t);
       await t.enterText(
         find.byKey(const ValueKey('source-name')),
         'Фильмы по ссылкам',

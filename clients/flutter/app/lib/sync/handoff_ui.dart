@@ -296,8 +296,8 @@ class _BannerCard extends StatelessWidget {
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title;
     final button = KButton(
+      // Not white: the film above it is the main action of Home (DSN-054).
       key: const ValueKey('handoff-continue'),
-      primary: true,
       icon: Icons.play_arrow_rounded,
       label: l.devicesHandoffContinueHere,
       onPressed: () => playVideo(context, item),

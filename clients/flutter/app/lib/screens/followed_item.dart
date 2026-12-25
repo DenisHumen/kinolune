@@ -103,7 +103,7 @@ class _FollowedItemState extends State<FollowedItem> {
         now.title != known.title ||
         now.year != known.year;
     final looks =
-        now.posterUrl != known.posterUrl ||
+        now.storedPosterUrl != known.storedPosterUrl ||
         now.backdropUrl != known.backdropUrl ||
         now.overview != known.overview;
     if (!other && !looks) return;

@@ -24,6 +24,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -315,6 +316,8 @@ void main() {
       expect(find.text(en.familyJoinOfferBody('«Pixel»')), findsOneWidget);
       final join = find.byKey(ValueKey('family-join-${phone.offeredFamilyId}'));
       expect(join, findsOneWidget);
+      // DSN-054: the white button of Home is the film's.
+      expect(t.widget<KButton>(join).primary, isFalse);
       await capture(t, 'bug-072-home-banner-$name');
 
       await t.ensureVisible(join);

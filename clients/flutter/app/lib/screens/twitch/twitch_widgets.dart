@@ -5,14 +5,19 @@
 // the "Open on Twitch" sheet. No Twitch logo anywhere (brand guidelines,
 // research 06 §1.5): Twitch is named in text only.
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
+import '../../shell/glass_nav_bar.dart' show BarBack;
+import '../../shell/film_route.dart' show FilmLanding, FilmWords;
 import '../../shell/section_active.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/live_stats.dart';
@@ -21,13 +26,19 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
+import '../../widgets/hero_scrim.dart' show textOnHero;
 import '../../widgets/qr_code.dart';
 import '../../widgets/rolling_count.dart';
 import '../../widgets/round_photo.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
 import '../../widgets/tv_idle.dart' show TvIdleCaption;
 import '../../widgets/k_overlays.dart';
+import '../../widgets/k_window.dart';
+import '../detail_sections.dart' show heroTitleStyle;
+import 'stream_parts.dart';
 import 'twitch_live_preview.dart';
+
+export 'stream_parts.dart' show LiveDot, LiveMark, StreamNote;
 
 /// `18.4K` in the UI language.
 String compactCount(BuildContext context, int n) => NumberFormat.compact(
@@ -49,7 +60,7 @@ String formatLength(Duration d) {
   return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
 }
 
-/// A stable colour of a category for the chapter bar.
+/// A stable colour for a channel without a picture.
 Color categoryColor(String gameId) {
   const palette = [
     Color(0xFF7C9CFF),
@@ -68,62 +79,119 @@ Color categoryColor(String gameId) {
   return palette[h % palette.length];
 }
 
-/// Round avatar; a red ring around it while the channel is live.
+/// Round avatar. Who is on air ([live]) has the one red dot; who is not can
+/// step back into the dark ([dim], DSN-054). No ring: a line round a thing is
+/// the focus.
 class TwitchAvatar extends StatelessWidget {
   const TwitchAvatar({
     super.key,
     required this.channel,
     required this.size,
     this.live = false,
+    this.dim = false,
   });
 
   final TwitchChannel channel;
   final double size;
   final bool live;
 
+  /// Off air among others who are on.
+  final bool dim;
+
   @override
   Widget build(BuildContext context) {
-    final ring = size * .06 + 1;
     final image = ClipOval(
       child: SizedBox.square(
-        dimension: size - (ring + 2) * 2,
-        child: channel.avatarUrl == null
-            ? ColoredBox(
-                color: categoryColor(channel.login).withValues(alpha: .35),
-                child: Center(
-                  child: Text(
-                    channel.displayName.isEmpty
-                        ? '?'
-                        : channel.displayName.substring(0, 1).toUpperCase(),
-                    style: TextStyle(
-                      fontSize: size * .38,
-                      fontWeight: FontWeight.w700,
-                      color: KColors.onArt,
-                    ),
+        dimension: size,
+        // The letter stands there while the picture loads and when it does
+        // not come.
+        child: RoundPhoto(
+          url: channel.avatarUrl,
+          seed: 'avatar-${channel.login}',
+          size: size,
+          fallback: ColoredBox(
+            color: Color.alphaBlend(
+              categoryColor(channel.login).withValues(alpha: .28),
+              KColors.bgElevated2,
+            ),
+            child: ExcludeSemantics(
+              child: Center(
+                child: Text(
+                  channel.displayName.isEmpty
+                      ? '?'
+                      : channel.displayName.characters.first.toUpperCase(),
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    fontSize: size * .4,
+                    fontWeight: FontWeight.w600,
+                    color: KColors.onArt,
                   ),
                 ),
-              )
-            : Artwork(
-                url: channel.avatarUrl,
-                seed: 'avatar-${channel.login}',
-                style: ArtStyle.album,
               ),
-      ),
-    );
-    return SizedBox.square(
-      dimension: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: live ? KColors.live : Colors.transparent,
-            width: ring,
+            ),
           ),
         ),
-        child: Center(child: image),
+      ),
+    );
+    final dot = (size * .2).clamp(7.0, 15.0);
+    // The dot touches the edge of the circle from inside, in a gap cut out
+    // of the picture: whatever holds the picture may cut it round (a focus
+    // does) and the dot stays whole.
+    final gap = dot * .3;
+    final at = liveDotInset(size, dot);
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          AnimatedOpacity(
+            opacity: dim ? .42 : 1,
+            duration: PaMotion.of(context).duration(KMotion.crossfadeArt),
+            child: live
+                ? ClipPath(
+                    clipper: _DotCut(
+                      Offset(size - at - dot / 2, size - at - dot / 2),
+                      dot / 2 + gap,
+                    ),
+                    child: image,
+                  )
+                : image,
+          ),
+          if (live)
+            Positioned(
+              right: at,
+              bottom: at,
+              child: LiveDot(size: dot),
+            ),
+        ],
       ),
     );
   }
+}
+
+/// How far from the right and the bottom of a round picture of [size] its
+/// [dot] stands: at half past four, inside the circle by half a point.
+double liveDotInset(double size, double dot) {
+  final r = size / 2;
+  return r - (r - dot / 2 - .5) * math.sqrt1_2 - dot / 2;
+}
+
+/// Everything but a small circle at [centre].
+class _DotCut extends CustomClipper<Path> {
+  const _DotCut(this.centre, this.radius);
+
+  final Offset centre;
+  final double radius;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Offset.zero & size)
+    ..addOval(Rect.fromCircle(center: centre, radius: radius));
+
+  @override
+  bool shouldReclip(_DotCut old) =>
+      old.centre != centre || old.radius != radius;
 }
 
 /// The signed-in user's own avatar (TWI-032): the Twitch picture from the
@@ -165,50 +233,14 @@ class TwitchAccountAvatar extends StatelessWidget {
   }
 }
 
-/// Red "LIVE" label.
+/// «LIVE»: the red dot and the word, on a picture or, [bare], among words.
 class LiveBadge extends StatelessWidget {
-  const LiveBadge({super.key, this.small = false});
+  const LiveBadge({super.key, this.bare = false});
 
-  final bool small;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.symmetric(horizontal: small ? 4 : 6, vertical: 1.5),
-    decoration: BoxDecoration(
-      color: KColors.live,
-      borderRadius: BorderRadius.circular(4),
-    ),
-    child: Text(
-      context.l10n.twitchLiveBadge,
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-        color: KColors.onArt,
-        fontWeight: FontWeight.w600,
-        fontSize: small ? 10 : null,
-        letterSpacing: .2,
-      ),
-    ),
-  );
-}
-
-/// A dark pill over artwork (duration, viewers).
-class _Pill extends StatelessWidget {
-  const _Pill({required this.child});
-
-  final Widget child;
+  final bool bare;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: KColors.sunken.withValues(alpha: .7),
-      borderRadius: BorderRadius.circular(4),
-    ),
-    child: DefaultTextStyle.merge(
-      style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: KColors.onArt, fontWeight: FontWeight.w600),
-      child: child,
-    ),
-  );
+  Widget build(BuildContext context) => LiveMark(word: true, bare: bare);
 }
 
 /// Height of a 16:9 card row with two caption lines.
@@ -233,6 +265,7 @@ class _MediaCard extends StatelessWidget {
     this.leading,
     this.onCaptionTap,
     this.onContextMenu,
+    this.onHighlight,
   });
 
   final String seed;
@@ -252,6 +285,7 @@ class _MediaCard extends StatelessWidget {
   /// than [onTap] (TWI-034: open the channel).
   final VoidCallback? onCaptionTap;
   final ValueChanged<Offset>? onContextMenu;
+  final ValueChanged<bool>? onHighlight;
 
   @override
   Widget build(BuildContext context) {
@@ -265,6 +299,7 @@ class _MediaCard extends StatelessWidget {
           KFocusable(
             onActivate: onTap,
             onContextMenu: onContextMenu,
+            onHighlightChange: onHighlight,
             lift: true,
             semanticLabel: title,
             builder: (context, focused) => AspectRatio(
@@ -334,7 +369,12 @@ class TwitchLiveCard extends StatelessWidget {
     this.onContextMenu,
     this.showGame = true,
     this.language,
+    this.onHighlight,
   });
+
+  /// The card is looked at (the pointer, the remote), or no longer: its
+  /// frame lights the page (DSN-054).
+  final ValueChanged<bool>? onHighlight;
 
   final TwitchStream stream;
   final TwitchChannel channel;
@@ -372,27 +412,19 @@ class TwitchLiveCard extends StatelessWidget {
       onTap: onTap,
       onCaptionTap: onChannel,
       onContextMenu: onContextMenu,
-      leading: TwitchAvatar(
-        channel: channel,
-        size: d.isTv ? 30 : 32,
-        live: true,
-      ),
+      leading: TwitchAvatar(channel: channel, size: d.isTv ? 30 : 32),
+      onHighlight: onHighlight,
       overlays: [
-        const Positioned(left: 8, top: 8, child: LiveBadge()),
+        // On air and by how many watched: one mark says both.
         Positioned(
           left: 8,
           bottom: 8,
-          child: _Pill(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LiveViewerCount(
-                  key: ValueKey('twitch-live-viewers-${stream.login}'),
-                  stream: stream,
-                  compact: true,
-                  iconSize: 12,
-                ),
-              ],
+          child: LiveMark(
+            viewers: LiveViewerCount(
+              key: ValueKey('twitch-live-viewers-${stream.login}'),
+              stream: stream,
+              compact: true,
+              icon: false,
             ),
           ),
         ),
@@ -436,6 +468,7 @@ class LiveViewerCount extends StatefulWidget {
     this.style,
     this.iconSize,
     this.color,
+    this.icon = true,
   }) : assert(stream != null || userId != null || login != null);
 
   final TwitchStream? stream;
@@ -446,6 +479,9 @@ class LiveViewerCount extends StatefulWidget {
   final bool compact;
   final TextStyle? style;
   final double? iconSize;
+
+  /// The eye before the number; off where the red dot stands before it.
+  final bool icon;
 
   /// Icon and text colour; the ambient text colour by default.
   final Color? color;
@@ -543,10 +579,12 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ExcludeSemantics(
-          child: Icon(liveViewersIcon, size: size, color: style.color),
-        ),
-        SizedBox(width: size * .3),
+        if (widget.icon) ...[
+          ExcludeSemantics(
+            child: Icon(liveViewersIcon, size: size, color: style.color),
+          ),
+          SizedBox(width: size * .3),
+        ],
         RollingCount(
           value: viewers,
           compact: widget.compact,
@@ -571,14 +609,35 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
   }
 }
 
-/// Coloured band of the categories along a VOD (TWI-008 chapters); an
-/// approximate chapter is drawn faded.
+/// How bright each game of [chapters] is drawn, by its id: tones of one
+/// light, the longest game the brightest (DSN-054). A colour per game said
+/// nothing and shouted beside the picture; the cover is the key.
+Map<String, double> chapterTones(
+  List<TwitchChapter> chapters,
+  Duration duration,
+) {
+  final length = <String, int>{};
+  for (final c in chapters) {
+    length.update(
+      c.gameId,
+      (v) => v + ((c.end ?? duration) - c.start).inMilliseconds,
+      ifAbsent: () => ((c.end ?? duration) - c.start).inMilliseconds,
+    );
+  }
+  final byLength = length.keys.toList()
+    ..sort((a, b) => length[b]!.compareTo(length[a]!));
+  const tones = [.92, .5, .3, .7, .4];
+  return {for (final (i, id) in byLength.indexed) id: tones[i % tones.length]};
+}
+
+/// Band of the categories along a VOD (TWI-008 chapters); an approximate
+/// chapter is drawn faded.
 class ChapterBar extends StatelessWidget {
   const ChapterBar({
     super.key,
     required this.chapters,
     required this.duration,
-    this.height = 4,
+    this.height = 3,
   });
 
   final List<TwitchChapter> chapters;
@@ -590,28 +649,31 @@ class ChapterBar extends StatelessWidget {
     final total = duration.inMilliseconds;
     if (chapters.isEmpty || total <= 0) return SizedBox(height: height);
     final names = {for (final c in chapters) ?c.gameName}.join(' · ');
+    final tones = chapterTones(chapters, duration);
     return Semantics(
       label: names,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(height),
-        child: SizedBox(
-          height: height,
-          child: Row(
-            children: [
-              for (final c in chapters)
-                Expanded(
-                  flex:
-                      (((c.end ?? duration) - c.start).inMilliseconds *
-                              1000 ~/
-                              total)
-                          .clamp(1, 1000),
-                  child: ColoredBox(
-                    color: categoryColor(c.gameId)
-                        .withValues(alpha: c.approximate ? .45 : 1),
+      child: SizedBox(
+        height: height,
+        child: Row(
+          spacing: 2,
+          children: [
+            for (final c in chapters)
+              Expanded(
+                flex:
+                    (((c.end ?? duration) - c.start).inMilliseconds *
+                            1000 ~/
+                            total)
+                        .clamp(1, 1000),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: KColors.overlay(
+                      tones[c.gameId]! * (c.approximate ? .45 : 1),
+                    ),
+                    borderRadius: BorderRadius.circular(height),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -701,7 +763,6 @@ class _ChapterSegment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = categoryColor(chapter.gameId);
     final name = chapter.gameName ?? '';
     final art = twitchImage(
       chapter.boxArtUrl ?? twitchBoxArtTemplate(chapter.gameId),
@@ -720,11 +781,9 @@ class _ChapterSegment extends StatelessWidget {
           onTap: onTap,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: color.withValues(alpha: current ? .9 : .38),
-              borderRadius: BorderRadius.circular(6),
-              border: current
-                  ? Border.all(color: KColors.onArt, width: 1.5)
-                  : null,
+              // The one that plays is a lighter place of the same strip.
+              color: KColors.onArt.withValues(alpha: current ? .3 : .13),
+              borderRadius: BorderRadius.circular(height * .3),
             ),
             child: LayoutBuilder(
               builder: (context, c) {
@@ -771,9 +830,17 @@ class _ChapterSegment extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: current ? KColors.sunken : KColors.onArt,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              color: KColors.onArt.withValues(
+                                alpha: current ? 1 : .82,
+                              ),
+                              fontSize: height * .43,
+                              fontWeight: current
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              shadows: const [
+                                Shadow(blurRadius: 6),
+                                Shadow(blurRadius: 2),
+                              ],
                             ),
                           ),
                         ),
@@ -848,7 +915,7 @@ class TwitchVodCard extends StatelessWidget {
               children: [
                 const Icon(Icons.lock_outline, color: KColors.onArt, size: 26),
                 const SizedBox(height: 4),
-                _Pill(child: Text(l.twitchSubOnly)),
+                ArtMark(child: Text(l.twitchSubOnly)),
               ],
             ),
           ),
@@ -857,27 +924,15 @@ class TwitchVodCard extends StatelessWidget {
           Positioned(
             left: 8,
             top: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: days <= 2
-                    ? KColors.live.withValues(alpha: .9)
-                    : KColors.sunken.withValues(alpha: .7),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                l.twitchExpiresIn(days),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: KColors.onArt,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            child: ArtMark(
+              urgent: days <= 2,
+              child: Text(l.twitchExpiresIn(days)),
             ),
           ),
         Positioned(
           right: 8,
           bottom: progress == null ? 8 : 16,
-          child: _Pill(child: Text(formatLength(video.duration))),
+          child: ArtMark(child: Text(formatLength(video.duration))),
         ),
         if (progress != null)
           Positioned(
@@ -921,7 +976,7 @@ class TwitchClipCard extends StatelessWidget {
         Positioned(
           right: 8,
           bottom: 8,
-          child: _Pill(child: Text(formatLength(clip.duration))),
+          child: ArtMark(child: Text(formatLength(clip.duration))),
         ),
       ],
     );
@@ -961,52 +1016,76 @@ Future<void> showOpenOnTwitch(
   return showKDialog<void>(
     context: context,
     builder: (context) {
-      final theme = Theme.of(context);
       // A TV has nothing to open the link with: QR code and copy only.
       final tv = FormFactorScope.of(context) == FormFactor.tv;
-      return AlertDialog(
+      return KWindow(
         key: const ValueKey('twitch-open-dialog'),
-        title: Text(l.twitchOpenOnTwitch),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (message != null) ...[
-                Text(message, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: 12),
-              ],
-              QrCodeView(data: url, size: 180),
-              const SizedBox(height: 12),
-              SelectableText(url, style: theme.textTheme.bodySmall),
-              const SizedBox(height: 4),
-              Text(l.twitchOpenOnTwitchHint, style: theme.textTheme.bodySmall),
-            ],
-          ),
-        ),
+        title: l.twitchOpenOnTwitch,
+        message: message,
         actions: [
-          TextButton(
+          KButton(
+            label: l.twitchCopyLink,
             onPressed: () => copyLink(context, url),
-            child: Text(l.twitchCopyLink),
           ),
-          TextButton(
+          KButton(
             autofocus: tv,
+            label: l.twitchClose,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.twitchClose),
           ),
           if (!tv)
-            FilledButton(
+            KButton(
               key: const ValueKey('twitch-open-link'),
               autofocus: true,
+              primary: true,
+              label: l.twitchOpenLink,
               onPressed: () async {
                 final navigator = Navigator.of(context);
                 if (await openExternalLink(Uri.parse(url))) navigator.pop();
               },
-              child: Text(l.twitchOpenLink),
             ),
         ],
+        child: LinkCode(url: url, hint: l.twitchOpenOnTwitchHint),
       );
     },
   );
+}
+
+/// A link to be opened by another device: its QR code and its text.
+class LinkCode extends StatelessWidget {
+  const LinkCode({
+    super.key,
+    required this.url,
+    this.hint,
+    this.name,
+    this.size = 176,
+  });
+
+  final String url;
+
+  /// What to do with the code.
+  final String? hint;
+
+  /// Where it leads (the site), over the address.
+  final Widget? name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final quiet = theme.bodySmall?.copyWith(color: KColors.textSecondary);
+    return Column(
+      children: [
+        QrCodeView(data: url, size: size),
+        const SizedBox(height: 14),
+        ?name,
+        SelectableText(url, textAlign: TextAlign.center, style: quiet),
+        if (hint case final h?) ...[
+          const SizedBox(height: 4),
+          Text(h, textAlign: TextAlign.center, style: quiet),
+        ],
+      ],
+    );
+  }
 }
 
 /// A row title with page insets, for rows that are not [MediaRow]s.
@@ -1022,7 +1101,7 @@ class TwitchRowTitle extends StatelessWidget {
       padding: EdgeInsets.only(
         left: d.pageInsets.left,
         right: d.pageInsets.right,
-        bottom: d.isTv ? 6 : 10,
+        bottom: 10,
       ),
       child: Text(
         text,
@@ -1034,49 +1113,282 @@ class TwitchRowTitle extends StatelessWidget {
   }
 }
 
-/// An info card with an optional button (sign-in hints, placeholders).
-class TwitchInfoCard extends StatelessWidget {
-  const TwitchInfoCard({
+/// Who is on air and what: the picture and the name, the title of the stream
+/// as the large line, and under it the live mark with the viewers, the
+/// category and how long it runs. Over the frame of the stream.
+class StreamWords extends StatelessWidget {
+  const StreamWords({
     super.key,
-    required this.icon,
-    required this.text,
-    this.action,
+    required this.channel,
+    required this.stream,
+    this.page = false,
   });
 
-  final IconData icon;
-  final String text;
-  final Widget? action;
+  final TwitchChannel channel;
+  final TwitchStream stream;
+
+  /// The page of the channel itself: its name is the large line, the title
+  /// of the stream stands under it.
+  final bool page;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(
-        left: d.pageInsets.left,
-        right: d.pageInsets.right,
-        bottom: d.rowGap,
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: KColors.bgElevated,
-          borderRadius: BorderRadius.circular(d.panelRadius),
-          border: Border.all(color: KColors.stroke),
+    final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    final now = Services.of(context).clock();
+    final started = stream.startedAt;
+    final quiet = (d.isPhone ? theme.bodySmall : theme.bodyMedium)?.copyWith(
+      color: textOnHero,
+    );
+    final centred = page && d.isCompact(context);
+    final facts = Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      alignment: centred ? WrapAlignment.center : WrapAlignment.start,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        LiveMark(
+          word: true,
+          bare: true,
+          viewers: LiveViewerCount(
+            key: ValueKey('twitch-lead-viewers-${stream.login}'),
+            stream: stream,
+            compact: !page,
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        if (stream.gameName case final g? when g.isNotEmpty)
+          Text(g, style: quiet),
+        if (started != null && now.isAfter(started))
+          Text(
+            l.twitchChannelOnAirFor(formatLength(now.difference(started))),
+            style: quiet,
+          ),
+      ],
+    );
+    if (page) {
+      return ChannelWords(channel: channel, title: stream.title, line: facts);
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(icon, color: KColors.textSecondary),
-                const SizedBox(width: 10),
-                Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
-              ],
+            TwitchAvatar(channel: channel, size: d.isTv ? 34 : 36),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                channel.displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.titleMedium,
+              ),
             ),
-            if (action != null) ...[const SizedBox(height: 10), action!],
           ],
         ),
+        SizedBox(height: d.isTv ? 8 : 10),
+        // Large already: it grows with the text of the system only a part of
+        // the way, so that two lines of it stay whole.
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Text(
+            stream.title.isEmpty ? channel.displayName : stream.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: heroTitleStyle(context, scale: d.isPhone ? .7 : .8),
+          ),
+        ),
+        SizedBox(height: d.isTv ? 8 : 10),
+        facts,
+      ],
+    );
+  }
+}
+
+/// The words of a channel's page: its picture and its name as the large
+/// line, the title of the stream and a line of facts. In the middle on a
+/// phone.
+class ChannelWords extends StatelessWidget {
+  const ChannelWords({
+    super.key,
+    required this.channel,
+    required this.line,
+    this.title = '',
+  });
+
+  final TwitchChannel channel;
+  final String title;
+  final Widget line;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final centred = d.isCompact(context);
+    final align = centred ? TextAlign.center : TextAlign.start;
+    // A name is one word: it becomes smaller rather than break.
+    final name = Semantics(
+      header: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: centred ? Alignment.center : Alignment.centerLeft,
+        child: Text(
+          channel.displayName,
+          maxLines: 1,
+          style: heroTitleStyle(context),
+        ),
+      ),
+    );
+    final size = d.isTv ? 60.0 : (centred ? 72.0 : 76.0);
+    // The picture that was touched to come here lands in this place, the
+    // words come after it.
+    final avatar = FilmLanding(
+      radius: size / 2,
+      child: TwitchAvatar(channel: channel, size: size),
+    );
+    return Column(
+      key: const ValueKey('twitch-channel-status'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: centred
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        if (centred) ...[
+          avatar,
+          const SizedBox(height: 10),
+          FilmWords(child: name),
+        ] else
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              avatar,
+              SizedBox(width: d.isTv ? 16 : 20),
+              Flexible(child: FilmWords(child: name)),
+            ],
+          ),
+        SizedBox(height: d.isTv ? 8 : 10),
+        if (title.isNotEmpty) ...[
+          FilmWords(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: align,
+              style: theme.titleMedium,
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
+        FilmWords(child: line),
+      ],
+    );
+  }
+}
+
+/// The head of a page about a game: its cover, what this is, the name as the
+/// large line and what can be done.
+class CoverHead extends StatelessWidget {
+  const CoverHead({
+    super.key,
+    required this.cover,
+    required this.seed,
+    required this.kind,
+    required this.name,
+    this.facts,
+    this.action,
+    this.more,
+  });
+
+  final String? cover;
+  final String seed;
+  final String kind;
+  final String name;
+  final String? facts;
+
+  /// The main action, under the words.
+  final Widget? action;
+
+  /// «•••» at the end.
+  final Widget? more;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final compact = d.isCompact(context);
+    final width = d.isTv ? 104.0 : (compact ? 104.0 : 148.0);
+    final quiet = theme.bodyMedium?.copyWith(color: textOnHero);
+    final picture = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(d.cardRadius),
+        boxShadow: [
+          BoxShadow(
+            color: KColors.sunken.withValues(alpha: .4),
+            blurRadius: 30,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(d.cardRadius),
+        child: SizedBox(
+          width: width,
+          height: width * 4 / 3,
+          child: ExcludeSemantics(
+            child: Artwork(url: cover, seed: seed, style: ArtStyle.poster),
+          ),
+        ),
+      ),
+    );
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(kind, style: quiet),
+        const SizedBox(height: 4),
+        Semantics(
+          header: true,
+          child: Text(
+            name,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: heroTitleStyle(context, scale: compact ? .72 : .78),
+          ),
+        ),
+        if (facts case final f? when f.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(f, style: quiet),
+        ],
+        if (!compact)
+          if (action case final a?) ...[const SizedBox(height: 18), a],
+      ],
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left,
+        d.safeTop(context) +
+            (d.isTv || BarBack.maybeOf(context) != null ? 8 : 64),
+        d.pageInsets.right,
+        d.isTv ? 18 : 26,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              // The cover that was touched lands here.
+              FilmLanding(radius: d.cardRadius, child: picture),
+              SizedBox(width: compact ? 16 : 26),
+              Expanded(child: FilmWords(child: words)),
+              if (more case final m?) ...[const SizedBox(width: 12), m],
+            ],
+          ),
+          if (compact)
+            if (action case final a?) ...[const SizedBox(height: 20), a],
+        ],
       ),
     );
   }

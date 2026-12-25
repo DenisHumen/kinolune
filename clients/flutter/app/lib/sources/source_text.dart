@@ -109,6 +109,7 @@ String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>
 String folderExample() => switch (defaultTargetPlatform) {
   TargetPlatform.macOS => '/Users/me/Movies',
   TargetPlatform.windows => r'C:\Users\me\Videos',
+  TargetPlatform.android => '/storage/emulated/0/Movies',
   _ => '/home/me/Videos',
 };
 

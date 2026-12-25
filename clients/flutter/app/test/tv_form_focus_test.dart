@@ -71,18 +71,16 @@ bool _focusIn(WidgetTester t, Finder finder) {
   return inside || ctx == target;
 }
 
-/// The colour of the focus ring drawn over the row with [label].
-Color? _ringOf(WidgetTester t, String label) {
-  final ring = t.widget<DecoratedBox>(
-    find
-        .ancestor(
-          of: find.text(label),
-          matching: find.byKey(const ValueKey('tv-focus-ring')),
-        )
-        .first,
-  );
-  return ((ring.decoration as BoxDecoration).border as Border?)?.top.color;
-}
+/// The white plate of a row or a button the remote is on (DSN-054).
+Finder _whitePlate(Finder row) => find.descendant(
+  of: row,
+  matching: find.byWidgetPredicate(
+    (w) =>
+        w is AnimatedContainer &&
+        w.decoration is BoxDecoration &&
+        (w.decoration! as BoxDecoration).color == KColors.focusFill,
+  ),
+);
 
 void main() {
   setUpAll(loadAppFonts);
@@ -109,15 +107,19 @@ void main() {
     final first = FocusManager.instance.primaryFocus;
     expect(first?.context, isNotNull);
     // Walk down to WebDAV with the remote.
-    final webdav = find.ancestor(
-      of: find.text('WebDAV'),
-      matching: find.byType(ListTile),
-    );
+    final network = find.byKey(const ValueKey('source-place-network'));
+    for (var i = 0; i < 30 && !_focusIn(t, network); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(_focusIn(t, network), isTrue, reason: 'the place not reached');
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 6);
+    final webdav = find.byKey(const ValueKey('source-kind-webdav'));
     for (var i = 0; i < 30 && !_focusIn(t, webdav); i++) {
       await pressKey(t, LogicalKeyboardKey.arrowDown);
     }
     expect(_focusIn(t, webdav), isTrue, reason: 'WebDAV not reached');
-    expect(_ringOf(t, 'WebDAV'), KColors.focusRing);
+    expect(_whitePlate(webdav), findsOneWidget);
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t, 6);
     expect(find.byKey(const ValueKey('source-url')), findsOneWidget);
@@ -125,7 +127,7 @@ void main() {
     await _done(t, services);
   });
 
-  testWidgets('TV: the submit button in focus is filled and ringed', (t) async {
+  testWidgets('TV: the submit button in focus is white', (t) async {
     final services = await _open(t, type: SourceType.webdav);
     final submit = find.byKey(const ValueKey('source-submit'));
     // Down to the buttons row, then Right along it.
@@ -141,12 +143,8 @@ void main() {
       isTrue,
       reason: 'submit not reached: ${FocusManager.instance.primaryFocus}',
     );
-    final material = t.widget<Material>(
-      find.descendant(of: submit, matching: find.byType(Material)).first,
-    );
-    expect(material.color, KColors.focusFill);
-    final shape = material.shape as OutlinedBorder?;
-    expect(shape?.side.color, KColors.focusRing);
+    await settle(t, 4);
+    expect(_whitePlate(submit), findsOneWidget);
     await _done(t, services);
   });
 

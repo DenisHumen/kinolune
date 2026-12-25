@@ -167,7 +167,7 @@ void main() {
       await s.smartPlaylists.save(p);
       await t.pumpWidget(testApp(s, section: Section.music));
       await settle(t);
-      await t.tap(_key('music-tab-library'));
+      await t.tap(_key('music-section-albums'));
       await settle(t, 4);
       await t.tap(_key('music-section-playlists'));
       await settle(t, 4);
@@ -175,8 +175,10 @@ void main() {
       await settle(t, 4);
       expect(find.byType(SmartPlaylistScreen), findsOneWidget);
 
-      await t.tap(_key('smart-delete'));
+      await t.tap(_key('detail-more'));
       await settle(t, 6);
+      await t.tap(_key('smart-delete'));
+      await settle(t, 14);
       // No dialog: gone, the page closed, the message offers it back.
       expect(find.byType(AlertDialog), findsNothing);
       expect(s.smartPlaylists.playlists.value, isEmpty);

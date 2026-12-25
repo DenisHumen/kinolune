@@ -579,11 +579,10 @@ void main() {
       await t.pump();
       final row = find.byKey(const ValueKey('osd-stats-network-fit'));
       expect(row, findsOneWidget);
-      final text = t.widget<Text>(
-        find.descendant(of: row, matching: find.byType(Text)),
+      final value = t.widget<Text>(
+        find.descendant(of: row, matching: find.byType(Text)).last,
       );
-      final value = (text.textSpan! as TextSpan).children!.last as TextSpan;
-      expect(value.text, '×0.8 · Too slow');
+      expect(value.data, '×0.8 · Too slow');
       expect(value.style!.color, networkFitColor(NetworkFit.short));
       // A share cannot transcode: no hint, only the red indicator.
       expect(find.byKey(const ValueKey('osd-stats-transcode')), findsNothing);

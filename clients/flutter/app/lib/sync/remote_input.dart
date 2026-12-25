@@ -142,7 +142,11 @@ class TvRemoteInput {
     _started = true;
     FocusManager.instance.addListener(_onFocus);
     _sub = sync.events.listen(_onEvent, onError: (_) {});
-    _onFocus();
+    // After the frame: the tree is being built, and what had the focus may be
+    // on its way out of it (the PIN pad of the app lock, DSN-054).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_started) _onFocus();
+    });
   }
 
   void dispose() {

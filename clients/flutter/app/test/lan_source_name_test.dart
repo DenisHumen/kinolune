@@ -59,7 +59,7 @@ Future<void> _startSmb(WidgetTester t) async {
   await t.ensureVisible(find.text(en.addSourceTitle).first);
   await t.tap(find.text(en.addSourceTitle).first);
   await settle(t, 6);
-  await t.tap(find.text(en.sourcesTypeSmb));
+  await pickSourceKind(t, SourceType.smb);
   await settle(t, 6);
 }
 
@@ -170,6 +170,9 @@ void main() {
       await t.ensureVisible(find.text(en.sourcesManage));
       await t.tap(find.text(en.sourcesManage));
       await settle(t, 8);
+      await openSourceMenu(t, services.managedSources.last.id);
+      await t.tap(find.byKey(const ValueKey('source-menu-details')));
+      await settle(t, 6);
       expect(find.textContaining('smb://nas.local/Media'), findsWidgets);
       expect(find.textContaining('smb://192.168.1.10/Media'), findsNothing);
     });

@@ -25,6 +25,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/widgets/thing_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -299,21 +300,27 @@ void main() {
           await open(t, formFactor: factor, size: size, lang: lang);
           expect(_key('live-upload-u1'), findsOneWidget);
           expect(find.text(l.liveUploadFrom('Desktop', '41')), findsOneWidget);
+          // The time left is said, not written over the poster (DSN-054).
+          expect(find.textContaining(l.liveUploadEtaSeconds(20)), findsNothing);
           expect(
-            find.textContaining(l.liveUploadEtaSeconds(20)),
-            findsOneWidget,
+            find.bySemanticsLabel(RegExp(l.liveUploadEtaSeconds(20))),
+            findsWidgets,
           );
           expect(find.text('Dune: Part Two'), findsWidgets);
-          // Grey and see-through while it is copied.
-          final grey = t.widget<AnimatedOpacity>(
+          // The poster is there as far as the copy, the ring as well.
+          final shade = t.widget<FractionallySizedBox>(
             find
                 .descendant(
                   of: _key('live-upload-u1'),
-                  matching: find.byType(AnimatedOpacity),
+                  matching: find.byType(FractionallySizedBox),
                 )
                 .first,
           );
-          expect(grey.opacity, lessThan(.5));
+          expect(shade.heightFactor, closeTo(.59, .02));
+          expect(
+            t.widget<ThingPicture>(_key('live-upload-ring-u1')).progress,
+            closeTo(.41, .02),
+          );
           // Somebody watches: the copying device goes to 10 Hz.
           expect(link.watching, isTrue);
           await capture(t, '$form-$lang-copying');
@@ -333,7 +340,7 @@ void main() {
                 .first,
           );
           await settle(t, 3);
-          expect(find.text(l.liveUploadUnavailable), findsOneWidget);
+          expect(find.textContaining(l.liveUploadUnavailable), findsOneWidget);
           for (final m in t.stateList<ScaffoldMessengerState>(
             find.byType(ScaffoldMessenger),
           )) {
@@ -354,15 +361,7 @@ void main() {
           link.remoteRecord(_remote(phase: LiveUploadPhase.done));
           await settle(t, 6);
           expect(find.text(l.liveUploadAdding), findsOneWidget);
-          final normal = t.widget<AnimatedOpacity>(
-            find
-                .descendant(
-                  of: _key('live-upload-u1'),
-                  matching: find.byType(AnimatedOpacity),
-                )
-                .first,
-          );
-          expect(normal.opacity, 1);
+          expect(_key('live-upload-ring-u1'), findsNothing);
           await capture(t, '$form-$lang-done');
         });
       }
@@ -453,7 +452,7 @@ void main() {
         find.text(ru.liveUploadGuessYear('Dune Part Two', '2024')),
         findsOneWidget,
       );
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(_key('live-upload-picker'), findsNothing);
       final card = s.liveUploads.uploads.single;
       expect(_key('live-upload-${card.id}'), findsOneWidget);
       await capture(t, 'desktop-ru-guess');
@@ -509,7 +508,7 @@ void main() {
       // Eight seconds later it is gone, and nothing asked anything.
       await settle(t, 100);
       expect(_key('live-upload-guess'), findsNothing);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(_key('live-upload-picker'), findsNothing);
       expect((await link.records()).single.phase, LiveUploadPhase.done);
     });
   });

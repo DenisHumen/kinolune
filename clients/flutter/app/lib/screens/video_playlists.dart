@@ -21,6 +21,8 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/local_pictures.dart';
 import '../widgets/undo_snack.dart';
+import 'detail_actions.dart'
+    show DetailMenuEntry, DetailMenuSection, DetailMoreButton;
 import 'library_item_menu.dart';
 import 'music/music_widgets.dart';
 import 'music/playlist_io.dart' show askPlaylistName;
@@ -326,52 +328,60 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
     ].fold(0, (a, b) => a + b);
     final started =
         !none && resumePositionMs(entries[_next].progress) > 0 || _nextIsLater;
+    final artUrl = posterOf(context, first) ?? first?.backdropUrl;
+    final artSeed = first?.id ?? 'playlist:${_playlist.id}';
     return MusicPage(
       key: const ValueKey('video-playlist-page'),
       slivers: [
-        SliverPadding(
-          padding: musicPagePadding(d, bottom: 20),
-          sliver: SliverToBoxAdapter(
-            child: MusicPageHeader(
-              art: Artwork(
-                url: posterOf(context, first) ?? first?.backdropUrl,
-                seed: first?.id ?? 'playlist:${_playlist.id}',
-                style: ArtStyle.album,
-              ),
-              overline: switch (_playlist.server) {
-                final server? => l.musicServerPlaylistLabel(server),
-                null => l.musicPlaylistLabel,
-              },
-              title: _playlist.name,
-              facts: [
-                l.libraryPlaylistCount(entries?.length ?? _playlist.itemCount),
-                formatRuntime(l, total),
-              ].where((s) => s.isNotEmpty).join('  ·  '),
-              buttons: [
-                KButton(
-                  key: const ValueKey('video-playlist-play'),
-                  label: started ? l.libraryMenuResume : l.commonPlay,
-                  icon: Icons.play_arrow_rounded,
-                  primary: true,
-                  autofocus: !d.isPhone,
-                  onPressed: none ? null : () => _play(_next),
-                ),
-                if (own) ...[
-                  KButton(
-                    key: const ValueKey('video-playlist-rename'),
-                    label: l.filesRename,
-                    icon: Icons.edit_outlined,
-                    onPressed: _rename,
-                  ),
-                  KButton(
-                    key: const ValueKey('video-playlist-delete'),
-                    label: l.musicSmartDelete,
-                    icon: Icons.delete_outline,
-                    onPressed: _delete,
-                  ),
-                ],
-              ],
+        SliverToBoxAdapter(
+          child: CoverPageHeader(
+            art: Artwork(url: artUrl, seed: artSeed, style: ArtStyle.album),
+            artUrl: artUrl,
+            artSeed: artSeed,
+            overline: switch (_playlist.server) {
+              final server? => l.musicServerPlaylistLabel(server),
+              null => l.musicPlaylistLabel,
+            },
+            title: _playlist.name,
+            facts: [
+              l.libraryPlaylistCount(entries?.length ?? _playlist.itemCount),
+              formatRuntime(l, total),
+            ].where((s) => s.isNotEmpty).join('  ·  '),
+            primary: KButton(
+              key: const ValueKey('video-playlist-play'),
+              label: started ? l.libraryMenuResume : l.commonPlay,
+              icon: Icons.play_arrow_rounded,
+              primary: true,
+              lens: true,
+              expand: CoverHero.stacked(context),
+              autofocus: !d.isPhone,
+              onPressed: none ? null : () => _play(_next),
             ),
+            round: [
+              if (own)
+                DetailMoreButton(
+                  title: _playlist.name,
+                  sections: () => [
+                    DetailMenuSection([
+                      DetailMenuEntry(
+                        key: const ValueKey('video-playlist-rename'),
+                        icon: Icons.edit_outlined,
+                        label: l.filesRename,
+                        onPick: () => unawaited(_rename()),
+                      ),
+                    ]),
+                    DetailMenuSection([
+                      DetailMenuEntry(
+                        key: const ValueKey('video-playlist-delete'),
+                        icon: Icons.delete_outline_rounded,
+                        label: l.musicSmartDelete,
+                        destructive: true,
+                        onPick: () => unawaited(_delete()),
+                      ),
+                    ]),
+                  ],
+                ),
+            ],
           ),
         ),
         if (entries != null && entries.isEmpty)

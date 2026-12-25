@@ -12,7 +12,11 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/k_window.dart';
+import '../widgets/settings_field.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
+import '../theme/kinolune_theme.dart';
 import 'trakt_link.dart';
 import '../widgets/k_overlays.dart';
 
@@ -60,7 +64,7 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
       key: const ValueKey('settings-section-trakt'),
       icon: Icons.sync_alt,
       title: 'Trakt', // l10n-ignore
-      subtitle: l.traktSettingsSubtitle,
+      subtitle: l.traktNotEndorsed,
       children: [
         ValueListenableBuilder<String?>(
           valueListenable: trakt.account,
@@ -86,6 +90,7 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
               );
             }
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SettingsTile(
                   key: const ValueKey('settings-trakt-account'),
@@ -95,24 +100,26 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
                       : l.traktSignedInAs(account),
                   subtitle: l.traktWhatSyncs,
                   subtitleLines: 3,
+                  leading: Icon(
+                    Icons.account_circle_outlined,
+                    size: 32,
+                    color: KColors.textSecondary,
+                  ),
                 ),
                 SettingsTile(
                   key: const ValueKey('settings-trakt-sync'),
                   icon: Icons.sync,
                   title: l.traktSyncNow,
                   trailing: _syncing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
+                      ? const KWaiting()
+                      : const SizedBox.shrink(),
                   onTap: _syncing ? null : () => _sync(trakt),
                 ),
                 SettingsTile(
                   key: const ValueKey('settings-trakt-sign-out'),
                   icon: Icons.logout,
                   title: l.traktSignOut,
+                  trailing: const SizedBox.shrink(),
                   onTap: () async {
                     try {
                       await trakt.signOut();
@@ -128,13 +135,6 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
         // Rare: behind «Дополнительно» of its group (or found by search).
         if (SettingsAdvancedScope.of(context))
           _OwnClient(trakt: trakt, onSaved: () => setState(() {})),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            l.traktNotEndorsed,
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-        ),
       ],
     );
   }
@@ -166,6 +166,25 @@ class _OwnClientState extends State<_OwnClient> {
   final _id = TextEditingController();
   final _secret = TextEditingController();
 
+  /// A field may be kept while the page goes away.
+  late AppLocalizations _l;
+  ScaffoldMessengerState? _messenger;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _l = context.l10n;
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  void _say(String text) {
+    final m = _messenger;
+    if (m == null || !m.mounted) return;
+    m
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   void dispose() {
     _id.dispose();
@@ -173,77 +192,67 @@ class _OwnClientState extends State<_OwnClient> {
     super.dispose();
   }
 
-  Future<void> _save({bool clear = false}) async {
-    final l = context.l10n;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (clear) {
-      _id.clear();
-      _secret.clear();
+  /// The id alone is enough (sign-in with a code needs no secret); a secret
+  /// waits for its id; with both gone the built-in app is back.
+  Future<bool> _keep() async {
+    final id = _id.text.trim(), secret = _secret.text.trim();
+    if (id.isEmpty && (secret.isNotEmpty || !widget.trakt.ownClient)) {
+      return false;
     }
+    return _set(id, secret);
+  }
+
+  Future<bool> _set(String id, String secret) async {
     try {
-      await widget.trakt.setOwnClient(_id.text, _secret.text);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            clear || _id.text.trim().isEmpty
-                ? l.traktOwnClientRemoved
-                : l.traktOwnClientSaved,
-          ),
-        ),
-      );
-      widget.onSaved();
+      await widget.trakt.setOwnClient(id, secret);
+      // Another app: the account of the old one is not signed in there.
+      _say(id.isEmpty ? _l.traktOwnClientRemoved : _l.traktOwnClientSaved);
+      if (mounted) widget.onSaved();
+      return true;
     } on TraktException catch (e) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(traktErrorText(l, e.code))),
-      );
+      _say(traktErrorText(_l, e.code));
+      return false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l.traktOwnClientTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(
-            widget.trakt.ownClient
-                ? l.traktOwnClientInUse
-                : l.traktOwnClientHint,
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const ValueKey('settings-trakt-client-id'),
-            controller: _id,
-            decoration: InputDecoration(labelText: l.traktOwnClientId),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const ValueKey('settings-trakt-client-secret'),
-            controller: _secret,
-            obscureText: true,
-            decoration: InputDecoration(labelText: l.traktOwnClientSecret),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (widget.trakt.ownClient)
-                KButton(
+    final own = widget.trakt.ownClient;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsTile(
+          key: const ValueKey('settings-trakt-own-client'),
+          icon: Icons.key_outlined,
+          title: l.traktOwnClientTitle,
+          subtitle: own ? l.traktOwnClientInUse : l.traktOwnClientHint,
+          subtitleLines: 3,
+          trailing: own
+              ? KButton(
                   label: l.traktOwnClientReset,
-                  onPressed: () => _save(clear: true),
-                ),
-              const SizedBox(width: 8),
-              KButton(label: l.commonSave, primary: true, onPressed: _save),
-            ],
-          ),
-        ],
-      ),
+                  onPressed: () {
+                    _id.clear();
+                    _secret.clear();
+                    unawaited(_set('', ''));
+                  },
+                )
+              : const SizedBox.shrink(),
+        ),
+        SettingsField(
+          fieldKey: const ValueKey('settings-trakt-client-id'),
+          label: l.traktOwnClientId,
+          controller: _id,
+          onSave: _keep,
+        ),
+        SettingsField(
+          fieldKey: const ValueKey('settings-trakt-client-secret'),
+          label: l.traktOwnClientSecret,
+          controller: _secret,
+          secret: true,
+          onSave: _keep,
+        ),
+      ],
     );
   }
 }
@@ -325,54 +334,80 @@ class _SignInDialogState extends State<_SignInDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final login = _login;
     final error = _error;
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('trakt-sign-in'),
-      title: Text(l.traktSignIn),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (error != null)
-              Text(traktErrorText(l, error))
-            else if (login == null)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              )
-            else ...[
-              Text(
-                l.traktSignInSteps(
-                  Uri.parse(login.verificationUrl).host +
-                      Uri.parse(login.verificationUrl).path,
-                ),
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 12),
-              SelectableText(
-                login.userCode,
-                key: const ValueKey('trakt-user-code'),
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  letterSpacing: 4,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              QrCodeView(data: login.qrUrl, size: 180),
-              const SizedBox(height: 12),
-              Text(l.traktSignInWaiting, style: theme.textTheme.bodySmall),
-            ],
-          ],
-        ),
-      ),
+      title: l.traktSignIn,
+      message: error != null
+          ? traktErrorText(l, error)
+          : login == null
+          ? null
+          : l.traktSignInSteps(
+              Uri.parse(login.verificationUrl).host +
+                  Uri.parse(login.verificationUrl).path,
+            ),
       actions: [
-        TextButton(
+        KButton(
+          label: l.commonCancel,
           autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
         ),
+      ],
+      child: error != null
+          ? null
+          : login == null
+          ? const Center(child: KWaiting(size: 52))
+          : _code(context, login),
+    );
+  }
+
+  /// The code is the one large thing of the window; on a low screen the QR
+  /// code stands beside it.
+  Widget _code(BuildContext context, TraktDeviceLogin login) {
+    final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    final low = MediaQuery.sizeOf(context).height < 640;
+    final code = FittedBox(
+      child: SelectableText(
+        login.userCode,
+        key: const ValueKey('trakt-user-code'),
+        style: theme.displayMedium?.copyWith(
+          letterSpacing: 5,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+    final qr = QrCodeView(data: login.qrUrl, size: low ? 140 : 168);
+    final waiting = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const KWaiting(),
+        const SizedBox(width: 10),
+        Flexible(child: Text(l.traktSignInWaiting, style: theme.bodySmall)),
+      ],
+    );
+    if (low) {
+      return Row(
+        children: [
+          qr,
+          const SizedBox(width: 24),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [code, const SizedBox(height: 16), waiting],
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        code,
+        const SizedBox(height: 18),
+        qr,
+        const SizedBox(height: 16),
+        waiting,
       ],
     );
   }

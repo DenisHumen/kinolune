@@ -6,8 +6,11 @@
 // playlists of network tracks can be downloaded for offline (NET-019);
 // playlists of a music server (MUS-012) are marked and not edited here.
 // An album and a track can be deleted from their source (LIB-029): the
-// album menu (album_menu.dart), «Удалить альбом» on the album page and
-// «Удалить» in the track menu.
+// album menu (album_menu.dart), «Удалить альбом» in the «•••» of the album
+// page and «Удалить» in the track menu.
+//
+// DSN-054: every page opens out of the cover that was touched and is lit by
+// it; one white button, the rest are quiet round ones and the «•••» menu.
 
 import 'dart:async';
 
@@ -18,32 +21,38 @@ import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart';
 import '../../services/app_services.dart';
+import '../../shell/film_route.dart' show filmRoute;
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../detail_actions.dart';
 import '../../widgets/local_pictures.dart';
 import 'album_menu.dart';
+import 'music_dialog.dart';
 import 'music_play.dart';
 import 'playlist_io.dart';
 import 'music_widgets.dart';
-import '../../widgets/k_overlays.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/undo_snack.dart';
 import '../media_delete_ui.dart';
 
 void openAlbum(BuildContext context, MusicIndex index, MusicAlbum album) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AlbumScreen(index: index, album: album),
+      filmRoute(
+        context,
+        coverOrigin(album.artSeed),
+        (_) => AlbumScreen(index: index, album: album),
       ),
     );
 
 void openArtist(BuildContext context, MusicIndex index, MusicArtist artist) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ArtistScreen(index: index, artist: artist),
+      filmRoute(
+        context,
+        artistOrigin(artist.name),
+        (_) => ArtistScreen(index: index, artist: artist),
       ),
     );
 
@@ -56,8 +65,10 @@ void openTrackList(
   String? coverUrl,
   String? artSeed,
 }) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => TrackListScreen(
+  filmRoute(
+    context,
+    coverOrigin(artSeed ?? title),
+    (_) => TrackListScreen(
       overline: overline,
       title: title,
       tracks: tracks,
@@ -240,51 +251,49 @@ Future<void> showAddToMusicPlaylist(
   if (!context.mounted) return;
   final l = context.l10n;
   final name = TextEditingController();
-  final chosen = await showKDialog<Object>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l.musicAddToPlaylist),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!playlists.any((p) => !p.fromServer))
-                Text(l.musicPlaylistsEmpty),
-              // MUS-012: a server's playlist is changed on the server.
-              for (final p in playlists.where((p) => !p.fromServer))
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.queue_music),
-                  title: Text(p.name),
-                  subtitle: Text(l.musicPlaylistTrackCount(p.trackCount)),
-                  onTap: () => Navigator.pop(context, p),
-                ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('track-playlist-name'),
-                controller: name,
-                // Nothing to pick: the name is the only way on.
-                autofocus: !playlists.any((p) => !p.fromServer),
-                decoration: InputDecoration(labelText: l.libraryPlaylistName),
-                onSubmitted: (v) => Navigator.pop(context, v.trim()),
+  final own = [
+    for (final p in playlists)
+      // MUS-012: a server's playlist is changed on the server.
+      if (!p.fromServer) p,
+  ];
+  final chosen = await showMusicDialog<Object>(
+    context,
+    (context) => MusicDialog(
+      title: l.musicAddToPlaylist,
+      action: l.libraryPlaylistCreate,
+      onAction: () => Navigator.pop(context, name.text.trim()),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (own.isEmpty)
+            Text(
+              l.musicPlaylistsEmpty,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          for (final p in own)
+            TrackRow(
+              key: ValueKey('music-add-to-${p.id}'),
+              title: p.name,
+              subtitle: l.musicPlaylistTrackCount(p.trackCount),
+              art: PlaylistCovers(
+                music: music,
+                playlist: p,
+                builder: (covers) => PlaylistArt(name: p.name, covers: covers),
               ),
-            ],
+              onTap: () => Navigator.pop(context, p),
+            ),
+          const SizedBox(height: 14),
+          MusicField(
+            fieldKey: const ValueKey('track-playlist-name'),
+            name: l.libraryPlaylistNew,
+            controller: name,
+            // Nothing to pick: the name is the only way on.
+            autofocus: own.isEmpty,
+            onSubmitted: (v) => Navigator.pop(context, v.trim()),
           ),
-        ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, name.text.trim()),
-          child: Text(l.libraryPlaylistCreate),
-        ),
-      ],
     ),
   );
   name.dispose();
@@ -314,32 +323,60 @@ Future<void> showAddToMusicPlaylist(
     );
 }
 
-List<Widget> _playButtons(
+/// «Слушать»: the one white button of a page of music.
+Widget _playButton(
   BuildContext context,
   List<MusicTrack> tracks, {
-  bool autofocus = false,
   String? source,
 }) {
-  final l = context.l10n;
-  return [
-    KButton(
-      label: l.musicPlay,
-      icon: Icons.play_arrow_rounded,
-      primary: true,
-      autofocus: autofocus,
-      onPressed: tracks.isEmpty
-          ? null
-          : () => playMusic(context, tracks, source: source),
-    ),
-    KButton(
-      label: l.commonShuffle,
-      icon: Icons.shuffle,
-      onPressed: tracks.isEmpty
-          ? null
-          : () => playMusic(context, tracks, shuffle: true, source: source),
-    ),
-  ];
+  final d = KDensity.of(context);
+  return KButton(
+    key: const ValueKey('music-play'),
+    label: context.l10n.musicPlay,
+    icon: Icons.play_arrow_rounded,
+    primary: true,
+    lens: true,
+    expand: CoverHero.stacked(context),
+    autofocus: !d.isPhone,
+    onPressed: tracks.isEmpty
+        ? null
+        : () => playMusic(context, tracks, source: source),
+  );
 }
+
+Widget _shuffleButton(
+  BuildContext context,
+  List<MusicTrack> tracks, {
+  String? source,
+}) => DetailRoundButton(
+  key: const ValueKey('music-shuffle'),
+  icon: Icons.shuffle_rounded,
+  label: context.l10n.commonShuffle,
+  onPressed: tracks.isEmpty
+      ? null
+      : () => playMusic(context, tracks, shuffle: true, source: source),
+);
+
+/// «Следующими» and «В очередь» of a «•••» menu.
+DetailMenuSection _queueSection(
+  BuildContext context,
+  List<MusicTrack> tracks,
+) => DetailMenuSection([
+  if (tracks.isNotEmpty) ...[
+    DetailMenuEntry(
+      key: const ValueKey('music-more-next'),
+      icon: Icons.playlist_play_rounded,
+      label: context.l10n.musicPlayNext,
+      onPick: () => queueMusic(context, tracks, next: true),
+    ),
+    DetailMenuEntry(
+      key: const ValueKey('music-more-queue'),
+      icon: Icons.queue_music_rounded,
+      label: context.l10n.musicAddToQueue,
+      onPick: () => queueMusic(context, tracks, next: false),
+    ),
+  ],
+]);
 
 class AlbumScreen extends StatelessWidget {
   const AlbumScreen({super.key, required this.index, required this.album});
@@ -361,65 +398,65 @@ class AlbumScreen extends StatelessWidget {
         if (a.key != album.key) a,
     ];
     final discs = album.isMultiDisc ? album.discs : const [1];
+    final title = albumTitle(l, album);
+    final artUrl = coverOf(context, album.artItem, album.artUrl);
     return MusicPage(
       slivers: [
-        SliverPadding(
-          padding: musicPagePadding(d, bottom: 24),
-          sliver: SliverToBoxAdapter(
-            child: MusicPageHeader(
-              art: Artwork(
-                url: coverOf(context, album.artItem, album.artUrl),
-                seed: album.artSeed,
-                style: ArtStyle.album,
-              ),
-              overline: switch (album.albumType) {
-                'Single' => l.musicSingleLabel,
-                'EP' => l.musicEpLabel,
-                _ => l.musicAlbumLabel,
-              },
-              title: albumTitle(l, album),
-              facts: [
-                albumArtist(l, album),
-                if (album.year != null) '${album.year}',
-                l.musicTrackCount(tracks.length),
-                formatRuntime(l, album.durationMs),
-              ].where((s) => s.isNotEmpty).join('  ·  '),
-              // META-021: MusicBrainz genres, label and first release.
-              details: [
-                if (album.genres.isNotEmpty) album.genres.join(', '),
-                ?album.label,
-                if (album.originalYear != null &&
-                    album.year != null &&
-                    album.originalYear! < album.year!)
-                  l.musicFirstReleased(album.originalYear!),
-              ].join('  ·  '),
-              badges: [
-                if (format != null) FormatBadge(format, hiRes: album.isHiRes),
-              ],
-              buttons: [
-                ..._playButtons(
-                  context,
-                  tracks,
-                  autofocus: !d.isPhone,
-                  source: albumTitle(l, album),
-                ),
-                if (artist != null && !d.isTv)
-                  KButton(
-                    label: artist.name,
-                    icon: Icons.person_outline,
-                    onPressed: () => openArtist(context, index, artist),
-                  ),
-                // NET-019: the album's network tracks on the device.
-                ?offlineListButton(
-                  context,
-                  key: const ValueKey('music-album-download'),
-                  label: l.offlineDownloadAlbum,
-                  items: [for (final t in tracks) t.item],
-                ),
-                // LIB-029: every track of the album, after a confirmation.
-                _AlbumDeleteButton(album: album),
-              ],
+        SliverToBoxAdapter(
+          child: CoverPageHeader(
+            art: Artwork(
+              url: artUrl,
+              seed: album.artSeed,
+              style: ArtStyle.album,
             ),
+            artUrl: artUrl,
+            artSeed: album.artSeed,
+            // «Album» goes without saying.
+            overline: switch (album.albumType) {
+              'Single' => l.musicSingleLabel,
+              'EP' => l.musicEpLabel,
+              _ => null,
+            },
+            title: title,
+            link: HeaderLink(
+              key: const ValueKey('music-album-artist'),
+              label: albumArtist(l, album),
+              // On a TV the way is in «•••»: one more stop above the button
+              // would stand in the way of the remote.
+              onTap: artist == null || d.isTv
+                  ? null
+                  : () => openArtist(context, index, artist),
+            ),
+            facts: [
+              if (album.year != null) '${album.year}',
+              l.musicTrackCount(tracks.length),
+              formatRuntime(l, album.durationMs),
+            ].where((s) => s.isNotEmpty).join('  ·  '),
+            // META-021: MusicBrainz genres, label and first release.
+            details: [
+              if (album.genres.isNotEmpty) album.genres.join(', '),
+              ?album.label,
+              if (album.originalYear != null &&
+                  album.year != null &&
+                  album.originalYear! < album.year!)
+                l.musicFirstReleased(album.originalYear!),
+            ].join('  ·  '),
+            badges: [
+              if (format != null) FormatBadge(format, hiRes: album.isHiRes),
+            ],
+            primary: _playButton(context, tracks, source: title),
+            round: [
+              _shuffleButton(context, tracks, source: title),
+              // NET-019: the album's network tracks on the device.
+              ?offlineListButton(
+                context,
+                key: const ValueKey('music-album-download'),
+                label: l.offlineDownloadAlbum,
+                items: [for (final t in tracks) t.item],
+                round: true,
+              ),
+              _AlbumMore(index: index, album: album, artist: artist),
+            ],
           ),
         ),
         for (final disc in discs) ...[
@@ -432,12 +469,6 @@ class AlbumScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(10, 16, 10, 6),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.album_outlined,
-                        size: 18,
-                        color: KColors.accent,
-                      ),
-                      const SizedBox(width: 8),
                       Text(
                         l.musicDisc(disc),
                         style: Theme.of(context).textTheme.titleSmall,
@@ -462,7 +493,8 @@ class AlbumScreen extends StatelessWidget {
                           tracks[i].artists.length > 1 ||
                               tracks[i].artist != album.artist
                           ? tracks[i].artists.join(', ')
-                          : null,
+                          // The artist of the album stands under its title.
+                          : '',
                     ),
               ],
             ),
@@ -500,44 +532,44 @@ class ArtistScreen extends StatelessWidget {
     final info = artist.info;
     final begin = info?.beginYear;
     final end = info?.endYear;
+    final artUrl = coverOf(context, artist.artItem, artist.artUrl);
     return MusicPage(
       slivers: [
-        SliverPadding(
-          padding: musicPagePadding(d, bottom: 8),
-          sliver: SliverToBoxAdapter(
-            child: MusicPageHeader(
-              art: ClipOval(
-                child: Artwork(
-                  url: coverOf(context, artist.artItem, artist.artUrl),
-                  seed: artist.artSeed,
-                  style: ArtStyle.album,
-                ),
-              ),
-              overline: l.musicArtistLabel,
-              title: artist.name,
-              facts: [
-                l.musicAlbumCount(artist.albums.length),
-                l.musicTrackCount(artist.tracks.length),
-              ].join('  ·  '),
-              // META-021: MusicBrainz type, country, years and genres.
-              details: info == null
-                  ? null
-                  : [
-                      if (info.isGroup) l.musicArtistGroup,
-                      ?info.country,
-                      if (begin != null && end != null)
-                        l.musicArtistYears(begin, end)
-                      else if (begin != null)
-                        l.musicArtistSince(begin),
-                      if (info.genres.isNotEmpty) info.genres.join(', '),
-                    ].join('  ·  '),
-              buttons: _playButtons(
-                context,
-                artist.tracks,
-                autofocus: !d.isPhone,
-                source: artist.name,
-              ),
+        SliverToBoxAdapter(
+          child: CoverPageHeader(
+            circle: true,
+            art: Artwork(
+              url: artUrl,
+              seed: artist.artSeed,
+              style: ArtStyle.album,
             ),
+            artUrl: artUrl,
+            artSeed: artist.artSeed,
+            title: artist.name,
+            facts: [
+              l.musicAlbumCount(artist.albums.length),
+              l.musicTrackCount(artist.tracks.length),
+            ].join('  ·  '),
+            // META-021: MusicBrainz type, country, years and genres.
+            details: info == null
+                ? null
+                : [
+                    if (info.isGroup) l.musicArtistGroup,
+                    ?info.country,
+                    if (begin != null && end != null)
+                      l.musicArtistYears(begin, end)
+                    else if (begin != null)
+                      l.musicArtistSince(begin),
+                    if (info.genres.isNotEmpty) info.genres.join(', '),
+                  ].join('  ·  '),
+            primary: _playButton(context, artist.tracks, source: artist.name),
+            round: [
+              _shuffleButton(context, artist.tracks, source: artist.name),
+              DetailMoreButton(
+                title: artist.name,
+                sections: () => [_queueSection(context, artist.tracks)],
+              ),
+            ],
           ),
         ),
         if (popular.isNotEmpty)
@@ -601,7 +633,9 @@ class TrackListScreen extends StatelessWidget {
     required this.artSeed,
     this.artItem,
     this.coverUrl,
-    this.actions = const [],
+    this.art,
+    this.round = const [],
+    this.more = const [],
     this.onRemove,
     this.empty,
   });
@@ -615,8 +649,14 @@ class TrackListScreen extends StatelessWidget {
   final String? coverUrl;
   final String artSeed;
 
-  /// More header buttons after Play and Shuffle (a playlist's export…).
-  final List<Widget> actions;
+  /// Instead of that cover, which still lights the page.
+  final Widget? art;
+
+  /// More round buttons after Shuffle (a playlist's download).
+  final List<Widget> round;
+
+  /// More of the «•••» menu (export, the rules of a smart playlist).
+  final List<DetailMenuSection> more;
 
   /// Takes a track out of the list (the user's own playlist).
   final ValueChanged<MusicTrack>? onRemove;
@@ -629,33 +669,31 @@ class TrackListScreen extends StatelessWidget {
     final d = KDensity.of(context);
     final l = context.l10n;
     final total = tracks.fold<int>(0, (s, t) => s + (t.item.durationMs ?? 0));
+    final artUrl = posterOf(context, artItem) ?? coverUrl;
     return MusicPage(
       slivers: [
-        SliverPadding(
-          padding: musicPagePadding(d, bottom: 20),
-          sliver: SliverToBoxAdapter(
-            child: MusicPageHeader(
-              art: Artwork(
-                url: posterOf(context, artItem) ?? coverUrl,
-                seed: artSeed,
-                style: ArtStyle.album,
+        SliverToBoxAdapter(
+          child: CoverPageHeader(
+            art:
+                art ??
+                Artwork(url: artUrl, seed: artSeed, style: ArtStyle.album),
+            artUrl: artUrl,
+            artSeed: artSeed,
+            overline: overline,
+            title: title,
+            facts: [
+              l.musicTrackCount(tracks.length),
+              formatRuntime(l, total),
+            ].where((s) => s.isNotEmpty).join('  ·  '),
+            primary: _playButton(context, tracks, source: title),
+            round: [
+              _shuffleButton(context, tracks, source: title),
+              ...round,
+              DetailMoreButton(
+                title: title,
+                sections: () => [_queueSection(context, tracks), ...more],
               ),
-              overline: overline,
-              title: title,
-              facts: [
-                l.musicTrackCount(tracks.length),
-                formatRuntime(l, total),
-              ].where((s) => s.isNotEmpty).join('  ·  '),
-              buttons: [
-                ..._playButtons(
-                  context,
-                  tracks,
-                  autofocus: !d.isPhone,
-                  source: title,
-                ),
-                ...actions,
-              ],
-            ),
+            ],
           ),
         ),
         if (empty case final text? when tracks.isEmpty)
@@ -693,10 +731,14 @@ class MusicPlaylistScreen extends StatefulWidget {
     super.key,
     required this.index,
     required this.playlist,
+    this.covers,
   });
 
   final MusicIndex index;
   final MusicPlaylist playlist;
+
+  /// The covers its card had: the page opens out of them.
+  final List<CoverArt>? covers;
 
   @override
   State<MusicPlaylistScreen> createState() => _MusicPlaylistScreenState();
@@ -707,6 +749,7 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
   late final _byId = {for (final t in widget.index.tracks) t.id: t};
   late MusicPlaylist _playlist = widget.playlist;
   List<MusicTrack> _tracks = const [];
+  List<LibraryItem>? _items;
   StreamSubscription<List<MusicPlaylist>>? _changes;
   int _load = 0;
   bool _loaded = false;
@@ -736,6 +779,7 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
     if (!mounted || load != _load) return;
     setState(() {
       _loaded = true;
+      _items = items;
       _tracks = [for (final i in items) _byId[i.id] ?? MusicTrack.fromItem(i)];
     });
   }
@@ -800,6 +844,10 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final tracks = _tracks;
+    final covers = switch (_items) {
+      final items? => playlistCovers(items, context),
+      null => widget.covers,
+    };
     final own = !_playlist.fromServer;
     return TrackListScreen(
       overline: switch (_playlist.server) {
@@ -808,61 +856,76 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
       },
       title: _playlist.name,
       tracks: tracks,
-      artItem: tracks.firstOrNull?.item,
-      artSeed: tracks.isEmpty ? _playlist.name : tracks.first.folder,
+      art: PlaylistArt(name: _playlist.name, covers: covers),
+      coverUrl: covers?.firstOrNull?.url ?? kDemoArtScheme,
+      artSeed: covers?.firstOrNull?.seed ?? _playlist.name,
       onRemove: own ? _removeTrack : null,
       empty: !_loaded
           ? null
           : own
           ? l.musicPlaylistEmptyHint
           : l.musicPlaylistEmpty,
-      actions: [
+      round: [
         ?offlineListButton(
           context,
           key: const ValueKey('music-playlist-download'),
           label: l.offlineDownloadPlaylist,
           items: [for (final t in tracks) t.item],
+          round: true,
         ),
-        KButton(
-          key: const ValueKey('music-playlist-export'),
-          label: l.musicM3uExport,
-          icon: Icons.file_upload_outlined,
-          onPressed: tracks.isEmpty
-              ? null
-              : () => exportM3u(context, _playlist.name, tracks),
-        ),
-        if (own) ...[
-          KButton(
-            key: const ValueKey('music-playlist-rename'),
-            label: l.filesRename,
-            icon: Icons.edit_outlined,
-            onPressed: _rename,
+      ],
+      more: [
+        DetailMenuSection([
+          if (own)
+            DetailMenuEntry(
+              key: const ValueKey('music-playlist-rename'),
+              icon: Icons.edit_outlined,
+              label: l.filesRename,
+              onPick: () => unawaited(_rename()),
+            ),
+          DetailMenuEntry(
+            key: const ValueKey('music-playlist-export'),
+            icon: Icons.file_upload_outlined,
+            label: l.musicM3uExport,
+            enabled: tracks.isNotEmpty,
+            onPick: () => exportM3u(context, _playlist.name, tracks),
           ),
-          KButton(
-            key: const ValueKey('music-playlist-delete'),
-            label: l.musicSmartDelete,
-            icon: Icons.delete_outline,
-            onPressed: _delete,
-          ),
-        ],
+        ]),
+        if (own)
+          DetailMenuSection([
+            DetailMenuEntry(
+              key: const ValueKey('music-playlist-delete'),
+              icon: Icons.delete_outline_rounded,
+              label: l.musicSmartDelete,
+              destructive: true,
+              onPick: () => unawaited(_delete()),
+            ),
+          ]),
       ],
     );
   }
 }
 
-/// «Удалить альбом» on the album page (LIB-029): shown once the source of
-/// the tracks is known to be writable (not on a kid profile); after the
-/// delete the page closes.
-class _AlbumDeleteButton extends StatefulWidget {
-  const _AlbumDeleteButton({required this.album});
+/// «•••» of the album page: the queue, the artist (a TV has no link under
+/// the title) and «Удалить альбом» (LIB-029): there once the source of the
+/// tracks is known to be writable (not on a kid profile), last and red;
+/// after the delete the page closes.
+class _AlbumMore extends StatefulWidget {
+  const _AlbumMore({
+    required this.index,
+    required this.album,
+    required this.artist,
+  });
 
+  final MusicIndex index;
   final MusicAlbum album;
+  final MusicArtist? artist;
 
   @override
-  State<_AlbumDeleteButton> createState() => _AlbumDeleteButtonState();
+  State<_AlbumMore> createState() => _AlbumMoreState();
 }
 
-class _AlbumDeleteButtonState extends State<_AlbumDeleteButton> {
+class _AlbumMoreState extends State<_AlbumMore> {
   bool _deletable = false;
 
   @override
@@ -881,12 +944,32 @@ class _AlbumDeleteButtonState extends State<_AlbumDeleteButton> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_deletable) return const SizedBox.shrink();
-    return KButton(
-      key: albumDeleteKey,
-      icon: Icons.delete_forever_outlined,
-      label: context.l10n.libraryDeleteAlbum,
-      onPressed: _delete,
+    final l = context.l10n;
+    final artist = widget.artist;
+    return DetailMoreButton(
+      title: albumTitle(l, widget.album),
+      sections: () => [
+        _queueSection(context, widget.album.tracks),
+        DetailMenuSection([
+          if (artist != null)
+            DetailMenuEntry(
+              key: const ValueKey('music-more-artist'),
+              icon: Icons.person_outline,
+              label: l.musicGoToArtist,
+              onPick: () => openArtist(context, widget.index, artist),
+            ),
+        ]),
+        DetailMenuSection([
+          if (_deletable)
+            DetailMenuEntry(
+              key: albumDeleteKey,
+              icon: Icons.delete_forever_outlined,
+              label: l.libraryDeleteAlbum,
+              destructive: true,
+              onPick: _delete,
+            ),
+        ]),
+      ],
     );
   }
 }

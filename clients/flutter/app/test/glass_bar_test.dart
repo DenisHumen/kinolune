@@ -111,6 +111,21 @@ void main() {
     });
   }
 
+  testWidgets('a tab with too little to scroll has its title whole', (t) async {
+    const size = Size(1280, 800);
+    await _show(t, await demoServices(), size, section: Section.music);
+    final shell = _shell(t);
+    final albums = find.byKey(const ValueKey('music-section-albums'));
+    await t.dragFrom(size.center(Offset.zero), const Offset(0, -90));
+    await settle(t, 6);
+    expect(shell.barsOver.value, isTrue);
+    await t.tap(albums);
+    await settle(t, 14);
+    expect(shell.barsOver.value, isFalse);
+    expect(shell.barsBack.value, isFalse);
+    await _close(t);
+  });
+
   testWidgets('the shade over a scrolled list stays while a film grows', (
     t,
   ) async {
@@ -426,9 +441,10 @@ void main() {
     expect(t.widget<KLens>(lens).lit, isTrue);
     final node = FocusManager.instance.primaryFocus;
     // The button goes down on the page: the focus is still in the bar, and is
-    // not drawn any more.
+    // not drawn any more. At the empty edge: held on a track it would open
+    // the menu of the track.
     final mouse = await t.startGesture(
-      const Offset(700, 895),
+      const Offset(6, 500),
       kind: PointerDeviceKind.mouse,
     );
     await settle(t, 6);

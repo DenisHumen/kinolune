@@ -22,7 +22,12 @@ class ArtRoomSource extends StatefulWidget {
     required this.posterUrl,
     required this.seed,
     required this.child,
+    this.ceiling,
   });
+
+  /// The brightest light the page takes; null: [roomCeiling]. A page whose
+  /// words are all large or nearly white may be lit more (what is playing).
+  final double? ceiling;
 
   final String? backdropUrl;
   final String? posterUrl;
@@ -96,20 +101,50 @@ class _ArtRoomSourceState extends State<ArtRoomSource> {
   Widget build(BuildContext context) {
     final child = HeroGlare(glare: _glare, child: widget.child);
     final url = widget._url;
+    final ceiling = widget.ceiling ?? roomCeiling;
+    // The same picture under another ceiling is another light.
+    Object art(Object of) => widget.ceiling == null ? of : (of, ceiling);
     if (url == null) {
       final colour = widget._colour;
       return KRoomSource(
-        art: colour,
-        peek: (aspect) => PaRoomField.peek(colour, aspect, roomCeiling),
-        load: (aspect) => PaRoomField.solid(colour, aspect, roomCeiling),
+        art: art(colour),
+        peek: (aspect) => PaRoomField.peek(colour, aspect, ceiling),
+        load: (aspect) => PaRoomField.solid(colour, aspect, ceiling),
         child: child,
       );
     }
     return KRoomSource(
-      art: url,
-      peek: (aspect) => PaRoomField.peek(url, aspect, roomCeiling),
-      load: (aspect) => PaRoomField.load(url, _image(url), aspect, roomCeiling),
+      art: art(url),
+      peek: (aspect) => PaRoomField.peek(url, aspect, ceiling),
+      load: (aspect) => PaRoomField.load(url, _image(url), aspect, ceiling),
       child: child,
     );
   }
+}
+
+/// Something of one [colour] as the lamp of its page (DSN-054): a person's
+/// disc, the glass moon of a page without films. The same room as a film's,
+/// only the lamp is small and round.
+class ColourRoomSource extends StatelessWidget {
+  const ColourRoomSource({
+    super.key,
+    required this.colour,
+    required this.child,
+    this.place,
+  });
+
+  final Color colour;
+
+  /// Another place in the page is another light: it is cross-faded there
+  /// instead of jumping after its lamp.
+  final Object? place;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => KRoomSource(
+    art: (colour, place),
+    peek: (aspect) => PaRoomField.peekLamp(colour, aspect, roomCeiling),
+    load: (aspect) => PaRoomField.lamp(colour, aspect, roomCeiling),
+    child: child,
+  );
 }

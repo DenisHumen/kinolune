@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -85,6 +86,7 @@ class PinPad extends StatefulWidget {
     required this.title,
     required this.onSubmit,
     this.subtitle,
+    this.head,
     this.limiter,
     this.onCancel,
     this.wrongMessage,
@@ -96,6 +98,9 @@ class PinPad extends StatefulWidget {
 
   final String title;
   final String? subtitle;
+
+  /// Whose PIN it is, over the title: a person's disc. A lock without it.
+  final Widget? head;
 
   /// Checks the PIN. On [PinCheck.ok] the caller moves on; the pad clears.
   final Future<PinCheck> Function(String pin) onSubmit;
@@ -120,7 +125,7 @@ class PinPad extends StatefulWidget {
   State<PinPad> createState() => _PinPadState();
 }
 
-class _PinPadState extends State<PinPad> {
+class _PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
   String _pin = '';
   late String? _error = widget.initialError;
   bool _busy = false;
@@ -129,6 +134,13 @@ class _PinPadState extends State<PinPad> {
   /// presses the focused key instead).
   bool _typed = false;
   Timer? _tick;
+
+  /// «No»: the dots shake their head once.
+  late final _no = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+    value: 1,
+  );
 
   /// The "1" key: focused when the pad appears ([PinPad.autofocus]), also
   /// when another part of the screen held the focus before.
@@ -173,6 +185,7 @@ class _PinPadState extends State<PinPad> {
     widget.limiter?.removeListener(_onLimiter);
     _tick?.cancel();
     _firstKey.dispose();
+    _no.dispose();
     super.dispose();
   }
 
@@ -234,6 +247,9 @@ class _PinPadState extends State<PinPad> {
               : (widget.wrongMessage ?? l.profilesPinWrong),
       };
     });
+    if (r != PinCheck.ok && !PaMotion.of(context).reduceMotion) {
+      unawaited(_no.forward(from: 0));
+    }
     _onLimiter();
   }
 
@@ -276,46 +292,35 @@ class _PinPadState extends State<PinPad> {
     f();
   }
 
-  static const _dot = 14.0, _statusHeight = 40.0;
-
-  /// The size of a key on a TV: [_tvKey], or what leaves all four rows in
-  /// view. Cancel under them may need a scroll; Back does the same.
-  double _tvKeySize(BuildContext context) {
-    final room = _PinRoom.of(context);
-    if (room == null || !room.height.isFinite) return _tvKey;
-    final text = Theme.of(context).textTheme;
-    double heightOf(String s, TextStyle? style) {
-      final painter = TextPainter(
-        text: TextSpan(text: s, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: math.max(0, room.width));
-      final height = painter.height;
-      painter.dispose();
-      return height;
-    }
-
-    final subtitle = widget.subtitle;
-    final above =
-        heightOf(widget.title, text.titleLarge) +
-        (subtitle == null ? 0 : 6 + heightOf(subtitle, text.bodySmall)) +
-        _tvAboveDots +
-        _dot +
-        _belowDots +
-        _statusHeight;
-    return ((room.height - above) / 4 - _tvGap).clamp(_tvSmallKey, _tvKey);
-  }
-
-  static const _tvKey = 60.0, _tvSmallKey = 32.0, _tvGap = 10.0;
-  static const _tvAboveDots = 14.0, _belowDots = 10.0;
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth));
+
+  Widget _build(BuildContext context, double width) {
     final l = context.l10n;
     final theme = Theme.of(context);
     final d = KDensity.of(context);
-    final keySize = d.isTv ? _tvKeySize(context) : (d.isPhone ? 68.0 : 56.0);
-    final gap = d.isTv ? _tvGap : 12.0;
+    final height = MediaQuery.sizeOf(context).height;
+    // Low and wide (a TV, a phone on its side): the words beside the keys,
+    // nothing to scroll.
+    final beside = height < 620 && width >= 520;
+    final gap = d.isTv ? 12.0 : 14.0;
+    final room = switch (_PinRoom.of(context)?.height) {
+      final h? when h.isFinite => h,
+      _ => height - 100,
+    };
+    // As large as the hand and the window like it, never under a fingertip.
+    final keySize = math
+        .min(
+          d.isTv ? 68.0 : (d.isPhone ? 76.0 : 64.0),
+          math.min(
+            (width - 2 * gap) / 3,
+            (room - (beside ? 0 : 250)) / 4 - gap,
+          ),
+        )
+        // BUG-257: a TV with a large interface has little room, and a remote
+        // needs no fingertip: all four rows are in view.
+        .clamp(d.isTv ? 32.0 : 48.0, 76.0);
     final locked = _locked;
     final remaining = widget.limiter?.remaining ?? Duration.zero;
     final status = locked
@@ -356,23 +361,116 @@ class _PinPadState extends State<PinPad> {
 
     Widget digit(String n) => key(n, label: n, onTap: () => _add(n));
 
-    final dots = Row(
-      key: const ValueKey('pin-dots'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < (_pin.length < 4 ? 4 : _pin.length); i++)
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            width: _dot,
-            height: _dot,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: i < _pin.length ? KColors.textPrimary : Colors.transparent,
-              border: Border.all(color: KColors.textSecondary, width: 1.5),
+    final dots = AnimatedBuilder(
+      animation: _no,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(
+          math.sin(_no.value * math.pi * 5) * 10 * (1 - _no.value),
+          0,
+        ),
+        child: child,
+      ),
+      child: Row(
+        key: const ValueKey('pin-dots'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < math.max(4, _pin.length); i++)
+            _PinDot(full: i < _pin.length),
+        ],
+      ),
+    );
+
+    List<Widget> words({required bool centred}) {
+      final align = centred ? TextAlign.center : TextAlign.start;
+      return [
+        widget.head ??
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: KColors.overlay(.08),
+              ),
+              child: Icon(
+                Icons.lock_outline_rounded,
+                size: 26,
+                color: KColors.textPrimary,
+              ),
+            ),
+        const SizedBox(height: 16),
+        Semantics(
+          header: true,
+          child: Text(
+            widget.title,
+            textAlign: align,
+            style: theme.textTheme.headlineSmall,
+          ),
+        ),
+        if (widget.subtitle != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            widget.subtitle!,
+            textAlign: align,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: KColors.textSecondary,
             ),
           ),
+        ],
+        SizedBox(height: d.isTv ? 18 : 22),
+        Semantics(
+          label: l.profilesPinEntered(_pin.length),
+          child: ExcludeSemantics(
+            // The first dot stands where the words begin.
+            child: Transform.translate(
+              offset: Offset(centred ? 0 : -7, 0),
+              child: dots,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        // The pad does not jump when something is said here; large text
+        // takes what it needs.
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: status == null
+              ? null
+              : Text(
+                  status,
+                  key: ValueKey(locked ? 'pin-locked' : 'pin-error'),
+                  textAlign: align,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: KColors.statusWarning,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+        ),
+      ];
+    }
+
+    final keys = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        row([digit('1'), digit('2'), digit('3')]),
+        row([digit('4'), digit('5'), digit('6')]),
+        row([digit('7'), digit('8'), digit('9')]),
+        row([
+          key('back', icon: Icons.backspace_outlined, onTap: _erase),
+          digit('0'),
+          key(
+            'ok',
+            icon: Icons.check_rounded,
+            onTap: () => unawaited(_submit()),
+          ),
+        ]),
       ],
     );
+    final cancel = widget.onCancel == null
+        ? null
+        : KButton(
+            key: const ValueKey('pin-cancel'),
+            label: l.commonCancel,
+            onPressed: widget.onCancel,
+          );
 
     // Not focusable itself: it only hears the keys of the pad's keys.
     return Focus(
@@ -380,61 +478,73 @@ class _PinPadState extends State<PinPad> {
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: FocusTraversalGroup(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget.title,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge,
-            ),
-            if (widget.subtitle != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                widget.subtitle!,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-            SizedBox(height: d.isTv ? _tvAboveDots : 20),
-            Semantics(
-              label: l.profilesPinEntered(_pin.length),
-              child: ExcludeSemantics(child: dots),
-            ),
-            const SizedBox(height: _belowDots),
-            SizedBox(
-              height: _statusHeight,
-              child: status == null
-                  ? null
-                  : Text(
-                      status,
-                      key: ValueKey(locked ? 'pin-locked' : 'pin-error'),
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: KColors.statusWarning,
-                      ),
+        child: Builder(
+          builder: (context) {
+            if (beside) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 250,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ...words(centred: false),
+                        if (cancel != null) ...[
+                          const SizedBox(height: 8),
+                          cancel,
+                        ],
+                      ],
                     ),
-            ),
-            row([digit('1'), digit('2'), digit('3')]),
-            row([digit('4'), digit('5'), digit('6')]),
-            row([digit('7'), digit('8'), digit('9')]),
-            row([
-              key('back', icon: Icons.backspace_outlined, onTap: _erase),
-              digit('0'),
-              key(
-                'ok',
-                icon: Icons.check_rounded,
-                onTap: () => unawaited(_submit()),
-              ),
-            ]),
-            if (widget.onCancel != null)
-              TextButton(
-                key: const ValueKey('pin-cancel'),
-                onPressed: widget.onCancel,
-                child: Text(l.commonCancel),
-              ),
-          ],
+                  ),
+                  const SizedBox(width: 36),
+                  keys,
+                ],
+              );
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...words(centred: true),
+                const SizedBox(height: 8),
+                keys,
+                if (cancel != null) ...[const SizedBox(height: 4), cancel],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// A place for a digit: it fills on a spring.
+class _PinDot extends StatelessWidget {
+  const _PinDot({required this.full});
+
+  final bool full;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = PaMotion.of(context).reduceMotion;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 7),
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: KColors.textSecondary, width: 1.5),
+      ),
+      child: AnimatedScale(
+        scale: full ? 1.25 : 0,
+        duration: still ? Duration.zero : const Duration(milliseconds: 260),
+        curve: full ? Curves.easeOutBack : Curves.easeOut,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: KColors.textPrimary,
+          ),
         ),
       ),
     );
@@ -481,14 +591,19 @@ class _PinKey extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: focused ? KColors.focusFill : KColors.bgElevated2,
+            color: focused ? KColors.focusFill : KColors.overlay(.09),
           ),
           child: label != null
               // BUG-324: the key has its name, the digit would double it.
               ? ExcludeSemantics(
                   child: Text(
                     label!,
-                    style: theme.textTheme.headlineSmall?.copyWith(color: fg),
+                    textScaler: MediaQuery.textScalerOf(context)
+                        .clamp(maxScaleFactor: 1.4),
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 )
               : Icon(icon, color: fg, size: size * .4),
@@ -504,6 +619,7 @@ Future<bool> showPinDialog(
   BuildContext context, {
   required String title,
   String? subtitle,
+  Widget? head,
   required Future<PinCheck> Function(String pin) check,
   PinAttemptLimiter? limiter,
 }) async {
@@ -514,6 +630,7 @@ Future<bool> showPinDialog(
         key: const ValueKey('pin-dialog'),
         title: title,
         subtitle: subtitle,
+        head: head,
         limiter: limiter,
         onCancel: () => Navigator.pop(c, false),
         onSubmit: (pin) async {
@@ -608,8 +725,9 @@ class _PinDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(20),
     child: PinPadScroll(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+      padding: const EdgeInsets.fromLTRB(28, 28, 28, 20),
       child: child,
     ),
   );

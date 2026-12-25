@@ -360,10 +360,11 @@ class _KFocusableState extends State<KFocusable>
         ? 1 + ((widget.focusScale ?? d.focusScaleCard) - 1) * .5
         : 1.0;
     // TV-003: idle on a TV — the focused element grows 2 % more, the rest
-    // fades (below).
+    // fades (below). A row that does not grow under focus fills its panel
+    // and would leave it (DSN-054).
     final idle = d.isTv && TvIdle.idle.value;
     final scale = motion.scale(
-      idle && focused ? rawScale * tvIdleFocusBoost : rawScale,
+      idle && focused && rawScale > 1 ? rawScale * tvIdleFocusBoost : rawScale,
     );
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
@@ -692,6 +693,18 @@ class KeepFocusVisible extends StatefulWidget {
   State<KeepFocusVisible> createState() => _KeepFocusVisibleState();
 }
 
+/// A page opened at a chosen place, not at its start (Settings, DSN-054):
+/// Tab that comes into it goes on there and does not run back to its start.
+class FocusEntersInPlace extends InheritedWidget {
+  const FocusEntersInPlace({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FocusEntersInPlace>() != null;
+
+  @override
+  bool updateShouldNotify(FocusEntersInPlace old) => false;
+}
+
 /// A Tab (or Shift+Tab) move in progress: where it started.
 class _TabMove {
   const _TabMove(this.from, {required this.forward, this.tries = 0});
@@ -807,7 +820,9 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       list = Scrollable.maybeOf(list.context)
     ) {
       final p = list.position;
-      if (!p.hasContentDimensions) continue;
+      if (!p.hasContentDimensions || FocusEntersInPlace.of(list.context)) {
+        continue;
+      }
       final atMin = _readingStartIsMin(list) == move.forward;
       final target = atMin ? p.minScrollExtent : p.maxScrollExtent;
       if ((p.pixels - target).abs() >= .5) outer = list;
@@ -1101,7 +1116,12 @@ class KButton extends StatefulWidget {
     this.tall = false,
     this.progress,
     this.detail,
+    this.busy = false,
+    this.destructive = false,
   });
+
+  /// Takes something away for good (DSN-054): its words are red.
+  final bool destructive;
 
   /// The one main action of a page (DSN-053): the sign sits in a disc of
   /// black glass with the ring of dispersed light round it.
@@ -1112,6 +1132,9 @@ class KButton extends StatefulWidget {
 
   /// How far the film was watched, 0..1: the ring runs that far.
   final double? progress;
+
+  /// What a [lens] button started is on its way: its ring runs (DSN-054).
+  final bool busy;
 
   /// A quiet second line («8 min left») under the label of a [lens] button.
   final String? detail;
@@ -1164,14 +1187,16 @@ class _KButtonState extends State<KButton> {
         Color bg, fg;
         if (focused) {
           bg = KColors.focusFill;
-          fg = KColors.focusLabel;
-        } else if (widget.primary) {
+          // Chosen, it is as red as it was: on the white plate a darker one.
+          fg = widget.destructive ? KColors.focusProblem : KColors.focusLabel;
+        } else if (widget.primary && !d.isTv) {
+          // Like a [lens] button: on a TV white is only the focus.
           bg = KColors.accent;
           // DSN-030: the palette's label on the accent (dark on №12).
           fg = KColors.onAccent;
         } else {
           bg = KColors.onArt.withValues(alpha: .12);
-          fg = KColors.onArt;
+          fg = widget.destructive ? KColors.statusProblem : KColors.onArt;
         }
         if (disabled) {
           // The remote's focus still shows where it stands.
@@ -1206,11 +1231,14 @@ class _KButtonState extends State<KButton> {
                   const SizedBox(width: 8),
                 ],
                 // A long label on a phone (ru/uk) ends with «…» instead of
-                // overflowing the pill (UI-056).
+                // overflowing the pill (UI-056); large text goes on to a
+                // second line first, as in a [lens] button.
                 Flexible(
                   child: Text(
                     widget.label,
-                    maxLines: 1,
+                    maxLines: MediaQuery.textScalerOf(context).scale(10) > 10.5
+                        ? 2
+                        : 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelLarge?.copyWith(color: fg),
                   ),
@@ -1237,9 +1265,16 @@ extension on _KButtonState {
   ) {
     // On a TV only the focused button is lit; elsewhere it always is: the
     // one white thing on the page.
-    final lit = active || !d.isTv;
-    final bg = lit ? KColors.focusFill : KColors.onArt.withValues(alpha: .16);
-    final fg = lit ? KColors.focusLabel : KColors.onArt;
+    // One with nothing to do is not white either; a busy one still is.
+    final off =
+        widget.onPressed == null && widget.onLongPress == null && !widget.busy;
+    final lit = active || !d.isTv && !off;
+    final bg = lit
+        ? KColors.focusFill
+        : KColors.onArt.withValues(alpha: off ? .08 : .16);
+    final fg = (lit ? KColors.focusLabel : KColors.onArt).withValues(
+      alpha: off ? .4 : 1,
+    );
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final disc = _discOf(d);
     const inset = _discInset;
@@ -1273,7 +1308,7 @@ extension on _KButtonState {
             overflow: TextOverflow.ellipsis,
             textAlign: wide ? TextAlign.center : TextAlign.start,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: fg.withValues(alpha: .72),
+              color: fg.withValues(alpha: fg.a * .72),
               height: 1.25,
             ),
           ),
@@ -1306,12 +1341,13 @@ extension on _KButtonState {
                 child: PaMoonRing(
                   greet: true,
                   progress: widget.progress,
+                  busy: widget.busy,
                   active: active,
                   inset: 3.4 * disc / 44,
                   scale: disc / 40,
                   child: Icon(
                     widget.icon,
-                    color: KColors.onArt,
+                    color: KColors.onArt.withValues(alpha: off ? .4 : 1),
                     size: disc * .54,
                   ),
                 ),
