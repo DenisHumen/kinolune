@@ -538,6 +538,17 @@ can_be_root() {
         "потрібні права адміністратора, а sudo тут немає: виконайте команду від root"
 }
 
+# The Docker of this computer, not of another one.
+docker_here() {
+    host=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null)} || host=
+    case $host in
+    '' | unix://*) ;;
+    *) die "your Docker is on another computer ($host). Run this command there, where the films are" \
+        "ваш Docker на другом компьютере ($host). Выполните команду там, где лежат фильмы" \
+        "ваш Docker на іншому комп’ютері ($host). Виконайте команду там, де лежать фільми" ;;
+    esac
+}
+
 docker_ready() {
     if docker --version 2>/dev/null | grep -qi podman; then
         die "the docker command here is Podman. Use the system service instead: the same command with --service" \
@@ -551,6 +562,7 @@ docker_ready() {
             "цей Docker встановлено як snap: він не бачить теки поза домашньою. Видаліть його (sudo snap remove docker) і повторіть команду: вона встановить звичайний. Або скористайтеся --service"
         ;;
     esac
+    docker_here
     why=$(docker info 2>&1 >/dev/null) && return 0
     if docker_stopped && [ "$action" = install ]; then
         confirm "Docker is installed but not running. Start it, now and with the computer?" \
@@ -590,14 +602,6 @@ docker_fits() {
             "этот Docker работает без root (rootless): ваши устройства не найдут в нём сервер. Поставьте сервер службой: та же команда с --service" \
             "цей Docker працює без root (rootless): ваші пристрої не знайдуть у ньому сервер. Встановіть сервер службою: та сама команда з --service"
     fi
-    [ "$DOCKER" = docker ] || return 0
-    host=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}' 2>/dev/null)} || host=
-    case $host in
-    '' | unix://*) ;;
-    *) die "your Docker is on another computer ($host). Run this command there, where the films are" \
-        "ваш Docker на другом компьютере ($host). Выполните команду там, где лежат фильмы" \
-        "ваш Docker на іншому комп’ютері ($host). Виконайте команду там, де лежать фільми" ;;
-    esac
 }
 
 # A virtual machine runs the containers (Docker Desktop, Colima): the host
