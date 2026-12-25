@@ -790,7 +790,9 @@ void main() {
       expect(find.byKey(const ValueKey('twitch-player-chat')), findsNothing);
       await _tap(t, find.byKey(const ValueKey('twitch-chat-toggle')));
       final chat = t.getRect(find.byKey(const ValueKey('twitch-player-chat')));
-      expect(chat.width, closeTo(_tv.width * 0.28, 1));
+      // Its column, less the margin of a TV that cuts the edges.
+      expect(chat.width, closeTo(_tv.width * 0.28 - 14, 1));
+      expect(chat.right, lessThan(_tv.width - 12));
       await _close(t);
     });
 
