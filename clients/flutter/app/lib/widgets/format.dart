@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'package:flutter/widgets.dart';
+import 'package:intl/intl.dart' show DateFormat;
+
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 
@@ -170,3 +173,13 @@ final _iosOther = RegExp(
 final _iosContainer = RegExp(
   r'^(?:file://)?/.*/Containers/Data/Application/[0-9A-Fa-f-]{36}(?:/Documents)?(?:/|$)',
 );
+
+/// «June 2026», with a capital in every language: the heading of a part of a
+/// line of time (DSN-054).
+String monthName(BuildContext context, DateTime t) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final words = DateFormat.yMMMM(locale).format(t);
+  return words.isEmpty
+      ? words
+      : '${words[0].toUpperCase()}${words.substring(1)}';
+}

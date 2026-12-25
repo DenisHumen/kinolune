@@ -285,7 +285,11 @@ final _desktopShots = <_Shot>[
   ),
   _Shot('devices', Section.settings, (t, _) async {
     await _openDevices(t);
-    await _tapText(t, 'Show code');
+    // DSN-054: one button, then the ways in its window.
+    await t.tap(find.byKey(const ValueKey('devices-add')));
+    await settle(t, 8);
+    await t.tap(find.byKey(const ValueKey('devices-show-code')));
+    await settle(t, 8);
   }),
   const _Shot('onboarding', Section.home, null, true),
   _Shot('onboarding-sources', Section.home, _onboarding(1), true),

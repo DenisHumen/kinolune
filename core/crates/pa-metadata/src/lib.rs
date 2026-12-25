@@ -14,8 +14,9 @@
 //! - [`cache`]: `ProviderCache` with TTL, stale fallback and the six-month
 //!   hard limit from TMDB's terms; in-memory and SQLite implementations;
 //! - [`key`]: project key from the build plus the user's own key;
-//! - [`key_source`]: `ApiKeySource`, the one order user → build → proxy
-//!   and one code for key and quota failures (SUB-003);
+//! - [`key_source`]: `ApiKeySource`, the one order user → our service →
+//!   build and one code for key and quota failures (SUB-003);
+//! - [`proxy`]: requests through our service for Kinolune+ (SUB-014);
 //! - [`clock`]: injectable time;
 //! - [`attribution`]: what the Credits screen (UI-016) must show.
 //!
@@ -84,6 +85,7 @@ pub mod kitsu;
 pub mod musicbrainz;
 pub mod openlibrary;
 pub mod opensubtitles;
+pub mod proxy;
 pub mod rate;
 pub mod replay;
 pub mod shikimori;

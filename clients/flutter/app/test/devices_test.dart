@@ -10,6 +10,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/screens/devices_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/device_sync.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +25,14 @@ Future<void> _openDevices(WidgetTester t) async {
   await settle(t, 4);
   await t.tap(find.text(_en.devicesTitle).last);
   await settle(t, 10);
+}
+
+Future<void> _tap(WidgetTester t, String key) async {
+  final f = find.byKey(ValueKey(key));
+  await t.ensureVisible(f);
+  await settle(t, 4);
+  await t.tap(f);
+  await settle(t, 6);
 }
 
 void main() {
@@ -97,18 +106,18 @@ void main() {
     await _openDevices(t);
     expect(find.text(_en.devicesNone), findsOneWidget);
 
-    // How it works is behind the «i» of a panel (BUG-231).
+    // How it works is behind one closed row (BUG-231, DSN-054).
     expect(find.byKey(const ValueKey('devices-help-text')), findsNothing);
-    final help = find.byKey(const ValueKey('devices-help')).first;
-    await t.tap(help);
-    await settle(t);
+    await _tap(t, 'devices-help');
     expect(find.textContaining(_en.devicesSyncNote), findsOneWidget);
-    await t.tap(help);
-    await settle(t);
+    await _tap(t, 'devices-help');
+    await settle(t, 6);
     expect(find.byKey(const ValueKey('devices-help-text')), findsNothing);
 
-    await t.tap(find.text(_en.devicesShowCode));
-    await settle(t, 6);
+    // One button adds a device; its window asks which way (DSN-054).
+    await _tap(t, 'devices-add');
+    expect(find.byKey(const ValueKey('devices-setup-new')), findsOneWidget);
+    await _tap(t, 'devices-show-code');
     final invite = tv.openInvite!;
     expect(
       find.text('${invite.code.substring(0, 3)} ${invite.code.substring(3)}'),
@@ -130,20 +139,52 @@ void main() {
     final host = await phone.join(invite.code);
     expect(host.name, 'TV');
     await settle(t, 6);
-    expect(find.text(_en.devicesPaired('Phone')), findsOneWidget);
-    expect(find.text('Phone'), findsOneWidget);
+    // The window itself says so, both devices lit.
+    expect(find.text(_en.devicesLinkedTitle('Phone')), findsOneWidget);
     expect(find.byKey(const ValueKey('devices-invite-code')), findsNothing);
+    await _tap(t, 'devices-linked-done');
+    expect(find.text('Phone'), findsOneWidget);
     expect(tv.paired, isTrue);
     expect(phone.devices().map((d) => d.name), ['Phone', 'TV']);
 
     // Unpair the phone from the TV.
-    await t.tap(find.text(_en.devicesUnpair).first);
-    await settle(t, 6);
+    await _tap(t, 'devices-device-phone');
+    await _tap(t, 'devices-unpair-phone');
     expect(find.text(_en.devicesUnpairTitle('Phone')), findsOneWidget);
-    await t.tap(find.text(_en.devicesUnpair).last);
-    await settle(t, 6);
+    await _tap(t, 'long-press-menu-confirm-ok');
     expect(find.text('Phone'), findsNothing);
     expect(tv.paired, isFalse);
+  });
+
+  testWidgets('passwords go along with the code only after the question', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 900));
+    final tv = FakeDeviceSync(id: 'tv', name: 'TV', kind: SyncDeviceKind.tv);
+    final services = await demoServices(sync: tv);
+    await services.sourceManager.create(
+      const SourceDraft(
+        type: SourceType.smb,
+        name: 'NAS',
+        address: 'smb://nas/media',
+      ),
+    );
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    await _openDevices(t);
+    await _tap(t, 'devices-add');
+    await _tap(t, 'devices-show-code');
+    expect(tv.openInvite, isNull);
+    expect(tv.sharedSources, 0);
+    await _tap(t, 'family-share-sources');
+    await _tap(t, 'devices-code-do');
+    expect(tv.openInvite, isNotNull);
+    expect(tv.sharedSources, 0, reason: 'turned off');
+    // Closing the window closes the invitation.
+    Navigator.of(t.element(find.byKey(const ValueKey('devices-invite-code'))))
+        .pop();
+    await settle(t, 8);
+    expect(tv.openInvite, isNull);
   });
 
   testWidgets('join by typed code and by scanned QR; errors are shown', (
@@ -180,6 +221,9 @@ void main() {
       await settle(t, 6);
     }
 
+    await _tap(t, 'devices-add');
+    await _tap(t, 'devices-enter-code');
+
     // BUG-157: the field is named by its label, not by the whole page.
     final semantics = t.ensureSemantics();
     await t.pump();
@@ -190,19 +234,17 @@ void main() {
 
     // Too short, then nobody shows a code.
     await t.enterText(find.byKey(const ValueKey('devices-code')), '12');
-    await tapVisible(find.text(_en.devicesConnect));
+    await _tap(t, 'devices-connect');
     expect(find.text(_en.devicesErrorInvalidCode), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('devices-code')), '123456');
-    await tapVisible(find.text(_en.devicesConnect));
+    await _tap(t, 'devices-connect');
     expect(find.text(_en.devicesErrorNotFound), findsOneWidget);
 
     // The desktop shows a code; the phone scans its QR code.
     scanned = (await desktop.invite()).qr;
-    await t.ensureVisible(find.text(_en.devicesScanQr));
-    await settle(t, 4);
-    await t.tap(find.text(_en.devicesScanQr));
-    await settle(t, 6);
-    expect(find.text(_en.devicesJoined('Desk')), findsOneWidget);
+    await tapVisible(find.text(_en.devicesScanQr));
+    expect(find.text(_en.devicesLinkedTitle('Desk')), findsOneWidget);
+    await _tap(t, 'devices-linked-done');
     expect(find.text('Desk'), findsOneWidget);
     expect(desktop.devices().map((d) => d.name), ['Desk', 'Phone']);
   });

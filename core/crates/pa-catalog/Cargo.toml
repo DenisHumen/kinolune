@@ -50,7 +50,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 # The AniDB UDP server emulator for the META-011 tests.
-pa-metadata = { path = "../pa-metadata", features = ["anidb-emulator"] }
+pa-metadata = { path = "../pa-metadata", features = ["anidb-emulator", "plus-emulator"] }
 pa-discovery = { path = "../pa-discovery" }
 pa-imagecache = { path = "../pa-imagecache", default-features = false }
 pa-pairing = { path = "../pa-pairing" }

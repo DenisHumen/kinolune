@@ -33,7 +33,26 @@ pub struct CacheEntry {
     pub expires_at: u64,
 }
 
+/// An answer that was old when it came is not asked for again before this:
+/// whoever kept it would give the same one.
+const MIN_FRESH: Duration = Duration::from_secs(3600);
+
 impl CacheEntry {
+    /// An answer `age` seconds old (kept by our service, SUB-014) that is
+    /// good for `ttl` from when the provider gave it.
+    pub(crate) fn received(body: String, now: u64, age: u64, ttl: Duration) -> Self {
+        let ttl = ttl.min(MAX_CACHE_AGE);
+        let fetched_at = now.saturating_sub(age);
+        let expires_at = fetched_at
+            .saturating_add(ttl.as_secs())
+            .max(now.saturating_add(ttl.min(MIN_FRESH).as_secs()));
+        Self {
+            body,
+            fetched_at,
+            expires_at,
+        }
+    }
+
     /// Fresh: may be used without asking the provider.
     pub fn is_fresh(&self, now: u64) -> bool {
         now < self.expires_at && self.is_usable(now)
@@ -265,6 +284,24 @@ mod tests {
         assert!(cache.get("b").unwrap().is_some());
         assert_eq!(cache.purge_provider("tmdb").unwrap(), 1);
         assert_eq!(cache.get("b").unwrap(), None);
+    }
+
+    #[test]
+    fn an_old_answer_lives_from_when_the_provider_gave_it() {
+        let day = Duration::from_secs(86_400);
+        let got = |age, ttl| CacheEntry::received(String::new(), 1_000_000, age, ttl);
+        assert_eq!(got(0, day).expires_at, 1_086_400);
+        let e = got(80_000, day);
+        assert_eq!((e.fetched_at, e.expires_at), (920_000, 1_006_400));
+        // Older than its time: not asked for again at once.
+        assert_eq!(got(90_000, day).expires_at, 1_003_600);
+        // A short life is not made longer.
+        let short = Duration::from_secs(60);
+        assert_eq!(got(90_000, short).expires_at, 1_000_060);
+        assert_eq!(
+            got(0, MAX_CACHE_AGE * 2).expires_at,
+            1_000_000 + MAX_CACHE_AGE.as_secs()
+        );
     }
 
     #[test]

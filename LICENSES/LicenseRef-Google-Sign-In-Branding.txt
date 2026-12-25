@@ -1,0 +1,8 @@
+The Google "G" mark is a trademark of Google LLC. It is not licensed under
+MPL-2.0 or any other open licence of this project.
+
+It is used only on the "Sign in with Google" button, unchanged, under Google's
+branding guidelines: https://developers.google.com/identity/branding-guidelines
+
+Who builds a product of their own from this code must follow those guidelines
+or remove the file.

@@ -27,6 +27,8 @@ import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/shell/glass_nav_bar.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/expand_reveal.dart';
 import 'package:kinolune/widgets/k_overlays.dart';
 import 'package:kinolune/widgets/popup_route_watch.dart';
@@ -404,15 +406,11 @@ void main() {
       expect(t.getTopLeft(find.byType(AppShell)).dy, 0);
       final g = t.getRect(glass);
       expect(t.getRect(find.byType(AppShell)).contains(g.center), isTrue);
-      // DSN-047: a card in the corner; DSN-053: under the floating bar.
+      // DSN-047, DSN-054: a card in the corner under the bar.
+      final bar = t.getRect(find.byKey(const ValueKey('nav-desktop-bar')));
       expect(g.width, lessThanOrEqualTo(kUpdateCardWidth));
-      expect(
-        g.top,
-        greaterThan(
-          t.getRect(find.byKey(const ValueKey('nav-desktop-bar'))).bottom,
-        ),
-      );
-      expect(g.right, closeTo(1280 - 16, 1));
+      expect(g.top, greaterThan(bar.bottom));
+      expect(g.right, closeTo(bar.right, 1));
       // No opaque fill between the glass and the page: what shows at its
       // rounded corners and through it is the page.
       final stack = find
@@ -441,7 +439,7 @@ void main() {
       expect(find.text('Что нового'), findsOneWidget);
       expect(find.textContaining('Full v2 redesign'), findsNothing);
       // The notes scroll inside a capped box.
-      expect(t.getSize(notes).height, lessThanOrEqualTo(280));
+      expect(t.getSize(notes).height, lessThanOrEqualTo(320));
       // The page did not move.
       expect(t.getTopLeft(find.byType(AppShell)).dy, 0);
 
@@ -473,7 +471,7 @@ void main() {
     });
 
     for (final width in [1280.0, 1024.0]) {
-      testWidgets('desktop $width: clear of the sidebar', (t) async {
+      testWidgets('desktop $width: clear of the menu', (t) async {
         setSurface(t, Size(width, 800));
         final c = (await t.runAsync(updated))!;
         final s = await demoServices(updates: c);
@@ -483,7 +481,6 @@ void main() {
         await t.tap(find.byKey(const ValueKey('update-whats-new-notes')));
         await settle(t, 6);
         final left = AppShell.chromeLeft.value;
-        expect(left, greaterThan(200));
         final g = t.getRect(find.byKey(const ValueKey('update-banner-glass')));
         expect(g.left, greaterThanOrEqualTo(left + 8));
         expect(g.right, lessThanOrEqualTo(width - 8));
@@ -536,20 +533,78 @@ void main() {
       expect(opacity(), 1);
     });
 
-    testWidgets('TV: the page ends above the banner', (t) async {
+    testWidgets('TV: in the corner of all notices, reached with the remote, '
+        'the changelog in a window (DSN-054)', (t) async {
       setSurface(t, const Size(960, 540));
       final c = (await t.runAsync(updated))!;
       final s = await demoServices(updates: c);
       await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
       await settle(t);
       final glass = find.byKey(const ValueKey('update-banner-glass'));
-      final page = t.getRect(find.byType(AppShell));
+      // The page has the whole screen.
+      expect(
+        t.getRect(find.byType(AppShell)),
+        const Rect.fromLTWH(0, 0, 960, 540),
+      );
+      final bar = t.getRect(find.byType(GlassNavBar));
       final g = t.getRect(glass);
-      expect(g.top, greaterThanOrEqualTo(page.bottom));
-      // Whatever has the focus on the page is out from under the glass.
-      final focused = FocusManager.instance.primaryFocus?.rect;
-      if (focused != null && page.overlaps(focused)) {
-        expect(focused.overlaps(g), isFalse);
+      expect(g.top, greaterThan(bar.bottom));
+      expect(g.right, closeTo(bar.right, 2));
+      // One row, or two with the wide letters of the tests.
+      expect(g.height, lessThan(130));
+
+      // Up past the menu is the capsule.
+      final notes = find.byKey(const ValueKey('update-whats-new-notes'));
+      bool on(Finder f) =>
+          f.evaluate().isNotEmpty &&
+          Focus.of(
+            t.element(find.descendant(of: f, matching: find.byType(Text))),
+          ).hasPrimaryFocus;
+      for (var i = 0; i < 8 && !on(notes); i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await settle(t, 2);
+      }
+      expect(on(notes), isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.select);
+      await settle(t, 8);
+      expect(find.byType(FormWindow), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('update-whats-new-changelog')),
+        findsOneWidget,
+      );
+      Navigator.of(t.element(find.byType(FormWindow))).pop();
+      await settle(t, 8);
+      expect(find.byType(FormWindow), findsNothing);
+      expect(glass, findsOneWidget);
+    });
+
+    testWidgets('TV: never over the element in focus (DSN-054)', (t) async {
+      setSurface(t, const Size(960, 540));
+      final c = (await t.runAsync(updated))!;
+      final s = await demoServices(updates: c);
+      await t.pumpWidget(
+        testApp(s, formFactor: FormFactor.tv, section: Section.movies),
+      );
+      await settle(t);
+      final glass = find.byKey(const ValueKey('update-banner-glass'));
+      // Along the first row to its end, under the corner.
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t, 4);
+      for (var i = 0; i < 12; i++) {
+        final node = FocusManager.instance.primaryFocus!;
+        if (node is! FocusScopeNode) {
+          expect(
+            t.getRect(glass).overlaps(node.rect),
+            isFalse,
+            reason: 'step $i: ${node.rect}',
+          );
+        }
+        await t.sendKeyEvent(
+          i.isOdd
+              ? LogicalKeyboardKey.arrowDown
+              : LogicalKeyboardKey.arrowRight,
+        );
+        await settle(t, 6);
       }
     });
   }, skip: !AppFlavor.selfUpdate);

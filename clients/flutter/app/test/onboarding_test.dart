@@ -379,7 +379,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('onboarding-pair')));
     await settle(tester, 6);
     expect(find.byType(DevicesScreen), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await settle(tester, 6);
     expect(find.byType(OnboardingScreen), findsOneWidget);
   });

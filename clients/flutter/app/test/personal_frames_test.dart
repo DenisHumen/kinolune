@@ -108,8 +108,9 @@ Future<FakePersonalMedia> _openFamily(
     testApp(s, formFactor: formFactor, section: Section.personal),
   );
   await settle(t);
-  // Locked: nothing of it is asked for.
-  expect(personal.frameCalls, isEmpty);
+  // Locked: nothing of it is asked for (6 and 7 are on the cover of the
+  // library without a lock).
+  expect(personal.frameCalls.where((id) => id <= 5), isEmpty);
   await t.tap(_key('personal-library-1'));
   await settle(t, 4);
   await _typePin(t, '2468');

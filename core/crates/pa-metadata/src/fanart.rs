@@ -10,7 +10,9 @@
 //! `PA_FANART_API_KEY` / `CARGO_PA_FANART_API_KEY`
 //! ([`Keys::fanart_from_build`]); the personal key comes from Settings.
 //! With both, both are sent; with only the personal key it is sent as
-//! `api_key`; with neither nothing is sent and the client is off. Keys are
+//! `api_key`; with neither nothing is sent and the client is off, unless
+//! our service asks for a subscriber ([`FanartClient::with_source`],
+//! SUB-014). Keys are
 //! auth query parameters: never in cache keys, fixtures or logs.
 //!
 //! Requests go through the shared pipeline ([`fetch`](crate::fetch)):
@@ -18,6 +20,7 @@
 //! belong to their artists; they are shown and cached on the device only,
 //! with credit to Fanart.tv ([`attribution::FANART_TV`](crate::attribution::FANART_TV)).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,6 +32,8 @@ use crate::clock::Clock;
 use crate::fetch::{FetchError, Fetcher, Hooks};
 use crate::http::{HttpRequest, HttpResponse, HttpTransport};
 use crate::key::{ApiKey, KeySource, Keys};
+use crate::key_source::{ApiKeySource, Provider};
+use crate::proxy::{Proxied, ProxyRoute, ProxyTrouble};
 use crate::rate::{RateLimit, RateLimiter, RetryPolicy};
 
 /// Provider id in cache rows and `artwork.provider`.
@@ -148,6 +153,7 @@ pub struct FanartClient {
     config: FanartConfig,
     keys: Keys,
     fetcher: Fetcher,
+    source: ApiKeySource,
 }
 
 impl std::fmt::Debug for FanartClient {
@@ -181,7 +187,19 @@ impl FanartClient {
             },
             keys,
             config,
+            source: ApiKeySource::local_free(),
         }
+    }
+
+    /// Asks `source` about every request: it may lead through our service.
+    pub fn with_source(mut self, source: ApiKeySource) -> Self {
+        self.source = source;
+        self
+    }
+
+    /// Requests have a way to go: a key, or our service.
+    pub fn usable(&self) -> bool {
+        self.source.usable(Provider::Fanart, &self.keys)
     }
 
     /// A live client with the build's project key and the user's personal
@@ -195,8 +213,7 @@ impl FanartClient {
         let transport = crate::http::UreqTransport::new(&config.user_agent);
         Self::new(
             config,
-            crate::key_source::ApiKeySource::local_free()
-                .keys(crate::key_source::Provider::Fanart, personal_key),
+            ApiKeySource::local_free().keys(Provider::Fanart, personal_key),
             Arc::new(transport),
             cache,
             Arc::new(crate::clock::SystemClock::default()),
@@ -219,18 +236,23 @@ impl FanartClient {
     /// Clear logo and clear art of `target`, best for language `lang`
     /// (ISO 639-1); empty when Fanart.tv has none.
     pub fn art(&self, target: Target, lang: &str) -> Result<Art, FetchError> {
-        let Some((api_key, source)) = self.api_key() else {
+        let route = self.source.proxy(Provider::Fanart, &self.keys);
+        let api_key = self.api_key();
+        if api_key.is_none() && route.is_none() {
             return Ok(Art::default());
-        };
+        }
         let path = match target {
             Target::Movie(id) => format!("/movies/{id}"),
             Target::Series(id) => format!("/tv/{id}"),
         };
-        let mut query = vec![("api_key".to_owned(), api_key.expose().to_owned())];
-        if source == KeySource::Project
-            && let Some(personal) = self.keys.user()
-        {
-            query.push(("client_key".to_owned(), personal.expose().to_owned()));
+        let mut query = Vec::new();
+        if let Some((key, source)) = api_key {
+            query.push(("api_key".to_owned(), key.expose().to_owned()));
+            if source == KeySource::Project
+                && let Some(personal) = self.keys.user()
+            {
+                query.push(("client_key".to_owned(), personal.expose().to_owned()));
+            }
         }
         let request = HttpRequest {
             base: self.config.base_url.trim_end_matches('/').to_owned(),
@@ -246,6 +268,9 @@ impl FanartClient {
             None,
             &FanartHooks {
                 ttl: self.config.ttl,
+                route,
+                has_key: api_key.is_some(),
+                trouble: Cell::new(None),
             },
         ) {
             Ok(b) => b,
@@ -273,11 +298,38 @@ impl FanartClient {
     }
 }
 
-struct FanartHooks {
+struct FanartHooks<'a> {
     ttl: Duration,
+    route: Option<&'a ProxyRoute>,
+    has_key: bool,
+    trouble: Cell<Option<ProxyTrouble>>,
 }
 
-impl Hooks for FanartHooks {
+impl Hooks for FanartHooks<'_> {
+    fn proxied(&self, request: &HttpRequest) -> Option<HttpResponse> {
+        match self.route?.ask(Provider::Fanart, request, !self.has_key) {
+            Proxied::Answer(r) => Some(r),
+            Proxied::No(why) => {
+                self.trouble.set(Some(why));
+                None
+            }
+        }
+    }
+
+    fn direct(&self) -> Result<(), FetchError> {
+        if self.has_key {
+            return Ok(());
+        }
+        Err(match self.trouble.get() {
+            Some(ProxyTrouble::Quota { .. }) => FetchError::RateLimited {
+                provider: PROVIDER,
+                attempts: 1,
+                retry_after: None,
+            },
+            _ => FetchError::Transport("the Kinolune+ service does not answer".into()),
+        })
+    }
+
     fn error_message(&self, response: &HttpResponse) -> Option<String> {
         let v: serde_json::Value = serde_json::from_str(&response.body).ok()?;
         v.get("error message")?.as_str().map(str::to_owned)

@@ -33,6 +33,8 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMotion, PaSpectralEdge;
 
 import '../branding.dart';
 import '../files/personal_files.dart';
@@ -50,10 +52,14 @@ import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
-import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/long_press_menu.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/whole_words.dart';
+import '../widgets/work_page.dart';
 import '../widgets/glass_pill.dart';
-import '../widgets/settings_tiles.dart';
 import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
@@ -129,81 +135,99 @@ class _PersonalScreenState extends State<PersonalScreen> {
     final libraries = _libraries;
     final Widget body;
     if (personal == null) {
-      body = EmptyState(
-        icon: Icons.lock_outline,
-        title: l.personalTitle,
-        message: l.personalUnavailable,
+      body = SliverToBoxAdapter(
+        child: WorkEmpty(
+          icon: Icons.lock_outline_rounded,
+          title: l.personalTitle,
+          message: l.personalUnavailable,
+        ),
       );
     } else if (_error != null) {
-      body = EmptyState(
-        icon: Icons.error_outline,
-        title: l.personalTitle,
-        message: '$_error',
+      body = SliverToBoxAdapter(
+        child: WorkFailed(
+          icon: Icons.error_outline_rounded,
+          text: l.commonScreenErrorTitle,
+          action: KButton(
+            autofocus: d.isTv,
+            icon: Icons.refresh_rounded,
+            label: l.commonScreenErrorRetry,
+            onPressed: () {
+              setState(() => _error = null);
+              unawaited(_load());
+            },
+          ),
+        ),
       );
     } else if (libraries == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const SliverToBoxAdapter(child: WorkWaiting(rows: 3));
     } else if (libraries.isEmpty) {
-      body = EmptyState(
-        icon: Icons.video_library_outlined,
-        title: l.personalEmptyTitle,
-        message: l.personalIntro,
-        action: FilledButton.icon(
-          key: const ValueKey('personal-create'),
-          onPressed: _create,
-          icon: const Icon(Icons.add),
-          label: Text(l.personalCreate),
+      body = SliverToBoxAdapter(
+        child: WorkEmpty(
+          icon: Icons.lock_outline_rounded,
+          title: l.personalEmptyTitle,
+          message: l.personalIntro,
+          action: KButton(
+            key: const ValueKey('personal-create'),
+            lens: true,
+            autofocus: d.isTv,
+            onPressed: _create,
+            icon: Icons.add_rounded,
+            label: l.personalCreate,
+          ),
         ),
       );
     } else {
-      body = ListView(
-        key: const ValueKey('personal-libraries'),
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left,
-          0,
-          d.pageInsets.right,
-          32,
-        ),
-        children: [
-          Text(l.personalIntro, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 16),
-          // DSN-030: the libraries as one group on glass (Settings v2).
-          Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: SettingsPageTitle(
-                title: l.personalTitle,
-                child: SettingsSection(
-                  title: l.personalTitle,
-                  children: [
-                    for (final lib in libraries) _LibraryTile(library: lib),
-                  ],
-                ),
-              ),
-            ),
+      final words = MediaQuery.textScalerOf(context).scale(d.isTv ? 48 : 46);
+      body = SliverPadding(
+        padding: EdgeInsets.fromLTRB(12, d.isTv ? 8 : 0, 12, 0),
+        sliver: SliverGrid.builder(
+          key: const ValueKey('personal-libraries'),
+          gridDelegate: CardGridDelegate(
+            minItemWidth: d.isTv ? 250 : 300,
+            mainSpacing: 18,
+            crossSpacing: d.gap,
+            artAspect: 10 / 16,
+            extraHeight: 10 + words,
           ),
-        ],
+          itemCount: libraries.length,
+          itemBuilder: (_, i) => _LibraryCover(
+            key: ValueKey('personal-library-${libraries[i].id}'),
+            library: libraries[i],
+            personal: personal,
+            autofocus: i == 0 && d.isTv,
+          ),
+        ),
       );
     }
-    return Scaffold(
+    final many = personal != null && (libraries?.isNotEmpty ?? false);
+    return KeyedSubtree(
       key: const ValueKey('personal-page'),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PageTitle(
-            l.personalTitle,
-            trailing: personal == null || (libraries?.isEmpty ?? true)
-                ? null
+      child: WorkPage(
+        title: l.personalTitle,
+        root: true,
+        // As wide as a library and its videos: the title stays in its place.
+        measure: double.infinity,
+        under: many
+            ? Text(l.personalIntro, style: rowDetailStyle(context))
+            : null,
+        actions: [
+          if (many)
+            d.isCompact(context)
+                ? RowButton(
+                    key: const ValueKey('personal-create'),
+                    onPressed: _create,
+                    icon: Icons.add_rounded,
+                    label: l.personalCreate,
+                    filled: true,
+                  )
                 : KButton(
                     key: const ValueKey('personal-create'),
-                    primary: true,
                     onPressed: _create,
-                    icon: Icons.add,
+                    icon: Icons.add_rounded,
                     label: l.personalCreate,
                   ),
-          ),
-          Expanded(child: body),
         ],
+        slivers: [body],
       ),
     );
   }
@@ -211,27 +235,222 @@ class _PersonalScreenState extends State<PersonalScreen> {
 
 IconData _lockIcon(PersonalLibrary l) => switch (l.lock) {
   PersonalLock.none => Icons.folder_outlined,
-  _ when l.locked => Icons.lock_outline,
-  _ => Icons.lock_open_outlined,
+  _ when l.locked => Icons.lock_rounded,
+  _ => Icons.lock_open_rounded,
 };
 
-class _LibraryTile extends StatelessWidget {
-  const _LibraryTile({required this.library});
+/// A library as a cover of its own frames: a large one and two beside it. A
+/// closed one shows nothing of what is inside, only its lock on dark glass;
+/// once it is open the frames come up in its place.
+class _LibraryCover extends StatefulWidget {
+  const _LibraryCover({
+    super.key,
+    required this.library,
+    required this.personal,
+    this.autofocus = false,
+  });
 
   final PersonalLibrary library;
+  final PersonalMedia personal;
+  final bool autofocus;
+
+  @override
+  State<_LibraryCover> createState() => _LibraryCoverState();
+}
+
+class _LibraryCoverState extends State<_LibraryCover> {
+  List<PersonalVideo> _videos = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(_LibraryCover old) {
+    super.didUpdateWidget(old);
+    final (was, now) = (old.library, widget.library);
+    if (now.locked) {
+      _videos = const [];
+    } else if (was.locked || was.itemCount != now.itemCount) {
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    if (widget.library.locked) return;
+    try {
+      final all = await widget.personal.videos(widget.library.id);
+      if (mounted && !widget.library.locked) {
+        setState(() => _videos = all.take(3).toList());
+      }
+    } catch (_) {
+      // Locked meanwhile, or not read: the cover stays without frames.
+    }
+  }
+
+  Widget _frame(PersonalVideo v) => _FrameArt(
+    seed: v.fileId,
+    child: VideoFrameImage(
+      load: () => widget.personal.frame(widget.library.id, v),
+      imageKey: ValueKey('personal-cover-frame-${v.fileId}'),
+      fallback: const SizedBox.expand(),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final library = widget.library;
     final count = library.itemCount;
-    return SettingsTile(
-      key: ValueKey('personal-library-${library.id}'),
-      icon: _lockIcon(library),
-      title: library.name,
-      subtitle: library.locked || count == null
-          ? l.personalLocked
-          : l.personalVideoCount(count),
-      onTap: () => openPersonalLibrary(context, library),
+    final state = library.locked || count == null
+        ? l.personalLocked
+        : l.personalVideoCount(count);
+    final closed = library.locked;
+    void open() => openPersonalLibrary(context, library);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          // The line of the focus stands round the picture, the name
+          // under it as under every card.
+          child: KFocusable(
+            autofocus: widget.autofocus,
+            onActivate: open,
+            radius: d.cardRadius,
+            semanticLabel: '${library.name}, $state',
+            builder: (context, active) => ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(d.cardRadius),
+                child: AnimatedSwitcher(
+                  duration: PaMotion.of(context).duration(KMotion.crossfadeArt),
+                  child: _videos.isEmpty
+                      ? _ClosedCover(
+                          key: ValueKey(closed),
+                          icon: closed
+                              ? Icons.lock_rounded
+                              : Icons.videocam_outlined,
+                          lit: active,
+                        )
+                      : Row(
+                          key: const ValueKey('frames'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 2, child: _frame(_videos.first)),
+                            if (_videos.length > 1) ...[
+                              const SizedBox(width: 3),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(child: _frame(_videos[1])),
+                                    if (_videos.length > 2) ...[
+                                      const SizedBox(height: 3),
+                                      Expanded(child: _frame(_videos[2])),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        GestureDetector(
+          onTap: open,
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          child: ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 10),
+                Text(
+                  library.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleMedium,
+                ),
+                Text(
+                  state,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: rowDetailStyle(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Dark glass with a sign in a lens: closed, or nothing inside yet.
+class _ClosedCover extends StatelessWidget {
+  const _ClosedCover({super.key, required this.icon, required this.lit});
+
+  final IconData icon;
+  final bool lit;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [KColors.overlay(.13), KColors.overlay(.04)],
+      ),
+    ),
+    child: Center(
+      child: SizedBox.square(
+        dimension: 68,
+        child: PaSpectralEdge(
+          radius: 34,
+          light: lit ? PaEdgeLight.lit : PaEdgeLight.quiet,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: KColors.lens,
+            ),
+            child: Icon(icon, size: 28, color: KColors.onArt),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A stable tint per file under its frame until it comes (UI-032), and for
+/// a file without one.
+class _FrameArt extends StatelessWidget {
+  const _FrameArt({required this.seed, required this.child});
+
+  final int seed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final hue = (seed * 47) % 360;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            HSLColor.fromAHSL(1, hue.toDouble(), .28, .24).toColor(),
+            HSLColor.fromAHSL(1, (hue + 40) % 360, .24, .12).toColor(),
+          ],
+        ),
+      ),
+      child: child,
     );
   }
 }
@@ -277,8 +496,9 @@ Future<bool> unlockPersonalLibrary(
             profiles.checkCounted(() => personal.unlock(library.id, pin)),
       );
     case PersonalLock.password:
-      final ok = await showKDialog<bool>(
+      final ok = await showKForm<bool>(
         context: context,
+        maxWidth: 420,
         builder: (_) => _PasswordDialog(library: library, personal: personal),
       );
       return ok ?? false;
@@ -335,32 +555,28 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(l.personalUnlockTitle(widget.library.name)),
-      content: TextField(
-        key: const ValueKey('personal-password'),
-        controller: _field,
-        focusNode: _focus,
-        autofocus: true,
-        obscureText: true,
-        enableSuggestions: false,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: l.personalPassword,
-          errorText: _error,
-        ),
-        onSubmitted: (_) => _busy ? null : _submit(),
+    return FormWindow(
+      title: l.personalUnlockTitle(widget.library.name),
+      onCancel: () => Navigator.pop(context, false),
+      main: FormAction(
+        key: const ValueKey('personal-password-ok'),
+        icon: Icons.lock_open_rounded,
+        label: l.personalUnlock,
+        busy: _busy,
+        onPressed: _submit,
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('personal-password-ok'),
-          onPressed: _busy ? null : _submit,
-          child: Text(l.personalUnlock),
+      children: [
+        KField(
+          fieldKey: const ValueKey('personal-password'),
+          label: l.personalPassword,
+          controller: _field,
+          focusNode: _focus,
+          autofocus: true,
+          secret: true,
+          error: _error,
+          gap: 4,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _busy ? null : _submit(),
         ),
       ],
     );
@@ -372,8 +588,9 @@ Future<PersonalLibrary?> showCreatePersonalLibraryDialog(
   BuildContext context,
   PersonalMedia personal,
 ) async {
-  final choice = await showKDialog<(String, PersonalLock, String?)>(
+  final choice = await showKForm<(String, PersonalLock, String?)>(
     context: context,
+    maxWidth: 460,
     builder: (_) => const _LockDialog(askName: true),
   );
   if (choice == null || !context.mounted) return null;
@@ -446,103 +663,64 @@ class _LockDialogState extends State<_LockDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(widget.askName ? l.personalCreate : l.personalChangeLock),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.askName) ...[
-                TextField(
-                  key: const ValueKey('personal-name'),
-                  controller: _name,
-                  autofocus: true,
-                  maxLength: 100,
-                  decoration: InputDecoration(
-                    labelText: l.personalName,
-                    errorText: _submitted && _name.text.trim().isEmpty
-                        ? l.personalNameRequired
-                        : null,
-                  ),
-                  onChanged: (_) => _edited(),
-                ),
-                const SizedBox(height: 8),
-              ],
-              Text(l.personalLockLabel),
-              const SizedBox(height: 8),
-              SegmentedButton<PersonalLock>(
-                key: const ValueKey('personal-lock'),
-                segments: [
-                  ButtonSegment(
-                    value: PersonalLock.none,
-                    label: Text(l.personalLockNone),
-                  ),
-                  ButtonSegment(
-                    value: PersonalLock.pin,
-                    label: Text(l.personalLockPin),
-                  ),
-                  ButtonSegment(
-                    value: PersonalLock.password,
-                    label: Text(l.personalLockPassword),
-                  ),
-                ],
-                selected: {_lock},
-                // Another lock asks for other things: no old errors.
-                onSelectionChanged: (s) => setState(() {
-                  _lock = s.first;
-                  _submitted = false;
-                }),
-              ),
-              if (_lock == PersonalLock.password) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  key: const ValueKey('personal-new-password'),
-                  controller: _password,
-                  obscureText: true,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: l.personalPassword,
-                    helperText: l.personalPasswordShort,
-                    errorText: _passwordError(l),
-                  ),
-                  onChanged: (_) => _edited(),
-                ),
-                // The label of this field sits on its top edge: room for it
-                // under the hint of the field above.
-                const SizedBox(height: 14),
-                TextField(
-                  key: const ValueKey('personal-repeat-password'),
-                  controller: _repeat,
-                  obscureText: true,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: l.personalPasswordRepeat,
-                    errorText: _repeatError(l),
-                  ),
-                  onChanged: (_) => _edited(),
-                  onSubmitted: (_) => _submit(),
-                ),
-              ],
-            ],
-          ),
-        ),
+    return FormWindow(
+      title: widget.askName ? l.personalCreate : l.personalChangeLock,
+      main: FormAction(
+        key: const ValueKey('personal-lock-ok'),
+        icon: Icons.check_rounded,
+        label: l.commonSave,
+        onPressed: _submit,
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
+      children: [
+        if (widget.askName)
+          KField(
+            fieldKey: const ValueKey('personal-name'),
+            label: l.personalName,
+            controller: _name,
+            autofocus: true,
+            maxLength: 100,
+            error: _submitted && _name.text.trim().isEmpty
+                ? l.personalNameRequired
+                : null,
+            onChanged: (_) => _edited(),
+          ),
+        FormChoices<PersonalLock>(
+          key: const ValueKey('personal-lock'),
+          label: l.personalLockLabel,
+          value: _lock,
+          keyOf: (v) => ValueKey('personal-lock-${v.name}'),
+          options: {
+            PersonalLock.none: l.personalLockNone,
+            PersonalLock.pin: l.personalLockPin,
+            PersonalLock.password: l.personalLockPassword,
+          },
+          // Another lock asks for other things: no old errors.
+          onChanged: (v) => setState(() {
+            _lock = v;
+            _submitted = false;
+          }),
         ),
-        FilledButton(
-          key: const ValueKey('personal-lock-ok'),
-          onPressed: _submit,
-          child: Text(l.commonSave),
-        ),
+        if (_lock == PersonalLock.password) ...[
+          KField(
+            fieldKey: const ValueKey('personal-new-password'),
+            label: l.personalPassword,
+            controller: _password,
+            secret: true,
+            help: l.personalPasswordShort,
+            error: _passwordError(l),
+            onChanged: (_) => _edited(),
+          ),
+          KField(
+            fieldKey: const ValueKey('personal-repeat-password'),
+            label: l.personalPasswordRepeat,
+            controller: _repeat,
+            secret: true,
+            error: _repeatError(l),
+            gap: 4,
+            onChanged: (_) => _edited(),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
       ],
     );
   }
@@ -743,8 +921,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           await personal.renameLibrary(_library.id, name.trim());
         }
       case 'lock-change':
-        final choice = await showKDialog<(String, PersonalLock, String?)>(
+        final choice = await showKForm<(String, PersonalLock, String?)>(
           context: context,
+          maxWidth: 460,
           builder: (_) => const _LockDialog(askName: false),
         );
         if (choice == null || !mounted) return;
@@ -755,51 +934,185 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         }
         await personal.setLock(_library.id, lock, secret: secret);
       case 'delete':
-        final ok = await showKDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            titleTextStyle: Theme.of(context).textTheme.titleLarge,
-            title: Text(l.personalDelete),
-            content: Text(l.personalDeleteConfirm(_library.name)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: Text(l.commonCancel),
-              ),
-              FilledButton(
-                key: const ValueKey('personal-delete-ok'),
-                onPressed: () => Navigator.pop(c, true),
-                child: Text(l.personalDelete),
-              ),
-            ],
-          ),
+        final ok = await confirmDestructive(
+          context,
+          title: l.personalDelete,
+          message: l.personalDeleteConfirm(_library.name),
+          confirmLabel: l.personalDelete,
+          confirmKey: const ValueKey('personal-delete-ok'),
         );
-        if (ok == true) {
+        if (ok) {
           await personal.deleteLibrary(_library.id);
           _close();
         }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// The order of the videos, one of a few.
+  Future<void> _chooseSort(BuildContext at) async {
     final l = context.l10n;
-    final d = KDensity.of(context);
-    final videos = _videos;
+    final sort = await showLongPressMenu<PersonalSort>(
+      context,
+      label: l.personalSort,
+      anchor: globalBoxOf(at),
+      sectionTitles: [l.personalSort],
+      sections: [
+        [
+          for (final s in PersonalSort.values)
+            LongPressMenuAction(
+              value: s,
+              key: ValueKey('personal-sort-${s.name}'),
+              icon: Icons.check_rounded,
+              label: _sortLabel(l, s),
+              selected: s == _sort,
+            ),
+        ],
+      ],
+    );
+    if (sort == null || !mounted) return;
+    setState(() => _sort = sort);
+    unawaited(_load());
+  }
+
+  /// What can be done with the library itself.
+  Future<void> _more(BuildContext at) async {
+    final l = context.l10n;
+    LongPressMenuAction<String> entry(
+      Key key,
+      String value,
+      IconData icon,
+      String label, {
+      bool destructive = false,
+    }) => LongPressMenuAction(
+      value: value,
+      key: key,
+      icon: icon,
+      label: label,
+      destructive: destructive,
+    );
+    final action = await showLongPressMenu<String>(
+      context,
+      label: _library.name,
+      anchor: globalBoxOf(at),
+      sections: [
+        [
+          entry(
+            const ValueKey('personal-menu-folder'),
+            'folder',
+            Icons.create_new_folder_outlined,
+            l.personalAddFolder,
+          ),
+          if (Services.read(context).filesControl != null)
+            entry(
+              const ValueKey('personal-files'),
+              'files',
+              Icons.folder_open_outlined,
+              l.filesTitle,
+            ),
+          entry(
+            const ValueKey('personal-menu-rename'),
+            'rename',
+            Icons.edit_outlined,
+            l.personalRename,
+          ),
+          entry(
+            const ValueKey('personal-menu-lock'),
+            'lock-change',
+            Icons.lock_reset_rounded,
+            l.personalChangeLock,
+          ),
+        ],
+        [
+          entry(
+            const ValueKey('personal-menu-delete'),
+            'delete',
+            Icons.delete_outline_rounded,
+            l.personalDelete,
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (action == null || !mounted) return;
+    if (action == 'files') {
+      // The menu goes first: a page that opens under a closing one had no
+      // place yet in the accessibility tree, and the app fell there.
+      await Future<void>.delayed(const Duration(milliseconds: 240));
+      if (!mounted) return;
+      return openPersonalFiles(context, _library);
+    }
+    await _menu(action);
+  }
+
+  PersonalFilter _filterWith({
+    List<int>? categories,
+    List<String>? tags,
+    List<int>? ratings,
+    String? text,
+  }) => PersonalFilter(
+    categories: categories ?? _filter.categories,
+    tags: tags ?? _filter.tags,
+    ratings: ratings ?? _filter.ratings,
+    text: text ?? _filter.text,
+  );
+
+  /// The stars are one control: a chip that opens the answers.
+  Future<void> _chooseStars() async {
+    await showKForm<void>(
+      context: context,
+      maxWidth: 400,
+      builder: (context) => StatefulBuilder(
+        builder: (context, redraw) {
+          final l = context.l10n;
+          return FormWindow(
+            title: l.personalRating,
+            padded: false,
+            cancelLabel: l.networkClose,
+            children: [
+              for (final s in const [5, 4, 3, 2, 1, 0])
+                ThingRow(
+                  key: ValueKey('personal-stars-$s'),
+                  autofocus: s == 5,
+                  semanticLabel: s == 0
+                      ? l.personalUnrated
+                      : l.personalStars(s),
+                  title: s == 0 ? l.personalUnrated : '★' * s,
+                  toggled: _filter.ratings.contains(s),
+                  trailing: RowTick(on: _filter.ratings.contains(s)),
+                  onTap: () {
+                    _setFilter(
+                      _filterWith(ratings: _toggle(_filter.ratings, s)),
+                    );
+                    redraw(() {});
+                  },
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _chips(AppLocalizations l) {
     final f = _filter;
-    final chips = <Widget>[
+    final stars = [...f.ratings]..sort((a, b) => b - a);
+    return [
+      FilterPill(
+        key: const ValueKey('personal-stars'),
+        icon: Icons.star_rounded,
+        label: stars.isEmpty
+            ? l.personalRating
+            : stars.map((s) => s == 0 ? l.personalUnrated : '$s').join(', '),
+        selected: stars.isNotEmpty,
+        onTap: _chooseStars,
+      ),
       for (final c in _categories)
         FilterPill(
           key: ValueKey('personal-category-${c.id}'),
           label: c.name,
           selected: f.categories.contains(int.parse(c.id)),
           onTap: () => _setFilter(
-            PersonalFilter(
-              categories: _toggle(f.categories, int.parse(c.id)),
-              tags: f.tags,
-              ratings: f.ratings,
-              text: f.text,
-            ),
+            _filterWith(categories: _toggle(f.categories, int.parse(c.id))),
           ),
         ),
       for (final t in _tags)
@@ -807,246 +1120,344 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           key: ValueKey('personal-tag-${t.name}'),
           label: '#${t.name}',
           selected: f.tags.contains(t.name),
-          onTap: () => _setFilter(
-            PersonalFilter(
-              categories: f.categories,
-              tags: _toggle(f.tags, t.name),
-              ratings: f.ratings,
-              text: f.text,
-            ),
-          ),
-        ),
-      for (final s in const [5, 4, 3, 2, 1, 0])
-        FilterPill(
-          key: ValueKey('personal-stars-$s'),
-          label: s == 0 ? l.personalUnrated : l.personalStars(s),
-          selected: f.ratings.contains(s),
-          onTap: () => _setFilter(
-            PersonalFilter(
-              categories: f.categories,
-              tags: f.tags,
-              ratings: _toggle(f.ratings, s),
-              text: f.text,
-            ),
-          ),
+          onTap: () => _setFilter(_filterWith(tags: _toggle(f.tags, t.name))),
         ),
     ];
-    final Widget content;
-    if (videos == null) {
-      content = const Center(child: CircularProgressIndicator());
-    } else if (videos.isEmpty) {
-      content = EmptyState(
-        icon: Icons.video_library_outlined,
-        title: f.isEmpty ? l.personalEmptyLibrary : l.personalNoMatches,
-        action: f.isEmpty
-            ? KButton(
-                primary: true,
-                onPressed: () => _menu('folder'),
-                icon: Icons.create_new_folder_outlined,
-                label: l.personalAddFolder,
-              )
-            : null,
+  }
+
+  Widget _tile(PersonalVideo v, {String? prefix, bool autofocus = false}) =>
+      _VideoTile(
+        video: v,
+        frame: () => _frame(v),
+        keyPrefix: prefix ?? 'personal-video',
+        loose: prefix != null,
+        autofocus: autofocus,
+        onPlay: () => _play(v),
+        onMore: () => _videoSheet(v),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final videos = _videos;
+    final f = _filter;
+    final files = Services.of(context).filesControl;
+    final compact = d.isCompact(context);
+    final List<Widget> content;
+    if (videos == null) {
+      content = const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 96),
+            child: Center(child: KWaiting(size: 48)),
+          ),
+        ),
+      ];
+    } else if (videos.isEmpty) {
+      content = [
+        SliverToBoxAdapter(
+          child: WorkEmpty(
+            icon: f.isEmpty
+                ? Icons.videocam_outlined
+                : Icons.filter_alt_off_outlined,
+            title: f.isEmpty ? l.personalEmptyLibrary : l.personalNoMatches,
+            action: f.isEmpty
+                ? KButton(
+                    lens: files == null,
+                    autofocus: d.isTv,
+                    onPressed: () => _menu('folder'),
+                    icon: Icons.create_new_folder_outlined,
+                    label: l.personalAddFolder,
+                  )
+                : null,
+          ),
+        ),
+      ];
     } else {
       final resume = f.isEmpty ? _continue : const <PersonalVideo>[];
-      final tileWidth = d.isTv ? 300.0 : 240.0;
-      final heading = Theme.of(context).textTheme.titleMedium;
-      content = CustomScrollView(
-        key: const ValueKey('personal-videos'),
-        slivers: [
-          // UI-033: «Продолжить» of this library, above its videos.
-          if (resume.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Column(
-                key: const ValueKey('personal-continue'),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      d.pageInsets.left,
-                      12,
-                      d.pageInsets.right,
-                      8,
-                    ),
-                    child: Text(l.personalContinue, style: heading),
+      final width = d.isTv ? 280.0 : (compact ? 236.0 : 264.0);
+      // By the time they came they are a line of time, month by month; in
+      // another order there are no months.
+      final months = <(String?, List<PersonalVideo>)>[];
+      if (_sort == PersonalSort.added) {
+        for (final v in videos) {
+          final month = monthName(context, v.addedAt);
+          if (months.isEmpty || months.last.$1 != month) {
+            months.add((month, []));
+          }
+          months.last.$2.add(v);
+        }
+        // One month says nothing, and months of one video each would leave
+        // the sheet full of holes.
+        if (months.length == 1 || videos.length < months.length * 3) {
+          months
+            ..clear()
+            ..add((null, videos));
+        }
+      } else {
+        months.add((null, videos));
+      }
+      // Frames edge to edge with a thin gap, as on a contact sheet.
+      final edge = compact ? 0.0 : d.pageInsets.left;
+      // The light of the focus does not touch the words over it.
+      final air = d.isTv ? 18.0 : 10.0;
+      content = [
+        // UI-033: «Продолжить» of this library, above its videos.
+        if (resume.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Column(
+              key: const ValueKey('personal-continue'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    d.pageInsets.left,
+                    16,
+                    d.pageInsets.right,
+                    air,
                   ),
-                  SizedBox(
-                    height: tileWidth * 13 / 16,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: d.pageSides,
-                      itemCount: resume.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 16),
-                      itemBuilder: (_, i) => SizedBox(
-                        width: tileWidth,
-                        child: _VideoTile(
-                          video: resume[i],
-                          frame: () => _frame(resume[i]),
-                          keyPrefix: 'personal-continue',
-                          onPlay: () => _play(resume[i]),
-                          onMore: () => _videoSheet(resume[i]),
-                        ),
+                  child: Text(
+                    l.personalContinue,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                SizedBox(
+                  height: width * 9 / 16,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    padding: d.pageSides,
+                    itemCount: resume.length,
+                    separatorBuilder: (_, _) => SizedBox(width: d.gap),
+                    itemBuilder: (_, i) => SizedBox(
+                      width: width,
+                      child: _tile(
+                        resume[i],
+                        prefix: 'personal-continue',
+                        autofocus: d.isTv && i == 0,
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      d.pageInsets.left,
-                      20,
-                      d.pageInsets.right,
-                      0,
-                    ),
-                    child: Text(l.personalAllVideos, style: heading),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    d.pageInsets.left,
+                    26,
+                    d.pageInsets.right,
+                    air,
                   ),
-                ],
+                  child: Text(
+                    l.personalAllVideos,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        for (final (i, (month, part)) in months.indexed) ...[
+          if (month != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  i == 0 ? 4 : 22,
+                  d.pageInsets.right,
+                  air,
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    month,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
               ),
             ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
-              8,
-              d.pageInsets.right,
-              32,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: edge),
             sliver: SliverGrid.builder(
+              key: i == 0 ? const ValueKey('personal-videos') : null,
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: d.isTv ? 360 : 280,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 16,
-                childAspectRatio: 16 / 13,
+                maxCrossAxisExtent: compact ? 220 : (d.isTv ? 300 : 320),
+                mainAxisSpacing: d.isTv ? 14 : 3,
+                crossAxisSpacing: d.isTv ? 14 : 3,
+                childAspectRatio: compact ? 4 / 3 : 16 / 10,
               ),
-              itemCount: videos.length,
-              itemBuilder: (_, i) => _VideoTile(
-                video: videos[i],
-                frame: () => _frame(videos[i]),
-                onPlay: () => _play(videos[i]),
-                onMore: () => _videoSheet(videos[i]),
+              itemCount: part.length,
+              itemBuilder: (_, j) => _tile(
+                part[j],
+                autofocus: d.isTv && resume.isEmpty && i == 0 && j == 0,
               ),
             ),
           ),
         ],
-      );
+      ];
     }
+    Widget anchored(Widget Function(BuildContext at) build) =>
+        Builder(builder: build);
+    final side = d.pageSides;
     return PersonalSecureScope(
       child: Scaffold(
         key: ValueKey('personal-library-page-${_library.id}'),
-        appBar: AppBar(
-          title: Text(
-            _library.name,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          actions: [
-            if (!_bare)
-              PopupMenuButton<PersonalSort>(
-                key: const ValueKey('personal-sort'),
-                tooltip: l.personalSort,
-                icon: const Icon(Icons.sort),
-                initialValue: _sort,
-                onSelected: (s) {
-                  setState(() => _sort = s);
-                  _load();
-                },
-                itemBuilder: (_) => [
-                  for (final s in PersonalSort.values)
-                    PopupMenuItem(value: s, child: Text(_sortLabel(l, s))),
-                ],
-              ),
-            if (Services.of(context).filesControl != null)
-              IconButton(
-                key: const ValueKey('personal-files'),
-                tooltip: l.filesTitle,
-                icon: const Icon(Icons.folder_open_outlined),
-                onPressed: () => openPersonalFiles(context, _library),
-              ),
-            if (_library.lock != PersonalLock.none)
-              IconButton(
-                key: const ValueKey('personal-lock-now'),
-                tooltip: l.personalLockNow,
-                icon: const Icon(Icons.lock_outline),
-                onPressed: () => _menu('lock'),
-              ),
-            PopupMenuButton<String>(
-              key: const ValueKey('personal-menu'),
-              onSelected: _menu,
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'folder',
-                  child: Text(l.personalAddFolder),
-                ),
-                PopupMenuItem(value: 'rename', child: Text(l.personalRename)),
-                PopupMenuItem(
-                  value: 'lock-change',
-                  child: Text(l.personalChangeLock),
-                ),
-                PopupMenuItem(value: 'delete', child: Text(l.personalDelete)),
-              ],
-            ),
-          ],
-        ),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!_bare)
-              Padding(
+        body: SafeArea(
+          // UI-080: the sides are in pageInsets.
+          left: false,
+          right: false,
+          bottom: false,
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   d.pageInsets.left,
-                  4,
+                  d.isTv ? d.pageInsets.top : 8,
                   d.pageInsets.right,
-                  4,
+                  0,
                 ),
-                child: NamedField(
-                  name: l.personalSearch,
-                  controller: _search,
-                  child: TextField(
-                    key: const ValueKey('personal-search'),
-                    controller: _search,
-                    decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search),
-                      hintText: l.personalSearch,
-                      isDense: true,
-                    ),
-                    onChanged: (t) => _setFilter(
-                      PersonalFilter(
-                        categories: f.categories,
-                        tags: f.tags,
-                        ratings: f.ratings,
-                        text: t,
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      if (!d.isTv)
+                        Transform.translate(
+                          offset: const Offset(-10, 0),
+                          child: RowButton(
+                            icon: Icons.arrow_back_rounded,
+                            label: l.commonBack,
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                        ),
+                      Expanded(
+                        child: compact
+                            ? const SizedBox.shrink()
+                            : Semantics(
+                                header: true,
+                                child: Text(
+                                  _library.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineLarge,
+                                ),
+                              ),
+                      ),
+                      if (!_bare)
+                        anchored(
+                          (at) => RowButton(
+                            key: const ValueKey('personal-sort'),
+                            icon: Icons.swap_vert_rounded,
+                            label: l.personalSort,
+                            onPressed: () => _chooseSort(at),
+                          ),
+                        ),
+                      if (_library.lock != PersonalLock.none)
+                        RowButton(
+                          key: const ValueKey('personal-lock-now'),
+                          icon: Icons.lock_outline_rounded,
+                          label: l.personalLockNow,
+                          onPressed: () => _menu('lock'),
+                        ),
+                      anchored(
+                        (at) => RowButton(
+                          key: const ValueKey('personal-menu'),
+                          icon: Icons.more_horiz_rounded,
+                          label: l.commonMore,
+                          onPressed: () => _more(at),
+                        ),
+                      ),
+                      if (files != null && !compact) ...[
+                        const SizedBox(width: 12),
+                        KButton(
+                          key: const ValueKey('personal-upload'),
+                          icon: Icons.upload_rounded,
+                          label: l.filesUpload,
+                          onPressed: _choosing ? null : _upload,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (compact)
+                SliverPadding(
+                  padding: side.copyWith(top: 6, bottom: 12),
+                  sliver: SliverToBoxAdapter(
+                    child: Semantics(
+                      header: true,
+                      child: WholeWords(
+                        _library.name,
+                        style: Theme.of(context).textTheme.headlineLarge,
                       ),
                     ),
                   ),
                 ),
-              ),
-            if (!_bare)
-              SizedBox(
-                height: 48,
-                child: ListView.separated(
-                  key: const ValueKey('personal-filters'),
-                  scrollDirection: Axis.horizontal,
-                  padding: d.pageSides,
-                  itemCount: chips.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => Center(child: chips[i]),
+              if (!_bare) ...[
+                SliverPadding(
+                  padding: side.copyWith(top: compact ? 0 : 14),
+                  sliver: SliverToBoxAdapter(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: NamedField(
+                          name: l.personalSearch,
+                          controller: _search,
+                          child: TextField(
+                            key: const ValueKey('personal-search'),
+                            controller: _search,
+                            decoration: searchDecoration(
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              hintText: l.personalSearch,
+                              isDense: true,
+                            ),
+                            onChanged: (t) => _setFilter(_filterWith(text: t)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
+                SliverToBoxAdapter(
+                  child: SingleChildScrollView(
+                    key: const ValueKey('personal-filters'),
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    padding: side.copyWith(top: 12, bottom: 14),
+                    child: Row(spacing: 8, children: _chips(l)),
+                  ),
+                ),
+              ],
+              ...content,
+              SliverToBoxAdapter(
+                child: SizedBox(height: d.bottomOf(context) + 110),
               ),
-            Expanded(child: content),
-          ],
+            ],
+          ),
         ),
         extendBody: true,
         bottomNavigationBar: AboveTabBar(
-          child: switch (Services.of(context).filesControl) {
-            final f? => UploadsPanel(controller: f),
-            null => null,
-          },
+          child: files == null
+              ? null
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // One thumb away; on a wide page it stands in the header.
+                    // BUG-224: gone while its window is open.
+                    if (compact && !_choosing)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: KButton(
+                          key: const ValueKey('personal-upload'),
+                          lens: true,
+                          icon: Icons.upload_rounded,
+                          label: l.filesUpload,
+                          onPressed: _upload,
+                        ),
+                      ),
+                    UploadsPanel(controller: files),
+                  ],
+                ),
         ),
-        floatingActionButton:
-            _choosing || Services.of(context).filesControl == null
-            ? null
-            : FloatingActionButton.extended(
-                key: const ValueKey('personal-upload'),
-                onPressed: _upload,
-                icon: const Icon(Icons.upload),
-                label: Text(l.filesUpload),
-              ),
       ),
     );
   }
@@ -1059,33 +1470,35 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     setState(() => _choosing = true);
     final from = FormFactorScope.of(context) == FormFactor.desktop
         ? 'files'
-        : await showKSheet<String>(
+        : await showKForm<String>(
             context: context,
-            builder: (c) => SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    key: const ValueKey('personal-upload-gallery'),
-                    leading: const Icon(Icons.photo_library_outlined),
-                    title: Text(l.filesFromGallery),
-                    onTap: () => Navigator.pop(c, 'gallery'),
+            maxWidth: 440,
+            builder: (c) => FormWindow(
+              title: l.filesUpload,
+              padded: false,
+              children: [
+                ThingRow(
+                  key: const ValueKey('personal-upload-gallery'),
+                  picture: const ThingPicture(
+                    icon: Icons.photo_library_outlined,
                   ),
-                  ListTile(
-                    key: const ValueKey('personal-upload-files'),
-                    leading: const Icon(Icons.folder_open_outlined),
-                    title: Text(l.filesFromFiles),
-                    onTap: () => Navigator.pop(c, 'files'),
-                  ),
-                  ListTile(
-                    key: const ValueKey('personal-upload-web'),
-                    leading: const Icon(Icons.computer_outlined),
-                    title: Text(l.webUploadMenu),
-                    subtitle: Text(l.webUploadMenuHint),
-                    onTap: () => Navigator.pop(c, 'web'),
-                  ),
-                ],
-              ),
+                  title: l.filesFromGallery,
+                  onTap: () => Navigator.pop(c, 'gallery'),
+                ),
+                ThingRow(
+                  key: const ValueKey('personal-upload-files'),
+                  picture: const ThingPicture(icon: Icons.folder_open_outlined),
+                  title: l.filesFromFiles,
+                  onTap: () => Navigator.pop(c, 'files'),
+                ),
+                ThingRow(
+                  key: const ValueKey('personal-upload-web'),
+                  picture: const ThingPicture(icon: Icons.computer_rounded),
+                  title: l.webUploadMenu,
+                  detail: l.webUploadMenuHint,
+                  onTap: () => Navigator.pop(c, 'web'),
+                ),
+              ],
             ),
           );
     if (!mounted) return;
@@ -1101,8 +1514,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
   /// BUG-267: the sheet names the video, so it closes with the library.
   Future<String?> _videoActions({required WidgetBuilder builder}) {
     final id = _library.id;
-    return showKSheet<String>(
+    return showKForm<String>(
       context: context,
+      maxWidth: 440,
       builder: (c) => PersonalLockGuard(libraryId: id, child: builder(c)),
     );
   }
@@ -1113,80 +1527,67 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final labelId = v.labelId;
     final action = await _videoActions(
-      builder: (c) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListTile(
-                title: Text(v.title, style: Theme.of(c).textTheme.titleMedium),
+      builder: (c) {
+        Widget row(
+          Key key,
+          IconData icon,
+          String title,
+          String action, [
+          String? detail,
+        ]) => ThingRow(
+          key: key,
+          picture: ThingPicture(icon: icon, size: 40),
+          title: title,
+          detail: detail,
+          onTap: () => Navigator.pop(c, action),
+        );
+        return FormWindow(
+          title: v.title,
+          padded: false,
+          children: [
+            row(
+              const ValueKey('personal-video-play'),
+              Icons.play_arrow_rounded,
+              l.commonPlay,
+              'play',
+            ),
+            if (labelId != null) ...[
+              _StarsControl(
+                stars: v.stars ?? 0,
+                // The same star again takes the rating away.
+                onRate: (s) => Navigator.pop(c, 'rate:${s == v.stars ? 0 : s}'),
               ),
-              ListTile(
-                key: const ValueKey('personal-video-play'),
-                leading: const Icon(Icons.play_arrow_rounded),
-                title: Text(l.commonPlay),
-                onTap: () => Navigator.pop(c, 'play'),
+              row(
+                const ValueKey('personal-video-tags'),
+                Icons.sell_outlined,
+                l.personalTags,
+                'tags',
+                v.tags.isEmpty ? null : v.tags.map((t) => '#$t').join('  '),
               ),
-              if (labelId != null) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(l.personalRating),
-                      for (var s = 1; s <= 5; s++)
-                        IconButton(
-                          key: ValueKey('personal-rate-$s'),
-                          tooltip: l.personalStars(s),
-                          icon: Icon(
-                            s <= (v.stars ?? 0)
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            color: KColors.accent,
-                          ),
-                          onPressed: () => Navigator.pop(c, 'rate:$s'),
-                        ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(c, 'rate:0'),
-                        child: Text(l.personalClearRating),
-                      ),
-                    ],
-                  ),
-                ),
-                ListTile(
-                  key: const ValueKey('personal-video-tags'),
-                  leading: const Icon(Icons.sell_outlined),
-                  title: Text(l.personalTags),
-                  subtitle: v.tags.isEmpty ? null : Text(v.tags.join(', ')),
-                  onTap: () => Navigator.pop(c, 'tags'),
-                ),
-                ListTile(
-                  key: const ValueKey('personal-video-categories'),
-                  leading: const Icon(Icons.category_outlined),
-                  title: Text(l.personalCategories),
-                  onTap: () => Navigator.pop(c, 'categories'),
-                ),
-              ],
-              if (v.progress != null)
-                ListTile(
-                  key: const ValueKey('personal-video-clear-progress'),
-                  leading: const Icon(Icons.restart_alt_rounded),
-                  title: Text(l.personalClearProgress),
-                  onTap: () => Navigator.pop(c, 'clear-progress'),
-                ),
-              if (v.moved)
-                ListTile(
-                  key: const ValueKey('personal-video-move-back'),
-                  leading: const Icon(Icons.undo_rounded),
-                  title: Text(l.personalMoveBack),
-                  onTap: () => Navigator.pop(c, 'back'),
-                ),
+              row(
+                const ValueKey('personal-video-categories'),
+                Icons.category_outlined,
+                l.personalCategories,
+                'categories',
+              ),
             ],
-          ),
-        ),
-      ),
+            if (v.progress != null)
+              row(
+                const ValueKey('personal-video-clear-progress'),
+                Icons.restart_alt_rounded,
+                l.personalClearProgress,
+                'clear-progress',
+              ),
+            if (v.moved)
+              row(
+                const ValueKey('personal-video-move-back'),
+                Icons.undo_rounded,
+                l.personalMoveBack,
+                'back',
+              ),
+          ],
+        );
+      },
     );
     if (action == null || !mounted) return;
     final id = _library.id;
@@ -1213,8 +1614,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     }
     if (action == 'categories' && labelId != null) {
       if (!mounted) return;
-      return showKDialog<void>(
+      return showKForm<void>(
         context: context,
+        maxWidth: 440,
         builder: (_) => PersonalLockGuard(
           libraryId: id,
           child: _CategoriesDialog(personal: personal, libraryId: id, video: v),
@@ -1266,7 +1668,52 @@ String _sortLabel(AppLocalizations l, PersonalSort s) => switch (s) {
   PersonalSort.size => l.personalSortSize,
 };
 
-/// A video: a frame-like tile with the length, the title and the stars.
+/// The rating as one control: five stars in one line.
+class _StarsControl extends StatelessWidget {
+  const _StarsControl({required this.stars, required this.onRate});
+
+  final int stars;
+  final ValueChanged<int> onRate;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          const ThingPicture(icon: Icons.star_outline_rounded, size: 40),
+          const SizedBox(width: 14),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Row(
+                children: [
+                  for (var s = 1; s <= 5; s++)
+                    RowButton(
+                      key: ValueKey('personal-rate-$s'),
+                      icon: s <= stars
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      label: s == stars
+                          ? l.personalClearRating
+                          : l.personalStars(s),
+                      onPressed: () => onRate(s),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A video: its frame, the name and the length on it. What can be done with
+/// it is in the menu: a long press, a right click, a held OK, and a button
+/// under the pointer.
 class _VideoTile extends StatelessWidget {
   const _VideoTile({
     required this.video,
@@ -1274,6 +1721,8 @@ class _VideoTile extends StatelessWidget {
     required this.onPlay,
     required this.onMore,
     this.keyPrefix = 'personal-video',
+    this.loose = false,
+    this.autofocus = false,
   });
 
   final PersonalVideo video;
@@ -1288,185 +1737,173 @@ class _VideoTile extends StatelessWidget {
   /// the same video as the grid.
   final String keyPrefix;
 
+  /// A card of its own with round corners, not a piece of the sheet.
+  final bool loose;
+  final bool autofocus;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final id = video.fileId;
     final ms = video.durationMs;
-    final stars = video.stars;
+    final stars = video.stars ?? 0;
     final progress = video.progress;
-    // A stable tint per file: under the frame until it comes (UI-032),
-    // and for a file without one.
-    final hue = (video.fileId * 47) % 360;
-    return Material(
-      color: KColors.overlay(.05),
-      borderRadius: BorderRadius.circular(KDensity.of(context).cardRadius),
-      clipBehavior: Clip.antiAlias,
-      // BUG-312: a screen reader hears one button: the name, how long it is,
-      // the stars and where it was left. The frame says nothing.
-      child: Semantics(
-        button: true,
-        child: InkWell(
-          key: ValueKey('$keyPrefix-${video.fileId}'),
-          onTap: onPlay,
-          onLongPress: onMore,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        HSLColor.fromAHSL(
-                          1,
-                          hue.toDouble(),
-                          .35,
-                          .28,
-                        ).toColor(),
-                        HSLColor.fromAHSL(
-                          1,
-                          (hue + 40) % 360,
-                          .30,
-                          .14,
-                        ).toColor(),
-                      ],
-                    ),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ExcludeSemantics(
-                          child: VideoFrameImage(
-                            key: ValueKey(
-                              '$keyPrefix-frame-box-${video.fileId}',
-                            ),
-                            load: frame,
-                            imageKey: ValueKey(
-                              '$keyPrefix-frame-${video.fileId}',
-                            ),
-                            fallback: const SizedBox.expand(),
-                          ),
-                        ),
-                      ),
-                      Center(
-                        child: Icon(
-                          Icons.play_circle_outline_rounded,
-                          size: 44,
-                          color: KColors.onArt.withValues(alpha: .8),
-                        ),
-                      ),
-                      if (ms != null && ms > 0)
-                        Positioned(
-                          right: 8,
-                          bottom: 8,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: KColors.sunken.withValues(alpha: .7),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              child: Text(
-                                formatClock(ms),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: KColors.onArt,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (video.moved)
-                        Positioned(
-                          left: 8,
-                          top: 8,
-                          child: Icon(
-                            Icons.movie_outlined,
-                            size: 18,
-                            color: KColors.onArt.withValues(alpha: .8),
-                          ),
-                        ),
-                      // UI-033: where it was left, or watched.
-                      if (progress != null && progress.watched)
-                        Positioned(
-                          right: 8,
-                          top: 8,
-                          child: Icon(
-                            Icons.check_circle_rounded,
-                            key: ValueKey('$keyPrefix-watched-${video.fileId}'),
-                            semanticLabel: l.watchedDone,
-                            size: 18,
-                            color: KColors.onArt.withValues(alpha: .8),
-                          ),
-                        )
-                      else if (progress?.fraction case final f?)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: Semantics(
-                            label: l.watchedPercent((f * 100).round()),
-                            child: ExcludeSemantics(
-                              child: LinearProgressIndicator(
-                                key: ValueKey(
-                                  '$keyPrefix-progress-${video.fileId}',
-                                ),
-                                value: f,
-                                minHeight: 3,
-                                color: KColors.accent,
-                                backgroundColor: KColors.sunken.withValues(
-                                  alpha: .4,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+    final radius = loose || d.isTv ? d.cardRadius : 0.0;
+    final small = theme.labelMedium?.copyWith(
+      color: KColors.onArt,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return KFocusable(
+      key: ValueKey('$keyPrefix-$id'),
+      autofocus: autofocus,
+      onActivate: onPlay,
+      onContextMenu: (_) => onMore(),
+      radius: radius,
+      focusScale: loose || d.isTv ? null : 1,
+      semanticLabel: [
+        video.title,
+        if (ms != null && ms > 0) formatClock(ms),
+        if (stars > 0) l.personalStars(stars),
+        // BUG-312: and where it was left.
+        if (progress != null && progress.watched)
+          l.watchedDone
+        else if (progress?.fraction case final f?)
+          l.watchedPercent((f * 100).round()),
+      ].join(', '),
+      builder: (context, active) => ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _FrameArt(
+              seed: id,
+              child: VideoFrameImage(
+                key: ValueKey('$keyPrefix-frame-box-$id'),
+                load: frame,
+                imageKey: ValueKey('$keyPrefix-frame-$id'),
+                fallback: const SizedBox.expand(),
+              ),
+            ),
+            // Only as much shade as the words need.
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    for (final a in const [.0, .0, .34, .74])
+                      KColors.sunken.withValues(alpha: a),
+                  ],
+                  stops: const [0, .45, .72, 1],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
+            ),
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: 9,
+              child: ExcludeSemantics(
+                child: Builder(
+                  builder: (context) {
+                    final name = Text(
+                      video.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.titleSmall?.copyWith(color: KColors.onArt),
+                    );
+                    final facts = [
+                      if (stars > 0) ...[
+                        Icon(
+                          Icons.star_rounded,
+                          size: 14,
+                          color: KColors.onArt,
+                        ),
+                        Text('$stars', style: small),
+                      ],
+                      if (stars > 0 && ms != null && ms > 0)
+                        const SizedBox(width: 8),
+                      if (ms != null && ms > 0)
+                        Text(formatClock(ms), style: small),
+                    ];
+                    // Large text: the name has the line to itself.
+                    if (MediaQuery.textScalerOf(context).scale(10) > 14) {
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            video.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
-                          ),
-                          Text(
-                            stars == null ? ' ' : '★' * stars,
-                            semanticsLabel: stars == null
-                                ? ''
-                                : l.personalStars(stars),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: KColors.accent,
-                            ),
-                          ),
+                          name,
+                          Row(children: facts),
                         ],
-                      ),
-                    ),
-                    IconButton(
-                      key: ValueKey('$keyPrefix-more-${video.fileId}'),
-                      tooltip: l.commonMore,
-                      icon: const Icon(Icons.more_vert),
-                      onPressed: onMore,
-                    ),
-                  ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: name),
+                        if (facts.isNotEmpty) const SizedBox(width: 8),
+                        ...facts,
+                      ],
+                    );
+                  },
                 ),
               ),
-            ],
-          ),
+            ),
+            if (video.moved)
+              const Positioned(
+                left: 10,
+                top: 10,
+                child: Icon(
+                  Icons.movie_outlined,
+                  size: 18,
+                  color: KColors.onArt,
+                ),
+              ),
+            // UI-033: where it was left, or watched.
+            if (progress != null && progress.watched)
+              Positioned(
+                left: video.moved ? 36 : 10,
+                top: 10,
+                child: Icon(
+                  Icons.check_circle_rounded,
+                  key: ValueKey('$keyPrefix-watched-$id'),
+                  size: 18,
+                  color: KColors.onArt,
+                ),
+              )
+            else if (progress?.fraction case final f?)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: KProgressBar(
+                  key: ValueKey('$keyPrefix-progress-$id'),
+                  value: f,
+                ),
+              ),
+            // Not a stop of the remote or the keyboard: they have the menu
+            // key.
+            if (active && !d.isTv && !d.isPhone)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: ExcludeFocus(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: KColors.lens.withValues(alpha: .72),
+                    ),
+                    child: RowButton(
+                      key: ValueKey('$keyPrefix-more-$id'),
+                      icon: Icons.more_horiz_rounded,
+                      label: l.commonMore,
+                      onPressed: onMore,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -1528,41 +1965,34 @@ class _CategoriesDialogState extends State<_CategoriesDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(l.personalCategories),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final c in _all)
-              CheckboxListTile(
-                key: ValueKey('personal-in-category-${c.id}'),
-                value: _in.contains(int.parse(c.id)),
-                title: Text(c.name),
-                onChanged: (v) => _toggle(int.parse(c.id), v ?? false),
-              ),
-            TextField(
-              key: const ValueKey('personal-new-category'),
-              controller: _name,
-              decoration: InputDecoration(
-                labelText: l.personalNewCategory,
-                suffixIcon: IconButton(
-                  tooltip: l.personalCategoryAdd,
-                  icon: const Icon(Icons.add),
-                  onPressed: _add,
-                ),
-              ),
-              onSubmitted: (_) => _add(),
+    return FormWindow(
+      title: l.personalCategories,
+      cancelLabel: l.newDeviceSendClose,
+      children: [
+        for (final c in _all)
+          FormOutset(
+            child: ThingRow(
+              key: ValueKey('personal-in-category-${c.id}'),
+              title: c.name,
+              toggled: _in.contains(int.parse(c.id)),
+              trailing: RowTick(on: _in.contains(int.parse(c.id))),
+              onTap: () =>
+                  _toggle(int.parse(c.id), !_in.contains(int.parse(c.id))),
             ),
-          ],
-        ),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonBack),
+          ),
+        const SizedBox(height: 12),
+        KField(
+          fieldKey: const ValueKey('personal-new-category'),
+          label: l.personalNewCategory,
+          controller: _name,
+          gap: 8,
+          onSubmitted: (_) => _add(),
+          trailing: RowButton(
+            icon: Icons.add_rounded,
+            label: l.personalCategoryAdd,
+            filled: true,
+            onPressed: _add,
+          ),
         ),
       ],
     );
@@ -1578,34 +2008,38 @@ Future<String?> _askText(
   int? libraryId,
 }) {
   final controller = TextEditingController(text: initial);
-  return showKDialog<String>(
+  return showKForm<String>(
     context: context,
+    maxWidth: 440,
     builder: (c) => PersonalLockGuard.around(
       libraryId,
-      AlertDialog(
-        titleTextStyle: Theme.of(context).textTheme.titleLarge,
-        title: Text(title),
-        content: TextField(
-          key: const ValueKey('personal-text'),
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(labelText: label),
-          onSubmitted: (t) => Navigator.pop(c, t),
+      FormWindow(
+        title: title,
+        main: FormAction(
+          key: const ValueKey('personal-text-ok'),
+          icon: Icons.check_rounded,
+          label: context.l10n.commonSave,
+          onPressed: () => Navigator.pop(c, controller.text),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: Text(context.l10n.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('personal-text-ok'),
-            onPressed: () => Navigator.pop(c, controller.text),
-            child: Text(context.l10n.commonSave),
+        children: [
+          KField(
+            fieldKey: const ValueKey('personal-text'),
+            label: label,
+            controller: controller,
+            autofocus: true,
+            gap: 4,
+            onSubmitted: (t) => Navigator.pop(c, t),
           ),
         ],
       ),
     ),
-  ).whenComplete(controller.dispose);
+    // The window still shows it while it goes away.
+  ).whenComplete(
+    () => Future<void>.delayed(
+      const Duration(milliseconds: 400),
+      controller.dispose,
+    ),
+  );
 }
 
 /// Adds a folder of one of the sources to [library]: the user browses the
@@ -1626,8 +2060,9 @@ Future<void> showAddPersonalFolderDialog(
         ?.showSnackBar(SnackBar(content: Text(l.personalNoSources)));
     return;
   }
-  final result = await showKDialog<(int, String)>(
+  final result = await showKForm<(int, String)>(
     context: context,
+    maxWidth: 520,
     builder: (_) => PersonalFolderPicker(sources: sources),
   );
   if (result == null) return;
@@ -1712,105 +2147,83 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final source = _source;
+    final entries = _entries;
+    Widget row(Key key, IconData icon, String title, VoidCallback onTap) =>
+        ThingRow(
+          key: key,
+          picture: ThingPicture(icon: icon, size: 40),
+          title: title,
+          trailing: const RowChevron(),
+          onTap: onTap,
+        );
     final List<Widget> rows;
     if (source == null) {
       rows = [
         for (final s in widget.sources)
-          ListTile(
-            key: ValueKey('personal-folder-source-${s.id}'),
-            leading: const Icon(Icons.storage_outlined),
-            title: Text(s.name),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(s, ''),
+          row(
+            ValueKey('personal-folder-source-${s.id}'),
+            Icons.storage_rounded,
+            s.name,
+            () => _open(s, ''),
           ),
       ];
     } else if (_error != null) {
       rows = [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            l.personalFolderListFailed,
-            key: const ValueKey('personal-folder-error'),
-          ),
+        WorkNotice(
+          icon: Icons.cloud_off_outlined,
+          text: l.personalFolderListFailed,
+          textKey: const ValueKey('personal-folder-error'),
         ),
       ];
-    } else if (_entries == null) {
-      rows = const [
-        Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      ];
-    } else if (_entries!.isEmpty) {
+    } else if (entries == null) {
+      rows = const [WorkWaiting(rows: 4)];
+    } else if (entries.isEmpty) {
       rows = [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(12),
           child: Text(
             l.personalFolderNoSubfolders,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: rowDetailStyle(context),
           ),
         ),
       ];
     } else {
       rows = [
-        for (final e in _entries!)
-          ListTile(
-            key: ValueKey('personal-folder-entry-${e.relPath}'),
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(e.name),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(source, e.relPath),
+        for (final e in entries)
+          row(
+            ValueKey('personal-folder-entry-${e.relPath}'),
+            Icons.folder_outlined,
+            e.name,
+            () => _open(source, e.relPath),
           ),
       ];
     }
     final canGoUp =
         source != null && (_dir.isNotEmpty || widget.sources.length > 1);
-    return AlertDialog(
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(
-        source == null
-            ? l.personalAddFolder
-            : (_dir.isEmpty ? source.name : '${source.name} / $_dir'),
-        key: const ValueKey('personal-folder-title'),
-      ),
-      content: SizedBox(
-        width: 480,
-        height: 360,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              source == null
-                  ? l.personalFolderPickSource
-                  : (_dir.isEmpty
-                        ? l.personalFolderWholeSource
-                        : l.personalFolderPickHint),
-              style: Theme.of(context).textTheme.bodySmall,
+    return FormWindow(
+      key: const ValueKey('personal-folder-picker'),
+      place: (source?.id, _dir),
+      padded: false,
+      title: source == null
+          ? l.personalAddFolder
+          : (_dir.isEmpty ? source.name : '${source.name} / $_dir'),
+      lead: source == null
+          ? l.personalFolderPickSource
+          : (_dir.isEmpty
+                ? l.personalFolderWholeSource
+                : l.personalFolderPickHint),
+      onUp: canGoUp ? _up : null,
+      onBack: canGoUp ? _up : null,
+      main: source == null
+          ? null
+          : FormAction(
+              key: const ValueKey('personal-folder-ok'),
+              icon: Icons.check_rounded,
+              label: l.personalFolderChoose,
+              onPressed: () =>
+                  Navigator.pop(context, (int.parse(source.id), _dir)),
             ),
-            const SizedBox(height: 8),
-            Expanded(child: ListView(children: rows)),
-          ],
-        ),
-      ),
-      actions: [
-        if (canGoUp)
-          TextButton(
-            key: const ValueKey('personal-folder-up'),
-            onPressed: _up,
-            child: Text(l.personalFolderUp),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        if (source != null)
-          FilledButton(
-            key: const ValueKey('personal-folder-ok'),
-            onPressed: () =>
-                Navigator.pop(context, (int.parse(source.id), _dir)),
-            child: Text(l.personalFolderChoose),
-          ),
-      ],
+      children: rows,
     );
   }
 }
@@ -1832,23 +2245,19 @@ Future<PersonalLibrary?> pickPersonalLibrary(BuildContext context) async {
   }
   final target = libraries.length == 1
       ? libraries.single
-      : await showKDialog<PersonalLibrary>(
+      : await showKForm<PersonalLibrary>(
           context: context,
-          builder: (c) => SimpleDialog(
-            titleTextStyle: Theme.of(context).textTheme.titleLarge,
-            title: Text(l.personalChooseLibrary),
+          maxWidth: 420,
+          builder: (c) => FormWindow(
+            title: l.personalChooseLibrary,
+            padded: false,
             children: [
               for (final lib in libraries)
-                DialogOption(
+                ThingRow(
                   key: ValueKey('personal-target-${lib.id}'),
-                  onPressed: () => Navigator.pop(c, lib),
-                  child: Row(
-                    children: [
-                      Icon(_lockIcon(lib)),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(lib.name)),
-                    ],
-                  ),
+                  picture: ThingPicture(icon: _lockIcon(lib), size: 40),
+                  title: lib.name,
+                  onTap: () => Navigator.pop(c, lib),
                 ),
             ],
           ),

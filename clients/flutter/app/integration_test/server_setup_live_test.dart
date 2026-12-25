@@ -116,6 +116,9 @@ void main() {
     await type('server-owner-name', 'Denys');
     await type('server-owner-password', 'a long home password');
     await type('server-owner-repeat', 'a long home password');
+    // DSN-054: the code of the server is a step of its own.
+    await tapKey('server-owner-next');
+    await waitFor(find.byKey(const ValueKey('server-owner-code')), 'code');
     await type('server-owner-code', _code);
     await shot('owner-filled');
     await tapKey('server-owner-submit');
@@ -227,7 +230,7 @@ void main() {
     );
     await tapKey('settings-server-${source.id}');
     await waitFor(find.byType(ServerManageScreen), 'server screen');
-    await waitFor(_keyPrefix('server-library-rescan-'), 'server libraries');
+    await waitFor(_keyPrefix('server-library-more-'), 'server libraries');
     await shot('settings-server');
     _log('DONE');
   });

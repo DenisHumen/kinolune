@@ -48,15 +48,24 @@ class NoticeMediaBanner extends StatefulWidget {
     required this.tv,
     required this.onOpen,
     this.onPage,
+    this.onFocus,
     this.pageFocus,
     this.paused = false,
+    this.shownId,
   });
+
+  /// The title to open at (the capsule was showing it); null: the first.
+  final String? shownId;
 
   final List<NoticeMedia> media;
   final bool compact;
   final bool tv;
   final ValueChanged<NoticeMedia> onOpen;
   final ValueChanged<int>? onPage;
+
+  /// The remote is on the page: the card round it shows that, a frame of
+  /// its own would cross the glass (DSN-054).
+  final ValueChanged<bool>? onFocus;
 
   /// Focus of the page: the remote lands here when it enters the card.
   final FocusNode? pageFocus;
@@ -89,6 +98,8 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   @override
   void initState() {
     super.initState();
+    final at = widget.media.indexWhere((m) => m.item.id == widget.shownId);
+    if (at > 0) _index = at;
     WidgetsBinding.instance.addPostFrameCallback((_) => _schedule());
   }
 
@@ -171,6 +182,7 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   void _setFocused(bool v) {
     if (_focused == v) return;
     _focused = v;
+    widget.onFocus?.call(v);
     _schedule();
   }
 
@@ -248,8 +260,9 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
       focusScale: 1,
       light: false,
       shadow: false,
+      frame: false,
       haptic: null,
-      radius: KDensity.of(context).panelRadius,
+      radius: 0,
       semanticLabel: [
         m.item.title,
         if (_count > 1) l.noticeMediaPosition(_index + 1, _count),

@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // The card of an in-app notice (UI-026, ADR-0090) over the whole app: in
-// the top right corner on TV and desktop, across the top on phones. It never
+// the corner under the bar on a TV, a computer and a tablet, across the top
+// of a phone in the hand. It is
+// a capsule first (DSN-054): a picture or a sign, one line, one action; a
+// tap, the pointer or the focus opens it into the whole card. It never
 // takes focus by itself. Up from the top edge of a screen (or F6) moves the
 // remote's focus onto its buttons, Down or Back returns it where it was;
 // Back on the card closes it. It hides by itself after a few seconds, but
 // not while it has the focus or the pointer. Reduce Motion drops the slide;
 // screen readers hear it through a live region (Android) or an
 // announcement (elsewhere), and get more time.
+//
+// What stays until it is answered (an update, «What is new») is
+// [InAppNoticeHost.standing]: the same corner, under the notice, reached the
+// same way. On a TV both step aside while they would lie on the element in
+// focus.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
@@ -18,9 +27,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
-import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/focusable.dart';
+import '../widgets/artwork.dart';
+import '../widgets/focusable.dart' show KFocusLook;
+import '../widgets/notice_capsule.dart';
 import '../widgets/popup_route_watch.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart';
@@ -37,7 +47,11 @@ class InAppNoticeHost extends StatefulWidget {
     this.held,
     this.popups,
     this.top,
+    this.standing,
   });
+
+  /// A capsule that stays: the update of the app. It hides itself.
+  final Widget? standing;
 
   final InAppNotices notices;
 
@@ -77,6 +91,12 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   /// Where the focus was before it moved onto the card.
   FocusNode? _returnTo;
+
+  /// The focus of the capsule that stays.
+  final _standing = FocusScopeNode(debugLabel: 'standing notice');
+
+  /// Something moved on the page: look again what lies on what.
+  final _moved = ValueNotifier<int>(0);
 
   InAppNotices get _notices => widget.notices;
 
@@ -131,6 +151,8 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     widget.popups?.removeListener(_onChange);
     widget.top?.removeListener(_onTop);
     NoticeRoom.bottom.removeListener(_onRoom);
+    _standing.dispose();
+    _moved.dispose();
     super.dispose();
   }
 
@@ -203,12 +225,60 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
 
   // ---------------------------------------------------------------- focus
 
+  bool get _hasCard => _notices.current != null && !_held;
+
+  /// The first thing to press on the capsule that stays, if one is shown.
+  FocusNode? get _standingFirst => _standing.context == null
+      ? null
+      : _standing.traversalDescendants
+            .where((n) => n.canRequestFocus && !n.skipTraversal)
+            .firstOrNull;
+
   void _enterCard() {
-    final card = _cardKey.currentState;
-    if (card == null) return;
     final now = FocusManager.instance.primaryFocus;
+    final card = _hasCard ? _cardKey.currentState : null;
+    if (card == null) {
+      final first = _standingFirst;
+      if (first == null) return;
+      _returnTo = now;
+      first.requestFocus();
+      return;
+    }
     if (now != null && !card.contains(now)) _returnTo = now;
     card.focusFirst();
+  }
+
+  KeyEventResult _onStandingKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final k = e.logicalKey;
+    final back =
+        k == LogicalKeyboardKey.escape ||
+        k == LogicalKeyboardKey.goBack ||
+        k == LogicalKeyboardKey.browserBack ||
+        k == LogicalKeyboardKey.gameButtonB;
+    if (!back &&
+        k != LogicalKeyboardKey.arrowDown &&
+        k != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final moved =
+        !back &&
+        (FocusManager.instance.primaryFocus?.focusInDirection(
+              k == LogicalKeyboardKey.arrowDown
+                  ? TraversalDirection.down
+                  : TraversalDirection.up,
+            ) ??
+            false);
+    if (moved || e is KeyRepeatEvent) return KeyEventResult.handled;
+    // Up: to the card over it, if there is one.
+    if (k == LogicalKeyboardKey.arrowUp) {
+      _cardKey.currentState?.focusFirst();
+    } else {
+      _restoreFocus();
+    }
+    return KeyEventResult.handled;
   }
 
   void _restoreFocus() {
@@ -238,10 +308,10 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
   /// Keys of the page under the card: Up at the top edge (and F6) move the
   /// focus onto the card.
   KeyEventResult _onPageKey(FocusNode _, KeyEvent e) {
-    if (_notices.current == null || _held || _focused) {
+    if (e is! KeyDownEvent || _focused || _standing.hasFocus) {
       return KeyEventResult.ignored;
     }
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (!_hasCard && _standingFirst == null) return KeyEventResult.ignored;
     if (e.logicalKey == LogicalKeyboardKey.f6) {
       _enterCard();
       return KeyEventResult.handled;
@@ -261,7 +331,13 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
       ctx,
       const DirectionalFocusIntent(TraversalDirection.up),
     );
-    if (identical(FocusManager.instance.primaryFocus, before)) _enterCard();
+    // The focus moves at the end of this task: only then it is known whether
+    // the page had anywhere to go.
+    scheduleMicrotask(() {
+      if (mounted && identical(FocusManager.instance.primaryFocus, before)) {
+        _enterCard();
+      }
+    });
     return KeyEventResult.handled;
   }
 
@@ -282,11 +358,10 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
   Widget build(BuildContext context) {
     final n = _held ? null : _notices.current;
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final ff = FormFactorScope.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final compact = ff == FormFactor.phone || width < 600;
-    final tv = ff == FormFactor.tv;
-    final media = n != null && n.media.isNotEmpty;
+    // A tablet has the bar of a computer over its pages: the corner under it.
+    final compact = KDensity.of(context).isCompact(context);
+    final tv = KDensity.of(context).isTv;
     final serial = _serial;
     // BUG-355: over «Файлы» the card stands at the bottom.
     final bottom = tv ? null : NoticeRoom.bottom.value;
@@ -322,22 +397,42 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
           : KeyedSubtree(
               key: ValueKey(serial),
               child: FloatingCard(
-                child: NoticeCardHeight(
-                  child: _NoticeCard(
-                    key: _cardKey,
-                    notice: n,
-                    more: _notices.queued.length,
-                    compact: compact,
-                    tv: tv,
-                    onActivate: _activate,
-                    onDismiss: _dismiss,
-                    onFocusChange: _onCardFocus,
-                    onHover: _onHover,
-                    onLeave: _restoreFocus,
-                  ),
+                child: _NoticeCard(
+                  key: _cardKey,
+                  notice: n,
+                  more: _notices.queued.length,
+                  compact: compact,
+                  tv: tv,
+                  onActivate: _activate,
+                  onDismiss: _dismiss,
+                  onFocusChange: _onCardFocus,
+                  onHover: _onHover,
+                  onLeave: _restoreFocus,
                 ),
               ),
             ),
+    );
+    // The card, and under it what stays.
+    // BUG-355: a page that keeps room for the card does it for both.
+    final corner = NoticeCardHeight(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: compact
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.end,
+        children: [
+          switcher,
+          if (widget.standing case final standing?)
+            FocusScope(
+              node: _standing,
+              onKeyEvent: _onStandingKey,
+              child: Padding(
+                padding: EdgeInsets.only(top: n == null ? 0 : 10),
+                child: standing,
+              ),
+            ),
+        ],
+      ),
     );
     final Widget placed = compact
         ? Positioned(
@@ -350,43 +445,159 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
               bottom: false,
               minimum: const EdgeInsets.all(8),
               child: Center(
+                heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
-                  child: switcher,
+                  child: corner,
                 ),
               ),
             ),
           )
         : Positioned(
-            top: low ? null : (tv ? 32 : (widget.top?.value ?? 0) + 16),
+            // Under the bar: the menu stays free. A page without the bar has
+            // its own buttons there.
+            top: low
+                ? null
+                : tv
+                ? 92
+                : math.max(78, (widget.top?.value ?? 0) + 16),
             bottom: bottom,
-            right: tv ? 48 : 16,
+            // On the edge of the page, as the end of the bar.
+            right: KDensity.of(context).pageInsets.right,
             child: SafeArea(
+              // UI-080: the sides are in pageInsets.
               left: false,
+              right: false,
               top: !low,
               bottom: false,
-              child: SizedBox(
-                // DSN-032: a banner of new titles is a little wider.
-                width: (tv ? 460.0 : (media ? 420.0 : 380.0)).clamp(
-                  0,
-                  width - 32,
+              child: _BesideFocus(
+                enabled: tv,
+                moved: _moved,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: (tv ? 640.0 : 520.0).clamp(0, width - 40),
+                  ),
+                  child: corner,
                 ),
-                child: switcher,
               ),
             ),
           );
+    final page = tv
+        ? NotificationListener<ScrollNotification>(
+            onNotification: (_) {
+              _moved.value++;
+              return false;
+            },
+            child: widget.child,
+          )
+        : widget.child;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: _onPageKey,
       child: Stack(
         children: [
-          Positioned.fill(child: widget.child),
+          Positioned.fill(child: page),
           placed,
         ],
       ),
     );
   }
+}
+
+/// On a TV the capsule never lies on the element in focus: it goes past the
+/// edge of the screen until the focus is elsewhere. It moves whole, a fading
+/// lens would be black.
+class _BesideFocus extends StatefulWidget {
+  const _BesideFocus({
+    required this.enabled,
+    required this.moved,
+    required this.child,
+  });
+
+  final bool enabled;
+  final Listenable moved;
+  final Widget child;
+
+  @override
+  State<_BesideFocus> createState() => _BesideFocusState();
+}
+
+class _BesideFocusState extends State<_BesideFocus> {
+  final _place = GlobalKey();
+  bool _aside = false;
+  bool _asked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_ask);
+    widget.moved.addListener(_ask);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_ask);
+    widget.moved.removeListener(_ask);
+    super.dispose();
+  }
+
+  void _ask() {
+    if (_asked || !widget.enabled) return;
+    _asked = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _asked = false;
+        if (mounted) _look();
+      })
+      ..scheduleFrame();
+  }
+
+  void _look() {
+    // Where it stands when it does not step aside.
+    final box = _place.currentContext?.findRenderObject();
+    final focus = FocusManager.instance.primaryFocus;
+    if (box is! RenderBox || !box.hasSize || focus == null) return;
+    final at = focus.context?.findRenderObject();
+    final own = focus.ancestors.any(
+      (n) => n.context != null && _isIn(n.context!),
+    );
+    var aside = false;
+    if (!own &&
+        focus is! FocusScopeNode &&
+        !box.size.isEmpty &&
+        at is RenderBox &&
+        at.attached &&
+        at.hasSize) {
+      final mine = box.localToGlobal(Offset.zero) & box.size;
+      final its = MatrixUtils.transformRect(
+        at.getTransformTo(null),
+        Offset.zero & at.size,
+      );
+      aside = its.inflate(6).overlaps(mine);
+    }
+    if (aside != _aside) setState(() => _aside = aside);
+  }
+
+  bool _isIn(BuildContext context) =>
+      context.findAncestorStateOfType<_BesideFocusState>() == this;
+
+  @override
+  Widget build(BuildContext context) => widget.enabled
+      ? SizedBox(
+          key: _place,
+          child: IgnorePointer(
+            ignoring: _aside,
+            child: AnimatedSlide(
+              // Its own width and the margin of the page.
+              offset: Offset(_aside ? 1.2 : 0, 0),
+              duration: PaMotion.of(context).normal,
+              curve: _aside ? Curves.easeInCubic : Curves.easeOutCubic,
+              child: widget.child,
+            ),
+          ),
+        )
+      : widget.child;
 }
 
 /// The l10n of [context], if the app's localizations are loaded.
@@ -433,6 +644,9 @@ class _NoticeCardState extends State<_NoticeCard> {
   final _action = FocusNode(debugLabel: 'notice action');
   final _close = FocusNode(debugLabel: 'notice dismiss');
   final _page = FocusNode(debugLabel: 'notice media');
+
+  /// The remote is on the picture of the banner: the whole card is lit.
+  bool _pageIn = false;
   double _drag = 0;
 
   /// The title of the media banner page shown (DSN-032), by identity: a
@@ -473,15 +687,25 @@ class _NoticeCardState extends State<_NoticeCard> {
 
   void _onFocus(bool v) {
     widget.onFocusChange(v);
-    if (_focusIn != v) setState(() => _focusIn = v);
+    if (_focusIn == v) return;
+    setState(() {
+      _focusIn = v;
+      // The remote went back to the page: a capsule again.
+      if (!v) _touched = false;
+    });
   }
 
+  /// The capsule opens first: what the focus goes to is in the whole card.
   void focusFirst() {
-    if (_media != null) {
-      _page.requestFocus();
-    } else {
+    if (_media == null) {
       (_openAction != null ? _action : _close).requestFocus();
+      return;
     }
+    if (_page.context != null) return _page.requestFocus();
+    setState(() => _touched = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _page.context != null) _page.requestFocus();
+    });
   }
 
   @override
@@ -526,155 +750,160 @@ class _NoticeCardState extends State<_NoticeCard> {
     return KeyEventResult.ignored;
   }
 
+  /// Opened by a tap on a touch screen.
+  bool _touched = false;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final n = widget.notice;
     final title = n.title(l);
     final body = n.body?.call(l);
-    final pad = widget.tv ? 18.0 : 14.0;
-    final buttons = Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        KButton(
-          key: const ValueKey('notice-dismiss'),
-          focusNode: _close,
-          label: n.dismissLabel?.call(l) ?? l.commonDismiss,
-          onPressed: widget.onDismiss,
-        ),
-        if (_openAction != null)
-          KButton(
+    final media = n.media;
+    final film = _media;
+    // A screen reader gets all of it at once.
+    final open =
+        _touched ||
+        _focusIn ||
+        _hoverIn ||
+        (MediaQuery.maybeAccessibleNavigationOf(context) ?? false);
+    final openAction = _openAction;
+    final action = openAction == null
+        ? null
+        : NoticeButton(
             key: const ValueKey('notice-action'),
             focusNode: _action,
-            primary: true,
+            main: true,
             label: n.actionLabel?.call(l) ?? l.noticeOpen,
-            onPressed: () => widget.onActivate(_openAction),
-          ),
-      ],
+            name: n.actionLabel?.call(l) ?? l.noticeOpen,
+            onPressed: () => widget.onActivate(openAction),
+          );
+    final dismissWords = n.dismissLabel?.call(l);
+    // Opened under a finger, or a banner: the way out in words.
+    final spelled = open && (widget.compact || film != null);
+    final dismiss = NoticeButton(
+      key: const ValueKey('notice-dismiss'),
+      focusNode: _close,
+      label: spelled ? dismissWords ?? l.commonDismiss : null,
+      icon: spelled ? null : Icons.close_rounded,
+      name: dismissWords ?? l.commonDismiss,
+      onPressed: widget.onDismiss,
     );
-    final media = n.media;
-    final Widget content;
-    if (media.isNotEmpty) {
+    Widget card;
+    if (open && film != null) {
       // DSN-032: the new titles as a banner, the buttons under it.
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          NoticeMediaBanner(
-            media: media,
-            compact: widget.compact,
-            tv: widget.tv,
-            pageFocus: _page,
-            paused: _focusIn || _hoverIn,
-            onPage: (i) => setState(() => _shownId = media[i].item.id),
-            onOpen: (m) => widget.onActivate(m.onOpen),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(pad, widget.tv ? 6 : 4, pad, pad),
-            child: Row(
-              children: [
-                if (media.length > 1)
-                  NoticeMediaDots(index: _mediaIndex, count: media.length),
-                if (widget.more > 0) ...[
-                  if (media.length > 1) const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      l.noticeMore(widget.more),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: KColors.textTertiary,
+      final pad = widget.tv ? 18.0 : 14.0;
+      final glass = PaGlass(
+        key: const ValueKey('in-app-notice-glass'),
+        level: PaGlassLevel.thick,
+        borderRadius: BorderRadius.circular(28),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(28),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              NoticeMediaBanner(
+                media: media,
+                compact: widget.compact,
+                tv: widget.tv,
+                pageFocus: _page,
+                shownId: _shownId,
+                paused: _focusIn || _hoverIn,
+                onFocus: (v) => setState(() => _pageIn = v),
+                onPage: (i) => setState(() => _shownId = media[i].item.id),
+                onOpen: (m) => widget.onActivate(m.onOpen),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(pad, 4, pad, pad),
+                child: Row(
+                  children: [
+                    if (media.length > 1)
+                      NoticeMediaDots(index: _mediaIndex, count: media.length),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [dismiss, ?action],
                       ),
                     ),
-                  ),
-                ],
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: buttons,
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      );
-    } else {
-      content = Padding(
-        padding: EdgeInsets.all(pad),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _KindIcon(kind: n.kind, tv: widget.tv),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (body != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          body,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: KColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                      if (widget.more > 0) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          l.noticeMore(widget.more),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: KColors.textTertiary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: widget.tv ? 14 : 10),
-            buttons,
-          ],
         ),
       );
+      card = PaSpectralEdge(
+        radius: 28,
+        light: PaEdgeLight.focus,
+        gap: 4,
+        scale: widget.tv ? 1.25 : 1,
+        visible: _pageIn && KFocusLook.of(context),
+        child: glass,
+      );
+    } else {
+      card = NoticeCapsule(
+        glassKey: const ValueKey('in-app-notice-glass'),
+        leading: film == null
+            ? NoticeSign(_icon(n.kind).$1, tone: _icon(n.kind).$2)
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Artwork(
+                  url: film.item.posterUrl ?? film.item.backdropUrl,
+                  seed: film.item.id,
+                  style: ArtStyle.poster,
+                ),
+              ),
+        title: film == null ? title : film.item.title,
+        detail: film == null
+            ? body
+            : media.length > 1
+            ? '${l.noticeNewInLibrary} · '
+                  '${l.noticeMediaPosition(_mediaIndex + 1, media.length)}'
+            : l.noticeNewInLibrary,
+        titleLines: film == null ? 2 : 1,
+        detailLines: film == null ? 2 : 1,
+        open: open,
+        hug: !widget.compact,
+        stack: spelled,
+        // A film opens into its picture, words into their whole length.
+        onTap: open ? null : () => setState(() => _touched = true),
+        tapKey: const ValueKey('notice-more'),
+        actions: [if (spelled) dismiss, ?action],
+        // A finger swipes it away; a mouse, a tablet and a remote have the
+        // cross.
+        ends: [if (!spelled && (!widget.compact || action == null)) dismiss],
+      );
     }
-    // DSN-030: a thick glass plaque (shadow and rim from the glass tokens).
-    final card = PaGlass(
-      key: const ValueKey('in-app-notice-glass'),
-      level: PaGlassLevel.thick,
-      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-      child: content,
-    );
+    // A banner of new titles is a little wider (DSN-032).
+    if (!widget.compact) {
+      card = ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: open && film != null ? 0 : 300,
+          maxWidth: film != null ? (widget.tv ? 460 : 420) : double.infinity,
+        ),
+        child: card,
+      );
+    }
     Widget out = Semantics(
       key: const ValueKey('in-app-notice'),
       container: true,
       liveRegion: true,
       explicitChildNodes: true,
       onDismiss: widget.onDismiss,
-      child: Material(type: MaterialType.transparency, child: card),
+      child: NoticeStackEdge(
+        // An open card has the light of its own edge there.
+        more: open && film != null ? 0 : widget.more,
+        label: l.noticeMore(widget.more),
+        child: card,
+      ),
     );
-    if (widget.compact) {
+    if (KDensity.of(context).isPhone) {
       // Swipe up to close, like a system notification; down where the card
       // stands at the bottom.
       out = GestureDetector(
@@ -701,42 +930,18 @@ class _NoticeCardState extends State<_NoticeCard> {
   }
 }
 
-class _KindIcon extends StatelessWidget {
-  const _KindIcon({required this.kind, required this.tv});
-
-  final InAppNoticeKind kind;
-  final bool tv;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, color) = switch (kind) {
-      InAppNoticeKind.library => (Icons.video_library_outlined, KColors.accent),
-      InAppNoticeKind.handoff => (Icons.devices, KColors.accentSoft),
-      InAppNoticeKind.download => (
-        Icons.download_done_rounded,
-        KColors.accentSoft,
-      ),
-      InAppNoticeKind.live => (Icons.sensors, KColors.live),
-      InAppNoticeKind.update => (Icons.system_update_alt, KColors.accentSoft),
-      InAppNoticeKind.remoteInput => (Icons.phonelink, KColors.accent),
-      InAppNoticeKind.twitchChat => (Icons.forum_outlined, KColors.live),
-      InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
-      InAppNoticeKind.availability => (
-        Icons.cloud_off_outlined,
-        KColors.statusWarning,
-      ),
-    };
-    final size = tv ? 44.0 : 38.0;
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .16),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: color, size: size * .58),
-      ),
-    );
-  }
-}
+/// The sign of a notice; a colour only where something is wrong or on air.
+(IconData, Color?) _icon(InAppNoticeKind kind) => switch (kind) {
+  InAppNoticeKind.library => (Icons.video_library_outlined, null),
+  InAppNoticeKind.handoff => (Icons.devices_rounded, null),
+  InAppNoticeKind.download => (Icons.download_done_rounded, null),
+  InAppNoticeKind.live => (Icons.sensors_rounded, KColors.live),
+  InAppNoticeKind.update => (Icons.system_update_alt_rounded, null),
+  InAppNoticeKind.remoteInput => (Icons.phonelink_rounded, null),
+  InAppNoticeKind.twitchChat => (Icons.forum_outlined, null),
+  InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
+  InAppNoticeKind.availability => (
+    Icons.cloud_off_outlined,
+    KColors.statusWarning,
+  ),
+};

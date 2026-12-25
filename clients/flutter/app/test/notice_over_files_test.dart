@@ -108,6 +108,12 @@ void main() {
       s.notices.post(_notice);
       await settle(t);
       expect(_card, findsOneWidget);
+      if (ff == FormFactor.phone) {
+        // DSN-054: a capsule in the hand opens with a tap, then it has its
+        // buttons; the page keeps room for all of it.
+        await t.tap(_card);
+        await settle(t);
+      }
       await capture(t, 'files-with-the-card-$name');
       for (final k in [
         'files-back',
@@ -260,6 +266,7 @@ void main() {
     await _files(t, source);
     s.notices.post(_notice);
     await settle(t);
-    expect(t.getRect(_card).top, 32);
+    // DSN-054: under the bar of the sections.
+    expect(t.getRect(_card).top, 92);
   });
 }

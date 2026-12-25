@@ -1222,9 +1222,8 @@ class _KButtonState extends State<KButton> {
           child: ExcludeSemantics(
             child: Row(
               mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
-              mainAxisAlignment: widget.expand
-                  ? MainAxisAlignment.center
-                  : MainAxisAlignment.start,
+              // Given more width than its words need, they stand in the middle.
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (widget.icon != null) ...[
                   Icon(widget.icon, color: fg, size: d.type.callout + 6),
