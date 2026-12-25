@@ -1,82 +1,195 @@
 // SPDX-License-Identifier: MPL-2.0
-//! LIB-032: the watch journal and the taste stay on this device, are per
-//! profile, and feed the `Recommender` seam (hour context from the journal).
+//! DSN-018, LIB-032: the file of the recommendations stays on this device,
+//! is per profile, and forgets for good.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use pa_library::open_in_memory;
-use pa_library::rusqlite::Connection;
-use pa_library::taste::{
-    Candidate, DayPart, LocalMoment, NOT_INTERESTED, Outcome, Play, Reason, Recommender, Region,
-    TasteRecommender, WatchContext, feature, forget, learn, recent, record_and_learn, taste,
-    usual_at,
-};
+use pa_library::taste::{Feedback, Play, TasteStore};
 
-fn count(conn: &Connection, table: &str) -> i64 {
-    conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
-        .unwrap()
-}
+const DAY: i64 = 86_400_000;
+const NOW: i64 = 1_798_000_000_000;
 
-fn default_profile(conn: &Connection) -> i64 {
-    conn.query_row("SELECT min(id) FROM profiles", [], |r| r.get(0))
-        .unwrap()
-}
-
-fn kid_profile(conn: &Connection) -> i64 {
-    conn.execute(
-        "INSERT INTO profiles (sync_id, name, is_kid, created_at_ms, updated_at_ms) \
-         VALUES ('kid', 'Kid', 1, 0, 0)",
-        [],
-    )
-    .unwrap();
-    conn.last_insert_rowid()
-}
-
-fn ctx(hour: u8, weekday: u8) -> WatchContext {
-    WatchContext::of(
-        LocalMoment {
-            year: 2026,
-            month: 6,
-            day: 10,
-            hour,
-            weekday,
-        },
-        Region::Uk,
-    )
-    .unwrap()
-}
-
-fn play(profile: i64, work: &str, n: i64, hour: u8, watched: u64) -> Play {
+fn play(profile: &str, work: &str, at: i64) -> Play {
     Play {
-        profile_id: profile,
-        media_key: format!("{work}:e{n}"),
+        id: 0,
+        profile: profile.into(),
+        media_key: format!("{work}:e1"),
         work_key: work.into(),
-        started_at_ms: 1_000 * n,
-        context: ctx(hour, 2),
-        watched_ms: watched,
-        duration_ms: Some(100),
+        series: true,
+        started_at_ms: at,
+        utc_offset_min: 120,
+        reported_at_ms: at,
+        start_position_ms: 0,
+        position_ms: 0,
+        furthest_ms: 0,
+        watched_ms: 0,
+        duration_ms: None,
+        features: vec!["genre:comedy".into()],
     }
 }
 
-/// Every syncable table: what leaves the device goes through one of them.
-const OUTBOXES: [&str; 2] = ["sync_outbox", "sync_folder_outbox"];
+fn dislike(work: &str) -> Feedback {
+    Feedback {
+        work_key: work.into(),
+        similar: true,
+        at_ms: NOW,
+        features: vec!["genre:horror".into()],
+    }
+}
+
+/// The file of a library in `dir`, with something of two profiles.
+fn filled(dir: &Path) -> (PathBuf, TasteStore) {
+    let path = TasteStore::path_of(&dir.join("library.db"));
+    let mut store = TasteStore::open(&path).unwrap();
+    for profile in ["me", "kid"] {
+        for i in 0..50 {
+            let work = format!("tmdb:tv:{profile}{i}");
+            store.begin(&play(profile, &work, NOW - i * DAY)).unwrap();
+        }
+        store.dislike(profile, &dislike("tmdb:movie:bad")).unwrap();
+        store
+            .note_shown(profile, &["tmdb:movie:shown".into()], 5)
+            .unwrap();
+    }
+    (path, store)
+}
 
 #[test]
-fn journal_and_taste_never_reach_the_sync_outbox() {
-    let mut conn = open_in_memory().unwrap();
-    let p = default_profile(&conn);
-    let before: Vec<i64> = OUTBOXES.iter().map(|t| count(&conn, t)).collect();
-    let comedy = vec![feature("genre", "Comedy")];
-    for n in 0..5 {
-        record_and_learn(&mut conn, &play(p, "tmdb:tv:1", n, 20, 95), &comedy).unwrap();
+fn the_journal_is_not_in_the_library_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = pa_library::open(&db).unwrap();
+    let (path, _store) = filled(dir.path());
+    assert_eq!(path, dir.path().join("taste").join("taste.db"));
+    let mut outboxes = 0;
+    for table in [
+        "watch_journal",
+        "taste_weights",
+        "sync_outbox",
+        "sync_folder_outbox",
+    ] {
+        let n: i64 = conn
+            .query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0, "{table}");
+        outboxes += 1;
     }
-    learn(&conn, p, &[feature("genre", "Horror")], NOT_INTERESTED, 9).unwrap();
-    forget(&conn, kid_profile(&conn)).unwrap();
-    assert_eq!(count(&conn, "watch_journal"), 5);
-    assert_eq!(count(&conn, "taste_weights"), 2);
-    let after: Vec<i64> = OUTBOXES.iter().map(|t| count(&conn, t)).collect();
-    assert_eq!(before, after, "the journal must not queue sync operations");
+    assert_eq!(outboxes, 4);
+    // The daily copy has no trace of it either.
+    let copy =
+        pa_library::backups::make_copy(&conn, &db, pa_library::backups::CopyKind::Daily).unwrap();
+    let bytes = fs::read(copy).unwrap();
+    assert!(!bytes.windows(10).any(|w| w == b"tmdb:tv:me"));
+}
+
+#[test]
+fn clearing_leaves_nothing_in_the_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, mut store) = filled(dir.path());
+    let has = |what: &str| {
+        let files = fs::read_dir(path.parent().unwrap()).unwrap();
+        files.flatten().any(|f| {
+            let bytes = fs::read(f.path()).unwrap();
+            bytes.windows(what.len()).any(|w| w == what.as_bytes())
+        })
+    };
+    assert!(has("tmdb:tv:me7") && has("tmdb:tv:kid7"));
+    store.clear("me", NOW).unwrap();
+    assert!(!has("tmdb:tv:me"), "secure_delete overwrites");
+    assert!(has("tmdb:tv:kid7"), "the other profile keeps its own");
+    assert!(store.plays("me").unwrap().is_empty());
+    assert!(store.feedback("me").unwrap().is_empty());
+    assert!(store.shown("me").unwrap().is_empty());
+    assert_eq!(store.cleared_at("me").unwrap(), Some(NOW));
+    assert_eq!(store.plays("kid").unwrap().len(), 50);
+
+    // A profile that is gone, and everything too old, goes on opening.
+    drop(store);
+    let mut store = TasteStore::open(&path).unwrap();
+    let known = HashSet::from(["me".to_owned()]);
+    store
+        .begin(&play("me", "tmdb:tv:old", NOW - 401 * DAY))
+        .unwrap();
+    store.begin(&play("me", "tmdb:tv:new", NOW)).unwrap();
+    store.tidy(&known, NOW).unwrap();
+    assert!(!has("tmdb:tv:kid") && !has("tmdb:movie:bad"));
+    assert!(!has("tmdb:tv:old") && has("tmdb:tv:new"));
+}
+
+#[test]
+fn a_broken_file_starts_anew() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, store) = filled(dir.path());
+    drop(store);
+    for broken in [&b"not a database at all, just some text"[..], b""] {
+        fs::write(&path, broken).unwrap();
+        let store = TasteStore::open(&path).unwrap();
+        assert!(store.plays("me").unwrap().is_empty());
+        store.begin(&play("me", "tmdb:tv:1", NOW)).unwrap();
+    }
+    // Of a newer version of the app.
+    let conn = pa_library::rusqlite::Connection::open(&path).unwrap();
+    conn.pragma_update(None, "user_version", 99).unwrap();
+    drop(conn);
+    assert!(
+        TasteStore::open(&path)
+            .unwrap()
+            .plays("me")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn undo_brings_back_exactly_what_was() {
+    let store = TasteStore::open_in_memory().unwrap();
+    store.dislike("me", &dislike("a")).unwrap();
+    store.dislike("me", &dislike("b")).unwrap();
+    store.dislike("kid", &dislike("a")).unwrap();
+    assert_eq!(store.undislike("me", Some(&["a".into()])).unwrap(), 1);
+    assert_eq!(store.undislike("me", Some(&["a".into()])).unwrap(), 0);
+    assert_eq!(store.feedback("me").unwrap(), [dislike("b")]);
+    assert_eq!(store.undislike("me", None).unwrap(), 1);
+    assert_eq!(store.feedback("kid").unwrap().len(), 1);
+}
+
+#[test]
+fn days_on_the_screen_are_counted_once_a_day() {
+    let mut store = TasteStore::open_in_memory().unwrap();
+    let key = ["a".to_owned()];
+    for day in [10, 10, 11, 13] {
+        store.note_shown("me", &key, day).unwrap();
+    }
+    assert_eq!(store.shown("me").unwrap()["a"].days, 3);
+    // Two weeks of rest, and it is new again.
+    store.note_shown("me", &key, 27).unwrap();
+    assert_eq!(store.shown("me").unwrap()["a"].days, 1);
+}
+
+#[test]
+fn personal_media_is_forgotten_for_everybody() {
+    let mut store = TasteStore::open_in_memory().unwrap();
+    for p in ["me", "kid"] {
+        store.begin(&play(p, "home", NOW)).unwrap();
+        store.begin(&play(p, "film", NOW)).unwrap();
+        store.dislike(p, &dislike("home")).unwrap();
+    }
+    let home: Vec<_> = store
+        .keys()
+        .unwrap()
+        .into_iter()
+        .filter(|(work, _)| work == "home")
+        .collect();
+    assert_eq!(home.len(), 2);
+    store.forget(&home).unwrap();
+    for p in ["me", "kid"] {
+        let left = store.plays(p).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].work_key, "film");
+        assert!(store.feedback(p).unwrap().is_empty());
+    }
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -96,7 +209,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Only pa-library touches the tables; code that talks to other devices,
+/// Only pa-library knows the tables and the file; code that talks to other devices,
 /// the cloud or the server never touches the taste module at all.
 #[test]
 fn no_code_that_leaves_the_device_reads_the_journal() {
@@ -126,12 +239,12 @@ fn no_code_that_leaves_the_device_reads_the_journal() {
         rust_files(&entry.path(), &mut files);
         for file in files {
             let text = fs::read_to_string(&file).unwrap_or_default();
-            for table in ["watch_journal", "taste_weights"] {
+            for table in ["watch_journal", "taste_weights", "taste.db"] {
                 assert!(!text.contains(table), "{} names {table}", file.display());
             }
             if off_device.contains(&name.as_str()) {
                 assert!(
-                    !text.contains("taste::"),
+                    !text.contains("taste::") && !text.contains("for_you"),
                     "{} uses the on-device taste",
                     file.display()
                 );
@@ -146,129 +259,14 @@ fn no_code_that_leaves_the_device_reads_the_journal() {
     for file in files {
         let text = fs::read_to_string(&file).unwrap_or_default();
         assert!(
-            !text.contains("watch_journal") && !text.contains("taste::"),
+            !text.contains("watch_journal")
+                && !text.contains("taste::")
+                && !text.contains("set_recommendations")
+                && !text.contains("watch_begin"),
             "{} reads the journal",
             file.display()
         );
         checked += 1;
     }
     assert!(checked > 100, "scanned only {checked} files");
-}
-
-#[test]
-fn journal_keeps_the_context_and_outcome() {
-    let conn = open_in_memory().unwrap();
-    let p = default_profile(&conn);
-    let mut first = play(p, "tmdb:movie:7", 1, 23, 10);
-    first.context = WatchContext::of(
-        LocalMoment {
-            year: 2026,
-            month: 12,
-            day: 25,
-            hour: 23,
-            weekday: 5,
-        },
-        Region::Uk,
-    )
-    .unwrap();
-    pa_library::taste::record(&conn, &first).unwrap();
-    pa_library::taste::record(&conn, &play(p, "tmdb:movie:8", 2, 21, 99)).unwrap();
-    let rows = recent(&conn, p, 10).unwrap();
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].play.work_key, "tmdb:movie:8");
-    assert_eq!(rows[0].outcome, Outcome::Finished);
-    assert_eq!(rows[1].play, first);
-    assert_eq!(rows[1].outcome, Outcome::Abandoned);
-    assert_eq!(
-        rows[1].play.context.holiday,
-        Some(pa_library::taste::Holiday::Christmas)
-    );
-}
-
-#[test]
-fn hour_context_prefers_the_show_usually_started_now() {
-    let mut conn = open_in_memory().unwrap();
-    let p = default_profile(&conn);
-    // Evenings: the sitcom; mornings: the news show. An abandoned evening
-    // try of a drama does not make it «usual».
-    for n in 0..4 {
-        record_and_learn(&mut conn, &play(p, "tmdb:tv:sitcom", n, 20, 95), &[]).unwrap();
-    }
-    for n in 10..13 {
-        record_and_learn(&mut conn, &play(p, "tmdb:tv:news", n, 8, 95), &[]).unwrap();
-    }
-    record_and_learn(&mut conn, &play(p, "tmdb:tv:drama", 20, 21, 5), &[]).unwrap();
-    assert_eq!(
-        usual_at(&conn, p, DayPart::Evening, false, 10).unwrap(),
-        vec![("tmdb:tv:sitcom".to_owned(), 4)]
-    );
-    // Weekend evenings have no history yet.
-    assert!(
-        usual_at(&conn, p, DayPart::Evening, true, 10)
-            .unwrap()
-            .is_empty()
-    );
-
-    let list = [
-        Candidate {
-            work_key: "tmdb:tv:news".into(),
-            features: vec![],
-        },
-        Candidate {
-            work_key: "tmdb:tv:drama".into(),
-            features: vec![],
-        },
-        Candidate {
-            work_key: "tmdb:tv:sitcom".into(),
-            features: vec![],
-        },
-    ];
-    let evening = ctx(20, 3);
-    let picks = TasteRecommender::load(&conn, p, &evening)
-        .unwrap()
-        .rank(&list, &evening);
-    assert_eq!(picks[0].work_key, "tmdb:tv:sitcom");
-    assert_eq!(picks[0].because, Some(Reason::Usual(DayPart::Evening)));
-    let morning = ctx(8, 3);
-    let picks = TasteRecommender::load(&conn, p, &morning)
-        .unwrap()
-        .rank(&list, &morning);
-    assert_eq!(picks[0].work_key, "tmdb:tv:news");
-}
-
-#[test]
-fn taste_is_learned_per_profile_and_forgotten() {
-    let mut conn = open_in_memory().unwrap();
-    let p = default_profile(&conn);
-    let kid = kid_profile(&conn);
-    let comedy = vec![feature("genre", "comedy")];
-    let horror = vec![feature("genre", "horror")];
-    for n in 0..3 {
-        record_and_learn(&mut conn, &play(p, "tmdb:movie:1", n, 20, 95), &comedy).unwrap();
-    }
-    record_and_learn(&mut conn, &play(p, "tmdb:movie:2", 5, 20, 5), &horror).unwrap();
-    record_and_learn(&mut conn, &play(kid, "tmdb:movie:3", 6, 10, 95), &horror).unwrap();
-
-    let adult = taste(&conn, p).unwrap();
-    assert_eq!(adult.weights["genre:comedy"], 3.0);
-    assert_eq!(adult.weights["genre:horror"], -0.5);
-    assert_eq!(taste(&conn, kid).unwrap().weights["genre:horror"], 1.0);
-
-    // Weights are clamped.
-    learn(&conn, p, &comedy, 1000.0, 0).unwrap();
-    assert_eq!(
-        taste(&conn, p).unwrap().weights["genre:comedy"],
-        pa_library::taste::MAX_WEIGHT
-    );
-
-    forget(&conn, p).unwrap();
-    assert!(taste(&conn, p).unwrap().weights.is_empty());
-    assert!(recent(&conn, p, 10).unwrap().is_empty());
-    assert_eq!(recent(&conn, kid, 10).unwrap().len(), 1);
-
-    // Deleting a profile deletes its journal and taste.
-    conn.execute("DELETE FROM profiles WHERE id = ?1", [kid])
-        .unwrap();
-    assert_eq!(count(&conn, "watch_journal"), 0);
-    assert_eq!(count(&conn, "taste_weights"), 0);
 }

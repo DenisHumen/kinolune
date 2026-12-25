@@ -262,6 +262,7 @@ pub struct Watched {
 /// A moment after the history: what is wanted then.
 pub struct Moment {
     pub slot: Slot,
+    pub at_ms: i64,
     pub context: WatchContext,
     /// Unwatched titles they want most now; at most [`WANTED`].
     pub wanted: HashSet<usize>,
@@ -368,9 +369,11 @@ pub fn watch(persona: Persona, library: &[Title], seed: u64) -> Person {
                 .map(|i| (i, persona.wants(&library[i], slot, day), rng.next()))
                 .collect();
             left.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.2.cmp(&b.2)));
+            let (at_ms, context) = moment_of(day, slot.0);
             Moment {
                 slot,
-                context: moment_of(day, slot.0).1,
+                at_ms,
+                context,
                 wanted: left.iter().take(WANTED).map(|(i, _, _)| *i).collect(),
             }
         })

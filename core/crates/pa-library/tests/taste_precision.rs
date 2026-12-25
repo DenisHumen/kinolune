@@ -5,11 +5,12 @@
 
 mod histories;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use histories::{Person, Title, library, personas, popular_by_genre, precision_at_10, watch};
-use pa_library::rusqlite::Connection;
-use pa_library::taste::{Candidate, Play, Recommender, TasteRecommender, forget, record_and_learn};
+use pa_library::taste::{
+    Candidate, Evidence, Now, Play, Region, TasteRecommender, TasteStore, feature, viewings,
+};
 
 /// Libraries and people are invented anew for each: no result hangs on one
 /// lucky library.
@@ -22,46 +23,83 @@ const WORST: f64 = 0.05;
 /// The floor for the persona whose hidden rule is the baseline itself.
 const CROWD: f64 = 0.6;
 
-/// What the recommender of the app puts first for every moment of `person`.
-fn in_the_app(conn: &mut Connection, person: &Person, library: &[Title]) -> Vec<Vec<usize>> {
-    forget(conn, 1).unwrap();
-    for w in &person.history {
-        let title = &library[w.title];
-        let play = Play {
-            profile_id: 1,
-            media_key: title.key.clone(),
-            work_key: title.key.clone(),
-            started_at_ms: w.started_at_ms,
-            context: w.context,
-            watched_ms: (w.share * 6_000_000.0) as u64,
-            duration_ms: Some(6_000_000),
-        };
-        record_and_learn(conn, &play, &title.features()).unwrap();
+/// A length of 100 minutes.
+const DURATION_MS: i64 = 6_000_000;
+
+/// The titles as the library of the app gives them: with what nobody of
+/// these people cares about (kind, length, decade, rating), which must not
+/// lead the scoring astray.
+fn candidates(library: &[Title]) -> Vec<Candidate> {
+    let mut rng = histories::Rng::new(77);
+    let mut one_of = |kind: &str, of: &[&str]| feature(kind, of[rng.below(of.len())]);
+    let mut out = Vec::new();
+    for t in library {
+        let mut features = t.features();
+        features.push(one_of("kind", &["movie", "movie", "series", "anime"]));
+        features.push(one_of("length", &["short", "medium", "long"]));
+        features.push(one_of("decade", &["1980", "1990", "2000", "2010", "2020"]));
+        out.push(Candidate {
+            work_key: t.key.clone(),
+            features,
+            // The square root of the share is how known it is.
+            votes: Some((t.popularity.powi(2) * 30_000.0) as u32),
+            rating: Some(5.0 + 0.1 * (out.len() % 40) as f64),
+            ..Candidate::default()
+        });
     }
+    out
+}
+
+/// What the app has in its row at every moment of `person`: the plays go
+/// through the journal, the row through all its rules.
+fn in_the_app(person: &Person, library: &[Title]) -> Vec<Vec<usize>> {
+    let store = TasteStore::open_in_memory().unwrap();
+    let all = candidates(library);
+    for w in &person.history {
+        let title = &all[w.title];
+        let mut play = Play {
+            id: 0,
+            profile: "somebody".into(),
+            media_key: title.work_key.clone(),
+            work_key: title.work_key.clone(),
+            series: false,
+            started_at_ms: w.started_at_ms,
+            utc_offset_min: 0,
+            reported_at_ms: w.started_at_ms,
+            start_position_ms: 0,
+            position_ms: 0,
+            furthest_ms: 0,
+            watched_ms: 0,
+            duration_ms: Some(DURATION_MS),
+            features: title.features.clone(),
+        };
+        play.id = store.begin(&play).unwrap();
+        let end = (w.share * DURATION_MS as f64) as i64;
+        play.report(end, None, w.started_at_ms + end);
+        store.save(&play).unwrap();
+    }
+    let plays = store.plays("somebody").unwrap();
     let seen = person.seen();
-    let place: HashMap<&str, usize> = library
-        .iter()
-        .enumerate()
-        .map(|(i, t)| (t.key.as_str(), i))
-        .collect();
-    let candidates: Vec<Candidate> = library
+    let (places, offered): (Vec<usize>, Vec<Candidate>) = all
         .iter()
         .enumerate()
         .filter(|(i, _)| !seen.contains(i))
-        .map(|(_, t)| Candidate {
-            work_key: t.key.clone(),
-            features: t.features(),
-        })
-        .collect();
-    let rank = |m: &histories::Moment| {
-        TasteRecommender::load(conn, 1, &m.context)
-            .unwrap()
-            .rank(&candidates, &m.context)
+        .map(|(i, t)| (i, t.clone()))
+        .unzip();
+    let row = |m: &histories::Moment| {
+        let now = Now::new(m.at_ms, 0, Region::Uk, "somebody");
+        assert_eq!(now.context, m.context);
+        let evidence = Evidence {
+            viewings: viewings(&plays, now.at_ms),
+            ..Evidence::default()
+        };
+        TasteRecommender::new(&all, &evidence, &now)
+            .choose(&offered, &now, 12)
             .iter()
-            .map(|p| place[p.work_key.as_str()])
+            .map(|p| places[p.index])
             .collect()
     };
-    person.moments.iter().map(rank).collect()
+    person.moments.iter().map(row).collect()
 }
 
 /// Mean precision@10 of `ranked` (one list per moment) for each persona.
@@ -125,12 +163,8 @@ fn the_prescribed_scoring_beats_popular_by_genre() {
 }
 
 #[test]
-#[ignore = "the groundwork of LIB-032 loses to «popular by genre»; DSN-018 replaces its scoring"]
-fn the_recommender_of_the_app_beats_popular_by_genre() {
-    let mut conn = pa_library::open_in_memory().unwrap();
-    must_beat_popular(&evaluate(|person, library| {
-        in_the_app(&mut conn, person, library)
-    }));
+fn the_row_of_the_app_beats_popular_by_genre() {
+    must_beat_popular(&evaluate(in_the_app));
 }
 
 #[test]
