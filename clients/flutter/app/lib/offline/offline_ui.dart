@@ -14,6 +14,10 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'offline_downloads.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/long_press_menu.dart';
 
 /// `700 MB`, `4.2 GB`: decimal units, as on the film's page and in «Files»
 /// (BUG-184: one file was 743 MB there and 708 MB here).
@@ -122,58 +126,43 @@ Future<int?> chooseOfflineQuality(
 }) {
   final l = context.l10n;
   final locale = Localizations.localeOf(context);
-  return showKSheet<int>(
+  return showKForm<int>(
     context: context,
-    builder: (context) => SafeArea(
-      child: Column(
-        key: const ValueKey('offline-quality-sheet'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
-            child: Text(
-              l.offlineQualityTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+    builder: (context) => FormWindow(
+      key: const ValueKey('offline-quality-sheet'),
+      title: l.offlineQualityTitle,
+      padded: false,
+      children: [
+        ThingRow(
+          key: const ValueKey('offline-quality-original'),
+          autofocus: KDensity.of(context).isTv,
+          picture: const ThingPicture(icon: Icons.high_quality_outlined),
+          title: l.offlineQualityOriginal,
+          detail: [
+            l.offlineQualityOriginalHint,
+            if (originalBytes != null && originalBytes > 0)
+              formatOfflineSize(l, locale, originalBytes),
+          ].join(' · '),
+          onTap: () => Navigator.pop(context, 0),
+        ),
+        for (final kbps in offlineOptimizeBitrates)
+          ThingRow(
+            key: ValueKey('offline-quality-$kbps'),
+            picture: const ThingPicture(icon: Icons.compress_rounded),
+            title: l.offlineQualityOptimized(_mbps(kbps)),
+            detail: durationMs != null && durationMs > 0
+                ? l.offlineQualityOptimizedHint(
+                    '${_optimizedHeight(kbps)}',
+                    formatOfflineSize(l, locale, durationMs * kbps ~/ 8),
+                  )
+                : '${_optimizedHeight(kbps)}p',
+            onTap: () => Navigator.pop(context, kbps),
           ),
-          ListTile(
-            key: const ValueKey('offline-quality-original'),
-            leading: const Icon(Icons.high_quality_rounded),
-            title: Text(l.offlineQualityOriginal),
-            subtitle: Text(
-              [
-                l.offlineQualityOriginalHint,
-                if (originalBytes != null && originalBytes > 0)
-                  formatOfflineSize(l, locale, originalBytes),
-              ].join(' · '),
-            ),
-            onTap: () => Navigator.pop(context, 0),
-          ),
-          for (final kbps in offlineOptimizeBitrates)
-            ListTile(
-              key: ValueKey('offline-quality-$kbps'),
-              leading: const Icon(Icons.compress_rounded),
-              title: Text(l.offlineQualityOptimized(_mbps(kbps))),
-              subtitle: Text(
-                durationMs != null && durationMs > 0
-                    ? l.offlineQualityOptimizedHint(
-                        '${_optimizedHeight(kbps)}',
-                        formatOfflineSize(l, locale, durationMs * kbps ~/ 8),
-                      )
-                    : '${_optimizedHeight(kbps)}p',
-              ),
-              onTap: () => Navigator.pop(context, kbps),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
-            child: Text(
-              l.offlineQualityNote,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        ],
-      ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: FormNote(l.offlineQualityNote, gap: 6),
+        ),
+      ],
     ),
   );
 }
@@ -189,26 +178,25 @@ Future<void> downloadItem(
   int? version;
   final playable = versions.where((v) => v.unplayable == null).toList();
   if (playable.length > 1) {
-    final chosen = await showKDialog<MediaVersion>(
+    final chosen = await showKForm<MediaVersion>(
       context: context,
-      builder: (context) => SimpleDialog(
+      builder: (context) => FormWindow(
         key: const ValueKey('offline-version-dialog'),
-        title: Text(context.l10n.offlineChooseVersion),
+        title: context.l10n.offlineChooseVersion,
+        padded: false,
         children: [
-          for (final v in playable)
-            SimpleDialogOption(
+          for (final (i, v) in playable.indexed)
+            ThingRow(
               key: ValueKey('offline-version-${v.id}'),
-              onPressed: () => Navigator.pop(context, v),
-              child: Text(
-                [
-                  v.label,
-                  formatOfflineSize(
-                    context.l10n,
-                    Localizations.localeOf(context),
-                    v.sizeBytes,
-                  ),
-                ].join(' · '),
+              autofocus: i == 0 && KDensity.of(context).isTv,
+              picture: const ThingPicture(icon: Icons.movie_outlined),
+              title: v.label,
+              detail: formatOfflineSize(
+                context.l10n,
+                Localizations.localeOf(context),
+                v.sizeBytes,
               ),
+              onTap: () => Navigator.pop(context, v),
             ),
         ],
       ),
@@ -257,26 +245,14 @@ Future<void> confirmDeleteDownload(
   String title,
 ) async {
   final l = context.l10n;
-  final ok = await showKDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      key: const ValueKey('offline-delete-dialog'),
-      title: Text(l.offlineDeleteTitle),
-      content: Text(l.offlineDeleteBody(title)),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(l.offlineCancelDialog),
-        ),
-        TextButton(
-          key: const ValueKey('offline-delete-confirm'),
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(l.offlineDeleteConfirm),
-        ),
-      ],
-    ),
+  final ok = await confirmDestructive(
+    context,
+    title: l.offlineDeleteTitle,
+    message: l.offlineDeleteBody(title),
+    confirmLabel: l.offlineDeleteConfirm,
+    confirmKey: const ValueKey('offline-delete-confirm'),
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   await Services.read(context).offline?.deleteItem(itemId);
 }
 
@@ -347,17 +323,21 @@ Future<void> _activeMenu(
   final action = await showKSheet<OfflineAction>(
     context: context,
     builder: (context) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final a in d.actions)
-            ListTile(
-              key: ValueKey('offline-sheet-${a.name}'),
-              leading: Icon(offlineActionLook(l, a).$1),
-              title: Text(offlineActionLook(l, a).$2),
-              onTap: () => Navigator.pop(context, a),
-            ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, a) in d.actions.indexed)
+              ThingRow(
+                key: ValueKey('offline-sheet-${a.name}'),
+                autofocus: i == 0,
+                picture: ThingPicture(icon: offlineActionLook(l, a).$1),
+                title: offlineActionLook(l, a).$2,
+                onTap: () => Navigator.pop(context, a),
+              ),
+          ],
+        ),
       ),
     ),
   );
@@ -391,15 +371,10 @@ class OfflineBadge extends StatelessWidget {
           );
         }
         if (!d.state.isActive) return const SizedBox.shrink();
-        return SizedBox(
+        return KWaiting(
           key: ValueKey('offline-badge-$itemId'),
-          width: size,
-          height: size,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            value: d.progress,
-            color: KColors.accent,
-          ),
+          size: size,
+          progress: d.progress,
         );
       },
     );

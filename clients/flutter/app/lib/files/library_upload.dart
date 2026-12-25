@@ -19,19 +19,16 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart' show DropTarget;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
 import 'package:pa_library/pa_library.dart'
-    show
-        FilesError,
-        FilesException,
-        NameConflict,
-        PersonalMedia,
-        SourceContent,
-        SourceFiles;
+    show FilesError, NameConflict, PersonalMedia, SourceContent, SourceFiles;
 
 import '../l10n/l10n.dart';
 import '../library/live_upload_card.dart';
@@ -40,13 +37,18 @@ import '../screens/downloads_screen.dart';
 import '../services/app_services.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
-import 'file_size.dart';
+import '../sources/source_text.dart' show SourceTypeIcon;
+import 'file_list.dart' show boxOf;
 import 'files_controller.dart';
 import 'files_dialogs.dart';
 import 'personal_files.dart';
-import '../widgets/k_overlays.dart';
+import 'uploads_panel.dart' show UploadRow;
 import '../widgets/undo_snack.dart' show kUndoSnackDuration;
 import '../platform/folder_access.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/focusable.dart';
+import '../widgets/long_press_menu.dart';
 
 // --- what an item is ---------------------------------------------------------
 
@@ -578,7 +580,7 @@ Future<ManagedSource?> chooseLibrarySource(
   if (remembered != null) return remembered;
   if (all.length == 1) return all.single;
   if (!context.mounted) return null;
-  final chosen = await showKDialog<ManagedSource>(
+  final chosen = await showKForm<ManagedSource>(
     context: context,
     builder: (context) => _SourceDialog(sources: all),
   );
@@ -596,42 +598,23 @@ class _SourceDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
+    return FormWindow(
       key: const ValueKey('library-upload-source-dialog'),
-      title: Text(l.libUploadWhereTitle),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l.libUploadWhereHint,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: KColors.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            for (final (i, s) in sources.indexed)
-              ListTile(
-                key: ValueKey('library-upload-source-${s.id}'),
-                autofocus: i == 0,
-                leading: const Icon(Icons.dns_outlined),
-                title: Text(s.name),
-                subtitle: Text(
-                  s.address,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () => Navigator.of(context).pop(s),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
-        ),
+      title: l.libUploadWhereTitle,
+      lead: l.libUploadWhereHint,
+      padded: false,
+      children: [
+        for (final (i, s) in sources.indexed)
+          ThingRow(
+            key: ValueKey('library-upload-source-${s.id}'),
+            autofocus: i == 0,
+            picture: ThingPicture(sign: SourceTypeIcon(s.type)),
+            title: s.name,
+            detail: s.address,
+            detailLines: 1,
+            trailing: const RowChevron(),
+            onTap: () => Navigator.of(context).pop(s),
+          ),
       ],
     );
   }
@@ -849,38 +832,53 @@ Future<void> pickAndAddToLibrary(
 class AddToLibraryButton extends StatelessWidget {
   const AddToLibraryButton({super.key});
 
+  Future<void> _choose(BuildContext context) async {
+    final l = context.l10n;
+    final folder = await showLongPressMenu<bool>(
+      context,
+      label: l.libUploadAdd,
+      anchor: boxOf(context),
+      sections: [
+        [
+          LongPressMenuAction(
+            key: const ValueKey('library-upload-files'),
+            value: false,
+            icon: Icons.insert_drive_file_outlined,
+            label: l.libUploadPickFiles,
+          ),
+          LongPressMenuAction(
+            key: const ValueKey('library-upload-folder'),
+            value: true,
+            icon: Icons.folder_open_rounded,
+            label: l.libUploadPickFolder,
+          ),
+        ],
+      ],
+    );
+    if (folder == null || !context.mounted) return;
+    await pickAndAddToLibrary(context, folder: folder);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
-    return PopupMenuButton<bool>(
-      key: const ValueKey('library-upload-add'),
-      tooltip: l.libUploadAdd,
-      onSelected: (folder) =>
-          unawaited(pickAndAddToLibrary(context, folder: folder)),
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          key: const ValueKey('library-upload-files'),
-          value: false,
-          child: Text(l.libUploadPickFiles),
-        ),
-        PopupMenuItem(
-          key: const ValueKey('library-upload-folder'),
-          value: true,
-          child: Text(l.libUploadPickFolder),
-        ),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.add_to_photos_outlined, size: 20),
-            const SizedBox(width: 8),
-            Text(l.libUploadAdd),
-          ],
-        ),
-      ),
-    );
+    const key = ValueKey('library-upload-add');
+    final label = context.l10n.libUploadAdd;
+    void press() => unawaited(_choose(context));
+    // The words do not fit beside the way back of a phone.
+    return KDensity.of(context).isCompact(context)
+        ? RowButton(
+            key: key,
+            icon: Icons.add_rounded,
+            label: label,
+            filled: true,
+            onPressed: press,
+          )
+        : KButton(
+            key: key,
+            icon: Icons.add_rounded,
+            label: label,
+            onPressed: press,
+          );
   }
 }
 
@@ -920,12 +918,17 @@ class LibraryDropZone extends StatefulWidget {
 class LibraryDropZoneState extends State<LibraryDropZone> {
   var _hover = false;
 
+  /// Where the pointer holds the files; null: not known, the middle.
+  final _at = ValueNotifier<Offset?>(null);
+
   /// Files are dragged over the window.
   bool get hovering => _hover;
 
   /// Shows or hides the hint.
-  void hover(bool on) {
-    if (on != _hover && mounted) setState(() => _hover = on);
+  void hover(bool on, [Offset? at]) {
+    if (!mounted) return;
+    _at.value = at;
+    if (on != _hover) setState(() => _hover = on);
   }
 
   /// Files or folders at [paths] were dropped.
@@ -938,60 +941,32 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
   }
 
   @override
+  void dispose() {
+    _at.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
+    final motion = PaMotion.of(context);
     final stack = Stack(
       children: [
         widget.child,
-        if (_hover)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Container(
-                key: const ValueKey('library-drop-hint'),
-                color: KColors.bgBase.withValues(alpha: .82),
-                alignment: Alignment.center,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 24,
-                  ),
-                  decoration: BoxDecoration(
-                    color: KColors.bgElevated,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: KColors.accent, width: 2),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.file_download_outlined,
-                        size: 48,
-                        color: KColors.accentSoft,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        l.libUploadDropHint,
-                        style: Theme.of(context).textTheme.titleMedium,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l.libUploadDropKinds,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: KColors.textSecondary),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _hover ? 1 : 0,
+              duration: motion.normal,
+              child: _hover ? _DropHint(at: _at) : const SizedBox.shrink(),
             ),
           ),
+        ),
       ],
     );
     if (!(widget.enabled ?? systemDropAvailable)) return stack;
     return DropTarget(
-      onDragEntered: (_) => hover(true),
+      onDragEntered: (d) => hover(true, d.localPosition),
+      onDragUpdated: (d) => _at.value = d.localPosition,
       onDragExited: (_) => hover(false),
       // Files and folders dragged from the system have their local paths.
       onDragDone: (details) => unawaited(
@@ -1001,6 +976,126 @@ class LibraryDropZoneState extends State<LibraryDropZone> {
         ]),
       ),
       child: stack,
+    );
+  }
+}
+
+/// The room goes dark and a piece of glass gathers where the files are held:
+/// let go, and they are in the library.
+class _DropHint extends StatelessWidget {
+  const _DropHint({required this.at});
+
+  final ValueListenable<Offset?> at;
+
+  static const _size = Size(420, 236);
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
+    final motion = PaMotion.of(context);
+    final glass = PaGlass(
+      level: PaGlassLevel.thick,
+      borderRadius: BorderRadius.circular(d.panelRadius * 1.3),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: _size.width - 56,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox.square(
+                      dimension: 72,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: KColors.lens,
+                        ),
+                        child: PaMoonRing(
+                          greet: true,
+                          active: true,
+                          inset: 4.5,
+                          scale: 1.5,
+                          child: Center(
+                            child: Icon(
+                              Icons.arrow_downward_rounded,
+                              size: 32,
+                              color: KColors.onArt,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      l.libUploadDropHint,
+                      style: theme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      l.libUploadDropKinds,
+                      style: theme.bodyMedium?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return ColoredBox(
+      key: const ValueKey('library-drop-hint'),
+      color: KColors.bgBase.withValues(alpha: .7),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final size = Size(
+            math.min(_size.width, box.maxWidth - 32),
+            math.min(_size.height, box.maxHeight - 32),
+          );
+          final middle = box.biggest.center(Offset.zero);
+          return ValueListenableBuilder<Offset?>(
+            valueListenable: at,
+            builder: (context, p, _) {
+              // Leans towards the pointer, half of the way, and stays whole.
+              final to = Offset.lerp(middle, p ?? middle, .5)!;
+              final left = (to.dx - size.width / 2)
+                  .clamp(16.0, math.max(16.0, box.maxWidth - size.width - 16))
+                  .toDouble();
+              final top = (to.dy - size.height / 2)
+                  .clamp(16.0, math.max(16.0, box.maxHeight - size.height - 16))
+                  .toDouble();
+              return Stack(
+                children: [
+                  AnimatedPositioned(
+                    duration: motion.normal,
+                    curve: motion.standard,
+                    left: motion.reduceMotion
+                        ? middle.dx - size.width / 2
+                        : left,
+                    top: motion.reduceMotion
+                        ? middle.dy - size.height / 2
+                        : top,
+                    width: size.width,
+                    height: size.height,
+                    child: glass,
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -1022,8 +1117,6 @@ class LibraryUploadsSection extends StatelessWidget {
       final jobs = files.libraryUploads;
       if (jobs.isEmpty) return const SizedBox.shrink();
       final l = context.l10n;
-      final theme = Theme.of(context);
-      final d = KDensity.of(context);
       final left = jobs
           .where(
             (j) =>
@@ -1035,122 +1128,38 @@ class LibraryUploadsSection extends StatelessWidget {
         key: const ValueKey('library-uploads'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
-              16,
-              d.pageInsets.right,
-              6,
-            ),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    l.libUploadSectionTitle,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                Text(
-                  left > 0 ? l.filesUploadsLeft(left) : l.filesUploadsDone,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: KColors.textSecondary,
-                  ),
-                ),
-                if (left < jobs.length)
-                  TextButton(
+          RowsHeading(
+            l.libUploadSectionTitle,
+            count: left > 0 ? l.filesUploadsLeft(left) : l.filesUploadsDone,
+            trailing: left < jobs.length
+                ? KButton(
                     key: const ValueKey('library-uploads-clear'),
+                    icon: Icons.done_all_rounded,
                     onPressed: files.clearFinished,
-                    child: Text(l.filesClearDone),
-                  ),
-              ],
-            ),
+                    label: l.filesClearDone,
+                  )
+                : null,
           ),
-          for (final j in jobs) _LibraryUploadTile(files: files, job: j),
+          for (final j in jobs)
+            UploadRow(
+              job: j,
+              rowKey: ValueKey('library-upload-${j.name}'),
+              stateKey: ValueKey('library-upload-${j.name}-state'),
+              retryKey: ValueKey('library-upload-retry-${j.name}'),
+              cancelKey: ValueKey('library-upload-cancel-${j.name}'),
+              doneText: l.libUploadDone(j.dir),
+              failedText: switch (j.error) {
+                FilesError.unavailable || FilesError.other
+                    when j.retryAt != null =>
+                  l.libUploadWillResume,
+                FilesError.full => l.libUploadNoSpace,
+                _ => null,
+              },
+              onRetry: () => files.retry(j),
+              onCancel: () => unawaited(files.cancelUpload(j)),
+            ),
         ],
       );
     },
   );
-}
-
-class _LibraryUploadTile extends StatelessWidget {
-  const _LibraryUploadTile({required this.files, required this.job});
-
-  final FilesController files;
-  final UploadJob job;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final locale = Localizations.localeOf(context);
-    final d = KDensity.of(context);
-    final j = job;
-    final status = switch (j.state) {
-      UploadState.waiting => l.filesUploadWaiting,
-      UploadState.running =>
-        j.size > 0
-            ? '${fileSize(l, locale, j.done)} / ${fileSize(l, locale, j.size)}'
-            : l.filesUploadWaiting,
-      UploadState.done => l.libUploadDone(j.dir),
-      UploadState.failed => switch (j.error) {
-        FilesError.unavailable ||
-        FilesError.other when j.retryAt != null => l.libUploadWillResume,
-        FilesError.full => l.libUploadNoSpace,
-        _ => l.filesUploadFailed(
-          filesErrorText(l, FilesException(j.error ?? FilesError.other)),
-        ),
-      },
-    };
-    return ListTile(
-      key: ValueKey('library-upload-${j.name}'),
-      contentPadding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-      leading: Icon(switch (j.state) {
-        UploadState.done => Icons.check_circle_outline,
-        UploadState.failed when j.retryAt != null => Icons.wifi_off_rounded,
-        UploadState.failed => Icons.error_outline,
-        _ => Icons.upload_file,
-      }),
-      title: Text(j.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (j.state == UploadState.running)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: LinearProgressIndicator(value: j.fraction),
-            ),
-          Text(status, key: ValueKey('library-upload-${j.name}-state')),
-        ],
-      ),
-      trailing: switch (j.state) {
-        UploadState.done => null,
-        UploadState.failed => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              key: ValueKey('library-upload-retry-${j.name}'),
-              tooltip: l.filesRetry,
-              icon: const Icon(Icons.refresh),
-              onPressed: () => files.retry(j),
-            ),
-            IconButton(
-              key: ValueKey('library-upload-cancel-${j.name}'),
-              tooltip: l.commonCancel,
-              icon: const Icon(Icons.close),
-              onPressed: () => unawaited(files.cancelUpload(j)),
-            ),
-          ],
-        ),
-        _ => IconButton(
-          key: ValueKey('library-upload-cancel-${j.name}'),
-          tooltip: l.commonCancel,
-          icon: const Icon(Icons.close),
-          onPressed: () => unawaited(files.cancelUpload(j)),
-        ),
-      },
-    );
-  }
 }

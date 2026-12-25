@@ -16,6 +16,7 @@ import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/source_address.dart';
 import 'package:kinolune/sources/source_manager.dart';
@@ -300,52 +301,37 @@ void main() {
   });
 
   group('add flow', () {
-    testWidgets('lists manual kinds; folder, SMB, WebDAV, SFTP, FTP enabled', (
+    testWidgets('asks for the place first; what cannot be added is not there', (
       tester,
     ) async {
       await _openAdd(tester);
-      ListTile tile(String text) => tester.widget<ListTile>(
-        find.ancestor(of: find.text(text), matching: find.byType(ListTile)),
-      );
-      for (final t in [
-        en.sourcesTypeLocal,
-        en.sourcesTypeSmb,
-        en.sourcesTypeWebdav,
-        en.sourcesTypeSftp,
-        en.sourcesTypeFtp,
-        en.sourcesTypeNfs,
-      ]) {
-        expect(tile(t).enabled, isTrue, reason: t);
+      Finder key(String k) => find.byKey(ValueKey(k));
+      // DSN-054: places in plain words, protocols one step further.
+      for (final p in ['local', 'network', 'server', 'playlist']) {
+        expect(key('source-place-$p'), findsOneWidget, reason: p);
       }
-      for (final t in [
-        en.sourcesTypePlex,
-        en.sourcesTypeJellyfin,
-        en.sourcesTypeEmby,
-      ]) {
-        expect(tile(t).enabled, isFalse, reason: t);
+      expect(find.text(en.sourcesTypeWebdav), findsNothing);
+      // NET-017: no cloud clients in the demo services, so no clouds.
+      expect(key('source-place-cloud'), findsNothing);
+      // No discovery backend: no "On this network" section.
+      expect(find.text(en.sourcesAddDiscovered), findsNothing);
+
+      await tester.tap(key('source-place-network'));
+      await settle(tester, 6);
+      for (final t in ['smb', 'webdav', 'nfs', 'sftp', 'ftp']) {
+        expect(key('source-kind-$t'), findsOneWidget, reason: t);
       }
-      expect(find.text(en.sourcesSoon), findsNothing);
+      await tester.tap(key('form-back'));
+      await settle(tester, 6);
+      await tester.tap(key('source-place-server'));
+      await settle(tester, 6);
+      expect(key('source-kind-subsonic'), findsOneWidget);
       // NET-012, NET-014, NET-015: Plex, Jellyfin and Emby need the core's
       // clients, which demo services lack.
-      for (final t in [
-        en.sourcesTypePlex,
-        en.sourcesTypeJellyfin,
-        en.sourcesTypeEmby,
-      ]) {
-        expect(
-          find.descendant(
-            of: find.ancestor(
-              of: find.text(t),
-              matching: find.byType(ListTile),
-            ),
-            matching: find.text(en.sourcesUnavailableReduced),
-          ),
-          findsOneWidget,
-          reason: t,
-        );
+      for (final t in ['plex', 'jellyfin', 'emby', 'kinolune']) {
+        expect(key('source-kind-$t'), findsNothing, reason: t);
       }
-      // No discovery backend yet: no "On this network" section.
-      expect(find.text(en.sourcesAddDiscovered), findsNothing);
+      expect(find.text(en.sourcesUnavailableReduced), findsNothing);
     });
 
     testWidgets('discovered shares come first and prefill the form', (
@@ -362,7 +348,7 @@ void main() {
         ]),
       );
       final found = tester.getTopLeft(find.text('Living room NAS')).dy;
-      final manual = tester.getTopLeft(find.text(en.sourcesAddManual)).dy;
+      final manual = tester.getTopLeft(find.text(en.sourcesPlaceWhere)).dy;
       expect(found, lessThan(manual));
       await _pick(tester, 'Living room NAS');
       final host = tester.widget<TextField>(
@@ -404,7 +390,7 @@ void main() {
             .text,
         '192.168.1.20:4450',
       );
-      await tester.tap(find.byTooltip(en.commonBack));
+      await tester.tap(find.byKey(const ValueKey('form-back')));
       await settle(tester, 4);
       await _pick(tester, 'DAV box');
       expect(
@@ -418,7 +404,7 @@ void main() {
 
     testWidgets('folder form validates the path', (tester) async {
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeLocal);
+      await pickSourceKind(tester, SourceType.local);
       await _submit(tester);
       expect(find.text(en.addSourceErrorNoFolder), findsOneWidget);
       await _enter(tester, 'source-folder', 'Videos');
@@ -441,7 +427,7 @@ void main() {
       tester,
     ) async {
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeSmb);
+      await pickSourceKind(tester, SourceType.smb);
       await _submit(tester);
       expect(find.text(en.sourcesFormErrorHostEmpty), findsOneWidget);
       await _enter(tester, 'source-host', 'nas.local');
@@ -481,7 +467,7 @@ void main() {
       tester,
     ) async {
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeWebdav);
+      await pickSourceKind(tester, SourceType.webdav);
       expect(find.text(en.sourcesNotIndexable), findsNothing);
       expect(find.text(en.addSourceSubmit), findsOneWidget); // add and scan
       await _enter(tester, 'source-url', 'https://anna:pw@nas/dav');
@@ -508,7 +494,7 @@ void main() {
       tester,
     ) async {
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeSftp);
+      await pickSourceKind(tester, SourceType.sftp);
       expect(find.text(en.sourcesFormSftpUrlHelper), findsOneWidget);
       await _enter(tester, 'source-url', 'ftp://nas/media');
       await _submit(tester);
@@ -560,7 +546,7 @@ void main() {
       tester,
     ) async {
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeFtp);
+      await pickSourceKind(tester, SourceType.ftp);
       expect(find.text(en.sourcesFormFtpUrlHelper), findsOneWidget);
       await _enter(tester, 'source-url', 'ftpes://nas.local/video');
       await _enter(tester, 'source-user', 'anna');
@@ -581,7 +567,7 @@ void main() {
       tester,
     ) async {
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeNfs);
+      await pickSourceKind(tester, SourceType.nfs);
       expect(find.text(en.sourcesFormNfsUrlHelper), findsOneWidget);
       expect(find.byKey(const ValueKey('source-password')), findsNothing);
       expect(find.byKey(const ValueKey('source-advanced')), findsNothing);
@@ -602,8 +588,9 @@ void main() {
 
     testWidgets('auto-scan can be switched off in the form', (tester) async {
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeWebdav);
+      await pickSourceKind(tester, SourceType.webdav);
       await _enter(tester, 'source-url', 'nas.local/dav/media');
+      await openSourceOptions(tester);
       expect(find.text(en.sourcesFormAutoScan), findsOneWidget);
       final toggle = find.byKey(const ValueKey('source-auto-scan'));
       await tester.ensureVisible(toggle);
@@ -625,13 +612,16 @@ void main() {
       // SYNC-010: on with the password (owner, 2026-12-16); "Include the
       // password" only under it.
       final services = await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeSmb);
+      await pickSourceKind(tester, SourceType.smb);
       await _enter(tester, 'source-host', 'nas.local');
       await _enter(tester, 'source-share', 'media');
       await _enter(tester, 'source-user', 'viewer');
       await _enter(tester, 'source-password', 's3cret');
+      // Closed, the row still says that the password goes along (DSN-054).
+      expect(find.textContaining(en.sourcesOptionSync), findsOneWidget);
+      await openSourceOptions(tester);
       final withPassword = find.byKey(const ValueKey('source-sync-password'));
-      expect(tester.widget<SwitchListTile>(withPassword).value, isTrue);
+      expect(tester.widget<FormSwitch>(withPassword).value, isTrue);
       final sync = find.byKey(const ValueKey('source-sync'));
       await tester.ensureVisible(sync);
       await tester.tap(sync);
@@ -639,7 +629,7 @@ void main() {
       expect(withPassword, findsNothing);
       await tester.tap(sync);
       await tester.pump();
-      expect(tester.widget<SwitchListTile>(withPassword).value, isTrue);
+      expect(tester.widget<FormSwitch>(withPassword).value, isTrue);
       expect(find.text(en.sourcesFormSyncPasswordHint), findsOneWidget);
       await tester.ensureVisible(withPassword);
       await settle(tester, 4);
@@ -651,16 +641,16 @@ void main() {
       expect(services.managedSource(smb.id)!.sync, SourceSyncMode.password);
       await settle(tester, 4);
       await _openSourcesScreen(tester);
-      final card = find.text(en.sourcesSyncedWithPassword);
-      await tester.ensureVisible(card);
-      await settle(tester, 4);
-      expect(card, findsOneWidget);
+      await openSourceMenu(tester, smb.id);
+      await tester.tap(find.byKey(const ValueKey('source-menu-details')));
+      await settle(tester, 6);
+      expect(find.text(en.sourcesSyncedWithPassword), findsOneWidget);
       await capture(tester, 'sync-010/02-sources-synced-desktop');
     });
 
     testWidgets('local folders have no sync switch', (tester) async {
       await _openAdd(tester);
-      await _pick(tester, en.sourcesTypeLocal);
+      await pickSourceKind(tester, SourceType.local);
       expect(find.byKey(const ValueKey('source-sync')), findsNothing);
     });
 
@@ -670,7 +660,7 @@ void main() {
         'unreachable',
         'source 9: authentication failed: STATUS_LOGON_FAILURE',
       );
-      await _pick(tester, en.sourcesTypeSmb);
+      await pickSourceKind(tester, SourceType.smb);
       await _enter(tester, 'source-host', 'nas');
       await _enter(tester, 'source-share', 'media');
       await _submit(tester);
@@ -682,20 +672,13 @@ void main() {
 
     testWidgets('simplified mode: only local folders', (tester) async {
       await _openAdd(tester, reduced: true);
-      final smb = tester.widget<ListTile>(
-        find.ancestor(
-          of: find.text(en.sourcesTypeSmb),
-          matching: find.byType(ListTile),
-        ),
-      );
-      expect(smb.enabled, isFalse);
-      // SMB, WebDAV, Nextcloud (NET-025), SFTP, FTP (NET-006), Plex
-      // (NET-012), Jellyfin (NET-014), Emby (NET-015), Subsonic (NET-016),
-      // DLNA and playlists (NET-018), MEGA, Google Drive, OneDrive and
-      // Dropbox (NET-017) and the own Kinolune server (SRV-006) need the
-      // Rust core.
-      expect(find.text(en.sourcesUnavailableReduced), findsNWidgets(17));
-      await _pick(tester, en.sourcesTypeLocal);
+      // Everything but a local folder needs the Rust core: not offered, and
+      // no heading over nothing.
+      expect(find.byKey(const ValueKey('source-place-local')), findsOneWidget);
+      for (final p in ['network', 'server', 'cloud', 'playlist']) {
+        expect(find.byKey(ValueKey('source-place-$p')), findsNothing);
+      }
+      await pickSourceKind(tester, SourceType.local);
       expect(find.byKey(const ValueKey('source-folder')), findsOneWidget);
     });
   });
@@ -709,17 +692,22 @@ void main() {
       await _openSourcesScreen(tester);
       expect(find.text(en.sourcesTitle), findsOneWidget);
       expect(find.text('Demo library'), findsOneWidget);
-      expect(find.text(en.sourcesStatusOnline), findsOneWidget);
-      expect(find.text(en.sourcesNeverScanned), findsOneWidget);
+      expect(find.textContaining(en.sourcesStatusOnline), findsOneWidget);
+      // What is in it, in place of dates and addresses (DSN-054).
+      expect(find.textContaining(en.sourcesHoldsFilms(14)), findsOneWidget);
 
       await openSourceMenu(tester);
       await tester.tap(find.text(en.sourcesRescan));
       await settle(tester, 20);
       expect(services.scanProgress?.isDone, isTrue);
-      expect(
-        find.text(en.sourcesLastScan(en.sourcesAgoJustNow)),
-        findsOneWidget,
-      );
+      // What the scan brought is in the row, when it was in the details.
+      expect(find.textContaining(en.sourcesStatusOnline), findsOneWidget);
+      await openSourceMenu(tester);
+      await tester.tap(find.byKey(const ValueKey('source-menu-details')));
+      await settle(tester, 6);
+      expect(find.text(en.sourcesAgoJustNow), findsOneWidget);
+      await tester.tap(find.text(en.sourcesClose));
+      await settle(tester, 6);
 
       _fake(services).nextError = const SourceException(
         SourceErrorCode.timedOut,
@@ -728,7 +716,7 @@ void main() {
       await openSourceMenu(tester);
       await tester.tap(find.text(en.sourcesCheck));
       await settle(tester, 6);
-      expect(find.text(en.sourcesStatusOffline), findsOneWidget);
+      expect(find.textContaining(en.sourcesStatusOffline), findsOneWidget);
       expect(find.text(en.sourcesErrorTimedOut), findsOneWidget);
     });
 
@@ -749,6 +737,9 @@ void main() {
       );
       await tester.tap(find.text(en.sourcesClose));
       await settle(tester, 4);
+      await openSourceMenu(tester);
+      await tester.tap(find.byKey(const ValueKey('source-menu-details')));
+      await settle(tester, 6);
       expect(
         find.text(en.sourcesSpeedLine('32.0 MB/s', en.sourcesLatencyMs(4))),
         findsOneWidget,
@@ -808,7 +799,9 @@ void main() {
       await tester.tap(find.text(en.settingsRemove).first);
       await settle(tester, 4);
       expect(find.text(en.settingsRemoveSourceTitle), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, en.settingsRemove));
+      await tester.tap(
+        find.byKey(const ValueKey('long-press-menu-confirm-ok')),
+      );
       await settle(tester, 6);
       expect(services.sources.map((s) => s.name), ['Cartoons']);
       expect(services.managedSources.map((s) => s.name), ['Cartoons']);
@@ -839,7 +832,9 @@ void main() {
       await tester.tap(find.text(en.settingsRemove).first);
       await settle(tester, 4);
       expect(find.textContaining(en.sourcesRemoveDownloads), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, en.settingsRemove));
+      await tester.tap(
+        find.byKey(const ValueKey('long-press-menu-confirm-ok')),
+      );
       await settle(tester, 6);
       expect(services.managedSource(nas.id), isNull);
       expect(offline.downloads, isEmpty);
@@ -897,7 +892,7 @@ void main() {
       // The USB folder is gone: offline with a readable reason.
       Finder inCard(String text) => find.descendant(
         of: find.byKey(ValueKey('source-card-${usb.id}')),
-        matching: find.text(text),
+        matching: find.textContaining(text),
       );
       expect(inCard(en.sourcesStatusOffline), findsOneWidget);
       expect(inCard(en.sourcesErrorPathNotFound), findsOneWidget);

@@ -117,15 +117,8 @@ void main() {
   ) async {
     await _open(tester);
     expect(find.text('OFFICE-PC'), findsOneWidget);
-    expect(find.text('${en.sourcesTypeSmb} · 192.168.1.31'), findsOneWidget);
+    expect(find.text('SMB · 192.168.1.31'), findsOneWidget);
     expect(find.text('Home Jellyfin'), findsOneWidget);
-    final plex = tester.widget<ListTile>(
-      find.ancestor(
-        of: find.text('Living Room Plex'),
-        matching: find.byType(ListTile),
-      ),
-    );
-    expect(plex.enabled, isTrue);
     await tester.tap(find.text('Living Room Plex'));
     await settle(tester, 4);
     // The code is shown at once; the found server is the hint.
@@ -143,6 +136,10 @@ void main() {
       find.byKey(const ValueKey('jellyfin-address')),
     );
     expect(address.controller!.text, 'http://192.168.1.40:8096');
+    // The window is named after what was found.
+    expect(find.text('Home Jellyfin'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('jellyfin-more')));
+    await settle(tester, 6);
     final name = tester.widget<TextField>(
       find.byKey(const ValueKey('jellyfin-name')),
     );

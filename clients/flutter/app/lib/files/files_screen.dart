@@ -15,24 +15,28 @@ import 'dart:io' show Platform;
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlassSettings;
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 import 'package:pa_library/pa_library.dart'
     show FileEntry, FileOutcome, FilesError, FilesException, NameConflict;
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
-import '../shell/above_tab_bar.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
-import '../widgets/cards.dart';
 import 'files_controller.dart';
 import 'files_dialogs.dart';
+import 'file_list.dart';
 import 'file_size.dart';
 import 'files_trash_screen.dart';
 import 'uploads_panel.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/undo_snack.dart' show kUndoSnackDuration;
+import '../widgets/thing_row.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/k_window.dart';
+import '../widgets/long_press_menu.dart';
+import '../widgets/work_page.dart';
 
 /// Picks local files to upload: `media` (gallery: photos and videos) or
 /// any file. Tests replace it.
@@ -229,22 +233,27 @@ class _FilesScreenState extends State<FilesScreen> {
     final media = await showKSheet<bool>(
       context: context,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const ValueKey('files-upload-gallery'),
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(l.filesFromGallery),
-              onTap: () => Navigator.pop(c, true),
-            ),
-            ListTile(
-              key: const ValueKey('files-upload-files'),
-              leading: const Icon(Icons.folder_open_outlined),
-              title: Text(l.filesFromFiles),
-              onTap: () => Navigator.pop(c, false),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThingRow(
+                key: const ValueKey('files-upload-gallery'),
+                picture: const ThingPicture(icon: Icons.photo_library_outlined),
+                title: l.filesFromGallery,
+                trailing: const RowChevron(),
+                onTap: () => Navigator.pop(c, true),
+              ),
+              ThingRow(
+                key: const ValueKey('files-upload-files'),
+                picture: const ThingPicture(icon: Icons.folder_open_outlined),
+                title: l.filesFromFiles,
+                trailing: const RowChevron(),
+                onTap: () => Navigator.pop(c, false),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -335,26 +344,22 @@ class _FilesScreenState extends State<FilesScreen> {
     final dialog = showKDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (c) => AlertDialog(
+      builder: (c) => KWindow(
         key: const ValueKey('files-transfer'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(move ? l.filesMoving(e.name) : l.filesCopying(e.name)),
-            const SizedBox(height: 16),
-            ValueListenableBuilder<double?>(
-              valueListenable: progress,
-              builder: (_, v, _) => LinearProgressIndicator(value: v),
-            ),
-          ],
-        ),
+        title: move ? l.filesMoving(e.name) : l.filesCopying(e.name),
         actions: [
-          TextButton(
+          KButton(
+            autofocus: KDensity.of(c).isTv,
             onPressed: () => files.files.cancel(task),
-            child: Text(l.commonCancel),
+            label: l.commonCancel,
           ),
         ],
+        child: Center(
+          child: ValueListenableBuilder<double?>(
+            valueListenable: progress,
+            builder: (_, v, _) => KWaiting(size: 72, progress: v),
+          ),
+        ),
       ),
     );
     var closed = false;
@@ -413,15 +418,66 @@ class _FilesScreenState extends State<FilesScreen> {
     });
   }
 
-  Future<void> _menu(FileEntry e, String action) => switch (action) {
-    'rename' => _rename(e),
-    'move' => _transfer(e, move: true),
-    'copy' => _transfer(e, move: false),
-    'trash' => _trash(e),
-    _ => Future.value(),
-  };
+  Future<void> _menu(FileEntry e, {Offset? origin, Rect? anchor}) async {
+    final l = context.l10n;
+    final action = await showLongPressMenu<String>(
+      context,
+      label: e.name,
+      sectionTitles: [e.name],
+      origin: origin,
+      anchor: anchor ?? (origin == null ? null : origin & Size.zero),
+      sections: [
+        [
+          LongPressMenuAction(
+            key: const ValueKey('files-action-rename'),
+            value: 'rename',
+            icon: Icons.drive_file_rename_outline_rounded,
+            label: l.filesRename,
+          ),
+          LongPressMenuAction(
+            key: const ValueKey('files-action-move'),
+            value: 'move',
+            icon: Icons.drive_file_move_outline,
+            label: l.filesMoveTo,
+          ),
+          LongPressMenuAction(
+            key: const ValueKey('files-action-copy'),
+            value: 'copy',
+            icon: Icons.copy_rounded,
+            label: l.filesCopyTo,
+          ),
+        ],
+        [
+          LongPressMenuAction(
+            key: const ValueKey('files-action-trash'),
+            value: 'trash',
+            icon: Icons.delete_outline_rounded,
+            label: l.filesDelete,
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (!mounted) return;
+    return switch (action) {
+      'rename' => _rename(e),
+      'move' => _transfer(e, move: true),
+      'copy' => _transfer(e, move: false),
+      'trash' => _trash(e),
+      _ => Future.value(),
+    };
+  }
 
   // --- build -------------------------------------------------------------
+
+  Future<void> _openTrash() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => FilesTrashScreen(
+        sourceId: widget.sourceId,
+        sourceName: widget.sourceName,
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -429,115 +485,126 @@ class _FilesScreenState extends State<FilesScreen> {
     final d = KDensity.of(context);
     final desktop = FormFactorScope.of(context) == FormFactor.desktop;
     final entries = _entries;
+    final works = _files != null;
+    final empty = entries != null && entries.isEmpty && _error == null;
+    final columns = !d.isCompact(context);
     final Widget body;
-    if (_files == null) {
-      body = EmptyState(icon: Icons.folder_off_outlined, title: l.filesTitle);
+    if (!works) {
+      body = SliverToBoxAdapter(
+        child: WorkEmpty(icon: Icons.folder_off_outlined, title: l.filesTitle),
+      );
     } else if (_error != null) {
-      body = EmptyState(
-        icon: Icons.error_outline,
-        title: l.filesTitle,
-        message: filesErrorText(l, _error!),
-        action: KButton(
-          primary: true,
-          icon: Icons.refresh,
-          onPressed: _load,
-          label: l.filesRetry,
+      body = SliverToBoxAdapter(
+        child: WorkFailed(
+          text: l.browserError,
+          detail: filesErrorText(l, _error!),
+          action: KButton(
+            autofocus: d.isTv,
+            icon: Icons.refresh_rounded,
+            onPressed: _load,
+            label: l.filesRetry,
+          ),
         ),
       );
     } else if (entries == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const SliverToBoxAdapter(child: WorkWaiting());
     } else if (entries.isEmpty) {
-      body = EmptyState(
-        key: const ValueKey('files-empty'),
-        icon: Icons.drive_folder_upload_outlined,
-        title: l.filesEmptyFolder,
-        message: l.filesEmptyFolderHint,
-        action: FilledButton.icon(
-          key: const ValueKey('files-upload-empty'),
-          onPressed: _chooseUpload,
-          icon: const Icon(Icons.upload),
-          label: Text(l.filesUpload),
+      body = SliverToBoxAdapter(
+        child: WorkEmpty(
+          key: const ValueKey('files-empty'),
+          icon: Icons.drive_folder_upload_outlined,
+          title: l.filesEmptyFolder,
+          // A TV has no file pickers: files come from a phone or a computer.
+          message: d.isTv ? l.filesEmptyFolderTvHint : l.filesEmptyFolderHint,
+          action: d.isTv
+              ? null
+              : KButton(
+                  key: const ValueKey('files-upload-empty'),
+                  lens: true,
+                  onPressed: _chooseUpload,
+                  icon: Icons.upload_rounded,
+                  label: l.filesUpload,
+                ),
         ),
       );
     } else {
-      body = ListView.builder(
+      body = SliverList.builder(
         key: const ValueKey('files-list'),
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left - 8,
-          0,
-          d.pageInsets.right - 8,
-          96,
-        ),
         itemCount: entries.length,
-        itemBuilder: (_, i) => _row(entries[i], desktop),
+        itemBuilder: (_, i) => _row(entries[i], desktop, columns, i == 0),
       );
     }
-    return Scaffold(
-      key: const ValueKey('files-page'),
-      appBar: AppBar(
-        leading: IconButton(
-          key: const ValueKey('files-back'),
-          tooltip: l.commonBack,
-          icon: const BackButtonIcon(),
-          onPressed: _up,
-        ),
-        title: Text(
-          _atRoot ? (widget.title ?? widget.sourceName) : _dir.split('/').last,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+    final steps = pathSteps(
+      widget.title ?? widget.sourceName,
+      _dir,
+      root: widget.root,
+    );
+    return PopScope(
+      canPop: _atRoot,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _up();
+      },
+      child: WorkPage(
+        key: const ValueKey('files-page'),
+        backKey: const ValueKey('files-back'),
+        backLabel: _atRoot ? null : l.browserUp,
+        onBack: _up,
+        title: steps.last.name,
+        under: _atRoot
+            ? null
+            : PathLine<FileEntry>(
+                key: const ValueKey('files-crumbs'),
+                steps: steps,
+                keyOf: (p) => ValueKey('files-crumb-$p'),
+                onGo: _go,
+                onDrop: desktop ? _dropInto : null,
+              ),
         actions: [
-          IconButton(
+          RowButton(
             key: const ValueKey('files-new-folder'),
-            tooltip: l.filesNewFolder,
-            icon: const Icon(Icons.create_new_folder_outlined),
-            onPressed: _files == null ? null : _newFolder,
+            label: l.filesNewFolder,
+            icon: Icons.create_new_folder_outlined,
+            filled: true,
+            autofocus: d.isTv && empty,
+            onPressed: works && !_busy ? _newFolder : null,
           ),
-          IconButton(
+          RowButton(
             key: const ValueKey('files-open-trash'),
-            tooltip: l.filesTrash,
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _files == null
-                ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => FilesTrashScreen(
-                        sourceId: widget.sourceId,
-                        sourceName: widget.sourceName,
-                      ),
-                    ),
-                  ),
+            label: l.filesTrash,
+            icon: Icons.delete_outline_rounded,
+            filled: true,
+            onPressed: works ? _openTrash : null,
           ),
-        ],
-      ),
-      floatingActionButton: _files == null
-          ? null
-          : FloatingActionButton.extended(
+          if (works && !d.isTv)
+            KButton(
               key: const ValueKey('files-upload'),
+              // One white action: the empty folder has its own.
+              primary: !empty,
               onPressed: _chooseUpload,
-              icon: const Icon(Icons.upload),
-              label: Text(l.filesUpload),
+              icon: Icons.upload_rounded,
+              label: l.filesUpload,
             ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Crumbs(
-            title: widget.title ?? widget.sourceName,
-            root: widget.root,
-            dir: _dir,
-            onGo: _go,
-            onDrop: desktop ? (e, dir) => _dropInto(e, dir) : null,
-          ),
-          if (_busy) const LinearProgressIndicator(minHeight: 2),
-          Expanded(child: body),
         ],
-      ),
-      // Below the button, so «Загрузить» never covers the queue.
-      extendBody: true,
-      bottomNavigationBar: AboveTabBar(
-        child: switch (_files) {
+        floating: switch (_files) {
           final f? => UploadsPanel(controller: f, sourceId: widget.sourceId),
           null => null,
         },
+        slivers: [
+          if (_busy)
+            SliverToBoxAdapter(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                  child: Semantics(
+                    label: l.commonLoading,
+                    child: const KWaiting(size: 24),
+                  ),
+                ),
+              ),
+            ),
+          body,
+        ],
       ),
     );
   }
@@ -547,184 +614,104 @@ class _FilesScreenState extends State<FilesScreen> {
     await _transferTo(e, widget.sourceId, dir, move: true);
   }
 
-  Widget _row(FileEntry e, bool desktop) {
+  Widget _row(FileEntry e, bool desktop, bool columns, bool first) {
     final l = context.l10n;
+    final d = KDensity.of(context);
     final locale = Localizations.localeOf(context);
-    final sub = [
-      if (!e.isFolder) fileSize(l, locale, e.sizeBytes),
-      if (e.modified case final m?)
-        DateFormat.yMMMd(locale.toLanguageTag()).format(m),
-    ].join(' · ');
-    Widget tile(bool dragging) => ListTile(
+    final size = e.isFolder ? '' : fileSize(l, locale, e.sizeBytes);
+    final when = switch (e.modified) {
+      final m? => DateFormat.yMMMd(locale.toLanguageTag()).format(m),
+      null => '',
+    };
+    final icon = e.isFolder ? Icons.folder_rounded : fileIcon(e.name);
+    Widget tile({bool dragging = false, bool over = false}) => ThingRow(
       key: ValueKey('files-entry-${e.relPath}'),
-      leading: Icon(_iconOf(e), color: e.isFolder ? KColors.accent : null),
-      title: Text(e.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: sub.isEmpty ? null : Text(sub),
+      autofocus: d.isTv && first,
+      picture: EntryPicture(icon: icon, folder: e.isFolder),
+      title: e.name,
+      detail: columns
+          ? null
+          : [size, when].where((s) => s.isNotEmpty).join(' · '),
+      facts: columns
+          ? [(text: size, width: 84), (text: when, width: 116)]
+          : const [],
       enabled: !dragging,
-      onTap: e.isFolder ? () => _go(e.relPath) : null,
-      trailing: PopupMenuButton<String>(
-        key: ValueKey('files-menu-${e.relPath}'),
-        onSelected: (a) => _menu(e, a),
-        itemBuilder: (_) => [
-          PopupMenuItem(
-            key: const ValueKey('files-action-rename'),
-            value: 'rename',
-            child: Text(l.filesRename),
+      lit: over,
+      // A file has nothing to open here: a press shows what can be done.
+      onTap: e.isFolder ? () => _go(e.relPath) : () => _menu(e),
+      onMenu: (at) => _menu(e, origin: at),
+      actions: [
+        Builder(
+          builder: (context) => RowButton(
+            key: ValueKey('files-menu-${e.relPath}'),
+            icon: Icons.more_horiz_rounded,
+            label: l.commonMore,
+            onPressed: dragging ? null : () => _menu(e, anchor: boxOf(context)),
           ),
-          PopupMenuItem(
-            key: const ValueKey('files-action-move'),
-            value: 'move',
-            child: Text(l.filesMoveTo),
-          ),
-          PopupMenuItem(
-            key: const ValueKey('files-action-copy'),
-            value: 'copy',
-            child: Text(l.filesCopyTo),
-          ),
-          PopupMenuItem(
-            key: const ValueKey('files-action-trash'),
-            value: 'trash',
-            child: Text(l.filesDelete),
-          ),
-        ],
+        ),
+      ],
+    );
+    if (!desktop) return tile();
+    final row = Draggable<FileEntry>(
+      data: e,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: _DragChip(icon: icon, name: e.name),
+      childWhenDragging: tile(dragging: true),
+      child: tile(),
+    );
+    if (!e.isFolder) return row;
+    return DragTarget<FileEntry>(
+      onWillAcceptWithDetails: (d) =>
+          d.data.relPath != e.relPath &&
+          !e.relPath.startsWith('${d.data.relPath}/'),
+      onAcceptWithDetails: (d) => _dropInto(d.data, e.relPath),
+      // The folder it would fall into rises to meet it.
+      builder: (_, over, _) => AnimatedScale(
+        scale: over.isEmpty ? 1 : PaMotion.of(context).scale(1.015),
+        duration: PaMotion.of(context).fast,
+        child: over.isEmpty ? row : tile(over: true),
       ),
     );
-    if (!desktop) return tile(false);
-    final Widget row = Draggable<FileEntry>(
-      data: e,
-      feedback: Material(
-        color: PaGlassSettings.schemeOf(context).regular.fallback,
-        borderRadius: BorderRadius.circular(KDensity.of(context).controlRadius),
+  }
+}
+
+/// What is carried by the pointer: a piece of glass with its name.
+class _DragChip extends StatelessWidget {
+  const _DragChip({required this.icon, required this.name});
+
+  final IconData icon;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 14, top: 10),
+    child: PaGlass(
+      level: PaGlassLevel.regular,
+      borderRadius: BorderRadius.circular(999),
+      child: Material(
+        type: MaterialType.transparency,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(_iconOf(e)),
-              const SizedBox(width: 8),
-              Text(e.name),
+              Icon(icon, size: 20, color: KColors.textPrimary),
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
             ],
           ),
         ),
       ),
-      childWhenDragging: tile(true),
-      child: tile(false),
-    );
-    if (e.isFolder) {
-      return DragTarget<FileEntry>(
-        onWillAcceptWithDetails: (d) =>
-            d.data.relPath != e.relPath &&
-            !e.relPath.startsWith('${d.data.relPath}/'),
-        onAcceptWithDetails: (d) => _dropInto(d.data, e.relPath),
-        builder: (_, candidates, _) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: candidates.isEmpty
-                ? null
-                : KColors.accent.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(
-              KDensity.of(context).controlRadius,
-            ),
-          ),
-          child: row,
-        ),
-      );
-    }
-    return row;
-  }
-}
-
-IconData _iconOf(FileEntry e) {
-  if (e.isFolder) return Icons.folder;
-  final ext = e.name.contains('.')
-      ? e.name.substring(e.name.lastIndexOf('.') + 1).toLowerCase()
-      : '';
-  return switch (ext) {
-    'mp4' ||
-    'mkv' ||
-    'mov' ||
-    'avi' ||
-    'webm' ||
-    'm4v' ||
-    'ts' ||
-    '3gp' => Icons.movie_outlined,
-    'jpg' ||
-    'jpeg' ||
-    'png' ||
-    'heic' ||
-    'webp' ||
-    'gif' => Icons.image_outlined,
-    'mp3' ||
-    'flac' ||
-    'm4a' ||
-    'ogg' ||
-    'opus' ||
-    'wav' ||
-    'm4b' => Icons.audiotrack_outlined,
-    _ => Icons.insert_drive_file_outlined,
-  };
-}
-
-/// Breadcrumbs from [root]; on desktop each crumb takes a dropped entry.
-class _Crumbs extends StatelessWidget {
-  const _Crumbs({
-    required this.title,
-    required this.root,
-    required this.dir,
-    required this.onGo,
-    this.onDrop,
-  });
-
-  final String title;
-  final String root;
-  final String dir;
-  final ValueChanged<String> onGo;
-  final void Function(FileEntry e, String dir)? onDrop;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    final rest = dir.length > root.length
-        ? dir.substring(root.isEmpty ? 0 : root.length + 1).split('/')
-        : const <String>[];
-    final crumbs = <(String, String)>[(title, root)];
-    var at = root;
-    for (final p in rest) {
-      at = at.isEmpty ? p : '$at/$p';
-      crumbs.add((p, at));
-    }
-    return Padding(
-      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 0, d.pageInsets.right, 8),
-      child: Wrap(
-        key: const ValueKey('files-crumbs'),
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final (i, (name, path)) in crumbs.indexed) ...[
-            if (i > 0)
-              Icon(Icons.chevron_right, size: 18, color: KColors.textTertiary),
-            _crumb(context, name, path, i == crumbs.length - 1),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _crumb(BuildContext context, String name, String path, bool current) {
-    Widget chip(bool hot) => TextButton(
-      key: ValueKey('files-crumb-$path'),
-      style: TextButton.styleFrom(
-        backgroundColor: hot ? KColors.accent.withValues(alpha: 0.18) : null,
-        foregroundColor: current ? KColors.onArt : KColors.textSecondary,
-      ),
-      onPressed: current ? null : () => onGo(path),
-      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-    );
-    final drop = onDrop;
-    if (drop == null || current) return chip(false);
-    return DragTarget<FileEntry>(
-      onAcceptWithDetails: (d) => drop(d.data, path),
-      builder: (_, c, _) => chip(c.isNotEmpty),
-    );
-  }
+    ),
+  );
 }
 
 /// Uploads [picked] into [dir] of [sourceId]: asks once if names are

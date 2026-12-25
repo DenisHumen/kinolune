@@ -22,6 +22,8 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'friendly_errors.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
 
 /// Does what the «Исправить» button of [fix] promises. [source] is the
 /// source the error is about (its form opens for [ErrorFix.editSource]);
@@ -78,8 +80,12 @@ class FriendlyErrorView extends StatelessWidget {
     this.onFix,
     this.details,
     this.fixKey,
+    this.fixLabel,
     this.compact = false,
   });
+
+  /// Instead of the common words of [fix].
+  final String? fixLabel;
 
   /// The error of the core by its code: the common text and action.
   factory FriendlyErrorView.code(
@@ -163,14 +169,17 @@ class FriendlyErrorView extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Tooltip(
-                message: errorFixHint(l, fix),
+                message: fixLabel ?? errorFixHint(l, fix),
                 child: KButton(
                   key: fixKey,
-                  label: errorFixLabel(l, fix),
-                  icon: fix == ErrorFix.retry
+                  label: fixLabel ?? errorFixLabel(l, fix),
+                  icon: fixLabel != null
+                      ? Icons.folder_open_rounded
+                      : fix == ErrorFix.retry
                       ? Icons.refresh_rounded
                       : Icons.build_outlined,
-                  primary: true,
+                  // Inside a list the page has its own main action (DSN-054).
+                  primary: !compact,
                   onPressed: onFix,
                 ),
               ),
@@ -198,29 +207,14 @@ class ErrorDetails extends StatelessWidget {
   final String details;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // Own Material: the view also sits on decorated cards.
-    return Theme(
-      data: theme.copyWith(dividerColor: Colors.transparent),
-      child: Material(
-        type: MaterialType.transparency,
-        child: ExpansionTile(
-          key: const ValueKey('error-details'),
-          tilePadding: EdgeInsets.zero,
-          dense: true,
-          title: Text(
-            context.l10n.sourcesErrorDetails,
-            style: theme.textTheme.labelSmall,
-          ),
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SelectableText(details, style: theme.textTheme.labelSmall),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => FormMore(
+    rowKey: const ValueKey('error-details'),
+    title: context.l10n.sourcesErrorDetails,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: SelectableText(details, style: rowDetailStyle(context)),
       ),
-    );
-  }
+    ],
+  );
 }

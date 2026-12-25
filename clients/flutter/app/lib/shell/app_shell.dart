@@ -357,6 +357,10 @@ class AppShellState extends State<AppShell> {
     searchFocusRequests.value++;
   }
 
+  /// The section whose page is «Downloads» now (DSN-054): the plate in the
+  /// corner does not repeat the page.
+  final downloadsOn = ValueNotifier<Section?>(null);
+
   /// Opens the Downloads screen (UI-018) over the current section.
   void openDownloads() => _navKeys[_section]!.currentState?.push(
     MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
@@ -1993,10 +1997,12 @@ class _BackgroundWork extends StatelessWidget {
     final services = Services.of(context);
     final offline = services.offline;
     return ListenableBuilder(
-      listenable: offline ?? const AlwaysStoppedAnimation(0),
+      listenable: Listenable.merge([?offline, shell.downloadsOn]),
       builder: (context, _) {
+        final here = shell.downloadsOn.value == shell.section;
         final busy =
-            services.scanning || (offline?.visible.isNotEmpty ?? false);
+            services.scanning ||
+            !here && (offline?.visible.isNotEmpty ?? false);
         if (!busy) return const SizedBox.shrink();
         return KPanel(
           borderRadius: BorderRadius.circular(18),
@@ -2005,7 +2011,7 @@ class _BackgroundWork extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _DownloadsEntry(shell: shell),
+              if (!here) _DownloadsEntry(shell: shell),
               const _ScanProgress(),
             ],
           ),

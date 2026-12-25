@@ -14,6 +14,7 @@ import 'package:kinolune/services/secret_storage.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/source_text.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/secret_storage_text.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,7 +47,7 @@ Future<void> _submitSmb(WidgetTester tester, AppServices s) async {
   (s.sourceManager as FakeSourceManager).browseSmb = false;
   await tester.tap(find.text(en.addSourceTitle).first);
   await settle(tester, 4);
-  await tester.tap(find.text(en.sourcesTypeSmb));
+  await pickSourceKind(tester, SourceType.smb);
   await settle(tester, 4);
   for (final (key, text) in [('source-host', 'nas'), ('source-share', 'tv')]) {
     await tester.ensureVisible(find.byKey(ValueKey(key)));
@@ -176,10 +177,10 @@ void main() {
       await _submitSmb(tester, s);
       expect(find.text(en.sourcesErrorSecretTimeout), findsOneWidget);
       // Not busy: the form can be sent again.
-      final submit = tester.widget<FilledButton>(
+      final submit = tester.widget<FormAction>(
         find.byKey(const ValueKey('source-submit')),
       );
-      expect(submit.onPressed, isNotNull);
+      expect(submit.works, isTrue);
     });
 
     testWidgets('any other failure is shown, not an endless spinner', (
@@ -191,10 +192,10 @@ void main() {
       await settle(tester);
       await _submitSmb(tester, s);
       expect(find.text(en.sourcesErrorOther), findsOneWidget);
-      final submit = tester.widget<FilledButton>(
+      final submit = tester.widget<FormAction>(
         find.byKey(const ValueKey('source-submit')),
       );
-      expect(submit.onPressed, isNotNull);
+      expect(submit.works, isTrue);
     });
   });
 }

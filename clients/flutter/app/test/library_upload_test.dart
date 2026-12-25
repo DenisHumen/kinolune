@@ -30,6 +30,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 import 'package:pa_library/pa_library.dart' show FilesError, TouchedDir;
 
 import 'support/test_app.dart';
@@ -413,7 +414,7 @@ void main() {
       await settle(t, 6);
       expect(_key('library-uploads'), findsOneWidget);
       expect(find.text(ru.libUploadSectionTitle), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsWidgets);
+      expect(find.byType(PaMoonRing), findsWidgets);
       expect(_key('library-upload-Severance.S02E05.mkv'), findsOneWidget);
       for (final m in t.stateList<ScaffoldMessengerState>(
         find.byType(ScaffoldMessenger),

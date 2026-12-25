@@ -133,6 +133,10 @@ Future<void> _scrollTo(WidgetTester t, Finder target, Finder scroll) async {
 /// Types [text] into the paste field and looks it up: with «Найти», or
 /// (the remote of a TV) the keyboard's done action.
 Future<void> _paste(WidgetTester t, String text, {bool button = true}) async {
+  // Closed while there is something to say yes to (DSN-054).
+  if (_key('review-paste-field').evaluate().isEmpty) {
+    await _tapKey(t, 'review-not-found');
+  }
   await t.ensureVisible(_key('review-paste-field'));
   await t.enterText(_key('review-paste-field'), text);
   if (button) {
@@ -200,22 +204,22 @@ void main() {
     expect(find.text(ru.reviewApplyHint(24)), findsOneWidget);
 
     await _paste(t, _tvdbLink);
-    expect(_key('review-pasted-tmdb-209867'), findsOneWidget);
-    expect(
-      find.text(ru.reviewWhy(ru.reviewWhyById('TheTVDB'))),
-      findsOneWidget,
-    );
-    // Found by its id: no confidence, no type change for an anime.
+    // What the link names becomes the question at once.
+    expect(find.text(demoFrierenTmdb.title), findsOneWidget);
+    // Found by its id: nothing about how sure, no type change for an anime.
+    expect(find.text(ru.reviewIsItThis), findsOneWidget);
+    await _tapKey(t, 'review-why-209867');
+    expect(find.text(ru.reviewWhyById('TheTVDB')), findsOneWidget);
     expect(_key('review-switch-kind-209867'), findsNothing);
+    expect(inbox.log, ['lookup:40:$_tvdbLink']);
 
-    await _tapKey(t, 'review-pasted-tmdb-209867');
+    await _tapKey(t, 'review-confirm');
     expect(inbox.log, ['lookup:40:$_tvdbLink', 'choose:40:209867']);
     final snack = t.widget<Text>(
       find.descendant(of: _key('review-done'), matching: find.byType(Text)),
     );
-    expect(snack.data, contains(ru.reviewDoneChosen(demoFrierenTmdb.title)));
-    expect(snack.data, contains(ru.reviewDoneFiles(24)));
-    expect(snack.data, contains(ru.reviewDoneRule('Anime/Frieren')));
+    // Short: how many files were corrected.
+    expect(snack.data, ru.reviewDoneFiles(24));
   });
 
   testWidgets('MyAnimeList, Shikimori; unknown text and unknown ids', (
@@ -223,15 +227,12 @@ void main() {
   ) async {
     final inbox = await _page(t);
     await _paste(t, 'https://myanimelist.net/anime/52991/Sousou_no_Frieren');
-    expect(_key('review-pasted-anilist-154587'), findsOneWidget);
-    expect(
-      find.text(ru.reviewWhy(ru.reviewWhyById('MyAnimeList'))),
-      findsOneWidget,
-    );
+    expect(_key('review-poster-anilist-154587'), findsOneWidget);
+    await _tapKey(t, 'review-why-154587');
+    expect(find.text(ru.reviewWhyById('MyAnimeList')), findsOneWidget);
 
     await _paste(t, 'Фрирен');
     expect(_key('review-paste-unknown'), findsOneWidget);
-    expect(_key('review-pasted-anilist-154587'), findsNothing);
 
     await _paste(t, 'shikimori 1');
     expect(find.text(ru.reviewPasteNothing('Shikimori')), findsOneWidget);
@@ -252,14 +253,20 @@ void main() {
         null,
       ),
     );
+    await _tapKey(t, 'review-not-found');
     await _tapKey(t, 'review-paste-clipboard');
     expect(inbox.log, ['lookup:40:$_tvdbLink']);
-    expect(_key('review-pasted-tmdb-209867'), findsOneWidget);
+    expect(_key('review-poster-tmdb-209867'), findsOneWidget);
   });
 
   testWidgets('confidence and «Почему?» on a candidate', (t) async {
     await _page(t);
-    expect(find.textContaining(ru.reviewConfidence(61)), findsOneWidget);
+    // In words; the percent is behind «Почему?».
+    expect(
+      find.text('${ru.reviewIsItThis} ${ru.reviewSureMaybe}.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('61'), findsNothing);
     expect(_key('review-why-signals'), findsNothing);
     await _tapKey(t, 'review-why-60866');
     expect(_key('review-why-signals'), findsOneWidget);
@@ -278,7 +285,7 @@ void main() {
     final inbox = await _page(t, entry: _movie);
     await _paste(t, 'tvdb 424536');
     expect(find.text(ru.reviewSwitchKind(ru.reviewKindShow)), findsOneWidget);
-    await _tapKey(t, 'review-pasted-tmdb-209867');
+    await _tapKey(t, 'review-confirm');
     expect(inbox.log.last, 'choose:41:209867');
   });
 
@@ -334,7 +341,7 @@ void main() {
     );
     await _tapKey(t, 'item-menu-editMetadata');
     expect(find.byType(ReviewEntryScreen), findsOneWidget);
-    expect(_key('review-paste-field'), findsOneWidget);
+    expect(_key('review-not-found'), findsOneWidget);
   });
 
   // docs/screenshots/progress/ui-012 (KINOLUNE_SCREENSHOTS_DIR), in
@@ -356,7 +363,7 @@ void main() {
         await _align(t, 'review-paste-field');
         await settle(t, 2);
         await capture(t, 'ui-012-$name-pasted');
-        await _tapKey(t, 'review-pasted-tmdb-209867');
+        await _tapKey(t, 'review-confirm');
         await settle(t, 4);
         await capture(t, 'ui-012-$name-done');
       });

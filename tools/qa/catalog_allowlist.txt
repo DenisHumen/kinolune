@@ -84,8 +84,8 @@ library-phone-header  # phone header of the Library page (UI-072), not interacti
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
 live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
-live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, OFF-39)
 live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
+live-upload-ring-*  # DSN-054: ring on the card of a file on its way, cited as OFF-39
 live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
 long-press-menu-section-*  # DSN-038: grey section title of the «•••» menu (text), cited in CARD-60
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
@@ -129,8 +129,12 @@ player-cursor  # BUG-085: mouse region of the player that hides the cursor with 
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
 remote-title  # UI-050: title of what plays elsewhere (text)
+review-back  # «Back» of the page of a match, the common way back
+review-poster-*-*  # DSN-054: large poster of the question (decoration), cited as REV-04
+review-question-*  # DSN-054: one question of the run (switch key), cited as REV-48
 review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+scan-ring  # DSN-054: ring beside the step of a scan (decoration)
 scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
 season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
 server-already-added  # SRV-026: snack bar text «Этот сервер уже подключён», cited as SRC-717
@@ -187,6 +191,7 @@ smb-location  # status text: current server path in the SMB browser
 smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
+source-poster-*  # DSN-054: posters of what a source holds (decoration), cited as SRC-04
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
@@ -225,3 +230,4 @@ twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is c
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
+work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back

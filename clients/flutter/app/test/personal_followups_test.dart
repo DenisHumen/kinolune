@@ -146,6 +146,14 @@ Future<void> _editSource(WidgetTester t, AppLocalizations l, String id) async {
   await settle(t, 6);
 }
 
+/// Opens the menu of [folder] (null: of the whole source) and picks [entry].
+Future<void> _menuOf(WidgetTester t, String? folder, String entry) async {
+  await _tapKey(t, folder == null ? 'browser-more' : 'browser-menu-$folder');
+  await settle(t, 4);
+  await t.tap(_key(entry));
+  await settle(t, 6);
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -241,7 +249,7 @@ void main() {
       await t.ensureVisible(find.text(en.addSourceTitle).first);
       await t.tap(find.text(en.addSourceTitle).first);
       await settle(t, 6);
-      await t.tap(find.text(en.sourcesTypeSmb));
+      await pickSourceKind(t, SourceType.smb);
       await settle(t, 6);
       await t.enterText(_key('smb-server'), '192.168.1.10');
       await _tapKey(t, 'smb-next');
@@ -311,7 +319,7 @@ void main() {
       openFileBrowser(t.element(find.byType(AppShell)), source);
       await settle(t, 8);
       expect(_key('browser-entry-Отпуск'), findsOneWidget);
-      await _tapKey(t, 'browser-folder-to-personal-Отпуск');
+      await _menuOf(t, 'Отпуск', 'browser-folder-to-personal-Отпуск');
       // Two libraries: the open one («Домашнее видео»).
       await _tapKey(t, 'personal-target-2');
       final id = int.parse(source.id);
@@ -320,16 +328,14 @@ void main() {
       // Marked before anything scanned the source.
       expect(library.contentCallsAtScan.length, scansBefore);
       await settle(t, 4);
-      expect(find.text(en.browserInPersonal), findsOneWidget);
-      expect(_key('browser-folder-back-Отпуск'), findsOneWidget);
-      expect(_key('browser-folder-to-personal-Дача'), findsOneWidget);
+      expect(find.textContaining(en.browserInPersonal), findsOneWidget);
 
       // Back to the library: out of the personal one, and scanned.
-      await _tapKey(t, 'browser-folder-back-Отпуск');
+      await _menuOf(t, 'Отпуск', 'browser-folder-back-Отпуск');
       final after = (await personal.libraries()).firstWhere((l) => l.id == 2);
       expect(after.folders, isNot(contains(PersonalFolder(id, '/Отпуск'))));
       expect(library.contentCallsAtScan.length, greaterThan(scansBefore));
-      expect(_key('browser-folder-to-personal-Отпуск'), findsOneWidget);
+      expect(find.textContaining(en.browserInPersonal), findsNothing);
     });
 
     testWidgets('a locked library is unlocked to take a folder', (t) async {
@@ -340,7 +346,7 @@ void main() {
       // ignore: unawaited_futures
       openFileBrowser(t.element(find.byType(AppShell)), source);
       await settle(t, 8);
-      await _tapKey(t, 'browser-folder-to-personal-Дача');
+      await _menuOf(t, 'Дача', 'browser-folder-to-personal-Дача');
       // The only library is locked: its PIN first.
       expect(_key('pin-dialog'), findsOneWidget);
       await _typePin(t, '2468');
@@ -359,14 +365,13 @@ void main() {
       // ignore: unawaited_futures
       openFileBrowser(t.element(find.byType(AppShell)), source);
       await settle(t, 8);
-      await _tapKey(t, 'browser-source-to-personal');
+      await _menuOf(t, null, 'browser-source-to-personal');
       await _tapKey(t, 'personal-target-2');
       expect(personal.contentCalls, [(id, SourceContent.personal, 2)]);
       await settle(t, 4);
-      expect(_key('browser-source-back'), findsOneWidget);
       // Every folder is in Personal already: no folder actions.
-      expect(_key('browser-folder-to-personal-Дача'), findsNothing);
-      Navigator.of(t.element(_key('browser-source-back'))).pop();
+      expect(_key('browser-menu-Дача'), findsNothing);
+      Navigator.of(t.element(_key('browser-more'))).pop();
       await settle(t, 6);
       await _openSources(t, en);
       expect(_key('source-content-mark-${source.id}'), findsOneWidget);
@@ -376,7 +381,7 @@ void main() {
       // ignore: unawaited_futures
       openFileBrowser(t.element(find.byType(AppShell)), source);
       await settle(t, 8);
-      await _tapKey(t, 'browser-source-back');
+      await _menuOf(t, null, 'browser-source-back');
       expect(personal.contentCalls.last, (id, SourceContent.video, null));
       expect(library.contentCallsAtScan.length, greaterThan(scans));
     });
@@ -443,11 +448,11 @@ void main() {
       openFileBrowser(t.element(find.byType(AppShell)), source);
       await settle(t, 8);
       await capture(t, '03-browser-folder-in-personal-$name');
-      await _tapKey(t, 'browser-source-to-personal');
+      await _menuOf(t, null, 'browser-source-to-personal');
       await capture(t, '04-browser-choose-library-$name');
       await _tapKey(t, 'personal-target-2');
       await settle(t, 4);
-      Navigator.of(t.element(_key('browser-source-back'))).pop();
+      Navigator.of(t.element(_key('browser-more'))).pop();
       await settle(t, 6);
 
       final shell = t.state<AppShellState>(find.byType(AppShell));

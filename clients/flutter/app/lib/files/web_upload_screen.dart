@@ -13,7 +13,13 @@ import 'package:pa_library/pa_library.dart' show PersonalLibrary;
 import 'package:path_provider/path_provider.dart';
 
 import '../l10n/l10n.dart';
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart';
+import 'file_list.dart' show fileIcon;
 import 'files_controller.dart' show UploadRequest;
 import 'personal_files.dart' show uploadToLibrary;
 import 'web_upload.dart';
@@ -60,6 +66,9 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
   WebUploadServer? _server;
   String? _url;
   bool _noNetwork = false;
+
+  /// Too many wrong codes closed the page.
+  bool _shut = false;
   final _received = <String>[];
 
   @override
@@ -70,6 +79,7 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
 
   Future<void> _start() async {
     final l = context.l10n;
+    if (_noNetwork) setState(() => _noNetwork = false);
     final host = await (widget.host ?? webUploadHost)();
     if (!mounted) return;
     if (host == null) {
@@ -104,7 +114,10 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
     unawaited(
       server.stopped.then((_) {
         if (mounted && identical(_server, server)) {
-          setState(() => _url = null);
+          setState(() {
+            _url = null;
+            _shut = true;
+          });
         }
       }),
     );
@@ -131,60 +144,87 @@ class _WebUploadScreenState extends State<WebUploadScreen> {
     super.dispose();
   }
 
+  Future<void> _again() async {
+    setState(() => _shut = false);
+    await _start();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
     final url = _url;
-    return Scaffold(
+    Widget again() => KButton(
+      key: const ValueKey('web-upload-again'),
+      autofocus: d.isTv,
+      icon: Icons.refresh_rounded,
+      label: l.filesRetry,
+      onPressed: _again,
+    );
+    return WorkPage(
       key: const ValueKey('web-upload'),
-      appBar: AppBar(title: Text(l.webUploadTitle)),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          if (_noNetwork)
-            Text(
-              l.webUploadNoNetwork,
-              key: const ValueKey('web-upload-no-network'),
-              style: theme.textTheme.bodyLarge,
-            )
-          else if (url == null)
-            const Center(child: CircularProgressIndicator())
-          else ...[
-            Text(
-              l.webUploadSteps,
-              style: theme.textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            Center(child: QrCodeView(data: url, size: 200)),
-            const SizedBox(height: 16),
-            Center(
-              child: SelectableText(
-                url,
-                key: const ValueKey('web-upload-url'),
-                style: theme.textTheme.titleMedium,
+      title: l.webUploadTitle,
+      measure: 700,
+      slivers: [
+        SliverList.list(
+          children: [
+            if (_noNetwork)
+              WorkFailed(
+                key: const ValueKey('web-upload-no-network'),
+                icon: Icons.wifi_off_rounded,
+                text: l.webUploadNoNetwork,
+                action: again(),
+              )
+            else if (_shut)
+              WorkFailed(
+                key: const ValueKey('web-upload-stopped'),
+                icon: Icons.link_off_rounded,
+                text: l.webUploadStopped,
+                action: again(),
+              )
+            else if (url == null)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 72),
+                child: Center(child: KWaiting(size: 48)),
+              )
+            else ...[
+              Text(
+                l.webUploadSteps,
+                style: theme.bodyLarge,
+                textAlign: TextAlign.center,
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l.webUploadPrivacy,
-              style: theme.textTheme.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-          ],
-          if (_received.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            Text(l.webUploadReceived, style: theme.textTheme.titleSmall),
-            for (final name in _received)
-              ListTile(
-                key: ValueKey('web-upload-file-$name'),
-                leading: const Icon(Icons.check_circle_outline),
-                title: Text(name),
+              const SizedBox(height: 20),
+              Center(child: QrCodeView(data: url, size: 200)),
+              const SizedBox(height: 16),
+              Center(
+                child: SelectableText(
+                  url,
+                  key: const ValueKey('web-upload-url'),
+                  textAlign: TextAlign.center,
+                  style: theme.titleMedium,
+                ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                l.webUploadPrivacy,
+                style: rowDetailStyle(context),
+                textAlign: TextAlign.center,
+              ),
+            ],
+            if (_received.isNotEmpty) ...[
+              RowsHeading(l.webUploadReceived, count: '${_received.length}'),
+              for (final name in _received)
+                ThingRow(
+                  key: ValueKey('web-upload-file-$name'),
+                  picture: ThingPicture(icon: fileIcon(name)),
+                  title: name,
+                  trailing: const RowTick(on: true),
+                ),
+            ],
           ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

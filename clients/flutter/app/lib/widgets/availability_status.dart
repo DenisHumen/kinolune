@@ -22,6 +22,8 @@ import '../sources/availability.dart';
 import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
+import 'thing_row.dart';
+import 'work_page.dart';
 
 /// The colour of [status]: green, yellow, red or grey.
 Color availabilityColor(Availability status) => switch (status) {
@@ -266,15 +268,8 @@ class AvailabilityStatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = context.l10n;
-    final theme = Theme.of(context);
     final now = Services.of(context).clock();
     final t = target;
-    final reason = availabilityReason(t);
-    final down =
-        t.status == Availability.noAccess ||
-        t.status == Availability.unavailable;
-    final fix = availabilityFix(t);
     return Padding(
       key: ValueKey('availability-row-${t.id}'),
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -283,45 +278,79 @@ class AvailabilityStatusRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                AvailabilityDot(t.status),
-                const SizedBox(width: 10),
+                AvailabilityDot(t.status, size: 8),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     availabilityLine(context, t, now),
-                    style: theme.textTheme.bodyMedium,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),
               ],
             ),
-            if (!compact && reason != null)
-              Padding(
-                padding: const EdgeInsets.only(left: 20, top: 2),
-                child: Text(
-                  availabilityReasonText(l, reason),
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-            if (down)
-              Padding(
-                padding: const EdgeInsets.only(left: 20, top: 8),
-                child: KButton(
-                  key: ValueKey('availability-fix-${t.id}'),
-                  label: availabilityFixLabel(l, fix),
-                  icon: switch (fix) {
-                    AvailabilityFix.retry => Icons.refresh,
-                    AvailabilityFix.password => Icons.key_outlined,
-                    AvailabilityFix.address => Icons.edit_location_alt_outlined,
-                  },
-                  onPressed: () => unawaited(runAvailabilityFix(context, t)),
-                ),
-              ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 20),
+              child: AvailabilityTrouble(target: t, reason: !compact),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Why a target cannot be used and the one way out of it (DSN-054), under
+/// words that already say that it cannot: a row of «Sources», a line of
+/// «Connections». Nothing while it works.
+class AvailabilityTrouble extends StatelessWidget {
+  const AvailabilityTrouble({
+    super.key,
+    required this.target,
+    this.reason = true,
+  });
+
+  final TargetAvailability target;
+
+  /// Says why, over the action.
+  final bool reason;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final t = target;
+    final why = reason ? availabilityReason(t) : null;
+    final down =
+        t.status == Availability.noAccess ||
+        t.status == Availability.unavailable;
+    final fix = availabilityFix(t);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (why != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(
+              availabilityReasonText(l, why),
+              style: rowDetailStyle(context)
+                  ?.copyWith(color: KColors.textPrimary),
+            ),
+          ),
+        if (down)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: KButton(
+              key: ValueKey('availability-fix-${t.id}'),
+              label: availabilityFixLabel(l, fix),
+              icon: switch (fix) {
+                AvailabilityFix.retry => Icons.refresh_rounded,
+                AvailabilityFix.password => Icons.key_outlined,
+                AvailabilityFix.address => Icons.edit_outlined,
+              },
+              onPressed: () => unawaited(runAvailabilityFix(context, t)),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -474,49 +503,35 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
       final paused = model.paused;
       if (paused.isEmpty) return const SizedBox.shrink();
       final l = context.l10n;
-      final theme = Theme.of(context);
       final now = Services.of(context).clock();
       final d = KDensity.of(context);
-      final color = KColors.statusWarning;
-      final body = Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(d.panelRadius * .6),
-          border: Border.all(color: color.withValues(alpha: .6)),
-        ),
-        child: Row(
+      Widget notice({required bool lit}) => WorkNotice(
+        icon: Icons.sync_problem_rounded,
+        tone: KColors.statusWarning,
+        margin: EdgeInsets.zero,
+        lit: lit,
+        trailing: widget.openOnActivate ? const RowChevron() : null,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.sync_problem, color: color),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final c in paused)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        l.availabilitySyncPaused(c.target.name, c.pending),
-                        key: ValueKey(
-                          'availability-sync-paused-${c.target.id}',
-                        ),
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                  const SizedBox(height: 4),
-                  for (final c in model.channels)
-                    Text(
-                      l.availabilitySyncLast(
-                        c.target.name,
-                        availabilityWhen(context, c.lastSync, now),
-                      ),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                ],
+            for (final (i, c) in paused.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+                child: Text(
+                  l.availabilitySyncPaused(c.target.name, c.pending),
+                  key: ValueKey('availability-sync-paused-${c.target.id}'),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
               ),
-            ),
+            const SizedBox(height: 4),
+            for (final c in model.channels)
+              Text(
+                l.availabilitySyncLast(
+                  c.target.name,
+                  availabilityWhen(context, c.lastSync, now),
+                ),
+                style: rowDetailStyle(context),
+              ),
           ],
         ),
       );
@@ -526,11 +541,12 @@ class _SyncPausedPlateState extends State<SyncPausedPlate> {
         child: widget.openOnActivate
             ? KFocusable(
                 light: false,
-                radius: d.panelRadius * .6,
+                focusScale: 1,
+                radius: d.controlRadius,
                 onActivate: () => unawaited(openConnectionStatus(context)),
-                builder: (context, _) => body,
+                builder: (context, active) => notice(lit: active),
               )
-            : body,
+            : notice(lit: false),
       );
     },
   );

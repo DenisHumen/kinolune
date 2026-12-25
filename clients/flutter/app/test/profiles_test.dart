@@ -534,10 +534,7 @@ void main() {
     await settle(t, 6);
     expect(find.text(movie.title), findsWidgets);
     expect(find.text('Not for kids'), findsNothing);
-    expect(
-      find.byKey(const ValueKey('settings-downloads-folder')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('downloads-settings')), findsNothing);
     expect(find.byType(AddToLibraryButton), findsNothing);
   });
 

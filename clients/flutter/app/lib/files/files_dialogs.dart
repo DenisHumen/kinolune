@@ -13,6 +13,13 @@ import '../sources/source_manager.dart' show ManagedSource;
 import '../sources/source_text.dart' show SourceTypeIcon;
 import 'files_controller.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/focusable.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/k_window.dart';
+import '../widgets/calm_error.dart';
+import '../theme/kinolune_theme.dart';
 
 /// The text of a failed file operation.
 String filesErrorText(AppLocalizations l, Object e) {
@@ -82,27 +89,28 @@ class _NameDialogState extends State<_NameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    titleTextStyle: Theme.of(context).textTheme.titleLarge,
-    title: Text(widget.title),
-    content: TextField(
-      key: const ValueKey('files-name'),
-      controller: _controller,
-      autofocus: true,
-      decoration: InputDecoration(labelText: widget.label),
-      onSubmitted: (t) => Navigator.pop(context, t),
-    ),
+  Widget build(BuildContext context) => KWindow(
+    title: widget.title,
     actions: [
-      TextButton(
+      KButton(
         onPressed: () => Navigator.pop(context),
-        child: Text(context.l10n.commonCancel),
+        label: context.l10n.commonCancel,
       ),
-      FilledButton(
+      KButton(
         key: const ValueKey('files-name-ok'),
+        primary: true,
         onPressed: () => Navigator.pop(context, _controller.text),
-        child: Text(context.l10n.commonSave),
+        label: context.l10n.commonSave,
       ),
     ],
+    child: KField(
+      fieldKey: const ValueKey('files-name'),
+      label: widget.label,
+      controller: _controller,
+      autofocus: true,
+      gap: 0,
+      onSubmitted: (t) => Navigator.pop(context, t),
+    ),
   );
 }
 
@@ -117,34 +125,44 @@ Future<NameConflict?> askNameConflict(
   final l = context.l10n;
   return showKDialog<NameConflict>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => KWindow(
       key: const ValueKey('files-conflict'),
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(l.filesConflictTitle),
-      content: Text(
-        names.length == 1
-            ? l.filesConflictOne(names.single)
-            : l.filesConflictMany(names.length),
+      title: l.filesConflictTitle,
+      message: names.length == 1
+          ? l.filesConflictOne(names.single)
+          : l.filesConflictMany(names.length),
+      actions: const [],
+      // Three ways on, each with what comes of it.
+      child: FormOutset(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ThingRow(
+              key: const ValueKey('files-conflict-keep'),
+              autofocus: true,
+              picture: const ThingPicture(icon: Icons.filter_none_rounded),
+              title: l.filesKeepBoth,
+              detail: l.filesKeepBothHint,
+              onTap: () => Navigator.pop(c, NameConflict.keepBoth),
+            ),
+            if (allowReplace)
+              ThingRow(
+                key: const ValueKey('files-conflict-replace'),
+                picture: const ThingPicture(icon: Icons.swap_horiz_rounded),
+                title: l.filesReplace,
+                detail: l.filesReplaceHint,
+                onTap: () => Navigator.pop(c, NameConflict.replace),
+              ),
+            ThingRow(
+              key: const ValueKey('files-conflict-skip'),
+              picture: const ThingPicture(icon: Icons.block_rounded),
+              title: l.filesSkip,
+              detail: l.filesSkipHint,
+              onTap: () => Navigator.pop(c, NameConflict.skip),
+            ),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(
-          key: const ValueKey('files-conflict-skip'),
-          onPressed: () => Navigator.pop(c, NameConflict.skip),
-          child: Text(l.filesSkip),
-        ),
-        if (allowReplace)
-          TextButton(
-            key: const ValueKey('files-conflict-replace'),
-            onPressed: () => Navigator.pop(c, NameConflict.replace),
-            child: Text(l.filesReplace),
-          ),
-        FilledButton(
-          key: const ValueKey('files-conflict-keep'),
-          autofocus: true,
-          onPressed: () => Navigator.pop(c, NameConflict.keepBoth),
-          child: Text(l.filesKeepBoth),
-        ),
-      ],
     ),
   );
 }
@@ -189,7 +207,7 @@ Future<FolderPick?> pickFolder(
   required int sourceId,
   required String dir,
   String? moving,
-}) => showKDialog<FolderPick>(
+}) => showKForm<FolderPick>(
   context: context,
   builder: (_) =>
       _FolderPicker(move: move, sourceId: sourceId, dir: dir, moving: moving),
@@ -240,23 +258,24 @@ class _FolderPickerState extends State<_FolderPicker> {
   }
 
   Future<void> _load() async {
-    final source = _source;
+    final (source, dir) = (_source, _dir);
+    bool left() => !mounted || source != _source || dir != _dir;
     if (source == null) return;
     setState(() {
       _folders = null;
       _error = null;
     });
     try {
-      final all = await _files.files.list(source, _dir);
+      final all = await _files.files.list(source, dir);
       final folders = [
         for (final e in all)
           if (e.isFolder &&
               !(source == widget.sourceId && e.relPath == widget.moving))
             e,
       ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      if (mounted) setState(() => _folders = folders);
+      if (!left()) setState(() => _folders = folders);
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (!left()) setState(() => _error = e);
     }
   }
 
@@ -268,90 +287,108 @@ class _FolderPickerState extends State<_FolderPicker> {
     _load();
   }
 
+  /// One folder up; from the first of a source to the list of sources.
+  void _up() {
+    final cut = _dir.lastIndexOf('/');
+    _go(_dir.isEmpty ? null : _source, cut < 0 ? '' : _dir.substring(0, cut));
+  }
+
   String _sourceName(int id) =>
       _sources?.where((s) => s.id == '$id').firstOrNull?.name ?? '';
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final d = KDensity.of(context);
     final source = _source;
-    final Widget body;
-    if (source == null) {
-      final sources = _sources;
-      body = sources == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              children: [
-                for (final s in sources)
-                  ListTile(
-                    key: ValueKey('files-pick-source-${s.id}'),
-                    leading: SourceTypeIcon(s.type),
-                    title: Text(s.name),
-                    onTap: () => _go(int.parse(s.id), ''),
-                  ),
-              ],
-            );
-    } else if (_error != null) {
-      body = Center(child: Text(filesErrorText(l, _error!)));
-    } else if (_folders == null) {
-      body = const Center(child: CircularProgressIndicator());
-    } else {
-      body = ListView(
-        children: [
-          for (final f in _folders!)
-            ListTile(
+    final folders = _folders;
+    final sources = _sources;
+    const waiting = Padding(
+      padding: EdgeInsets.symmetric(vertical: 28),
+      child: Center(child: KWaiting(size: 40)),
+    );
+    Widget quiet(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      child: Text(text, style: rowDetailStyle(context)),
+    );
+    final where = source == null
+        ? l.filesChooseFolder
+        : [
+            _sourceName(source),
+            ..._dir.split('/').where((s) => s.isNotEmpty),
+          ].join(' › ');
+    return FormWindow(
+      key: const ValueKey('files-picker'),
+      title: widget.move ? l.filesMoveTo : l.filesCopyTo,
+      place: (source, _dir),
+      onUp: source == null ? null : _up,
+      padded: false,
+      main: FormAction(
+        key: const ValueKey('files-pick-here'),
+        icon: widget.move ? Icons.drive_file_move_outline : Icons.copy_rounded,
+        onPressed: source == null
+            ? null
+            : () => Navigator.pop(context, (sourceId: source, dir: _dir)),
+        label: widget.move ? l.filesMoveHere : l.filesCopyHere,
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 12, 6),
+          child: Row(
+            children: [
+              RowButton(
+                key: const ValueKey('files-pick-up'),
+                label: l.browserUp,
+                icon: Icons.arrow_upward_rounded,
+                onPressed: source == null ? null : _up,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  where,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (source == null) ...[
+          if (sources == null)
+            waiting
+          else
+            for (final (i, s) in sources.indexed)
+              ThingRow(
+                key: ValueKey('files-pick-source-${s.id}'),
+                autofocus: d.isTv && i == 0,
+                picture: ThingPicture(sign: SourceTypeIcon(s.type)),
+                title: s.name,
+                trailing: const RowChevron(),
+                onTap: () => _go(int.parse(s.id), ''),
+              ),
+        ] else if (_error case final e?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: CalmErrorText(
+              filesErrorText(l, e),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          )
+        else if (folders == null)
+          waiting
+        else if (folders.isEmpty)
+          quiet(l.filesNoFolders)
+        else
+          for (final (i, f) in folders.indexed)
+            ThingRow(
               key: ValueKey('files-pick-${f.relPath}'),
-              leading: const Icon(Icons.folder_outlined),
-              title: Text(f.name),
+              autofocus: d.isTv && i == 0,
+              picture: const ThingPicture(icon: Icons.folder_rounded),
+              title: f.name,
+              trailing: const RowChevron(),
               onTap: () => _go(source, f.relPath),
             ),
-        ],
-      );
-    }
-    final here = source == null
-        ? l.filesChooseFolder
-        : _dir.isEmpty
-        ? _sourceName(source)
-        : _dir.split('/').last;
-    return AlertDialog(
-      key: const ValueKey('files-picker'),
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Row(
-        children: [
-          IconButton(
-            key: const ValueKey('files-pick-up'),
-            tooltip: l.commonBack,
-            icon: const Icon(Icons.arrow_upward),
-            onPressed: source == null
-                ? null
-                : () => _dir.isEmpty
-                      ? _go(null, '')
-                      : _go(
-                          source,
-                          _dir.contains('/')
-                              ? _dir.substring(0, _dir.lastIndexOf('/'))
-                              : '',
-                        ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(here, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-        ],
-      ),
-      content: SizedBox(width: 420, height: 360, child: body),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('files-pick-here'),
-          onPressed: source == null
-              ? null
-              : () => Navigator.pop(context, (sourceId: source, dir: _dir)),
-          child: Text(widget.move ? l.filesMoveHere : l.filesCopyHere),
-        ),
       ],
     );
   }

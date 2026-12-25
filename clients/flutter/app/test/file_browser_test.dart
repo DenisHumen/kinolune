@@ -383,8 +383,11 @@ void main() {
       expect(find.textContaining(fileName), findsOneWidget);
 
       // File names instead; remembered.
+      // In the menu of the view (DSN-054).
+      await t.tap(find.byKey(const ValueKey('browser-sort')));
+      await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('browser-file-names')));
-      await settle(t, 4);
+      await settle(t, 6);
       expect(find.text(fileName), findsOneWidget);
       expect(find.text(title), findsNothing);
       expect(
@@ -421,7 +424,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('browser-sort')));
       await settle(t, 4);
       await t.tap(find.byKey(const ValueKey('browser-sort-title')));
-      await settle(t, 4);
+      await settle(t, 6);
       final rows = find.byWidgetPredicate(
         (w) =>
             w.key is ValueKey<String> &&
@@ -436,8 +439,10 @@ void main() {
         'Birthday party.mkv',
         'Beach day 2019.mp4',
       ]);
+      await t.tap(find.byKey(const ValueKey('browser-sort')));
+      await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('browser-folders-first')));
-      await settle(t, 4);
+      await settle(t, 6);
       final prefs = await services.queries.viewPrefs('folder:src-demo');
       expect(prefs.sort, const LibrarySort(descending: true));
       expect(prefs.foldersFirst, isFalse);

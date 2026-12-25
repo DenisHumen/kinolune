@@ -13,11 +13,14 @@ import 'package:pa_library/pa_library.dart' show NameConflict, TrashEntry;
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/cards.dart';
 import 'files_controller.dart';
+import 'file_list.dart';
 import 'file_size.dart';
 import 'files_dialogs.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/focusable.dart';
+import '../widgets/long_press_menu.dart';
+import '../widgets/work_page.dart';
 
 class FilesTrashScreen extends StatefulWidget {
   const FilesTrashScreen({
@@ -89,29 +92,14 @@ class _FilesTrashScreenState extends State<FilesTrashScreen> {
     }
   }
 
-  Future<bool> _confirm(String text, String action) async =>
-      await showKDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          key: const ValueKey('files-confirm'),
-          content: Text(text),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: Text(context.l10n.commonCancel),
-            ),
-            FilledButton(
-              key: const ValueKey('files-confirm-ok'),
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+  Future<bool> _confirm(String title, String text, String action) =>
+      confirmDestructive(
+        context,
+        title: title,
+        message: text,
+        confirmLabel: action,
+        confirmKey: const ValueKey('files-confirm-ok'),
+      );
 
   Future<void> _restore(TrashEntry t) async {
     final f = _files!;
@@ -135,19 +123,57 @@ class _FilesTrashScreenState extends State<FilesTrashScreen> {
   Future<void> _deleteForever(TrashEntry t) async {
     final l = context.l10n;
     if (!await _confirm(
-      l.filesDeleteForeverConfirm(t.name),
       l.filesDeleteForever,
+      l.filesDeleteForeverConfirm(t.name),
+      l.filesDelete,
     )) {
       return;
     }
     await _run(() => _files!.files.deleteFromTrash(widget.sourceId, t.id));
   }
 
+  /// On a TV the two ways are a menu in words: beside each other they were
+  /// two signs of one colour under the remote.
+  Future<void> _menu(TrashEntry t, {Offset? origin, Rect? anchor}) async {
+    final l = context.l10n;
+    final chosen = await showLongPressMenu<Future<void> Function(TrashEntry)>(
+      context,
+      label: t.name,
+      sectionTitles: [t.name],
+      origin: origin,
+      anchor: anchor,
+      sections: [
+        [
+          LongPressMenuAction(
+            value: _restore,
+            key: ValueKey('files-restore-${t.id}'),
+            icon: Icons.restore_rounded,
+            label: l.filesRestore,
+          ),
+        ],
+        [
+          LongPressMenuAction(
+            value: _deleteForever,
+            key: ValueKey('files-forever-${t.id}'),
+            icon: Icons.delete_forever_outlined,
+            label: l.filesDeleteForever,
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (chosen != null && mounted) await chosen(t);
+  }
+
   Future<void> _empty() async {
     final l = context.l10n;
     final n = _items?.length ?? 0;
     if (n == 0) return;
-    if (!await _confirm(l.filesEmptyTrashConfirm(n), l.filesEmptyTrash)) {
+    if (!await _confirm(
+      l.filesEmptyTrash,
+      l.filesEmptyTrashConfirm(n),
+      l.filesDelete,
+    )) {
       return;
     }
     await _run(() async {
@@ -162,104 +188,105 @@ class _FilesTrashScreenState extends State<FilesTrashScreen> {
     final d = KDensity.of(context);
     final locale = Localizations.localeOf(context);
     final items = _items;
+    final columns = !d.isCompact(context);
     final Widget body;
     if (_error != null) {
-      body = EmptyState(
-        icon: Icons.error_outline,
-        title: l.filesTrash,
-        message: filesErrorText(l, _error!),
+      body = SliverToBoxAdapter(
+        child: WorkFailed(
+          text: l.browserError,
+          detail: filesErrorText(l, _error!),
+          action: KButton(
+            autofocus: d.isTv,
+            icon: Icons.refresh_rounded,
+            onPressed: _load,
+            label: l.filesRetry,
+          ),
+        ),
       );
     } else if (items == null) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const SliverToBoxAdapter(child: WorkWaiting(rows: 4));
     } else if (items.isEmpty) {
-      body = EmptyState(
-        key: const ValueKey('files-trash-empty'),
-        icon: Icons.delete_outline,
-        title: l.filesTrashEmpty,
-        message: l.filesTrashHint,
+      body = SliverToBoxAdapter(
+        child: WorkEmpty(
+          key: const ValueKey('files-trash-empty'),
+          icon: Icons.delete_outline_rounded,
+          title: l.filesTrashEmpty,
+          message: l.filesTrashHint,
+          action: workWayOut(context),
+        ),
       );
     } else {
-      body = ListView(
+      body = SliverList.list(
         key: const ValueKey('files-trash-list'),
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left - 8,
-          0,
-          d.pageInsets.right - 8,
-          32,
-        ),
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              l.filesTrashHint,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          for (final t in items)
-            ListTile(
+          for (final (i, t) in items.indexed)
+            ThingRow(
               key: ValueKey('files-trash-${t.id}'),
-              leading: Icon(
-                t.isFolder
-                    ? Icons.folder_outlined
-                    : Icons.insert_drive_file_outlined,
+              autofocus: d.isTv && i == 0,
+              onTap: d.isTv && !_busy ? () => unawaited(_menu(t)) : null,
+              onMenu: _busy ? null : (at) => unawaited(_menu(t, origin: at)),
+              trailing: d.isTv ? const RowChevron() : null,
+              picture: ThingPicture(
+                icon: t.isFolder ? Icons.folder_rounded : fileIcon(t.name),
               ),
-              title: Text(t.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(
-                [
-                  if (t.original.contains('/'))
-                    t.original.substring(0, t.original.lastIndexOf('/')),
-                  if (!t.isFolder) fileSize(l, locale, t.sizeBytes),
-                  l.filesDeletedOn(
-                    DateFormat.yMMMd(locale.toLanguageTag())
-                        .format(t.deletedAt),
-                  ),
-                ].join(' · '),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    key: ValueKey('files-restore-${t.id}'),
-                    tooltip: l.filesRestore,
-                    icon: const Icon(Icons.restore),
-                    onPressed: () => _restore(t),
-                  ),
-                  IconButton(
-                    key: ValueKey('files-forever-${t.id}'),
-                    tooltip: l.filesDeleteForever,
-                    icon: const Icon(Icons.delete_forever_outlined),
-                    onPressed: () => _deleteForever(t),
-                  ),
-                ],
-              ),
+              title: t.name,
+              detail: [
+                if (t.original.contains('/'))
+                  t.original.substring(0, t.original.lastIndexOf('/')),
+                if (!t.isFolder && !columns) fileSize(l, locale, t.sizeBytes),
+                l.filesDeletedOn(
+                  DateFormat.yMMMd(locale.toLanguageTag()).format(t.deletedAt),
+                ),
+              ].join(' · '),
+              facts: columns
+                  ? [
+                      (
+                        text: t.isFolder
+                            ? ''
+                            : fileSize(l, locale, t.sizeBytes),
+                        width: 84,
+                      ),
+                    ]
+                  : const [],
+              actions: d.isTv
+                  ? const []
+                  : [
+                      RowButton(
+                        key: ValueKey('files-restore-${t.id}'),
+                        label: l.filesRestore,
+                        icon: Icons.restore_rounded,
+                        onPressed: _busy ? null : () => _restore(t),
+                      ),
+                      RowButton(
+                        key: ValueKey('files-forever-${t.id}'),
+                        label: l.filesDeleteForever,
+                        icon: Icons.delete_forever_outlined,
+                        destructive: true,
+                        onPressed: _busy ? null : () => _deleteForever(t),
+                      ),
+                    ],
             ),
         ],
       );
     }
-    return Scaffold(
+    final any = items?.isNotEmpty ?? false;
+    return WorkPage(
       key: const ValueKey('files-trash-page'),
-      appBar: AppBar(
-        title: Text(
-          l.filesTrashOf(widget.sourceName),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        actions: [
-          if (items?.isNotEmpty ?? false)
-            TextButton.icon(
-              key: const ValueKey('files-empty-trash'),
-              onPressed: _empty,
-              icon: const Icon(Icons.delete_sweep_outlined),
-              label: Text(l.filesEmptyTrash),
-            ),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_busy) const LinearProgressIndicator(minHeight: 2),
-          Expanded(child: body),
-        ],
-      ),
+      title: l.filesTrashOf(widget.sourceName),
+      under: any
+          ? Text(l.filesTrashHint, style: rowDetailStyle(context))
+          : null,
+      actions: [
+        if (any)
+          KButton(
+            key: const ValueKey('files-empty-trash'),
+            destructive: true,
+            onPressed: _busy ? null : _empty,
+            icon: Icons.delete_sweep_outlined,
+            label: l.filesEmptyTrash,
+          ),
+      ],
+      slivers: [body],
     );
   }
 }

@@ -486,7 +486,9 @@ Future<void> _runExplore(_Driver t) async {
     await t.shot('x-add-source');
     _dumpTexts('add-source');
     // The dialog's row, not the source card's subtitle behind it.
-    await t.tap(find.text(t.l10n.sourcesTypeSmb).last);
+    await t.tap(find.byKey(const ValueKey('source-place-network')));
+    await t.idle(800);
+    await t.tap(find.byKey(const ValueKey('source-kind-smb')));
     await t.idle(1500);
     final server = find.byKey(const ValueKey('smb-server'));
     if (server.evaluate().isNotEmpty) {

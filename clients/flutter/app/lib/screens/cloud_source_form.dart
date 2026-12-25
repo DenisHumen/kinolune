@@ -28,6 +28,9 @@ import '../sources/cloud_link.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
+import '../widgets/form_window.dart';
+import '../widgets/liquid_tabs.dart';
+import '../widgets/focusable.dart';
 
 enum _Step { start, waiting, signedIn, adding }
 
@@ -171,6 +174,7 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
       _cancelled = false;
       _error = null;
     });
+    CloudAuth? mine;
     try {
       final appRedirect = _appRedirect && _text(_clientId) != null;
       final auth = await link.start(
@@ -183,7 +187,7 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
         link.cancel(auth.handle);
         return;
       }
-      _auth = auth;
+      _auth = mine = auth;
       setState(() {
         _busy = false;
         _step = _Step.waiting;
@@ -196,8 +200,10 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
       }
       await _open(auth);
       final account = await link.wait(auth.handle);
-      _signedIn(account);
+      if (identical(_auth, mine)) _signedIn(account);
     } catch (e) {
+      // Left with «Back»: the sign-in it belongs to is over.
+      if (mine != null && !identical(_auth, mine)) return;
       if (_step == _Step.signedIn) return;
       _fail(e);
       if (mounted && _error != null) setState(() => _step = _Step.start);
@@ -328,231 +334,194 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
 
   // Layout ----------------------------------------------------------------
 
-  Widget _spinnerLine(String text) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      const SizedBox.square(
-        dimension: 16,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      const SizedBox(width: 8),
-      Flexible(child: Text(text)),
-    ],
-  );
-
-  Widget _folderField(AppLocalizations l) => TextField(
-    key: const ValueKey('cloud-folder'),
+  Widget _folderField(AppLocalizations l) => KField(
+    fieldKey: const ValueKey('cloud-folder'),
+    label: l.sourcesCloudFolder,
     controller: _folder,
-    decoration: InputDecoration(
-      labelText: l.sourcesCloudFolder,
-      helperText: l.sourcesCloudFolderHelper,
-      helperMaxLines: 2,
-    ),
+    help: l.sourcesCloudFolderHelper,
   );
 
-  Widget _nameField(AppLocalizations l) => TextField(
-    key: const ValueKey('cloud-name'),
+  Widget _nameField(AppLocalizations l) => KField(
+    fieldKey: const ValueKey('cloud-name'),
+    label: l.addSourceDisplayName,
     controller: _name,
-    decoration: InputDecoration(labelText: l.addSourceDisplayName),
   );
 
   List<Widget> _oauthFields(AppLocalizations l, String cloud) {
-    final theme = Theme.of(context);
     final configured = _provider?.configured ?? false;
     return switch (_step) {
       _Step.start => [
-        Text(l.sourcesCloudIntro(cloud)),
-        if (_cancelled) ...[
-          const SizedBox(height: 8),
-          Text(l.sourcesCloudCancelled, key: const ValueKey('cloud-cancelled')),
-        ],
-        if (!configured) ...[
-          const SizedBox(height: 8),
-          Text(
+        if (_cancelled)
+          FormNote(
+            l.sourcesCloudCancelled,
+            key: const ValueKey('cloud-cancelled'),
+            icon: Icons.info_outline_rounded,
+          ),
+        if (!configured)
+          FormNote(
             l.sourcesCloudNoClient(cloud),
             key: const ValueKey('cloud-no-client'),
-            style: theme.textTheme.bodySmall,
+            icon: Icons.info_outline_rounded,
           ),
-        ],
-        const SizedBox(height: 8),
-        Theme(
-          data: theme.copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
-            key: const ValueKey('cloud-advanced'),
-            initiallyExpanded: !configured,
-            tilePadding: EdgeInsets.zero,
-            title: Text(l.sourcesFormAdvanced),
-            children: [
-              TextField(
-                key: const ValueKey('cloud-client-id'),
-                controller: _clientId,
-                autocorrect: false,
-                decoration: InputDecoration(
-                  labelText: l.sourcesCloudOwnClient,
-                  helperText: l.sourcesCloudOwnClientHelper,
-                  helperMaxLines: 3,
-                ),
+        FormNote(l.sourcesCloudReadOnly, icon: Icons.lock_outline_rounded),
+        FormMore(
+          rowKey: const ValueKey('cloud-advanced'),
+          open: !configured,
+          title: l.sourcesFormAdvanced,
+          detail: l.sourcesMoreCloud,
+          children: [
+            KField(
+              fieldKey: const ValueKey('cloud-client-id'),
+              label: l.sourcesCloudOwnClient,
+              controller: _clientId,
+              help: l.sourcesCloudOwnClientHelper,
+            ),
+            if (widget.type == SourceType.gdrive)
+              KField(
+                fieldKey: const ValueKey('cloud-client-secret'),
+                label: l.sourcesCloudOwnSecret,
+                controller: _clientSecret,
+                secret: true,
               ),
-              if (widget.type == SourceType.gdrive)
-                TextField(
-                  key: const ValueKey('cloud-client-secret'),
-                  controller: _clientSecret,
-                  autocorrect: false,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: l.sourcesCloudOwnSecret,
-                  ),
-                ),
-              if (Platform.isAndroid && _clientId.text.trim().isNotEmpty)
-                SwitchListTile.adaptive(
-                  key: const ValueKey('cloud-app-redirect'),
-                  contentPadding: EdgeInsets.zero,
-                  value: _appRedirect,
-                  onChanged: (v) => setState(() => _appRedirect = v),
-                  title: Text(l.sourcesCloudAppRedirect),
-                ),
-            ],
-          ),
+            if (Platform.isAndroid && _clientId.text.trim().isNotEmpty)
+              FormSwitch(
+                key: const ValueKey('cloud-app-redirect'),
+                value: _appRedirect,
+                onChanged: (v) => setState(() => _appRedirect = v),
+                title: l.sourcesCloudAppRedirect,
+              ),
+          ],
         ),
       ],
       _Step.waiting => [
-        _spinnerLine(l.sourcesCloudWaiting),
-        const SizedBox(height: 8),
-        Center(
-          child: TextButton(
-            key: const ValueKey('cloud-open-again'),
-            onPressed: () {
-              final a = _auth;
-              if (a != null) unawaited(_open(a));
-            },
-            child: Text(l.sourcesCloudOpenAgain),
-          ),
+        WaitingSign(
+          icon: Icons.open_in_browser_rounded,
+          text: l.sourcesCloudWaiting,
         ),
+        const SizedBox(height: 10),
       ],
       _Step.signedIn => [
-        Text(
+        FormNote(
           l.sourcesCloudSignedIn(_account),
           key: const ValueKey('cloud-account'),
+          icon: Icons.check_circle_outline_rounded,
         ),
-        const SizedBox(height: 12),
         _folderField(l),
-        const SizedBox(height: 8),
         _nameField(l),
       ],
-      _Step.adding => [_spinnerLine(l.sourcesCloudAdding)],
+      _Step.adding => [WaitingLine(l.sourcesCloudAdding)],
     };
   }
 
   List<Widget> _megaFields(AppLocalizations l) => [
-    SegmentedButton<_MegaMode>(
-      key: const ValueKey('cloud-mega-mode'),
-      segments: [
-        ButtonSegment(
-          value: _MegaMode.account,
-          label: Text(l.sourcesCloudMegaAccount),
+    Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: LiquidTabs(
+          key: const ValueKey('cloud-mega-mode'),
+          children: [
+            for (final (mode, label) in [
+              (_MegaMode.account, l.sourcesCloudMegaAccount),
+              (_MegaMode.link, l.sourcesCloudMegaLink),
+            ])
+              LiquidTab(
+                label: label,
+                selected: _megaMode == mode,
+                onTap: () {
+                  if (_busy) return;
+                  setState(() {
+                    _megaMode = mode;
+                    _error = null;
+                  });
+                },
+              ),
+          ],
         ),
-        ButtonSegment(
-          value: _MegaMode.link,
-          label: Text(l.sourcesCloudMegaLink),
-        ),
-      ],
-      selected: {_megaMode},
-      onSelectionChanged: _busy
-          ? null
-          : (s) => setState(() {
-              _megaMode = s.first;
-              _error = null;
-            }),
+      ),
     ),
-    const SizedBox(height: 12),
     if (_megaMode == _MegaMode.account) ...[
-      TextField(
-        key: const ValueKey('cloud-mega-email'),
+      KField(
+        fieldKey: const ValueKey('cloud-mega-email'),
+        label: l.sourcesCloudMegaEmail,
         controller: _email,
         keyboardType: TextInputType.emailAddress,
-        autocorrect: false,
-        enabled: !_needMfa,
-        decoration: InputDecoration(labelText: l.sourcesCloudMegaEmail),
+        enabled: !_needMfa && !_busy,
       ),
-      TextField(
-        key: const ValueKey('cloud-mega-password'),
+      KField(
+        fieldKey: const ValueKey('cloud-mega-password'),
+        label: l.sourcesSmbSetupPassword,
         controller: _password,
-        obscureText: true,
-        enabled: !_needMfa,
-        decoration: InputDecoration(labelText: l.addSourcePassword),
+        secret: true,
+        enabled: !_needMfa && !_busy,
       ),
       if (_needMfa)
-        TextField(
-          key: const ValueKey('cloud-mega-mfa'),
+        KField(
+          fieldKey: const ValueKey('cloud-mega-mfa'),
+          label: l.sourcesCloudMegaMfa,
           controller: _mfa,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: l.sourcesCloudMegaMfa,
-            helperText: l.sourcesCloudMegaMfaHelper,
-            helperMaxLines: 2,
-          ),
+          help: l.sourcesCloudMegaMfaHelper,
         ),
-      const SizedBox(height: 8),
       _folderField(l),
     ] else
-      TextField(
-        key: const ValueKey('cloud-mega-link'),
+      KField(
+        fieldKey: const ValueKey('cloud-mega-link'),
+        label: l.sourcesCloudMegaLinkLabel,
         controller: _megaLink,
         keyboardType: TextInputType.url,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: l.sourcesCloudMegaLinkLabel,
-          hintText: l.sourcesCloudMegaLinkHint,
-          helperText: l.sourcesCloudMegaLinkHelper,
-          helperMaxLines: 2,
-        ),
+        hint: l.sourcesCloudMegaLinkHint,
+        help: l.sourcesCloudMegaLinkHelper,
       ),
-    const SizedBox(height: 8),
     _nameField(l),
-    const SizedBox(height: 12),
-    Text(
+    FormNote(
       _megaMode == _MegaMode.account
           ? l.sourcesCloudMegaNote
           : l.sourcesCloudMegaLinkNote,
-      style: Theme.of(context).textTheme.bodySmall,
+      icon: Icons.lock_outline_rounded,
     ),
   ];
 
   Widget? _action(AppLocalizations l) {
     if (_editing) {
-      return FilledButton(
+      return FormAction(
         key: const ValueKey('cloud-save'),
-        onPressed: _busy ? null : _save,
-        child: Text(l.commonSave),
+        icon: Icons.check_rounded,
+        busy: _busy,
+        onPressed: _save,
+        label: l.commonSave,
       );
     }
     if (_mega) {
-      final ready = _megaMode == _MegaMode.link
+      final link = _megaMode == _MegaMode.link;
+      final ready = link
           ? _megaLink.text.trim().isNotEmpty
           : _email.text.trim().isNotEmpty && _password.text.isNotEmpty;
-      return FilledButton(
+      return FormAction(
         key: const ValueKey('cloud-mega-add'),
-        onPressed: _busy || !ready ? null : _addMega,
-        child: Text(
-          _megaMode == _MegaMode.link
-              ? l.sourcesCloudAdd
-              : l.sourcesCloudMegaSignIn,
-        ),
+        icon: link ? Icons.add_rounded : Icons.login_rounded,
+        busy: _busy,
+        onPressed: ready ? _addMega : null,
+        label: link ? l.sourcesCloudAdd : l.sourcesCloudMegaSignIn,
       );
     }
     final configured =
         (_provider?.configured ?? false) || _clientId.text.trim().isNotEmpty;
     return switch (_step) {
-      _Step.start => FilledButton(
+      _Step.start => FormAction(
         key: const ValueKey('cloud-sign-in'),
-        onPressed: _busy || !configured ? null : _signIn,
-        child: Text(l.sourcesCloudSignIn),
+        icon: Icons.open_in_browser_rounded,
+        busy: _busy,
+        onPressed: configured ? _signIn : null,
+        label: l.sourcesCloudSignIn,
       ),
-      _Step.signedIn => FilledButton(
+      _Step.signedIn => FormAction(
         key: const ValueKey('cloud-add'),
-        onPressed: _busy ? null : _finish,
-        child: Text(l.sourcesCloudAdd),
+        icon: Icons.add_rounded,
+        busy: _busy,
+        onPressed: _finish,
+        label: l.sourcesCloudAdd,
       ),
       _ => null,
     };
@@ -561,87 +530,57 @@ class _CloudSourceFormState extends State<CloudSourceForm> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final cloud = sourceTypeLabel(l, widget.type);
-    final title = _editing ? l.sourcesEditTitle : cloud;
-    const gap = SizedBox(height: 12);
-
-    final fields = <Widget>[
-      if (_editing)
-        _nameField(l)
-      else if (_mega)
-        ..._megaFields(l)
-      else
-        ..._oauthFields(l, cloud),
-      if (!_editing && !_mega) ...[
-        gap,
-        Text(l.sourcesCloudReadOnly, style: theme.textTheme.bodySmall),
-      ],
-      if (_error case final e?) ...[
-        gap,
-        SourceErrorView(code: e.code, detail: e.detail),
-      ],
-    ];
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return FormWindow(
+      title: _editing ? l.sourcesEditTitle : cloud,
+      lead: !_editing && !_mega && _step == _Step.start
+          ? l.sourcesCloudIntro(cloud)
+          : null,
+      place: (_step, _megaMode),
+      // From the browser or the folder back to the start of the sign-in.
+      onBack: !_editing && !_mega && _step != _Step.start
+          ? () => setState(() {
+              _stop();
+              _busy = false;
+              _error = null;
+              _step = _Step.start;
+            })
+          : widget.onBack == null
+          ? null
+          : () {
+              _stop();
+              widget.onBack!();
+            },
+      locked: _step == _Step.adding,
+      cancelKey: const ValueKey('cloud-cancel'),
+      onCancel: () {
+        _stop();
+        Navigator.pop(context);
+      },
+      main: _action(l),
+      // The page can be lost behind other windows.
+      other: !_editing && !_mega && _step == _Step.waiting
+          ? KButton(
+              key: const ValueKey('cloud-open-again'),
+              icon: Icons.open_in_new_rounded,
+              onPressed: () {
+                final a = _auth;
+                if (a != null) unawaited(_open(a));
+              },
+              label: l.sourcesCloudOpenAgain,
+            )
+          : null,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            widget.onBack == null ? 24 : 8,
-            20,
-            24,
-            8,
+        if (_editing)
+          _nameField(l)
+        else if (_mega)
+          ..._megaFields(l)
+        else
+          ..._oauthFields(l, cloud),
+        if (_error case final e?)
+          FormTrouble(
+            child: SourceErrorView(code: e.code, detail: e.detail),
           ),
-          child: Row(
-            children: [
-              if (widget.onBack != null)
-                IconButton(
-                  tooltip: l.commonBack,
-                  onPressed: _step == _Step.adding
-                      ? null
-                      : () {
-                          _stop();
-                          widget.onBack!();
-                        },
-                  icon: const BackButtonIcon(),
-                ),
-              Expanded(
-                child: Text(title, style: theme.textTheme.headlineSmall),
-              ),
-            ],
-          ),
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: fields,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              TextButton(
-                key: const ValueKey('cloud-cancel'),
-                onPressed: () {
-                  _stop();
-                  Navigator.pop(context);
-                },
-                child: Text(l.commonCancel),
-              ),
-              ?_action(l),
-            ],
-          ),
-        ),
       ],
     );
   }
