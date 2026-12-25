@@ -246,8 +246,10 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if _, err := run("mkfs.btrfs", append(mkfs, devices...)...); err != nil {
 		return Plan{}, err
 	}
-	// udev may not have the new filesystem yet.
-	_, _ = run("udevadm", "settle")
+	// udev may not have the new filesystem yet, and settle alone only waits
+	// for events that are there already: ask it to look at the devices again.
+	// Without the by-uuid link the mount below waits 45 s and fails (BUG-362).
+	_, _ = run("udevadm", append([]string{"trigger", "--action=change", "--settle"}, devices...)...)
 	uuid, err := run("blkid", "-s", "UUID", "-o", "value", devices[0])
 	if err != nil {
 		return Plan{}, err
@@ -256,6 +258,8 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if uuid == "" {
 		return Plan{}, errors.New("the new filesystem has no UUID")
 	}
+	// Not fatal: the mount says it better if the link never comes.
+	_, _ = run("udevadm", "wait", "--timeout=30", "/dev/disk/by-uuid/"+uuid)
 
 	tmp := filepath.Join(c.Paths.Work, name)
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
