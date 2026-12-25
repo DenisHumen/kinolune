@@ -143,10 +143,12 @@ class _Backend implements AccountBackend, SignInProvidersSource {
   Future<void> signOut(String token) async => calls.add('signOut');
 
   bool storeContinues = false;
+  bool ended = false;
 
   @override
   Future<bool> deleteAccount(String token) async {
     calls.add('delete');
+    if (ended) throw const AccountException('unauthorized');
     return storeContinues;
   }
 
@@ -409,6 +411,22 @@ void main() {
     await t.pumpAndSettle();
     expect(backend.calls, contains('delete'));
     expect(find.text('Account deleted'), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
+  });
+
+  testWidgets('delete in an ended session does not say it is deleted', (
+    t,
+  ) async {
+    backend.ended = true;
+    await t.pumpWidget(screen());
+    await _press(t, 'account-sign-in-google');
+    await t.pumpAndSettle();
+    await _press(t, 'account-delete');
+    await t.pumpAndSettle();
+    await _press(t, 'account-delete-confirm');
+    await t.pumpAndSettle();
+    expect(find.text('Account deleted'), findsNothing);
+    expect(find.textContaining('Nothing was deleted'), findsOneWidget);
     expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
   });
 

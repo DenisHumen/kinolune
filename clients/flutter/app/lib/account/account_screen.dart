@@ -366,12 +366,16 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
             ),
         ]),
-        Text(
-          '${l.accountFreeGives} ${l.accountFreeWithout}',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: KColors.textSecondary),
-        ),
+        for (final text in [l.accountFreeGives, l.accountFreeWithout])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: KColors.textSecondary),
+            ),
+          ),
         const SizedBox(height: 16),
         _Rows([
           SettingsLinkTile(
