@@ -11,6 +11,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/features/twitch/chat/chat_model.dart';
+import 'package:kinolune/platform/app_menu.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/twitch/twitch_player_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -227,9 +228,12 @@ void main() {
     expect(h.source.sessions, hasLength(1));
     expect(h.chats, hasLength(1));
     expect(_window, findsNothing);
+    expect(AppMenuModel.instance.covered, isTrue);
 
     await _minimize(t);
     expect(_window, findsOneWidget);
+    // UI-081: the sections of the menu bar work beside the window.
+    expect(AppMenuModel.instance.covered, isFalse);
     final mini = _shell(t).twitchMini;
     expect(mini.minimized, isTrue);
     // The very player moved: no new engine, proxy session or chat.

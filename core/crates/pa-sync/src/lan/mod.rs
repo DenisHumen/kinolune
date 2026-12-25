@@ -37,6 +37,7 @@ pub mod election;
 pub mod folder_trust;
 pub mod join;
 pub mod pair;
+pub mod server;
 pub mod service;
 pub mod tls;
 
@@ -62,6 +63,7 @@ use crate::twitch_watch::TwitchWatchFrame;
 use crate::upload::UploadFrame;
 use crate::{Error, Op, OpId};
 use election::Hub;
+use server::ServerAddress;
 use state::{Shared, Source};
 
 /// Most inbound links (handshakes included) a node keeps at once.
@@ -140,7 +142,9 @@ pub enum LanEvent {
     Op(Op),
     /// The hub holds our op: remove it from the outbox. A LAN hub keeps its
     /// journal in memory, so an op acked here is lost only if the hub and
-    /// every device it reached restart before passing it on.
+    /// every device it reached restart before passing it on. In a family
+    /// with a server only the server's word counts (SYNC-023): it may be
+    /// out of reach while the hub is not.
     Acked(OpId),
     /// What another device is playing now (instant resume).
     Playback(PlaybackUpdate),
@@ -160,9 +164,13 @@ pub enum LanEvent {
     /// The hub answered a `pull` in full: every op of the answer was
     /// reported before this.
     Pulled,
+    /// [`LanNode::mark`]: everything reported before it has been read.
+    Mark(u64),
     /// The hub changed: `Some(id)` is connected, `None` means this device
     /// is the hub (or alone).
     HubChanged(Option<String>),
+    /// The link to the user's server with this id (SYNC-023) is up or gone.
+    ServerLink(String, bool),
     /// The roster or the family key changed: save the family.
     FamilyChanged,
     /// This device was revoked: forget the family; the node stops talking.
@@ -175,6 +183,7 @@ pub struct LanNode {
     local_addr: SocketAddr,
     _listener: AbortOnDrop,
     _supervisor: AbortOnDrop,
+    _servers: AbortOnDrop,
 }
 
 impl LanNode {
@@ -189,12 +198,14 @@ impl LanNode {
         let shared = Arc::new(Shared::new(config, family, events)?);
         let listener = AbortOnDrop(tokio::spawn(accept_loop(Arc::clone(&shared), listener)));
         let supervisor = AbortOnDrop(tokio::spawn(supervise(Arc::downgrade(&shared))));
+        let servers = AbortOnDrop(tokio::spawn(supervise_servers(Arc::downgrade(&shared))));
         Ok((
             Self {
                 shared,
                 local_addr,
                 _listener: listener,
                 _supervisor: supervisor,
+                _servers: servers,
             },
             rx,
         ))
@@ -240,6 +251,13 @@ impl LanNode {
     /// A peer went away.
     pub fn peer_down(&self, device_id: &str) {
         self.shared.peer_down(device_id);
+    }
+
+    /// Where the user's server `device_id`, a member of the family, is
+    /// (SYNC-023): the node keeps a link to it at the first address that
+    /// answers. An empty list ends that.
+    pub fn set_server(&self, device_id: &str, addresses: Vec<ServerAddress>) {
+        self.shared.lock().set_server(device_id, addresses);
     }
 
     /// Feeds `_alpha-sync._tcp` results of a `pa_discovery::Discovery`
@@ -320,15 +338,25 @@ impl LanNode {
         self.shared.lock().upload_traffic
     }
 
-    /// Pulls what the hub has and this device lacks, and waits for the
-    /// answer at most `timeout` (SYNC-003: before a title starts). `true`
+    /// Pulls what the hub and the servers have and this device lacks, and
+    /// waits for the answers at most `timeout` (SYNC-003: before a title starts). `true`
     /// when the hub answered in time or there is no hub to ask (this device
     /// is the hub or alone); received ops arrive as [`LanEvent::Op`] first.
     pub async fn refresh(&self, timeout: Duration) -> bool {
-        let Some(answer) = self.shared.lock().request_pull() else {
-            return true;
+        let answers = self.shared.lock().request_pull();
+        let all = async {
+            let mut ok = true;
+            for answer in answers {
+                ok &= answer.await.is_ok();
+            }
+            ok
         };
-        matches!(tokio::time::timeout(timeout, answer).await, Ok(Ok(())))
+        tokio::time::timeout(timeout, all).await.unwrap_or(false)
+    }
+
+    /// Reports [`LanEvent::Mark`] after all that was reported so far.
+    pub fn mark(&self, mark: u64) {
+        self.shared.lock().mark(mark);
     }
 
     /// The last `pb.update` of other devices per title, as long as relays
@@ -341,6 +369,11 @@ impl LanNode {
     /// The connected hub; `None` if this device is the hub or alone.
     pub fn hub(&self) -> Option<String> {
         self.shared.lock().hub.clone()
+    }
+
+    /// Whether this device has a hub or a server to pull from.
+    pub fn is_linked_up(&self) -> bool {
+        self.shared.lock().is_linked_up()
     }
 
     /// Device ids of the live links (upstream and downstream).
@@ -480,6 +513,72 @@ async fn supervise(weak: Weak<Shared>) {
             if let Some((id, addr)) = due {
                 let task = tokio::spawn(conn::dial(Arc::clone(&shared), id.clone(), addr));
                 retry = Some((id, addr, AbortOnDrop(task)));
+            }
+        }
+        drop(shared);
+        tokio::time::sleep(tick).await;
+    }
+}
+
+/// Keeps a link to every server of the family (SYNC-023). A server that
+/// does not answer is tried again after [`LanConfig::dead_retry`], then
+/// twice as long each time, at most [`LanConfig::dead_cooldown`]; at once
+/// when its address changes.
+async fn supervise_servers(weak: Weak<Shared>) {
+    struct Kept {
+        addresses: Vec<ServerAddress>,
+        link: Option<JoinHandle<bool>>,
+        failures: u32,
+        retry_at: Instant,
+    }
+    impl Drop for Kept {
+        fn drop(&mut self) {
+            if let Some(link) = &self.link {
+                link.abort();
+            }
+        }
+    }
+    let mut kept: std::collections::HashMap<String, Kept> = std::collections::HashMap::new();
+    loop {
+        let Some(shared) = weak.upgrade() else { return };
+        let (tick, now) = (shared.config.tick, Instant::now());
+        let backoff = election::Backoff {
+            first: shared.config.dead_retry,
+            max: shared.config.dead_cooldown,
+        };
+        let (want, linked) = {
+            let state = shared.lock();
+            (state.servers().clone(), state.link_ids())
+        };
+        kept.retain(|id, _| want.contains_key(id));
+        for (id, addresses) in want {
+            let k = kept.entry(id.clone()).or_insert_with(|| Kept {
+                addresses: Vec::new(),
+                link: None,
+                failures: 0,
+                retry_at: now,
+            });
+            if let Some(link) = k.link.take_if(|l| l.is_finished()) {
+                k.failures = match link.await {
+                    Ok(true) => 1,
+                    _ => k.failures.saturating_add(1),
+                };
+                k.retry_at = now + backoff.delay(k.failures);
+            }
+            if k.addresses != addresses {
+                k.addresses.clone_from(&addresses);
+                // A working link stays, whatever the new address is.
+                if !linked.contains(&id) {
+                    if let Some(link) = k.link.take() {
+                        link.abort();
+                    }
+                    k.failures = 0;
+                    k.retry_at = now;
+                }
+            }
+            if k.link.is_none() && k.retry_at <= now {
+                let dial = conn::dial_server(Arc::clone(&shared), id, addresses);
+                k.link = Some(tokio::spawn(dial));
             }
         }
         drop(shared);

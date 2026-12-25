@@ -145,6 +145,16 @@ abstract class Preferences {
   /// absent = medium.
   static const hapticsIntensity = 'haptics_intensity';
 
+  /// 'true' / 'false': «Вибрация в такт звуку» (PLAY-023); absent = on for
+  /// the iPhone, off elsewhere (`FilmHaptics.onByDefault`).
+  static const filmHaptics = 'haptics_film';
+
+  /// Its strength in percent; absent = `FilmHaptics.defaultStrength`.
+  static const filmHapticsStrength = 'haptics_film_strength';
+
+  /// 'true': «Только громкие сцены»; absent = off.
+  static const filmHapticsLoudOnly = 'haptics_film_loud_only';
+
   /// 'true' / 'false': «Звуки интерфейса» (UI-065); absent = on for TV,
   /// off elsewhere (`UiSounds.onByDefault`).
   static const uiSounds = 'ui_sounds';
@@ -158,6 +168,9 @@ abstract class Preferences {
 
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
+
+  /// PLAY-APL-014: 'true' — films play on our own Apple engine (Mac, iPhone).
+  static const appleEngine = 'experimental_apple_engine';
 
   /// SUB-023: 'false' — no window / no sound of an unlocked achievement.
   static const achievementWindow = 'achievement_window';

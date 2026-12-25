@@ -39,6 +39,7 @@ connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
 connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
 connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
+demo-banner  # PKG-013: the line «Demo library»; its button is demo-leave (ONB-38)
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 downloads-page  # page scaffold of the Downloads screen
@@ -188,11 +189,13 @@ smb-location  # status text: current server path in the SMB browser
 smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
-source-form-waits  # spinner until the source's client is open (UI-076), cited as ONB-41
+source-form-waits  # spinner until the source's client is open (UI-076), cited as ONB-42
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
+title-*  # rebuilds a title page whose title was corrected, not interactive
 title-banner-name  # BUG-203: name or logo on the banner, cited as LIB-66
 title-banner-video  # BUG-203: the trailer over the banner, cited as LIB-84
+title-frame-box-*  # container of the file's frame in place of a poster (META-043), cited as REV-216
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
 trailer-frame-fade  # fade of the player over the picture of the trailer's frame (UI-074)
@@ -227,4 +230,4 @@ twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is c
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
-video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-39
+video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40

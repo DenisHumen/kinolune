@@ -16,12 +16,14 @@ import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../screens/followed_item.dart';
 import '../services/app_services.dart';
 import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
+import 'field_sources.dart';
 import 'folder_rules_section.dart';
 import 'knowledge_section.dart';
 import '../widgets/empty_art.dart';
@@ -585,7 +587,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
           content: Text(text.trim()),
         ),
       );
-      nav.pop(true);
+      nav.pop(report);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -703,6 +705,8 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
             ),
             const SizedBox(height: 16),
           ],
+          // META-043: which source gave which field of the card.
+          FieldSourcesSection(itemId: _e.itemId),
           Text(l.reviewCandidates, style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           if (_e.candidates.where((c) => !c.current).isEmpty)
@@ -1078,11 +1082,14 @@ Future<bool> showReviewForItem(BuildContext context, LibraryItem item) async {
   }
   final e = entry;
   if (e == null || !context.mounted) return false;
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
+  final report = await Navigator.of(context).push(
+    MaterialPageRoute<FixReport>(
       builder: (_) => ReviewEntryScreen(inbox: inbox, entry: e),
     ),
   );
+  if (report != null && context.mounted) {
+    FollowedItem.fixed(context, item.id, report);
+  }
   return true;
 }
 
@@ -1154,7 +1161,9 @@ class _ReviewStripState extends State<ReviewStrip> {
           content: Text('$done\n${reviewReportText(l, report)}'.trim()),
         ),
       );
-      if (mounted) setState(() => _entry = null);
+      if (!mounted) return;
+      setState(() => _entry = null);
+      FollowedItem.fixed(context, widget.itemId, report);
     } catch (e) {
       messenger?.showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -1270,12 +1279,15 @@ class _ReviewStripState extends State<ReviewStrip> {
                   onPressed: _busy
                       ? null
                       : () async {
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                          final report = await Navigator.of(context).push(
+                            MaterialPageRoute<FixReport>(
                               builder: (_) =>
                                   ReviewEntryScreen(inbox: inbox, entry: e),
                             ),
                           );
+                          if (report != null && context.mounted) {
+                            FollowedItem.fixed(context, widget.itemId, report);
+                          }
                           _load();
                         },
                 ),

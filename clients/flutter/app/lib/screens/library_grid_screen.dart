@@ -27,10 +27,10 @@ import '../services/preferences.dart';
 import '../shell/app_shell.dart';
 import '../shell/breakpoints.dart';
 import '../shell/inline_title.dart';
-import '../shell/section_active.dart';
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
-import '../widgets/artwork.dart';
+import '../widgets/poster_art.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -38,8 +38,8 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart' show showKSheet;
 import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
-import '../widgets/local_pictures.dart';
 import '../widgets/named_field.dart';
+import '../widgets/type_to_search.dart';
 import '../widgets/watched_art.dart';
 import '../widgets/watched_dim.dart' show WatchedDim;
 import 'library_item_menu.dart';
@@ -470,46 +470,12 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _onSearch('');
   }
 
-  /// Whether this tab is what the user sees: its shell section is the one
-  /// on screen and every route around it, up to the root navigator, is the
-  /// top one.
-  bool _onScreen() {
-    final section = context.getInheritedWidgetOfExactType<SectionActive>();
-    if (section != null && !section.active) return false;
-    BuildContext? at = context;
-    while (at != null) {
-      final route = ModalRoute.of(at);
-      if (route == null) return true;
-      if (!route.isCurrent) return false;
-      at = route.navigator?.context;
-    }
-    return true;
-  }
-
   /// UI-070: on a computer, typing on the tab starts its search: the first
   /// printable key goes into the field. Esc in the field clears it.
   bool _typeToSearch(KeyEvent e) {
-    if (e is! KeyDownEvent || _searchFocus.hasFocus || !mounted) return false;
-    if (KDensity.of(context).isTv) return false;
-    // Only while this tab is the page on screen and no text field has the
-    // keyboard. BUG-170: the shell keeps every section alive, each with its
-    // own navigator, so the page of a hidden section and a page under a
-    // dialog of the root navigator are "current" too.
-    if (!_onScreen()) return false;
-    if (!TickerMode.valuesOf(context).enabled) return false;
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (focused != null &&
-        (focused.widget is EditableText ||
-            focused.findAncestorWidgetOfExactType<EditableText>() != null)) {
-      return false;
-    }
-    final ch = e.character;
-    if (ch == null || ch.isEmpty || ch.trim().isEmpty) return false;
-    if (ch.codeUnitAt(0) < 0x20 || ch.codeUnitAt(0) == 0x7f) return false;
-    final keys = HardwareKeyboard.instance;
-    if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
-      return false;
-    }
+    if (!mounted || _searchFocus.hasFocus) return false;
+    final ch = typedForSearch(context, e);
+    if (ch == null) return false;
     _searchCtl.text = _searchCtl.text + ch;
     _searchCtl.selection = TextSelection.collapsed(
       offset: _searchCtl.text.length,
@@ -547,6 +513,10 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           key: const ValueKey('library-tab-search'),
           controller: _searchCtl,
           focusNode: _searchFocus,
+          // BUG-332: on a computer a field selects its text when it gets the
+          // focus; the letter that started the search ([_typeToSearch])
+          // would be replaced by the next one.
+          selectAllOnFocus: false,
           onChanged: _onSearch,
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
@@ -847,9 +817,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 title: _filter.isEmpty
                     ? (movies ? l.libraryNoMovies : l.libraryNoShows)
                     : l.libraryNoMatches,
-                message: _filter.isEmpty ? l.libraryEmptyHint : null,
+                message: !_filter.isEmpty
+                    ? null
+                    : (_services.profileControl.restricted
+                          ? l.profilesKidEmptyHint
+                          : l.libraryEmptyHint),
                 // UI-042: back to what was found on the network.
-                action: _filter.isEmpty
+                action: _filter.isEmpty && !_services.profileControl.restricted
                     ? const FindSourcesButton(
                         key: ValueKey('library-find-sources'),
                       )
@@ -1677,12 +1651,7 @@ class _ListRow extends StatelessWidget {
                   child: WatchedDim(
                     watched: b?.state == WatchState.watched,
                     highlighted: focused,
-                    child: Artwork(
-                      url: posterOf(context, item),
-                      seed: item.id,
-                      style: ArtStyle.poster,
-                      title: item.title,
-                    ),
+                    child: PosterArt(item: item),
                   ),
                 ),
               ),
@@ -1711,10 +1680,13 @@ class _ListRow extends StatelessWidget {
                       const SizedBox(height: 6),
                       SizedBox(
                         width: 120,
-                        child: KProgressBar(
-                          key: ValueKey('badge-progress-${item.id}'),
-                          value: p,
-                          height: 3,
+                        child: LiveProgress(
+                          itemId: item.id,
+                          builder: (context, live) => KProgressBar(
+                            key: ValueKey('badge-progress-${item.id}'),
+                            value: live?.fraction ?? p,
+                            height: 3,
+                          ),
                         ),
                       ),
                     ],

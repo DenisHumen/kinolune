@@ -73,6 +73,14 @@ import '../widgets/k_overlays.dart';
 /// devices where the title is; a newer position of another device wins
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
+/// [positionAtMs] is when [startPositionMs] was true, if another device
+/// handed it over (UI-082): anything saved later wins.
+///
+/// Without [askVersion] a movie with several versions plays its default one:
+/// another device asked for it (EXT-002).
+///
+/// [then]: what plays after it (a playlist, UI-083) instead of the next
+/// episode of the show.
 ///
 /// [opened] (UI-079): the files the user opened together, this item first;
 /// they play one after another instead of the next episode. [wanted]: false
@@ -84,7 +92,10 @@ Future<void> playVideo(
   bool Function()? wanted,
   int startPositionMs = 0,
   bool fromStart = false,
+  int? positionAtMs,
   ServerTranscode? transcode,
+  bool askVersion = true,
+  List<LibraryItem>? then,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
@@ -95,7 +106,9 @@ Future<void> playVideo(
     original.id,
     startPositionMs,
     fromStart,
+    positionAtMs,
     transcode,
+    then,
     // Opened from outside again (UI-079): a new list, so not the same press.
     opened,
   ), wanted: wanted);
@@ -116,7 +129,10 @@ Future<void> playVideo(
       opened: opened,
       startPositionMs: startPositionMs,
       fromStart: fromStart,
+      positionAtMs: positionAtMs,
       transcode: transcode,
+      askVersion: askVersion,
+      then: then,
     );
   } finally {
     opening.end();
@@ -134,7 +150,10 @@ Future<void> _playVideo(
   required List<OpenedFile> opened,
   required int startPositionMs,
   required bool fromStart,
-  ServerTranscode? transcode,
+  required int? positionAtMs,
+  required ServerTranscode? transcode,
+  required bool askVersion,
+  required List<LibraryItem>? then,
 }) async {
   // UI-076: pressed on the first screen: the server's reports, the place on
   // another device and the downloaded copy are there a moment later.
@@ -147,7 +166,7 @@ Future<void> _playVideo(
     if (s.profileControl.locked) return;
   }
   // LIB-010: a movie with several versions asks which one to play.
-  final item = await chooseVersion(context, original);
+  final item = askVersion ? await chooseVersion(context, original) : original;
   if (item == null || !context.mounted || !opening.wanted) return;
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {
@@ -168,6 +187,7 @@ Future<void> _playVideo(
     item,
     startPositionMs,
     fromStart: fromStart,
+    requestedAtMs: positionAtMs,
   );
   if (!context.mounted || !opening.wanted) return;
   var request = await _request(
@@ -225,22 +245,41 @@ Future<void> _playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
+  // PLAY-012: the OSD's cast button reads the engine's position.
+  final engineRef = _EngineRef()..item = item;
+  final loadNext = opened.length > 1
+      ? _openedLoader(
+          services,
+          l,
+          opened.sublist(1),
+          reporter,
+          engineRef,
+          trakt,
+        )
+      : await _nextLoader(
+          services,
+          l,
+          item,
+          reporter,
+          playing: engineRef,
+          trakt: trakt,
+          then: then,
+        );
   if (!context.mounted || !opening.wanted) return;
   handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
   opening.end();
-  // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => HandoffScope(
         controller: handoff,
         child: PlayerScreen(
+          filmHaptics: true,
           request: request,
           engineFactory: engineRef.wrap(
             display.wrap(
               passthrough.wrap(
-                handoff.engineFactory(services.playerEngineFactory),
+                handoff.engineFactory(services.filmEngineFactory),
               ),
             ),
           ),
@@ -260,16 +299,7 @@ Future<void> _playVideo(
                     ),
                   ),
                 ],
-          loadNext: opened.length > 1
-              ? _openedLoader(
-                  services,
-                  l,
-                  opened.sublist(1),
-                  reporter,
-                  engineRef,
-                  trakt,
-                )
-              : _nextLoader(services, l, item, reporter, engineRef, trakt),
+          loadNext: loadNext,
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -474,6 +504,7 @@ Future<PlayRequest> _request(
             for (final s in title.streams)
               if (s.language.isNotEmpty) s.id: s.language,
           },
+    fileFacts: await appleEngineFacts(services, item, uri),
   );
 }
 
@@ -793,27 +824,56 @@ class ProgressWriter {
   }
 }
 
-/// Up Next for an episode: the next one of its show, from its saved
-/// position if it is in progress. With continuous playback off (Settings →
+/// Up Next: the next episode of the show, from its saved position if it is
+/// in progress; after the last one, and after a movie, the next title of the
+/// franchise (META-044). With continuous playback off (Settings →
 /// Playback, UI-016) the card still comes, without the countdown (QA-015).
-Future<UpNextItem?> Function()? _nextLoader(
+/// With [then] it is the first of those instead.
+Future<Future<UpNextItem?> Function()?> _nextLoader(
   AppServices services,
   AppLocalizations l,
   LibraryItem item,
-  JellyfinReporter reporter, [
+  JellyfinReporter reporter, {
   _EngineRef? playing,
   TraktScrobbler? trakt,
-]) {
-  if (item.kind != ItemKind.episode) return null;
+  List<LibraryItem>? then,
+}) async {
   final library = services.library;
+  final franchises = library is LibraryFranchises
+      ? library as LibraryFranchises
+      : null;
+  // A playlist goes on in its own order (UI-083), past what cannot play.
+  final rest = then?.skipWhile((i) => i.unplayable != null).toList();
+  final episode = item.kind == ItemKind.episode;
+  if (rest != null) {
+    if (rest.isEmpty) return null;
+  } else if (!episode &&
+      // Only a movie something follows gets a loader: after any other one the
+      // player plays it again.
+      (item.kind != ItemKind.movie ||
+          await franchises?.franchiseNext(item.id) == null)) {
+    return null;
+  }
   return () async {
-    final next = await library.nextEpisode(item.id);
+    final own =
+        rest?.first ?? (episode ? await library.nextEpisode(item.id) : null);
+    final other = own == null ? await franchises?.franchiseNext(item.id) : null;
+    final next = own ?? other?.play;
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
     return UpNextItem(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
-      loadNext: _nextLoader(services, l, next, reporter, playing, trakt),
+      loadNext: await _nextLoader(
+        services,
+        l,
+        next,
+        reporter,
+        playing: playing,
+        trakt: trakt,
+        then: rest?.sublist(1),
+      ),
+      franchiseTitle: other?.title.title,
     );
   };
 }
@@ -958,8 +1018,8 @@ Future<void> playLooseFile(
     context,
     request,
     engineFactory: known
-        ? services.handoff.engineFactory(services.playerEngineFactory)
-        : null,
+        ? services.handoff.engineFactory(services.filmEngineFactory)
+        : services.filmEngineFactory,
     loadNext: _openedLoader(services, l, after, reporter, null, trakt),
   );
   if (known) {

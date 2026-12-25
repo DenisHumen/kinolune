@@ -564,6 +564,7 @@ class RustReviewInbox implements ReviewInbox {
       year: work?.year,
       posterUrl: work?.posterUrl,
       confidence: work?.matchConfidence,
+      files: (await _core.reviewFixReport(workId: workId)).files,
       samplePath: item.filePath,
       candidates: candidates,
     );

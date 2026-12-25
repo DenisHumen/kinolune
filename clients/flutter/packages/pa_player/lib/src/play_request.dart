@@ -34,6 +34,7 @@ class PlayRequest {
     this.audioFormat,
     this.angles = const [],
     this.streamLanguages = const {},
+    this.fileFacts = const {},
   }) : _artworkUri = artworkUri;
 
   /// File path, `file://` URI or any URI libmpv understands.
@@ -130,6 +131,11 @@ class PlayRequest {
   /// them, the disc's playlist does. Used for tracks without a language.
   final Map<int, String> streamLanguages;
 
+  /// What the library knows about the file, for an engine that chooses by it
+  /// (PLAY-APL-014): the names of the core's `AppleMediaFacts`. Empty:
+  /// unknown.
+  final Map<String, Object?> fileFacts;
+
   /// The same request playing [uri] from [startPositionMs] (another angle
   /// of a disc title).
   PlayRequest withUri(String uri, {required int startPositionMs}) =>
@@ -181,6 +187,8 @@ class PlayRequest {
     audioFormat: audioFormat,
     angles: angles,
     streamLanguages: streamLanguages,
+    // Those of another file are not known.
+    fileFacts: uri == null || uri == this.uri ? fileFacts : const {},
   );
 
   @override

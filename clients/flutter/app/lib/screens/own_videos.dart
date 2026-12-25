@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
+import '../profiles/grown_ups_only.dart';
 import '../services/app_services.dart';
 import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
@@ -286,14 +287,16 @@ class OwnVideosScreen extends StatelessWidget {
                     title: l.homeOwnVideosEmptyTitle,
                     message: l.homeOwnVideosEmptyMessage,
                     // DSN-028 №4: the one button that fixes it.
-                    action: KButton(
-                      key: const ValueKey('own-videos-empty-sources'),
-                      primary: true,
-                      icon: Icons.folder_open_outlined,
-                      label: l.sourcesManage,
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SourcesScreen(),
+                    action: GrownUpsOnly(
+                      child: KButton(
+                        key: const ValueKey('own-videos-empty-sources'),
+                        primary: true,
+                        icon: Icons.folder_open_outlined,
+                        label: l.sourcesManage,
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SourcesScreen(),
+                          ),
                         ),
                       ),
                     ),

@@ -157,6 +157,32 @@ void main() {
     expect(find.text('Locked'), findsOneWidget);
   });
 
+  testWidgets('too many wrong PINs: the pad says how long to wait '
+      '(BUG-331)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '1111');
+    expect(_key('pin-error'), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      await _typePin(t, '1111');
+    }
+    expect(_key('pin-locked'), findsOneWidget);
+    // The right PIN has to wait too, and closing the pad does not help.
+    await _typePin(t, '2468');
+    expect(_key('personal-library-page-1'), findsNothing);
+    await t.tap(find.text('Cancel'));
+    await settle(t, 4);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    expect(_key('pin-locked'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('going to the background locks and covers', (t) async {
     setSurface(t, const Size(1280, 800));
     final personal = FakePersonalMedia.demo();
@@ -220,6 +246,21 @@ void main() {
     expect(_key('personal-library-page-1'), findsNothing);
     expect(_key('personal-privacy-cover'), findsNothing);
   });
+
+  // PLAY-APL-014: the window of iOS stays over the home screen, so a video
+  // behind a PIN gets none.
+  testWidgets('a video behind a lock has no window of iOS', (t) async {
+    final personal = await openFamily(t);
+    final sea = (await personal.videos(1))
+        .firstWhere((v) => v.title == 'Море 2025');
+    await t.tap(_key('personal-continue-${sea.fileId}'));
+    await settle(t, 6);
+    final pip = t.widget<PlayerScreen>(find.byType(PlayerScreen)).pip!;
+    expect(pip.enabled, isFalse);
+    expect(pip.overApp, isFalse);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('the sheet of a video closes when its library locks', (t) async {
     final personal = await openFamily(t);

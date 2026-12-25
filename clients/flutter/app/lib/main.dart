@@ -20,6 +20,7 @@ import 'integration/player.dart';
 import 'platform/app_links.dart';
 import 'platform/folder_access.dart';
 import 'platform/libmpv_check.dart';
+import 'platform/linux_file_dialogs.dart';
 import 'platform/mac_accessibility.dart';
 import 'platform/mac_field_names.dart';
 import 'platform/reduce_motion.dart';
@@ -66,6 +67,8 @@ startUp(List<String> args, {bool system = true}) async {
     ..startUs
     ..mark('main');
   trace.sync('binding', KinoluneBinding.ensureInitialized);
+  // BUG-294: a file window on a Linux without a desktop portal.
+  LinuxFileDialogs.install();
   StartScreen.arm(); // DSN-058: the mark, only if the start takes long.
   // BUG-211: VoiceOver and «Reduce motion» of a Mac.
   unawaited(MacAccessibility.startOnMac());
@@ -74,6 +77,8 @@ startUp(List<String> args, {bool system = true}) async {
   // UI-022: `kinolune://` links and files of the command line (desktop).
   LaunchLinks.initial = args;
   trace.sync('player', _initPlayer);
+  // PLAY-APL-014: whether this build has our own Apple engine.
+  unawaited(AppleEngine.probe());
   // BUG-026: a screen that fails to build inside an ErrorBoundary shows an
   // error with «Повторить» / «Назад», not a gray window.
   installErrorBoundaries();

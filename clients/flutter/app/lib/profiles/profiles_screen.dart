@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
@@ -18,6 +19,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/page_bar.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/unsaved_changes.dart';
 import 'pin_pad.dart';
 import 'profile_avatar.dart';
 import 'profile_controller.dart';
@@ -222,10 +224,14 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       _justWatch = _ctl.justWatch(p);
       unawaited(
         _ctl.folders(p.id).then((f) {
-          if (mounted) setState(() => _folders = f);
+          if (!mounted) return;
+          final untouched = listEquals(_values, _saved);
+          setState(() => _folders = f);
+          if (untouched) _saved = _values;
         }),
       );
     }
+    _saved = _values;
   }
 
   @override
@@ -245,6 +251,24 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
 
   /// Hidden by default for restricted profiles (owner decision).
   bool get _effectiveHideTwitch => _hideTwitch ?? _restricted;
+
+  /// What «Save» writes, to tell whether anything was changed (BUG-336).
+  /// The PIN of an existing profile is not here: it is saved at once.
+  List<Object?> get _values => [
+    _name.text.trim(),
+    _avatar.ref,
+    _settings.isKid,
+    _settings.maxAge,
+    _settings.ratingCountry,
+    _settings.hideUnrated,
+    _settings.hideArtwork,
+    _settings.restrictFolders,
+    ..._folders,
+    _hideTwitch,
+    _justWatch,
+    _newPin,
+  ];
+  late List<Object?> _saved;
 
   void _set(ProfileSettings s) => setState(() => _settings = s);
 
@@ -444,271 +468,278 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
     final ctl = Services.of(context).profileControl;
     final isActive = p != null && p.id == ctl.active?.id;
     final canDelete = p != null && !isActive && ctl.all.length > 1;
-    return Scaffold(
-      key: const ValueKey('profile-editor'),
-      appBar: AppBar(
-        title: Text(
-          p == null
-              ? (widget.kid ? l.profilesAddKid : l.profilesAdd)
-              : l.profilesEdit,
+    return UnsavedChangesScope(
+      changes: _name,
+      isDirty: () => !listEquals(_values, _saved),
+      onSave: _save,
+      child: Scaffold(
+        key: const ValueKey('profile-editor'),
+        appBar: AppBar(
+          title: Text(
+            p == null
+                ? (widget.kid ? l.profilesAddKid : l.profilesAdd)
+                : l.profilesEdit,
+          ),
         ),
-      ),
-      body: ListView(
-        controller: _scroll,
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left,
-          8,
-          d.pageInsets.right,
-          d.bottomOf(context) + 32,
-        ),
-        children: [
-          Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      ValueListenableBuilder(
-                        valueListenable: _name,
-                        builder: (context, v, _) => ProfileAvatar(
-                          avatar: _avatar,
-                          name: v.text,
-                          size: 56,
-                          kid: _settings.isKid,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('profile-name'),
-                          controller: _name,
-                          focusNode: _nameFocus,
-                          maxLength: 40,
-                          onChanged: (_) {
-                            if (_nameError != null) {
-                              setState(() => _nameError = null);
-                            }
-                          },
-                          decoration: InputDecoration(
-                            labelText: l.profilesName,
-                            hintText: _mayStayUnnamed
-                                ? l.profilesDefaultName
-                                : null,
-                            floatingLabelBehavior: _mayStayUnnamed
-                                ? FloatingLabelBehavior.always
-                                : null,
-                            errorText: _nameError,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ValueListenableBuilder(
-                    valueListenable: _name,
-                    builder: (context, v, _) => AvatarPicker(
-                      value: _avatar,
-                      name: v.text,
-                      onChanged: (a) => setState(() => _avatar = a),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  // TWI-032: the Twitch avatar of the signed-in account
-                  // instead of the colour or picture (they come back when
-                  // it is off).
-                  ?_twitchAvatarSwitch(context),
-                  SettingsSection(
-                    key: const ValueKey('profile-section-just-watch'),
-                    icon: Icons.smart_display_outlined,
-                    title: l.profilesJustWatch,
-                    subtitle: l.profilesJustWatchSectionSubtitle,
-                    children: [
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-just-watch'),
-                        icon: Icons.smart_display_outlined,
-                        title: l.profilesJustWatch,
-                        subtitle: l.profilesJustWatchSubtitle,
-                        value: _justWatch,
-                        onChanged: (v) => setState(() => _justWatch = v),
-                      ),
-                      if (_justWatch)
-                        Padding(
-                          key: const ValueKey('profile-just-watch-no-pin'),
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            l.profilesJustWatchNoPin,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                    ],
-                  ),
-                  // A "just watch" profile has no PIN of its own (UI-047).
-                  if (!_justWatch)
-                    SettingsSection(
-                      key: const ValueKey('profile-section-pin'),
-                      icon: Icons.pin_outlined,
-                      title: l.profilesPinSection,
-                      subtitle: l.profilesPinSectionSubtitle,
+        body: ListView(
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            8,
+            d.pageInsets.right,
+            d.bottomOf(context) + 32,
+          ),
+          children: [
+            Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
                       children: [
-                        SettingsTile(
-                          key: const ValueKey('profile-pin'),
-                          icon: Icons.password,
-                          title: _hasPin
-                              ? l.profilesPinChange
-                              : l.profilesPinSet,
-                          onTap: _setPin,
-                        ),
-                        if (_hasPin)
-                          SettingsTile(
-                            key: const ValueKey('profile-pin-remove'),
-                            icon: Icons.lock_open_outlined,
-                            title: l.profilesPinRemove,
-                            onTap: _removePin,
-                            trailing: const SizedBox.shrink(),
+                        ValueListenableBuilder(
+                          valueListenable: _name,
+                          builder: (context, v, _) => ProfileAvatar(
+                            avatar: _avatar,
+                            name: v.text,
+                            size: 56,
+                            kid: _settings.isKid,
                           ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('profile-name'),
+                            controller: _name,
+                            focusNode: _nameFocus,
+                            maxLength: 40,
+                            onChanged: (_) {
+                              if (_nameError != null) {
+                                setState(() => _nameError = null);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: l.profilesName,
+                              hintText: _mayStayUnnamed
+                                  ? l.profilesDefaultName
+                                  : null,
+                              floatingLabelBehavior: _mayStayUnnamed
+                                  ? FloatingLabelBehavior.always
+                                  : null,
+                              errorText: _nameError,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                  SettingsSection(
-                    key: const ValueKey('profile-section-parental'),
-                    icon: Icons.family_restroom,
-                    title: l.profilesParentalTitle,
-                    subtitle: l.profilesParentalSubtitle,
-                    children: [
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-kid'),
-                        icon: Icons.child_care_outlined,
-                        title: l.profilesKidProfile,
-                        subtitle: l.profilesKidProfileSubtitle,
-                        value: _settings.isKid,
-                        onChanged: _setKid,
+                    const SizedBox(height: 12),
+                    ValueListenableBuilder(
+                      valueListenable: _name,
+                      builder: (context, v, _) => AvatarPicker(
+                        value: _avatar,
+                        name: v.text,
+                        onChanged: (a) => setState(() => _avatar = a),
                       ),
-                      SettingsChoiceTile<int?>(
-                        key: const ValueKey('profile-max-age'),
-                        icon: Icons.eighteen_up_rating_outlined,
-                        title: l.profilesRatingLimit,
-                        hint: l.profilesRatingLimitSubtitle,
-                        value: _settings.maxAge,
-                        options: kProfileAgeLimits,
-                        label: (a) => _ageLabel(l, a),
-                        onChanged: (a) =>
-                            _set(_settings.copyWith(maxAge: () => a)),
-                      ),
-                      SettingsChoiceTile<String>(
-                        key: const ValueKey('profile-country'),
-                        icon: Icons.public,
-                        title: l.profilesRatingCountry,
-                        hint: l.profilesRatingCountrySubtitle,
-                        value: _settings.ratingCountry,
-                        options: kProfileRatingCountries,
-                        label: (c) => _countryLabel(l, c),
-                        onChanged: (c) =>
-                            _set(_settings.copyWith(ratingCountry: c)),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-hide-unrated'),
-                        icon: Icons.help_outline,
-                        title: l.profilesHideUnrated,
-                        subtitle: l.profilesHideUnratedSubtitle,
-                        value: _settings.hideUnrated,
-                        onChanged: (v) =>
-                            _set(_settings.copyWith(hideUnrated: v)),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-hide-artwork'),
-                        icon: Icons.hide_image_outlined,
-                        title: l.profilesHideArtwork,
-                        subtitle: l.profilesHideArtworkSubtitle,
-                        value: _settings.hideArtwork,
-                        onChanged: (v) =>
-                            _set(_settings.copyWith(hideArtwork: v)),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-hide-twitch'),
-                        icon: Icons.live_tv_outlined,
-                        title: l.profilesHideTwitch,
-                        subtitle: l.profilesHideTwitchSubtitle,
-                        value: _effectiveHideTwitch,
-                        onChanged: (v) => setState(() => _hideTwitch = v),
-                      ),
-                      SettingsSwitchTile(
-                        key: const ValueKey('profile-restrict-folders'),
-                        icon: Icons.folder_special_outlined,
-                        title: l.profilesRestrictFolders,
-                        subtitle: l.profilesRestrictFoldersSubtitle,
-                        value: _settings.restrictFolders,
-                        onChanged: (v) =>
-                            _set(_settings.copyWith(restrictFolders: v)),
-                      ),
-                      if (_settings.restrictFolders) ...[
-                        if (_folders.isEmpty)
+                    ),
+                    const SizedBox(height: 16),
+                    // TWI-032: the Twitch avatar of the signed-in account
+                    // instead of the colour or picture (they come back when
+                    // it is off).
+                    ?_twitchAvatarSwitch(context),
+                    SettingsSection(
+                      key: const ValueKey('profile-section-just-watch'),
+                      icon: Icons.smart_display_outlined,
+                      title: l.profilesJustWatch,
+                      subtitle: l.profilesJustWatchSectionSubtitle,
+                      children: [
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-just-watch'),
+                          icon: Icons.smart_display_outlined,
+                          title: l.profilesJustWatch,
+                          subtitle: l.profilesJustWatchSubtitle,
+                          value: _justWatch,
+                          onChanged: (v) => setState(() => _justWatch = v),
+                        ),
+                        if (_justWatch)
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            key: const ValueKey('profile-just-watch-no-pin'),
+                            padding: const EdgeInsets.only(top: 8),
                             child: Text(
-                              l.profilesFoldersEmpty,
+                              l.profilesJustWatchNoPin,
                               style: theme.textTheme.bodySmall,
                             ),
                           ),
-                        for (final f in _folders)
+                      ],
+                    ),
+                    // A "just watch" profile has no PIN of its own (UI-047).
+                    if (!_justWatch)
+                      SettingsSection(
+                        key: const ValueKey('profile-section-pin'),
+                        icon: Icons.pin_outlined,
+                        title: l.profilesPinSection,
+                        subtitle: l.profilesPinSectionSubtitle,
+                        children: [
                           SettingsTile(
-                            key: ValueKey(
-                              'profile-folder-${f.sourceId}-${f.relPath}',
-                            ),
-                            icon: Icons.folder_outlined,
-                            title: _folderLabel(l, f),
-                            trailing: IconButton(
-                              tooltip: l.profilesFolderRemove,
-                              onPressed: () => setState(
-                                () => _folders = [
-                                  for (final e in _folders)
-                                    if (e != f) e,
-                                ],
-                              ),
-                              icon: const Icon(Icons.close),
-                            ),
+                            key: const ValueKey('profile-pin'),
+                            icon: Icons.password,
+                            title: _hasPin
+                                ? l.profilesPinChange
+                                : l.profilesPinSet,
+                            onTap: _setPin,
                           ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            key: const ValueKey('profile-add-folder'),
-                            onPressed: _addFolder,
-                            icon: const Icon(Icons.create_new_folder_outlined),
-                            label: Text(l.profilesFolderAdd),
-                          ),
+                          if (_hasPin)
+                            SettingsTile(
+                              key: const ValueKey('profile-pin-remove'),
+                              icon: Icons.lock_open_outlined,
+                              title: l.profilesPinRemove,
+                              onTap: _removePin,
+                              trailing: const SizedBox.shrink(),
+                            ),
+                        ],
+                      ),
+                    SettingsSection(
+                      key: const ValueKey('profile-section-parental'),
+                      icon: Icons.family_restroom,
+                      title: l.profilesParentalTitle,
+                      subtitle: l.profilesParentalSubtitle,
+                      children: [
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-kid'),
+                          icon: Icons.child_care_outlined,
+                          title: l.profilesKidProfile,
+                          subtitle: l.profilesKidProfileSubtitle,
+                          value: _settings.isKid,
+                          onChanged: _setKid,
                         ),
-                        if (ctl.restricted)
-                          Text(
-                            l.profilesFoldersFromKid,
-                            style: theme.textTheme.bodySmall,
+                        SettingsChoiceTile<int?>(
+                          key: const ValueKey('profile-max-age'),
+                          icon: Icons.eighteen_up_rating_outlined,
+                          title: l.profilesRatingLimit,
+                          hint: l.profilesRatingLimitSubtitle,
+                          value: _settings.maxAge,
+                          options: kProfileAgeLimits,
+                          label: (a) => _ageLabel(l, a),
+                          onChanged: (a) =>
+                              _set(_settings.copyWith(maxAge: () => a)),
+                        ),
+                        SettingsChoiceTile<String>(
+                          key: const ValueKey('profile-country'),
+                          icon: Icons.public,
+                          title: l.profilesRatingCountry,
+                          hint: l.profilesRatingCountrySubtitle,
+                          value: _settings.ratingCountry,
+                          options: kProfileRatingCountries,
+                          label: (c) => _countryLabel(l, c),
+                          onChanged: (c) =>
+                              _set(_settings.copyWith(ratingCountry: c)),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-hide-unrated'),
+                          icon: Icons.help_outline,
+                          title: l.profilesHideUnrated,
+                          subtitle: l.profilesHideUnratedSubtitle,
+                          value: _settings.hideUnrated,
+                          onChanged: (v) =>
+                              _set(_settings.copyWith(hideUnrated: v)),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-hide-artwork'),
+                          icon: Icons.hide_image_outlined,
+                          title: l.profilesHideArtwork,
+                          subtitle: l.profilesHideArtworkSubtitle,
+                          value: _settings.hideArtwork,
+                          onChanged: (v) =>
+                              _set(_settings.copyWith(hideArtwork: v)),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-hide-twitch'),
+                          icon: Icons.live_tv_outlined,
+                          title: l.profilesHideTwitch,
+                          subtitle: l.profilesHideTwitchSubtitle,
+                          value: _effectiveHideTwitch,
+                          onChanged: (v) => setState(() => _hideTwitch = v),
+                        ),
+                        SettingsSwitchTile(
+                          key: const ValueKey('profile-restrict-folders'),
+                          icon: Icons.folder_special_outlined,
+                          title: l.profilesRestrictFolders,
+                          subtitle: l.profilesRestrictFoldersSubtitle,
+                          value: _settings.restrictFolders,
+                          onChanged: (v) =>
+                              _set(_settings.copyWith(restrictFolders: v)),
+                        ),
+                        if (_settings.restrictFolders) ...[
+                          if (_folders.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                l.profilesFoldersEmpty,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          for (final f in _folders)
+                            SettingsTile(
+                              key: ValueKey(
+                                'profile-folder-${f.sourceId}-${f.relPath}',
+                              ),
+                              icon: Icons.folder_outlined,
+                              title: _folderLabel(l, f),
+                              trailing: IconButton(
+                                tooltip: l.profilesFolderRemove,
+                                onPressed: () => setState(
+                                  () => _folders = [
+                                    for (final e in _folders)
+                                      if (e != f) e,
+                                  ],
+                                ),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              key: const ValueKey('profile-add-folder'),
+                              onPressed: _addFolder,
+                              icon: const Icon(
+                                Icons.create_new_folder_outlined,
+                              ),
+                              label: Text(l.profilesFolderAdd),
+                            ),
+                          ),
+                          if (ctl.restricted)
+                            Text(
+                              l.profilesFoldersFromKid,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        FilledButton(
+                          key: const ValueKey('profile-save'),
+                          onPressed: _saving ? null : _save,
+                          child: Text(l.commonSave),
+                        ),
+                        if (canDelete)
+                          OutlinedButton(
+                            key: const ValueKey('profile-delete'),
+                            onPressed: _delete,
+                            child: Text(l.profilesDelete),
                           ),
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      FilledButton(
-                        key: const ValueKey('profile-save'),
-                        onPressed: _saving ? null : _save,
-                        child: Text(l.commonSave),
-                      ),
-                      if (canDelete)
-                        OutlinedButton(
-                          key: const ValueKey('profile-delete'),
-                          onPressed: _delete,
-                          child: Text(l.profilesDelete),
-                        ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -747,15 +778,22 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
       _error = null;
     });
     try {
-      final listing = await _browser.list(source, dir);
-      if (!mounted) return;
-      final folders = [
-        for (final e in listing.entries)
-          if (e.isFolder && !isHiddenName(e.name)) e,
-      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      setState(() => _entries = folders);
+      await for (final listing in _browser.listings(source, dir)) {
+        if (!mounted || _source != source || _dir != dir) return;
+        final folders = [
+          for (final e in listing.entries)
+            if (e.isFolder && !isHiddenName(e.name)) e,
+        ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        setState(() {
+          _entries = folders;
+          // Out of reach is not «no folders inside».
+          _error = folders.isEmpty ? listing.liveError : null;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && _source == source && _dir == dir) {
+        setState(() => _error = e);
+      }
     }
   }
 

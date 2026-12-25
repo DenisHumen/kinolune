@@ -17,8 +17,10 @@ import 'package:flutter/foundation.dart'
 import '../fakes/fake_home_catalog.dart';
 import '../fakes/fake_library.dart';
 import '../integration/library.dart';
+import '../l10n/l10n.dart';
 import '../library/continue_hidden.dart';
 import '../sources/server_family.dart' show ServerFamily;
+import '../widgets/format.dart';
 
 /// What a card of the Continue row is; shown as a type badge.
 enum ContinueKind { movie, episode, twitchVod }
@@ -73,20 +75,33 @@ class ContinueEntry {
 /// `TwitchService.continueEntries` (TWI-013, wired by the shell).
 typedef ContinueSource = Stream<List<ContinueEntry>>;
 
-/// Up Next: the episode after the last finished one of a show.
+/// Up Next: the episode after the last finished one of a show, or the next
+/// title of its franchise once the show is over (META-044).
 class UpNextEntry {
   const UpNextEntry({
     required this.episode,
     required this.show,
     required this.after,
+    this.franchise = false,
   });
 
+  /// What plays: an episode of [show], or [show] itself if it is a movie.
   final LibraryItem episode;
   final LibraryItem show;
+
+  /// Another title of the franchise of what was finished.
+  final bool franchise;
 
   /// When the previous episode was finished.
   final DateTime after;
 }
+
+/// The line under the title of an Up Next card: the episode, or the year of
+/// a movie.
+String? upNextSubtitle(AppLocalizations l, UpNextEntry e) =>
+    e.episode.kind == ItemKind.episode
+    ? '${episodeCode(l, e.episode)} · ${e.episode.title}'
+    : e.episode.year?.toString();
 
 enum HomeShelfKind { recentMovies, recentShows, smart, genre }
 
@@ -195,9 +210,21 @@ class HomeFeed {
   /// subscribes again whenever Home builds it anew (QA-006: when the hero
   /// appears the row moves in the list; a single-subscription source then
   /// failed with "Stream has already been listened to").
-  Stream<List<ContinueEntry>> continueRow({List<ContinueSource>? extra}) {
+  ///
+  /// The core also hands over the next episode of a finished one. That one
+  /// is in the Up Next row (BUG-318); [withNext] leaves it here for a place
+  /// that has no such row.
+  Stream<List<ContinueEntry>> continueRow({
+    List<ContinueSource>? extra,
+    bool withNext = false,
+  }) {
     final all = combineLatestLists([
-      library.continueWatching().asyncMap(_continueEntries),
+      library.continueWatching().asyncMap(
+        (rows) => _continueEntries([
+          for (final r in rows)
+            if (withNext || _started(r.$2)) r,
+        ]),
+      ),
       ...(extra ?? continueSources),
     ]).map((all) => all..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)));
     final hidden = this.hidden;
@@ -271,6 +298,14 @@ class HomeFeed {
         out.add(e);
       }
     }
+    // A title of the franchise that is being watched has its own card.
+    final watched = {for (final s in shows) s.id};
+    final offered = <String>{};
+    out.removeWhere(
+      (e) =>
+          e.franchise &&
+          (watched.contains(e.show.id) || !offered.add(e.show.id)),
+    );
     out.sort((a, b) => b.after.compareTo(a.after));
     return out;
   }
@@ -281,20 +316,43 @@ class HomeFeed {
     Progress? lastP;
     for (final e in episodes) {
       final p = await library.progress(e.id);
-      if (p != null &&
-          (lastP == null || p.updatedAt.isAfter(lastP.updatedAt))) {
+      // Opened and closed at once: not a place to go on from.
+      if (p == null || !(_finished(p) || _started(p))) continue;
+      if (lastP == null || p.updatedAt.isAfter(lastP.updatedAt)) {
         last = e;
         lastP = p;
       }
     }
     // A started episode is in the Continue row.
     if (last == null || lastP == null || !_finished(lastP)) return null;
-    // PLAY-005: the same rule the player uses for its Up Next card.
-    final next = await library.nextEpisode(last.id);
+    // PLAY-005: the same rule the player uses for its Up Next card; episodes
+    // watched before are passed over.
+    var next = await library.nextEpisode(last.id);
+    for (var i = 0; next != null && i < episodes.length; i++) {
+      final p = await library.progress(next.id);
+      if (p == null || !_finished(p)) {
+        if (p != null && _started(p)) return null;
+        return UpNextEntry(episode: next, show: show, after: lastP.updatedAt);
+      }
+      next = await library.nextEpisode(next.id);
+    }
+    // The show is over: what its franchise goes on with (META-044).
+    return next == null ? _franchiseNext(last, lastP) : null;
+  }
+
+  Future<UpNextEntry?> _franchiseNext(LibraryItem last, Progress p) async {
+    if (library is! LibraryFranchises) return null;
+    final next = await (library as LibraryFranchises).franchiseNext(last.id);
     if (next == null) return null;
-    final np = await library.progress(next.id);
-    if (np != null && (np.watched || np.positionMs > 0)) return null;
-    return UpNextEntry(episode: next, show: show, after: lastP.updatedAt);
+    final np = await library.progress(next.play.id);
+    // Started: it is in the Continue row.
+    if (np != null && np.positionMs > 0) return null;
+    return UpNextEntry(
+      episode: next.play,
+      show: next.title,
+      after: p.updatedAt,
+      franchise: true,
+    );
   }
 
   /// Favorites pinned to Home (LIB-010), newest first; empty on a library
@@ -306,6 +364,11 @@ class HomeFeed {
           .map((items) => items.take(rowLimit).toList()),
     _ => Stream.value(const <LibraryItem>[]),
   };
+
+  /// Far enough for the Continue row.
+  static bool _started(Progress p) => p.durationMs > 0
+      ? p.positionMs / p.durationMs >= continueWatchingMin
+      : p.positionMs > 0;
 
   static bool _finished(Progress p) =>
       p.watched ||

@@ -19,6 +19,8 @@ import 'auto_recognition.dart';
 import 'content_kinds.dart';
 import 'disc.dart';
 import 'episode_order.dart';
+import 'franchise.dart';
+import 'hash_dataset.dart';
 import 'item_details.dart';
 import 'library.dart';
 import 'library_labels.dart';
@@ -76,6 +78,7 @@ class RustLibrary
         LibrarySubtitles,
         LibraryOnlineSubtitles,
         LibraryDetails,
+        LibraryTitleFrames,
         LibraryOriginalLanguage,
         LibraryMusic,
         LibraryParts,
@@ -85,6 +88,7 @@ class RustLibrary
         LibraryTrickplay,
         LibraryPreviewFrames,
         LibraryAnimeDb,
+        LibraryHashDataset,
         LibraryTitleTranslation,
         LibraryProfiles,
         LibraryRepairs,
@@ -97,6 +101,7 @@ class RustLibrary
         LibraryLyrics,
         LibraryAiring,
         LibraryLocalPictures,
+        LibraryFranchises,
         LibraryTwitchSources {
   final CoreLibrary _core;
   final String? _tempDir;
@@ -508,6 +513,32 @@ class RustLibrary
     if (_anidbUser != null && _anidbPassword != null && _watchSub != null) {
       _queueFinish();
     }
+  }
+
+  @override
+  Future<int> hashDatasetLength() => _core.hashDatasetLen();
+
+  @override
+  Future<({int records, int matched})> importHashDataset(
+    Uint8List bytes,
+  ) async {
+    final r = await _core.importHashDataset(bytes: bytes);
+    if (r.matched > 0) _notify();
+    return (records: r.records, matched: r.matched);
+  }
+
+  @override
+  Future<void> clearHashDataset() => _core.clearHashDataset();
+
+  @override
+  Future<HashVotes> exportHashVotes() async {
+    final e = await _core.exportHashVotes();
+    return HashVotes(
+      text: e.text,
+      files: e.files,
+      votes: e.votes,
+      open: e.open,
+    );
   }
 
   /// Notices the user has not seen yet (META-011): a file whose name said
@@ -1683,6 +1714,16 @@ class RustLibrary
           ),
       ],
       recognizedByFrames: d.recognizedByFrames,
+      fieldSources: [
+        for (final s in d.fieldSources)
+          FieldSource(
+            field: s.field,
+            provider: s.provider,
+            url: s.url,
+            credit: s.credit,
+            agreed: s.agreed,
+          ),
+      ],
       extras: [for (final e in d.extras) ?_extra(e)],
       tech: t == null
           ? null
@@ -1924,6 +1965,9 @@ class RustLibrary
   }
 
   @override
+  Stream<void> get playlistChanges => dataChanges;
+
+  @override
   Future<List<VideoPlaylist>> playlists() async => [
     for (final p in await _core.playlists()) _playlist(p),
   ];
@@ -2046,6 +2090,10 @@ class RustLibrary
         part.localPath ?? streamUrl(base!, video.sourceId, part.relPath),
     ];
   }
+
+  @override
+  Future<Uint8List?> titleFrame(String itemId) =>
+      _core.titleFrame(itemId: itemId);
 
   @override
   Future<Uint8List?> ownVideoFrame(OwnVideo video) =>
@@ -3332,6 +3380,14 @@ class RustLibrary
       checkedAt: DateTime.fromMillisecondsSinceEpoch(a.checkedAtMs),
       offline: a.offline,
     );
+  }
+
+  @override
+  Future<FranchiseNext?> franchiseNext(String itemId) async {
+    final n = await _core.franchiseNext(itemId: itemId);
+    return n == null
+        ? null
+        : FranchiseNext(title: _item(n.title), play: _item(n.play));
   }
 
   @override

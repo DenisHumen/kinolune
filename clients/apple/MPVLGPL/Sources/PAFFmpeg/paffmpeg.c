@@ -130,6 +130,20 @@ int paff_stream_count(const PAFFInput *in) {
     return (int)in->format->nb_streams;
 }
 
+int paff_chapter_count(const PAFFInput *in) {
+    return (int)in->format->nb_chapters;
+}
+
+bool paff_chapter(const PAFFInput *in, int index, int64_t *start_us, int64_t *end_us, const char **title) {
+    if (index < 0 || index >= (int)in->format->nb_chapters) return false;
+    const AVChapter *c = in->format->chapters[index];
+    *start_us = FFMAX(0, av_rescale_q(c->start, c->time_base, AV_TIME_BASE_Q) - in->start_us);
+    *end_us = c->end == AV_NOPTS_VALUE ? PAFF_NOPTS : av_rescale_q(c->end, c->time_base, AV_TIME_BASE_Q) - in->start_us;
+    const AVDictionaryEntry *tag = av_dict_get(c->metadata, "title", NULL, 0);
+    *title = tag ? tag->value : NULL;
+    return true;
+}
+
 static void put16(uint8_t *p, unsigned v) {
     p[0] = (uint8_t)(v >> 8);
     p[1] = (uint8_t)v;

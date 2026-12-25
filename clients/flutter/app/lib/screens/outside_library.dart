@@ -18,8 +18,8 @@ import 'video_opening.dart';
 /// of the screen, and the music it paused is offered back.
 ///
 /// Such a video has no shared «Продолжить» and no sync; [onProgress] is for
-/// a library that keeps the position itself. [route] opens the player with a
-/// route of its own.
+/// a library that keeps the position itself. [pip] stands in for the system's
+/// picture in picture. [route] opens the player with a route of its own.
 ///
 /// UI-076: a film that still waits for the services gives way. Who has to wait
 /// before calling this (for the address of the video) does it first, see
@@ -30,6 +30,7 @@ Future<void> playOutsideLibrary(
   void Function(int positionMs, int durationMs)? onProgress,
   PlayerEngineFactory? engineFactory,
   Future<UpNextItem?> Function()? loadNext,
+  SystemPip? pip,
   Route<void> Function(WidgetBuilder builder)? route,
   OutsideVideo? video,
 }) async {
@@ -50,8 +51,10 @@ Future<void> playOutsideLibrary(
     await passthrough.prepare();
     if (context.mounted && mine.wanted) {
       Widget player(BuildContext context) => PlayerScreen(
+        filmHaptics: true,
         request: request,
         onProgress: onProgress ?? (_, _) {},
+        pip: pip,
         engineFactory: display.wrap(
           passthrough.wrap(
             engineFactory ??

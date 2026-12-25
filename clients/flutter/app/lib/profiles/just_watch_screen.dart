@@ -209,9 +209,7 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                                 imageUrl:
                                     e.episode.backdropUrl ?? e.show.backdropUrl,
                                 title: e.show.title,
-                                subtitle:
-                                    '${episodeCode(l, e.episode)} · '
-                                    '${e.episode.title}',
+                                subtitle: upNextSubtitle(l, e),
                                 onTap: () => playVideo(context, e.episode),
                               ),
                           ],

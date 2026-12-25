@@ -4,11 +4,17 @@
 // platform, `kinolune://`:
 // * `kinolune://item/<id>` — the page of a library item;
 // * `kinolune://play/<id>` — resume a library item (Watch Next cards);
+// * `kinolune://continue` — resume what was started last (UI-077, Siri and
+//   Shortcuts);
+// * `kinolune://handoff?key=<key>[&t=<ms>&at=<ms>]` — the title another
+//   device of the user hands over (UI-082): its page, or the film where it
+//   was at that time. The key is the same on every device;
 // * `kinolune://channel/<login>` — a Twitch channel's page;
 // * `kinolune://twitch/vod/<id>?t=<ms>` — a Twitch VOD at a position;
 // * `kinolune://twitch/live/<login>` — a channel's live stream (BUG-028:
 //   opens the player without a Twitch sign-in, as the VOD link does);
 // * `kinolune://search?q=<text>` — Search with the query;
+// * `kinolune://downloads` — «Downloads» (UI-078, the menu of the app's icon);
 // * `kinolune://remote/<device>` — the remote of a device that plays
 //   (UI-050, a tap on the Dynamic Island);
 // * `kinolune://oauth?code=…&state=…` — a cloud sign-in coming back
@@ -33,14 +39,20 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../files/library_upload.dart' show openDownloadsScreen;
 import '../integration/library.dart';
+import '../integration/player.dart';
+import '../l10n/l10n.dart';
 import '../remote/remote_ui.dart' show openRemote;
+import '../screens/home_feed.dart' show HomeFeed;
 import '../screens/library_item_menu.dart' show playLibraryItem;
+import '../screens/playback.dart' show playVideo;
 import '../screens/routes.dart';
 import '../screens/search_screen.dart';
 import '../screens/server_setup_screen.dart' show openNewServer;
@@ -54,6 +66,7 @@ import '../sources/server_notice.dart'
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'open_files.dart';
+import 'title_handoff.dart' show isHandoffKey, titleOfHandoffKey;
 
 const kLinkScheme = 'kinolune'; // l10n-ignore
 const _linksChannel = MethodChannel('app.kinolune/links');
@@ -85,6 +98,15 @@ sealed class AppLink {
     switch (u.host) {
       case 'play' when seg.length == 1:
         return PlayLink(seg.first);
+      case 'continue' when seg.isEmpty:
+        return const ContinueLink();
+      case 'handoff' when seg.isEmpty:
+        final key = u.queryParameters['key'] ?? '';
+        if (!isHandoffKey(key)) return null;
+        final t = int.tryParse(u.queryParameters['t'] ?? '');
+        final at = int.tryParse(u.queryParameters['at'] ?? '');
+        final film = t != null && t >= 0 && at != null;
+        return TitleHandoffLink(key, film: film ? (at: at, ms: t) : null);
       case 'item' when seg.length == 1:
         return ItemLink(seg.first);
       case 'channel' when seg.length == 1 && _twitchLogin.hasMatch(seg.first):
@@ -97,9 +119,14 @@ sealed class AppLink {
               seg.first == 'live' &&
               _twitchLogin.hasMatch(seg[1]):
         return TwitchLiveLink(seg[1].toLowerCase());
+      // UI-078: Search itself, from the menu of the app's icon.
+      case 'search' when seg.isEmpty && !u.hasQuery:
+        return const SearchLink('');
       case 'search' when seg.isEmpty:
         final q = (u.queryParameters['q'] ?? '').trim();
         return q.isEmpty ? null : SearchLink(q);
+      case 'downloads' when seg.isEmpty:
+        return const DownloadsLink();
       case 'remote' when seg.length == 1:
         return RemoteLink(seg.first);
       // BUG-072: «Найдено ваше устройство» told while the app was closed.
@@ -195,6 +222,21 @@ class PlayLink extends AppLink {
   final String id;
 }
 
+/// What was started last (UI-077): which one is known only here, behind the
+/// locks.
+class ContinueLink extends AppLink {
+  const ContinueLink();
+}
+
+/// What another device of the user hands over (UI-082): the title [key]
+/// names, and for a film its position `ms` as it was `at` that time (ms since
+/// 1970); without [film] its page.
+class TitleHandoffLink extends AppLink {
+  const TitleHandoffLink(this.key, {this.film});
+  final String key;
+  final ({int ms, int at})? film;
+}
+
 class ItemLink extends AppLink {
   const ItemLink(this.id);
   final String id;
@@ -220,6 +262,11 @@ class TwitchLiveLink extends AppLink {
 class RemoteLink extends AppLink {
   const RemoteLink(this.deviceId);
   final String deviceId;
+}
+
+/// «Downloads» (UI-078).
+class DownloadsLink extends AppLink {
+  const DownloadsLink();
 }
 
 /// Home, where the card joins this device with the others (BUG-072).
@@ -380,6 +427,11 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
     return nav;
   }
 
+  // UI-078: these open in the shell, and the player or a dialog covers it.
+  if (link is SearchLink || link is DownloadsLink) {
+    Navigator.of(shell.context, rootNavigator: true).popUntil((r) => r.isFirst);
+  }
+
   switch (link) {
     case OAuthLink(link: final redirect):
       CloudRedirects.deliver(redirect);
@@ -399,8 +451,25 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       // The user opened a film or a dialog meanwhile: nothing covers it.
       if (wasInFront && !inFront()) return;
       await openRemote(shell.context, services.remote, deviceId);
+    case DownloadsLink():
+      final ctx = homeNav()?.context;
+      if (ctx != null && ctx.mounted) openDownloadsScreen(ctx);
     case FamilyJoinLink():
       homeNav();
+    case ContinueLink():
+      final row = await HomeFeed(
+        services.library,
+        hidden: services.continueHidden,
+      ).continueRow().first;
+      // A Twitch record is not in the library. Nothing started: Home.
+      final item = row.map((e) => e.item).nonNulls.firstOrNull;
+      final ctx = homeNav()?.context;
+      if (item == null || ctx == null || !ctx.mounted) return;
+      await playLibraryItem(ctx, item);
+    case TitleHandoffLink():
+      await _handOver(shell, homeNav, link);
+    case SearchLink(query: ''):
+      shell.openSearch();
     case SearchLink(:final query):
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);
@@ -472,6 +541,135 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
         openItem(ctx, item, show: show);
       }
   }
+}
+
+/// The title [_handOver] opens now; done when its page or player is there.
+Future<void>? _handingOver;
+
+/// UI-082: what another device hands over. One at a time: a second click
+/// there must not put a second player over the first.
+Future<void> _handOver(
+  AppShellState shell,
+  NavigatorState? Function() homeNav,
+  TitleHandoffLink link,
+) async {
+  final services = Services.read(shell.context);
+  while (_handingOver != null) {
+    // The one before may ask which version to play: no answer is needed now.
+    if (services.handoff.playingItemId == null) _closeAll(shell);
+    await _handingOver;
+    if (!shell.mounted) return;
+  }
+  final done = Completer<void>();
+  _handingOver = done.future;
+  void opened() {
+    if (done.isCompleted) return;
+    _handingOver = null;
+    done.complete();
+  }
+
+  try {
+    final item = await titleOfHandoffKey(services.library, link.key);
+    if (!shell.mounted) return;
+    if (item == null) {
+      ScaffoldMessenger.maybeOf(shell.context)?.showSnackBar(
+        SnackBar(
+          key: const ValueKey('handoff-not-here'),
+          content: Text(shell.context.l10n.handoffNotHere),
+        ),
+      );
+      return;
+    }
+    final film = link.film;
+    if (film != null && item.kind != ItemKind.show) {
+      await _playHandedOver(shell, homeNav, item, film, opened);
+      return;
+    }
+    final showId = item.showId;
+    final show = item.kind == ItemKind.episode && showId != null
+        ? await services.library.item(showId)
+        : null;
+    if (!shell.mounted) return;
+    await _leavePlayer(shell);
+    final ctx = homeNav()?.context;
+    if (ctx == null || !ctx.mounted) return;
+    openItem(ctx, item, show: show);
+  } finally {
+    opened();
+  }
+}
+
+/// UI-082: the film [item] goes on where another device had it, unless a
+/// newer position is known here. [opened] is called once its player is there.
+Future<void> _playHandedOver(
+  AppShellState shell,
+  NavigatorState? Function() homeNav,
+  LibraryItem item,
+  ({int ms, int at}) film,
+  void Function() opened,
+) async {
+  final services = Services.read(shell.context);
+  final own = await services.library.progress(item.id);
+  if (!shell.mounted) return;
+  // The clock of the other device may be ahead.
+  var at = math.min(film.at, DateTime.now().millisecondsSinceEpoch);
+  // This file may be a shorter cut.
+  final length = item.durationMs ?? 0;
+  var ms = length > 0 && film.ms >= length ? 0 : film.ms;
+  final ownAt = own?.updatedAt.millisecondsSinceEpoch ?? 0;
+  final newerHere = ownAt > at;
+  final handoff = services.handoff;
+  final engine = handoff.engine;
+  if (engine != null && handoff.playingItemId == item.id) {
+    // It is open here already.
+    if (!newerHere) await engine.seek(Duration(milliseconds: ms));
+    await engine.play();
+    return;
+  }
+  if (newerHere) {
+    ms = resumePositionMs(own);
+    at = ownAt;
+  }
+  await _leavePlayer(shell);
+  final ctx = homeNav()?.context;
+  if (ctx == null || !ctx.mounted) return;
+  void begun() {
+    if (handoff.playingItemId != item.id) return;
+    // The session begins just before the player is built.
+    unawaited(WidgetsBinding.instance.endOfFrame.then((_) => opened()));
+  }
+
+  handoff.session.addListener(begun);
+  try {
+    await playVideo(ctx, item, startPositionMs: ms, positionAtMs: at);
+  } finally {
+    handoff.session.removeListener(begun);
+  }
+}
+
+/// Closes what lies over the shell.
+void _closeAll(AppShellState shell) => Navigator.of(
+  shell.context,
+  rootNavigator: true,
+).popUntil((route) => route.isFirst);
+
+/// Closes the player on screen, if any, and waits until it is gone: it saves
+/// its position and ends its session as it goes.
+Future<void> _leavePlayer(AppShellState shell) async {
+  final open = PlayerScreen.anyOpen;
+  final handoff = Services.read(shell.context).handoff;
+  _closeAll(shell);
+  // [PlayerScreen.anyOpen] is late for a player that is still coming in.
+  bool here() => open.value || handoff.engine != null;
+  if (!here()) return;
+  final gone = Completer<void>();
+  void check() {
+    if (!here() && !gone.isCompleted) gone.complete();
+  }
+
+  final changes = Listenable.merge([open, handoff.session])..addListener(check);
+  await gone.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+  changes.removeListener(check);
 }
 
 /// Links of the desktop: the arguments of the first start ([initial], set by

@@ -31,12 +31,14 @@ import '../sources/discovery.dart';
 import '../sources/server_admin.dart';
 import '../sources/server_notice.dart';
 import '../sources/source_manager.dart';
+import '../sync/device_sync.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 import 'server_compat_notice.dart';
+import 'server_sync_section.dart' show connectServerSync;
 import '../widgets/k_overlays.dart';
 import '../widgets/calm_error.dart';
 
@@ -328,6 +330,18 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     _password = password;
     await _addSource();
     if (mounted) setState(() => _step = ServerSetupStep.folders);
+    unawaited(_connectSync(services.sync, session));
+  }
+
+  /// SYNC-023: a new server syncs this device's family from the start. The
+  /// server's page offers it again if this fails.
+  Future<void> _connectSync(DeviceSync sync, ServerSession session) async {
+    if (!sync.available) return;
+    try {
+      await connectServerSync(sync, session, fingerprint: _probe?.fingerprint);
+    } catch (e) {
+      debugPrint('server sync not connected yet: $e');
+    }
   }
 
   /// Signs this device in to the server as a source (SRV-006): its library

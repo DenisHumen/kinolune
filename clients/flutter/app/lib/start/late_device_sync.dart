@@ -137,6 +137,19 @@ class LateDeviceSync implements DeviceSync {
       (await _late.future).join(input);
 
   @override
+  Future<SyncDevice> connectServer({
+    required String serverId,
+    required String address,
+    String? fingerprint,
+    required String code,
+  }) async => (await _late.future).connectServer(
+    serverId: serverId,
+    address: address,
+    fingerprint: fingerprint,
+    code: code,
+  );
+
+  @override
   Future<void> unpair(String deviceId) async =>
       (await _late.future).unpair(deviceId);
 
