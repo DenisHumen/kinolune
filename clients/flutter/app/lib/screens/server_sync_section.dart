@@ -14,9 +14,10 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/server_admin.dart';
 import '../sync/device_sync.dart';
-import '../theme/kinolune_theme.dart';
 import '../widgets/calm_error.dart';
+import '../widgets/device_art.dart';
 import '../widgets/focusable.dart';
+import '../widgets/thing_row.dart';
 import 'server_setup_screen.dart' show serverErrorText;
 
 /// Makes the server of [session] a device of this family.
@@ -165,48 +166,52 @@ class _ServerSyncSectionState extends State<ServerSyncSection> {
       key: const ValueKey('server-sync'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 28),
-        Text(l.serverSyncTitle, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
+        RowsHeading(l.serverSyncTitle),
         if (server == null) ...[
-          Text(
-            l.serverSyncBody,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: KColors.textSecondary,
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: Text(l.serverSyncBody, style: rowDetailStyle(context)),
           ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: KButton(
-              key: const ValueKey('server-sync-connect'),
-              icon: Icons.sync,
-              label: l.serverSyncConnect,
-              onPressed: _busy ? null : _connect,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: KButton(
+                key: const ValueKey('server-sync-connect'),
+                icon: Icons.sync_rounded,
+                label: l.serverSyncConnect,
+                onPressed: _busy ? null : _connect,
+              ),
             ),
           ),
         ] else
-          Row(
-            children: [
-              Icon(
-                server.online ? Icons.check_circle_outline : Icons.cloud_off,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    server.online ? l.serverSyncOn : l.serverSyncOffline,
-                    key: const ValueKey('server-sync-state'),
-                    style: theme.textTheme.bodyLarge,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+            child: Row(
+              children: [
+                // Who answers is lit, as every device (DSN-054).
+                DeviceArt(
+                  kind: SyncDeviceKind.server,
+                  height: 44,
+                  lit: server.online,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      server.online ? l.serverSyncOn : l.serverSyncOffline,
+                      key: const ValueKey('server-sync-state'),
+                      style: theme.textTheme.bodyLarge,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         if (_error case final e?)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
             child: CalmErrorText(
               e,
               textKey: const ValueKey('server-sync-error'),
