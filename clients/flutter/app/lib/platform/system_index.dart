@@ -127,6 +127,9 @@ class SystemIndex {
 
   bool _on = false;
   StreamSubscription<Object?>? _row;
+
+  /// Posters next to the films are found later (UI-076).
+  StreamSubscription<Object?>? _pictures;
   int? _profile;
 
   /// Grows whenever the work under way must not go on.
@@ -216,6 +219,9 @@ class SystemIndex {
           ];
           _schedule();
         }, onError: (Object e) => debugPrint('System index: $e'));
+    if (services.library case final LibraryLocalPictures l) {
+      _pictures = l.picturesFound.listen((_) => _schedule());
+    }
   }
 
   void _unfollow() {
@@ -223,6 +229,8 @@ class SystemIndex {
     _timer?.cancel();
     unawaited(_row?.cancel());
     _row = null;
+    unawaited(_pictures?.cancel());
+    _pictures = null;
     _have = null;
     _suggested = null;
     _started = const [];

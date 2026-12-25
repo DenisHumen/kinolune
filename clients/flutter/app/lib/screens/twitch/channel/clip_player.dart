@@ -37,6 +37,7 @@ import '../../../twitch/twitch_service.dart';
 import '../../../twitch/webkit_codecs.dart';
 import '../../../widgets/error_boundary.dart';
 import '../../../widgets/settings_tiles.dart' show copyLink;
+import '../../video_opening.dart';
 import '../twitch_embed_desktop.dart' show twitchEmbedCovered;
 import '../twitch_embed_screen.dart'
     show
@@ -128,6 +129,8 @@ bool? clipPageLacksH264(String raw) {
 /// (BUG-065), else the clip embed; without a web view runtime offers it on
 /// Twitch with what to install.
 Future<void> playTwitchClip(BuildContext context, TwitchClip clip) async {
+  // UI-076: before anything is waited for.
+  VideoOpening.drop(forVideo: true);
   final twitch = Services.read(context).twitch;
   final clips = twitch.clipSource;
   if (clips != null &&

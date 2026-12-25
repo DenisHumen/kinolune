@@ -26,6 +26,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
+import '../widgets/local_pictures.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
 import 'music/album_menu.dart';
 import 'music/music_pages.dart';
@@ -273,7 +274,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     return AlbumCard(
                       width: d.albumWidth,
                       seed: 'mix:${m.key}',
-                      artUrl: m.artUrl,
+                      artUrl: coverOf(context, m.artItem, m.artUrl),
                       title: name,
                       subtitle: l.musicTrackCount(m.tracks.length),
                       onTap: () => openTrackList(
@@ -281,7 +282,8 @@ class _MusicScreenState extends State<MusicScreen> {
                         overline: l.musicMixLabel,
                         title: name,
                         tracks: m.tracks,
-                        artUrl: m.artUrl,
+                        artItem: m.artItem,
+                        coverUrl: m.tracks.firstOrNull?.coverUrl,
                         artSeed: 'mix:${m.key}',
                       ),
                     );
@@ -499,7 +501,8 @@ class _MusicScreenState extends State<MusicScreen> {
             overline: overline,
             title: name,
             tracks: g.tracks,
-            artUrl: g.artUrl,
+            artItem: g.artItem,
+            coverUrl: g.tracks.firstOrNull?.coverUrl,
             artSeed: g.artSeed,
           ),
         );

@@ -23,6 +23,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../../widgets/local_pictures.dart';
 import 'album_menu.dart';
 import 'music_play.dart';
 import 'playlist_io.dart';
@@ -51,7 +52,8 @@ void openTrackList(
   required String overline,
   required String title,
   required List<MusicTrack> tracks,
-  String? artUrl,
+  LibraryItem? artItem,
+  String? coverUrl,
   String? artSeed,
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
@@ -59,7 +61,8 @@ void openTrackList(
       overline: overline,
       title: title,
       tracks: tracks,
-      artUrl: artUrl,
+      artItem: artItem,
+      coverUrl: coverUrl,
       artSeed: artSeed ?? title,
     ),
   ),
@@ -142,10 +145,12 @@ Future<void> showTrackMenu(
     origin: position ?? centreOfScreen(context),
     preview: LongPressMenuPreview(
       aspectRatio: 1,
-      art: Artwork(
-        url: track.item.posterUrl ?? track.coverUrl,
-        seed: track.albumId ?? track.id,
-        style: ArtStyle.album,
+      art: Builder(
+        builder: (context) => Artwork(
+          url: posterOf(context, track.item) ?? track.coverUrl,
+          seed: track.albumId ?? track.id,
+          style: ArtStyle.album,
+        ),
       ),
       title: track.title,
       subtitle: [
@@ -363,7 +368,7 @@ class AlbumScreen extends StatelessWidget {
           sliver: SliverToBoxAdapter(
             child: MusicPageHeader(
               art: Artwork(
-                url: album.artUrl,
+                url: coverOf(context, album.artItem, album.artUrl),
                 seed: album.artSeed,
                 style: ArtStyle.album,
               ),
@@ -503,7 +508,7 @@ class ArtistScreen extends StatelessWidget {
             child: MusicPageHeader(
               art: ClipOval(
                 child: Artwork(
-                  url: artist.artUrl,
+                  url: coverOf(context, artist.artItem, artist.artUrl),
                   seed: artist.artSeed,
                   style: ArtStyle.album,
                 ),
@@ -594,7 +599,8 @@ class TrackListScreen extends StatelessWidget {
     required this.title,
     required this.tracks,
     required this.artSeed,
-    this.artUrl,
+    this.artItem,
+    this.coverUrl,
     this.actions = const [],
     this.onRemove,
     this.empty,
@@ -603,7 +609,10 @@ class TrackListScreen extends StatelessWidget {
   final String overline;
   final String title;
   final List<MusicTrack> tracks;
-  final String? artUrl;
+
+  /// The track whose local picture stands on the page, else [coverUrl].
+  final LibraryItem? artItem;
+  final String? coverUrl;
   final String artSeed;
 
   /// More header buttons after Play and Shuffle (a playlist's export…).
@@ -626,7 +635,11 @@ class TrackListScreen extends StatelessWidget {
           padding: musicPagePadding(d, bottom: 20),
           sliver: SliverToBoxAdapter(
             child: MusicPageHeader(
-              art: Artwork(url: artUrl, seed: artSeed, style: ArtStyle.album),
+              art: Artwork(
+                url: posterOf(context, artItem) ?? coverUrl,
+                seed: artSeed,
+                style: ArtStyle.album,
+              ),
               overline: overline,
               title: title,
               facts: [
@@ -795,7 +808,7 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
       },
       title: _playlist.name,
       tracks: tracks,
-      artUrl: tracks.isEmpty ? null : tracks.first.item.posterUrl,
+      artItem: tracks.firstOrNull?.item,
       artSeed: tracks.isEmpty ? _playlist.name : tracks.first.folder,
       onRemove: own ? _removeTrack : null,
       empty: !_loaded

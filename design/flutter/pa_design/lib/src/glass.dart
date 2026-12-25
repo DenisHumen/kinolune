@@ -17,6 +17,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
 
+import 'drops.dart';
 import 'liquid_glass.dart';
 import 'spectral.dart';
 import 'tokens.g.dart';
@@ -279,6 +280,13 @@ class PaGlass extends StatelessWidget {
           blurSigma: sigmaOf(t.blur) * optics.frost,
           saturation: t.saturation,
           tint: t.tint,
+          // Menus, sheets and notices are text over whatever is there: as
+          // solid as without blur until there is one (UI-076). Thin glass
+          // (chips, round buttons) has the veil of the bar: its own tint is
+          // a breath of white, and nothing holds a bright picture back yet.
+          plain: level == PaGlassLevel.thin
+              ? PaGlassDrops.plainOf(context)
+              : t.fallback,
           child: inside,
         ),
       );

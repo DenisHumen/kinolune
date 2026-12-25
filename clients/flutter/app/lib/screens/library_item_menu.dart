@@ -55,6 +55,7 @@ import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
 import '../widgets/k_overlays.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/undo_snack.dart';
 import 'detail_sections.dart' show TechInfoSection;
@@ -254,17 +255,19 @@ Future<void> showLibraryItemMenu(
     onPreviewTap: () =>
         unawaited(_openDetails(context, services.library, item, show)),
     preview: LongPressMenuPreview(
-      art: Artwork(
-        // The art of the card it rose from: an episode without its own
-        // still shows its show's (home_feed, home_screen).
-        url:
-            item.backdropUrl ??
-            show?.backdropUrl ??
-            item.posterUrl ??
-            show?.posterUrl,
-        seed: item.id,
-        style: ArtStyle.backdrop,
-        title: item.title,
+      art: Builder(
+        builder: (context) => Artwork(
+          // The art of the card it rose from: an episode without its own
+          // still shows its show's (home_feed, home_screen).
+          url:
+              item.backdropUrl ??
+              show?.backdropUrl ??
+              posterOf(context, item) ??
+              posterOf(context, show),
+          seed: item.id,
+          style: ArtStyle.backdrop,
+          title: item.title,
+        ),
       ),
       title: item.title,
       subtitle: episode
@@ -330,20 +333,9 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.play:
       await playLibraryItem(context, item);
     case LibraryItemAction.markWatched:
-      await markWatched(
-        services.library,
-        item,
-        server: services.jellyfin,
-        trakt: services.trakt,
-      );
+      await markWatched(services.library, item, services: services);
     case LibraryItemAction.markUnwatched when marks != null:
-      await markUnwatched(
-        services.library,
-        marks,
-        item,
-        server: services.jellyfin,
-        trakt: services.trakt,
-      );
+      await markUnwatched(services.library, marks, item, services: services);
     case LibraryItemAction.favorite when lists != null:
       await setFavorite(context, lists, item, !favorite);
     case LibraryItemAction.playlist when lists != null:
@@ -378,7 +370,7 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.copyLink:
       await _copyLink(context, AppLink.item(item.id));
     case LibraryItemAction.rate when labels != null:
-      await _rate(context, labels, item, rating, trakt);
+      await _rate(context, labels, item, rating);
     case LibraryItemAction.fileInfo when details != null:
       await _showFileInfo(context, details, item);
     case LibraryItemAction.hideContinue when continueAt != null:
@@ -477,9 +469,9 @@ Future<void> _rate(
   LibraryLabels labels,
   LibraryItem item,
   int? current,
-  TraktLink? trakt,
 ) async {
   final l = context.l10n;
+  final services = Services.read(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final picked = await showKDialog<int>(
     context: context,
@@ -497,12 +489,15 @@ Future<void> _rate(
     return;
   }
   Haptics.play(HapticEvent.success);
-  if (trakt?.account.value == null) return;
-  try {
-    await trakt!.setRating(item.id, stars);
-  } catch (e) {
-    debugPrint('Trakt rating of ${item.id} not sent: $e');
-  }
+  await services.tellServers(() async {
+    final trakt = services.trakt;
+    if (trakt?.account.value == null) return;
+    try {
+      await trakt!.setRating(item.id, stars);
+    } catch (e) {
+      debugPrint('Trakt rating of ${item.id} not sent: $e');
+    }
+  });
 }
 
 /// The 1–5 stars of «Оценить»: pops the stars picked, 0 for «Убрать
@@ -929,12 +924,12 @@ Future<void> playLibraryItem(
   }
 }
 
-/// Marks a movie (or every episode of a show) as watched.
+/// Marks a movie (or every episode of a show) as watched, on the servers of
+/// [services] too.
 Future<void> markWatched(
   Library library,
   LibraryItem item, {
-  JellyfinLink? server,
-  TraktLink? trakt,
+  AppServices? services,
 }) async {
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
@@ -951,20 +946,26 @@ Future<void> markWatched(
         watched: true,
       ),
     );
-    // NET-014: a Jellyfin item is marked at the server too.
-    try {
-      await server?.setWatched(t.id, true);
-    } catch (e) {
-      debugPrint('Jellyfin watched mark of ${t.id} not sent: $e');
-    }
-    // SYNC-011: and on Trakt, when signed in.
-    try {
-      await trakt?.setWatched(t.id, true);
-    } catch (e) {
-      debugPrint('Trakt watched mark of ${t.id} not sent: $e');
-    }
+    await _tellWatched(services, t.id, true);
   }
 }
+
+Future<void> _tellWatched(AppServices? services, String id, bool watched) =>
+    services?.tellServers(() async {
+      // NET-014: a Jellyfin item is marked at the server too.
+      try {
+        await services.jellyfin?.setWatched(id, watched);
+      } catch (e) {
+        debugPrint('Jellyfin watched mark of $id not sent: $e');
+      }
+      // SYNC-011: and on Trakt, when signed in; it forgets the plays too.
+      try {
+        await services.trakt?.setWatched(id, watched);
+      } catch (e) {
+        debugPrint('Trakt watched mark of $id not sent: $e');
+      }
+    }) ??
+    Future.value();
 
 /// Clears the watched mark of a movie (or of every episode of a show),
 /// QA-015.
@@ -972,25 +973,13 @@ Future<void> markUnwatched(
   Library library,
   LibraryWatchMarks marks,
   LibraryItem item, {
-  JellyfinLink? server,
-  TraktLink? trakt,
+  AppServices? services,
 }) async {
   final targets = item.kind == ItemKind.show
       ? await library.episodes(item.id).first
       : [item];
   for (final t in targets) {
     await marks.markUnwatched(t.id);
-    // NET-014: a Jellyfin item is unmarked at the server too.
-    try {
-      await server?.setWatched(t.id, false);
-    } catch (e) {
-      debugPrint('Jellyfin unwatched mark of ${t.id} not sent: $e');
-    }
-    // SYNC-011: Trakt forgets the plays too.
-    try {
-      await trakt?.setWatched(t.id, false);
-    } catch (e) {
-      debugPrint('Trakt unwatched mark of ${t.id} not sent: $e');
-    }
+    await _tellWatched(services, t.id, false);
   }
 }

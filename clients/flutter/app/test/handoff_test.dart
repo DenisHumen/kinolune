@@ -6,6 +6,7 @@
 // another device pausing the player (and the Settings switch that turns it
 // off); the "Jump to 41:11?" toast when another device is further along.
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -21,7 +22,7 @@ import 'package:kinolune/sync/device_sync.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show PlayerScreen;
+import 'package:pa_player/pa_player.dart' show AudioPassthrough, PlayerScreen;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -72,6 +73,14 @@ Future<void> _close(WidgetTester t) async {
 
 void main() {
   setUpAll(loadAppFonts);
+  setUp(() {
+    // On a Windows host nobody answers this one in a test (as BUG-137).
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AudioPassthrough.channelName),
+          (_) async => '',
+        );
+  });
 
   testWidgets('Home banner: continue a title the TV plays, from its position', (
     t,

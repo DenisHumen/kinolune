@@ -6,6 +6,7 @@
 // deterministic: the same tracks give the same rows and mixes.
 
 import 'music.dart';
+import 'models.dart';
 
 /// Filter chips of the music library.
 enum MusicChip { downloaded, hiRes, lossless }
@@ -35,6 +36,9 @@ class MusicAlbum {
 
   /// The local cover, else the Cover Art Archive one (META-021).
   String? get artUrl => first.item.posterUrl ?? coverUrl;
+
+  /// The item whose folder [artUrl] is looked for in.
+  LibraryItem get artItem => first.item;
 
   /// Cover Art Archive front cover of the matched release group.
   String? get coverUrl {
@@ -127,6 +131,8 @@ class MusicArtist {
   String? get artUrl => albums.isNotEmpty
       ? albums.first.artUrl
       : (appearsOn.isNotEmpty ? appearsOn.first.artUrl : null);
+  LibraryItem? get artItem =>
+      (albums.firstOrNull ?? appearsOn.firstOrNull)?.artItem;
   String get artSeed => albums.isNotEmpty
       ? albums.first.artSeed
       : (tracks.isNotEmpty ? tracks.first.folder : name);
@@ -158,6 +164,7 @@ class MusicGroup {
   String? get artUrl => tracks.isEmpty
       ? null
       : (tracks.first.item.posterUrl ?? tracks.first.coverUrl);
+  LibraryItem? get artItem => tracks.firstOrNull?.item;
   String get artSeed => tracks.isEmpty ? name : tracks.first.folder;
 }
 

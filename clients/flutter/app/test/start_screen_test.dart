@@ -3,6 +3,7 @@
 // DSN-058: the start screen appears only when the start is slow, never holds
 // the app back and melts into it; Reduce Motion shows the still mark.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -90,6 +91,35 @@ void main() {
     expect(find.byType(StartMark), findsNothing);
     expect(find.text('taps 1'), findsOneWidget, reason: 'the state is kept');
     expect(_App.starts, 1);
+  });
+
+  testWidgets('the mark stays until the first screen has its content', (
+    tester,
+  ) async {
+    Widget? shown;
+    StartScreen.arm(run: (w) => shown = w);
+    await tester.pump(StartScreen.patience);
+    await _load(tester);
+    await tester.pumpWidget(shown!);
+    final ready = Completer<void>();
+    await tester.pumpWidget(
+      StartScreen.over(const _App(), ready: ready.future),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(StartMark), findsOneWidget);
+    // Nobody presses what is not seen yet.
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pump();
+    expect(find.text('taps 0'), findsOneWidget);
+    ready.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pump();
+    expect(find.text('taps 1'), findsOneWidget);
+    await tester.pump(StartScreen.melt);
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(find.byType(StartMark), findsNothing);
   });
 
   testWidgets('an error screen is not covered later', (tester) async {

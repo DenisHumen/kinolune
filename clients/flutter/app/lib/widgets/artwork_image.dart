@@ -11,7 +11,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/foundation.dart'
+    show SynchronousFuture, consolidateHttpClientResponseBytes;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaGlassSettings, PaPerformanceProfile;
@@ -55,7 +56,7 @@ ImageProvider artworkSource(String url, {int? width, ArtworkCache? cache}) {
     // Local art of a network source through the core's stream proxy
     // (LIB-019): already on this device, and its URL carries a per-process
     // token, so the disk cache would only fill up with copies.
-    base = NetworkImage(url);
+    base = LoopbackArtworkImage(url);
   } else if (remote && isTwitchLivePreview(url)) {
     // A live frame (TWI-043): the same URL shows a new picture every few
     // minutes, so it never goes to the disk cache; its URL carries the
@@ -319,6 +320,74 @@ bool isLoopbackUrl(String url) {
   if (!url.startsWith('http://')) return false;
   final host = Uri.tryParse(url)?.host;
   return host == '127.0.0.1' || host == 'localhost' || host == '::1';
+}
+
+/// UI-076: done when the library's network sources are connected (or could
+/// not be). Home is drawn before that; its pictures from those sources wait
+/// here, not in the core's proxy, which serves 16 connections and turns the
+/// next one away. Null: nothing to wait for.
+Future<void>? loopbackArtReady;
+
+/// A picture next to a film of a network source, through the core's stream
+/// proxy. A few at a time: the player needs connections too.
+@immutable
+class LoopbackArtworkImage extends ImageProvider<LoopbackArtworkImage> {
+  const LoopbackArtworkImage(this.url);
+
+  final String url;
+
+  static const connections = 8;
+
+  // A connection nobody uses goes back to the proxy soon.
+  static final _client = HttpClient()
+    ..maxConnectionsPerHost = connections
+    ..idleTimeout = const Duration(seconds: 3);
+
+  @override
+  Future<LoopbackArtworkImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<LoopbackArtworkImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    LoopbackArtworkImage key,
+    ImageDecoderCallback decode,
+  ) => MultiFrameImageStreamCompleter(
+    codec: _load(key, decode),
+    scale: 1,
+    debugLabel: key.url,
+  );
+
+  static Future<ui.Codec> _load(
+    LoopbackArtworkImage key,
+    ImageDecoderCallback decode,
+  ) async {
+    try {
+      if (loopbackArtReady case final ready?) await ready;
+      final request = await _client.getUrl(Uri.parse(key.url));
+      final response = await request.close();
+      if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>();
+        // Not the URL: it has the token of the proxy.
+        throw HttpException('local art: ${response.statusCode}');
+      }
+      final bytes = await consolidateHttpClientResponseBytes(response);
+      return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    } catch (_) {
+      // Asked for again the next time it is shown.
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      rethrow;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is LoopbackArtworkImage && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
+
+  @override
+  String toString() => 'LoopbackArtworkImage';
 }
 
 /// An artwork image from the core's disk cache: a cached file shows at

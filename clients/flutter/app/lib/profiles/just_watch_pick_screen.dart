@@ -18,6 +18,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/named_field.dart';
 import 'profile_flows.dart';
 
@@ -249,7 +250,7 @@ class _PickCard extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 Artwork(
-                  url: item.posterUrl,
+                  url: posterOf(context, item),
                   seed: item.id,
                   style: ArtStyle.poster,
                   title: item.title,

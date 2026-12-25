@@ -208,6 +208,11 @@ class PaGlassDrops extends StatelessWidget {
   /// for the labels (BUG-124).
   static const double veil = .3, plainVeil = .72;
 
+  /// The veil of glass without its lens.
+  static Color plainOf(BuildContext context) => PaGlassSettings.schemeOf(
+        context,
+      ).regular.tint.withValues(alpha: plainVeil);
+
   @override
   Widget build(BuildContext context) {
     if (drops.isEmpty) return child ?? const SizedBox.shrink();
@@ -225,6 +230,9 @@ class PaGlassDrops extends StatelessWidget {
         blurSigma: PaGlass.sigmaOf(t.blur) * optics.frost * p,
         saturation: 1 + (t.saturation - 1) * p,
         tint: t.tint.withValues(alpha: (light ? plainVeil : veil) * p),
+        // Until the lens is there (UI-076) the labels need what they need
+        // without the shader.
+        plain: t.tint.withValues(alpha: plainVeil * p),
         drops: drops,
         blend: blend,
       );

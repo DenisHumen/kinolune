@@ -198,6 +198,7 @@ smb-location  # status text: current server path in the SMB browser
 smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
+source-form-waits  # spinner until the source's client is open (UI-076), cited as ONB-42
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
 title-*  # rebuilds a title page whose title was corrected, not interactive
@@ -258,3 +259,4 @@ twitch-talk-page  # conversation page scaffold
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
+video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40

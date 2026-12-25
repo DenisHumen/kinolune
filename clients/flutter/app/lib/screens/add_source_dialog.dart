@@ -251,37 +251,52 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
             _found = null;
           })
         : null;
+    if (type == null) {
+      return _FormDialog(
+        child: _KindChooser(
+          onPick: (t, [found]) => setState(() {
+            _type = t;
+            _found = found;
+          }),
+        ),
+      );
+    }
     return _FormDialog(
-      child: type == null
-          ? _KindChooser(
-              onPick: (t, [found]) => setState(() {
-                _type = t;
-                _found = found;
-              }),
+      child: _waits
+          ? _WhenJoined(
+              type: type,
+              form: (context) => _form(context, type, back),
+              onBack: back,
             )
-          : type.mediaServer
-          ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
-          : type.plexServer
-          ? PlexSourceForm(discovered: _found, onBack: back)
-          // NET-025: Nextcloud signs in in the browser.
-          : type.nextcloudServer
-          ? NextcloudSourceForm(onBack: back)
-          // SRV-006: the own server signs in with its certificate.
-          : type.ownServer
-          ? KinoluneSourceForm(onBack: back)
-          // NET-017: clouds sign in (browser or MEGA), no address form.
-          : type.cloud
-          ? CloudSourceForm(type: type, onBack: back)
-          // UI-028: SMB step by step (server, sign in, pick the folder).
-          : type == SourceType.smb &&
-                Services.read(context).sourceManager.canBrowseSmb
-          // It focuses the server found on the network itself (BUG-063).
-          ? TvFormFocusOptOut(
-              child: SmbSetupFlow(discovered: _found, onBack: back),
-            )
-          : SourceForm(type: type, discovered: _found, onBack: back),
+          : _form(context, type, back),
     );
   }
+
+  /// Opened while the services were still joining (UI-076).
+  late final bool _waits = !Services.read(context).joined;
+
+  Widget _form(BuildContext context, SourceType type, VoidCallback? back) =>
+      type.mediaServer
+      ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
+      : type.plexServer
+      ? PlexSourceForm(discovered: _found, onBack: back)
+      // NET-025: Nextcloud signs in in the browser.
+      : type.nextcloudServer
+      ? NextcloudSourceForm(onBack: back)
+      // SRV-006: the own server signs in with its certificate.
+      : type.ownServer
+      ? KinoluneSourceForm(onBack: back)
+      // NET-017: clouds sign in (browser or MEGA), no address form.
+      : type.cloud
+      ? CloudSourceForm(type: type, onBack: back)
+      // UI-028: SMB step by step (server, sign in, pick the folder).
+      : type == SourceType.smb &&
+            Services.read(context).sourceManager.canBrowseSmb
+      // It focuses the server found on the network itself (BUG-063).
+      ? TvFormFocusOptOut(
+          child: SmbSetupFlow(discovered: _found, onBack: back),
+        )
+      : SourceForm(type: type, discovered: _found, onBack: back);
 }
 
 class _KindChooser extends StatelessWidget {
@@ -326,6 +341,8 @@ String? sourceKindBadge(
   SourceType t,
 ) {
   if (!SourceType.available.contains(t)) return l.sourcesSoon;
+  // UI-076: not known yet; the form waits for its service.
+  if (!services.joined) return null;
   // SMB everywhere through the core (libsmb2 in the APK, LIB-019); the v0
   // fallback manager cannot create it and says so.
   if (!services.sourceManager.creatableTypes.contains(t)) {
@@ -352,6 +369,51 @@ String? sourceKindBadge(
     return l.sourcesUnavailableReduced;
   }
   return null;
+}
+
+/// The form of a source whose client opens after the first screen (UI-076):
+/// waits for it, and says so when this build has none after all.
+class _WhenJoined extends StatelessWidget {
+  const _WhenJoined({required this.type, required this.form, this.onBack});
+
+  final SourceType type;
+  final WidgetBuilder form;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final services = Services.of(context);
+    final badge = sourceKindBadge(l, services, type);
+    if (services.joined && badge == null) return form(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DialogTitle(sourceTypeLabel(l, type), onBack: onBack),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          child: Center(
+            child: badge == null
+                ? const CircularProgressIndicator(
+                    key: ValueKey('source-form-waits'),
+                  )
+                : Text(badge),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l.commonCancel),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Sources found on the network ("On this network", NET-020), then every
@@ -385,7 +447,8 @@ class _SourceKindListState extends State<SourceKindList> {
 
   @override
   Widget build(BuildContext context) {
-    final services = Services.read(context);
+    // UI-076: what this build can add is known when the services joined.
+    final services = Services.of(context);
     final discovered = _found ??= services.discovery.watch();
     final l = context.l10n;
     final theme = Theme.of(context);

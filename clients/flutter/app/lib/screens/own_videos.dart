@@ -16,6 +16,7 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../profiles/grown_ups_only.dart';
 import '../services/app_services.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import 'sources_screen.dart';
 import '../widgets/focusable.dart';
@@ -66,12 +67,16 @@ Future<void> playOwnVideo(
 ) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final uris = await kinds.ownVideoPlayUris(video);
+  final playing = OutsideVideo(context);
+  final uris = await kinds.ownVideoPlayUris(video).onError((Object e, st) {
+    playing.ended(played: false);
+    return Error.throwWithStackTrace(e, st);
+  });
   if (uris.isEmpty) {
     messenger?.showSnackBar(SnackBar(content: Text(l.browserCannotPlay)));
-    return;
+    return playing.ended(played: false);
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return playing.ended(played: false);
   await playOutsideLibrary(
     context,
     PlayRequest(
@@ -79,6 +84,7 @@ Future<void> playOwnVideo(
       title: video.title,
       durationMs: video.durationMs,
     ),
+    video: playing,
   );
 }
 
@@ -93,7 +99,8 @@ class _OwnVideosLoader extends StatefulWidget {
   State<_OwnVideosLoader> createState() => _OwnVideosLoaderState();
 }
 
-class _OwnVideosLoaderState extends State<_OwnVideosLoader> {
+class _OwnVideosLoaderState extends State<_OwnVideosLoader>
+    with FirstFramePart {
   List<OwnVideo>? _videos;
   StreamSubscription<void>? _sub;
   StreamSubscription<void>? _personalSub;
@@ -132,6 +139,7 @@ class _OwnVideosLoaderState extends State<_OwnVideosLoader> {
     } catch (_) {
       // The library closed meanwhile: keep what is shown.
     }
+    partRead();
   }
 
   @override
