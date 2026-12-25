@@ -392,7 +392,12 @@ void main() {
 
   test('a waiting download says why (BUG-357)', () {
     const kept = OfflineSettings(reserveBytes: 10 * 1000 * 1000 * 1000);
-    String text(String lang, String why, [OfflineSettings s = kept]) {
+    String text(
+      String lang,
+      String why, [
+      OfflineSettings s = kept,
+      OfflineState state = OfflineState.waiting,
+    ]) {
       final locale = Locale(lang);
       return offlineStateText(
         lookupAppLocalizations(locale),
@@ -400,7 +405,7 @@ void main() {
         OfflineDownload(
           itemId: 'm1',
           title: 'Arrival',
-          state: OfflineState.waiting,
+          state: state,
           waitingFor: why,
         ),
         s,
@@ -421,6 +426,10 @@ void main() {
     expect(text('en', 'disk_unavailable'), 'The disk is not connected');
     expect(text('en', 'limit'), 'Queued');
     expect(text('en', 'network'), 'Waiting for Wi-Fi');
+    // What the core says once the user paused it, whatever it waited for.
+    expect(text('en', 'user', kept, OfflineState.paused), 'Paused');
+    expect(text('ru', 'user', kept, OfflineState.paused), 'Пауза');
+    expect(text('uk', 'user', kept, OfflineState.paused), 'Пауза');
   });
 
   testWidgets('the page tells what is kept free and asks while a download '
