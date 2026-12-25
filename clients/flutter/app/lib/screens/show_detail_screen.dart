@@ -1491,26 +1491,31 @@ class _EpisodeCard extends StatelessWidget {
     );
 
     final overview = e.overview;
+    final times = [
+      formatRuntime(l, e.durationMs),
+      if (started != null) formatRemaining(l, started),
+    ].where((s) => s.isNotEmpty).toList();
     Widget text() => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // BUG-386: the row is named after the number and the title; under
+        // the name only what it has not said yet.
         Text(
-          [
-            code,
-            formatRuntime(l, e.durationMs),
-            if (started != null) formatRemaining(l, started),
-          ].where((s) => s.isNotEmpty).join('  ·  '),
+          [code, ...times].join('  ·  '),
+          semanticsLabel: times.join(', '),
           style: theme.textTheme.labelSmall,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 2),
-        Text(
-          e.title,
-          style: theme.textTheme.titleMedium,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        ExcludeSemantics(
+          child: Text(
+            e.title,
+            style: theme.textTheme.titleMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         if (overview != null && overview.isNotEmpty) ...[
           const SizedBox(height: 4),
