@@ -55,6 +55,9 @@ pipewire-pulseaudio
 pipewire-alsa
 wireplumber
 alsa-sof-firmware
+# The start sound (DIST-045): aplay and amixer, a window for its switch
+alsa-utils
+kdialog
 
 # TV remote over HDMI-CEC (cec-ctl), rights to gamepads
 v4l-utils

@@ -1,0 +1,225 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MPL-2.0
+# Kinolune OS Desktop (DIST-045): play the start sound, once per start of the
+# machine, or stay silent. Run by kinolune-start-sound.service as soon as a sound
+# card appears. Nothing waits for it and it never fails: the journal says why it
+# was silent (journalctl -u kinolune-start-sound).
+#
+# It talks to ALSA itself: PipeWire belongs to the session of the user, which
+# opens later. PipeWire must not find the card busy, or it takes the output for
+# a broken one. So the sound does not begin once a session is open, and
+# WirePlumber waits for the lock below (wireplumber.service.d/10-kinolune-start-sound.conf).
+#
+# KL_ROOT and KL_PCM: another root and another output for the test.
+set -uo pipefail
+shopt -s nullglob
+root="${KL_ROOT:-}"
+run="${root}/run/kinolune-start-sound"
+state="${root}/var/lib/kinolune-start-sound"
+sound="${root}/usr/share/kinolune-os/start-sound.wav"
+
+# The picture of the boot screen (distro/branding/plymouth), ms: the length of
+# its loop, and when in it the light appears on the moon and starts to flood it.
+# Change them together with the picture.
+LOOP=8000
+LIGHTS=(400 3400)
+MAX_WAIT=2000     # further away than this: do not wait for the light
+MIN_LEAD=200      # silence first: a TV needs a moment to open its sound
+MAX_UPTIME=90000  # a card plugged in later is not a start of the machine
+CARD_WAIT=15      # tenths of a second for the TV to answer over HDMI
+# What WirePlumber gives an output nobody has turned up or down yet (0.4 cubed).
+DEFAULT_GAIN=0.064
+
+silent() { echo "silent: $*"; exit 0; }
+uptime_ms() {
+    local up
+    read -r up _ < "${root}/proc/uptime"
+    up="${up/./}0"
+    echo "$((10#${up}))"
+}
+first_line() { # of a plain file; a pipe planted there would block
+    local line=""
+    [[ -f "$1" ]] && read -r line 2>/dev/null < "$1"
+    printf '%s' "${line}"
+}
+
+mkdir -p "${run}" "${state}"
+[[ ! -e "${run}/done" ]] || silent "already decided in this start"
+: > "${run}/done"
+
+# --- a start by a person, or a restart for an update? ---
+# The deployment of ostree this system runs. After an update, and after the way
+# back from one, it is not the one of the last start. A new one has to pass the
+# health check first (greenboot/green.d): until then the machine may restart by
+# itself again, in the middle of the night.
+deployment=""
+read -ra words < "${root}/proc/cmdline"
+for word in "${words[@]}"; do
+    [[ "${word}" == ostree=* ]] && deployment="$(basename "$(readlink "${root}${word#ostree=}" || echo "${word#ostree=}")")"
+done
+last="$(first_line "${state}/last")"
+healthy="$(first_line "${state}/healthy")"
+if [[ "${last}" != "${deployment}" ]]; then
+    printf '%s\n' "${deployment}" > "${state}/last.new" && mv -f "${state}/last.new" "${state}/last"
+fi
+[[ -z "${last}" || "${last}" == "${deployment}" ]] || silent "the first start after an update"
+[[ -z "${healthy}" || "${healthy}" == "${deployment}" ]] || silent "the update has not passed the health check yet"
+
+# --- switched off? ---
+! grep -qsx 'KINOLUNE_START_SOUND=no' "${root}/etc/kinolune/session.conf" || silent "KINOLUNE_START_SOUND=no in session.conf"
+newest=""
+for home in "${root}"/var/home/*/; do
+    [[ "$(first_line "${home}.local/state/kinolune-session/start-sound")" != off ]] || silent "switched off in the settings"
+    # Volume, mute and the chosen output, as WirePlumber remembers them; 0.6 has a folder of its own.
+    for f in "${home}".local/state/wireplumber/{,0.*/}default-{routes,nodes}; do
+        [[ -f "${f}" && (-z "${newest}" || "${f}" -nt "${newest}") ]] && newest="${f}"
+    done
+done
+
+# --- too late? ---
+exec 9> "${run}/lock"
+flock 9
+(($(uptime_ms) < MAX_UPTIME)) || silent "the sound card came long after the start"
+sessions=("${root}"/run/user/[1-9]*)
+((${#sessions[@]} == 0)) || silent "a session is open already"
+
+# --- which output ---
+sink="" routes="${newest%/*}/default-routes" nodes="${newest%/*}/default-nodes"
+[[ ! -f "${nodes}" ]] || sink="$(sed -n 's/^default\.configured\.audio\.sink=//p' "${nodes}" | head -n 1)"
+want="" bus="" index=0
+case "${sink}" in
+    bluez*) silent "the chosen output is Bluetooth" ;;
+    alsa_output.*)
+        [[ "${sink,,}" == *hdmi* ]] && want=hdmi || want=analog
+        [[ "${sink}" =~ pci-([0-9a-f]{4})_([0-9a-f]{2})_([0-9a-f]{2}\.[0-7]) ]] && bus="${BASH_REMATCH[1]}:${BASH_REMATCH[2]}:${BASH_REMATCH[3]}"
+        [[ "${sink}" == *usb-* ]] && bus=usb
+        if [[ "${sink}" =~ hdmi-.*-extra([0-9]+) ]]; then
+            index="${BASH_REMATCH[1]}"
+        elif [[ "${sink}" =~ HDMI([1-9]) ]]; then
+            index="$((BASH_REMATCH[1] - 1))"
+        fi
+        ;;
+esac
+
+outputs() { # "hdmi|analog CARD DEVICE BUS on|off" for every output with speakers
+    local id name rest card device path place kind on
+    while IFS=: read -r id name rest; do
+        [[ "${rest}" == *playback* ]] || continue
+        card="$((10#${id%-*}))" device="$((10#${id#*-}))" on=on
+        case "${name}" in
+            *HDMI* | *DisplayPort*)
+                kind=hdmi
+                amixer -c "${card}" contents 2>/dev/null | awk -v dev="${device}" '
+                    /iface=/ { jack = $0 ~ ("HDMI/DP, ?pcm=" dev " Jack") }
+                    jack && /: values=on/ { found = 1 }
+                    END { exit !found }' || on=off
+                ;;
+            *Digital* | *IEC958* | *S/PDIF* | *Loopback*) continue ;;
+            *) kind=analog ;;
+        esac
+        path="$(readlink -f "${root}/sys/class/sound/card${card}/device")"
+        place=other
+        if [[ "${path}" == */usb[0-9]* ]]; then
+            place=usb
+        elif [[ "${path}" =~ .*([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]) ]]; then
+            place="${BASH_REMATCH[1]}"
+        fi
+        echo "${kind} ${card} ${device} ${place} ${on}"
+    done < "${root}/proc/asound/pcm"
+}
+choose() { # the chosen output if it is there, else the first of its kind
+    awk -v want="$1" -v bus="${bus}" -v nth="${index}" '
+        $1 != want { next }
+        $4 == bus && n++ == nth && $5 == "on" { exact = $0 }
+        $5 == "on" && $4 == bus && !near { near = $0 }
+        $5 == "on" && !any { any = $0 }
+        END { print exact ? exact : near ? near : any }' <<< "${list}"
+}
+
+# The kind that was chosen; without a choice the TV comes first, then speakers.
+picked=""
+for ((i = 0; ; i++)); do
+    list="$(outputs 2>/dev/null)"
+    picked="$(choose "${want:-hdmi}")"
+    [[ -z "${picked}" ]] || break
+    if ((i >= CARD_WAIT)); then
+        [[ "${want}" == analog ]] && other=hdmi || other=analog
+        picked="$(choose "${other}")"
+        break
+    fi
+    sleep 0.1
+done
+[[ -n "${picked}" ]] || silent "no output with a screen or speakers"
+read -r kind card device place _ <<< "${picked}"
+
+# --- muted, and how loud ---
+# Speakers have their volume in the card, and alsa-restore has just set it.
+# HDMI has none: PipeWire turns the sound down itself, so this does the same.
+# Otherwise the start would be far louder than every film after it.
+gain=1
+[[ "${kind}" == hdmi ]] && gain="${DEFAULT_GAIN}"
+if [[ -f "${routes}" ]]; then
+    case "${place}" in
+        usb) tag="alsa_card.usb-" ;;
+        other) tag="alsa_card." ;;
+        *) tag="alsa_card.pci-${place//:/_}" ;;
+    esac
+    read -r muted loud < <(awk -v tag="${tag}" -v kind="${kind}" '
+        index($0, tag) != 1 { next }
+        {
+            key = substr($0, 1, index($0, "=") - 1); value = substr($0, length(key) + 2)
+            if (key !~ /:output:/ || (tolower(key) ~ /hdmi/) != (kind == "hdmi")) next
+            if (kind != "hdmi" && value ~ /"eld": *"/) next
+            if (value ~ /"mute": *true/) muted = 1
+            if (match(value, /"channelVolumes": *\[[^]]*/)) {
+                list = substr(value, RSTART, RLENGTH); sub(/.*\[/, "", list)
+                n = split(list, v, ","); for (i = 1; i <= n; i++) if (v[i] + 0 > max) max = v[i] + 0
+                seen = 1
+            }
+        }
+        END { print muted + 0, seen ? sprintf("%.4f", max > 1 ? 1 : max) : "-" }' "${routes}")
+    [[ "${muted}" != 1 ]] || silent "the sound was muted"
+    [[ "${kind}" == hdmi && "${loud}" != - ]] && gain="${loud}"
+fi
+[[ "${gain}" != 0.0000 ]] || silent "the volume was at zero"
+
+# --- in step with the picture ---
+# Its clock starts with plymouthd. Without a picture, or with the light too far
+# away, the sound begins at once.
+lead="${MIN_LEAD}"
+for comm in "${root}"/proc/[0-9]*/comm; do
+    [[ "$(first_line "${comm}")" == plymouthd ]] || continue
+    stat="$(first_line "${comm%comm}stat")"
+    read -ra fields <<< "${stat##*) }"
+    phase="$((($(uptime_ms) - fields[19] * 10) % LOOP))"
+    for light in "${LIGHTS[@]}" "$((LIGHTS[0] + LOOP))"; do
+        wait="$((light - phase))"
+        if ((wait >= MIN_LEAD)); then
+            ((wait > MAX_WAIT)) || lead="${wait}"
+            break
+        fi
+    done
+    break
+done
+
+# --- play ---
+cat > "${run}/asound.conf" << CONF
+</usr/share/alsa/alsa.conf>
+pcm.kinolune_start {
+    type plug
+    slave.pcm {
+        type route
+        slave { pcm "${KL_PCM:-plughw:${card},${device}}" channels 2 }
+        ttable { 0.0 ${gain} 1.1 ${gain} }
+    }
+}
+CONF
+echo "playing on ${kind} ${card},${device}, gain ${gain}, after ${lead} ms"
+# The silence before the light is part of the stream: the card counts it, and the
+# TV has time to wake up. 192 bytes are a millisecond, 44 the header of the file.
+{
+    head -c "$((lead * 192))" /dev/zero
+    tail -c +45 "${sound}"
+} | ALSA_CONFIG_PATH="${run}/asound.conf" timeout 12 aplay -q -D kinolune_start -t raw -f S16_LE -r 48000 -c 2 ||
+    silent "aplay did not finish"
+exit 0

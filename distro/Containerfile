@@ -197,6 +197,7 @@ ARG ALPHA_SIGNATURE_POLICY=auto
 
 RUN set -eux; \
     chmod 0755 /usr/libexec/alpha/* /usr/libexec/kinolune/* /usr/bin/kinolune-session-select \
+        /usr/bin/kinolune-start-sound /usr/lib/greenboot/green.d/*_kinolune_*.sh \
         /usr/lib/greenboot/check/*/*_kinolune_*.sh /usr/lib/greenboot/red.d/*_kinolune_*.sh; \
     chmod -R go-w /etc/ssh/sshd_config.d; \
     rm -f /usr/share/alpha/keys/.gitkeep; \
@@ -235,7 +236,7 @@ RUN set -eux; \
     systemctl --global mask plasma-ksplash.service; \
     systemctl --global preset kinolune-keyring.service; \
     systemctl set-default graphical.target; \
-    systemctl preset plasmalogin.service kinolune-session-user.service NetworkManager.service bluetooth.service \
+    systemctl preset plasmalogin.service kinolune-session-user.service kinolune-start-sound.service NetworkManager.service bluetooth.service \
         avahi-daemon.service firewalld.service chronyd.service sshd.service \
         alpha-updated.service alpha-updated.socket alpha-updated-session.socket \
         alpha-var-restore.service alpha-ssh-firstboot.service \

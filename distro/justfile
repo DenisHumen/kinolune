@@ -65,6 +65,7 @@ desktop-image tag="localhost/alpha-os-desktop:dev":
 # Rules of the launcher session with stand-ins for the compositors (seconds, no VM), and the generated theme
 desktop-test:
     desktop/tests/session-test.sh
+    desktop/tests/start-sound-test.sh
     python3 desktop/theme/generate.py --check
 
 # Desktop edition in QEMU with a virtual screen: TV mode, switching, crashes, update, rollback (~90 min)
