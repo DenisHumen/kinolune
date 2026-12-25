@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr};
@@ -18,8 +19,12 @@ use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
 
 use crate::{
-    ALPN, CONNECT_TIMEOUT, Error, NodeKey, Options, Relays, bind, parse_node, parse_relay,
+    ALPN, CONNECT_TIMEOUT, Error, Gate, NodeKey, Options, Refusal, Relays, bind, parse_node,
+    parse_relay, watch_relay,
 };
+
+/// How long a direct way is tried while the relay is refused.
+const DIRECT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Opens tunnels to servers by node id. Blocking (ADR-0013): it runs its
 /// own small runtime.
@@ -32,6 +37,8 @@ pub struct IrohTunnel {
     /// With a fixed key: one endpoint per relay, shared by its tunnels (a
     /// relay keeps one connection per node).
     endpoints: Mutex<HashMap<String, Endpoint>>,
+    /// With a fixed key: whether the relay refuses this node for now.
+    gate: Arc<Gate>,
 }
 
 /// The runtime, shut down without waiting when the last user goes (a
@@ -72,6 +79,7 @@ impl IrohTunnel {
             runtime: Arc::new(Rt(Some(runtime))),
             key: None,
             endpoints: Mutex::new(HashMap::new()),
+            gate: Arc::default(),
         })
     }
 
@@ -92,6 +100,17 @@ impl IrohTunnel {
     #[must_use]
     pub fn node_id(&self) -> Option<String> {
         self.key.as_ref().map(NodeKey::node_id)
+    }
+
+    /// The account backend said that the relay does not serve this node for
+    /// `pause`: it is not asked before, only known direct ways are tried.
+    pub fn refuse(&self, why: Refusal, pause: Duration) {
+        self.gate.refuse(why, pause);
+    }
+
+    /// The account backend said that the relay serves this node.
+    pub fn admit(&self) {
+        self.gate.admit();
     }
 
     /// The endpoint for tunnels through `relay`: a fresh random one, or
@@ -126,7 +145,10 @@ impl IrohTunnel {
                 endpoint.close().await;
                 Ok(kept)
             }
-            None => Ok(endpoint),
+            None => {
+                watch_relay(&endpoint, options, &self.gate)?;
+                Ok(endpoint)
+            }
         }
     }
 
@@ -154,20 +176,39 @@ impl IrohTunnel {
             _ => String::new(),
         };
         let endpoint = self.endpoint(&relay_key, &options).await?;
-        let connection = dial(&endpoint, &addr).await?;
+        let connection = dial(&endpoint, &addr, &self.gate).await?;
         Ok(Shared {
             endpoint,
             addr,
+            gate: Arc::clone(&self.gate),
             connection: Mutex::new(connection),
         })
     }
 }
 
-async fn dial(endpoint: &Endpoint, addr: &EndpointAddr) -> Result<Connection, Error> {
-    match tokio::time::timeout(CONNECT_TIMEOUT, endpoint.connect(addr.clone(), ALPN)).await {
-        Ok(Ok(connection)) => Ok(connection),
-        Ok(Err(e)) => Err(Error::Connect(e.to_string())),
-        Err(_) => Err(Error::Connect("timed out".into())),
+/// Connects to `addr`. While the relay refuses this node ([`Gate`]) only
+/// direct ways the endpoint knows are tried, and briefly.
+async fn dial(endpoint: &Endpoint, addr: &EndpointAddr, gate: &Gate) -> Result<Connection, Error> {
+    if gate.refused().is_none() {
+        let connect = tokio::time::timeout(CONNECT_TIMEOUT, endpoint.connect(addr.clone(), ALPN));
+        tokio::select! {
+            connected = connect => match connected {
+                Ok(Ok(connection)) => return Ok(connection),
+                Ok(Err(e)) => return Err(Error::Connect(e.to_string())),
+                Err(_) => return Err(Error::Connect("timed out".into())),
+            },
+            _ = gate.wait_refused() => {}
+        }
+    }
+    let direct = endpoint.connect(EndpointAddr::new(addr.id), ALPN);
+    match (
+        tokio::time::timeout(DIRECT_TIMEOUT, direct).await,
+        gate.refused(),
+    ) {
+        (Ok(Ok(connection)), _) => Ok(connection),
+        (_, Some(why)) => Err(Error::Refused(why)),
+        (Ok(Err(e)), None) => Err(Error::Connect(e.to_string())),
+        (Err(_), None) => Err(Error::Connect("timed out".into())),
     }
 }
 
@@ -175,6 +216,7 @@ async fn dial(endpoint: &Endpoint, addr: &EndpointAddr) -> Result<Connection, Er
 struct Shared {
     endpoint: Endpoint,
     addr: EndpointAddr,
+    gate: Arc<Gate>,
     connection: Mutex<Connection>,
 }
 
@@ -189,7 +231,7 @@ impl Shared {
             return Ok(connection);
         }
         tracing::debug!("remote: connection lost, connecting again");
-        let fresh = dial(&self.endpoint, &self.addr).await?;
+        let fresh = dial(&self.endpoint, &self.addr, &self.gate).await?;
         *self.connection.lock().expect("not poisoned") = fresh.clone();
         Ok(fresh)
     }

@@ -447,6 +447,11 @@ enum SourceErrorCode {
   /// A folder of the library lies in this one (BUG-234).
   holdsAdded,
 
+  /// Our relay, the only way left to the own server, is used up for now
+  /// (BUG-349).
+  relayLimitReached,
+  relayFull,
+
   /// The backend is missing on this device (e.g. libsmb2 not installed).
   unsupported,
 
@@ -508,6 +513,9 @@ const _kindTexts = <(String, SourceErrorCode)>[
 ];
 
 const _specificTexts = <(String, SourceErrorCode)>[
+  // Our relay's own codes in "source unavailable: …" (BUG-349).
+  ('relay_limit_reached', SourceErrorCode.relayLimitReached), // l10n-ignore
+  ('relay_full', SourceErrorCode.relayFull), // l10n-ignore
   ('host key changed', SourceErrorCode.hostKeyChanged), // l10n-ignore
   ('rsa keys are turned off', SourceErrorCode.rsaDisabled), // l10n-ignore
   // `pa_vfs_smb::SHARE_NOT_FOUND` (UI-028): a "not found" of the share.

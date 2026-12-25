@@ -143,6 +143,8 @@ ErrorFix sourceErrorFix(SourceErrorCode code) => switch (code) {
   SourceErrorCode.holdsAdded ||
   SourceErrorCode.notIndexable => ErrorFix.editSource,
   SourceErrorCode.unreachable ||
+  SourceErrorCode.relayLimitReached ||
+  SourceErrorCode.relayFull ||
   SourceErrorCode.timedOut ||
   SourceErrorCode.secretStore ||
   SourceErrorCode.secretStoreLocked ||

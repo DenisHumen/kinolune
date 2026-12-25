@@ -26,9 +26,10 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+use pa_cloud::kinolune::{RELAY_FULL, RELAY_LIMIT_REACHED};
 use pa_remote::access::{
-    self, Access, Direct, Lan, Reach, Relay, Relayed, RemoteAccess, Route, Target, Transport,
-    Tunnel,
+    self, Access, AccessError, Direct, Lan, Reach, Relay, Relayed, RemoteAccess, Route, Target,
+    Transport, Tunnel,
 };
 use pa_remote::model::ServerRemote;
 use pa_remote::{Client, Config, Trust};
@@ -199,6 +200,11 @@ pub enum RemoteProblem {
     PlusInactive,
     /// This build of the app cannot open tunnels.
     NoTunnel,
+    /// Our relay is the only way left, and the account used up its traffic
+    /// of the month there.
+    RelayLimitReached,
+    /// The same, used up by all subscribers together.
+    RelayFull,
     /// Every way was tried and failed.
     Unreachable(String),
 }
@@ -206,7 +212,7 @@ pub enum RemoteProblem {
 impl RemoteProblem {
     /// Stable name for the app: `off`, `not_learned`, `server_off`,
     /// `no_path`, `no_server_relay`, `plus_inactive`, `no_tunnel`,
-    /// `unreachable`.
+    /// `relay_limit_reached`, `relay_full`, `unreachable`.
     #[must_use]
     pub fn code(&self) -> &'static str {
         match self {
@@ -217,7 +223,26 @@ impl RemoteProblem {
             Self::NoServerRelay => "no_server_relay",
             Self::PlusInactive => "plus_inactive",
             Self::NoTunnel => "no_tunnel",
+            Self::RelayLimitReached => RELAY_LIMIT_REACHED,
+            Self::RelayFull => RELAY_FULL,
             Self::Unreachable(_) => "unreachable",
+        }
+    }
+
+    /// What it means that no way worked: a used up relay of ours says so
+    /// (BUG-349), so the person does not look for a fault at home.
+    fn of(e: &AccessError) -> Self {
+        let ours = match e {
+            AccessError::Unreachable(tries) => tries
+                .iter()
+                .find(|(t, _)| *t == Transport::OurRelay)
+                .map(|(_, why)| why.as_str()),
+            _ => None,
+        };
+        match ours {
+            Some(RELAY_LIMIT_REACHED) => Self::RelayLimitReached,
+            Some(RELAY_FULL) => Self::RelayFull,
+            _ => Self::Unreachable(e.to_string()),
         }
     }
 
@@ -636,7 +661,7 @@ impl SourceManager {
                     remember(id, None);
                     status.route = None;
                     if status.problem.is_none() {
-                        status.problem = Some(RemoteProblem::Unreachable(e.to_string()));
+                        status.problem = Some(RemoteProblem::of(&e));
                     }
                 }
             }
@@ -701,6 +726,30 @@ mod tests {
         );
         assert_eq!(p.problem, Some(RemoteProblem::Off));
         assert_eq!(p.access.usable(&p.target), [Transport::Lan]);
+    }
+
+    #[test]
+    fn a_used_up_relay_is_not_a_server_that_does_not_answer() {
+        let tried = |why: &str| {
+            AccessError::Unreachable(vec![
+                (Transport::Lan, "timed out".into()),
+                (Transport::OurRelay, why.into()),
+            ])
+        };
+        let limit = RemoteProblem::of(&tried("relay_limit_reached"));
+        assert_eq!(limit, RemoteProblem::RelayLimitReached);
+        assert_eq!(limit.code(), "relay_limit_reached");
+        assert_eq!(limit.detail(), None);
+        let full = RemoteProblem::of(&tried("relay_full"));
+        assert_eq!(full, RemoteProblem::RelayFull);
+        assert_eq!(full.code(), "relay_full");
+        assert_eq!(RemoteProblem::of(&tried("timed out")).code(), "unreachable");
+        // Another relay's words are not ours.
+        let other =
+            AccessError::Unreachable(vec![(Transport::Relay, "relay_limit_reached".into())]);
+        assert_eq!(RemoteProblem::of(&other).code(), "unreachable");
+        // The error of a source carries the code: the app reads it there.
+        assert!(tried("relay_full").to_string().contains("relay_full"));
     }
 
     #[test]
