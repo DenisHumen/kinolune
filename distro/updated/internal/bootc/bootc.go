@@ -162,18 +162,25 @@ func ParseStatus(data []byte) (*Host, error) {
 
 // Available returns the update found by the last `bootc upgrade --check`
 // that is neither booted nor already staged, or nil.
+//
+// bootc records what a check found on the image it pulled last: on the
+// staged one when something is staged, on the booted one otherwise. With an
+// update waiting, the record of the booted image is that same update, or an
+// older one, and says nothing about newer versions (BUG-380).
 func (h *Host) Available() *ImageStatus {
 	b := h.Status.Booted
-	if b == nil || b.CachedUpdate == nil || b.CachedUpdate.ImageDigest == "" {
+	if b == nil {
 		return nil
 	}
-	if b.CachedUpdate.ImageDigest == b.Digest() {
+	from := b
+	if h.Status.Staged != nil {
+		from = h.Status.Staged
+	}
+	c := from.CachedUpdate
+	if c == nil || c.ImageDigest == "" || c.ImageDigest == b.Digest() || c.ImageDigest == h.Status.Staged.Digest() {
 		return nil
 	}
-	if h.Status.Staged.Digest() == b.CachedUpdate.ImageDigest {
-		return nil
-	}
-	return b.CachedUpdate
+	return c
 }
 
 // Client wraps the bootc operations used by alpha-updated.
