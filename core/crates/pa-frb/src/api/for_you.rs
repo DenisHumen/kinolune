@@ -70,6 +70,9 @@ pub struct CoreForYouReason {
     pub titles: u32,
     /// Director, actor: there is a show among them.
     pub series: bool,
+    /// Items it speaks of. If one of them may no longer be seen (it became
+    /// personal media), the reason must not be shown either.
+    pub about: Vec<String>,
 }
 
 impl From<c::Why> for CoreForYouReason {
@@ -84,6 +87,7 @@ impl From<c::Why> for CoreForYouReason {
             name: w.name,
             titles: 0,
             series: false,
+            about: w.about.iter().map(ToString::to_string).collect(),
         };
         match w.reason {
             Reason::Time { genre, part, days } => {
@@ -289,7 +293,9 @@ mod tests {
                 days: Some(Days::Weekends),
             },
             name: None,
+            about: vec![c::ItemRef::Movie(7)],
         });
+        assert_eq!(r.about, ["m7"]);
         assert_eq!(r.kind, CoreForYouReasonKind::Time);
         assert_eq!(r.genre.as_deref(), Some("science_fiction"));
         assert_eq!(r.day_part.as_deref(), Some("night"));

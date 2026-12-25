@@ -34295,8 +34295,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreForYouReason dco_decode_core_for_you_reason(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return CoreForYouReason(
       kind: dco_decode_core_for_you_reason_kind(arr[0]),
       genre: dco_decode_opt_String(arr[1]),
@@ -34306,6 +34306,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: dco_decode_opt_String(arr[5]),
       titles: dco_decode_u_32(arr[6]),
       series: dco_decode_bool(arr[7]),
+      about: dco_decode_list_String(arr[8]),
     );
   }
 
@@ -43501,6 +43502,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_opt_String(deserializer);
     var var_titles = sse_decode_u_32(deserializer);
     var var_series = sse_decode_bool(deserializer);
+    var var_about = sse_decode_list_String(deserializer);
     return CoreForYouReason(
       kind: var_kind,
       genre: var_genre,
@@ -43510,6 +43512,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: var_name,
       titles: var_titles,
       series: var_series,
+      about: var_about,
     );
   }
 
@@ -55093,6 +55096,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.name, serializer);
     sse_encode_u_32(self.titles, serializer);
     sse_encode_bool(self.series, serializer);
+    sse_encode_list_String(self.about, serializer);
   }
 
   @protected

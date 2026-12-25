@@ -39187,6 +39187,7 @@ impl SseDecode for crate::api::for_you::CoreForYouReason {
         let mut var_name = <Option<String>>::sse_decode(deserializer);
         let mut var_titles = <u32>::sse_decode(deserializer);
         let mut var_series = <bool>::sse_decode(deserializer);
+        let mut var_about = <Vec<String>>::sse_decode(deserializer);
         return crate::api::for_you::CoreForYouReason {
             kind: var_kind,
             genre: var_genre,
@@ -39196,6 +39197,7 @@ impl SseDecode for crate::api::for_you::CoreForYouReason {
             name: var_name,
             titles: var_titles,
             series: var_series,
+            about: var_about,
         };
     }
 }
@@ -53547,6 +53549,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::for_you::CoreForYouReason {
             self.name.into_into_dart().into_dart(),
             self.titles.into_into_dart().into_dart(),
             self.series.into_into_dart().into_dart(),
+            self.about.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -62565,6 +62568,7 @@ impl SseEncode for crate::api::for_you::CoreForYouReason {
         <Option<String>>::sse_encode(self.name, serializer);
         <u32>::sse_encode(self.titles, serializer);
         <bool>::sse_encode(self.series, serializer);
+        <Vec<String>>::sse_encode(self.about, serializer);
     }
 }
 

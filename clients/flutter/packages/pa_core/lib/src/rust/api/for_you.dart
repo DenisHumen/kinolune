@@ -75,6 +75,10 @@ class CoreForYouReason {
   /// Director, actor: there is a show among them.
   final bool series;
 
+  /// Items it speaks of. If one of them may no longer be seen (it became
+  /// personal media), the reason must not be shown either.
+  final List<String> about;
+
   const CoreForYouReason({
     required this.kind,
     this.genre,
@@ -84,6 +88,7 @@ class CoreForYouReason {
     this.name,
     required this.titles,
     required this.series,
+    required this.about,
   });
 
   @override
@@ -95,7 +100,8 @@ class CoreForYouReason {
       holiday.hashCode ^
       name.hashCode ^
       titles.hashCode ^
-      series.hashCode;
+      series.hashCode ^
+      about.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -109,7 +115,8 @@ class CoreForYouReason {
           holiday == other.holiday &&
           name == other.name &&
           titles == other.titles &&
-          series == other.series;
+          series == other.series &&
+          about == other.about;
 }
 
 /// What a reason says; the app has the words.

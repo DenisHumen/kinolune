@@ -49,6 +49,7 @@ class ForYouReason {
     this.name,
     this.titles = 0,
     this.series = false,
+    this.about = const [],
   });
 
   final ForYouReasonKind kind;
@@ -70,6 +71,11 @@ class ForYouReason {
   /// There is a show among them.
   final bool series;
 
+  /// Items it speaks of. If one of them may no longer be seen (it became
+  /// personal media), the reason must not be shown either.
+  final List<String> about;
+
+  /// Two reasons that say the same are the same, whatever is behind them.
   @override
   bool operator ==(Object other) =>
       other is ForYouReason &&
@@ -208,4 +214,5 @@ ForYouReason? forYouReasonOf(CoreForYouReason? r) => r == null
         name: r.name,
         titles: r.titles,
         series: r.series,
+        about: r.about,
       );
