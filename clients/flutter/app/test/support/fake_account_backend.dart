@@ -64,6 +64,13 @@ class FakeAccountServer {
   /// any JSON value; null: the backend sends none).
   Object? userCode = 'BCDF-GHJK';
 
+  /// SUB-040: `GET v1/auth/providers`; null: a backend that does not know
+  /// the question.
+  List<String>? offered = ['google'];
+
+  /// Polls that fail first: an HTTP status, or 0 for a cut connection.
+  final failedPolls = <int>[];
+
   // --- SUB-033: devices, request proofs, claims, paid services ---------------
 
   /// `purchase_ref` of the account (null: the backend sends none).
@@ -268,6 +275,18 @@ class FakeAccountServer {
           unawaited(res.done.whenComplete(() => eventStreams.remove(res)));
           return;
         }
+      case ('GET', 'v1/auth/providers') when offered != null:
+        json(200, {'providers': offered});
+      case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser')
+          when !(offered ?? ['apple', 'google']).contains(path.split('/')[2]):
+        json(503, {'error': 'provider_disabled'});
+      case ('POST', 'v1/auth/browser/poll') when failedPolls.isNotEmpty:
+        final status = failedPolls.removeAt(0);
+        if (status == 0) {
+          (await res.detachSocket(writeHeaders: false)).destroy();
+          return;
+        }
+        json(status, {'error': 'unavailable'});
       case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser'):
         json(200, {
           'request_id': 'req-1',
