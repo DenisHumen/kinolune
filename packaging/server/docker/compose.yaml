@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Kinolune server in Docker Compose (SRV-018, SRV-020). The easy way is one
-# command that needs no file at all (packaging/server/install-server.sh,
+# command that needs no file at all (https://kinolune.com/install.sh,
 # docs/user/en/13-server.md); this file is for those who keep their services in Compose.
 # In an empty folder:
 #
@@ -40,6 +40,20 @@ services:
     # UDP 5353 multicast), which does not cross a bridge network, and it sees
     # the real addresses of your devices (only the home network is let in).
     network_mode: host
+    # The fewest rights: no root (uid 10001 in the image), no capabilities,
+    # nothing writable but the volumes below.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     environment:
       ALPHA_MEDIA_LOG: info
       # ALPHA_MEDIA_LISTEN: 0.0.0.0:8487
@@ -56,7 +70,7 @@ services:
     # Intel/AMD hardware video (VA-API): uncomment to pass the GPU and let the
     # server user into the host groups that own /dev/dri (`ls -ln /dev/dri`).
     # Off by default: Compose refuses to start when /dev/dri does not exist
-    # (a NAS or VPS without a GPU), and the server does not transcode yet.
+    # (a NAS or VPS without a GPU).
     # devices:
     #   - /dev/dri:/dev/dri
     # group_add:
