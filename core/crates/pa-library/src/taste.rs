@@ -26,6 +26,8 @@
 //! of LIB-032 stay empty in the library database until a migration drops
 //! them.
 
+#[cfg(target_vendor = "apple")]
+mod apple;
 pub mod genres;
 pub mod reasons;
 pub mod score;

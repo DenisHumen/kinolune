@@ -177,6 +177,13 @@ impl TasteStore {
     pub fn open(path: &Path) -> Result<Self, Error> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| io(&e))?;
+            // Android has a rule in its manifest for this.
+            #[cfg(target_vendor = "apple")]
+            if !super::apple::keep_out_of_backups(dir) {
+                // No journal rather than one that ends up in iCloud.
+                let e = std::io::Error::other("the folder stays in the system backups");
+                return Err(io(&e));
+            }
         }
         match Self::try_open(path) {
             Ok(store) => Ok(store),
