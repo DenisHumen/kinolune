@@ -1053,6 +1053,84 @@ class StreamWaiting extends StatelessWidget {
   );
 }
 
+/// The page of a phone goes into the dark under the round «Back» that floats
+/// in its corner, as it does under the bar of a computer: once it is
+/// scrolled nothing of it, glass least of all, runs through the button.
+class UnderBack extends StatefulWidget {
+  const UnderBack({super.key, required this.child});
+
+  /// The scroll of the page.
+  final Widget child;
+
+  @override
+  State<UnderBack> createState() => _UnderBackState();
+}
+
+class _UnderBackState extends State<UnderBack> {
+  final _over = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _over.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.metrics.axis == Axis.vertical && n.depth == 0) {
+      _over.value = n.metrics.pixels > 24;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final floats =
+        !KDensity.of(context).isTv &&
+        BarBack.maybeOf(context) == null &&
+        Navigator.of(context).canPop();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: widget.child,
+        ),
+        if (floats)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: MediaQuery.paddingOf(context).top + 92,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _over,
+                builder: (context, on, child) => AnimatedOpacity(
+                  opacity: on ? 1 : 0,
+                  duration: PaMotion.of(context).normal,
+                  child: child,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      // Eased by hand, as under the bar.
+                      colors: [
+                        for (final a in const [1.0, .96, .82, .5, .2, .0])
+                          KColors.bgBase.withValues(alpha: a),
+                      ],
+                      stops: const [0, .45, .62, .78, .9, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// A page opened from another one, without a large picture: «Back» in its
 /// usual place, the name as the large line with its quiet actions, then the
 /// content. The words keep to a measure on a wide window where [measure] says
@@ -1133,16 +1211,18 @@ class StreamPage extends StatelessWidget {
       body: FocusScope(
         child: DetailPageBody(
           child: measure == null
-              ? list
+              ? UnderBack(child: list)
               : LayoutBuilder(
                   builder: (context, box) {
                     final side = ((box.maxWidth - measure!) / 2).clamp(
                       0.0,
                       double.infinity,
                     );
-                    return Padding(
-                      padding: EdgeInsets.symmetric(horizontal: side),
-                      child: list,
+                    return UnderBack(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: side),
+                        child: list,
+                      ),
                     );
                   },
                 ),

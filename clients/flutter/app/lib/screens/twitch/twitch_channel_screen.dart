@@ -355,17 +355,19 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
       TwitchChannelTab.about => ChannelAboutTab(data: data),
     };
 
-    return ListView(
-      padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
-      children: [
-        header,
-        KeyedSubtree(
-          key: ValueKey('twitch-channel-body-${_tab.name}'),
-          child: body,
-        ),
-        const SizedBox(height: 16),
-        const TwitchAttribution(),
-      ],
+    return UnderBack(
+      child: ListView(
+        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
+        children: [
+          header,
+          KeyedSubtree(
+            key: ValueKey('twitch-channel-body-${_tab.name}'),
+            child: body,
+          ),
+          const SizedBox(height: 16),
+          const TwitchAttribution(),
+        ],
+      ),
     );
   }
 }
