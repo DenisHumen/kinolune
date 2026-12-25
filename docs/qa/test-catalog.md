@@ -806,7 +806,7 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | MUS-16 | Сетка «Альбомы» и «Артисты» в медиатеке: нажать карточку → страница альбома / артиста | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | MUS-111 | Крупный альбом на «Главной» (`music-hero`): последний прослушанный (или добавленный), его обложка освещает страницу; «Слушать» (`music-hero-play`) → играет, обложка (`cover-hero-art`) → страница альбома, долгое нажатие → меню альбома. ТВ: альбом под пультом занимает крупное место и меняет свет страницы | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 
-Снимки страниц — `test/listening_screenshots_test.dart`. Автотесты: MUS-04, MUS-06, MUS-09, MUS-11, MUS-16 — `test/music_golden_test.dart` (phone, tablet, desktop, tv); MUS-12 — `test/music_golden_test.dart` (desktop).
+Снимки страниц — `test/listening_screenshots_test.dart`. Автотесты: MUS-04, MUS-06, MUS-09, MUS-11, MUS-16 — `test/music_golden_test.dart` (phone, tablet, desktop, tv); MUS-12 — `test/music_golden_test.dart` (desktop). Полёт обложки, крупный альбом под пультом (в том числе удалённый), очередь и кнопка устройств на ТВ, обложки плейлистов — `test/listening_test.dart`.
 
 ### Альбом, артист, список треков
 
