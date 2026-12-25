@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_source_files.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/features/music/music_queue_store.dart';
 import 'package:kinolune/files/files_screen.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/notices/in_app_notices.dart';
@@ -158,6 +159,54 @@ void main() {
         t.getRect(_key('files-upload')).top,
         greaterThanOrEqualTo(upload.top),
       );
+    });
+  }
+
+  for (final (name, ff, size) in [
+    ('desktop', FormFactor.desktop, const Size(1280, 900)),
+    ('tablet', FormFactor.desktop, const Size(820, 1180)),
+    ('phone', FormFactor.phone, const Size(390, 844)),
+  ]) {
+    testWidgets('with the mini player too, $name', (t) async {
+      final (s, source) = await _app(t, ff, size);
+      final tracks = await libraryMusic(s.library).musicTracks().first;
+      await s.music.play([musicRequest(tracks.first)]);
+      await settle(t);
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      await _files(t, source, on: shell.navigatorOf(Section.settings)!.context);
+      s.notices.post(_notice);
+      await settle(t);
+      await capture(t, 'files-with-the-card-and-music-$name');
+      final card = t.getRect(_card);
+      final bar = t.getRect(_key('now-playing-bar'));
+      final upload = t.getRect(_key('files-upload'));
+      expect(card.overlaps(bar), isFalse);
+      expect(upload.overlaps(card), isFalse);
+      expect(upload.overlaps(bar), isFalse);
+      expect(_key('files-upload').hitTestable(), findsOneWidget);
+
+      final list = t
+          .state<ScrollableState>(
+            find.descendant(
+              of: _key('files-list'),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      list.jumpTo(list.maxScrollExtent);
+      await settle(t);
+      list.jumpTo(list.maxScrollExtent);
+      await settle(t);
+      expect(_key('files-menu-Folder 39').hitTestable(), findsOneWidget);
+
+      // The music stops: the card and the button come down together.
+      s.music.pause();
+      await s.music.stop();
+      await settle(t);
+      expect(_key('now-playing-bar'), findsNothing);
+      expect(t.getRect(_card).top, greaterThan(card.top));
+      expect(t.getRect(_key('files-upload')).top, greaterThan(upload.top));
+      expect(_key('files-upload').hitTestable(), findsOneWidget);
     });
   }
 

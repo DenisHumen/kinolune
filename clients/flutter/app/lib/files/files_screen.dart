@@ -504,7 +504,7 @@ class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
           d.pageInsets.left - 8,
           0,
           d.pageInsets.right - 8,
-          96 + noticeRoom,
+          96 + MediaQuery.paddingOf(context).bottom + noticeRoom,
         ),
         itemCount: entries.length,
         itemBuilder: (_, i) => _row(entries[i], desktop),

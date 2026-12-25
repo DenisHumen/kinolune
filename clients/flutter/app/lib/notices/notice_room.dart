@@ -43,11 +43,13 @@ mixin NoticeRoomPage<T extends StatefulWidget> on State<T> {
   double _bottom = 0;
   ValueNotifier<double?>? _mini;
 
-  /// What the card takes at the bottom of this page now.
+  /// What the card takes at the bottom of this page now, with the mini
+  /// player under it.
   double get noticeRoom {
     final card = NoticeRoom.card.value;
-    return card > 0 && NoticeRoom._open.contains(this)
-        ? card + NoticeRoom.gap
+    final bottom = NoticeRoom.bottom.value;
+    return card > 0 && bottom != null && NoticeRoom._open.contains(this)
+        ? card + bottom - _bottom
         : 0;
   }
 
@@ -57,6 +59,7 @@ mixin NoticeRoomPage<T extends StatefulWidget> on State<T> {
   void initState() {
     super.initState();
     NoticeRoom.card.addListener(_onCard);
+    NoticeRoom.bottom.addListener(_onCard);
   }
 
   @override
@@ -81,6 +84,7 @@ mixin NoticeRoomPage<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     NoticeRoom.card.removeListener(_onCard);
+    NoticeRoom.bottom.removeListener(_onCard);
     _mini?.removeListener(NoticeRoom._sync);
     NoticeRoom._open.remove(this);
     NoticeRoom._sync();
