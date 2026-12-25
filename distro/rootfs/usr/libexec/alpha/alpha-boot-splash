@@ -50,9 +50,13 @@ sed -i -e 's/^NAME=.*/NAME="Kinolune OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Ki
 kver="$(basename "$(find /usr/lib/modules -mindepth 1 -maxdepth 1 -type d | head -1)")"
 image="/usr/lib/modules/${kver}/initramfs.img"
 before="$(stat -c %s "${image}")"
+# /root is a link into /var, which is empty in an image; dracut wants to copy it.
+made=0
+[[ -e /var/roothome ]] || { mkdir -m 0700 /var/roothome; made=1; }
 FONTCONFIG_FILE="${fonts}/fonts.conf" DRACUT_NO_XATTR=1 \
     dracut --force --no-hostonly --reproducible --add plymouth --kver "${kver}" "${image}"
 chmod 0600 "${image}"
+[[ "${made}" == 0 ]] || rmdir /var/roothome
 
 # A theme that did not get in would be noticed only as a black screen on somebody's computer.
 files="$(lsinitrd "${image}" 2>/dev/null)"
