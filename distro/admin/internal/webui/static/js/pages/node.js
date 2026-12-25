@@ -10,7 +10,7 @@ import {
   alert, button, buildDate, bytes, caption, chart, confirmDialog, copyButton, currentLang, date, dateTime, dialog,
   duration, empty, errText, errorBox, field, formDialog, h, icon, kv, lamp, linkButton, menuButton, meter, num,
   objectHeader, panel, percent, rate, select, settingRow, skeleton, spinner, status, t, table, tabs, tag,
-  tasks, tn, toast, when, driveName, driveWord, has, isPhone, poolWord,
+  tasks, tn, toast, when, driveName, driveWord, has, isPhone, poolWord, updErrText,
 } from '../ui.js';
 
 const RELEASES_URL = 'https://github.com/DenisHumen/kinolune/releases';
@@ -902,7 +902,7 @@ function updatePanels(ctx, main, s, error, guard) {
     la ? [t('upd.last_apply'), [rawVersion(la), dateTime(la.at), resultWord(la.result)].filter(Boolean).join(' · ')] : null,
   ]);
 
-  const errAlert = u.last_error ? alert('bad', `${opName(u.last_error.op)}: ${u.last_error.message || ''}`) : null;
+  const errAlert = u.last_error ? alert('bad', `${opName(u.last_error.op)}: ${updErrText(u.last_error)}`) : null;
   if (errAlert) errAlert.setAttribute('data-testid', 'upd-error');
 
   const notes = (u.rollout && u.rollout.notes) || {};

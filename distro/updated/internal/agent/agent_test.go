@@ -225,6 +225,7 @@ func TestApplyNowFromAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.a.Wait()
+	// Behind the lock first: a plain `bootc upgrade` installs whatever is there.
 	if !e.called("upgrade --check") || !e.called("upgrade --download-only") || !e.called("upgrade --from-downloaded") || e.called("upgrade") {
 		t.Fatalf("calls %v", e.fb.CallList())
 	}

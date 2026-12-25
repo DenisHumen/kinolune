@@ -362,6 +362,8 @@ class ServerOsUpdate {
     this.previousVersion,
     this.operation,
     this.error,
+    this.errorCode,
+    this.errorVersion,
     this.installLater = false,
     this.lastCheck,
     this.channel = 'stable',
@@ -384,6 +386,11 @@ class ServerOsUpdate {
 
   /// Why the last operation failed, as the system says it.
   final String? error;
+
+  /// The agent's code when the failure is told in the person's language
+  /// (`version-replaced`, `version-withdrawn`), and the version it is about.
+  final String? errorCode;
+  final String? errorVersion;
 
   /// It will be installed in the next maintenance window.
   final bool installLater;

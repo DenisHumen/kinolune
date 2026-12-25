@@ -149,7 +149,7 @@ func writeError(w http.ResponseWriter, err error) {
 		code, status = "busy", http.StatusConflict
 	case errors.Is(err, agent.ErrInvalid):
 		code, status = "bad_request", http.StatusBadRequest
-	case errors.Is(err, agent.ErrNoUpdate), errors.Is(err, agent.ErrNoRollback), errors.Is(err, agent.ErrOlder):
+	case errors.Is(err, agent.ErrNoUpdate), errors.Is(err, agent.ErrNoRollback):
 		code, status = "conflict", http.StatusConflict
 	case errors.Is(err, agent.ErrHalted):
 		code, status = "halted", http.StatusConflict

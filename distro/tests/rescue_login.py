@@ -142,6 +142,28 @@ s.close()
 s.stop()
 ok("Ctrl+D goes on with the usual start")
 
+# The keys that end a program: a slip of the hand must not leave a dead screen.
+s = Screen("rescue")
+s.wait("Administrator: ")
+for key in "\x03\x1c\x1a":
+    s.type("ann" + key)  # the half of a name goes away with it
+s.type("anna\n")
+s.wait("Password: ")
+for key in "\x03\x1c\x1a":
+    s.type("half" + key)
+s.type(PW + "\n")
+s.wait("bootc rollback")
+s.type("\n")
+s.type("sleep 300; echo STOPPED-$((40 + 2))\n")  # the shell itself has Ctrl+C again
+time.sleep(1)
+s.type("\x03")
+s.type("echo AFTER-$((40 + 2))\n")
+if "STOPPED-42" in s.wait("AFTER-42"):
+    sys.exit("FAIL: Ctrl+C in the shell went on with the line")
+s.shell()
+s.stop()
+ok("Ctrl+C, Ctrl+\\ and Ctrl+Z do not end the login; in the shell Ctrl+C works")
+
 # A backslash, spaces at the ends and letters outside ASCII are part of the password.
 for hard in (r" a\b\\ $HOME `id` '\"  ", "Пароль-їжак-1"):
     sh("chpasswd", stdin=f"anna:{hard}\n")

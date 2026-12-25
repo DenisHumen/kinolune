@@ -72,6 +72,9 @@ func TestAnOlderBuildInTheChannelIsNeverInstalledByItself(t *testing.T) {
 	if err := e.apply(); err == nil || e.fb.Booted() != v1.Digest {
 		t.Fatalf("err %v, booted %s", err, e.fb.Booted())
 	}
+	if le := e.status().Update.LastError; le.Code != CodeOlder || le.Version != november.Version {
+		t.Fatalf("%+v", le)
+	}
 	// A real update comes: everything goes on as usual.
 	e.fb.Publish(ref, december)
 	e.nights(1)
