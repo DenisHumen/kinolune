@@ -57,7 +57,7 @@ gh pr create --draft --title "feat(sync): add HLC clock and LWW merge [CORE-012]
 - **Заголовок PR:** `<type>(<scope>): <summary> [<ID>]`. Его проверяет CI (`dco.yml`): ID задачи обязателен для `feat`, `perf`, `refactor`, `test`, `ci`, `build`; для `fix`, `chore`, `docs`, `revert` и scope `deps` (Dependabot) — по желанию. Scope — имя workstream в нижнем регистре (`core`, `net`, `lib`, `meta`, `play`, `play-and`, `play-apl`, `play-dsk`, `ui`, `tv`, `sync`, `srv`, `mus`, `twi`, `dist`, `dsn`, `pkg`, `qa`, `docs`, `legal`, `site`, `comm`, `repo`, `ci`).
 - **ROADMAP:** в том же PR отметьте чекбокс своей задачи (`- [ ]` → `- [x]`). Меняйте только строку своей задачи; новую работу добавляйте новой задачей в конец своего раздела.
 - **Свои каталоги:** меняйте каталоги своего workstream (§0.4). Нужна правка в чужом — минимальная и с пометкой в PR, либо отдельная задача.
-- **Небольшие PR:** ориентир — до ~400 строк рукописного кода. Перед мержем — rebase на `main`, зелёный CI. PR сливаются через squash merge после ревью владельца (CODEOWNERS).
+- **Небольшие PR:** ориентир — до ~400 строк рукописного кода. Перед мержем — зелёный CI; обновлять ветку от `main` нужно только при конфликте. PR сливаются через squash merge после ревью владельца (CODEOWNERS).
 
 ## Developer Certificate of Origin (DCO)
 

@@ -41,6 +41,8 @@ on:
       - "tools/ci/test_twitch_canary_issue.py"
       - "tools/ci/flutter_drive_watchdog.py"
       - "tools/ci/test_flutter_drive_watchdog.py"
+      - "tools/ci/land.py"
+      - "tools/ci/test_land.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
   push:
@@ -76,6 +78,8 @@ on:
       - "tools/ci/test_twitch_canary_issue.py"
       - "tools/ci/flutter_drive_watchdog.py"
       - "tools/ci/test_flutter_drive_watchdog.py"
+      - "tools/ci/land.py"
+      - "tools/ci/test_land.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
 
@@ -91,7 +95,7 @@ concurrency:
 jobs:
   lint:
     # One job (CI-018); a failed check does not stop the next one. A merge
-    # blocker (fastmerge matches "hygiene"): a stale crate: block in the paths
+    # blocker (land.py waits for it): a stale crate: block in the paths
     # filters would silently stop android-core/apple-core, which have no push
     # trigger, from running for the new crate at all.
     name: Workflow lint (hygiene)
@@ -113,6 +117,9 @@ jobs:
       - name: flutter drive watchdog of apple-core (BUG-039)
         if: ${{ !cancelled() }}
         run: python3 -B -m unittest tools/ci/test_flutter_drive_watchdog.py
+      - name: Landing without a second CI run (CI-021)
+        if: ${{ !cancelled() }}
+        run: python3 -B -m unittest tools/ci/test_land.py
       - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
         if: ${{ !cancelled() }}
         run: python3 tools/ci/affected.py sync-paths --check

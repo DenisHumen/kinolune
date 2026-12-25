@@ -569,7 +569,9 @@ class Scripts(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
                 upload = self.calls("xcrun")[-1]
                 self.assertEqual((upload[0], upload[upload.index("-t") + 1]), ("altool", kind))
-                self.assertNotIn("p8", " ".join(upload))
+                # The key is never an argument. Not a search for "p8" in the whole
+                # line: a temporary folder may be called tmp8d7hofpg.
+                self.assertFalse([a for a in upload if a.endswith(".p8")])
                 # The profiles do not stay on the machine.
                 self.assertFalse(list((self.tmp / "home").rglob("*.mobileprovision")))
 
