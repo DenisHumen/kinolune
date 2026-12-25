@@ -656,6 +656,8 @@ class DetailBackdrop extends StatelessWidget {
   /// alone, never moving.
   final bool still;
 
+  static bool _has(String? url) => url != null && url.isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
     // DSN-040: edge to edge at any window shape; a narrower picture is
@@ -678,7 +680,12 @@ class DetailBackdrop extends StatelessWidget {
           if (still)
             ClipRect(child: art)
           else
-            LiveBackdrop(moving: moving, child: art),
+            // Only a picture moves: the icon that stands in for a missing
+            // one would wander over the title.
+            LiveBackdrop(
+              moving: moving && (_has(a.backdropUrl) || _has(a.posterUrl)),
+              child: art,
+            ),
           if (v != null)
             ValueListenableBuilder<bool>(
               valueListenable: v.showing,

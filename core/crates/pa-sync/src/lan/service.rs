@@ -51,6 +51,10 @@ use crate::upload::{self, Board, Pace, Pacer, RemoteUpload, UploadFrame, UploadS
 use crate::{Op, OpId};
 use zeroize::Zeroizing;
 
+mod away;
+
+pub use away::MAX_RECEIVERS;
+
 /// The library the service syncs: the app's catalog database.
 pub trait SyncLibrary: Send + Sync + 'static {
     /// Starts recording local changes as ops of `device_id`.
@@ -221,6 +225,9 @@ pub struct DeviceStatus {
     pub this_device: bool,
     /// Linked or visible on the LAN now (always true for this device).
     pub online: bool,
+    /// Not at home, but its app is open and the remote reaches it through
+    /// the account's event stream (SUB-039). Never true without Kinolune+.
+    pub away: bool,
     /// «Часы расходятся» (SYNC-018): its clock is more than
     /// [`crate::skew::FUTURE_MS`] off the cluster time (for this device:
     /// off the median of its peers), or it sent an op from the future.
@@ -426,6 +433,9 @@ pub enum ServiceEvent {
     TwitchWatch(RemoteTwitchWatch),
     /// Another device's player, or a command for this one (UI-050).
     Remote(RemoteControl),
+    /// Send this to devices away from home (SUB-039): the ready JSON body of
+    /// `POST /v1/sync/remote`. Sealed, but it names devices: not for logs.
+    RemoteAway(String),
     /// New devices asking to join the family came or went (SYNC-015):
     /// read [`SyncService::join_requests`].
     JoinRequestsChanged,
@@ -741,6 +751,8 @@ struct Inner {
     uploads: Mutex<Uploads>,
     /// Wakes the upload loop: a report, a subscription, a new watcher.
     upload_notify: Notify,
+    /// The remote away from home (SUB-039).
+    away: Mutex<away::Away>,
 }
 
 /// Live upload progress of one service (LIB-028).
@@ -876,6 +888,7 @@ impl SyncService {
                 join_secret,
                 uploads: Mutex::new(Uploads::default()),
                 upload_notify: Notify::new(),
+                away: Mutex::new(away::Away::default()),
             }),
             runtime: Some(runtime),
         })
@@ -1615,9 +1628,14 @@ impl SyncService {
     /// `None`: the whole family), [`RemoteAction::Command`] goes to the one
     /// device that does it. `body` is the app's JSON, sealed with the family
     /// key. The app resends a state every [`crate::remote::RESEND_MS`].
-    /// Returns `false` while sync does not run.
+    /// Devices without a link at home get it as [`ServiceEvent::RemoteAway`],
+    /// if they can be reached that way (SUB-039). Returns `false` when there
+    /// is no way out: sync does not run and nobody is reachable away.
     pub fn remote_send(&self, action: RemoteAction, to: Option<&str>, body: &str) -> Result<bool> {
-        if !self.is_running() {
+        let away = self.inner.away_receivers(to);
+        // A frame for one device takes one way.
+        let home = self.is_running() && (to.is_none() || away.is_empty());
+        if !home && away.is_empty() {
             return Ok(false);
         }
         let hlc = self.inner.stamp();
@@ -1631,7 +1649,8 @@ impl SyncService {
         frame
             .validate()
             .map_err(|e| ServiceError::new("invalid", e.to_string()))?;
-        if let Some(r) = &lock(&self.inner.state).running {
+        self.inner.post_away(&away, &frame)?;
+        if home && let Some(r) = &lock(&self.inner.state).running {
             r.node
                 .remote(frame)
                 .map_err(|e| ServiceError::new("io", e.to_string()))?;
@@ -2022,24 +2041,35 @@ impl Inner {
     }
 
     /// A `remote` frame for this device, its body opened; `None` for frames
-    /// to another device, unknown actions, bodies that do not open and
-    /// commands that come too late.
+    /// to another device, unknown actions, bodies that do not open, frames
+    /// that come too late and frames that already came the other way
+    /// (SUB-039).
     fn remote_control(&self, frame: &RemoteFrame) -> Option<RemoteControl> {
         let me = self.identity.device_id();
         if !frame.is_for(me) || frame.action == RemoteAction::Other {
             return None;
         }
-        self.observe(&frame.hlc);
-        if !frame.is_fresh(crate::skew::cluster_ms()) {
+        let now = crate::skew::cluster_ms();
+        if !frame.is_fresh(now) {
             return None;
         }
-        let key = lock(&self.state).family.as_ref().map(seal_key)?;
+        let (key, device_name) = {
+            let state = lock(&self.state);
+            let family = state.family.as_ref()?;
+            // Not `devices()`: a frame at home never asks `Entitlements`.
+            let name = family
+                .roster()
+                .active()
+                .find(|m| m.device_id == frame.hlc.device)
+                .map(|m| m.name.clone());
+            (seal_key(family), name)
+        };
         let body = frame.open(&key).ok()?;
-        let device_name = self
-            .devices()
-            .into_iter()
-            .find(|d| d.device_id == frame.hlc.device)
-            .map(|d| d.name);
+        // Only a stamp the family sealed may move this clock.
+        self.observe(&frame.hlc);
+        if !lock(&self.away).first_time(&frame.hlc, now) {
+            return None;
+        }
         Some(RemoteControl {
             action: frame.action,
             device_id: frame.hlc.device.clone(),
@@ -2237,12 +2267,19 @@ impl Inner {
                     added_ms: d.added_ms,
                     this_device,
                     online,
+                    away: false,
                     clock_diverged,
                     clock_offset_ms,
                 }
             })
             .collect();
         out.sort_by_key(|d| !d.this_device);
+        drop(state);
+        let not_home = out.iter().filter(|d| !d.online);
+        let away = self.away_devices(not_home.map(|d| d.device_id.as_str()));
+        for d in &mut out {
+            d.away = away.contains(&d.device_id);
+        }
         out
     }
 

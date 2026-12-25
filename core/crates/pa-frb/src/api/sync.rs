@@ -135,6 +135,8 @@ pub struct CoreSyncDevice {
     pub this_device: bool,
     /// Linked or visible on the LAN now.
     pub online: bool,
+    /// Not at home, but the remote reaches it (SUB-039, Kinolune+).
+    pub away: bool,
     /// «Часы расходятся» (SYNC-018): its clock is more than 10 minutes off
     /// the cluster time, or it sent a change from the future.
     pub clock_diverged: bool,
@@ -150,6 +152,7 @@ impl From<DeviceStatus> for CoreSyncDevice {
             added_ms: i64::try_from(d.added_ms).unwrap_or(i64::MAX),
             this_device: d.this_device,
             online: d.online,
+            away: d.away,
             clock_diverged: d.clock_diverged,
         }
     }
@@ -411,6 +414,9 @@ pub enum CoreSyncEventKind {
     /// `device_id` and `name` of the sender, `message` = `state`, `ended`
     /// or `command`, `payload` = the sender app's JSON.
     Remote,
+    /// The remote for devices away from home (SUB-039): `payload` = the
+    /// ready JSON body of `POST /v1/sync/remote`.
+    RemoteAway,
 }
 
 /// What a `remote` frame says (UI-050).
@@ -798,6 +804,10 @@ impl From<ServiceEvent> for CoreSyncEvent {
                 payload: Some(r.body.as_str().to_owned()),
                 ..Self::of(K::Remote)
             },
+            ServiceEvent::RemoteAway(body) => Self {
+                payload: Some(body),
+                ..Self::of(K::RemoteAway)
+            },
             ServiceEvent::JoinRequestsChanged => Self::of(K::JoinRequests),
             ServiceEvent::Uploads => Self::of(K::Uploads),
             ServiceEvent::UploadCancel { ids, device_id } => Self {
@@ -979,6 +989,7 @@ impl CoreSync {
             store,
             Arc::new(CatalogSync(library.catalog())),
         )?);
+        service.set_entitlements(Arc::new(super::entitlements::AppEntitlements));
         library.set_sync_hook(Arc::downgrade(&service));
         let catalog = library.catalog();
         // CORE-009: service events go to `core_events` too.
@@ -1617,7 +1628,8 @@ impl CoreSync {
     /// A remote for another device (UI-050): `State` and `Ended` tell the
     /// family what this device's player does (`to`: `None`), `Command` goes
     /// to the device `to`. `body` is the app's JSON, sealed with the family
-    /// key on the way. `false` while sync does not run.
+    /// key on the way. Who is not at home gets it as
+    /// [`CoreSyncEventKind::RemoteAway`] (SUB-039). `false`: no way out.
     pub fn remote_send(
         &self,
         action: CoreRemoteAction,
@@ -1627,6 +1639,21 @@ impl CoreSync {
         Ok(self
             .service
             .remote_send(action.into(), to.as_deref(), &body)?)
+    }
+
+    /// The other devices of the account that hold its event stream now
+    /// (`event: here`, SUB-039); empty when the stream of this app ended.
+    #[frb(sync)]
+    pub fn remote_away_here(&self, devices: Vec<String>) {
+        self.service.away_here(devices);
+    }
+
+    /// A frame of the event stream (`event: remote`, its JSON). It is
+    /// checked as one from home and comes as [`CoreSyncEventKind::Remote`];
+    /// `false`: not taken.
+    #[frb(sync)]
+    pub fn remote_away_frame(&self, frame: String) -> bool {
+        self.service.away_frame(&frame)
     }
 
     /// Reports a library upload of this device (LIB-028), as often as the
@@ -2206,5 +2233,27 @@ mod tests {
         let event = events(takeover(&b.sync_id)).expect("the active profile");
         assert_eq!(event.item_id.as_deref(), Some(VOD));
         assert!(events(takeover("default")).is_none());
+    }
+
+    /// SUB-039: what goes to a device away from home is only what the core
+    /// made ready to post, and nobody is away without Kinolune+.
+    #[test]
+    fn the_remote_away_from_home_waits_for_the_subscription() {
+        let event = CoreSyncEvent::from(ServiceEvent::RemoteAway(r#"{"to":[]}"#.into()));
+        assert_eq!(event.kind, CoreSyncEventKind::RemoteAway);
+        assert_eq!(event.payload.as_deref(), Some(r#"{"to":[]}"#));
+
+        let dir = tempfile::tempdir().unwrap();
+        let nas = dir.path().join("nas");
+        std::fs::create_dir_all(&nas).unwrap();
+        let (_la, a, _) = device(dir.path(), &nas, "a");
+        let (_lb, b, _) = device(dir.path(), &nas, "b");
+        pair(&a, &b);
+        a.remote_away_here(vec![b.device_id()]);
+        assert!(a.devices().iter().all(|d| !d.away));
+        let body = r#"{"v":1,"do":"pause"}"#.to_owned();
+        let sent = a.remote_send(CoreRemoteAction::Command, Some(b.device_id()), body);
+        assert!(!sent.unwrap());
+        assert!(!a.remote_away_frame("{}".into()));
     }
 }

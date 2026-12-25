@@ -37,6 +37,7 @@ class SyncDevice {
     required this.fingerprint,
     this.thisDevice = false,
     this.online = false,
+    this.away = false,
     this.clockDiverged = false,
   });
 
@@ -50,6 +51,12 @@ class SyncDevice {
 
   /// Linked or visible on the LAN now.
   final bool online;
+
+  /// Not at home, but the remote reaches it (SUB-039, Kinolune+).
+  final bool away;
+
+  /// The remote gets to it, whichever way.
+  bool get reachable => online || away;
 
   /// «Часы расходятся» (SYNC-018): its clock is more than 10 minutes off
   /// the family's time. Sync still works; only the order of conflicting
@@ -259,6 +266,14 @@ enum SyncEventKind {
   /// The player of another device, or a command for this one (UI-050,
   /// [SyncEvent.remote]).
   remote,
+
+  /// The remote for devices away from home (SUB-039, [SyncEvent.payload]:
+  /// the ready body of `POST v1/sync/remote`).
+  remoteAway,
+
+  /// [DeviceSync.reconnect] was called: the app is awake, maybe not in
+  /// front (a phone the watch woke).
+  reconnecting,
 }
 
 /// What a remote frame says (UI-050).
@@ -876,8 +891,17 @@ abstract class DeviceSync {
   /// [RemoteFrameKind.ended] tell the family what plays here,
   /// [RemoteFrameKind.command] goes to the device [to]. [body] is JSON,
   /// sealed with the family key on the way; a late command is dropped.
-  /// False while sync does not run.
+  /// Who is not at home gets it as [SyncEventKind.remoteAway] (SUB-039).
+  /// False when there is no way out.
   Future<bool> sendRemote(RemoteFrameKind kind, String body, {String? to});
+
+  /// The other devices that listen on the event stream of the account now
+  /// (SUB-039); empty when this app stopped listening.
+  void remoteHere(List<String> devices);
+
+  /// A frame of the event stream: checked by the core, then it comes as
+  /// [SyncEventKind.remote], like one from home.
+  void remoteFrame(String json);
 
   /// The names other libraries of the family know [itemId] by (EXT-005);
   /// null for what has none: a show, a track, an unrecognised title.
@@ -1044,6 +1068,10 @@ class NoDeviceSync implements DeviceSync {
     String body, {
     String? to,
   }) async => false;
+  @override
+  void remoteHere(List<String> devices) {}
+  @override
+  void remoteFrame(String json) {}
 }
 
 /// [DeviceSync] on the Rust core.
@@ -1102,6 +1130,7 @@ class CoreDeviceSync implements DeviceSync {
       CoreSyncEventKind.uploadCancel => SyncEventKind.uploadCancel,
       CoreSyncEventKind.twitchWatch => SyncEventKind.twitchWatch,
       CoreSyncEventKind.remote => SyncEventKind.remote,
+      CoreSyncEventKind.remoteAway => SyncEventKind.remoteAway,
     },
     deviceId: e.deviceId,
     name: e.name,
@@ -1192,6 +1221,7 @@ class CoreDeviceSync implements DeviceSync {
     fingerprint: d.fingerprint,
     thisDevice: d.thisDevice,
     online: d.online,
+    away: d.away,
     clockDiverged: d.clockDiverged,
   );
 
@@ -1624,10 +1654,13 @@ class CoreDeviceSync implements DeviceSync {
   );
 
   @override
-  Future<void> reconnect() => _call(() async {
-    await _core.stop();
-    await _core.start();
-  });
+  Future<void> reconnect() {
+    _events.add(const SyncEvent(SyncEventKind.reconnecting));
+    return _call(() async {
+      await _core.stop();
+      await _core.start();
+    });
+  }
 
   @override
   Future<String> syncProfile() => _call(_core.syncProfile);
@@ -1658,6 +1691,13 @@ class CoreDeviceSync implements DeviceSync {
           body: body,
         ),
       );
+
+  @override
+  void remoteHere(List<String> devices) =>
+      _core.remoteAwayHere(devices: devices);
+
+  @override
+  void remoteFrame(String json) => _core.remoteAwayFrame(frame: json);
 
   Future<void> dispose() async {
     await _sub?.cancel();

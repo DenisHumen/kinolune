@@ -221,10 +221,20 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// (the "Continue on this device" banner).
   Future<List<CoreRemotePlayback>> playingElsewhere();
 
+  /// A frame of the event stream (`event: remote`, its JSON). It is
+  /// checked as one from home and comes as [`CoreSyncEventKind::Remote`];
+  /// `false`: not taken.
+  bool remoteAwayFrame({required String frame});
+
+  /// The other devices of the account that hold its event stream now
+  /// (`event: here`, SUB-039); empty when the stream of this app ended.
+  void remoteAwayHere({required List<String> devices});
+
   /// A remote for another device (UI-050): `State` and `Ended` tell the
   /// family what this device's player does (`to`: `None`), `Command` goes
   /// to the device `to`. `body` is the app's JSON, sealed with the family
-  /// key on the way. `false` while sync does not run.
+  /// key on the way. Who is not at home gets it as
+  /// [`CoreSyncEventKind::RemoteAway`] (SUB-039). `false`: no way out.
   Future<bool> remoteSend({
     required CoreRemoteAction action,
     String? to,
@@ -1011,6 +1021,9 @@ class CoreSyncDevice {
   /// Linked or visible on the LAN now.
   final bool online;
 
+  /// Not at home, but the remote reaches it (SUB-039, Kinolune+).
+  final bool away;
+
   /// «Часы расходятся» (SYNC-018): its clock is more than 10 minutes off
   /// the cluster time, or it sent a change from the future.
   final bool clockDiverged;
@@ -1023,6 +1036,7 @@ class CoreSyncDevice {
     required this.addedMs,
     required this.thisDevice,
     required this.online,
+    required this.away,
     required this.clockDiverged,
   });
 
@@ -1035,6 +1049,7 @@ class CoreSyncDevice {
       addedMs.hashCode ^
       thisDevice.hashCode ^
       online.hashCode ^
+      away.hashCode ^
       clockDiverged.hashCode;
 
   @override
@@ -1049,6 +1064,7 @@ class CoreSyncDevice {
           addedMs == other.addedMs &&
           thisDevice == other.thisDevice &&
           online == other.online &&
+          away == other.away &&
           clockDiverged == other.clockDiverged;
 }
 
@@ -1185,6 +1201,10 @@ enum CoreSyncEventKind {
   /// `device_id` and `name` of the sender, `message` = `state`, `ended`
   /// or `command`, `payload` = the sender app's JSON.
   remote,
+
+  /// The remote for devices away from home (SUB-039): `payload` = the
+  /// ready JSON body of `POST /v1/sync/remote`.
+  remoteAway,
 }
 
 /// An open invitation.

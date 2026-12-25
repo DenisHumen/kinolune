@@ -129,7 +129,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
           SyncEventKind.uploads ||
           SyncEventKind.uploadCancel ||
           SyncEventKind.twitchWatch ||
-          SyncEventKind.remote:
+          SyncEventKind.remote ||
+          SyncEventKind.remoteAway ||
+          SyncEventKind.reconnecting:
         break;
     }
   }
@@ -1032,7 +1034,10 @@ class _DeviceTile extends StatelessWidget {
     };
     final base = device.thisDevice
         ? l.devicesThisDeviceTag
-        : (device.online ? l.devicesOnline : l.devicesOffline);
+        : device.online
+        ? l.devicesOnline
+        // SUB-039: the remote reaches it all the same.
+        : (device.away ? l.devicesAway : l.devicesOffline);
     // SYNC-018: a clock far off the family's time.
     final status = device.clockDiverged
         ? '$base · ${l.devicesClockDiverged}'
@@ -1062,7 +1067,7 @@ class _DeviceTile extends StatelessWidget {
                         shape: BoxShape.circle,
                         color: device.clockDiverged
                             ? KColors.statusWarning
-                            : device.online || device.thisDevice
+                            : device.online || device.away || device.thisDevice
                             ? KColors.statusOk
                             : KColors.textTertiary,
                       ),
