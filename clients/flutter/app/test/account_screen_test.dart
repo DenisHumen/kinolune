@@ -238,11 +238,11 @@ void main() {
       find.descendant(of: code, matching: find.text('BCDF-GHJK')),
       findsOneWidget,
     );
-    expect(find.text('Enter the code in\u00a0the\u00a0browser'), findsOneWidget);
     expect(
-      find.textContaining('If someone else sent you a link or a code'),
+      find.text('Enter the code in\u00a0the\u00a0browser'),
       findsOneWidget,
     );
+    expect(find.text('Never enter a code somebody sent you.'), findsOneWidget);
     // Screen readers spell it out.
     final semantics = t.ensureSemantics();
     expect(find.bySemanticsLabel(RegExp('B C D F - G H J K')), findsWidgets);
