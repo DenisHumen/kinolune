@@ -19,6 +19,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:kinolune/widgets/round_photo.dart';
+import 'package:kinolune/screens/detail_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -252,7 +253,12 @@ void main() {
         );
         await settle(t);
         // The name is said by the picture and stands over its menu.
-        expect(find.bySemanticsLabel(RegExp('Demo_Viewer')), findsWidgets);
+        String said() => t
+            .widget<DetailRoundButton>(
+              find.byKey(const ValueKey('twitch-account')),
+            )
+            .label;
+        expect(said(), contains('Demo_Viewer'));
         expect(
           find.byKey(const ValueKey('twitch-account-avatar')),
           findsOneWidget,
@@ -271,7 +277,7 @@ void main() {
         expect(find.text('Demo_Viewer'), findsOneWidget);
         await t.tap(find.text('Update name and avatar'));
         await settle(t, 6);
-        expect(find.bySemanticsLabel(RegExp('Viewer_Renamed')), findsWidgets);
+        expect(said(), contains('Viewer_Renamed'));
         await t.pumpWidget(const SizedBox());
         await settle(t, 2);
       });

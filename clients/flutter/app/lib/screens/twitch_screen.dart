@@ -572,9 +572,7 @@ class _AccountButton extends StatelessWidget {
         size: _Header.toolOf(KDensity.of(context)),
         key: const ValueKey('twitch-account'),
         icon: Icons.person_outline_rounded,
-        label: account == null
-            ? l.detailMenuMore
-            : l.twitchSignedInAs(account.login),
+        label: account == null ? l.detailMenuMore : l.twitchSignedInAs(name!),
         picture: account == null
             ? null
             : TwitchAccountAvatar(

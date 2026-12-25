@@ -324,7 +324,7 @@ class TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
           semanticLabel: text,
           onActivate: () => unawaited(
             showDetailMenu(
-              context,
+              this.context,
               label: text,
               anchor: boxOf(context),
               sections: [

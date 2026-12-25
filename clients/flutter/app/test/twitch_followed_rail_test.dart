@@ -144,6 +144,8 @@ void main() {
       // Home already knows channel 2 is live.
       seeds: {'user2': _stream('2', 300, at: now)},
     );
+    // The remembered width is read first.
+    await t.pump();
     // Seeded and shown at once, before any request.
     expect(h.helix.requests, isEmpty);
     expect(find.byKey(const ValueKey('twitch-rail-viewers-user2')), findsOne);
@@ -401,7 +403,10 @@ void main() {
       );
       await settle(t);
       expect(find.byKey(const ValueKey('twitch-rail')), findsNothing);
-      await t.tap(find.byKey(const ValueKey('twitch-tab-channels')));
+      final tab = find.byKey(const ValueKey('twitch-tab-channels'));
+      await t.ensureVisible(tab);
+      await settle(t, 2);
+      await t.tap(tab);
       await settle(t);
       await t.tap(find.byKey(const ValueKey('twitch-channels-list')));
       await settle(t);

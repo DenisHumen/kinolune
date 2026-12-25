@@ -122,7 +122,7 @@ void main() {
     final button = find.byKey(const ValueKey('twitch-clip'));
     expect(button, findsOneWidget);
     // On a computer the tooltip names Alt+X.
-    expect(find.byTooltip(_l(t).twitchClipShortcut), findsOneWidget);
+    expect(t.widget<DetailRoundButton>(button).label, _l(t).twitchClipShortcut);
 
     await t.tap(button);
     await settle(t, 4);
@@ -218,7 +218,12 @@ void main() {
           .onPressed,
       isNull,
     );
-    expect(find.byTooltip(l.twitchClipsOff), findsOneWidget);
+    expect(
+      t
+          .widget<DetailRoundButton>(find.byKey(const ValueKey('twitch-clip')))
+          .label,
+      l.twitchClipsOff,
+    );
     expect(services.twitch.clipsOffReason('pixelheron'), isNotNull);
     await _close(t);
   });

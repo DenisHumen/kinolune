@@ -746,7 +746,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
               onPressed: () => unawaited(
                 twitchOverEmbed(
                   () => showDetailMenu(
-                    context,
+                    this.context,
                     label: l.detailMenuMore,
                     anchor: boxOf(context),
                     sections: [

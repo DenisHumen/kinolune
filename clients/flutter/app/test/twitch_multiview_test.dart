@@ -9,6 +9,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -441,6 +442,12 @@ void main() {
       );
       expect(streams['charlie'].muted, isTrue);
       // × on the heard tile: its player stops, the sound goes on.
+      // It comes with the mouse; a finger finds it in the menu of the tile.
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(t.getCenter(_tile('alpha')));
+      await settle(t, 2);
       final remove = find.descendant(
         of: _tile('alpha'),
         matching: find.byIcon(Icons.close_rounded),

@@ -232,7 +232,7 @@ class _TwitchRemoteChatScreenState extends State<TwitchRemoteChatScreen> {
                   icon: Icons.unfold_more_rounded,
                   onPressed: () => unawaited(
                     showDetailMenu(
-                      context,
+                      this.context,
                       label: l.twitchRemoteChatPickDevice,
                       anchor: boxOf(context),
                       sections: [
@@ -322,7 +322,9 @@ class _TwitchRemoteChatScreenState extends State<TwitchRemoteChatScreen> {
                       child: const SizedBox.expand(),
                     ),
                   ),
+              // Keyed: the light above comes and goes, the chat stays.
               Center(
+                key: const ValueKey('twitch-remote-chat-page'),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 760),
                   child: page,

@@ -290,7 +290,6 @@ void main() {
       expect(services.twitch.browseLanguage('en'), isNull);
       // Another language from the menu, with nothing on air in it.
       await _tap(t, find.byKey(const ValueKey('twitch-language')));
-      await _tap(t, find.byKey(const ValueKey('twitch-language-other')));
       await _tap(t, find.byKey(const ValueKey('twitch-language-pick-ko')));
       expect(helix.streamQueries.last, '501:ko:-');
       expect(

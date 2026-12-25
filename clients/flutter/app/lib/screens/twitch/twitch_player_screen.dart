@@ -1338,8 +1338,11 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                 key: const ValueKey('twitch-options'),
                 label: l.twitchPlayerOptions,
                 icon: Icons.tune_rounded,
-                onPressed: () =>
-                    unawaited(_openOptions(context, anchor: boxOf(context))),
+                onPressed: () => unawaited(
+                  // The page's own context: the controls may hide while
+                  // the menu is open.
+                  _openOptions(this.context, anchor: boxOf(context)),
+                ),
               ),
             ),
           ],

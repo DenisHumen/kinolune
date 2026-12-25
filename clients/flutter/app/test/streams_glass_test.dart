@@ -63,6 +63,12 @@ void main() {
     testWidgets('the lead of Home becomes the stream that is looked at', (
       t,
     ) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
       await _open(t);
       String lead() => t
           .widget<Text>(

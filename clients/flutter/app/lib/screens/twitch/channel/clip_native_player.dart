@@ -223,7 +223,8 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
                 key: const ValueKey('twitch-clip-options'),
                 label: l.twitchPlayerOptions,
                 icon: Icons.tune_rounded,
-                onPressed: () => unawaited(_options(context, boxOf(context))),
+                onPressed: () =>
+                    unawaited(_options(this.context, boxOf(context))),
               ),
             ),
           ),
