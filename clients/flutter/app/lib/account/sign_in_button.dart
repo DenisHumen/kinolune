@@ -262,6 +262,8 @@ class SignInButton extends StatelessWidget {
         width: _f.markSide,
         height: _f.height - 2,
         child: OverflowBox(
+          minWidth: 0,
+          minHeight: 0,
           maxWidth: double.infinity,
           maxHeight: double.infinity,
           child: SizedBox(

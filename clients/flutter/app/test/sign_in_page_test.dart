@@ -195,6 +195,11 @@ void main() {
       SignInMarks.debugDraw = box;
       final c = signInController(SignInBackend());
       await _open(t, c, ff: ff, size: size);
+      // The button under the remote stands forward: measured at rest.
+      if (ff == FormFactor.tv) {
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        await settle(t, 20);
+      }
       Rect at(String k) => t.getRect(_key(k));
       final google = at('account-sign-in-google');
       final g = at('sign-in-mark-google'), a = at('sign-in-mark-apple');
@@ -343,7 +348,9 @@ void main() {
       code,
       greaterThan(
         t
-                .widget<Text>(find.text('Enter the code in the browser'))
+                .widget<Text>(
+                  find.text('Enter the code in\u00a0the\u00a0browser'),
+                )
                 .style!
                 .fontSize! *
             1.2,
@@ -408,7 +415,7 @@ void main() {
     expect(opened, isEmpty);
     expect(find.byType(QrCodeView), findsOne);
     expect(find.text('Sign in on your phone'), findsOne);
-    expect(find.text('Enter the code in the browser'), findsNothing);
+    expect(find.text('Enter the code in\u00a0the\u00a0browser'), findsNothing);
     expect(find.text('2'), findsOne);
     expect(_focusIn('account-cancel-sign-in'), isTrue);
     await pressKey(t, LogicalKeyboardKey.select);

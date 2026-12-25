@@ -276,7 +276,7 @@ void main() {
   group('account place', () {
     testWidgets('on sale: account, badge, sandbox note', (t) async {
       plusAvailability = _availability(remote: true);
-      Widget slot(CheckoutLinkIssuer? link) => _host(
+      Widget slot(Future<String?> Function()? link) => _host(
         Column(
           children: [
             const KinolunePlusBadge(),

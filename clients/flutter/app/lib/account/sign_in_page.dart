@@ -60,6 +60,11 @@ class _MoonAndWords extends StatelessWidget {
   /// the rest, so the ways in are in sight without scrolling.
   final double needs;
 
+  /// Very large text: what is pressed or entered comes before what explains
+  /// it, or it would be a page further down.
+  static bool wordsLast(BuildContext context) =>
+      _large(context) && !KDensity.of(context).isTv;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
@@ -98,7 +103,7 @@ class _MoonAndWords extends StatelessWidget {
                 ),
                 box.maxWidth * .68,
               )
-              .clamp(large ? 64.0 : 84.0, 340.0);
+              .clamp(large || height < 600 ? 64.0 : 84.0, 340.0);
           // Very large text on a phone: the code itself comes first.
           final bare = large && small && box.maxWidth < 600;
           page = Column(
@@ -168,18 +173,30 @@ class _Title extends StatelessWidget {
         ),
         if (text case final text?) ...[
           const SizedBox(height: 10),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Text(
-              text,
-              textAlign: align,
-              style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
-            ),
-          ),
+          _About(text, centred: centred),
         ],
       ],
     );
   }
+}
+
+/// What the page is about, in a sentence or two.
+class _About extends StatelessWidget {
+  const _About(this.text, {required this.centred});
+
+  final String text;
+  final bool centred;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 440),
+    child: Text(
+      text,
+      textAlign: centred ? TextAlign.center : TextAlign.start,
+      style: Theme.of(context).textTheme.bodyLarge
+          ?.copyWith(color: KColors.textSecondary),
+    ),
+  );
 }
 
 /// The ways to sign in.
@@ -211,6 +228,11 @@ class SignInChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
+    // Nothing is promised that cannot be had yet.
+    final about = kinolunePlusLaunched
+        ? l.accountPageFor
+        : l.accountPageForSoon;
+    final last = _MoonAndWords.wordsLast(context);
     return _MoonAndWords(
       moon: moon,
       needs: errorText == null ? 450 : 520,
@@ -221,12 +243,7 @@ class SignInChoice extends StatelessWidget {
             ? CrossAxisAlignment.stretch
             : CrossAxisAlignment.start,
         children: [
-          _Title(
-            l.accountPageTitle,
-            // Nothing is promised that cannot be had yet.
-            kinolunePlusLaunched ? l.accountPageFor : l.accountPageForSoon,
-            centred: centred,
-          ),
+          _Title(l.accountPageTitle, last ? null : about, centred: centred),
           SizedBox(height: d.isTv ? 24 : 26),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
@@ -245,6 +262,10 @@ class SignInChoice extends StatelessWidget {
               ],
             ),
           ),
+          if (last) ...[
+            const SizedBox(height: 18),
+            _About(about, centred: centred),
+          ],
           SizedBox(height: d.isTv ? 20 : 18),
           Wrap(
             alignment: centred ? WrapAlignment.center : WrapAlignment.start,
@@ -370,9 +391,12 @@ class SignInWaiting extends StatelessWidget {
     // The page would cover the code on a phone: the code goes with it.
     final copyFirst = phone && code != null && !opened;
     final browser = url != null && canBrowse(context);
+    final last = _MoonAndWords.wordsLast(context);
+    final about = copyFirst ? l.accountPageCopyFirst : l.accountPageOpened;
     return _MoonAndWords(
       moon: moon,
       small: true,
+      needs: 480,
       aside:
           url == null ||
               (phone && MediaQuery.sizeOf(context).shortestSide < 600)
@@ -391,11 +415,7 @@ class SignInWaiting extends StatelessWidget {
                 : code == null
                 ? l.accountWaitingBrowser
                 : l.accountPageCodeTitle,
-            d.isTv
-                ? null
-                : copyFirst
-                ? l.accountPageCopyFirst
-                : l.accountPageOpened,
+            d.isTv || last ? null : about,
             centred: centred,
           ),
           if (d.isTv) ...[
@@ -409,6 +429,10 @@ class SignInWaiting extends StatelessWidget {
           if (code != null) ...[
             SizedBox(height: d.isTv ? 12 : 24),
             _Code(code: code, onCopied: onCopied),
+          ],
+          if (last) ...[
+            const SizedBox(height: 16),
+            _About(about, centred: centred),
           ],
           // Nothing is waited for before the page was opened.
           if (!copyFirst) ...[

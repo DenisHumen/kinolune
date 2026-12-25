@@ -139,7 +139,8 @@ void main() {
             await settle(t, 3);
             await t.tap(_key('account-open-browser'));
             await settle(t, 6);
-            await t.ensureVisible(_key('account-sign-in-code'));
+            Scrollable.of(t.element(_key('account-waiting'))).position
+                .jumpTo(0);
             await settle(t, 3);
             await _shot(t, 'opened-$name');
           }

@@ -73,7 +73,7 @@ class AccountEntry extends StatelessWidget {
 class AccountCard extends StatelessWidget {
   const AccountCard({super.key, this.sign = 34});
 
-  /// How wide the signs of the list under it are.
+  /// How wide the signs of the list under it are; a TV has one list.
   final double sign;
 
   @override
@@ -95,6 +95,7 @@ class AccountCard extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final active = signedIn ? services?.profileControl.active : null;
+        final wide = d.isTv ? 28.0 : sign;
         final side = d.isTv ? 40.0 : 42.0;
         final card = KFocusable(
           onActivate: () => openAccount(context),
@@ -128,19 +129,19 @@ class AccountCard extends StatelessWidget {
                   // As wide as a sign of the list; the picture is larger and
                   // stands on the same line.
                   SizedBox(
-                    width: sign,
+                    width: wide,
                     height: side,
                     child: OverflowBox(
                       maxWidth: side,
-                      child: active == null
+                      child: !signedIn
                           ? Icon(
                               Icons.account_circle_outlined,
                               size: 30,
                               color: ink ?? KColors.textPrimary,
                             )
                           : ProfileAvatar(
-                              avatar: AvatarRef.parse(active.avatar),
-                              name: active.name,
+                              avatar: AvatarRef.parse(active?.avatar),
+                              name: active?.name ?? '',
                               size: side,
                             ),
                     ),

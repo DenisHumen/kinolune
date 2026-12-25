@@ -238,7 +238,7 @@ void main() {
       find.descendant(of: code, matching: find.text('BCDF-GHJK')),
       findsOneWidget,
     );
-    expect(find.text('Enter the code in the browser'), findsOneWidget);
+    expect(find.text('Enter the code in\u00a0the\u00a0browser'), findsOneWidget);
     expect(
       find.textContaining('If someone else sent you a link or a code'),
       findsOneWidget,
