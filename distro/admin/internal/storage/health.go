@@ -247,6 +247,19 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 		return err
 	}
 	h := Status(ctx, c.Run, c.Paths, pool, c.Exists)
+	mnt := filepath.Join(c.Paths.Pools, pool)
+	if _, _, mounted := usage(mnt); !mounted && h.State == HealthDegraded {
+		// Lost a disk before this boot: btrfs mounts it only degraded, and
+		// only a mounted filesystem tells which devid is missing (BUG-358).
+		uuid := poolUUID(c.Paths, pool)
+		if uuid == "" {
+			return errors.New("the pool's filesystem is unknown")
+		}
+		if _, err := run("mount", "-o", "degraded,subvolid=5,compress=zstd:1,noatime", "UUID="+uuid, mnt); err != nil {
+			return err
+		}
+		h = Status(ctx, c.Run, c.Paths, pool, c.Exists)
+	}
 	devid := 0
 	for _, m := range h.Members {
 		if m.State != MemberOK && m.Devid > 0 {
@@ -256,17 +269,6 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	}
 	if devid == 0 {
 		return errors.New("no failed or missing disk to replace in this pool")
-	}
-	mnt := filepath.Join(c.Paths.Pools, pool)
-	if _, _, mounted := usage(mnt); !mounted && c.Exists == nil {
-		// Lost a disk before this boot: btrfs mounts it only degraded.
-		uuid := poolUUID(c.Paths, pool)
-		if uuid == "" {
-			return errors.New("the pool's filesystem is unknown")
-		}
-		if _, err := run("mount", "-o", "degraded,subvolid=5,compress=zstd:1,noatime", "UUID="+uuid, mnt); err != nil {
-			return err
-		}
 	}
 	if _, err := run("btrfs", "replace", "start", "-f", strconv.Itoa(devid), disk.Path, mnt); err != nil {
 		return err

@@ -32,10 +32,13 @@ func (f *fakeRun) Run(_ context.Context, _ string, name string, args ...string) 
 	case name == "blkid":
 		return "1111-2222\n", nil
 	case name == "mdadm" && args[0] == "--detail":
-		return "ARRAY /dev/md/media metadata=1.2 UUID=aa:bb:cc:dd\n", nil
+		// As mdadm prints it while a new RAID 5 syncs for the first time.
+		return "ARRAY /dev/md/media metadata=1.2 spares=1 UUID=aa:bb:cc:dd\n", nil
 	}
 	return "", nil
 }
+
+func init() { uuidWait = 0 }
 
 func paths(t *testing.T) Paths {
 	d := t.TempDir()
@@ -72,8 +75,17 @@ func TestCreateRAID5(t *testing.T) {
 			t.Errorf("missing %q in\n%s", w, all)
 		}
 	}
+	// BUG-362: udev looks at the new filesystem before it is mounted by UUID.
+	at := -1
+	for _, w := range []string{"mkfs.btrfs ", "udevadm trigger --action=change /dev/md/media", "systemctl enable --now"} {
+		i := strings.Index(all, w)
+		if i <= at {
+			t.Errorf("%q missing or too early in\n%s", w, all)
+		}
+		at = i
+	}
 	conf, _ := os.ReadFile(p.MDConf)
-	if !strings.Contains(string(conf), "PROGRAM /usr/libexec/alpha/alpha-notify-mdadm\nARRAY /dev/md/media") {
+	if !strings.Contains(string(conf), "PROGRAM /usr/libexec/alpha/alpha-notify-mdadm\nARRAY /dev/md/media metadata=1.2 UUID=aa:bb:cc:dd\n") {
 		t.Errorf("mdadm.conf: %q", conf)
 	}
 	pool := strings.ReplaceAll(strings.Trim(p.Pools, "/"), "/", "-") + "-media.mount"
