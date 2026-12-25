@@ -457,7 +457,7 @@ class _Header extends StatelessWidget {
                   // Like the bar of the sections: the names of a tool do
                   // not grow past what lets all three be seen.
                   child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: d.isPhone ? 1.25 : double.infinity,
+                    maxScaleFactor: d.isPhone ? 1.15 : double.infinity,
                     child: LiquidTabs(
                       children: [
                         for (final (t, label) in [
