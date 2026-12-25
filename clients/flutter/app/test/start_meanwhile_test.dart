@@ -655,7 +655,7 @@ void main() {
       final film = (await s.library.movies().first).first;
       var said = false, cleared = false;
       await playVideo(
-        t.element(find.byType(AppShell)),
+        t.element(find.byType(AppShell, skipOffstage: false)),
         film.withFile(film.playbackUri, unplayable: Unplayable.protectedDisc),
         clear: () async => cleared = true,
         onUnplayable: (_) => said = true,
