@@ -14,10 +14,11 @@ import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/account/account_screen.dart';
+import 'package:kinolune/account/sign_in_button.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/plus/plus_availability.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
-import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:kinolune/widgets/tv_idle.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -66,14 +67,20 @@ void main() {
   });
   setUp(() {
     PaAmbientLight.forceMode = PaAmbientMode.still;
-    debugKinolunePlusLaunched = true;
+    // Accounts are there, nothing is on sale: the first release with them.
+    plusAvailability = PlusAvailability(
+      mode: PlusMode.sandbox,
+      accountUrl: 'https://api.example.org',
+      problems: const ['not on sale'],
+      remoteEnabled: true,
+    );
     resetImageCache();
   });
   tearDown(() {
     PaAmbientLight.forceMode = PaAmbientMode.off;
-    debugKinolunePlusLaunched = null;
-    debugSignInProviders = null;
-    debugSignInReconnecting = false;
+    plusAvailability = PlusAvailability.fromBuild();
+    debugSharedAccount = null;
+    SignInMarks.debugDraw = null;
   });
 
   for (final (name, ff, size, dpr, scale, locale) in _targets) {
@@ -120,16 +127,30 @@ void main() {
           await settle(t, 40);
         }
 
-        await page(SignInBackend(), (c) async {
+        final first = SignInBackend();
+        await page(first, (c) async {
           await _shot(t, 'signin-$name');
           await google();
           expect(_key('account-waiting'), findsOneWidget);
           await _shot(t, 'waiting-$name');
-          debugSignInReconnecting = true;
-          c.notifyListeners();
+          // A phone and a tablet: back from the browser.
+          if (ff == FormFactor.phone) {
+            await t.ensureVisible(_key('account-open-browser'));
+            await settle(t, 3);
+            await t.tap(_key('account-open-browser'));
+            await settle(t, 6);
+            await t.ensureVisible(_key('account-sign-in-code'));
+            await settle(t, 3);
+            await _shot(t, 'opened-$name');
+          }
+          first.pollError = 'network';
+          for (var i = 0; i < 4 && !c.reconnecting; i++) {
+            TvIdle.reset();
+            await t.pump(const Duration(seconds: 1));
+          }
+          expect(c.reconnecting, isTrue);
           await settle(t, 4);
           await _shot(t, 'waiting-net-$name');
-          debugSignInReconnecting = false;
         });
         final opening = SignInBackend()..gate = Completer();
         await page(opening, (c) async {
@@ -144,11 +165,28 @@ void main() {
             await _shot(t, 'error-$e-$name');
           });
         }
-        debugSignInProviders = {AccountProvider.google, AccountProvider.apple};
-        await page(SignInBackend(), (c) async {
+        await page(SignInBackend(offered: AccountProvider.values.toSet()), (
+          c,
+        ) async {
           await _shot(t, 'both-$name');
         });
-        debugSignInProviders = null;
+        // Where the marks will stand: grey boxes, not artwork. Not a look
+        // to show anybody, a check of the room.
+        SignInMarks.debugDraw = (file) => SizedBox.fromSize(
+          size: file == SignInMarks.google
+              ? const Size(20, 20)
+              : const Size(56, 56),
+          child: file == SignInMarks.google
+              ? const ColoredBox(color: Color(0xFF808080))
+              : const Padding(
+                  padding: EdgeInsets.all(17),
+                  child: ColoredBox(color: Color(0xFF808080)),
+                ),
+        );
+        await page(SignInBackend(), (c) async {
+          await _shot(t, 'room-for-marks-$name');
+        });
+        SignInMarks.debugDraw = null;
         await page(SignInBackend()..done = true, (c) async {
           await google();
           await t.pump(const Duration(seconds: 6));
@@ -172,9 +210,25 @@ void main() {
           ),
         );
         await settle(t, 20);
-        expect(find.byType(AccountEntry), findsOneWidget);
+        expect(find.byType(AccountCard), findsOneWidget);
         await _shot(t, 'settings-$name');
         nav.pop();
+        await settle(t, 8);
+        final known = signInController(SignInBackend()..done = true);
+        await t.runAsync(
+          () => known.signIn(AccountProvider.google, (_) async => true),
+        );
+        debugSharedAccount = known;
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: SettingsScreen()),
+          ),
+        );
+        await settle(t, 20);
+        await _shot(t, 'settings-in-$name');
+        nav.pop();
+        await settle(t, 8);
+        debugSharedAccount = signInController(SignInBackend());
         await settle(t, 8);
         nav.push(
           MaterialPageRoute<void>(

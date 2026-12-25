@@ -9,8 +9,18 @@ import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/services/secure_store.dart';
 
-class SignInBackend implements AccountBackend {
-  SignInBackend({this.code = 'BCDF-GHJK', this.startError});
+class SignInBackend implements AccountBackend, SignInProvidersSource {
+  SignInBackend({
+    this.code = 'BCDF-GHJK',
+    this.startError,
+    this.offered = const {AccountProvider.google},
+  });
+
+  /// The ways the backend takes.
+  Set<AccountProvider> offered;
+
+  @override
+  Future<Set<AccountProvider>?> signInProviders() async => offered;
 
   final String? code;
 

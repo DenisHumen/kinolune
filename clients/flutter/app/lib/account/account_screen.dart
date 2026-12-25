@@ -16,6 +16,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
+import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
@@ -324,22 +325,26 @@ class _AccountScreenState extends State<AccountScreen> {
             onOpen: (url) => unawaited(_openPage(url)),
             onCopied: () => _say(l.accountPageCopied),
           ),
-          AccountPhase.signedIn => ListView(
-            padding: EdgeInsets.fromLTRB(
-              d.pageInsets.left,
-              8,
-              d.pageInsets.right,
-              d.bottomOf(context) + 24,
-            ),
-            children: [
-              Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: _signedIn(l),
-                ),
+          AccountPhase.signedIn => // The rows melt under the bar, not along a hard line.
+          ScrollFade(
+            extent: 28,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left,
+                8,
+                d.pageInsets.right,
+                d.bottomOf(context) + 24,
               ),
-            ],
+              children: [
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: _signedIn(l),
+                  ),
+                ),
+              ],
+            ),
           ),
         },
       ),
@@ -412,7 +417,10 @@ class _AccountScreenState extends State<AccountScreen> {
             subtitle: _c.offline
                 ? l.accountOffline
                 : features.isEmpty
-                ? null
+                // There is no way to get it yet, and it says so.
+                ? (kinolunePlusLaunched || sub.status.entitles
+                      ? null
+                      : l.accountPagePlanLater)
                 : l.accountFeatures(
                     features.map((f) => featureName(l, f)).join(', '),
                   ),

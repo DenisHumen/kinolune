@@ -5,6 +5,7 @@
 // page of the first run. Signed in, both say who.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
 import '../profiles/profile_avatar.dart';

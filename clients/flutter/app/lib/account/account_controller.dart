@@ -1148,6 +1148,10 @@ class AccountController extends ChangeNotifier {
 
 AccountController? _shared;
 
+/// The account of [sharedAccountController] in tests.
+@visibleForTesting
+set debugSharedAccount(AccountController? c) => _shared = c;
+
 /// The account controller if the app has made one (the paywall ties store
 /// purchases to it); null before the account slot was first shown.
 AccountController? get currentAccountController => _shared;

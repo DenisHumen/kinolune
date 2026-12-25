@@ -16,6 +16,7 @@ import 'package:kinolune/account/account_controller.dart';
 import 'package:kinolune/account/account_entry.dart';
 import 'package:kinolune/account/account_screen.dart';
 import 'package:kinolune/account/sign_in_button.dart';
+import 'package:kinolune/account/sign_in_ways.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
@@ -92,8 +93,7 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, (_) async => null),
   );
   tearDown(() {
-    debugSignInProviders = null;
-    debugSignInReconnecting = false;
+    SignInMarks.debugDraw = null;
     debugKinolunePlusLaunched = null;
   });
 
@@ -119,8 +119,7 @@ void main() {
   });
 
   testWidgets('Apple becomes a button by itself, equal to Google', (t) async {
-    debugSignInProviders = {AccountProvider.google, AccountProvider.apple};
-    final b = SignInBackend();
+    final b = SignInBackend(offered: AccountProvider.values.toSet());
     final c = signInController(b);
     await _open(t, c);
     expect(find.text('Soon'), findsNothing);
@@ -165,16 +164,76 @@ void main() {
     await _end(t, c);
   });
 
-  test('assets/signin holds only the two official files', () {
+  test('assets/signin holds only the official files', () {
     final names = [
       for (final f in Directory('assets/signin').listSync())
         f.uri.pathSegments.last,
     ];
     expect(
-      {'README.md', 'google-g.svg', 'apple-logo.svg'}.containsAll(names),
+      {
+        'README.md',
+        for (final f in SignInMarks.all) f.split('/').last,
+      }.containsAll(names),
       isTrue,
       reason: '$names',
     );
+  });
+
+  // The files of the brands are not here yet: a plain box as tall and wide
+  // as each of them stands in for it.
+  Widget box(String file) => SizedBox.fromSize(
+    size: file == SignInMarks.google ? const Size(20, 20) : const Size(56, 56),
+    child: const ColoredBox(color: Color(0xFF808080)),
+  );
+
+  for (final (name, ff, size) in const [
+    ('a phone', FormFactor.phone, Size(390, 844)),
+    ('a narrow phone', FormFactor.phone, Size(320, 640)),
+    ('a TV', FormFactor.tv, Size(960, 540)),
+  ]) {
+    testWidgets('the marks keep the rules of the brands: $name', (t) async {
+      SignInMarks.debugDraw = box;
+      final c = signInController(SignInBackend());
+      await _open(t, c, ff: ff, size: size);
+      Rect at(String k) => t.getRect(_key(k));
+      final google = at('account-sign-in-google');
+      final g = at('sign-in-mark-google'), a = at('sign-in-mark-apple');
+      final words = t.getRect(find.text('Sign in with Google'));
+      final appleWords = t.getRect(find.text('Sign in with Apple'));
+      // Google: 12 before its mark, 10 after it.
+      expect(g.left - google.left, moreOrLessEquals(12, epsilon: 1.5));
+      expect(words.left - g.right, moreOrLessEquals(10, epsilon: 1.5));
+      // Apple: the file is as tall as the button.
+      expect(a.height, moreOrLessEquals(google.height, epsilon: .5));
+      // One line for the marks, one for the words, one size.
+      expect(a.center.dx, moreOrLessEquals(g.center.dx, epsilon: .5));
+      expect(appleWords.left, moreOrLessEquals(words.left, epsilon: .5));
+      double font(String s) => t.widget<Text>(find.text(s)).style!.fontSize!;
+      expect(font('Sign in with Apple'), font('Sign in with Google'));
+      expect(font('Sign in with Apple'), greaterThan(google.height * .33));
+      expect(find.byType(Opacity).hitTestable(), findsNothing);
+      await _end(t, c);
+    });
+  }
+
+  test('the logo is the white one on the dark capsule', () {
+    const soon = SignInWay(AccountProvider.apple, SignInWayState.soon);
+    const ready = SignInWay(AccountProvider.apple, SignInWayState.ready);
+    expect(SignInMarks.of(soon), SignInMarks.appleWhite);
+    expect(SignInMarks.of(ready), SignInMarks.appleBlack);
+  });
+
+  testWidgets('nothing is promised that cannot be had yet', (t) async {
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    expect(find.textContaining('subscription comes later'), findsOne);
+    expect(_key('account-privacy'), findsOne);
+    expect(_key('account-terms'), findsNothing);
+    debugKinolunePlusLaunched = true;
+    await _press(t, 'account-sign-in-google');
+    await _press(t, 'account-cancel-sign-in');
+    expect(find.textContaining('subscription comes later'), findsNothing);
+    await _end(t, c);
   });
 
   testWidgets('«Continue without an account» leaves the page', (t) async {
@@ -294,18 +353,26 @@ void main() {
   });
 
   testWidgets('no net while waiting: said quietly, the code stays', (t) async {
-    final c = signInController(SignInBackend());
+    final b = SignInBackend();
+    final c = signInController(b);
     await _open(t, c);
     await _press(t, 'account-sign-in-google');
     expect(find.text('Waiting for you to sign in…'), findsNothing);
     await _press(t, 'account-open-browser');
     expect(find.text('Waiting for you to sign in…'), findsOne);
-    debugSignInReconnecting = true;
-    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-    c.notifyListeners();
+    b.pollError = 'network';
+    await t.pump(const Duration(seconds: 3));
     await settle(t, 3);
-    expect(find.text('No connection. Trying again…'), findsOne);
+    expect(c.reconnecting, isTrue);
+    expect(find.textContaining('Still trying'), findsOne);
     expect(find.text('BCDF-GHJK'), findsOne);
+    expect(find.text('Open the page again'), findsOne);
+    b
+      ..pollError = null
+      ..done = true;
+    await t.pump(const Duration(seconds: 30));
+    await settle(t, 6);
+    expect(_key('account-signed-in'), findsOne);
     await _end(t, c);
   });
 
@@ -340,6 +407,9 @@ void main() {
     await settle(t, 8);
     expect(opened, isEmpty);
     expect(find.byType(QrCodeView), findsOne);
+    expect(find.text('Sign in on your phone'), findsOne);
+    expect(find.text('Enter the code in the browser'), findsNothing);
+    expect(find.text('2'), findsOne);
     expect(_focusIn('account-cancel-sign-in'), isTrue);
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t, 8);

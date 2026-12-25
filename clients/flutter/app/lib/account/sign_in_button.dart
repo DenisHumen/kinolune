@@ -5,19 +5,27 @@
 //
 // - Google (developers.google.com/identity/branding-guidelines, read
 //   2026-12-25): the light theme — fill #FFFFFF, a line of #747775 inside,
-//   words #1F1F1F, 12 before the mark and 10 after it, a capsule; the mark
-//   in its own colours only; as prominent as every other way in.
+//   words #1F1F1F; 12 before the mark and 10 after it, 16 and 12 on iOS; the
+//   mark in its own colours only; as prominent as every other way in. The
+//   words are to be set in Google Sans, which this app does not carry: they
+//   are in the app's own face (the owner's decision, DSN-054).
 // - Apple (HIG «Sign in with Apple», read 2026-12-25): on a dark page the
 //   white button with a black logo and black words, no smaller than its
-//   neighbours, the title one of three phrases.
+//   neighbours; the file of the logo is as tall as the button, its margins
+//   are part of it; the words about 43 % of the height, the system face.
 //
-// So both are the same white capsule. A way that is not there yet is no
-// button of its brand: the same size and place, quiet, with «Скоро».
+// So both are the same white capsule, their marks on one vertical line and
+// their words on another, of one size ([SignInButtons]). A way that is not
+// there yet is no button of its brand: the same size and place, quiet, with
+// «Скоро» and Apple's own white logo, which is the one for dark grounds.
 //
 // The marks are the files the two companies give out (assets/signin/
-// README.md); without a file the button has its words and nothing that
-// imitates the mark.
+// README.md), never tinted, faded or cut; without a file the button has its
+// words and nothing that imitates the mark.
 
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,22 +39,34 @@ import 'sign_in_ways.dart';
 
 /// The official marks this build carries.
 abstract final class SignInMarks {
-  static const _files = {
-    AccountProvider.google: 'assets/signin/google-g.svg',
-    AccountProvider.apple: 'assets/signin/apple-logo.svg',
+  static const google = 'assets/signin/google-g.svg';
+
+  /// For the white button.
+  static const appleBlack = 'assets/signin/apple-logo-black.svg';
+
+  /// For the dark capsule of «Скоро».
+  static const appleWhite = 'assets/signin/apple-logo-white.svg';
+
+  static const all = [google, appleBlack, appleWhite];
+
+  /// Draws [file] in tests in place of the artwork: the files are not in the
+  /// repository yet.
+  @visibleForTesting
+  static Widget Function(String file)? debugDraw;
+
+  static String of(SignInWay way) => switch (way.provider) {
+    AccountProvider.google => google,
+    AccountProvider.apple => way.ready ? appleBlack : appleWhite,
   };
 
-  static final Future<Set<AccountProvider>> _found = () async {
+  static final Future<Set<String>> _found = () async {
     try {
-      final all = (await AssetManifest.loadFromAssetBundle(rootBundle))
+      final files = (await AssetManifest.loadFromAssetBundle(rootBundle))
           .listAssets()
           .toSet();
-      return {
-        for (final MapEntry(:key, :value) in _files.entries)
-          if (all.contains(value)) key,
-      };
+      return files.intersection(all.toSet());
     } catch (_) {
-      return const <AccountProvider>{};
+      return const <String>{};
     }
   }();
 }
@@ -57,16 +77,166 @@ const _brandLine = Color(0xFF747775); // color-ignore: Google
 const _googleWords = Color(0xFF1F1F1F); // color-ignore: Google
 const _appleWords = Color(0xFF000000); // color-ignore: Apple
 
+/// Google's margins round its mark (before, after).
+(double, double) get _googleMargins =>
+    defaultTargetPlatform == TargetPlatform.iOS ? (16, 12) : (12, 10);
+
+/// What the words keep to the end of the button, and to its start when there
+/// is no mark.
+const _side = 20.0;
+
+/// How the buttons of one page are laid out: all of them the same.
+@immutable
+class _Fit {
+  const _Fit({
+    required this.height,
+    required this.words,
+    required this.marks,
+    required this.under,
+  });
+
+  /// Before large text.
+  final double height;
+
+  /// The size of the words.
+  final double words;
+
+  /// The files there are.
+  final Set<String> marks;
+
+  /// «Скоро» stands under the name of its way, not at the end of the line.
+  final bool under;
+
+  double get markSide => height * .42;
+
+  /// From the edge of the button to its words: Google's margins and mark.
+  double get lead {
+    if (marks.isEmpty) return _side;
+    final (before, after) = _googleMargins;
+    return before + markSide + after;
+  }
+
+  TextStyle? style(BuildContext context) => Theme.of(context)
+      .textTheme
+      .labelLarge
+      ?.copyWith(
+        fontSize: words,
+        height: 1.2,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -.2,
+      );
+
+  TextStyle? noteStyle(BuildContext context) =>
+      style(context)?.copyWith(fontSize: math.min(words, height * .3));
+}
+
+/// The ways to sign in, one under the other, equal in everything the brands
+/// let us choose.
+class SignInButtons extends StatelessWidget {
+  const SignInButtons({
+    super.key,
+    required this.ways,
+    required this.onSignIn,
+    this.openingWith,
+  });
+
+  final List<SignInWay> ways;
+
+  /// Null: not now.
+  final ValueChanged<AccountProvider>? onSignIn;
+
+  /// The way whose page is being opened.
+  final AccountProvider? openingWith;
+
+  /// The height of a button, before large text.
+  static double heightOf(KDensity d) => d.isTv ? 46 : 52;
+
+  _Fit _fit(BuildContext context, double width, Set<String> marks) {
+    final l = context.l10n;
+    final height = heightOf(KDensity.of(context));
+    final scaler = MediaQuery.textScalerOf(context);
+    double wide(String text, TextStyle? style) {
+      final p = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final w = p.width;
+      p.dispose();
+      return w;
+    }
+
+    bool fits(_Fit f, {required bool notes}) => ways.every((w) {
+      final note = notes ? signInWayNote(l, w) : null;
+      return f.lead +
+              wide(signInWayTitle(l, w), f.style(context)) +
+              (note == null ? 0 : 14 + wide(note, f.noteStyle(context))) +
+              _side +
+              2 <=
+          width;
+    });
+
+    _Fit fit(double part, bool under) =>
+        _Fit(height: height, words: height * part, marks: marks, under: under);
+    // Apple's 43 %, then a little less for a narrow page, then «Скоро» goes
+    // to a line of its own; very large text breaks between words.
+    for (final part in const [.43, .4, .37, .34]) {
+      if (fits(fit(part, false), notes: true)) return fit(part, false);
+    }
+    for (final part in const [.43, .4, .37]) {
+      if (fits(fit(part, true), notes: false)) return fit(part, true);
+    }
+    return fit(.34, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = KDensity.of(context).isTv;
+    final first = ways.where((w) => w.ready).firstOrNull;
+    return FutureBuilder<Set<String>>(
+      future: SignInMarks._found,
+      builder: (context, found) => LayoutBuilder(
+        builder: (context, box) {
+          final marks = SignInMarks.debugDraw != null
+              ? SignInMarks.all.toSet()
+              : found.data ?? const <String>{};
+          final fit = _fit(context, box.maxWidth, marks);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, w) in ways.indexed) ...[
+                // The line of the focus stands clear of its neighbour.
+                if (i > 0) SizedBox(height: tv ? 18 : 12),
+                SignInButton._(
+                  key: ValueKey('account-sign-in-${w.provider.wire}'),
+                  way: w,
+                  fit: fit,
+                  busy: openingWith == w.provider,
+                  autofocus: tv && identical(w, first),
+                  onTap: onSignIn == null ? null : () => onSignIn!(w.provider),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class SignInButton extends StatelessWidget {
-  const SignInButton({
+  const SignInButton._({
     super.key,
     required this.way,
+    required _Fit fit,
     this.onTap,
     this.busy = false,
     this.autofocus = false,
-  });
+  }) : _f = fit;
 
   final SignInWay way;
+  final _Fit _f;
 
   /// Null: not now. A way that is «soon» never does anything.
   final VoidCallback? onTap;
@@ -75,34 +245,61 @@ class SignInButton extends StatelessWidget {
   final bool busy;
   final bool autofocus;
 
-  /// The height of both buttons, before large text.
-  static double heightOf(KDensity d) => d.isTv ? 46 : 52;
+  /// The mark in the middle of the room before the words. Apple's file is as
+  /// tall as the button and wider than what one sees of it: its own margins
+  /// go over the room, nothing is cut.
+  Widget _mark() {
+    final file = SignInMarks.of(way);
+    final (before, after) = _googleMargins;
+    if (!_f.marks.contains(file)) return SizedBox(width: _f.lead);
+    final height = way.provider == AccountProvider.apple
+        ? _f.height
+        : _f.markSide;
+    final art = SignInMarks.debugDraw?.call(file) ?? SvgPicture.asset(file);
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: before, end: after),
+      child: SizedBox(
+        width: _f.markSide,
+        height: _f.height - 2,
+        child: OverflowBox(
+          maxWidth: double.infinity,
+          maxHeight: double.infinity,
+          child: SizedBox(
+            key: ValueKey('sign-in-mark-${way.provider.wire}'),
+            height: height,
+            child: FittedBox(fit: BoxFit.fitHeight, child: art),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final ready = way.ready;
-    final height = heightOf(d);
     final words = !ready
         ? KColors.textSecondary
         : way.provider == AccountProvider.google
         ? _googleWords
         : _appleWords;
     final note = signInWayNote(l, way);
-    final style = Theme.of(context).textTheme.labelLarge?.copyWith(
-      color: words,
-      fontSize: height * .33,
-      height: 1.2,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -.1,
+    final title = Text(
+      signInWayTitle(l, way),
+      style: _f.style(context)?.copyWith(color: words),
     );
+    final soon = note == null
+        ? null
+        : Text(note, style: _f.noteStyle(context)?.copyWith(color: words));
+    // Half of its height before large text: a capsule while it has one line,
+    // calm corners when the words take more.
+    final radius = _f.height / 2;
     final face = Container(
-      constraints: BoxConstraints(minHeight: height),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      constraints: BoxConstraints(minHeight: _f.height),
       decoration: BoxDecoration(
         color: ready ? _brandFill : KColors.onArt.withValues(alpha: .07),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(radius),
         border: Border.all(
           color: ready ? _brandLine : KColors.onArt.withValues(alpha: .14),
         ),
@@ -110,23 +307,19 @@ class SignInButton extends StatelessWidget {
       child: ExcludeSemantics(
         child: Row(
           children: [
-            FutureBuilder<Set<AccountProvider>>(
-              future: SignInMarks._found,
-              builder: (context, found) =>
-                  found.data?.contains(way.provider) != true
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 10),
-                      child: Opacity(
-                        opacity: ready ? 1 : .6,
-                        child: SvgPicture.asset(
-                          SignInMarks._files[way.provider]!,
-                          height: height * .42,
-                        ),
+            _mark(),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: soon == null || !_f.under
+                    ? title
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [title, const SizedBox(height: 2), soon],
                       ),
-                    ),
+              ),
             ),
-            Expanded(child: Text(signInWayTitle(l, way), style: style)),
             if (busy)
               SizedBox.square(
                 dimension: 26,
@@ -138,14 +331,11 @@ class SignInButton extends StatelessWidget {
                   child: const PaMoonRing(busy: true, inset: 2),
                 ),
               )
-            else if (note != null)
-              Text(
-                note,
-                style: style?.copyWith(
-                  fontSize: height * .27,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+            else if (soon != null && !_f.under) ...[
+              const SizedBox(width: 14),
+              soon,
+            ],
+            SizedBox(width: busy ? 13 : _side),
           ],
         ),
       ),
@@ -165,7 +355,7 @@ class SignInButton extends StatelessWidget {
       onActivate: onTap,
       disabled: onTap == null,
       autofocus: autofocus,
-      radius: 999,
+      radius: radius,
       light: false,
       ownNode: true,
       focusScale: d.focusScaleButton,

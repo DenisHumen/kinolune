@@ -6,8 +6,8 @@
 //   in, and the way on without one. What went wrong last time stands over
 //   the ways, which are the way to try again.
 // - [SignInWaiting]: the browser is open. The confirmation code is the
-//   largest thing on the page; a TV shows the QR code and the code side by
-//   side.
+//   largest thing on the page; a computer and a TV show the QR code beside
+//   it, in the place the moon had.
 //
 // It is one moon: it travels between the two ([MoonFlight]).
 
@@ -19,6 +19,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../branding.dart';
+import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/external_links.dart';
@@ -26,6 +27,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_panel.dart';
+import '../widgets/kinolune_plus.dart' show kinolunePlusLaunched;
 import '../widgets/qr_code.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
@@ -48,7 +50,7 @@ class _MoonAndWords extends StatelessWidget {
   final Widget Function(double size) moon;
   final Widget Function(BuildContext context, bool centred) words;
 
-  /// Takes the place of the moon at the side; the moon goes over the words.
+  /// Takes the place of the moon at the side.
   final Widget? aside;
 
   /// The words are more important here.
@@ -77,13 +79,7 @@ class _MoonAndWords extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (aside != null && height > 600) ...[
-                      moon(large ? 90 : 132),
-                      const SizedBox(height: 10),
-                    ],
-                    words(context, false),
-                  ],
+                  children: [words(context, false)],
                 ),
               ),
               SizedBox(width: d.isTv ? 40 : 64),
@@ -97,17 +93,18 @@ class _MoonAndWords extends StatelessWidget {
           final side = math
               .min(
                 math.min(
-                  height * (large ? .16 : (small ? .2 : .36)),
+                  height * (large ? .12 : (small ? .2 : .36)),
                   height - needs,
                 ),
                 box.maxWidth * .68,
               )
-              .clamp(84.0, 340.0);
+              .clamp(large ? 64.0 : 84.0, 340.0);
+          // Very large text on a phone: the code itself comes first.
+          final bare = large && small && box.maxWidth < 600;
           page = Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              moon(side),
-              SizedBox(height: side * .06),
+              if (!bare) ...[moon(side), SizedBox(height: side * .06)],
               words(context, true),
               if (aside case final a? when box.maxWidth >= 600) ...[
                 const SizedBox(height: 32),
@@ -116,20 +113,23 @@ class _MoonAndWords extends StatelessWidget {
             ],
           );
         }
-        return SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: height),
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  d.pageInsets.left,
-                  4,
-                  d.pageInsets.right,
-                  insets.bottom + 20,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: beside ? 1060 : 440),
-                  child: page,
+        return ScrollFade(
+          extent: 24,
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: height),
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    d.pageInsets.left,
+                    4,
+                    d.pageInsets.right,
+                    insets.bottom + 20,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: beside ? 1060 : 440),
+                    child: page,
+                  ),
                 ),
               ),
             ),
@@ -143,7 +143,10 @@ class _MoonAndWords extends StatelessWidget {
 class _Title extends StatelessWidget {
   const _Title(this.title, this.text, {required this.centred});
 
-  final String title, text;
+  final String title;
+
+  /// Null: what to do stands below in steps.
+  final String? text;
   final bool centred;
 
   @override
@@ -157,17 +160,23 @@ class _Title extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(title, textAlign: align, style: theme.headlineLarge),
-        ),
-        const SizedBox(height: 10),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Text(
-            text,
-            textAlign: align,
-            style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+          // Large already: it grows less than the words, which need the room.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: Text(title, textAlign: align, style: theme.headlineLarge),
           ),
         ),
+        if (text case final text?) ...[
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Text(
+              text,
+              textAlign: align,
+              style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -202,8 +211,6 @@ class SignInChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    final ways = controller.signInWays;
-    final first = ways.where((w) => w.ready).firstOrNull;
     return _MoonAndWords(
       moon: moon,
       needs: errorText == null ? 450 : 520,
@@ -214,7 +221,12 @@ class SignInChoice extends StatelessWidget {
             ? CrossAxisAlignment.stretch
             : CrossAxisAlignment.start,
         children: [
-          _Title(l.accountPageTitle, l.accountPageFor, centred: centred),
+          _Title(
+            l.accountPageTitle,
+            // Nothing is promised that cannot be had yet.
+            kinolunePlusLaunched ? l.accountPageFor : l.accountPageForSoon,
+            centred: centred,
+          ),
           SizedBox(height: d.isTv ? 24 : 26),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
@@ -225,24 +237,11 @@ class SignInChoice extends StatelessWidget {
                   _Trouble(code: controller.error, text: e),
                   const SizedBox(height: 14),
                 ],
-                for (final (i, w) in ways.indexed) ...[
-                  // The line of the focus stands clear of its neighbour.
-                  if (i > 0) SizedBox(height: d.isTv ? 18 : 12),
-                  SignInButton(
-                    key: switch (w.provider) {
-                      AccountProvider.apple => const ValueKey(
-                        'account-sign-in-apple',
-                      ),
-                      AccountProvider.google => const ValueKey(
-                        'account-sign-in-google',
-                      ),
-                    },
-                    way: w,
-                    busy: openingWith == w.provider,
-                    autofocus: d.isTv && identical(w, first),
-                    onTap: controller.busy ? null : () => onSignIn(w.provider),
-                  ),
-                ],
+                SignInButtons(
+                  ways: controller.signInWays,
+                  openingWith: openingWith,
+                  onSignIn: controller.busy ? null : onSignIn,
+                ),
               ],
             ),
           ),
@@ -268,7 +267,9 @@ class SignInChoice extends StatelessWidget {
   }
 }
 
-/// The two documents, quiet, last on the page.
+/// What is kept about the person, quiet, last on the page. There are no
+/// terms of the account to link yet; those of the subscription are a draft
+/// and say nothing about it (docs/tasks/DSN/DSN-054.md).
 class _Legal extends StatelessWidget {
   const _Legal({required this.centred});
 
@@ -277,33 +278,15 @@ class _Legal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return Wrap(
-      alignment: centred ? WrapAlignment.center : WrapAlignment.start,
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final (key, label, spoken, url) in [
-          (
-            'account-terms',
-            l.accountPageTerms,
-            l.plusPaywallTerms,
-            kPlusTermsUrl,
-          ),
-          (
-            'account-privacy',
-            l.accountPagePrivacy,
-            l.plusPaywallPrivacy,
-            kPrivacyPolicyUrl,
-          ),
-        ])
-          FilterPill(
-            key: ValueKey(key),
-            selected: false,
-            label: label,
-            semanticLabel: spoken,
-            onTap: () => unawaited(openExternalLink(Uri.parse(url))),
-          ),
-      ],
+    return Align(
+      alignment: centred ? Alignment.center : AlignmentDirectional.centerStart,
+      child: FilterPill(
+        key: const ValueKey('account-privacy'),
+        selected: false,
+        label: l.accountPagePrivacy,
+        semanticLabel: l.accountPrivacy,
+        onTap: () => unawaited(openExternalLink(Uri.parse(kPrivacyPolicyUrl))),
+      ),
     );
   }
 }
@@ -403,20 +386,32 @@ class SignInWaiting extends StatelessWidget {
             : CrossAxisAlignment.start,
         children: [
           _Title(
-            code == null ? l.accountWaitingBrowser : l.accountPageCodeTitle,
             d.isTv
-                ? l.accountPageByPhone
+                ? l.accountPagePhoneTitle
+                : code == null
+                ? l.accountWaitingBrowser
+                : l.accountPageCodeTitle,
+            d.isTv
+                ? null
                 : copyFirst
                 ? l.accountPageCopyFirst
                 : l.accountPageOpened,
             centred: centred,
           ),
+          if (d.isTv) ...[
+            const SizedBox(height: 14),
+            _Step(code == null ? null : 1, l.accountPagePhoneScan),
+            if (code != null) ...[
+              const SizedBox(height: 10),
+              _Step(2, l.accountPagePhoneCode),
+            ],
+          ],
           if (code != null) ...[
-            SizedBox(height: d.isTv ? 16 : 24),
+            SizedBox(height: d.isTv ? 12 : 24),
             _Code(code: code, onCopied: onCopied),
           ],
           // Nothing is waited for before the page was opened.
-          if (!copyFirst || controller.reconnecting) ...[
+          if (!copyFirst) ...[
             SizedBox(height: d.isTv ? 14 : 18),
             _Status(controller: controller, centred: centred),
           ],
@@ -461,11 +456,57 @@ class SignInWaiting extends StatelessWidget {
               child: Text(
                 l.accountPageCodeSafety,
                 textAlign: centred ? TextAlign.center : TextAlign.start,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: KColors.textSecondary),
+                style: _noteStyle(context),
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Words beside the main thing: on a phone small, across a desk and a room
+/// as large as the page speaks.
+TextStyle? _noteStyle(BuildContext context) {
+  final theme = Theme.of(context).textTheme;
+  return (FormFactorScope.of(context) == FormFactor.phone
+          ? theme.bodyMedium
+          : theme.bodyLarge)
+      ?.copyWith(color: KColors.textSecondary);
+}
+
+/// One of the two things to do on the phone; null: there is only one.
+class _Step extends StatelessWidget {
+  const _Step(this.number, this.text);
+
+  final int? number;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final side = MediaQuery.textScalerOf(context).scale(26);
+    return MergeSemantics(
+      child: Row(
+        children: [
+          if (number case final n?) ...[
+            Container(
+              width: side,
+              height: side,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: KColors.overlay(.12),
+              ),
+              child: Text(
+                '$n',
+                style: theme.labelLarge?.copyWith(color: KColors.textPrimary),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(child: Text(text, style: theme.bodyLarge)),
         ],
       ),
     );
@@ -545,15 +586,34 @@ class _Status extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final away = controller.reconnecting;
+    // Nothing the person has to do, so nothing red.
     return Semantics(
       key: const ValueKey('account-sign-in-status'),
       liveRegion: true,
       container: true,
-      child: Text(
-        away ? l.accountPageReconnecting : l.accountPageWaiting,
-        textAlign: centred ? TextAlign.center : TextAlign.start,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: away ? KColors.statusProblem : KColors.textSecondary,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (away) ...[
+              Icon(
+                Icons.wifi_off_rounded,
+                size: 20,
+                color: KColors.textSecondary,
+              ),
+              const SizedBox(width: 10),
+            ],
+            Flexible(
+              child: Text(
+                away ? l.accountReconnecting : l.accountPageWaiting,
+                textAlign: centred && !away
+                    ? TextAlign.center
+                    : TextAlign.start,
+                style: _noteStyle(context),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -568,16 +628,17 @@ class _Qr extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final wide = MediaQuery.sizeOf(context).width >= 1100;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         QrCodeView(
           data: url.toString(),
-          size: d.isTv ? (_large(context) ? 190 : 230) : 240,
+          size: d.isTv ? (_large(context) ? 190 : 230) : (wide ? 300 : 220),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         SizedBox(
-          width: d.isTv ? 300 : 240,
+          width: 300,
           child: Text(
             // The remote does not scroll a page of words: on a TV the note
             // is here, where there is room for it.
@@ -585,8 +646,7 @@ class _Qr extends StatelessWidget {
                 ? context.l10n.accountPageCodeSafety
                 : context.l10n.accountPageQrHint,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: KColors.textSecondary),
+            style: _noteStyle(context),
           ),
         ),
       ],

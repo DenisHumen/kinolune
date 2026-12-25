@@ -276,13 +276,21 @@ void main() {
   group('account place', () {
     testWidgets('on sale: account, badge, sandbox note', (t) async {
       plusAvailability = _availability(remote: true);
-      await t.pumpWidget(
-        _host(
-          const Column(
-            children: [KinolunePlusBadge(), KinolunePlusAccountSlot()],
-          ),
+      Widget slot(CheckoutLinkIssuer? link) => _host(
+        Column(
+          children: [
+            const KinolunePlusBadge(),
+            KinolunePlusAccountSlot(checkoutLink: link),
+          ],
         ),
       );
+      // Nothing to press that costs money: nothing to say about money.
+      debugPlusBillingFactory = () => null;
+      await t.pumpWidget(slot(null));
+      expect(_account, findsOneWidget);
+      expect(_sandbox, findsNothing);
+      debugPlusBillingFactory = FakePurchaseBackend.new;
+      await t.pumpWidget(slot(() async => 'token'));
       expect(_account, findsOneWidget);
       expect(_badge, findsWidgets);
       expect(_sandbox, findsOneWidget);
