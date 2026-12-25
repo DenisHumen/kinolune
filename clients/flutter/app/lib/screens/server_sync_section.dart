@@ -173,7 +173,7 @@ class _ServerSyncSectionState extends State<ServerSyncSection> {
             child: Text(l.serverSyncBody, style: rowDetailStyle(context)),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: KButton(

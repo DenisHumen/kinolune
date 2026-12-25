@@ -61,16 +61,21 @@ abstract final class SignInMarks {
     AccountProvider.apple => way.ready ? appleBlack : appleWhite,
   };
 
-  static final Future<Set<String>> _found = () async {
+  /// The marks once looked for: from then on the button has them in its first
+  /// frame, and its words do not move.
+  static Set<String>? _known;
+
+  static Future<Set<String>> _find() async {
+    if (_known case final known?) return known;
     try {
       final files = (await AssetManifest.loadFromAssetBundle(rootBundle))
           .listAssets()
           .toSet();
-      return files.intersection(all.toSet());
+      return _known = files.intersection(all.toSet());
     } catch (_) {
       return const <String>{};
     }
-  }();
+  }
 }
 
 // Given by the brands, not by the palette.
@@ -197,7 +202,8 @@ class SignInButtons extends StatelessWidget {
     final tv = KDensity.of(context).isTv;
     final first = ways.where((w) => w.ready).firstOrNull;
     return FutureBuilder<Set<String>>(
-      future: SignInMarks._found,
+      future: SignInMarks._find(),
+      initialData: SignInMarks._known,
       builder: (context, found) => LayoutBuilder(
         builder: (context, box) {
           final marks = SignInMarks.debugDraw != null

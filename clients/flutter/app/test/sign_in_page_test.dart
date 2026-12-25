@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart' show SvgPicture;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/account/account_backend.dart';
 import 'package:kinolune/account/account_controller.dart';
@@ -163,6 +164,28 @@ void main() {
     expect(find.byIcon(Icons.g_mobiledata), findsNothing);
     await _end(t, c);
   });
+
+  for (final time in ['first', 'second']) {
+    testWidgets('the official mark of Google is there, the $time time', (
+      t,
+    ) async {
+      final c = signInController(SignInBackend());
+      await _open(t, c);
+      final mark = find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == SignInMarks.google,
+      );
+      expect(mark, findsOneWidget);
+      expect(
+        find.byType(SvgPicture),
+        findsNothing,
+        reason: 'none of Apple yet',
+      );
+      await _end(t, c);
+    });
+  }
 
   test('assets/signin holds only the official files', () {
     final names = [
