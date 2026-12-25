@@ -15,7 +15,7 @@
 # On a GitHub runner the emulator is stopped at the end (stop-emulator.sh).
 set -euo pipefail
 
-[ $# -eq 3 ] || { sed -n '4,15p' "$0"; exit 2; }
+[ $# -eq 3 ] || { sed -n '4,16p' "$0"; exit 2; }
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 inputs="$(cd "$1" && pwd)"
 jni="$(cd "$2" && pwd)"
