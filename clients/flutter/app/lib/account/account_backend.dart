@@ -734,8 +734,7 @@ class HttpAccountBackend implements AccountBackend, SignInProvidersSource {
     return switch (_json(bytes)['providers']) {
       final List<Object?> names => {
         // A way this app does not know yet is not shown.
-        for (final n in names.whereType<String>())
-          ?AccountProvider.fromWire(n),
+        for (final n in names.whereType<String>()) ?AccountProvider.fromWire(n),
       },
       _ => throw const AccountException('server', 'no providers'),
     };
