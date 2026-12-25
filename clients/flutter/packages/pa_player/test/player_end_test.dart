@@ -168,6 +168,27 @@ void main() {
       await _close(t);
     });
 
+    testWidgets('the media panel echoes the key: the next episode plays', (
+      t,
+    ) async {
+      final h = _Harness()..next = true;
+      for (final (key, echo) in [
+        (LogicalKeyboardKey.mediaPlayPause, MediaSessionCommand.pause),
+        (next, MediaSessionCommand.next),
+      ]) {
+        await h.open(t);
+        h.engine.finish();
+        await t.pump();
+        await t.sendKeyEvent(key);
+        await t.pump();
+        SystemMediaSession.instance.send(echo);
+        await t.pump();
+        expect(h.engine.uris, ['/m/e2.mkv'], reason: '$echo');
+        expect(h.engine.state.value.playing, isTrue, reason: '$echo');
+        await _close(t);
+      }
+    });
+
     testWidgets('«next» without the card goes through the chapters', (t) async {
       final h = _Harness()..next = true;
       h.engine.openChapters = chapters;
