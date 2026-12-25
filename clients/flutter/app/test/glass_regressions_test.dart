@@ -419,6 +419,36 @@ void main() {
     KRoom room(WidgetTester t) =>
         KRoom.maybeOf(t.element(find.byType(KRoomSource)))!;
 
+    testWidgets('pages that leave in one frame are not asked for their '
+        'pictures any more', (t) async {
+      _lightOn();
+      setSurface(t, const Size(800, 600));
+      var gone = false;
+      final late = <String>[];
+      Widget page(String art) => KRoomSource(
+        art: art,
+        peek: (_) {
+          if (gone) late.add(art);
+          return null;
+        },
+        load: (_) async => null,
+        child: const SizedBox(height: 100, width: 800),
+      );
+      // Not on screen, as under another page, and without a picture: the next
+      // in line is asked for its own as soon as one leaves.
+      Widget app(List<Widget> pages) => MaterialApp(
+        home: KBackdrop(
+          child: SectionActive(active: false, child: Column(children: pages)),
+        ),
+      );
+      await t.pumpWidget(app([page('one'), page('two'), page('three')]));
+      await settle(t, 14);
+      gone = true;
+      await t.pumpWidget(app(const []));
+      await settle(t, 4);
+      expect(late, isEmpty);
+    });
+
     testWidgets('a picture that cannot be read is asked for once', (t) async {
       _lightOn();
       setSurface(t, const Size(800, 600));

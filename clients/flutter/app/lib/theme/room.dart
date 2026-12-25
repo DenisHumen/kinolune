@@ -93,7 +93,7 @@ class KRoom extends ChangeNotifier {
 
   _KRoomSourceState? get _active {
     for (final s in _sources.reversed) {
-      if (s._shown) return s;
+      if (s.mounted && s._shown) return s;
     }
     return null;
   }
@@ -102,7 +102,9 @@ class KRoom extends ChangeNotifier {
   void _pick() {
     if (_disposed) return;
     final active = _active;
-    final source = active ?? _sources.lastOrNull;
+    // Pages that leave in one frame are removed one by one: the next in line
+    // may be gone already, and its picture cannot be asked for any more.
+    final source = active ?? _sources.where((s) => s.mounted).lastOrNull;
     if (source == null) return;
     final screen = active == null ? _quietScreen() : active._screen();
     if (screen == null) return;
