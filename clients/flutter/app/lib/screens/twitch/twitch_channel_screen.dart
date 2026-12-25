@@ -293,6 +293,7 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
               d.safeTop(context) +
               (d.isTv || BarBack.maybeOf(context) != null ? 0 : 56),
           centred: compact,
+          landing: true,
           words: words,
           actions: actions,
         ),
@@ -303,20 +304,30 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
             text: l.twitchCachedData,
             bottom: 16,
           ),
-        ChipRow(
-          children: [
-            LiquidTabs(
-              children: [
-                for (final tab in TwitchChannelTab.values)
-                  LiquidTab(
-                    key: ValueKey('twitch-channel-tab-${tab.name}'),
-                    label: _tabLabel(l, tab),
-                    selected: _tab == tab,
-                    onTap: () => _setTab(tab),
-                  ),
-              ],
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            0,
+            d.pageInsets.right,
+            d.isTv ? 12 : 16,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            heightFactor: 1,
+            child: FocusTraversalGroup(
+              child: TabStrip(
+                children: [
+                  for (final tab in TwitchChannelTab.values)
+                    LiquidTab(
+                      key: ValueKey('twitch-channel-tab-${tab.name}'),
+                      label: _tabLabel(l, tab),
+                      selected: _tab == tab,
+                      onTap: () => _setTab(tab),
+                    ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ],
     );

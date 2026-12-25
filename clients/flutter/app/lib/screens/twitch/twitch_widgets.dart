@@ -5,6 +5,8 @@
 // the "Open on Twitch" sheet. No Twitch logo anywhere (brand guidelines,
 // research 06 §1.5): Twitch is named in text only.
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,7 @@ import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../shell/glass_nav_bar.dart' show BarBack;
+import '../../shell/film_route.dart' show FilmLanding, FilmWords;
 import '../../shell/section_active.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/live_stats.dart';
@@ -100,37 +103,40 @@ class TwitchAvatar extends StatelessWidget {
     final image = ClipOval(
       child: SizedBox.square(
         dimension: size,
-        child: channel.avatarUrl == null
-            ? ColoredBox(
-                color: Color.alphaBlend(
-                  categoryColor(channel.login).withValues(alpha: .28),
-                  KColors.bgElevated2,
+        // The letter stands there while the picture loads and when it does
+        // not come.
+        child: RoundPhoto(
+          url: channel.avatarUrl,
+          seed: 'avatar-${channel.login}',
+          size: size,
+          fallback: ColoredBox(
+            color: Color.alphaBlend(
+              categoryColor(channel.login).withValues(alpha: .28),
+              KColors.bgElevated2,
+            ),
+            child: Center(
+              child: Text(
+                channel.displayName.isEmpty
+                    ? '?'
+                    : channel.displayName.characters.first.toUpperCase(),
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: size * .4,
+                  fontWeight: FontWeight.w600,
+                  color: KColors.onArt,
                 ),
-                child: Center(
-                  child: Text(
-                    channel.displayName.isEmpty
-                        ? '?'
-                        : channel.displayName.characters.first.toUpperCase(),
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      fontSize: size * .4,
-                      fontWeight: FontWeight.w600,
-                      color: KColors.onArt,
-                    ),
-                  ),
-                ),
-              )
-            : Artwork(
-                url: channel.avatarUrl,
-                seed: 'avatar-${channel.login}',
-                style: ArtStyle.album,
               ),
+            ),
+          ),
+        ),
       ),
     );
-    final dot = (size * .19).clamp(7.0, 15.0);
-    // The dot sits on the edge of the circle, in a gap cut out of it.
+    final dot = (size * .2).clamp(7.0, 15.0);
+    // The dot touches the edge of the circle from inside, in a gap cut out
+    // of the picture: whatever holds the picture may cut it round (a focus
+    // does) and the dot stays whole.
     final gap = dot * .3;
-    final at = size * .146 - dot / 2;
+    final at = liveDotInset(size, dot);
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -159,6 +165,13 @@ class TwitchAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How far from the right and the bottom of a round picture of [size] its
+/// [dot] stands: at half past four, inside the circle by half a point.
+double liveDotInset(double size, double dot) {
+  final r = size / 2;
+  return r - (r - dot / 2 - .5) * math.sqrt1_2 - dot / 2;
 }
 
 /// Everything but a small circle at [centre].
@@ -1201,7 +1214,11 @@ class ChannelWords extends StatelessWidget {
     required this.channel,
     required this.line,
     this.title = '',
+    this.dim = false,
   });
+
+  /// The channel is off air and that is what the page says.
+  final bool dim;
 
   final TwitchChannel channel;
   final String title;
@@ -1226,9 +1243,12 @@ class ChannelWords extends StatelessWidget {
         ),
       ),
     );
-    final avatar = TwitchAvatar(
-      channel: channel,
-      size: d.isTv ? 60 : (centred ? 72 : 76),
+    final size = d.isTv ? 60.0 : (centred ? 72.0 : 76.0);
+    // The picture that was touched to come here lands in this place, the
+    // words come after it.
+    final avatar = FilmLanding(
+      radius: size / 2,
+      child: TwitchAvatar(channel: channel, size: size, dim: dim),
     );
     return Column(
       key: const ValueKey('twitch-channel-status'),
@@ -1240,28 +1260,30 @@ class ChannelWords extends StatelessWidget {
         if (centred) ...[
           avatar,
           const SizedBox(height: 10),
-          name,
+          FilmWords(child: name),
         ] else
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               avatar,
               SizedBox(width: d.isTv ? 16 : 20),
-              Flexible(child: name),
+              Flexible(child: FilmWords(child: name)),
             ],
           ),
         SizedBox(height: d.isTv ? 8 : 10),
         if (title.isNotEmpty) ...[
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: align,
-            style: theme.titleMedium,
+          FilmWords(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: align,
+              style: theme.titleMedium,
+            ),
           ),
           const SizedBox(height: 6),
         ],
-        line,
+        FilmWords(child: line),
       ],
     );
   }
@@ -1359,9 +1381,10 @@ class CoverHead extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              picture,
+              // The cover that was touched lands here.
+              FilmLanding(radius: d.cardRadius, child: picture),
               SizedBox(width: compact ? 16 : 26),
-              Expanded(child: words),
+              Expanded(child: FilmWords(child: words)),
               if (more case final m?) ...[const SizedBox(width: 12), m],
             ],
           ),

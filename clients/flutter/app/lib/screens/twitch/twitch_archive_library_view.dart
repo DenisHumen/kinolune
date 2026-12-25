@@ -23,6 +23,7 @@ import '../../integration/library.dart' show Progress;
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
+import '../../shell/film_route.dart' show FilmOrigin, filmRoute;
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_archive_library.dart';
@@ -443,6 +444,23 @@ class _PlaythroughCard extends StatelessWidget {
     final theme = Theme.of(context);
     final p = playthrough;
     final title = playthroughTitle(l, p);
+    // The page grows out of the cover.
+    BuildContext? picture;
+    Widget cover() => Artwork(
+      url: twitchImage(p.boxArtUrl ?? twitchBoxArtTemplate(p.gameId), 285, 380),
+      seed: 'category-${p.gameId}',
+      style: ArtStyle.poster,
+    );
+    void open() {
+      FilmOrigin.mark(
+        picture,
+        _originOf(p),
+        radius: KDensity.of(context).cardRadius,
+        art: (_) => cover(),
+      );
+      onTap();
+    }
+
     return SizedBox(
       width: width,
       child: Column(
@@ -450,26 +468,18 @@ class _PlaythroughCard extends StatelessWidget {
         children: [
           KFocusable(
             focusNode: focusNode,
-            onActivate: onTap,
+            onActivate: open,
             lift: true,
             semanticLabel: '$title, $status',
-            builder: (context, focused) => AspectRatio(
-              aspectRatio: 3 / 4,
-              child: Artwork(
-                url: twitchImage(
-                  p.boxArtUrl ?? twitchBoxArtTemplate(p.gameId),
-                  285,
-                  380,
-                ),
-                seed: 'category-${p.gameId}',
-                style: ArtStyle.poster,
-              ),
-            ),
+            builder: (context, focused) {
+              picture = context;
+              return AspectRatio(aspectRatio: 3 / 4, child: cover());
+            },
           ),
           const SizedBox(height: 6),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: onTap,
+            onTap: open,
             excludeFromSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -611,12 +621,17 @@ Future<DateTime?> showArchiveCalendar(
 
 // ------------------------------------------------------------ playthrough
 
+String _originOf(TwitchPlaythrough p) => 'twitch-playthrough-${p.id}';
+
+/// The page of [playthrough], out of its cover when that was activated.
 Future<void> openTwitchPlaythrough(
   BuildContext context,
   TwitchPlaythrough playthrough,
 ) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => TwitchPlaythroughScreen(playthrough: playthrough),
+  filmRoute(
+    context,
+    _originOf(playthrough),
+    (_) => TwitchPlaythroughScreen(playthrough: playthrough),
   ),
 );
 

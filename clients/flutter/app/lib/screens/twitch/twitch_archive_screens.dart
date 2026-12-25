@@ -162,13 +162,8 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
         .where((f) => f.kind != TwitchSavedKind.recording)
         .toList();
     final loaded = _saved != null;
-    Widget rows(List<Widget> children) => Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left - 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
-    );
+    // A wide window does not pull a row and its buttons apart.
+    Widget rows(List<Widget> children) => PageRows(children: children);
     return StreamPage(
       key: const ValueKey('twitch-archive-page'),
       title: l.twitchArchiveTitle,
@@ -754,22 +749,45 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
         onPicked: (n) => _update(rule.copyWith(keepDays: () => n)),
       ),
     ];
+    Widget text(String word) => Text(word, style: style);
+    final parts = <Widget>[];
+    // A short word («for», «на») goes to the next line with its chip.
+    String? before;
+    for (final w in words) {
+      if (int.tryParse(w) case final i? when w.startsWith(' ')) {
+        final chip = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: chips[i],
+        );
+        parts.add(
+          before == null
+              ? chip
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    text(before),
+                    Flexible(child: chip),
+                  ],
+                ),
+        );
+        before = null;
+        continue;
+      }
+      final said = [
+        for (final word in w.trim().split(' '))
+          if (word.isNotEmpty) word,
+      ];
+      if (said.isNotEmpty && said.last.length <= 4) before = said.removeLast();
+      parts.addAll(said.map(text));
+    }
+    if (before != null) parts.add(text(before));
     return FocusTraversalGroup(
       child: Wrap(
         spacing: 6,
         runSpacing: d.isTv ? 8 : 12,
         crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final w in words)
-            if (int.tryParse(w) case final i? when w.startsWith(' '))
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: chips[i],
-              )
-            else
-              for (final word in w.trim().split(' '))
-                if (word.isNotEmpty) Text(word, style: style),
-        ],
+        children: parts,
       ),
     );
   }
@@ -1113,7 +1131,12 @@ class _TwitchArchiveSettingsScreenState
         else ...[
           for (final rec in [false, true])
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left - 12),
+              padding: EdgeInsets.only(
+                left: d.pageInsets.left - 12,
+                // The chip at the end has a body: it ends where the panel
+                // below does.
+                right: d.pageInsets.right,
+              ),
               child: ThingRow(
                 key: ValueKey('twitch-archive-dir-${rec ? 'rec' : 'vod'}'),
                 // The ring is as full as the room for these files.

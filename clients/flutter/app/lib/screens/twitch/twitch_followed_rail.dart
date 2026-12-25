@@ -648,16 +648,12 @@ class _CollapsedRow extends StatelessWidget {
             shadow: false,
             radius: 24,
             semanticLabel: text,
-            builder: (context, active) => AnimatedScale(
-              scale: active ? 1.1 : 1,
-              duration: PaMotion.of(context).duration(KMotion.focus),
-              child: TwitchAvatar(
-                channel: item.channel,
-                size: 40,
-                live: item.live != null,
-                // Looked at, anybody is bright.
-                dim: dim && !active,
-              ),
+            builder: (context, active) => TwitchAvatar(
+              channel: item.channel,
+              size: 40,
+              live: item.live != null,
+              // Looked at, anybody is bright.
+              dim: dim && !active,
             ),
           ),
         ),

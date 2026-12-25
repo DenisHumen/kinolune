@@ -499,9 +499,8 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
               label: paused
                   ? l.twitchChatPlayAnimations
                   : l.twitchChatPauseAnimations,
-              icon: paused
-                  ? Icons.motion_photos_paused_outlined
-                  : Icons.motion_photos_on_outlined,
+              // Not a ring: that says «loading» in this app.
+              icon: paused ? Icons.gif_box_outlined : Icons.gif_box_rounded,
               onPressed: () => toggle(!paused),
             ),
           if (widget.onSettingsChanged != null)

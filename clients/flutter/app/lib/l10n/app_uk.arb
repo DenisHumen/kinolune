@@ -3024,6 +3024,8 @@
   "twitchMultiviewFailed": "Не вдалося відкрити етер",
   "twitchMultiviewHeard": "Зі звуком",
   "twitchMultiviewHint": "Натисніть на етер або OK, щоб слухати його",
+  "twitchMultiviewHintTouch": "Торкніться ефіру, щоб слухати його",
+  "twitchMultiviewHintTv": "Натисніть OK на ефірі, щоб слухати його",
   "twitchMultiviewLayoutFocus": "Один великий",
   "twitchMultiviewLayoutGrid": "Сітка 2×2",
   "twitchMultiviewLayoutPair": "Поруч",

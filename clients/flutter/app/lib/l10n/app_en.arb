@@ -11317,6 +11317,14 @@
   "@twitchMultiviewHint": {
     "description": "Multiview: hint in the top bar (TWI-022)."
   },
+  "twitchMultiviewHintTouch": "Tap a stream to hear it",
+  "@twitchMultiviewHintTouch": {
+    "description": "Multiview on a tablet: hint in the top bar (DSN-054)."
+  },
+  "twitchMultiviewHintTv": "Press OK on a stream to hear it",
+  "@twitchMultiviewHintTv": {
+    "description": "Multiview on a TV: hint in the top bar (DSN-054)."
+  },
   "twitchMultiviewLayoutFocus": "One big",
   "@twitchMultiviewLayoutFocus": {
     "description": "Multiview layout: one big tile and small ones (TWI-022)."

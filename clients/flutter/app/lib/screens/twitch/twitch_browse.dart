@@ -25,6 +25,7 @@ import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
+import '../../shell/film_route.dart' show FilmOrigin, filmRoute;
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_backend.dart';
 import '../../twitch/twitch_models.dart';
@@ -158,24 +159,7 @@ class TwitchPagerFooter extends StatelessWidget {
         ),
         icon: awaiting ? Icons.devices_rounded : Icons.cloud_off_rounded,
         text: twitchListError(l, error),
-        action: _needsSignIn(error)
-            ? KButton(
-                key: awaiting
-                    ? const ValueKey('twitch-list-sign-in-again')
-                    : null,
-                label: awaiting ? l.twitchSignInAgain : l.twitchSignIn,
-                icon: Icons.login_rounded,
-                onPressed: () async {
-                  final account = await showTwitchSignIn(context);
-                  if (account != null) unawaited(pager.loadMore());
-                },
-              )
-            : KButton(
-                key: const ValueKey('twitch-list-retry'),
-                label: l.commonScreenErrorRetry,
-                icon: Icons.refresh_rounded,
-                onPressed: pager.loadMore,
-              ),
+        action: _ListAgain(pager: pager),
       );
     } else if (pager.hasMore) {
       child = Center(
@@ -196,6 +180,38 @@ class TwitchPagerFooter extends StatelessWidget {
       ),
       child: child,
     );
+  }
+}
+
+/// What can be done about the error of [pager]: sign in, or try again.
+class _ListAgain extends StatelessWidget {
+  const _ListAgain({required this.pager, this.primary = false});
+
+  final TwitchPager<Object?> pager;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final awaiting = _awaitingSync(pager.error);
+    return _needsSignIn(pager.error)
+        ? KButton(
+            key: awaiting ? const ValueKey('twitch-list-sign-in-again') : null,
+            label: awaiting ? l.twitchSignInAgain : l.twitchSignIn,
+            icon: Icons.login_rounded,
+            primary: primary,
+            onPressed: () async {
+              final account = await showTwitchSignIn(context);
+              if (account != null) unawaited(pager.loadMore());
+            },
+          )
+        : KButton(
+            key: const ValueKey('twitch-list-retry'),
+            label: l.commonScreenErrorRetry,
+            icon: Icons.refresh_rounded,
+            primary: primary,
+            onPressed: pager.loadMore,
+          );
   }
 }
 
@@ -233,29 +249,42 @@ class TwitchCategoryCard extends StatelessWidget {
     final l = context.l10n;
     final theme = Theme.of(context);
     final r = rank;
+    // The page of the category grows out of its cover.
+    BuildContext? picture;
+    Widget cover() => Artwork(
+      url: twitchCover(category),
+      seed: 'category-${category.id}',
+      style: ArtStyle.poster,
+    );
+    void open() {
+      FilmOrigin.mark(
+        picture,
+        _originOf(category),
+        radius: d.cardRadius,
+        art: (_) => cover(),
+      );
+      onTap();
+    }
+
     return SizedBox(
       width: width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
-            onActivate: onTap,
+            onActivate: open,
             onHighlightChange: onHighlight,
             lift: true,
             semanticLabel: category.name,
-            builder: (context, focused) => AspectRatio(
-              aspectRatio: 3 / 4,
-              child: Artwork(
-                url: twitchCover(category),
-                seed: 'category-${category.id}',
-                style: ArtStyle.poster,
-              ),
-            ),
+            builder: (context, focused) {
+              picture = context;
+              return AspectRatio(aspectRatio: 3 / 4, child: cover());
+            },
           ),
           SizedBox(height: d.isTv ? 8 : 6),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: onTap,
+            onTap: open,
             // The art above is the button for screen readers (UI-021).
             excludeFromSemantics: true,
             child: Column(
@@ -284,19 +313,76 @@ class TwitchCategoryCard extends StatelessWidget {
   }
 }
 
+String _originOf(TwitchCategory c) => 'twitch-category-${c.id}';
+
+/// The page of [category]; out of its cover when a [TwitchCategoryCard] was
+/// activated.
 void openTwitchCategory(BuildContext context, TwitchCategory category) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TwitchCategoryScreen(category: category),
+      filmRoute(
+        context,
+        _originOf(category),
+        (_) => TwitchCategoryScreen(category: category),
       ),
     );
 
-void openTwitchChannel(BuildContext context, TwitchChannel channel) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TwitchChannelScreen(channel: channel),
-      ),
+/// The page of [channel]. Where [context] (the row, the card or the page the
+/// channel was opened from) shows its picture, the page opens out of it and
+/// the picture flies to its place there (DSN-054).
+void openTwitchChannel(BuildContext context, TwitchChannel channel) {
+  final id = 'twitch-channel-${channel.login}';
+  if (_personIn(context, channel.login) case (final at, final avatar)?) {
+    // The large frame of the lead: all of it opens, the picture is the same
+    // on both sides.
+    final hero = at.findAncestorWidgetOfExactType<StreamHero>() == null
+        ? null
+        : _elementOf<StreamHero>(at);
+    FilmOrigin.mark(
+      at,
+      id,
+      radius: avatar.size / 2,
+      art: (_) => TwitchAvatar(channel: avatar.channel, size: avatar.size),
+      within: hero,
+      withinRadius: hero == null ? null : 0,
     );
+  }
+  Navigator.of(
+    context,
+  ).push(filmRoute(context, id, (_) => TwitchChannelScreen(channel: channel)));
+}
+
+BuildContext? _elementOf<T extends Widget>(BuildContext at) {
+  BuildContext? found;
+  at.visitAncestorElements((e) {
+    if (e.widget is T) found = e;
+    return found == null;
+  });
+  return found;
+}
+
+/// The picture of [login] under [context] that is on the screen now.
+(BuildContext, TwitchAvatar)? _personIn(BuildContext context, String login) {
+  if (context is StatefulElement && context.state is NavigatorState) {
+    return null; // A page over everything: opened by the player.
+  }
+  final screen = Offset.zero & MediaQuery.sizeOf(context);
+  (BuildContext, TwitchAvatar)? found;
+  void look(Element e) {
+    if (found != null) return;
+    if (e.widget case final TwitchAvatar a when a.channel.login == login) {
+      final box = e.findRenderObject();
+      if (box is RenderBox && box.attached && box.hasSize) {
+        final at = box.localToGlobal(box.size.center(Offset.zero));
+        if (screen.contains(at)) found = (e, a);
+      }
+      return;
+    }
+    e.debugVisitOnstageChildren(look);
+  }
+
+  look(context as Element);
+  return found;
+}
 
 /// Grid of fixed-aspect tiles, columns from the minimum tile width.
 Widget twitchGrid(
@@ -421,8 +507,19 @@ class _TwitchBrowseTabState extends State<TwitchBrowseTab> {
     final pager = _pager;
     if (pager == null) return TwitchBrowseSignIn(twitch: widget.twitch);
     if (pager.initial) {
-      if (pager.error != null) {
-        return TwitchPagerFooter(pager: pager);
+      if (pager.error case final e?) {
+        // Nothing to read at all: the page says it as an empty one does.
+        final awaiting = _awaitingSync(e);
+        return EmptyState(
+          key: ValueKey(
+            awaiting ? 'twitch-list-awaiting-sync' : 'twitch-list-error',
+          ),
+          icon: Icons.cloud_off_rounded,
+          picture: PaCrescent(size: d.isTv ? 96 : 120),
+          title: l.twitchBrowseTopCategories,
+          message: twitchListError(l, e),
+          action: _ListAgain(pager: pager, primary: true),
+        );
       }
       return StreamShapes(
         key: const ValueKey('twitch-browse-loading'),

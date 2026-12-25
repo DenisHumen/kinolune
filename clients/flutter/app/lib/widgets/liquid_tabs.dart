@@ -49,7 +49,12 @@ class LiquidTabs extends StatefulWidget {
     this.tone = LiquidTone.accent,
     this.wrap = false,
     this.glassKey,
+    this.bare = false,
   });
+
+  /// The glass under the tabs is drawn by who holds them (DSN-054: one
+  /// surface with the tools beside them, or a capsule they scroll in).
+  final bool bare;
 
   final List<LiquidTab> children;
   final LiquidTone tone;
@@ -111,6 +116,8 @@ class LiquidTabsState extends State<LiquidTabs>
   void initState() {
     super.initState();
     _to = _selected;
+    // Opened at a tab that lies past the edge.
+    if (_to case final i? when i > 0) _bringIntoView(i, at: true);
   }
 
   @override
@@ -127,6 +134,7 @@ class LiquidTabsState extends State<LiquidTabs>
       _anim.value = 1;
       return;
     }
+    _bringIntoView(next);
     _fromRect = _shown;
     _jumps = (next - from).abs();
     _crossFade = PaMotion.of(context).reduceMotion;
@@ -153,6 +161,26 @@ class LiquidTabsState extends State<LiquidTabs>
     _anim.dispose();
     _layout.dispose();
     super.dispose();
+  }
+
+  /// A long row lies in a horizontal scroll view: the chosen tab comes to
+  /// its middle, so the ones on both sides can be reached (DSN-054).
+  void _bringIntoView(int i, {bool at = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final row = Scrollable.maybeOf(context, axis: Axis.horizontal);
+      final tab = _keyFor(i).currentContext?.findRenderObject();
+      if (row == null || tab == null || !tab.attached) return;
+      final still = at || PaMotion.of(context).reduceMotion;
+      // Only this row: the page itself does not move.
+      row.position.ensureVisible(
+        tab,
+        alignment: .5,
+        // Short: while the row glides, a tap on it only stops it.
+        duration: still ? Duration.zero : const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   GlobalKey _keyFor(int i) {
@@ -233,13 +261,14 @@ class LiquidTabsState extends State<LiquidTabs>
         key: _stack,
         clipBehavior: Clip.none,
         children: [
-          Positioned.fill(
-            child: PaGlass(
-              key: widget.glassKey,
-              level: PaGlassLevel.thin,
-              borderRadius: radius,
+          if (!widget.bare)
+            Positioned.fill(
+              child: PaGlass(
+                key: widget.glassKey,
+                level: PaGlassLevel.thin,
+                borderRadius: radius,
+              ),
             ),
-          ),
           Positioned.fill(
             child: RepaintBoundary(
               child: CustomPaint(

@@ -11,12 +11,25 @@
 //   on its shade.
 // - [StreamLight]: a page without a large picture lit by one it shows.
 // - [ChoicePill]: a chip that opens a choice as a glass menu.
+// - [TabStrip], [TabsAndTools]: tabs in a capsule, alone or as one piece of
+//   glass with the tools of the section.
 // - [StreamNote]: one sentence and what can be done about it.
 // - [StreamShapes]: places of cards that are being read.
 
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaAnimatedSwap, PaMotion, PaWaiting;
+    show
+        PaAnimatedSwap,
+        PaDrop,
+        PaGlass,
+        PaGlassDrops,
+        PaGlassLevel,
+        PaGlassStill,
+        PaMotion,
+        PaWaiting;
 
 import '../../l10n/l10n.dart';
 import '../../shell/film_route.dart' show FilmWords;
@@ -32,8 +45,10 @@ import '../../widgets/hero_scrim.dart';
 import '../../widgets/k_overlays.dart';
 import '../../widgets/k_waiting.dart';
 import '../../widgets/k_window.dart';
+import '../../widgets/liquid_tabs.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/thing_row.dart';
+import '../detail_actions.dart' show OnGlass;
 import '../detail_sections.dart' show DetailPageBody;
 
 /// The one red thing: who has it is on air.
@@ -240,7 +255,12 @@ class StreamHero extends StatelessWidget {
     this.onTap,
     this.centred = false,
     this.bare = false,
+    this.landing = false,
   });
+
+  /// A part of [words] is where the picture that opened the page lands
+  /// ([ChannelWords]): they come in by themselves.
+  final bool landing;
 
   /// There is no picture at all: only the words, in the light that was on.
   final bool bare;
@@ -332,31 +352,35 @@ class StreamHero extends StatelessWidget {
               d.pageInsets.right,
               bottom ?? (d.isTv ? 18 : (d.isCompact(context) ? 16 : 28)),
             ),
-            child: FilmWords(
-              child: Align(
-                alignment: centred
-                    ? Alignment.bottomCenter
-                    : AlignmentDirectional.bottomStart,
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: d.isCompact(context)
-                        ? double.infinity
-                        : (d.isTv ? 640 : 700),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: centred
-                        ? CrossAxisAlignment.center
-                        : CrossAxisAlignment.start,
-                    children: [
-                      IgnorePointer(ignoring: onTap != null, child: words),
-                      if (actions case final a?) ...[
-                        SizedBox(height: d.isTv ? 14 : 18),
-                        a,
-                      ],
+            child: Align(
+              alignment: centred
+                  ? Alignment.bottomCenter
+                  : AlignmentDirectional.bottomStart,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: d.isCompact(context)
+                      ? double.infinity
+                      : (d.isTv ? 640 : 700),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: centred
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
+                  children: [
+                    IgnorePointer(
+                      ignoring: onTap != null,
+                      child: landing ? words : FilmWords(child: words),
+                    ),
+                    if (actions case final a?) ...[
+                      SizedBox(height: d.isTv ? 14 : 18),
+                      // The bar, the tabs and the people beside the page
+                      // are glass already: three blurs are the most a
+                      // screen has (design system v3, §9).
+                      FilmWords(child: PaGlassStill(still: true, child: a)),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -548,6 +572,267 @@ class ChipRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tabs in a capsule of their own that stays whole (DSN-054): where they do
+/// not fit they scroll inside it, the end that goes on fades, and the chosen
+/// one comes into view. [glass] false: the capsule is drawn by the parent
+/// ([TabsAndTools]).
+class TabStrip extends StatefulWidget {
+  const TabStrip({
+    super.key,
+    required this.children,
+    this.glass = true,
+    this.maxScale = double.infinity,
+  });
+
+  final List<LiquidTab> children;
+  final bool glass;
+
+  /// The names do not grow with the text of the system past this.
+  final double maxScale;
+
+  @override
+  State<TabStrip> createState() => _TabStripState();
+}
+
+class _TabStripState extends State<TabStrip> {
+  final _tabs = GlobalKey(debugLabel: 'tab-strip');
+
+  /// Tabs lie past this edge of the capsule.
+  bool _before = false, _after = false;
+
+  bool _metrics(ScrollMetrics m) {
+    final before = m.extentBefore > 1, after = m.extentAfter > 1;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = KDensity.of(context).isTv;
+    Widget strip = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _metrics(n.metrics),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) => _metrics(n.metrics),
+        child: SingleChildScrollView(
+          key: _tabs,
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: widget.maxScale,
+            child: LiquidTabs(bare: true, children: widget.children),
+          ),
+        ),
+      ),
+    );
+    if (_before || _after) {
+      const clear = Color(0x00000000), full = Color(0xFF000000); // color-ignore
+      strip = ClipRect(
+        clipper: const _TallClip(8),
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) {
+            final fade = (44 / r.width).clamp(0.0, .4);
+            return LinearGradient(
+              colors: [
+                _before ? clear : full,
+                full,
+                full,
+                _after ? clear : full,
+              ],
+              stops: [.01, fade, 1 - fade, .99],
+            ).createShader(r);
+          },
+          child: strip,
+        ),
+      );
+    }
+    if (!widget.glass) return strip;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: PaGlass(
+            level: PaGlassLevel.thin,
+            edge: tv ? .5 : 1,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+        strip,
+      ],
+    );
+  }
+}
+
+/// The sides of the box, but not its top and bottom: the line of the focus
+/// reaches over them.
+class _TallClip extends CustomClipper<Rect> {
+  const _TallClip(this.by);
+
+  final double by;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, -by, size.width, size.height + by);
+
+  @override
+  bool shouldReclip(_TallClip old) => old.by != by;
+}
+
+/// The tabs of the section at the start and its round tools at the end: two
+/// drops of one surface of glass, one blur (DSN-054).
+class TabsAndTools extends StatelessWidget {
+  const TabsAndTools({
+    super.key,
+    required this.tabs,
+    required this.tools,
+    this.gap = 12,
+    this.inset = 3,
+  });
+
+  /// A [TabStrip] without glass of its own.
+  final Widget tabs;
+  final List<Widget> tools;
+
+  /// The least room between the two.
+  final double gap;
+
+  /// Between the edge of the glass and the tools.
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) {
+    final places = _Places();
+    return _TabsAndTools(
+      gap: gap,
+      places: places,
+      direction: Directionality.of(context),
+      children: [
+        // Laid out last, painted first.
+        LayoutBuilder(
+          builder: (context, _) => PaGlassDrops(
+            blend: 0,
+            edge: KDensity.of(context).isTv ? .5 : 1,
+            drops: [
+              for (final r in [places.tabs, places.tools])
+                if (!r.isEmpty) PaDrop.capsule(r),
+            ],
+          ),
+        ),
+        tabs,
+        OnGlass(
+          child: Padding(
+            padding: EdgeInsets.all(tools.isEmpty ? 0 : inset),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: tools,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Where the two stand, for the glass under them.
+class _Places {
+  Rect tabs = Rect.zero;
+  Rect tools = Rect.zero;
+}
+
+class _TabsAndTools extends MultiChildRenderObjectWidget {
+  const _TabsAndTools({
+    required this.gap,
+    required this.places,
+    required this.direction,
+    required super.children,
+  });
+
+  final double gap;
+  final _Places places;
+  final TextDirection direction;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTabsAndTools(gap, places, direction);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTabsAndTools r) => r
+    ..gap = gap
+    ..places = places
+    ..direction = direction
+    ..markNeedsLayout();
+}
+
+class _HeadPart extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderTabsAndTools extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _HeadPart>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _HeadPart> {
+  _RenderTabsAndTools(this.gap, this.places, this.direction);
+
+  double gap;
+  _Places places;
+  TextDirection direction;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _HeadPart) child.parentData = _HeadPart();
+  }
+
+  @override
+  void performLayout() {
+    final glass = firstChild!, tools = lastChild!;
+    final tabs = childAfter(glass)!;
+    final width = constraints.maxWidth;
+    tools.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
+    tabs.layout(
+      BoxConstraints(maxWidth: math.max(0, width - tools.size.width - gap)),
+      parentUsesSize: true,
+    );
+    final height = math.max(tabs.size.height, tools.size.height);
+    Rect place(RenderBox b, {required bool atStart}) {
+      final left = atStart == (direction == TextDirection.ltr)
+          ? 0.0
+          : width - b.size.width;
+      final at = Offset(left, (height - b.size.height) / 2);
+      (b.parentData! as _HeadPart).offset = at;
+      return at & b.size;
+    }
+
+    places
+      ..tabs = place(tabs, atStart: true)
+      ..tools = place(tools, atStart: false);
+    // The least width says when a place has changed: the glass is built
+    // again within this layout, never a frame late.
+    glass.layout(
+      BoxConstraints(
+        minWidth: math.min(width, tabs.size.width),
+        maxWidth: width,
+        minHeight: height,
+        maxHeight: height,
+      ),
+      parentUsesSize: true,
+    );
+    (glass.parentData! as _HeadPart).offset = Offset.zero;
+    size = constraints.constrain(Size(width, height));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// One sentence on the page and, under it, what can be done about it. No

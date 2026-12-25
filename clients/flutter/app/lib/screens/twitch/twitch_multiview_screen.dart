@@ -28,7 +28,8 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMotion, PaSpectralDecoration;
 import 'package:pa_player/pa_player.dart';
 
 import '../../achievements/foreign_player.dart';
@@ -917,7 +918,11 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
                   _Toolbar(
                     focusNode: _toolbarFocus,
                     title: l.twitchMultiviewTitle,
-                    hint: l.twitchMultiviewHint,
+                    hint: switch (FormFactorScope.of(context)) {
+                      FormFactor.phone => l.twitchMultiviewHintTouch,
+                      FormFactor.tv => l.twitchMultiviewHintTv,
+                      _ => l.twitchMultiviewHint,
+                    },
                     onAdd: controller.canAdd ? addStreams : null,
                     layoutLabel:
                         multiviewLayoutsFor(controller.count).length > 1
@@ -1329,11 +1334,10 @@ class _TileState extends State<_Tile> {
             onTap: widget.onTap,
             child: DecoratedBox(
               position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: over ? radius : null,
-                border: focused
-                    ? Border.all(width: 3, color: KColors.focusRing)
-                    : null,
+              decoration: _focusRing(
+                context,
+                focused,
+                over ? d.cardRadius + 2 : 4,
               ),
               child: child,
             ),
@@ -1344,6 +1348,22 @@ class _TileState extends State<_Tile> {
     );
   }
 }
+
+/// The one form of the focus: the line of light stands off the tile by a
+/// dark gap, in the room between the tiles.
+PaSpectralDecoration _focusRing(
+  BuildContext context,
+  bool focused,
+  double radius,
+) => PaSpectralDecoration(
+  radius: radius,
+  light: PaEdgeLight.focus,
+  opacity: focused ? 1 : 0,
+  gap: 2.5,
+  scale: KDensity.of(context).isTv ? 1.25 : 1,
+  quiet: PaSpectralDecoration.quietOf(context),
+  dark: PaSpectralDecoration.darkOf(context),
+);
 
 class _FreeSlot extends StatelessWidget {
   const _FreeSlot({super.key, required this.focusNode, required this.onTap});
@@ -1359,15 +1379,17 @@ class _FreeSlot extends StatelessWidget {
       builder: (context, _) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: DecoratedBox(
+        child: Container(
+          foregroundDecoration: _focusRing(
+            context,
+            focusNode.hasFocus,
+            KDensity.of(context).cardRadius + 2,
+          ),
           decoration: BoxDecoration(
             color: KColors.overlay(.06),
             borderRadius: BorderRadius.circular(
               KDensity.of(context).cardRadius + 2,
             ),
-            border: focusNode.hasFocus
-                ? Border.all(width: 3, color: KColors.focusRing)
-                : null,
           ),
           child: onTap == null
               ? const SizedBox.expand()

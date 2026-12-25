@@ -393,8 +393,8 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
                     top: 0,
                     right: 0,
                     bottom: 0,
-                    width: width,
-                    child: ChatShade(width: width, child: chat),
+                    width: width + ChatShade.feather,
+                    child: ChatShade(child: chat),
                   ),
                 ],
               );

@@ -402,13 +402,13 @@ class _Header extends StatelessWidget {
     final l = context.l10n;
     final services = Services.of(context);
     final size = toolOf(d);
-    // Large text on a narrow phone: the tabs scroll and end at the tools.
-    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
     final tools = <Widget>[
       DetailRoundButton(
         size: size,
         key: const ValueKey('twitch-tab-search'),
-        icon: Icons.search_rounded,
+        // Not the sign of the bar above, which looks everywhere: this one
+        // finds a channel.
+        icon: Icons.person_search_rounded,
         label: l.twitchTabSearch,
         selected: tab == TwitchTab.search,
         onPressed: () => onTab(TwitchTab.search),
@@ -441,45 +441,36 @@ class _Header extends StatelessWidget {
       explicitChildNodes: true,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          0,
+          d.pageInsets.left,
           d.safeTop(context),
           d.pageInsets.right,
           d.isTv ? 14 : 18,
         ),
         child: FocusTraversalGroup(
-          child: Row(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: large && !d.isTv ? Clip.hardEdge : Clip.none,
-                  padding: EdgeInsets.only(left: d.pageInsets.left),
-                  // Like the bar of the sections: the names of a tool do
-                  // not grow past what lets all three be seen.
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: d.isPhone ? 1.15 : double.infinity,
-                    child: LiquidTabs(
-                      children: [
-                        for (final (t, label) in [
-                          (TwitchTab.home, l.twitchTabHome),
-                          (TwitchTab.browse, l.twitchTabBrowse),
-                          (TwitchTab.channels, l.twitchTabChannels),
-                        ])
-                          LiquidTab(
-                            key: ValueKey('twitch-tab-${t.name}'),
-                            label: label,
-                            selected: tab == t,
-                            focusNode: tab == t ? focus : null,
-                            onTap: () => onTab(t),
-                          ),
-                      ],
-                    ),
+          child: TabsAndTools(
+            gap: d.isPhone ? 8 : 12,
+            inset: d.isPhone ? 2 : 3,
+            tools: tools,
+            tabs: TabStrip(
+              glass: false,
+              // Like the bar of the sections: the names of a tool do not
+              // grow past what lets all three be seen.
+              maxScale: d.isPhone ? 1.15 : double.infinity,
+              children: [
+                for (final (t, label) in [
+                  (TwitchTab.home, l.twitchTabHome),
+                  (TwitchTab.browse, l.twitchTabBrowse),
+                  (TwitchTab.channels, l.twitchTabChannels),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-tab-${t.name}'),
+                    label: label,
+                    selected: tab == t,
+                    focusNode: tab == t ? focus : null,
+                    onTap: () => onTab(t),
                   ),
-                ),
-              ),
-              SizedBox(width: d.isPhone ? 8 : 12),
-              GlassGroup(inset: d.isPhone ? 2 : 3, children: tools),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -648,14 +639,18 @@ class _HomePageState extends State<_HomePage> {
       padding: EdgeInsets.only(bottom: d.rowGap),
       child: child,
     );
-    // The lead has its frame above already where nothing changes it.
-    final cards = [
-      for (final s in home.live)
-        if (!d.isCompact(context) ||
-            home.live.length == 1 ||
-            s.login != lead?.login)
-          s,
-    ];
+    // The lead has its frame above already. A phone leaves it out; where the
+    // card that is looked at takes its place, the row begins with the next
+    // stream and the first one stands at its end, within reach.
+    final live = home.live;
+    final cards = live.length < 2
+        ? live
+        : d.isCompact(context)
+        ? [
+            for (final s in live)
+              if (s.login != lead?.login) s,
+          ]
+        : [...live.skip(1), live.first];
     final people = home.favorites.isEmpty
         ? null
         : gap(_FavoritesRow(entries: home.favorites, onAdd: onSearch));

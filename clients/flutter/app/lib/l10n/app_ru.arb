@@ -3024,6 +3024,8 @@
   "twitchMultiviewFailed": "Не удалось открыть эфир",
   "twitchMultiviewHeard": "Со звуком",
   "twitchMultiviewHint": "Нажмите на эфир или OK, чтобы слушать его",
+  "twitchMultiviewHintTouch": "Коснитесь эфира, чтобы слушать его",
+  "twitchMultiviewHintTv": "Нажмите OK на эфире, чтобы слушать его",
   "twitchMultiviewLayoutFocus": "Один крупный",
   "twitchMultiviewLayoutGrid": "Сетка 2×2",
   "twitchMultiviewLayoutPair": "Рядом",

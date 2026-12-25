@@ -1039,7 +1039,8 @@ class _KButtonState extends State<KButton> {
         if (focused) {
           bg = KColors.focusFill;
           fg = KColors.focusLabel;
-        } else if (widget.primary) {
+        } else if (widget.primary && !d.isTv) {
+          // Like a [lens] button: on a TV white is only the focus.
           bg = KColors.accent;
           // DSN-030: the palette's label on the accent (dark on №12).
           fg = KColors.onAccent;
