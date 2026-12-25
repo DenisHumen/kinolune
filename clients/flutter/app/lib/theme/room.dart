@@ -432,14 +432,15 @@ class _KRoomSourceState extends State<KRoomSource> {
       if (box is! RenderBox ||
           !box.attached ||
           !box.hasSize ||
-          navigator is! RenderBox ||
           window == null) {
         return null;
       }
-      final page = _pageBox() ?? navigator;
+      // A page over the whole app has no navigator (the app lock, DSN-054).
+      final inside = navigator is RenderBox ? navigator : window;
+      final page = _pageBox() ?? inside;
       final at =
           box.localToGlobal(Offset.zero, ancestor: page) +
-          navigator.localToGlobal(Offset.zero, ancestor: window);
+          inside.localToGlobal(Offset.zero, ancestor: window);
       rect = _rect = at & box.size;
       _at = pixels;
     }

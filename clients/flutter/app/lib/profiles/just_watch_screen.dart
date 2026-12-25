@@ -16,6 +16,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -28,8 +29,9 @@ import '../screens/playback.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
-import '../widgets/cards.dart';
+import '../widgets/art_room.dart';
 import '../widgets/focusable.dart';
+import '../widgets/moon.dart';
 import '../widgets/format.dart';
 import 'just_watch_pick_screen.dart';
 import 'profile_avatar.dart';
@@ -63,6 +65,10 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
   /// Links that came under the App Lock pad. Kept here and not in the queue:
   /// they go away with this profile.
   final _underLock = <AppLink>[];
+
+  /// The card that is pointed at or in focus: the lamp of the page
+  /// (DSN-054). Before that, the first one.
+  final _lit = ValueNotifier<String?>(null);
 
   @override
   void didChangeDependencies() {
@@ -164,8 +170,11 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
     _links?.dispose();
     _androidLinks?.dispose();
     AppLinkQueue.instance.detach(_take);
+    _lit.dispose();
     super.dispose();
   }
+
+  String? _first;
 
   void _leave() => unawaited(
     Navigator.of(context).push(
@@ -197,8 +206,9 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                     f.connectionState == ConnectionState.waiting;
                 final empty = cont.isEmpty && next.isEmpty && favs.isEmpty;
                 var first = true;
-                bool takeFirst() {
+                bool takeFirst(String id) {
                   final r = first;
+                  if (r) _first = id;
                   first = false;
                   return r;
                 }
@@ -225,8 +235,8 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                       child: Row(
                         children: [
                           if (active != null) ...[
-                            ProfileAvatar.of(active, size: d.isTv ? 56 : 48),
-                            const SizedBox(width: 14),
+                            ProfileAvatar.of(active, size: d.isTv ? 64 : 56),
+                            const SizedBox(width: 16),
                             Expanded(
                               child: Text(
                                 profileName(l, active),
@@ -234,14 +244,14 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context)
                                     .textTheme
-                                    .headlineMedium,
+                                    .headlineLarge,
                               ),
                             ),
                           ] else
                             const Spacer(),
                           KButton(
                             key: justWatchExitKey,
-                            icon: Icons.lock_outline,
+                            icon: Icons.lock_outline_rounded,
                             label: l.justWatchExit,
                             onPressed: _leave,
                           ),
@@ -249,12 +259,10 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                       ),
                     ),
                     if (empty && !loading)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 48),
-                        child: EmptyState(
+                      SizedBox(
+                        height: MediaQuery.sizeOf(context).height * .72,
+                        child: MoonPage(
                           key: const ValueKey('just-watch-empty'),
-                          icon: Icons.favorite_border,
-                          art: EmptyArt.watchlist,
                           title: l.justWatchEmptyTitle,
                           message: l.justWatchEmptyMessage,
                           action: canPick ? pick(primary: true) : null,
@@ -269,15 +277,21 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                             if (e.item case final item?)
                               _BigCard(
                                 key: ValueKey('just-watch-continue-${e.id}'),
-                                autofocus: takeFirst(),
+                                id: 'just-watch-continue-${e.id}',
+                                lit: _lit,
+                                first: () => _first,
+                                autofocus: takeFirst(
+                                  'just-watch-continue-${e.id}',
+                                ),
                                 seed: e.id,
                                 imageUrl: e.imageUrl,
                                 title: e.title,
                                 subtitle: e.kind == ContinueKind.episode
                                     ? '${episodeCode(l, item)} · '
                                           '${formatRemaining(l, e.progress)}'
-                                    // UI-056: «всего … · осталось …».
-                                    : formatMovieProgress(l, e.progress),
+                                    // What is left, nothing before it: the
+                                    // line is one, the letters large.
+                                    : formatRemaining(l, e.progress),
                                 progress: e.progress.fraction,
                                 onTap: () => playVideo(
                                   context,
@@ -295,7 +309,12 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                           for (final e in next)
                             _BigCard(
                               key: ValueKey('just-watch-next-${e.episode.id}'),
-                              autofocus: takeFirst(),
+                              id: 'just-watch-next-${e.episode.id}',
+                              lit: _lit,
+                              first: () => _first,
+                              autofocus: takeFirst(
+                                'just-watch-next-${e.episode.id}',
+                              ),
                               seed: e.episode.id,
                               imageUrl:
                                   e.episode.backdropUrl ?? e.show.backdropUrl,
@@ -313,7 +332,10 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                           for (final item in favs)
                             _BigCard(
                               key: ValueKey('just-watch-fav-${item.id}'),
-                              autofocus: takeFirst(),
+                              id: 'just-watch-fav-${item.id}',
+                              lit: _lit,
+                              first: () => _first,
+                              autofocus: takeFirst('just-watch-fav-${item.id}'),
                               seed: item.id,
                               imageUrl: item.backdropUrl ?? item.posterUrl,
                               title: item.title,
@@ -458,10 +480,15 @@ class _BigRow extends StatelessWidget {
   }
 }
 
-/// A large 16:9 card with the title on the picture and a progress bar.
+/// A large 16:9 card with the title on the picture. The lamp of the page
+/// lights it and has the one ring: what is pressed, and how far it was
+/// watched.
 class _BigCard extends StatelessWidget {
   const _BigCard({
     super.key,
+    required this.id,
+    required this.lit,
+    required this.first,
     required this.seed,
     required this.title,
     required this.onTap,
@@ -471,6 +498,11 @@ class _BigCard extends StatelessWidget {
     this.autofocus = false,
   });
 
+  final String id;
+  final ValueNotifier<String?> lit;
+
+  /// The card that is the lamp before any is pointed at.
+  final String? Function() first;
   final String seed;
   final String title;
   final String? subtitle;
@@ -483,76 +515,142 @@ class _BigCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final d = KDensity.of(context);
-    const shadow = [Shadow(blurRadius: 8, color: Colors.black87)];
-    return KFocusable(
-      autofocus: autofocus,
-      onActivate: onTap,
-      radius: 16,
-      semanticLabel: subtitle == null ? title : '$title, $subtitle',
-      builder: (context, focused) => ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Artwork(url: imageUrl, seed: seed, style: ArtStyle.backdrop),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [.35, 1],
-                    colors: [Colors.transparent, KColors.scrimStrong],
+    final radius = d.isPhone ? 20.0 : 24.0;
+    const shadow = [Shadow(blurRadius: 10, color: Colors.black87)];
+    return ValueListenableBuilder<String?>(
+      valueListenable: lit,
+      builder: (context, now, _) {
+        final lamp = (now ?? first()) == id;
+        final card = KFocusable(
+          autofocus: autofocus,
+          onActivate: onTap,
+          radius: radius,
+          // On a TV the veil of the focus lies over the others.
+          lift: true,
+          semanticLabel: subtitle == null ? title : '$title, $subtitle',
+          onHighlightChange: (v) {
+            if (v) lit.value = id;
+          },
+          builder: (context, focused) => ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Artwork(url: imageUrl, seed: seed, style: ArtStyle.backdrop),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [.25, 1],
+                        colors: [Colors.transparent, KColors.scrimStrong],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 18,
+                    right: 18,
+                    bottom: 16,
+                    child: Row(
+                      children: [
+                        _PlayDisc(lamp: lamp, progress: progress),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    (d.isPhone
+                                            ? theme.textTheme.headlineSmall
+                                            : theme.textTheme.headlineLarge)
+                                        ?.copyWith(
+                                          color: KColors.onArt,
+                                          fontWeight: FontWeight.w700,
+                                          shadows: shadow,
+                                        ),
+                              ),
+                              if (subtitle case final s?)
+                                Text(
+                                  s,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: KColors.onArt,
+                                    shadows: shadow,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (lamp)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ArtRoomSource(
+                    backdropUrl: imageUrl,
+                    posterUrl: null,
+                    seed: seed,
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: progress == null ? 14 : 22,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          (d.isPhone
-                                  ? theme.textTheme.titleLarge
-                                  : theme.textTheme.headlineSmall)
-                              ?.copyWith(
-                                color: KColors.onArt,
-                                fontWeight: FontWeight.w700,
-                                shadows: shadow,
-                              ),
-                    ),
-                    if (subtitle case final s?)
-                      Text(
-                        s,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: KColors.onArt,
-                          shadows: shadow,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (progress case final p?)
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 10,
-                  child: KProgressBar(value: p, height: 6),
-                ),
-            ],
-          ),
-        ),
+            card,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// «Play», the same on every card; on the lit one with the ring of light.
+class _PlayDisc extends StatelessWidget {
+  const _PlayDisc({required this.lamp, this.progress});
+
+  final bool lamp;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = KDensity.of(context).isPhone ? 52.0 : 60.0;
+    final sign = DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: KColors.lens.withValues(alpha: lamp ? 1 : .72),
       ),
+      child: Icon(
+        Icons.play_arrow_rounded,
+        size: side * .54,
+        color: KColors.onArt,
+      ),
+    );
+    return SizedBox.square(
+      dimension: side,
+      child: lamp || progress != null
+          ? PaMoonRing(
+              progress: progress,
+              active: lamp,
+              gain: lamp ? 1 : .7,
+              scale: side / 44,
+              child: sign,
+            )
+          : sign,
     );
   }
 }

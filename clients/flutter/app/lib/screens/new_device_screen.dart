@@ -16,6 +16,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -61,6 +62,7 @@ class NewDeviceQrPanel extends StatefulWidget {
     this.onDone,
     this.gapAfter = 0,
     this.plain = false,
+    this.strip = false,
   });
 
   /// «Смотреть» after the transfer: ends the first run.
@@ -71,6 +73,17 @@ class NewDeviceQrPanel extends StatefulWidget {
 
   /// Without a card of its own, the code in the middle: inside a sheet.
   final bool plain;
+
+  /// One low row across the page: the code, what to do with it, the digits
+  /// (DSN-054, the hello on a computer and a TV).
+  final bool strip;
+
+  /// How high the [strip] is at most with text of the usual size.
+  static double stripHeight(BuildContext context) =>
+      _stripCode(KDensity.of(context)) + 2 * _stripPad;
+
+  static double _stripCode(KDensity d) => d.isTv ? 128 : 136;
+  static const _stripPad = 14.0;
 
   @override
   State<NewDeviceQrPanel> createState() => _NewDeviceQrPanelState();
@@ -185,6 +198,7 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final d = KDensity.of(context);
+    if (widget.strip) return _strip(context, offer);
     // One node for the text: next to the tall QR code Flutter's reading
     // order by position put «Waiting…» before the code (UI-059).
     final text = Semantics(
@@ -215,8 +229,8 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
           Row(
             children: [
               const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                dimension: 16,
+                child: PaMoonRing(busy: true, inset: 1),
               ),
               const SizedBox(width: 10),
               Flexible(
@@ -275,6 +289,68 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _strip(BuildContext context, SetupOffer offer) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final quiet = theme.textTheme.bodyMedium?.copyWith(
+      color: KColors.textSecondary,
+    );
+    return KPanel(
+      borderRadius: BorderRadius.circular(d.panelRadius),
+      padding: const EdgeInsets.all(NewDeviceQrPanel._stripPad),
+      child: Row(
+        children: [
+          QrCodeView(
+            key: const ValueKey('new-device-qr'),
+            data: offer.qr,
+            size: NewDeviceQrPanel._stripCode(d),
+          ),
+          SizedBox(width: d.isTv ? 20 : 24),
+          Expanded(
+            // One node: the reading order by position put «Waiting…» before
+            // the code (UI-059).
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: Column(
+                key: const ValueKey('new-device-qr-text'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l.newDeviceQrTitle, style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text(l.newDeviceQrBody(kAppName), style: quiet),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 20,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        l.newDeviceQrCode(_spaced(offer.code)),
+                        key: const ValueKey('new-device-code'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        l.newDeviceQrWaiting,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: KColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -553,8 +629,8 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
         key: const ValueKey('send-setup-waiting'),
         children: [
           const SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            dimension: 20,
+            child: PaMoonRing(busy: true, inset: 1.5),
           ),
           const SizedBox(width: 12),
           Flexible(

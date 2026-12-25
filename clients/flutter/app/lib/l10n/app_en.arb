@@ -318,7 +318,7 @@
   },
   "accountGiftExpired": "This code has expired",
   "accountGiftField": "Code",
-  "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1–3 months",
+  "accountGiftHint": "A code from a giveaway or a gift — Kinolune+ for 1⁠–⁠3 months",
   "accountGiftInvalid": "A code is 16 letters and digits, like ABCD-EFGH-JKLM-NPQR",
   "accountGiftRedeem": "Redeem a gift code",
   "accountGiftTooMany": "Too many tries — try again in an hour",
@@ -3307,12 +3307,21 @@
   },
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
-  "homeEmptyMessage": "Add a folder with movies and shows",
-  "homeEmptyTitle": "Your library is empty",
+  "homeEmptyMessage": "Show the folder or the server they are on",
+  "homeEmptyTitle": "This is where your movies will be",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
   "@homeFavorites": {
     "description": "Home row with the user's favorite movies, shows and episodes."
+  },
+  "homeFoundNearby": "Found nearby: {count}",
+  "@homeFoundNearby": {
+    "description": "Empty Home: the button that opens what was found on the network",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeKindShow": "TV Show",
   "@homeKindShow": {
@@ -5548,18 +5557,29 @@
       }
     }
   },
-  "onboardingDoneLaterTitle": "Later is fine too",
+  "onboardingDoneFound": "{count, plural, =0{No video files found yet} one{Found {count} file} other{Found {count} files}}",
+  "@onboardingDoneFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingDoneLaterTitle": "Your movies can wait",
   "onboardingDoneTitle": "All set",
   "onboardingFindAdd": "Add",
   "onboardingFindAdded": "Added",
   "onboardingFindAddress": "Enter an address",
+  "onboardingFindAddressHint": "A NAS, a server or a shared folder",
   "onboardingFindAgain": "Find on the network",
-  "onboardingFindFound": "Found:",
+  "onboardingFindFolderHint": "Movies already on it",
+  "onboardingFindFound": "Found nearby",
   "onboardingFindNone": "Nothing found on the network yet",
+  "onboardingFindOther": "Another way",
   "onboardingFindSearching": "Looking on your network…",
   "onboardingFindTitle": "Where are your movies?",
   "onboardingFinish": "Done",
-  "onboardingHeadline": "Movies, shows and music\non every screen",
+  "onboardingHeadline": "Movies, shows and music\non every screen",
   "onboardingLanguageTitle": "Language",
   "onboardingModeApp": "Just this app",
   "onboardingModeAppBody": "Folders on this device and network shares (SMB, WebDAV). No server needed.",
@@ -5883,7 +5903,7 @@
   "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
   "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
   "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
-  "plusPaywallPerMonth": "{price} / month",
+  "plusPaywallPerMonth": "{price} / month",
   "@plusPaywallPerMonth": {
     "placeholders": {
       "price": {
@@ -5891,7 +5911,7 @@
       }
     }
   },
-  "plusPaywallPerYear": "{price} / year",
+  "plusPaywallPerYear": "{price} / year",
   "@plusPaywallPerYear": {
     "placeholders": {
       "price": {
@@ -5912,6 +5932,14 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "plusPaywallTrialFree": "{trial} free",
+  "@plusPaywallTrialFree": {
+    "placeholders": {
+      "trial": {
+        "type": "String"
       }
     }
   },
@@ -6014,7 +6042,7 @@
   "profilesFolderAdd": "Add folder",
   "profilesFolderChoose": "Choose this folder",
   "profilesFolderListFailed": "The folder could not be read",
-  "profilesFolderRemove": "Remove folder",
+  "profilesFolderRemove": "Remove",
   "profilesFolderUp": "Up",
   "profilesFolderWholeSource": "{source} (all)",
   "@profilesFolderWholeSource": {
@@ -6024,7 +6052,7 @@
       }
     }
   },
-  "profilesFoldersEmpty": "No folders yet: nothing is visible",
+  "profilesFoldersEmpty": "Nothing is visible yet: choose the folders for this profile",
   "profilesFoldersFromKid": "In a restricted profile only its own folders are listed. Switch to a parent profile to choose others.",
   "profilesGateSearch": "Search is locked",
   "profilesGateSettings": "Settings are locked in this profile",
@@ -6044,7 +6072,6 @@
   },
   "profilesJustWatchNoPin": "A profile in this mode has no PIN of its own: it is left with the PIN of an adult profile",
   "profilesJustWatchSectionSubtitle": "Large cards: Continue, One more episode and favourites. No settings or menus",
-  "profilesJustWatchSubtitle": "For children and elderly people; leaving needs an adult's PIN",
   "profilesKid": "Kid",
   "@profilesKid": {
     "description": "Badge of a kid profile."
@@ -6059,6 +6086,8 @@
   "profilesLockNeedsPin": "Turn off App Lock and Search Lock first: they open with this PIN.",
   "profilesManage": "Manage profiles",
   "profilesManageSubtitle": "Add profiles, kid profiles, PINs and limits",
+  "profilesMoreLimits": "More limits",
+  "profilesMoreLimitsNone": "Unrated videos, pictures, streams, folders",
   "profilesName": "Name",
   "profilesNameRequired": "Enter a name for the profile",
   "profilesNeedsParentPin": "Set a PIN on a profile without limits first: parental controls need a parent PIN.",

@@ -8,6 +8,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -16,6 +17,7 @@ import '../theme/achievement_colors.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/kinolune_plus.dart';
+import '../widgets/moon.dart';
 import '../widgets/page_bar.dart';
 import '../widgets/settings_tiles.dart';
 import 'achievement_icon.dart';
@@ -125,28 +127,57 @@ sortAchievements(List<Achievement> all) {
   );
 }
 
-/// «Открыто 12 из 35 (34 %)» over its bar.
+/// «Открыто 12 из 35 (34 %)» beside its ring: the moon of the collection.
 class _Summary extends StatelessWidget {
-  const _Summary({required this.all});
+  const _Summary({required this.all, this.large = false});
 
   final List<Achievement> all;
+
+  /// At the head of the page.
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final tv = KDensity.of(context).isTv;
+    final theme = Theme.of(context).textTheme;
     final done = all.where((a) => a.unlocked).length;
     final part = all.isEmpty ? 0.0 : done / all.length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final side = large ? 104.0 : 52.0;
+    return Row(
       children: [
-        Text(
-          l.achievementsSummary(done, all.length, (part * 100).floor()),
-          key: const ValueKey('achievements-count'),
-          style: Theme.of(context).textTheme.titleMedium,
+        ExcludeSemantics(
+          child: SizedBox.square(
+            dimension: side,
+            child: PaMoonRing(
+              progress: part,
+              greet: large,
+              inset: 3,
+              scale: side / 44,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: KColors.lens,
+                ),
+                child: Center(
+                  child: Text(
+                    '$done',
+                    textScaler: TextScaler.noScaling,
+                    style: (large ? theme.headlineLarge : theme.titleLarge)
+                        ?.copyWith(color: KColors.onArt),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: 10),
-        AchievementBar(part: part, height: tv ? 10 : 8),
+        SizedBox(width: large ? 22 : 16),
+        Expanded(
+          child: Text(
+            l.achievementsSummary(done, all.length, (part * 100).floor()),
+            key: const ValueKey('achievements-count'),
+            style: large ? theme.headlineSmall : theme.titleMedium,
+          ),
+        ),
       ],
     );
   }
@@ -163,7 +194,7 @@ class AchievementsScreen extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       key: const ValueKey('achievements-screen'),
-      appBar: kLargeTitleBar(context, l.achievementsTitle),
+      appBar: kLargeTitleBar(context, l.achievementsTitle, centred: true),
       body: _Reader(
         read: (c) => itemId == null ? c.all() : c.of(itemId!),
         builder: (context, view, all) => switch (view) {
@@ -194,23 +225,50 @@ class _Page extends StatelessWidget {
       padding: const EdgeInsets.only(top: 28, bottom: 10),
       child: Text(title, style: text.titleLarge),
     );
+    // Two in a line where there is width for it: the page is a collection,
+    // not a table.
+    final two =
+        !d.isTv &&
+        MediaQuery.sizeOf(context).width >= 1000 &&
+        MediaQuery.textScalerOf(context).scale(16) < 22;
+    List<Widget> pairs(List<Widget> rows) => !two
+        ? rows
+        : [
+            for (var i = 0; i < rows.length; i += 2)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: rows[i]),
+                  const SizedBox(width: 32),
+                  Expanded(
+                    child: i + 1 < rows.length
+                        ? rows[i + 1]
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+          ];
     final rows = <Widget>[
-      _Summary(all: all),
+      _Summary(all: all, large: true),
       if (s.unlocked.isNotEmpty) heading(l.achievementsUnlocked),
-      for (final (i, a) in s.unlocked.indexed)
-        AchievementRow(
-          key: ValueKey('achievement-${a.id}'),
-          achievement: a,
-          autofocus: d.isTv && i == 0,
-        ),
+      ...pairs([
+        for (final (i, a) in s.unlocked.indexed)
+          AchievementRow(
+            key: ValueKey('achievement-${a.id}'),
+            achievement: a,
+            autofocus: d.isTv && i == 0,
+          ),
+      ]),
       if (s.locked.isNotEmpty || s.hidden > 0) heading(l.achievementsAhead),
-      for (final (i, a) in s.locked.indexed)
-        AchievementRow(
-          key: ValueKey('achievement-${a.id}'),
-          achievement: a,
-          autofocus: d.isTv && i == 0 && s.unlocked.isEmpty,
-        ),
-      if (s.hidden > 0) _HiddenRow(count: s.hidden),
+      ...pairs([
+        for (final (i, a) in s.locked.indexed)
+          AchievementRow(
+            key: ValueKey('achievement-${a.id}'),
+            achievement: a,
+            autofocus: d.isTv && i == 0 && s.unlocked.isEmpty,
+          ),
+        if (s.hidden > 0) _HiddenRow(count: s.hidden),
+      ]),
       if (settings)
         Padding(
           padding: const EdgeInsets.only(top: 28),
@@ -251,7 +309,7 @@ class _Page extends StatelessWidget {
       ),
       itemCount: rows.length,
       itemBuilder: (context, i) => Align(
-        alignment: Alignment.topLeft,
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1080),
           child: SizedBox(width: double.infinity, child: rows[i]),
@@ -260,6 +318,8 @@ class _Page extends StatelessWidget {
     );
   }
 }
+
+const _rowRadius = 20.0;
 
 /// The shape of a row: the picture, words, and what stands on the right.
 class _RowShape extends StatelessWidget {
@@ -297,11 +357,11 @@ class _RowShape extends StatelessWidget {
     ];
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: KColors.overlay(focused ? .12 : (faded ? .03 : .06)),
-        borderRadius: BorderRadius.circular(12),
+        color: KColors.overlay(focused ? .12 : 0),
+        borderRadius: BorderRadius.circular(_rowRadius),
       ),
       child: Padding(
-        padding: EdgeInsets.all(tv ? 16 : 12),
+        padding: EdgeInsets.all(tv ? 12 : 10),
         child: Row(
           children: [
             picture,
@@ -324,7 +384,7 @@ class _RowShape extends StatelessWidget {
                     ),
                   ),
                   if (below case final b?)
-                    Padding(padding: const EdgeInsets.only(top: 8), child: b),
+                    Padding(padding: const EdgeInsets.only(top: 3), child: b),
                   if (narrow && marks.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -338,7 +398,7 @@ class _RowShape extends StatelessWidget {
                 padding: const EdgeInsetsDirectional.only(start: 24),
                 // One width: the bars of all rows end at the same place.
                 child: SizedBox(
-                  width: tv ? 150 : 120,
+                  width: tv ? 150 : 108,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: marks,
@@ -386,7 +446,7 @@ class AchievementRow extends StatelessWidget {
         focusable: tv,
         focusScale: 1.01,
         light: false,
-        radius: 12,
+        radius: _rowRadius,
         semanticLabel: [
           a.title,
           a.text,
@@ -396,33 +456,25 @@ class AchievementRow extends StatelessWidget {
         ].join('. '),
         builder: (context, focused) => ExcludeSemantics(
           child: _RowShape(
-            picture: AchievementIcon(achievement: a, size: tv ? 84 : 64),
+            picture: AchievementIcon(achievement: a, size: tv ? 76 : 64),
             title: a.title,
             note: a.text,
             focused: focused,
             faded: !a.unlocked,
             right: [
               if (date != null) (date, KColors.textSecondary),
-              (level, achievementColor(a.level)),
+              (level, KColors.textSecondary),
             ],
+            // How far it is stands on the ring of its picture.
             below: counts
-                ? Row(
-                    children: [
-                      Expanded(child: AchievementBar(part: a.have / a.need)),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: tv ? 110 : 76,
-                        child: Text(
-                          progress,
-                          style: (tv ? text.bodyMedium : text.bodySmall)
-                              ?.copyWith(
-                                color: focused
-                                    ? KColors.textPrimary
-                                    : KColors.textSecondary,
-                              ),
-                        ),
-                      ),
-                    ],
+                ? Text(
+                    progress,
+                    style: (tv ? text.bodyMedium : text.bodySmall)?.copyWith(
+                      color: focused
+                          ? KColors.textPrimary
+                          : KColors.textSecondary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   )
                 : null,
           ),
@@ -442,13 +494,13 @@ class _HiddenRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final tv = KDensity.of(context).isTv;
-    final size = tv ? 84.0 : 64.0;
+    final size = tv ? 76.0 : 64.0;
     return KFocusable(
       key: const ValueKey('achievements-hidden'),
       focusable: tv,
       focusScale: 1.01,
       light: false,
-      radius: 12,
+      radius: _rowRadius,
       semanticLabel:
           '${l.achievementsHidden(count)}. ${l.achievementsHiddenText}',
       builder: (context, focused) => ExcludeSemantics(
@@ -458,9 +510,9 @@ class _HiddenRow extends StatelessWidget {
             height: size,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: KColors.overlay(.07),
-              borderRadius: BorderRadius.circular(size * .12),
-              border: Border.all(color: KColors.overlay(.14)),
+              color: KColors.overlay(.05),
+              shape: BoxShape.circle,
+              border: Border.all(color: KColors.overlay(.12)),
             ),
             child: Text(
               '+$count',
@@ -524,7 +576,7 @@ class ItemAchievements extends StatelessWidget {
                 key: const ValueKey('item-achievements'),
                 focusScale: 1.01,
                 light: false,
-                radius: 16,
+                radius: 24,
                 semanticLabel:
                     '${l.achievementsTitle}. '
                     '${l.achievementsCount(s.unlocked.length, all.length)}',
@@ -538,7 +590,7 @@ class ItemAchievements extends StatelessWidget {
                     padding: EdgeInsets.all(d.isTv ? 20 : 16),
                     decoration: BoxDecoration(
                       color: KColors.overlay(focused ? .12 : .06),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(24),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -629,17 +681,13 @@ class AchievementSilhouettes extends StatelessWidget {
                 Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: KColors.overlay(.06),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                   child: Row(
                     children: [
                       Container(
                         width: 64,
                         height: 64,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
+                          shape: BoxShape.circle,
                           color: achievementColor(
                             AchievementLevel.values[(i * 3 + 2) %
                                 AchievementLevel.values.length],
@@ -681,27 +729,33 @@ class _Invitation extends StatelessWidget {
         d.pageInsets.right,
         d.bottomOf(context) + 24,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l.achievementsInviteTitle, style: text.headlineSmall),
-                const SizedBox(height: 8),
-                Text(
-                  l.achievementsInviteText,
-                  style: text.bodyLarge?.copyWith(color: KColors.textSecondary),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            children: [
+              MoonLamp(size: d.isTv ? 150 : 200, rise: true),
+              Semantics(
+                header: true,
+                child: Text(
+                  l.achievementsInviteTitle,
+                  style: text.headlineLarge,
+                  textAlign: TextAlign.center,
                 ),
-                const KinolunePlusAccountSlot(),
-              ],
-            ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                l.achievementsInviteText,
+                textAlign: TextAlign.center,
+                style: text.bodyLarge?.copyWith(color: KColors.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              const KinolunePlusAccountSlot(invite: true),
+              const SizedBox(height: 24),
+              const AchievementSilhouettes(count: 4),
+            ],
           ),
-          const SizedBox(height: 24),
-          const AchievementSilhouettes(count: 5),
-        ],
+        ),
       ),
     );
   }

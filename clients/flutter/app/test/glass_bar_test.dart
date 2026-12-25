@@ -426,9 +426,10 @@ void main() {
     expect(t.widget<KLens>(lens).lit, isTrue);
     final node = FocusManager.instance.primaryFocus;
     // The button goes down on the page: the focus is still in the bar, and is
-    // not drawn any more.
+    // not drawn any more. At the empty edge: held on a track it would open
+    // the menu of the track.
     final mouse = await t.startGesture(
-      const Offset(700, 895),
+      const Offset(6, 500),
       kind: PointerDeviceKind.mouse,
     );
     await settle(t, 6);

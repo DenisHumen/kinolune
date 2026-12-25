@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // The small windows of the music section (DSN-054): a name to type, a list to
-// pick from, the rules of a smart playlist. One pane of glass over the dimmed
-// page with the buttons of the app; its fields are matte capsules without
-// floating labels.
+// pick from, the rules of a smart playlist. Its fields are matte capsules
+// without floating labels.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../l10n/l10n.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/focusable.dart';
+import '../../widgets/k_overlays.dart';
+import '../../widgets/k_window.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/named_field.dart';
 
 Future<T?> showMusicDialog<T>(BuildContext context, WidgetBuilder builder) =>
-    showDialog<T>(
-      context: context,
-      barrierColor: KColors.sunken.withValues(alpha: .62),
-      builder: builder,
-    );
+    showKDialog<T>(context: context, builder: builder);
 
+/// A [KWindow] with one main action and «Cancel» beside it.
 class MusicDialog extends StatelessWidget {
   const MusicDialog({
     super.key,
@@ -43,65 +40,22 @@ class MusicDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    final l = context.l10n;
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      shadowColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: EdgeInsets.all(d.isPhone ? 20 : 40),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: width),
-        child: PaGlass(
-          level: PaGlassLevel.thick,
-          borderRadius: BorderRadius.circular(d.panelRadius),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 14),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: child,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 12,
-                    runSpacing: 10,
-                    children: [
-                      KButton(
-                        label: l.commonCancel,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      KButton(
-                        key: actionKey,
-                        label: action,
-                        primary: true,
-                        onPressed: onAction,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+    return KWindow(
+      title: title,
+      maxWidth: width,
+      actions: [
+        KButton(
+          label: context.l10n.commonCancel,
+          onPressed: () => Navigator.pop(context),
         ),
-      ),
+        KButton(
+          key: actionKey,
+          label: action,
+          primary: true,
+          onPressed: onAction,
+        ),
+      ],
+      child: child,
     );
   }
 }

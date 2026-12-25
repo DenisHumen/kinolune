@@ -123,6 +123,7 @@ Future<bool> switchProfileFlow(
     return showPinDialog(
       context,
       title: l.profilesPinFor(profileName(l, target)),
+      head: ProfileAvatar.of(target, size: 72),
       limiter: ctl.limiter,
       check: (pin) => ctl.switchTo(target, pin: pin),
     );

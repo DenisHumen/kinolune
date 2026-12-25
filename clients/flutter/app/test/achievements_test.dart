@@ -240,8 +240,13 @@ void main() {
       await push(t, const AchievementsScreen());
       expect(find.text(ru.achievementsSummary(2, 7, 28)), findsOneWidget);
       // Unlocked first, the newest on top.
-      final newest = t.getTopLeft(find.text('Ночной сеанс')).dy;
-      expect(newest, lessThan(t.getTopLeft(find.text('Гаснет свет')).dy));
+      // Two in a line on a computer (DSN-054): before it in reading order.
+      final newest = t.getTopLeft(find.text('Ночной сеанс'));
+      final older = t.getTopLeft(find.text('Гаснет свет'));
+      expect(
+        newest.dy < older.dy || (newest.dy == older.dy && newest.dx < older.dx),
+        isTrue,
+      );
       await capture(t, 'sub-023-page-$name');
       // Then the closest to the end; a secret keeps its name.
       await t.scrollUntilVisible(

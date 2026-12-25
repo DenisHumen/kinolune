@@ -282,26 +282,79 @@ class PaRoomField {
         )),
       );
 
+  /// The light of a small lamp of one [colour] standing in the middle of its
+  /// screen (DSN-054: the glass moon, a person's disc): round, brightest at
+  /// the lamp and gone a little beyond the screen. A screen of one colour
+  /// ([solid]) lights a page as a wide wall does, with a flat top.
+  static Future<PaRoomField?> lamp(
+          Color colour, double aspect, double ceiling) =>
+      _once(
+        ('lamp', colour),
+        aspect,
+        ceiling,
+        null,
+        (aspect, ceiling) => _lampOf(colour, aspect, ceiling),
+      );
+
+  /// [lamp] when it is known already.
+  static PaRoomField? peekLamp(Color colour, double aspect, double ceiling) =>
+      peek(('lamp', colour), aspect, ceiling);
+
+  static Uint8List _lampOf(Color colour, double aspect, double ceiling) {
+    double lin(double v) => math.pow(v, 2.2).toDouble();
+    var (r, g, b) = (lin(colour.r), lin(colour.g), lin(colour.b));
+    final l = math.max(.2126 * r + .7152 * g + .0722 * b, 1e-4);
+    final peak = ceiling * .95 / l;
+    (r, g, b) = (r * peak, g * peak, b * peak);
+    final reach = 1.2 * math.min(1, aspect);
+    final out = Uint8List(width * height * 4);
+    int store(double linear) {
+      final s = math.pow(math.min(linear, 1), 1 / 2.2).toDouble();
+      return (math.sqrt((s / scale).clamp(0.0, 1.0)) * 255).round();
+    }
+
+    for (var y = 0; y < height; y++) {
+      final dy = area.top + (y + .5) / height * area.height - .5;
+      for (var x = 0; x < width; x++) {
+        final dx = (area.left + (x + .5) / width * area.width - .5) * aspect;
+        final d = math.sqrt(dx * dx + dy * dy);
+        final t = (1 - d / reach).clamp(0.0, 1.0);
+        final near = d / .46;
+        final k = t * t * (3 - 2 * t) / math.pow(1 + near * near, 1.15);
+        final p = (y * width + x) * 4;
+        out[p] = store(r * k);
+        out[p + 1] = store(g * k);
+        out[p + 2] = store(b * k);
+        out[p + 3] = 255;
+      }
+    }
+    return out;
+  }
+
   static Future<PaRoomField?> _once(
     Object key,
     double aspect,
     double ceiling,
-    Future<(Uint8List, int, int)?> Function() pixels,
-  ) {
+    Future<(Uint8List, int, int)?> Function()? pixels, [
+    Uint8List Function(double aspect, double ceiling)? field,
+  ]) {
     final k = _key(key, aspect, ceiling);
     final known = _done[k];
     if (known != null) return Future.value(known);
-    return _pending[k] ??= _work(k, pixels);
+    return _pending[k] ??= _work(k, pixels, field);
   }
 
   /// Null when anything goes wrong on the way: a page without a light is a
   /// page all the same, and the picture may be asked for again later.
   static Future<PaRoomField?> _work(
     _FieldKey k,
-    Future<(Uint8List, int, int)?> Function() pixels,
+    Future<(Uint8List, int, int)?> Function()? pixels,
+    Uint8List Function(double aspect, double ceiling)? field,
   ) async {
     try {
-      final f = await _load(pixels(), k.$2 / 8, k.$3);
+      final f = field != null
+          ? await _imageOf(field(k.$2 / 8, k.$3))
+          : await _load(pixels!(), k.$2 / 8, k.$3);
       if (f == null) return null;
       _done[k] = f;
       while (_done.length > cacheSize) {
@@ -341,6 +394,10 @@ class PaRoomField {
     final args = (bytes, w, h, aspect, ceiling);
     final field =
         synchronous ? _isolate(args) : await foundationCompute(_isolate, args);
+    return _imageOf(field);
+  }
+
+  static Future<PaRoomField> _imageOf(Uint8List field) async {
     final done = Completer<ui.Image>();
     ui.decodeImageFromPixels(
       field,

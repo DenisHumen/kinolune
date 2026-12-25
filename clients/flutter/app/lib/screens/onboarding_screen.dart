@@ -12,15 +12,22 @@
 //    (ADR-0099); an added source is scanned at once and the home screen
 //    fills while it runs;
 // 3. done — the scan, and pairing with another device (UI-019) if wanted.
+// DSN-054: one glass moon is the lamp of all three. It stands beside the
+// hello, looks round while the network is searched and has the first films
+// come out from behind it at the end; between the steps it flies there.
 // "Skip" ends it on any step. Shown on the first start while there are no
 // sources; the library (empty home and grids, Sources) and Settings →
 // About open it again.
 
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
 import '../branding.dart';
+import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
@@ -28,13 +35,17 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../sync/family_join.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart';
-import '../widgets/logo.dart';
+import '../widgets/long_press_menu.dart';
+import '../widgets/moon.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/k_panel.dart';
+import '../widgets/settings_tiles.dart';
 import 'add_source_dialog.dart';
+import 'detail_sections.dart' show heroTitleStyle;
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
 import 'server_setup_screen.dart' show FoundKinoluneServers;
@@ -84,154 +95,246 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   late var _step = widget.initialStep;
 
+  /// Which way the last step went, for the words that come in.
+  int _way = 0;
+
+  /// The moon is one object: it moves from step to step (DSN-054).
+  final _moonKey = GlobalKey(debugLabel: 'onboarding-moon');
+
+  /// The page does not cut the moon off while it flies.
+  bool _flying = false;
+  Timer? _landed;
+
+  /// «Next»: the remote goes on to it when the first source is there.
+  final _onward = FocusNode(debugLabel: 'onboarding-next');
+
   bool get _last => _step == OnboardingStep.values.last;
 
-  void _next() {
-    if (_last) {
-      widget.onFinish();
-    } else {
-      setState(() => _step = OnboardingStep.values[_step.index + 1]);
-    }
+  void _go(int by) {
+    _landed?.cancel();
+    _landed = Timer(MoonFlight.duration, () {
+      if (mounted) setState(() => _flying = false);
+    });
+    setState(() {
+      _flying = true;
+      _way = by;
+      _step = OnboardingStep.values[_step.index + by];
+    });
   }
 
-  void _back() =>
-      setState(() => _step = OnboardingStep.values[_step.index - 1]);
+  void _next() => _last ? widget.onFinish() : _go(1);
+
+  void _back() => _go(-1);
+
+  @override
+  void dispose() {
+    _landed?.cancel();
+    _onward.dispose();
+    super.dispose();
+  }
+
+  Widget _moon(double size, {bool seeking = false}) => MoonFlight(
+    key: _moonKey,
+    leg: _step,
+    child: MoonLamp(size: size, rise: true, seeking: seeking, place: _step),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return PopScope(
+      canPop: _step == widget.initialStep || _step.index == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: FocusTraversalGroup(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final fit = _Fit(context, box.biggest);
+                final top = d.isTv ? 4.0 : 8.0;
+                // The first step ends at the edge of the page: on a TV clear
+                // of the frame of the set.
+                final bottom = _step != OnboardingStep.welcome
+                    ? top
+                    : (d.isTv ? d.pageInsets.bottom : 24.0);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // A screen reader hears the page first and the small
+                    // choices of the corner after it (QA-009: the code for a
+                    // phone comes before the language).
+                    Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      sortKey: const OrdinalSortKey(2),
+                      child: _TopRow(
+                        margin: fit.margin,
+                        step: _step,
+                        onSkip: widget.onFinish,
+                      ),
+                    ),
+                    Expanded(
+                      child: Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        sortKey: const OrdinalSortKey(1),
+                        child: _Way(
+                          way: _way,
+                          child: LayoutBuilder(
+                            builder: (context, room) => SingleChildScrollView(
+                              key: ValueKey(_step),
+                              clipBehavior: _flying ? Clip.none : Clip.hardEdge,
+                              padding: EdgeInsets.fromLTRB(
+                                fit.margin,
+                                top,
+                                fit.margin,
+                                bottom,
+                              ),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: math.max(
+                                    0,
+                                    room.maxHeight - top - bottom,
+                                  ),
+                                ),
+                                child: switch (_step) {
+                                  OnboardingStep.welcome => _WelcomeStep(
+                                    fit: fit,
+                                    height: room.maxHeight - top - bottom,
+                                    moon: _moon,
+                                    onStart: _next,
+                                    onTryDemo: widget.onTryDemo,
+                                    onSetupDone: widget.onFinish,
+                                  ),
+                                  OnboardingStep.sources => _SourcesStep(
+                                    fit: fit,
+                                    height: room.maxHeight - top - bottom,
+                                    moon: _moon,
+                                    onward: _onward,
+                                    onServerReady: widget.onFinish,
+                                  ),
+                                  OnboardingStep.done => _DoneStep(
+                                    fit: fit,
+                                    height: room.maxHeight,
+                                    moon: _moon,
+                                  ),
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // The first step has its one action beside its words.
+                    if (_step != OnboardingStep.welcome)
+                      Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        sortKey: const OrdinalSortKey(3),
+                        child: _BottomRow(
+                          margin: fit.margin,
+                          step: _step,
+                          nextFocus: _onward,
+                          onBack: _back,
+                          onNext: _next,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How the steps lie in the window: beside each other where it is wide, else
+/// under each other round one axis.
+class _Fit {
+  _Fit(BuildContext context, this.size)
+    : large = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.35,
+      margin = _marginOf(context, size.width);
+
+  final Size size;
+
+  /// Text of 140 % and more: the moon gives its room to the words.
+  final bool large;
+
+  /// To both sides: the page is never wider than a hand reads across.
+  final double margin;
+
+  bool get wide => size.width >= 720 && size.width > size.height * 1.1;
+
+  static double _marginOf(BuildContext context, double width) {
+    final least = KDensity.of(context).pageInsets.left;
+    return math.max(least, (width - 1240) / 2);
+  }
+}
+
+/// The step, the language and the way out: quiet, in one row.
+class _TopRow extends StatelessWidget {
+  const _TopRow({
+    required this.margin,
+    required this.step,
+    required this.onSkip,
+  });
+
+  /// The one axis of the page: the words and the buttons under it.
+  final double margin;
+  final OnboardingStep step;
+  final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final total = OnboardingStep.values.length;
-    final Widget content = switch (_step) {
-      OnboardingStep.welcome => _WelcomeStep(
-        onTryDemo: widget.onTryDemo,
-        onSetupDone: widget.onFinish,
-      ),
-      OnboardingStep.sources => _SourcesStep(onServerReady: widget.onFinish),
-      OnboardingStep.done => const _DoneStep(),
-    };
-    // DSN-030: the palette background and its light come from KBackdrop
-    // under every page; only a soft vignette here keeps the text calm.
-    final wide = !d.isPhone && MediaQuery.sizeOf(context).width >= 840;
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
+    final large = MediaQuery.textScalerOf(context).scale(16) > 22;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(margin, d.isTv ? 20 : 12, margin, 4),
+      child: Row(
+        // What large text leaves free lies between, the way out stays at the
+        // edge.
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-.4, -.3),
-                radius: 1.25,
-                colors: [
-                  Colors.transparent,
-                  KColors.bgBase.withValues(alpha: .6),
-                ],
+          // Aligned rather than stretched: the text's own box for screen
+          // readers and the contrast audit.
+          Flexible(
+            flex: large ? 1 : 0,
+            child: Align(
+              widthFactor: 1,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                l.onboardingStep(step.index + 1, OnboardingStep.values.length),
+                key: const ValueKey('onboarding-step'),
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: KColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
-          SafeArea(
-            child: FocusTraversalGroup(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      d.pageInsets.left,
-                      12,
-                      d.pageInsets.right - 8,
-                      0,
-                    ),
-                    child: Row(
-                      children: [
-                        // Aligned rather than stretched: the text's own box
-                        // for screen readers and the contrast audit.
-                        Expanded(
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Text(
-                              l.onboardingStep(_step.index + 1, total),
-                              key: const ValueKey('onboarding-step'),
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: KColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          key: const ValueKey('onboarding-skip'),
-                          onPressed: widget.onFinish,
-                          child: Text(l.onboardingSkip),
-                        ),
-                      ],
-                    ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (step == OnboardingStep.welcome) const _LanguageChoice(),
+                // On the last step «Open home» says the same.
+                if (step != OnboardingStep.values.last)
+                  FilterPill(
+                    key: const ValueKey('onboarding-skip'),
+                    label: l.onboardingSkip,
+                    selected: false,
+                    onTap: onSkip,
                   ),
-                  Expanded(
-                    // Centred on a computer and a TV (the right half was
-                    // empty); the hello is two columns there, so the main
-                    // action and the demo fit without scrolling.
-                    child: Align(
-                      alignment: d.isPhone
-                          ? Alignment.topLeft
-                          : Alignment.center,
-                      child: SingleChildScrollView(
-                        key: ValueKey(_step),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: d.pageInsets.left,
-                          vertical: d.isTv ? 8 : 16,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: _step == OnboardingStep.welcome && wide
-                                ? 1040
-                                : 640,
-                          ),
-                          child: content,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      d.pageInsets.left,
-                      8,
-                      d.pageInsets.right,
-                      d.isTv ? d.pageInsets.bottom : 16,
-                    ),
-                    // «Далее» goes above «Назад» when both do not fit in a
-                    // line (large text, QA-009).
-                    child: OverflowBar(
-                      alignment: _step.index > 0
-                          ? MainAxisAlignment.spaceBetween
-                          : MainAxisAlignment.end,
-                      overflowAlignment: OverflowBarAlignment.end,
-                      overflowDirection: VerticalDirection.up,
-                      overflowSpacing: 8,
-                      children: [
-                        if (_step.index > 0)
-                          KButton(
-                            key: const ValueKey('onboarding-back'),
-                            icon: Icons.arrow_back,
-                            label: l.onboardingBack,
-                            onPressed: _back,
-                          ),
-                        KButton(
-                          key: const ValueKey('onboarding-next'),
-                          autofocus: !d.isPhone,
-                          primary: true,
-                          icon: _last ? Icons.check : Icons.arrow_forward,
-                          label: switch (_step) {
-                            OnboardingStep.welcome => l.onboardingStart,
-                            OnboardingStep.sources => l.onboardingNext,
-                            OnboardingStep.done => l.onboardingOpenHome,
-                          },
-                          onPressed: _next,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
           ),
         ],
@@ -240,30 +343,252 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-class _StepTitle extends StatelessWidget {
-  const _StepTitle(this.title);
-
-  final String title;
+/// The interface language (Settings → Language, UI-016): a small choice in
+/// the corner, the list grows out of it.
+class _LanguageChoice extends StatelessWidget {
+  const _LanguageChoice();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 24),
-      ],
+    final l = context.l10n;
+    final services = Services.of(context);
+    final names = <(Locale?, String)>[
+      (null, l.settingsLanguageSystem),
+      (const Locale('en'), l.settingsLanguageEnglish),
+      (const Locale('ru'), l.settingsLanguageRussian),
+      (const Locale('uk'), l.settingsLanguageUkrainian),
+    ];
+    return ValueListenableBuilder<Locale?>(
+      valueListenable: services.locale,
+      builder: (context, current, _) {
+        // «As in the system» says nothing about the words on this page.
+        final shown =
+            current ?? Locale(Localizations.localeOf(context).languageCode);
+        final name = names
+            .firstWhere((n) => n.$1 == shown, orElse: () => names.first)
+            .$2;
+        return FilterPill(
+          key: const ValueKey('onboarding-language'),
+          icon: Icons.language,
+          label: name,
+          semanticLabel: '${l.onboardingLanguageTitle}: $name',
+          selected: false,
+          onTap: () async {
+            final box = context.findRenderObject()! as RenderBox;
+            final picked = await showLongPressMenu<(Locale?,)>(
+              context,
+              label: l.onboardingLanguageTitle,
+              anchor: box.localToGlobal(Offset.zero) & box.size,
+              sections: [
+                [
+                  for (final (locale, name) in names)
+                    LongPressMenuAction(
+                      value: (locale,),
+                      key: ValueKey(
+                        'onboarding-language-${locale ?? 'system'}',
+                      ),
+                      icon: locale == current
+                          ? Icons.check_rounded
+                          : (locale == null
+                                ? Icons.settings_suggest_outlined
+                                : Icons.language),
+                      label: name,
+                    ),
+                ],
+              ],
+            );
+            if (picked != null) await services.setLocale(picked.$1);
+          },
+        );
+      },
     );
   }
 }
 
+/// «Назад» and the way on.
+class _BottomRow extends StatelessWidget {
+  const _BottomRow({
+    required this.margin,
+    required this.step,
+    required this.nextFocus,
+    required this.onBack,
+    required this.onNext,
+  });
+
+  final double margin;
+  final OnboardingStep step;
+  final FocusNode nextFocus;
+  final VoidCallback onBack, onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final last = step == OnboardingStep.done;
+    final services = Services.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        margin,
+        8,
+        margin,
+        d.isTv ? d.pageInsets.bottom : 16,
+      ),
+      // «Далее» goes above «Назад» when both do not fit in a line (large
+      // text, QA-009).
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        overflowDirection: VerticalDirection.up,
+        overflowSpacing: 8,
+        children: [
+          KButton(
+            key: const ValueKey('onboarding-back'),
+            icon: Icons.arrow_back,
+            label: l.onboardingBack,
+            tall: last,
+            onPressed: onBack,
+          ),
+          KButton(
+            key: const ValueKey('onboarding-next'),
+            focusNode: nextFocus,
+            // While nothing is added the page's own action comes first
+            // ([_SourcesStep]): one OK must not skip the only question.
+            autofocus: !d.isPhone && (last || services.sources.isNotEmpty),
+            // One white action (DSN-054): while there is something to add,
+            // that is «Добавить». A TV keeps white for the focus.
+            primary: !d.isTv && services.sources.isNotEmpty,
+            lens: last,
+            icon: last ? Icons.play_arrow_rounded : Icons.arrow_forward,
+            label: last ? l.onboardingOpenHome : l.onboardingNext,
+            onPressed: onNext,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Which way the steps went last: 1 on, -1 back, 0 the first one.
+class _Way extends InheritedWidget {
+  const _Way({required this.way, required super.child});
+
+  final int way;
+
+  @override
+  bool updateShouldNotify(_Way old) => false;
+}
+
+/// Words of a step coming in from the side the steps go to, one after the
+/// other ([order]). The first step of all is simply there: nothing holds the
+/// first choice up. So it is under Reduce Motion.
+class _ComeIn extends StatefulWidget {
+  const _ComeIn({this.order = 0, required this.child});
+
+  final int order;
+  final Widget child;
+
+  @override
+  State<_ComeIn> createState() => _ComeInState();
+}
+
+class _ComeInState extends State<_ComeIn> with SingleTickerProviderStateMixin {
+  late final _t = AnimationController(vsync: this, value: 1);
+  late final _curve = CurvedAnimation(
+    parent: _t,
+    curve: Interval(
+      (widget.order * .12).clamp(0, .5),
+      1,
+      curve: Curves.easeOutCubic,
+    ),
+  );
+  int? _way;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_way != null) return;
+    final way = _way = context.getInheritedWidgetOfExactType<_Way>()?.way ?? 0;
+    final motion = PaMotion.of(context);
+    if (way == 0 || motion.reduceMotion) return;
+    _t
+      ..duration = MoonFlight.duration * .8
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _curve,
+    child: AnimatedBuilder(
+      animation: _curve,
+      builder: (context, child) => Transform.translate(
+        offset: Offset((_way ?? 0) * 44 * (1 - _curve.value), 0),
+        child: child,
+      ),
+      child: widget.child,
+    ),
+  );
+}
+
+/// The title of a step.
+class _StepTitle extends StatelessWidget {
+  const _StepTitle(this.title, {required this.centred, this.large = false});
+
+  final String title;
+  final bool centred;
+
+  /// The hello: the largest line of the setup.
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    // UI-059: a heading, so Orca on Linux says «heading», not «panel».
+    return Semantics(
+      header: true,
+      // As large as a hand already: at 200 % words would break.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Text(
+          title,
+          textAlign: centred ? TextAlign.center : TextAlign.start,
+          style: large
+              ? heroTitleStyle(
+                  context,
+                  scale: d.isTv ? .74 : (centred ? .86 : .96),
+                )
+              : heroTitleStyle(context, scale: d.isPhone ? .78 : .72),
+        ),
+      ),
+    );
+  }
+}
+
+typedef _MoonOf = Widget Function(double size, {bool seeking});
+
 // ----------------------------------------------------------------- welcome
 
-/// The pitch and the interface language (Settings → Language, UI-016).
+/// The hello: the moon, one sentence, one action.
 class _WelcomeStep extends StatelessWidget {
-  const _WelcomeStep({this.onTryDemo, this.onSetupDone});
+  const _WelcomeStep({
+    required this.fit,
+    required this.height,
+    required this.moon,
+    required this.onStart,
+    this.onTryDemo,
+    this.onSetupDone,
+  });
 
+  final _Fit fit;
+  final double height;
+  final _MoonOf moon;
+  final VoidCallback onStart;
   final VoidCallback? onTryDemo;
 
   /// «Смотреть» after the phone set this device up (UI-046).
@@ -290,159 +615,193 @@ class _WelcomeStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final theme = Theme.of(context);
     final l = context.l10n;
     final services = Services.of(context);
     final demo = onTryDemo;
-    final intro = <Widget>[
-      // The moon has room around it in its own box: moved so that it
-      // starts where the text does.
-      Transform.translate(
-        offset: Offset(-(d.isTv ? 40 : 56) * .21, 0),
-        child: KinoluneLogo(size: d.isTv ? 40 : 56),
-      ),
-      SizedBox(height: d.isTv ? 14 : 28),
-      // UI-059: headings, so Orca on Linux says «heading», not «panel»
-      // (the Linux embedder gives plain text the role «panel»).
-      Semantics(
-        header: true,
-        child: Text(
-          l.onboardingHeadline,
-          style: d.isPhone
-              ? theme.textTheme.headlineMedium
-              : theme.textTheme.displayMedium,
-        ),
-      ),
-    ];
-    final demoButton = demo == null
-        ? null
-        : KButton(
-            key: const ValueKey('onboarding-demo'),
-            icon: Icons.auto_awesome_outlined,
-            label: l.onboardingTryDemo,
-            onPressed: demo,
-          );
-    final language = <Widget>[
-      Semantics(
-        header: true,
-        child: Text(
-          l.onboardingLanguageTitle,
-          style: theme.textTheme.titleMedium,
-        ),
-      ),
-      const SizedBox(height: 10),
-      // DSN-030: the v2 chips (glass capsules), one blur for the row.
-      ValueListenableBuilder<Locale?>(
-        valueListenable: services.locale,
-        builder: (context, current, _) => Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (locale, name) in <(Locale?, String)>[
-              (null, l.settingsLanguageSystem),
-              (const Locale('en'), l.settingsLanguageEnglish),
-              (const Locale('ru'), l.settingsLanguageRussian),
-              (const Locale('uk'), l.settingsLanguageUkrainian),
-            ])
-              FilterPill(
-                key: ValueKey('onboarding-language-${locale ?? 'system'}'),
-                label: name,
-                selected: current == locale,
-                onTap: () => services.setLocale(locale),
-              ),
-          ],
-        ),
-      ),
-    ];
-    // UI-046: the phone sets this device up; nothing once paired.
-    // SYNC-015: the user's devices in the LAN let this one in with one
-    // tap; nothing while none is in sight.
-    const family = FamilyJoinOffer(gapAfter: 24);
-    return LayoutBuilder(
-      builder: (context, c) {
-        if (d.isPhone || c.maxWidth < 800) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final setUp = services.sync.available && !services.sync.paired;
+    KButton start({required bool expand}) => KButton(
+      key: const ValueKey('onboarding-next'),
+      autofocus: !d.isPhone,
+      lens: true,
+      expand: expand,
+      icon: Icons.arrow_forward_rounded,
+      label: l.onboardingStart,
+      onPressed: onStart,
+    );
+    // SYNC-015: the user's devices in the LAN let this one in with one tap;
+    // nothing while none is in sight.
+    const family = FamilyJoinOffer(gapAfter: 12);
+    if (!fit.wide) {
+      final side = math
+          .min(height * (fit.large ? .22 : .41), fit.size.width * .74)
+          .clamp(84.0, 440.0);
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ...intro,
-              const SizedBox(height: 28),
-              family,
-              ...language,
-              // The QR code only when asked for: on a phone it is the
-              // rare way in and pushed everything else off the screen.
-              if (services.sync.available && !services.sync.paired) ...[
-                const SizedBox(height: 28),
-                KButton(
-                  key: const ValueKey('onboarding-transfer'),
-                  icon: Icons.qr_code_2,
-                  label: l.onboardingTransfer,
-                  onPressed: () => _transfer(context),
+              Column(
+                children: [
+                  moon(side),
+                  SizedBox(height: side * .05),
+                  _ComeIn(
+                    child: _StepTitle(
+                      l.onboardingHeadline,
+                      centred: true,
+                      large: true,
+                    ),
+                  ),
+                ],
+              ),
+              _ComeIn(
+                order: 1,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      family,
+                      start(expand: true),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          // The QR code only when asked for: on a phone it is
+                          // the rare way in (UI-046).
+                          if (setUp)
+                            FilterPill(
+                              key: const ValueKey('onboarding-transfer'),
+                              icon: Icons.qr_code_2,
+                              label: l.onboardingTransfer,
+                              selected: false,
+                              onTap: () => _transfer(context),
+                            ),
+                          if (demo != null)
+                            FilterPill(
+                              key: const ValueKey('onboarding-demo'),
+                              icon: Icons.auto_awesome_outlined,
+                              label: l.onboardingTryDemo,
+                              selected: false,
+                              onTap: demo,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-              if (demoButton != null) ...[
-                const SizedBox(height: 12),
-                demoButton,
-              ],
+              ),
             ],
-          );
-        }
-        // Computer and TV: the hello and the demo on the left, setting
-        // the device up (QR, family, language) on the right.
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              flex: 5,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ...intro,
-                  if (demoButton != null) ...[
-                    SizedBox(height: d.isTv ? 18 : 28),
-                    demoButton,
-                  ],
-                ],
+          ),
+        ),
+      );
+    }
+    // Computer and TV: the words on the left, the moon on the right, the
+    // code for a phone in one quiet strip under both.
+    final strip = setUp ? NewDeviceQrPanel.stripHeight(context) : 0.0;
+    final hero = math.max(d.isTv ? 200.0 : 280.0, height - strip - 24);
+    final side = math
+        .min(hero * (d.isTv ? 1 : .92), fit.size.width * .4)
+        .clamp(120.0, 620.0);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: hero),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 11,
+                child: _ComeIn(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _StepTitle(
+                        l.onboardingHeadline,
+                        centred: false,
+                        large: true,
+                      ),
+                      SizedBox(height: d.isTv ? 20 : 32),
+                      Wrap(
+                        // The line of the focus stands clear of its neighbour.
+                        spacing: d.isTv ? 20 : 12,
+                        runSpacing: 12,
+                        children: [
+                          start(expand: false),
+                          if (demo != null)
+                            KButton(
+                              tall: true,
+                              key: const ValueKey('onboarding-demo'),
+                              icon: Icons.auto_awesome_outlined,
+                              label: l.onboardingTryDemo,
+                              onPressed: demo,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            SizedBox(width: d.isTv ? 32 : 56),
-            Expanded(
-              flex: 5,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  NewDeviceQrPanel(onDone: onSetupDone, gapAfter: 24),
-                  family,
-                  ...language,
-                ],
-              ),
-            ),
-          ],
-        );
-      },
+              Expanded(flex: 10, child: Center(child: moon(side))),
+            ],
+          ),
+        ),
+        // UI-046: the phone sets this device up; nothing once paired.
+        _ComeIn(
+          order: 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              family,
+              NewDeviceQrPanel(strip: true, onDone: onSetupDone),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
 
 // ----------------------------------------------------------------- sources
 
-/// Whether [found] is already one of the user's sources: same kind, same
-/// host.
-bool _alreadyAdded(List<ManagedSource> sources, DiscoveredSource found) {
+/// The user's source [found] is already: same kind, same host.
+ManagedSource? _sourceOf(List<ManagedSource> sources, DiscoveredSource found) {
   final host = Uri.tryParse(found.url ?? '')?.host;
   final hosts = {found.host, if (host != null && host.isNotEmpty) host};
-  return sources.any(
-    (s) =>
-        s.type == found.type && hosts.contains(Uri.tryParse(s.address)?.host),
-  );
+  return sources
+      .where(
+        (s) =>
+            s.type == found.type &&
+            hosts.contains(Uri.tryParse(s.address)?.host),
+      )
+      .firstOrNull;
 }
 
 /// What was found on the network with a one-tap «Добавить», the two other
 /// ways (a folder on this device, an address), and the sources added so
 /// far with their scan.
 class _SourcesStep extends StatefulWidget {
-  const _SourcesStep({this.onServerReady});
+  const _SourcesStep({
+    required this.fit,
+    required this.height,
+    required this.moon,
+    required this.onward,
+    this.onServerReady,
+  });
+
+  final _Fit fit;
+
+  /// Of the page between the rows of buttons.
+  final double height;
+  final _MoonOf moon;
+
+  /// The way on, for the remote.
+  final FocusNode onward;
 
   /// SRV-021: the own server was set up and the user went on to the
   /// library.
@@ -464,12 +823,41 @@ class _SourcesStepState extends State<_SourcesStep> {
   Timer? _quiet;
   bool _searchedAWhile = false;
 
-  /// TV: the first «Добавить» takes the remote's focus once, when the
-  /// first result shows up — one OK adds it.
-  /// It stays with that row, also once it says «Добавлено», so the focus
-  /// is not lost.
+  /// The first «Добавить». It takes the focus once, when the first result
+  /// shows up and the focus is still where the page put it ([_start]): one
+  /// OK adds.
   final _firstAdd = FocusNode(debugLabel: 'onboarding-first-add');
   String? _firstAddRow;
+
+  /// A folder and an address: a button while nothing is found, a row after.
+  final _folder = FocusNode(debugLabel: 'onboarding-folder');
+  final _address = FocusNode(debugLabel: 'onboarding-address');
+
+  /// Nothing was focused by the user yet.
+  bool get _untouched {
+    final now = FocusManager.instance.primaryFocus;
+    return now == null || now is FocusScopeNode || now == _start;
+  }
+
+  /// Where the page put the focus.
+  FocusNode? _start;
+
+  /// The first source is there: so the main action is «Далее» now, and a
+  /// remote that still stands where it added goes there too.
+  Future<void> _thenOnward(Future<void> Function() add) async {
+    final before = Services.read(context).sources.isEmpty;
+    final at = FocusManager.instance.primaryFocus;
+    await add();
+    if (!mounted || !before || !KDensity.of(context).isTv) return;
+    if (Services.read(context).sources.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final now = FocusManager.instance.primaryFocus;
+      if (!mounted || widget.onward.context == null) return;
+      if (now == null || now is FocusScopeNode || now == at) {
+        widget.onward.requestFocus();
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -483,6 +871,8 @@ class _SourcesStepState extends State<_SourcesStep> {
   void dispose() {
     _quiet?.cancel();
     _firstAdd.dispose();
+    _folder.dispose();
+    _address.dispose();
     super.dispose();
   }
 
@@ -493,7 +883,7 @@ class _SourcesStepState extends State<_SourcesStep> {
     if (_adding.contains(id)) return;
     setState(() => _adding.add(id));
     try {
-      await addDiscoveredSource(context, d);
+      await _thenOnward(() => addDiscoveredSource(context, d));
     } finally {
       if (mounted) setState(() => _adding.remove(id));
     }
@@ -502,148 +892,335 @@ class _SourcesStepState extends State<_SourcesStep> {
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
-    final l = context.l10n;
-    final theme = Theme.of(context);
     final discovery = services.discovery;
-    final found = _found ??= discovery.watch();
+    if (!discovery.supported) return _page(context, const [], quiet: true);
+    return StreamBuilder<List<DiscoveredSource>>(
+      stream: _found ??= discovery.watch(),
+      builder: (context, snap) {
+        // Kinds this build cannot add are not offered.
+        final list = [
+          for (final d in snap.data ?? const <DiscoveredSource>[])
+            if (sourceKindBadge(context.l10n, services, d.type) == null) d,
+        ];
+        final first = list
+            .where((d) => _sourceOf(services.managedSources, d) == null)
+            .firstOrNull;
+        if (_firstAddRow == null && first != null) {
+          _firstAddRow = _id(first);
+          if (!KDensity.of(context).isPhone && _untouched) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _firstAdd.context != null) {
+                _firstAdd.requestFocus();
+              }
+            });
+          }
+        }
+        return _page(
+          context,
+          list,
+          quiet:
+              _searchedAWhile ||
+              snap.connectionState == ConnectionState.done ||
+              snap.hasError,
+        );
+      },
+    );
+  }
+
+  /// [quiet]: enough was searched, nothing more is said to be on its way.
+  Widget _page(
+    BuildContext context,
+    List<DiscoveredSource> found, {
+    required bool quiet,
+  }) {
+    final services = Services.of(context);
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final theme = Theme.of(context);
+    final fit = widget.fit;
+    final wide = fit.wide;
+    final supported = services.discovery.supported;
     final localBadge = sourceKindBadge(l, services, SourceType.local);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _StepTitle(l.onboardingFindTitle),
-        // SRV-021: «Найден сервер Kinolune — настроить?» first.
-        FoundKinoluneServers(onSetUp: widget.onServerReady),
-        if (discovery.supported)
-          StreamBuilder<List<DiscoveredSource>>(
-            stream: found,
-            builder: (context, snap) {
-              // Kinds this build cannot add are not offered.
-              final list = [
-                for (final d in snap.data ?? const <DiscoveredSource>[])
-                  if (sourceKindBadge(l, services, d.type) == null) d,
-              ];
-              final pending = [
-                for (final d in list)
-                  if (!_alreadyAdded(services.managedSources, d)) d,
-              ];
-              if (_firstAddRow == null && pending.isNotEmpty) {
-                _firstAddRow = _id(pending.first);
-                if (KDensity.of(context).isTv) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && _firstAdd.context != null) {
-                      _firstAdd.requestFocus();
-                    }
-                  });
-                }
-              }
-              if (list.isEmpty) {
-                final quiet =
-                    _searchedAWhile ||
-                    snap.connectionState == ConnectionState.done ||
-                    snap.hasError;
-                return Row(
-                  key: const ValueKey('onboarding-searching'),
-                  children: [
-                    if (!quiet) ...[
-                      const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    // Flexible, not Expanded: the text's own box for screen
-                    // readers and the contrast audit.
-                    Flexible(
-                      child: Text(
-                        quiet
-                            ? l.onboardingFindNone
-                            : l.onboardingFindSearching,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: KColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      l.onboardingFindFound,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _Panel(
-                    child: Column(
-                      children: [
-                        for (final d in list)
-                          _FoundRow(
-                            key: ValueKey('onboarding-found-${_id(d)}'),
-                            source: d,
-                            addKey: ValueKey('onboarding-add-${_id(d)}'),
-                            focusNode: _id(d) == _firstAddRow
-                                ? _firstAdd
-                                : null,
-                            added: _alreadyAdded(services.managedSources, d),
-                            busy: _adding.contains(_id(d)),
-                            onAdd: () => _add(d),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
+    // The one white action: the first that can be added while nothing is.
+    final main = services.sources.isNotEmpty
+        ? null
+        : found
+              .where((d) => _sourceOf(services.managedSources, d) == null)
+              .firstOrNull;
+    // Sources that are not among the found ones: a folder, an address.
+    // With neither found nor added sources the page still has its one main
+    // action: a folder here, or an address where folders cannot be read.
+    final alone = found.isEmpty && services.sources.isEmpty;
+    final byAddress = localBadge != null;
+    final start = !alone || d.isPhone ? null : (byAddress ? _address : _folder);
+    if (start != null) _start = start;
+    void local() => unawaited(
+      _thenOnward(() => showAddSourceDialog(context, type: SourceType.local)),
+    );
+    void address() =>
+        unawaited(_thenOnward(() => showAddSourceDialog(context)));
+    final shown = {
+      for (final d in found) ?_sourceOf(services.managedSources, d)?.id,
+    };
+    final others = [
+      for (final s in services.sources)
+        if (!shown.contains(s.id)) s,
+    ];
+    final headline = <Widget>[
+      _ComeIn(child: _StepTitle(l.onboardingFindTitle, centred: !wide)),
+      if (supported && found.isEmpty) ...[
+        const SizedBox(height: 10),
+        _ComeIn(
+          order: 1,
+          child: Text(
+            quiet ? l.onboardingFindNone : l.onboardingFindSearching,
+            key: const ValueKey('onboarding-searching'),
+            textAlign: wide ? TextAlign.start : TextAlign.center,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: KColors.textSecondary,
+            ),
           ),
-        const SizedBox(height: 20),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            KButton(
-              key: const ValueKey('onboarding-local'),
-              icon: Icons.folder_outlined,
-              label: l.sourcesTypeLocal,
-              onPressed: localBadge != null
-                  ? null
-                  : () => showAddSourceDialog(context, type: SourceType.local),
-            ),
-            KButton(
-              key: const ValueKey('onboarding-address'),
-              icon: Icons.link,
-              label: l.onboardingFindAddress,
-              onPressed: () => showAddSourceDialog(context),
-            ),
-          ],
         ),
-        if (services.sources.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          const _AddedSources(),
+      ],
+    ];
+    final lists = _ComeIn(
+      order: 1,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // SRV-021: «Найден сервер Kinolune — настроить?» first.
+          FoundKinoluneServers(onSetUp: widget.onServerReady),
+          if (found.isNotEmpty) ...[
+            _ListTitle(l.onboardingFindFound),
+            _Panel(
+              children: [
+                for (final d in found)
+                  _FoundRow(
+                    key: ValueKey('onboarding-found-${_id(d)}'),
+                    source: d,
+                    addKey: ValueKey('onboarding-add-${_id(d)}'),
+                    focusNode: _id(d) == _firstAddRow ? _firstAdd : null,
+                    added: _sourceOf(services.managedSources, d),
+                    busy: _adding.contains(_id(d)),
+                    main: identical(d, main),
+                    // On a phone the address only tells two apart.
+                    host:
+                        !KDensity.of(context).isCompact(context) ||
+                        found.where((o) => o.name == d.name).length > 1,
+                    onAdd: () => _add(d),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
+          if (others.isNotEmpty) ...[
+            _ListTitle(l.onboardingSourceAdded),
+            _Panel(children: [for (final s in others) _AddedRow(id: s.id)]),
+            const SizedBox(height: 20),
+          ],
+          // Beside what was added, so that a failure is in sight on a TV too.
+          if (services.sources.isNotEmpty && services.scanProgress != null)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 20),
+              child: _ScanLine(inset: 4, gap: 0),
+            ),
+          if (found.isNotEmpty) _ListTitle(l.onboardingFindOther),
+          if (alone) ...[
+            KButton(
+              key: ValueKey(
+                byAddress ? 'onboarding-address' : 'onboarding-local',
+              ),
+              focusNode: byAddress ? _address : _folder,
+              autofocus: !d.isPhone,
+              lens: true,
+              expand: true,
+              icon: byAddress ? Icons.link : Icons.folder_open_rounded,
+              label: byAddress ? l.onboardingFindAddress : l.sourcesTypeLocal,
+              detail: byAddress
+                  ? l.onboardingFindAddressHint
+                  : l.onboardingFindFolderHint,
+              onPressed: byAddress ? address : local,
+            ),
+            const SizedBox(height: 14),
+          ],
+          _Panel(
+            children: [
+              if (!alone || byAddress)
+                SettingsTile(
+                  key: const ValueKey('onboarding-local'),
+                  focusNode: _folder,
+                  icon: Icons.folder_outlined,
+                  title: l.sourcesTypeLocal,
+                  subtitle: localBadge ?? l.onboardingFindFolderHint,
+                  subtitleLines: 2,
+                  onTap: localBadge != null ? null : local,
+                ),
+              if (!alone || !byAddress)
+                SettingsTile(
+                  key: const ValueKey('onboarding-address'),
+                  focusNode: _address,
+                  icon: Icons.link,
+                  title: l.onboardingFindAddress,
+                  subtitle: l.onboardingFindAddressHint,
+                  subtitleLines: 2,
+                  onTap: address,
+                ),
+            ],
+          ),
         ],
+      ),
+    );
+    final seeking = supported && found.isEmpty && !quiet;
+    if (!wide) {
+      final side = math
+          .min(fit.size.height * (fit.large ? .12 : .18), 190)
+          .clamp(72, 190)
+          .toDouble();
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: Column(
+            children: [
+              widget.moon(side, seeking: seeking),
+              const SizedBox(height: 4),
+              ...headline,
+              const SizedBox(height: 24),
+              lists,
+            ],
+          ),
+        ),
+      );
+    }
+    final side = math
+        .min(
+          // Low or with large text: the title comes first.
+          fit.size.height *
+              (fit.large || (!d.isTv && fit.size.height < 480) ? .2 : .35),
+          fit.size.width * .22,
+        )
+        .clamp(72.0, 320.0);
+    // Each side stands in the middle of the page, not of the longer side: a
+    // long list must not push the question out of sight, no remote could
+    // scroll back to it.
+    Widget middle(List<Widget> children, CrossAxisAlignment cross) =>
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(0, widget.height)),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: cross,
+            children: children,
+          ),
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 9,
+          child: middle([
+            // The moon has room round it in its own box: moved so that it
+            // starts where the words do.
+            Transform.translate(
+              offset: Offset(-side * .08, 0),
+              child: widget.moon(side, seeking: seeking),
+            ),
+            SizedBox(height: d.isTv ? 8 : 16),
+            ...headline,
+          ], CrossAxisAlignment.start),
+        ),
+        SizedBox(width: d.isTv ? 28 : 56),
+        Expanded(flex: 11, child: middle([lists], CrossAxisAlignment.stretch)),
       ],
     );
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({required this.child});
+/// A quiet heading over a list.
+class _ListTitle extends StatelessWidget {
+  const _ListTitle(this.text);
 
-  final Widget child;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 8),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Semantics(
+        header: true,
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(color: KColors.textSecondary),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.children});
+
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) => KPanel(
     borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: child,
+    padding: const EdgeInsets.all(6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
   );
 }
 
-/// One source found on the network: icon, name, kind and host, and
-/// «Добавить» («Добавлено» once it is one of the user's sources).
+/// The kind of a source on a round lens; the ring round it runs while the
+/// source is being added or read, and closes when it is there.
+class _SourceDisc extends StatelessWidget {
+  const _SourceDisc({required this.type, this.busy = false, this.id});
+
+  final SourceType type;
+  final bool busy;
+
+  /// The user's source, once it is one.
+  final String? id;
+
+  @override
+  Widget build(BuildContext context) {
+    final services = Services.of(context);
+    final id = this.id;
+    final p = services.scanProgress;
+    final scanning = id != null && services.scanningSources.contains(id);
+    final share = scanning && (p?.total ?? 0) > 0
+        ? (p!.processed / p.total!).clamp(.04, 1.0)
+        : null;
+    final side = KDensity.of(context).isTv ? 40.0 : 44.0;
+    final disc = DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: KColors.overlay(.08),
+      ),
+      child: Center(
+        child: SourceTypeIcon(type, size: 22, color: KColors.textPrimary),
+      ),
+    );
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: side,
+        child: busy || scanning
+            ? PaMoonRing(
+                busy: share == null,
+                progress: share,
+                inset: 1.5,
+                child: disc,
+              )
+            : disc,
+      ),
+    );
+  }
+}
+
+/// One source found on the network: its kind, name and host, and «Добавить»
+/// («Добавлено» once it is one of the user's sources).
 class _FoundRow extends StatelessWidget {
   const _FoundRow({
     super.key,
@@ -651,7 +1228,9 @@ class _FoundRow extends StatelessWidget {
     required this.addKey,
     required this.added,
     required this.busy,
+    required this.main,
     required this.onAdd,
+    this.host = true,
     this.focusNode,
   });
 
@@ -660,198 +1239,504 @@ class _FoundRow extends StatelessWidget {
 
   /// The remote's first stop on TV.
   final FocusNode? focusNode;
-  final bool added;
+
+  /// The user's source it is already.
+  final ManagedSource? added;
   final bool busy;
+
+  /// The one white action of the page.
+  final bool main;
+
+  /// Whether the address is said.
+  final bool host;
   final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    // One button that stays in place while adding and once added, so the
-    // remote's focus is never left on a widget that went away (TV).
-    final trailing = KButton(
-      key: addKey,
-      focusNode: focusNode,
-      primary: !added,
-      icon: added
-          ? Icons.check_circle
-          : (busy ? Icons.hourglass_top : Icons.add),
-      label: added ? l.onboardingFindAdded : l.onboardingFindAdd,
-      onPressed: added || busy ? null : onAdd,
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          SourceTypeIcon(source.type, size: 26),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  source.name,
-                  style: theme.textTheme.titleMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${sourceTypeLabel(l, source.type)} · ${source.host}',
-                  // DSN-030: small muted text in the caption colour.
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: KColors.textCaption,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          trailing,
-        ],
+    final d = KDensity.of(context);
+    final added = this.added;
+    return _SourceRow(
+      disc: _SourceDisc(type: source.type, busy: busy, id: added?.id),
+      name: source.name,
+      nameKey: added == null ? null : ValueKey('onboarding-added-${added.id}'),
+      // The dot stays with the kind when the address goes on to a new line.
+      note: host
+          ? '${sourceTypeLabel(l, source.type)}\u00A0· ${source.host}'
+          : sourceTypeLabel(l, source.type),
+      failed: added?.id,
+      // One button that stays in place while adding and once added, so the
+      // remote's focus is never left on a widget that went away (TV).
+      trailing: KButton(
+        key: addKey,
+        focusNode: focusNode,
+        primary: main && !d.isTv,
+        // On a phone and on a TV the name of the source needs the room.
+        icon: d.isTv || d.isCompact(context)
+            ? null
+            : added != null
+            ? Icons.check_rounded
+            : Icons.add_rounded,
+        label: added != null ? l.onboardingFindAdded : l.onboardingFindAdd,
+        onPressed: added != null || busy ? null : onAdd,
       ),
     );
   }
 }
 
-/// The user's sources with a spinner while each is scanned, and the scan
-/// in one line under them.
-class _AddedSources extends StatelessWidget {
-  const _AddedSources();
+/// A source of the user's that was not found but told: a folder, an address.
+class _AddedRow extends StatelessWidget {
+  const _AddedRow({required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final services = Services.of(context);
+    final managed = services.managedSource(id);
+    final type = managed?.type ?? SourceType.local;
+    final name = services.sources
+        .where((s) => s.id == id)
+        .map((s) => s.name)
+        .firstOrNull;
+    final done =
+        !services.scanningSources.contains(id) &&
+        services.sessionScans[id]?.error == null;
+    return _SourceRow(
+      disc: _SourceDisc(type: type, id: id),
+      name: name ?? '',
+      nameKey: ValueKey('onboarding-added-$id'),
+      note: sourceTypeLabel(l, type),
+      failed: id,
+      trailing: done
+          ? Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Icon(
+                Icons.check_rounded,
+                size: 22,
+                color: KColors.textPrimary,
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+class _SourceRow extends StatelessWidget {
+  const _SourceRow({
+    required this.disc,
+    required this.name,
+    required this.note,
+    this.nameKey,
+    this.failed,
+    this.trailing,
+  });
+
+  final Widget disc;
+  final String name;
+  final Key? nameKey;
+  final String note;
+
+  /// The source whose failed scan is marked here.
+  final String? failed;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final services = Services.of(context);
+    final id = failed;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final words = Row(
+            children: [
+              disc,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      key: nameKey,
+                      style: theme.textTheme.titleMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      note,
+                      // DSN-030: small muted text in the caption colour.
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: KColors.textCaption,
+                      ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (id != null && services.sessionScans[id]?.error != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Icon(
+                    Icons.error_outline,
+                    key: ValueKey('onboarding-failed-$id'),
+                    size: 20,
+                    color: KColors.statusProblem,
+                  ),
+                ),
+            ],
+          );
+          final trailing = this.trailing;
+          if (trailing == null) return words;
+          // Large text on a phone: the button under the name.
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          if (box.maxWidth < 300 * scale) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [words, const SizedBox(height: 10), trailing],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: words),
+              // Room for the line of the focus on a TV.
+              SizedBox(width: KDensity.of(context).isTv ? 20 : 12),
+              trailing,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// What the scan of the added sources does, in one line.
+class _ScanLine extends StatelessWidget {
+  const _ScanLine({
+    this.centred = false,
+    this.inset = 0,
+    this.gap = 14,
+    this.done = false,
+  });
+
+  /// Over the line.
+  final double gap;
+
+  /// On the last step: what was found, not that it is up to date.
+  final bool done;
+
+  final bool centred;
+
+  /// Under a list the line starts where its heading does.
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
     final p = services.scanProgress;
-    final String? status;
+    final String text;
     if (services.sources.isEmpty || p == null) {
-      status = null;
+      return const SizedBox.shrink();
     } else if (services.scanning) {
-      status = scanStatusText(l, p);
+      text = scanStatusText(l, p);
     } else if (p.error != null) {
       // What to do about it, not the core's own words (BUG-230).
-      status = sourceErrorText(l, classifySourceMessage(p.error!));
+      text = sourceErrorText(l, classifySourceMessage(p.error!));
     } else {
-      status = l.settingsScanUpToDate(p.filesFound);
+      text = done
+          ? l.onboardingDoneFound(p.filesFound)
+          : l.settingsScanUpToDate(p.filesFound);
     }
-    // Start, not stretch: each text keeps its own box (contrast audit).
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(l.onboardingSourceAdded, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        for (final s in services.sources)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                SourceTypeIcon(
-                  services.managedSource(s.id)?.type ?? SourceType.local,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    s.name,
-                    key: ValueKey('onboarding-added-${s.id}'),
-                    style: theme.textTheme.bodyLarge,
-                  ),
-                ),
-                if (services.scanningSources.contains(s.id))
-                  const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else if (services.sessionScans[s.id]?.error != null)
-                  Icon(
-                    Icons.error_outline,
-                    key: ValueKey('onboarding-failed-${s.id}'),
-                    size: 20,
-                    color: KColors.statusProblem,
-                  )
-                else
-                  const Icon(Icons.check_circle_outline, size: 20),
-              ],
-            ),
+    return Padding(
+      padding: EdgeInsets.only(left: inset, top: gap),
+      child: Align(
+        alignment: centred
+            ? Alignment.center
+            : AlignmentDirectional.centerStart,
+        child: Text(
+          text,
+          key: const ValueKey('onboarding-scan-status'),
+          textAlign: centred ? TextAlign.center : TextAlign.start,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: KColors.textSecondary,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-        if (status != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            status,
-            key: const ValueKey('onboarding-scan-status'),
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-        if (services.scanning && p != null) ...[
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: SizedBox(
-              width: double.infinity,
-              child: LinearProgressIndicator(
-                value: (p.total ?? 0) == 0 ? null : p.processed / p.total!,
-                minHeight: 4,
-              ),
-            ),
-          ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }
 
 // -------------------------------------------------------------------- done
 
-/// The home screen fills while the scan runs; pairing with another device
-/// (UI-019) is offered, not required.
+/// The user's films come out from behind the moon while the scan runs;
+/// pairing with another device (UI-019) is offered, not required.
 class _DoneStep extends StatelessWidget {
-  const _DoneStep();
+  const _DoneStep({
+    required this.fit,
+    required this.height,
+    required this.moon,
+  });
+
+  final _Fit fit;
+  final double height;
+  final _MoonOf moon;
 
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final sync = services.sync;
+    final wide = fit.wide;
     final any = services.sources.isNotEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final paired = sync.available
+        ? sync.devices().where((d) => !d.thisDevice).length
+        : 0;
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.stretch,
       children: [
-        _StepTitle(any ? l.onboardingDoneTitle : l.onboardingDoneLaterTitle),
-        if (any) ...[const _AddedSources(), const SizedBox(height: 28)],
-        Text(
-          l.onboardingDevicesTitle(kAppName),
-          style: theme.textTheme.titleMedium,
+        _ComeIn(
+          child: _StepTitle(
+            any ? l.onboardingDoneTitle : l.onboardingDoneLaterTitle,
+            centred: !wide,
+          ),
         ),
-        const SizedBox(height: 12),
-        if (!sync.available)
-          Text(l.devicesUnavailable, style: theme.textTheme.bodySmall)
-        else ...[
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: KButton(
-              key: const ValueKey('onboarding-pair'),
-              icon: Icons.devices,
-              label: l.onboardingDevicesPair,
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const DevicesScreen()),
+        if (any)
+          _ComeIn(order: 1, child: _ScanLine(centred: !wide, done: true)),
+        SizedBox(height: d.isTv ? 20 : 28),
+        _ComeIn(
+          order: 2,
+          child: _Panel(
+            children: [
+              SettingsTile(
+                key: const ValueKey('onboarding-pair'),
+                icon: Icons.devices,
+                title: l.onboardingDevicesTitle(kAppName),
+                subtitle: !sync.available
+                    ? l.devicesUnavailable
+                    : paired > 0
+                    ? '${l.onboardingDevicesPair} · '
+                          '${l.settingsDevicesCount(paired)}'
+                    : l.onboardingDevicesPair,
+                subtitleLines: 2,
+                onTap: !sync.available
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const DevicesScreen(),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final area = wide
+        ? math.min(height * .98, fit.size.width * .44).clamp(200.0, 600.0)
+        : math
+              .min(height * (fit.large ? .3 : .5), fit.size.width - 24)
+              .clamp(140.0, 460.0);
+    final picture = _FilmsRound(
+      side: area,
+      films: any,
+      moon: moon(area * (any ? .46 : .72)),
+    );
+    if (!wide) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [picture, const SizedBox(height: 12), words],
+          ),
+        ),
+      );
+    }
+    return Row(
+      children: [
+        Expanded(flex: 10, child: words),
+        SizedBox(width: d.isTv ? 24 : 48),
+        Expanded(flex: 11, child: Center(child: picture)),
+      ],
+    );
+  }
+}
+
+/// The first films of the library on an arc over the moon: each comes out
+/// from behind it when the scan has found it.
+class _FilmsRound extends StatefulWidget {
+  const _FilmsRound({
+    required this.side,
+    required this.films,
+    required this.moon,
+  });
+
+  final double side;
+  final bool films;
+  final Widget moon;
+
+  @override
+  State<_FilmsRound> createState() => _FilmsRoundState();
+}
+
+class _FilmsRoundState extends State<_FilmsRound> {
+  Library? _lib;
+  Stream<List<LibraryItem>>? _movies, _shows;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final lib = Services.of(context).library;
+    if (identical(lib, _lib)) return;
+    _lib = lib;
+    _movies = lib.movies();
+    _shows = lib.shows();
+  }
+
+  static const _most = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = widget.side;
+    if (!widget.films) {
+      return SizedBox.square(
+        dimension: side * .78,
+        child: Center(child: widget.moon),
+      );
+    }
+    return SizedBox(
+      width: side,
+      height: side * .92,
+      child: StreamBuilder<List<LibraryItem>>(
+        stream: _movies,
+        builder: (context, movies) => StreamBuilder<List<LibraryItem>>(
+          stream: _shows,
+          builder: (context, shows) {
+            final all = [...?movies.data, ...?shows.data];
+            final items = [
+              ...all.where((i) => i.posterUrl != null),
+              ...all.where((i) => i.posterUrl == null),
+            ].take(_most).toList();
+            // From the middle outwards: 0, -1, 1, -2, 2. The outer ones lie
+            // under the inner ones.
+            final places = <(int, LibraryItem)>[
+              for (final (i, item) in items.indexed)
+                ((i.isOdd ? -1 : 1) * ((i + 1) ~/ 2), item),
+            ];
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (final (at, item) in places.reversed)
+                  _RoundFilm(
+                    key: ValueKey('onboarding-film-${item.id}'),
+                    side: side,
+                    at: at,
+                    item: item,
+                  ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Center(child: widget.moon),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundFilm extends StatelessWidget {
+  const _RoundFilm({
+    super.key,
+    required this.side,
+    required this.at,
+    required this.item,
+  });
+
+  final double side;
+
+  /// Its place on the arc, 0 in the middle.
+  final int at;
+  final LibraryItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = PaMotion.of(context).reduceMotion;
+    final w = side * (.235 - .032 * at.abs());
+    final h = w * 1.5;
+    final angle = at * .52;
+    // The middle of the moon, and the arc round it.
+    final centre = Offset(side * .5, side * .69);
+    final rest =
+        centre +
+        Offset(math.sin(angle), -math.cos(angle)) *
+            (side * (.375 + .04 * (2 - at.abs())));
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: still
+          ? Duration.zero
+          : Duration(milliseconds: 760 + 90 * at.abs()),
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) {
+        final to = Offset.lerp(centre, rest, t)!;
+        return Positioned(
+          left: to.dx - w / 2,
+          top: to.dy - h / 2,
+          width: w,
+          height: h,
+          child: Opacity(
+            opacity: (t * 1.6).clamp(0, 1),
+            child: Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.rotationZ(angle * .62 * t)
+                ..scaleByDouble(.3 + .7 * t, .3 + .7 * t, 1, 1),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(w * .09),
+            boxShadow: const [
+              BoxShadow(
+                color: KColors.scrimStrong,
+                blurRadius: 24,
+                offset: Offset(0, 10),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(w * .09),
+            child: ColorFiltered(
+              // The further from the moon, the darker.
+              colorFilter: ColorFilter.mode(
+                KColors.bgBase.withValues(alpha: .16 * at.abs()),
+                BlendMode.srcATop,
+              ),
+              child: Artwork(
+                url: item.posterUrl,
+                seed: item.id,
+                style: ArtStyle.poster,
               ),
             ),
           ),
-          if (sync.devices().where((d) => !d.thisDevice).length
-              case final others when others > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              l.settingsDevicesCount(others),
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ],
-      ],
+        ),
+      ),
     );
   }
 }
@@ -876,4 +1761,55 @@ class FindSourcesButton extends StatelessWidget {
       onPressed: () => openOnboarding(context, step: OnboardingStep.sources),
     ),
   );
+}
+
+/// The quiet second action of an empty Home: what is on the network. Once
+/// something was seen there the button says how much («Нашли рядом: 2»). The
+/// network is watched for two minutes, as for our own servers
+/// ([ServerFoundBanner]), then left alone.
+class FoundNearbyButton extends StatefulWidget {
+  const FoundNearbyButton({super.key});
+
+  @override
+  State<FoundNearbyButton> createState() => _FoundNearbyButtonState();
+}
+
+class _FoundNearbyButtonState extends State<FoundNearbyButton> {
+  StreamSubscription<List<DiscoveredSource>>? _sub;
+  Timer? _stop;
+  int _count = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final services = Services.of(context);
+    if (_sub != null || !services.discovery.supported) return;
+    _sub = services.discovery.watch().listen((list) {
+      if (!mounted) return;
+      final l = context.l10n;
+      final count = list
+          .where((d) => sourceKindBadge(l, services, d.type) == null)
+          .length;
+      if (count != _count) setState(() => _count = count);
+    }, onError: (Object _) {});
+    _stop = Timer(const Duration(minutes: 2), () => _sub?.cancel());
+  }
+
+  @override
+  void dispose() {
+    _stop?.cancel();
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return KButton(
+      icon: Icons.travel_explore,
+      tall: true,
+      label: _count > 0 ? l.homeFoundNearby(_count) : l.onboardingFindAgain,
+      onPressed: () => openOnboarding(context, step: OnboardingStep.sources),
+    );
+  }
 }

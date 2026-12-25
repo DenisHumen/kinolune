@@ -26,6 +26,9 @@ import '../plus/plus_store.dart';
 import '../plus/plus_store_button.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
+import '../theme/kinolune_theme.dart';
+import 'focusable.dart';
+import 'k_panel.dart';
 import 'settings_tiles.dart';
 import '../sync/cloud_sync_controller.dart';
 
@@ -113,7 +116,15 @@ class KinolunePlusName extends StatelessWidget {
 /// button to the site's checkout (ADR-0218). Full builds never offer store
 /// purchases (ADR-0208).
 class KinolunePlusAccountSlot extends StatelessWidget {
-  const KinolunePlusAccountSlot({super.key, this.checkoutLink});
+  const KinolunePlusAccountSlot({
+    super.key,
+    this.checkoutLink,
+    this.invite = false,
+  });
+
+  /// On a page that invites (the locked achievements, DSN-054): the button
+  /// first and in the middle, the account under it in a panel.
+  final bool invite;
 
   /// Issues the account-link token for the web checkout; defaults to
   /// [plusCheckoutLinkIssuer] (null until the cloud account sign-in).
@@ -133,6 +144,40 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     final selling = _launched;
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
+    final account = SettingsTile(
+      icon: Icons.account_circle_outlined,
+      title: context.l10n.accountTitle,
+      trailing: invite ? null : const KinolunePlusBadge(),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) {
+            final services = Services.read(context);
+            final account = sharedAccountController(services.secureStore);
+            return AccountScreen(
+              controller: account,
+              cloudSync: sharedCloudSyncController(services.sync, account),
+            );
+          },
+        ),
+      ),
+    );
+    final side = invite ? Alignment.center : Alignment.centerLeft;
+    final buttons = Align(
+      alignment: side,
+      child: selling
+          ? Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PlusStoreButton(lens: invite), // store builds: IAP (SUB-016)
+                if (plusWebCheckoutAllowed && issuer != null)
+                  // full builds: site checkout
+                  _GetPlusButton(issuer: issuer, lens: invite),
+              ],
+            )
+          : const _RestorePlusButton(),
+    );
     return Padding(
       key: const ValueKey('kinolune-plus-account'),
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -140,53 +185,27 @@ class KinolunePlusAccountSlot extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SettingsTile(
-            icon: Icons.account_circle_outlined,
-            title: context.l10n.accountTitle,
-            trailing: const KinolunePlusBadge(),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) {
-                  final services = Services.read(context);
-                  final account = sharedAccountController(services.secureStore);
-                  return AccountScreen(
-                    controller: account,
-                    cloudSync: sharedCloudSyncController(
-                      services.sync,
-                      account,
-                    ),
-                  );
-                },
+          if (invite) ...[
+            buttons,
+            const SizedBox(height: 20),
+            KPanel(
+              borderRadius: BorderRadius.circular(
+                KDensity.of(context).panelRadius,
               ),
+              padding: const EdgeInsets.all(6),
+              child: account,
             ),
-          ),
-          if (selling)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const PlusStoreButton(), // store builds: IAP (SUB-016)
-                  if (plusWebCheckoutAllowed && issuer != null)
-                    _GetPlusButton(
-                      issuer: issuer,
-                    ), // full builds: site checkout
-                ],
-              ),
-            ),
-          if (!selling)
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: _RestorePlusButton(),
-            ),
+          ] else ...[
+            account,
+            buttons,
+          ],
           if (selling && plusAvailability.sandbox)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 context.l10n.plusSandboxNote,
                 key: const ValueKey('kinolune-plus-sandbox'),
+                textAlign: invite ? TextAlign.center : TextAlign.start,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -234,10 +253,10 @@ class _RestorePlusButtonState extends State<_RestorePlusButton> {
   Widget build(BuildContext context) {
     final billing = plusStoreBillingForPaywall();
     if (billing == null) return const SizedBox.shrink();
-    return TextButton(
+    return KButton(
       key: const ValueKey('kinolune-plus-restore'),
       onPressed: _busy ? null : () => _restore(billing),
-      child: Text(context.l10n.plusPaywallRestore),
+      label: context.l10n.plusPaywallRestore,
     );
   }
 }
@@ -245,9 +264,12 @@ class _RestorePlusButtonState extends State<_RestorePlusButton> {
 /// "Get Kinolune+" (full builds): asks the backend for a link token and
 /// opens the site's checkout in the browser.
 class _GetPlusButton extends StatefulWidget {
-  const _GetPlusButton({required this.issuer});
+  const _GetPlusButton({required this.issuer, required this.lens});
 
   final CheckoutLinkIssuer issuer;
+
+  /// The one main action of its page.
+  final bool lens;
 
   @override
   State<_GetPlusButton> createState() => _GetPlusButtonState();
@@ -277,9 +299,14 @@ class _GetPlusButtonState extends State<_GetPlusButton> {
   }
 
   @override
-  Widget build(BuildContext context) => FilledButton(
+  Widget build(BuildContext context) => KButton(
     key: const ValueKey('kinolune-plus-get'),
+    primary: !KDensity.of(context).isTv,
+    lens: widget.lens,
+    autofocus: widget.lens && KDensity.of(context).isTv,
+    icon: widget.lens ? Icons.add_rounded : null,
+    busy: _busy,
     onPressed: _busy ? null : _open,
-    child: Text(context.l10n.plusCheckoutGet(kPlusName)),
+    label: context.l10n.plusCheckoutGet(kPlusName),
   );
 }

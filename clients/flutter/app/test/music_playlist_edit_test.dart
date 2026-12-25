@@ -11,11 +11,13 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart';
 import 'package:kinolune/screens/music/music_pages.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -45,6 +47,13 @@ Finder _key(String k) => find.byKey(ValueKey(k));
 void main() {
   setUpAll(loadAppFonts);
 
+  Future<void> section(WidgetTester t, String name) async {
+    await t.ensureVisible(_key('music-section-$name'));
+    await settle(t, 4);
+    await t.tap(_key('music-section-$name'));
+    await settle(t, 8);
+  }
+
   Future<FakeLibrary> open(WidgetTester t, FormFactor ff, Size size) async {
     setSurface(t, size);
     final lib = FakeLibrary.items(_tracks);
@@ -62,10 +71,7 @@ void main() {
     s.locale.value = const Locale('ru');
     await t.pumpWidget(testApp(s, formFactor: ff, section: Section.music));
     await settle(t);
-    await t.tap(_key('music-tab-library'));
-    await settle(t, 6);
-    await t.tap(_key('music-section-playlists'));
-    await settle(t, 6);
+    await section(t, 'playlists');
     return lib;
   }
 
@@ -171,31 +177,34 @@ void main() {
     await t.tap(_key('music-playlist-${empty.id}'));
     await settle(t, 8);
     expect(find.text(ru.musicPlaylistEmptyHint), findsOneWidget);
-    for (final label in [ru.musicPlay, ru.commonShuffle, ru.musicM3uExport]) {
-      final b = find.descendant(
-        of: find.byType(MusicPlaylistScreen),
-        matching: find.widgetWithText(KButton, label),
-      );
-      expect(t.widget<KButton>(b).onPressed, isNull, reason: label);
-      final text = t.widget<Text>(
-        find.descendant(of: b, matching: find.text(label)),
-      );
-      expect(text.style!.color!.a, lessThan(.6), reason: '$label is dimmed');
-    }
+    final play = _key('music-play');
+    expect(t.widget<KButton>(play).onPressed, isNull);
+    final text = t.widget<Text>(
+      find.descendant(of: play, matching: find.text(ru.musicPlay)),
+    );
+    expect(text.style!.color!.a, lessThan(.6), reason: 'it is dimmed');
+    expect(
+      t.widget<DetailRoundButton>(_key('music-shuffle')).onPressed,
+      isNull,
+    );
+    await t.tap(_key('detail-more'));
+    await settle(t, 8);
+    expect(
+      t.widget<LongPressMenuEntry>(_key('music-playlist-export')).enabled,
+      isFalse,
+      reason: 'nothing to export',
+    );
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
 
   testWidgets('empty sections say why, folders are short', (t) async {
     await open(t, FormFactor.desktop, const Size(1280, 800));
-    await t.tap(_key('music-section-composers'));
-    await settle(t, 6);
+    await section(t, 'composers');
     expect(find.text(ru.musicComposersEmpty), findsOneWidget);
-    await t.tap(_key('music-section-genres'));
-    await settle(t, 6);
+    await section(t, 'genres');
     expect(find.text(ru.musicGenresEmpty), findsOneWidget);
-    await t.tap(_key('music-section-folders'));
-    await settle(t, 6);
+    await section(t, 'folders');
     expect(find.text('Disc 1'), findsOneWidget);
     expect(find.textContaining('/srv/media'), findsNothing);
     await t.pumpWidget(const SizedBox());
