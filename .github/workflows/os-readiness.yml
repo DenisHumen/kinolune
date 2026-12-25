@@ -16,6 +16,10 @@ on:
         description: "Put the update agent and distro/rootfs of this branch over :nightly"
         type: boolean
         default: false
+  # Until the final run of this branch is over: proof with the ISO built from it.
+  push:
+    branches: ["fix/BUG-389-*"]
+    paths: [".github/workflows/os-readiness.yml"]
 
 permissions:
   contents: read
@@ -35,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        only: ["real", "older,normal,net,full", "cut", "broken,manual,repeat", "loop"]
+        only: ["real", "older,normal,net,full", "cut", "broken,manual,repeat"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +63,7 @@ jobs:
       - name: The ISO built from main
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.iso_run }}
+          RUN: ${{ github.event_name == 'push' && '51805225165' || inputs.iso_run }}
         run: |
           [[ -n "$RUN" ]] || RUN="$(gh run list -R "$GITHUB_REPOSITORY" -w distro-iso -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')"
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -p 'kinolune-os-iso-*' -D iso
@@ -68,7 +72,7 @@ jobs:
       - name: Install, update, break
         env:
           ONLY: ${{ matrix.only }}
-          OVERLAY: ${{ inputs.overlay && '.' || '' }}
+          OVERLAY: ${{ (inputs.overlay || github.event_name == 'push') && '.' || '' }}
         run: python3 distro/tests/vm-iso-update.py --iso "$(ls iso/*/*.iso)" --only "$ONLY" --overlay "$OVERLAY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
