@@ -77,12 +77,12 @@ Future<bool> openNewServer(
   Duration timeout = kServerLookup,
 }) async {
   final services = Services.read(context);
-  if (services.serverSetup == null) return false;
   // UI-076: the tap on «Найден новый сервер» may have started the app.
   if (!services.joined) {
     await services.waitJoined();
     if (!context.mounted) return false;
   }
+  if (services.serverSetup == null) return false;
   if (services.serverSetup == null) return false;
   if (address != null && _addedAt(services, address)) {
     _sayAdded(context);
