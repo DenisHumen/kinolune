@@ -357,12 +357,17 @@ class FamilyJoinOffer extends StatefulWidget {
     this.onJoined,
     this.onLater,
     this.main = false,
+    this.art = true,
     this.poll = const Duration(seconds: 3),
   });
 
   /// The main action of its page: white. On Home and on the first page the
   /// white one is the film's or «Start» (DSN-054).
   final bool main;
+
+  /// The two devices and the way between them. False on a phone's first
+  /// page: it has a picture of its own, and all of it fits the screen.
+  final bool art;
 
   /// Space under the card while it shows.
   final double gapAfter;
@@ -525,6 +530,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
                 padding: const EdgeInsets.all(18),
                 child: LayoutBuilder(
                   builder: (context, box) {
+                    if (!widget.art) return card;
                     final large =
                         MediaQuery.textScalerOf(context).scale(10) / 10;
                     // Both devices and the way between them beside the words

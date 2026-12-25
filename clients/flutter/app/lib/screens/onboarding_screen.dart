@@ -635,7 +635,7 @@ class _WelcomeStep extends StatelessWidget {
     );
     // SYNC-015: the user's devices in the LAN let this one in with one tap;
     // nothing while none is in sight.
-    const family = FamilyJoinOffer(gapAfter: 12);
+    final family = FamilyJoinOffer(gapAfter: 12, art: fit.wide);
     if (!fit.wide) {
       final side = math
           .min(height * (fit.large ? .22 : .41), fit.size.width * .74)
