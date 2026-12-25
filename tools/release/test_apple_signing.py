@@ -571,7 +571,8 @@ class Scripts(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
                 upload = self.calls("xcrun")[-1]
                 self.assertEqual((upload[0], upload[upload.index("-t") + 1]), ("altool", kind))
-                self.assertNotIn("p8", " ".join(upload))
+                # The key file stays out of the command (a folder may be called tmply60p81j).
+                self.assertNotIn(".p8", " ".join(upload))
                 # The profiles do not stay on the machine.
                 self.assertFalse(list((self.tmp / "home").rglob("*.mobileprovision")))
 
