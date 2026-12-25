@@ -8,6 +8,9 @@
   vm_screen.py SOCKET settle SECONDS [KEYS]  press KEYS, if given, and watch the screen: how
                                              long it is black, when it reached the picture
                                              it stays with
+  vm_screen.py SOCKET film FOLDER SECONDS    pictures of the whole time (4 a second, the same
+                                             ones once) and FOLDER/film.json: what was seen
+                                             when (DIST-043, see kind())
 Only the standard library. The file paths are those of the machine QEMU runs on.
 """
 
@@ -17,6 +20,7 @@ import socket
 import sys
 import tempfile
 import time
+import zlib
 
 
 class Qmp:
@@ -91,10 +95,77 @@ def settle(qmp: Qmp, seconds: float, keys: str | None, folder: str) -> None:
     )
 
 
+def kind(width: int, height: int, pixels: bytes) -> str:
+    """What stands on the screen: black, splash (the moon, its bar and words, nothing else),
+    or other: text of the firmware or the kernel, the session."""
+    scale = 2 if min(width, height) >= 1800 else 1
+    middle, high = width // 2, height * 500 // 1080
+    inside = outside = 0
+    for y in range(0, height, 4):
+        row = pixels[y * width * 3 + 1 : (y + 1) * width * 3 : 12]  # green of every 4th pixel
+        if not any(v > 40 for v in row):
+            continue
+        # The words below the bar may be wider than the moon.
+        half = (150 if y < high + 195 * scale else 420) * scale
+        across = high - 128 * scale <= y <= high + 280 * scale
+        for x, v in enumerate(row):
+            if v > 40:
+                if across and abs(x * 4 - middle) <= half:
+                    inside += 1
+                else:
+                    outside += 1
+    if outside > 3:
+        return "other"
+    return "splash" if inside > 10 else "black"
+
+
+def write_png(path: str, width: int, height: int, pixels: bytes) -> None:
+    def chunk(name: bytes, data: bytes) -> bytes:
+        return len(data).to_bytes(4, "big") + name + data + zlib.crc32(name + data).to_bytes(4, "big")
+
+    rows = b"".join(b"\0" + pixels[y * width * 3 : (y + 1) * width * 3] for y in range(height))
+    head = width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes([8, 2, 0, 0, 0])
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b""))
+
+
+def film(path: str, target: str, seconds: float, folder: str) -> None:
+    os.makedirs(target, exist_ok=True)
+    qmp, start, last, seen = Qmp(path), time.monotonic(), b"", []
+    dump = os.path.join(folder, "frame.ppm")
+    while (now := time.monotonic() - start) < seconds:
+        try:
+            qmp("screendump", filename=dump)
+        except (ValueError, OSError):  # the machine has switched itself off
+            break
+        with open(dump, "rb") as f:
+            head = f.read().split(b"\n", 3)
+        width, height = map(int, head[1].split())
+        if head[3] != last:
+            last, name = head[3], f"{now:07.2f}.png"
+            write_png(os.path.join(target, name), width, height, last)
+            seen.append({"t": round(now, 2), "kind": kind(width, height, last), "size": f"{width}x{height}"})
+        time.sleep(max(0.0, 0.25 - (time.monotonic() - start - now)))
+    with open(os.path.join(target, "film.json"), "w") as f:
+        json.dump(seen, f)
+    # Runs of the same kind, for people.
+    runs: list[list] = []
+    for s in seen:
+        if not runs or runs[-1][1:] != [s["kind"], s["size"]]:
+            runs.append([s["t"], s["kind"], s["size"]])
+    print(" | ".join(f"{t:.1f} s {k} {z}" for t, k, z in runs))
+
+
 def main() -> int:
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    qmp, what, args = Qmp(sys.argv[1]), sys.argv[2], sys.argv[3:]
+    what, args = sys.argv[2], sys.argv[3:]
+    if what == "film":
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(sys.argv[1])) as folder:
+            os.chmod(folder, 0o755)
+            film(sys.argv[1], args[0], float(args[1]), folder)
+        return 0
+    qmp = Qmp(sys.argv[1])
     with tempfile.TemporaryDirectory(dir=os.path.dirname(sys.argv[1])) as folder:
         os.chmod(folder, 0o755)
         if what == "shot":

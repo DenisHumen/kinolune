@@ -41,6 +41,7 @@ while working; do
     ((percent > 95)) && percent=95
     "${PLYMOUTH}" system-update --progress="${percent}" || exit 0
     # Steps of 5 s: more would be a precision that is not there.
+    # shellcheck disable=SC2017 # rounding is the point
     rest=$(((total - gone + 499) / 500 * 5))
     if ((rest >= 5)); then
         ((rest < shown)) && shown="${rest}"
