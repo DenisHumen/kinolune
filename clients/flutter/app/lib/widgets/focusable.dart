@@ -15,12 +15,22 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion, PaTokens;
+import 'package:pa_design/pa_design.dart'
+    show
+        PaEdgeLight,
+        PaLight,
+        PaLightScope,
+        PaMoonRing,
+        PaMotion,
+        PaSpectralDecoration,
+        PaTokens;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
+import '../platform/key_press.dart';
 import '../theme/kinolune_theme.dart';
 import 'key_hold.dart';
 import 'tv_idle.dart';
@@ -29,8 +39,9 @@ export 'key_hold.dart' show kLongSelect;
 
 /// Whether the last thing the person used was a key (UI-081): on an iPad with
 /// a keyboard the focus ring shows after a key and goes at the first touch or
-/// click. [KeepFocusVisible] keeps it, on iOS only: a computer and a TV always
-/// show the ring, a touch screen of Android never did.
+/// click. [KeepFocusVisible] keeps it, on iOS only: a computer has
+/// [KFocusLook], a TV always shows the ring, a touch screen of Android never
+/// did.
 abstract final class KeyboardFocus {
   static final ValueNotifier<bool> _shown = ValueNotifier(false);
 
@@ -101,8 +112,19 @@ class KFocusable extends StatefulWidget {
     this.lift = false,
     this.onHighlightChange,
     this.shadow = true,
+    this.frame = true,
     this.below,
+    this.centred = false,
+    this.clip = true,
   });
+
+  /// Cut the element to its rounded shape; off where a tag stands over the
+  /// edge of a picture that is round by itself.
+  final bool clip;
+
+  /// The element stands over the middle of [below] (a round picture and its
+  /// name), not over its start.
+  final bool centred;
 
   final Widget Function(BuildContext context, bool focused) builder;
 
@@ -123,6 +145,10 @@ class KFocusable extends StatefulWidget {
   /// Cast the focus shadow and glow; off for flat rows inside a glass panel
   /// (settings), where the panel clips them into a dark band (DSN-029).
   final bool shadow;
+
+  /// Draw the line round the element in focus; off where something else
+  /// shows the focus (the lens of the navigation, DSN-053).
+  final bool frame;
   final VoidCallback? onActivate;
 
   /// Long press, right click or the menu key (UI-008), or holding OK /
@@ -174,6 +200,10 @@ class _KFocusableState extends State<KFocusable>
   bool _pressed = false;
   bool _highlighted = false;
 
+  /// The focus as it is drawn: on a computer only once a key moved it, so a
+  /// page opened with the mouse shows no ring (DSN-053).
+  bool get _focusShown => _focused && KFocusLook.of(context);
+
   void _setHover(bool h) {
     if (h == _hovered || !mounted) return;
     setState(() => _hovered = h);
@@ -188,6 +218,18 @@ class _KFocusableState extends State<KFocusable>
     if (h == _highlighted) return;
     _highlighted = h;
     widget.onHighlightChange?.call(h);
+  }
+
+  /// The card of a TV that has the focus: it is the lamp of the screen, the
+  /// others step back into the dark (DSN-053). Null: none, all are lit.
+  static final _lamp = ValueNotifier<Object?>(null);
+
+  void _light(bool on) {
+    if (on) {
+      _lamp.value = this;
+    } else if (identical(_lamp.value, this)) {
+      _lamp.value = null;
+    }
   }
 
   Offset _pointer = _stillLight;
@@ -227,6 +269,9 @@ class _KFocusableState extends State<KFocusable>
     KeyboardFocus.shown.removeListener(_onKeyboardFocus);
     _hold.cancel();
     _breath.dispose();
+    if (identical(_lamp.value, this)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _light(false));
+    }
     super.dispose();
   }
 
@@ -256,6 +301,7 @@ class _KFocusableState extends State<KFocusable>
     widget.onFocusChange?.call(f);
     _syncHighlight();
     final d = KDensity.of(context);
+    if (d.isTv && widget.lift) _light(f);
     if (f && d.isTv && !_reduceMotion) {
       _breath.repeat(reverse: true);
     } else {
@@ -284,7 +330,9 @@ class _KFocusableState extends State<KFocusable>
   Widget _withBelow(Widget element) => switch (widget.below) {
     null => element,
     final below => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: widget.centred
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [element, below],
     ),
@@ -295,8 +343,9 @@ class _KFocusableState extends State<KFocusable>
     final d = KDensity.of(context);
     final motion = PaMotion.of(context);
     final still = motion.reduceMotion;
-    final active = _focused || _hovered;
-    final lifted = _focused || (widget.lift && _hovered);
+    final focused = _focusShown;
+    final active = focused || _hovered;
+    final lifted = focused || (widget.lift && _hovered);
     final rawScale = _pressed
         ? .97
         : lifted
@@ -308,21 +357,43 @@ class _KFocusableState extends State<KFocusable>
     // fades (below).
     final idle = d.isTv && TvIdle.idle.value;
     final scale = motion.scale(
-      idle && _focused ? rawScale * tvIdleFocusBoost : rawScale,
+      idle && focused ? rawScale * tvIdleFocusBoost : rawScale,
     );
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
-    final showGlow = widget.shadow && _focused && (d.isTv || d.isDesktop);
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
     final showShadow =
-        showGlow || (widget.shadow && widget.lift && _hovered && !d.isPhone);
+        widget.shadow && !d.isPhone && (focused || (widget.lift && _hovered));
 
-    // BUG-205, ADR-0258 (K14): on a TV the ring of a card stands off its art
-    // by a gap and there is no glow around it. Tokens are for 1920×1080, the
-    // TV density draws them at half size.
+    // BUG-205, ADR-0258 (K14), DSN-053: one form of focus everywhere — a
+    // full line of white light, split at its two crescents, that stands off
+    // the element by a dark gap, so it reads on a white button and on a
+    // white poster. Tokens are for 1920×1080, the TV density draws them at
+    // half size. A card under the pointer gets the light on its rim instead.
     final ring = widget.lift && d.isTv;
-    final ringColor = _focused ? KColors.focusRing : Colors.transparent;
-    const ringWidth = PaTokens.focusRingWidth / 2;
     const ringGap = PaTokens.focusRingGap / 2;
+    final pill = (widget.radius ?? 0) >= 100;
+    // UI-081: on a phone or an iPad only after a key of a keyboard.
+    final focusEdge =
+        focused && (!d.isPhone || KeyboardFocus.shown.value) && widget.frame;
+    final hoverEdge =
+        !focusEdge && widget.lift && widget.light && _hovered && !d.isPhone;
+    final edge = PaSpectralDecoration(
+      radius: widget.radius ?? d.cardRadius,
+      light: hoverEdge ? PaEdgeLight.lit : PaEdgeLight.focus,
+      opacity: focusEdge || hoverEdge ? 1 : 0,
+      gap: hoverEdge || !widget.shadow
+          ? 0
+          : pill
+          ? ringGap + 2.5
+          : ringGap + (ring ? 1.5 : 1),
+      scale: d.isTv ? 1.25 : 1,
+      towards: hoverEdge && !still
+          ? Offset(_pointer.dx * 2 - 1, _pointer.dy * 2 - 1)
+          : PaLight.rest,
+      // A flat row in a panel: a plain line inside it, nothing to clip.
+      quiet: !widget.shadow || PaSpectralDecoration.quietOf(context),
+      dark: PaSpectralDecoration.darkOf(context),
+    );
 
     final content = AnimatedBuilder(
       animation: _breath,
@@ -338,6 +409,21 @@ class _KFocusableState extends State<KFocusable>
           fit: StackFit.passthrough,
           children: [
             child!,
+            if (d.isTv && widget.lift)
+              Positioned.fill(
+                child: IgnorePointer(
+                  // A veil, not an opacity: no layer of its own on a weak TV.
+                  child: ValueListenableBuilder<Object?>(
+                    valueListenable: _lamp,
+                    builder: (context, lamp, _) => AnimatedContainer(
+                      duration: motion.duration(KMotion.focus),
+                      color: KColors.bgBase.withValues(
+                        alpha: lamp == null || identical(lamp, this) ? 0 : .34,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (widget.light)
               Positioned.fill(
                 child: IgnorePointer(
@@ -351,9 +437,7 @@ class _KFocusableState extends State<KFocusable>
                           center: Alignment(light.dx * 2 - 1, light.dy * 2 - 1),
                           radius: 1.1,
                           colors: [
-                            KColors.onArt.withValues(
-                              alpha: _focused ? .22 : .12,
-                            ),
+                            KColors.onArt.withValues(alpha: focused ? .16 : .1),
                             KColors.onArt.withValues(alpha: 0),
                           ],
                         ),
@@ -468,70 +552,37 @@ class _KFocusableState extends State<KFocusable>
                       duration: motion.duration(KMotion.focus),
                       decoration: BoxDecoration(
                         borderRadius: radius,
-                        boxShadow: ring
-                            ? [
-                                if (showShadow) ...[
-                                  BoxShadow(
-                                    color: PaTokens.focusShadow.color,
-                                    blurRadius:
-                                        PaTokens.focusShadow.blurRadius / 2,
-                                    offset: PaTokens.focusShadow.offset / 2,
-                                  ),
-                                  // The gap, over whatever is behind the card.
-                                  BoxShadow(
-                                    color: KColors.bgBase,
-                                    spreadRadius: ringGap,
-                                  ),
-                                ],
-                              ]
-                            : showShadow
-                            ? [
-                                const BoxShadow(
-                                  color: Color(0x73000000),
-                                  blurRadius: 24,
-                                  offset: Offset(0, 10),
-                                ),
-                                if (showGlow)
-                                  BoxShadow(
-                                    color: KColors.focusGlow,
-                                    blurRadius: 22,
-                                    spreadRadius: 1,
-                                  ),
-                              ]
-                            : const [],
+                        boxShadow: [
+                          if (showShadow) ...[
+                            BoxShadow(
+                              color: PaTokens.focusShadow.color,
+                              blurRadius: PaTokens.focusShadow.blurRadius / 2,
+                              offset: PaTokens.focusShadow.offset / 2,
+                            ),
+                            // The gap, over whatever is behind the card.
+                            if (focused && widget.lift)
+                              BoxShadow(
+                                color: KColors.bgBase,
+                                spreadRadius: ringGap + 1,
+                              ),
+                          ],
+                        ],
                       ),
                       // Always a decoration (transparent without focus): adding
                       // and removing it changed the widget tree and re-created
                       // the focus nodes of buttons inside (UI-021: Shift+Tab
                       // got stuck next to a source row's Rescan and Remove).
-                      foregroundDecoration: BoxDecoration(
-                        borderRadius: radius,
-                        border: ring
-                            ? Border.all(
-                                color: ringColor,
-                                width: ringWidth,
-                                // Its inner edge is [ringGap] off the card.
-                                strokeAlign: 1 + 2 * ringGap / ringWidth,
-                              )
-                            : Border.all(
-                                color:
-                                    _focused &&
-                                        (!d.isPhone ||
-                                            KeyboardFocus.shown.value)
-                                    ? KColors.onArt.withValues(alpha: .85)
-                                    : Colors.transparent,
-                                width: d.isTv ? 2 : 1.5,
-                              ),
-                      ),
+                      foregroundDecoration: edge,
                       child: ClipRRect(
                         borderRadius: radius,
+                        clipBehavior: widget.clip ? Clip.antiAlias : Clip.none,
                         // Always in the tree (opacity 1 most of the time), so
                         // the dim never re-creates focus nodes inside; at 1 it
                         // paints straight through (no layer), so phones and
                         // computers look exactly as before.
                         child: TvIdleDim(
                           key: const ValueKey('k-focusable-idle-dim'),
-                          opacity: idle && !_focused ? tvIdleDimOpacity : 1,
+                          opacity: idle && !focused ? tvIdleDimOpacity : 1,
                           duration: motion.duration(
                             idle ? KMotion.focusOut * 3 : KMotion.focus,
                           ),
@@ -548,6 +599,39 @@ class _KFocusableState extends State<KFocusable>
       ),
     );
   }
+}
+
+/// Whether the focus is drawn (DSN-053): on a TV always; on a computer
+/// from the first key that moves it until the next click, so a page opened
+/// with the mouse has no ring on its first button.
+class KFocusLook extends InheritedWidget {
+  const KFocusLook({super.key, required this.shown, required super.child});
+
+  final bool shown;
+
+  /// True where nothing says otherwise.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KFocusLook>()?.shown ?? true;
+
+  /// [of] without listening to it, for handlers.
+  static bool shownIn(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<KFocusLook>()?.shown ?? true;
+
+  /// Keys that move the focus: after one of them it has to be seen.
+  static bool moves(LogicalKeyboardKey key) => _moving.contains(key);
+
+  static final _moving = <LogicalKeyboardKey>{
+    LogicalKeyboardKey.tab,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.gameButtonA,
+  };
+
+  @override
+  bool updateShouldNotify(KFocusLook old) => old.shown != shown;
 }
 
 /// The keys that activate an element (the remote's OK, Enter, gamepad A).
@@ -614,6 +698,9 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
   FocusNode? _last;
   _TabMove? _move;
 
+  /// The last thing used was a key that moves the focus.
+  bool _keys = false;
+
   final bool _keyboardFocus = KeyboardFocus._platform;
 
   @override
@@ -621,13 +708,27 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     super.initState();
     if (_keyboardFocus) KeyboardFocus._attach();
     FocusManager.instance.addListener(_changed);
+    HardwareKeyboard.instance.addHandler(_key);
+    // A gamepad and the phone as a remote.
+    keyPressWatchers.add(_key);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_changed);
+    HardwareKeyboard.instance.removeHandler(_key);
+    keyPressWatchers.remove(_key);
     if (_keyboardFocus) KeyboardFocus._detach();
     super.dispose();
+  }
+
+  bool _key(KeyEvent e) {
+    if (e is KeyDownEvent && KFocusLook.moves(e.logicalKey)) _byKeys(true);
+    return false;
+  }
+
+  void _byKeys(bool v) {
+    if (v != _keys && mounted) setState(() => _keys = v);
   }
 
   /// Notes a Tab move before the traversal makes it (the focus change
@@ -656,9 +757,13 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     if (FocusManager.instance.highlightMode != FocusHighlightMode.traditional) {
       return;
     }
-    if (move != null && node != null && _toListStart(move, node)) return;
+    if (node == null || move != null && _toListStart(move, node)) return;
+    _keepInView(node);
+  }
+
+  void _keepInView(FocusNode node) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = node?.context;
+      final ctx = node.context;
       if (!identical(FocusManager.instance.primaryFocus, node) ||
           ctx == null ||
           !ctx.mounted ||
@@ -672,6 +777,7 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       ]) {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
+      clearOfBar(node);
     });
   }
 
@@ -708,7 +814,19 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       if (!mounted || !list.mounted) return;
       final edge = _edgeOf(list, first: move.forward);
       if (edge == null) return;
-      _move = _TabMove(move.from, forward: move.forward, tries: move.tries + 1);
+      final next = _TabMove(
+        move.from,
+        forward: move.forward,
+        tries: move.tries + 1,
+      );
+      // It has the focus already (the last element of a page that Shift+Tab
+      // entered): nothing would change and nobody would look where it is.
+      if (edge.hasPrimaryFocus) {
+        if (!_toListStart(next, edge)) _keepInView(edge);
+        WidgetsBinding.instance.scheduleFrame();
+        return;
+      }
+      _move = next;
       _forgetMoveAfterFrame();
       edge.requestFocus();
     });
@@ -793,8 +911,149 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
         () => _tabbed(forward: false),
       ),
     },
-    child: widget.child,
+    // The input device decides two looks more (DSN-053): whether the focus
+    // is drawn, and where the light on the glass stands (at the mouse).
+    child: PaLightScope(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _byKeys(false),
+        child: KFocusLook(shown: !widget.enabled || _keys, child: widget.child),
+      ),
+    ),
   );
+}
+
+/// DSN-053: the navigation floats over the top of the page. What was scrolled
+/// in just at the edge would stand under it (WCAG 2.4.11), so the page goes
+/// a little further once [node] has the focus.
+void clearOfBar(FocusNode node) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final ctx = node.context;
+    if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
+    if (page == null || !page.position.hasContentDimensions) return;
+    final view = _onCanvas(page.context, page);
+    final own = _onCanvas(ctx, page);
+    if (view == null || own == null) return;
+    final bar = MediaQuery.paddingOf(page.context).top;
+    // Only a list that runs under the bar.
+    if (view.top >= bar) return;
+    final under = bar + 8 - own.top;
+    final p = page.position;
+    if (under <= 0 || p.pixels <= p.minScrollExtent) return;
+    p.jumpTo(math.max(p.minScrollExtent, p.pixels - under));
+  });
+  WidgetsBinding.instance.scheduleFrame();
+}
+
+/// Where [c] is in the navigator [page] is in, in its own points: the ones of
+/// the scroll offsets, the paddings and the sizes of the density. On the
+/// screen they are other ones: «TV mode» of a computer enlarges the canvas
+/// (`TvModeScale`), and the strip of the demo stands above the navigator,
+/// which the height of the bar does not count.
+Rect? _onCanvas(BuildContext c, ScrollableState page) {
+  final box = c.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+  return MatrixUtils.transformRect(
+    box.getTransformTo(_canvasOf(page)),
+    Offset.zero & box.size,
+  );
+}
+
+RenderBox? _canvasOf(ScrollableState page) {
+  final box = Navigator.maybeOf(page.context)?.context.findRenderObject();
+  return box is RenderBox && box.hasSize ? box : null;
+}
+
+/// Marks what its page scrolls to by itself on a TV: [wholeOnTv] stays away,
+/// or the two would pull the page to different places (DSN-053).
+class PlacedByPage extends InheritedWidget {
+  const PlacedByPage({super.key, required super.child});
+
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PlacedByPage>() != null;
+
+  @override
+  bool updateShouldNotify(PlacedByPage old) => false;
+}
+
+/// DSN-053: on a TV the focused element is the lamp of the screen, so all of
+/// it is in the picture: its ring and, in a row of cards, the caption under
+/// it, inside the area no TV cuts off. Going [up] the heading of a row comes
+/// with it, and from the first line of a page the page goes back to its start,
+/// so the banner stands whole again.
+void wholeOnTv(FocusNode node, {bool up = false}) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final ctx = node.context;
+    if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
+    if (PlacedByPage.holds(ctx)) return;
+    final d = KDensity.of(ctx);
+    final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
+    if (!d.isTv || page == null || !page.position.hasContentDimensions) return;
+    final view = _onCanvas(page.context, page);
+    final focused = _onCanvas(ctx, page);
+    if (view == null || focused == null) return;
+    final row = Scrollable.maybeOf(ctx, axis: Axis.horizontal);
+    // The row holds the cards with their captions.
+    final own = focused.inflate(_ringReach);
+    final rowRect = row == null ? null : _onCanvas(row.context, page);
+    final bottom = math.max(own.bottom, rowRect?.bottom ?? own.bottom);
+    final p = page.position;
+    final floor = math.min(
+      view.bottom,
+      (_canvasOf(page)?.size.height ?? MediaQuery.sizeOf(ctx).height) -
+          d.pageInsets.bottom,
+    );
+    final ceiling = math.max(
+      view.top,
+      MediaQuery.paddingOf(page.context).top + 8,
+    );
+    var to = p.pixels;
+    if (bottom > floor) {
+      to += math.min(bottom - floor, math.max(0, own.top - ceiling));
+    } else if (up) {
+      if (_firstOnPage(node, page)) {
+        to = p.minScrollExtent;
+      } else if (row != null) {
+        // The heading of the row clear of the bar, not only its cards.
+        to -= math.max(0, ceiling + _rowHeading - own.top);
+      }
+    }
+    to = to.clamp(p.minScrollExtent, p.maxScrollExtent);
+    if ((to - p.pixels).abs() < .5) return;
+    final motion = PaMotion.of(ctx);
+    if (motion.reduceMotion) {
+      p.jumpTo(to);
+    } else {
+      unawaited(
+        p.animateTo(to, duration: KMotion.page, curve: motion.standard),
+      );
+    }
+  });
+  WidgetsBinding.instance.scheduleFrame();
+}
+
+/// How far the ring of a focused card reaches past it.
+const _ringReach = 10.0;
+
+/// Height of the heading over a row of cards on a TV.
+const _rowHeading = 40.0;
+
+/// Whether nothing on [page] above [node] takes the focus.
+bool _firstOnPage(FocusNode node, ScrollableState page) {
+  final top = node.rect.top;
+  for (final n
+      in node.nearestScope?.traversalDescendants ?? const <FocusNode>[]) {
+    final ctx = n.context;
+    if (identical(n, node) || ctx == null || !ctx.mounted) continue;
+    if (n is FocusScopeNode || n.rect.isEmpty || n.rect.center.dy >= top) {
+      continue;
+    }
+    if (identical(Scrollable.maybeOf(ctx, axis: Axis.vertical), page)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// Flutter's own Tab action, after a note of the move (UI-060).
@@ -831,7 +1090,24 @@ class KButton extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.expand = false,
+    this.lens = false,
+    this.tall = false,
+    this.progress,
+    this.detail,
   });
+
+  /// The one main action of a page (DSN-053): the sign sits in a disc of
+  /// black glass with the ring of dispersed light round it.
+  final bool lens;
+
+  /// As tall as the [lens] button it stands beside.
+  final bool tall;
+
+  /// How far the film was watched, 0..1: the ring runs that far.
+  final double? progress;
+
+  /// A quiet second line («8 min left») under the label of a [lens] button.
+  final String? detail;
 
   final String label;
   final IconData? icon;
@@ -869,10 +1145,13 @@ class _KButtonState extends State<KButton> {
       focusScale: d.focusScaleButton,
       radius: 999,
       light: false,
-      semanticLabel: widget.label,
+      semanticLabel: widget.detail == null
+          ? widget.label
+          : '${widget.label}, ${widget.detail}',
       disabled: widget.onPressed == null && widget.onLongPress == null,
       builder: (context, active) {
         final focused = active;
+        if (widget.lens) return _lensBody(context, d, theme, active);
         final disabled = widget.onPressed == null && widget.onLongPress == null;
         Color bg, fg;
         if (focused) {
@@ -894,6 +1173,9 @@ class _KButtonState extends State<KButton> {
         final vPad = d.isTv ? 10.0 : 11.0;
         return AnimatedContainer(
           duration: KMotion.focus,
+          constraints: BoxConstraints(
+            minHeight: widget.tall ? _discOf(d) + 2 * _discInset : 0,
+          ),
           padding: EdgeInsets.symmetric(
             horizontal: d.isTv ? 22 : 20,
             vertical: vPad,
@@ -930,6 +1212,178 @@ class _KButtonState extends State<KButton> {
           ),
         );
       },
+    );
+  }
+}
+
+const _discInset = 5.0;
+double _discOf(KDensity d) => d.isTv ? 36 : (d.isPhone ? 46 : 44);
+
+extension on _KButtonState {
+  /// White capsule, black disc: the radii are concentric.
+  Widget _lensBody(
+    BuildContext context,
+    KDensity d,
+    ThemeData theme,
+    bool active,
+  ) {
+    // On a TV only the focused button is lit; elsewhere it always is: the
+    // one white thing on the page.
+    final lit = active || !d.isTv;
+    final bg = lit ? KColors.focusFill : KColors.onArt.withValues(alpha: .16);
+    final fg = lit ? KColors.focusLabel : KColors.onArt;
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final disc = _discOf(d);
+    const inset = _discInset;
+    // As wide as the page (a phone), the words stand in its middle, under
+    // the title and over the row below; the ring stays at the start.
+    final wide = widget.expand;
+    // Large text goes on to a second line rather than lose its end.
+    final lines = scale > 1.05 ? 2 : 1;
+    final label = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.label,
+          maxLines: lines,
+          overflow: TextOverflow.ellipsis,
+          textAlign: wide ? TextAlign.center : TextAlign.start,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: fg,
+            fontSize: d.isTv ? null : 16,
+            height: 1.2,
+            letterSpacing: -.2,
+          ),
+        ),
+        if (widget.detail case final detail?)
+          Text(
+            detail,
+            maxLines: lines,
+            overflow: TextOverflow.ellipsis,
+            textAlign: wide ? TextAlign.center : TextAlign.start,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: fg.withValues(alpha: .72),
+              height: 1.25,
+            ),
+          ),
+      ],
+    );
+    return AnimatedContainer(
+      duration: KMotion.focus,
+      constraints: BoxConstraints(minHeight: disc + 2 * inset),
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        inset,
+        wide ? inset : (d.isTv ? 20 : 24),
+        inset,
+      ),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular((disc / 2 + inset) * scale),
+      ),
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: disc,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: KColors.lens,
+                ),
+                child: PaMoonRing(
+                  greet: true,
+                  progress: widget.progress,
+                  active: active,
+                  inset: 3.4 * disc / 44,
+                  scale: disc / 40,
+                  child: Icon(
+                    widget.icon,
+                    color: KColors.onArt,
+                    size: disc * .54,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(width: d.isTv ? 11 : 13),
+            if (wide)
+              Expanded(
+                child: _MiddleOfPill(before: disc + 13, child: label),
+              )
+            else
+              Flexible(child: label),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The words of a wide main button: in the middle of the whole pill, whose
+/// ring takes [before] of it at the start. Words that do not fit there move
+/// towards the end and take all the room the ring leaves.
+class _MiddleOfPill extends SingleChildRenderObjectWidget {
+  const _MiddleOfPill({required this.before, super.child});
+
+  final double before;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMiddleOfPill(before, Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMiddleOfPill r) => r
+    ..before = before
+    ..direction = Directionality.of(context);
+}
+
+class _RenderMiddleOfPill extends RenderShiftedBox {
+  _RenderMiddleOfPill(this._before, this._direction) : super(null);
+
+  /// Kept free at the round end of the pill.
+  static const _end = 12.0;
+
+  double _before;
+  set before(double v) {
+    if (v == _before) return;
+    _before = v;
+    markNeedsLayout();
+  }
+
+  TextDirection _direction;
+  set direction(TextDirection v) {
+    if (v == _direction) return;
+    _direction = v;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _inner(BoxConstraints c) =>
+      BoxConstraints(maxWidth: math.max(0, c.maxWidth - _end));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final s = child?.getDryLayout(_inner(constraints)) ?? Size.zero;
+    return constraints.constrain(Size(constraints.maxWidth, s.height));
+  }
+
+  @override
+  void performLayout() {
+    final c = child;
+    if (c == null) {
+      size = constraints.smallest;
+      return;
+    }
+    c.layout(_inner(constraints), parentUsesSize: true);
+    size = constraints.constrain(Size(constraints.maxWidth, c.size.height));
+    final room = math.max(0.0, size.width - _end - c.size.width);
+    final x = ((size.width - _before - c.size.width) / 2).clamp(0.0, room);
+    (c.parentData! as BoxParentData).offset = Offset(
+      _direction == TextDirection.ltr ? x : size.width - x - c.size.width,
+      (size.height - c.size.height) / 2,
     );
   }
 }

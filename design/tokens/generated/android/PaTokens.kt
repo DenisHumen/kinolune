@@ -37,6 +37,12 @@ object PaTokens {
     val textOnLive: Int = 0xFFFFFFFF.toInt()
     /** `text.on-scrim` */
     val textOnScrim: Int = 0xFFFFFFFF.toInt()
+    /** `spectral.outer` */
+    val spectralOuter: Int = 0xFF5B8CFF.toInt()
+    /** `spectral.core` */
+    val spectralCore: Int = 0xFFFFFFFF.toInt()
+    /** `spectral.inner` */
+    val spectralInner: Int = 0xFFFFA24A.toInt()
     /** `accent.default` */
     val accentDefault: Int = 0xFF00777D.toInt()
     /** `accent.pressed` */

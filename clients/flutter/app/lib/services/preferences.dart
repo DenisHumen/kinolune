@@ -100,6 +100,10 @@ abstract class Preferences {
   /// absent = the full sidebar. Kept per device, not synced.
   static const sidebarCollapsed = 'sidebar_collapsed';
 
+  /// 'true' puts the sections of a wide window into a sidebar instead of the
+  /// bar at the top (DSN-053). Kept per device, not synced.
+  static const navSidebar = 'nav_sidebar';
+
   /// Settings groups whose «Дополнительно» is open (ADR-0232): their
   /// `SettingsGroup` names, comma-separated; absent = none.
   static const settingsAdvancedGroups = 'settings_advanced_groups';

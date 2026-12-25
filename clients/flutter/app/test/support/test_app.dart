@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show BindingBase;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +51,9 @@ import 'package:kinolune/twitch/twitch_backend.dart';
 import 'package:kinolune/twitch/twitch_downloads.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show PlayerEngineFactory;
+import 'package:pa_design/pa_design.dart' show PaPerformanceProfile;
+import 'package:pa_player/pa_player.dart'
+    show AudioPassthrough, PlayerEngineFactory;
 import 'package:pa_player/testing.dart';
 
 bool _fontsLoaded = false;
@@ -129,6 +132,18 @@ Directory? _materialFontsDir() {
   return null;
 }
 
+/// Windows asks its runner what sound the receiver takes before a film opens
+/// (PLAY-DSK-004). There is none under a test, and the answer never comes on
+/// its clock: the player would not open.
+void _answerPassthrough() {
+  if (!Platform.isWindows || BindingBase.debugBindingType() == null) return;
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+        const MethodChannel(AudioPassthrough.channelName),
+        (_) async => null,
+      );
+}
+
 /// Demo services. Sources go through [FakeSourceManager] (like the Rust
 /// source manager); with [reducedSources] through the v0 fallback
 /// (`LibrarySourceManager`). [discovery] feeds the add flow.
@@ -190,6 +205,7 @@ Future<AppServices> demoServices({
   // SUB-030: the anonymous count of installs, when a test gives one.
   InstallCount? installCount,
 }) async {
+  _answerPassthrough();
   library ??= empty
       ? FakeLibrary(scanStepDelay: Duration.zero)
       : FakeLibrary.demo(scanStepDelay: Duration.zero);
@@ -382,11 +398,13 @@ Widget testApp(
   AppServices services, {
   FormFactor formFactor = FormFactor.desktop,
   Section section = Section.home,
+  PaPerformanceProfile performance = PaPerformanceProfile.full,
 }) {
   return RepaintBoundary(
     key: screenshotKey,
     child: KinoluneApp(
       services: services,
+      performance: performance,
       formFactor: formFactor,
       initialSection: section,
     ),
@@ -453,6 +471,16 @@ Future<void> loadImages(
   await settle(tester, 4);
 }
 
+/// Unfolds the search field of a library page (DSN-053) and gives it back.
+Future<Finder> openLibrarySearch(WidgetTester tester) async {
+  final sign = find.byKey(const ValueKey('library-open-search'));
+  await tester.ensureVisible(sign);
+  await settle(tester, 2);
+  await tester.tap(sign);
+  await settle(tester, 4);
+  return find.byKey(const ValueKey('library-tab-search'));
+}
+
 Future<void> pressKey(
   WidgetTester tester,
   LogicalKeyboardKey key, {
@@ -463,6 +491,19 @@ Future<void> pressKey(
     await tester.pump(const Duration(milliseconds: 80));
   }
   await settle(tester, 4);
+}
+
+/// [WidgetTester.ensureVisible], and clear of the bar that floats over the
+/// top of a page (DSN-053): what is scrolled to the very edge is under it.
+Future<void> showClearOfBar(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await settle(tester, 2);
+  final page = Scrollable.maybeOf(tester.element(finder), axis: Axis.vertical);
+  final under = 76 - tester.getTopLeft(finder).dy;
+  if (page == null || under <= 0) return;
+  final p = page.position;
+  p.jumpTo((p.pixels - under).clamp(p.minScrollExtent, p.maxScrollExtent));
+  await settle(tester, 2);
 }
 
 /// Writes the current frame to `$KINOLUNE_SCREENSHOTS_DIR/<name>.png`.
@@ -545,6 +586,11 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
   );
   await settle(tester, 2);
 }
+
+/// Scrolls [finder] into view clear of the bar that floats over the top of
+/// the page (DSN-053): what stands at the very edge is under it.
+Future<void> showClear(WidgetTester tester, Finder finder) =>
+    Scrollable.ensureVisible(tester.element(finder), alignment: .4);
 
 /// Opens the UI-063 menu of a source card («Ещё»): of source [id], or of
 /// the first card.

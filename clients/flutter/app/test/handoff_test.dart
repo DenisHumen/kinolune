@@ -93,6 +93,8 @@ void main() {
     await settle(t, 4);
     final banner = find.byKey(const ValueKey('handoff-banner'));
     await scrollHomeTo(t, banner);
+    await showClear(t, banner);
+    await settle(t, 2);
     expect(banner, findsOneWidget);
     expect(find.text('Playing on $_tvName'), findsOneWidget);
     expect(find.textContaining('41:11'), findsOneWidget);

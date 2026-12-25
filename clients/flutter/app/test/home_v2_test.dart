@@ -20,6 +20,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
 
+import 'package:pa_design/pa_design.dart' show PaMoonRing;
+
 import 'support/test_app.dart';
 
 const _desktop = Size(1280, 800);
@@ -30,9 +32,16 @@ Finder _inHero(Finder f) => find.descendant(of: _key('home-hero'), matching: f);
 
 /// Focuses a card (the remote, or Tab): the hero features its title.
 Future<void> _focus(WidgetTester t, Finder card) async {
-  Focus.of(
-    t.element(find.descendant(of: card, matching: find.byType(Text)).first),
-  ).requestFocus();
+  final box = t.element(card);
+  // The card's own node: its caption stands outside of it.
+  FocusManager.instance.rootScope.descendants.firstWhere((n) {
+    if (n is FocusScopeNode || !n.canRequestFocus || n.skipTraversal) {
+      return false;
+    }
+    var inside = false;
+    n.context?.visitAncestorElements((e) => !(inside = e == box));
+    return inside;
+  }).requestFocus();
   await settle(t, 4);
 }
 
@@ -40,6 +49,10 @@ Future<void> _end(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
   await settle(t, 2);
 }
+
+/// The share on the ring of the hero's main button; null: only light.
+double? _heroRing(WidgetTester t) =>
+    t.widget<PaMoonRing>(_inHero(find.byType(PaMoonRing)).first).progress;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -54,7 +67,8 @@ void main() {
     expect(_inHero(find.text('The Quiet Orbit')), findsOneWidget);
     expect(_inHero(find.text('Resume')), findsOneWidget);
     expect(_inHero(find.text('Details')), findsOneWidget);
-    expect(_inHero(find.byType(KProgressBar)), findsOneWidget);
+    // DSN-053: the ring of the button is the watched share.
+    expect(_heroRing(t), greaterThan(0));
 
     await t.tap(_key('home-hero-play'));
     await settle(t, 6);
@@ -120,7 +134,7 @@ void main() {
     expect(_inHero(find.text('The Quiet Orbit')), findsOneWidget);
     expect(_inHero(find.text('Resume')), findsNothing);
     expect(_inHero(find.text('Play')), findsOneWidget);
-    expect(_inHero(find.byType(KProgressBar)), findsNothing);
+    expect(_heroRing(t), isNull);
     await _end(t);
   });
 
@@ -201,6 +215,9 @@ void main() {
     );
     final movies = _key('home-row-movies');
     await scrollHomeTo(t, movies);
+    // Clear of the bar that floats over the top of the page.
+    await t.drag(_key('home-list'), const Offset(0, 160));
+    await settle(t, 6);
     await t.tap(
       find.descendant(of: movies, matching: find.byType(TextButton)).first,
     );

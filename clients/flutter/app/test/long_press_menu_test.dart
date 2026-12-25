@@ -600,7 +600,7 @@ void main() {
     await settle(t);
     final card = find.byType(TwitchLiveCard).first;
     final stream = t.widget<TwitchLiveCard>(card).stream;
-    await t.ensureVisible(card);
+    await showClear(t, card);
     await settle(t, 4);
     await t.tap(card, buttons: kSecondaryMouseButton);
     await settle(t, 6);

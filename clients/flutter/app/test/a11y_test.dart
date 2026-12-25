@@ -25,7 +25,7 @@ import 'support/test_app.dart';
 typedef _Step = Future<void> Function(WidgetTester t, AppLocalizations l);
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);
@@ -120,10 +120,57 @@ const _contrastArtefacts = {
   // the guideline measures the half-transparent glyphs. Scrolled into
   // view, the chip has the colours of its neighbours.
   'Sci-Fi',
+  // DSN-053: the 12 px line over the sources, the same thin strokes at 1x
+  // (KColors.textCaption, ≥ 8:1).
+  'Folders and network shares Kinolune scans for movies, shows and music.',
+  // DSN-053: the same style beside «Scan now». Measured on the picture: the
+  // letters are 10:1, but one shade of their edges is six pixels commoner.
+  'Not scanned in this session',
   // UI-072: the 11 px role under a cast portrait (labelSmall, the style and
   // colours of its neighbours, which pass), now whole on a phone's screen.
   'Radio Host',
 };
+
+/// DSN-053: words that scroll in under the glass tabs of a phone fade there;
+/// a little further up they have the colours of their neighbours.
+Set<String> _underTheTabs(WidgetTester t) {
+  final bar = find.byKey(const ValueKey('nav-tabs-glass'));
+  if (bar.evaluate().isEmpty) return const {};
+  final edge = t.getRect(bar).inflate(8);
+  final out = <String>{};
+  void visit(SemanticsNode n, Matrix4 above) {
+    final here = n.transform == null ? above : above.multiplied(n.transform!);
+    final dpr = t.view.devicePixelRatio;
+    final r = MatrixUtils.transformRect(here, n.rect);
+    final at = Rect.fromLTRB(
+      r.left / dpr,
+      r.top / dpr,
+      r.right / dpr,
+      r.bottom / dpr,
+    );
+    // The tabs themselves («Home, tab 1 of 4», two lines) are checked.
+    if (at.overlaps(edge) && !n.label.contains('\n')) out.add(n.label);
+    n.visitChildren((c) {
+      visit(c, here);
+      return true;
+    });
+  }
+
+  visit(
+    t.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+    Matrix4.identity(),
+  );
+  return out..remove('');
+}
+
+/// The label of the chosen tab lies on a lens with a sheen and a line of
+/// light: at 13 px these are more pixels than the strokes of the letters, and
+/// the guideline takes them for the text. The token test below checks the
+/// letters on the brightest place of the lens.
+final _onLens = RegExp(
+  r'flags:\s*\[isSelected, isButton,.*label:',
+  dotAll: true,
+);
 
 /// Evaluates every guideline (not only up to the first failure) and fails
 /// with all findings, one block per guideline.
@@ -140,9 +187,16 @@ Future<void> _audit(WidgetTester t, {required bool touch}) async {
     if (result.passed) continue;
     var blocks = result.reason!.split(RegExp(r'(?=SemanticsNode#)'));
     if (name == 'contrast') {
+      final fading = _underTheTabs(t);
+      String flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ');
       blocks = [
         for (final b in blocks)
-          if (!_contrastArtefacts.any((a) => b.contains('label: "$a"'))) b,
+          if (![
+                ..._contrastArtefacts,
+                ...fading,
+              ].any((a) => flat(b).contains('label: "${flat(a)}"')) &&
+              !_onLens.hasMatch(b))
+            b,
       ];
     }
     if (blocks.any((b) => b.trim().isNotEmpty)) {
@@ -340,6 +394,17 @@ void main() {
         });
       }
     }
+    test('the label on the lens of a chosen tab or chip is at least 4.5:1', () {
+      // The fill of LiquidTabs and GlassPillSurface with the sheen at its
+      // top, over the brightest panel.
+      for (final under in [KColors.bgBase, KColors.bgElevated2]) {
+        final lens = Color.alphaBlend(
+          KColors.onArt.withValues(alpha: .16),
+          Color.alphaBlend(KColors.overlay(.2), under),
+        );
+        expect(_contrast(KColors.textPrimary, lens), greaterThanOrEqualTo(4.5));
+      }
+    });
     test('focused button label on the focus fill is at least 4.5:1', () {
       expect(
         _contrast(KColors.focusLabel, KColors.focusFill),

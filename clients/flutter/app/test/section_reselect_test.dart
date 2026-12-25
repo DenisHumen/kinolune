@@ -46,7 +46,7 @@ ScrollPosition _gridPosition(WidgetTester t) {
 
 /// The Movies item of the desktop sidebar.
 Finder _sidebarMovies() => find.descendant(
-  of: find.byKey(const ValueKey('nav-sidebar')),
+  of: find.byKey(const ValueKey('nav-desktop-bar')),
   matching: find.text('Movies'),
 );
 
@@ -204,7 +204,7 @@ void main() {
 
     // The focus node of the sidebar item.
     final label = find.descendant(
-      of: find.byKey(const ValueKey('nav-sidebar')),
+      of: find.byKey(const ValueKey('nav-desktop-bar')),
       matching: find.text('Movies'),
     );
     Focus.of(t.element(label.first)).requestFocus();
@@ -244,7 +244,7 @@ void main() {
     expect(find.byType(MovieDetailScreen), findsOneWidget);
   });
 
-  testWidgets('rail: re-tapping pops to the root', (t) async {
+  testWidgets('tablet: re-tapping pops to the root', (t) async {
     setSurface(t, _tablet, dpr: 2);
     await t.pumpWidget(
       testApp(
@@ -254,7 +254,7 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.byKey(const ValueKey('nav-top-tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-desktop-bar')), findsOneWidget);
     await _openMovie(t);
     await t.tap(
       find.descendant(
@@ -287,7 +287,8 @@ void main() {
     expect(pos.maxScrollExtent, greaterThan(0));
     pos.jumpTo(pos.maxScrollExtent);
     await settle(t, 2);
-    await t.tap(find.text('Library'));
+    // DSN-053: scrolled down the bar is one drop, the sign of the section.
+    await t.tap(find.byKey(const ValueKey('nav-tab-1')));
     await settle(t, 8);
     expect(pos.pixels, pos.minScrollExtent);
 

@@ -21,7 +21,7 @@ Finder _key(String k) => find.byKey(ValueKey(k));
 
 Future<void> _tapKey(WidgetTester t, String key) async {
   final f = _key(key);
-  await t.ensureVisible(f);
+  await showClear(t, f);
   await t.pump();
   await t.tap(f);
   await settle(t, 6);
@@ -38,10 +38,17 @@ Future<FakeReviewInbox> _openEntry(WidgetTester t, int workId) async {
   await settle(t, 4);
   await _tapKey(t, 'review-entry-$workId');
   await settle(t, 4);
-  await t.runAsync(
-    () =>
-        Scrollable.ensureVisible(t.element(_key('knowledge')), alignment: 0.3),
+  await t.scrollUntilVisible(
+    _key('knowledge'),
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byType(ListView).last,
+          matching: find.byType(Scrollable),
+        )
+        .first,
   );
+  await showClear(t, _key('knowledge'));
   await settle(t, 4);
   return review;
 }

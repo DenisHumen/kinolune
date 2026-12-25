@@ -37,7 +37,7 @@ const _id = '7006';
 final _follow = find.byKey(const ValueKey('twitch-follow'));
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);
@@ -246,7 +246,7 @@ void main() {
     await settle(t);
     final card = find.byType(TwitchLiveCard).first;
     final login = t.widget<TwitchLiveCard>(card).stream.login;
-    await t.ensureVisible(card);
+    await showClear(t, card);
     await settle(t, 4);
     await t.tap(card, buttons: kSecondaryButton);
     await settle(t, 6);

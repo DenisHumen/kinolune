@@ -506,7 +506,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('the sidebar and the phone Home open Downloads', (t) async {
+  testWidgets('the bar and the phone Home open Downloads', (t) async {
     final (s, backend, _) = await _services();
     setSurface(t, const Size(1280, 800));
     await t.pumpWidget(testApp(s));
@@ -517,7 +517,8 @@ void main() {
     backend.advance(.5);
     await settle(t, 4);
     expect(_key('nav-downloads'), findsOneWidget);
-    expect(find.textContaining('50'), findsWidgets);
+    // A sign in the bar; its name says how far it is.
+    expect(find.bySemanticsLabel(RegExp('50')), findsOneWidget);
     await t.tap(_key('nav-downloads'));
     await settle(t, 6);
     expect(_key('downloads-page'), findsOneWidget);

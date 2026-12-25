@@ -8,6 +8,11 @@ import 'dart:ui' show KeyEventDeviceType;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+/// Told of every such key before the widgets are, as the handlers of
+/// [HardwareKeyboard] are of the keys of a keyboard, which these never pass:
+/// whoever watches for «a key moved the focus» listens to both.
+final keyPressWatchers = <void Function(KeyEvent event)>{};
+
 /// A key by both of its names.
 typedef KeyPair = (LogicalKeyboardKey, PhysicalKeyboardKey);
 
@@ -35,6 +40,9 @@ class CancelledKeyUpEvent extends KeyUpEvent {
 /// Gives [event] to the focused widget first, then to those around it, as
 /// Flutter does with a key. True when one of them took it.
 bool sendKeyEvent(KeyEvent event) {
+  for (final watcher in [...keyPressWatchers]) {
+    watcher(event);
+  }
   final focus = FocusManager.instance;
   final node = focus.primaryFocus;
   if (node == null) return false;
