@@ -69,7 +69,9 @@ class LongPressMenuAction<T> {
 
   /// The key of the entry's widget (tests, the test catalog).
   final Key key;
-  final IconData icon;
+
+  /// Null: its place stays empty (the values not chosen of a pick).
+  final IconData? icon;
   final String label;
 
   /// False: shown greyed out with [note] («скоро»), not pickable.

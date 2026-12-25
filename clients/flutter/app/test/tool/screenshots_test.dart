@@ -206,11 +206,11 @@ final _desktopShots = <_Shot>[
   }),
   // MUS-004: the music Library, an artist page.
   _Shot('music-library', Section.music, (t, _) async {
-    await t.tap(find.byKey(const ValueKey('music-tab-library')));
+    await t.tap(find.byKey(const ValueKey('music-section-albums')));
     await settle(t, 6);
   }),
   _Shot('music-artist', Section.music, (t, _) async {
-    await t.tap(find.byKey(const ValueKey('music-tab-library')));
+    await t.tap(find.byKey(const ValueKey('music-section-albums')));
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('music-section-artists')));
     await settle(t, 6);

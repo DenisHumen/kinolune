@@ -148,7 +148,9 @@ final _flows = <String, (Section, _Step?)>{
   'music-library': (
     Section.music,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
+      await t.tap(find.byKey(const ValueKey('music-section-albums')));
+      await settle(t, 6);
+      await t.tap(find.byKey(const ValueKey('music-filters')));
       await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('music-chip-hiRes')));
       await settle(t, 6);
@@ -157,7 +159,7 @@ final _flows = <String, (Section, _Step?)>{
   'music-tracks': (
     Section.music,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
+      await t.tap(find.byKey(const ValueKey('music-section-albums')));
       await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('music-section-tracks')));
       await settle(t, 6);
@@ -166,7 +168,7 @@ final _flows = <String, (Section, _Step?)>{
   'music-artist': (
     Section.music,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
+      await t.tap(find.byKey(const ValueKey('music-section-albums')));
       await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('music-section-artists')));
       await settle(t, 6);

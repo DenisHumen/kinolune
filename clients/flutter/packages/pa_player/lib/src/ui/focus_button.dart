@@ -39,7 +39,8 @@ class FocusIconButton extends StatefulWidget {
   final bool autofocus;
   final FocusNode? focusNode;
 
-  /// Highlights the icon (e.g. shuffle on).
+  /// On (shuffle, subtitles): the button lies on a lighter spot, as every
+  /// chosen thing (DSN-054; the accent of a palette may be white too).
   final bool active;
 
   /// Solid background even without focus (primary action).
@@ -82,6 +83,8 @@ class _FocusIconButtonState extends State<FocusIconButton> {
         ? PaTokens.text
         : hi
         ? PaTokens.text.withValues(alpha: .16)
+        : widget.active
+        ? PaTokens.text.withValues(alpha: .2)
         : widget.ring
         ? PaTokens.sunken.withValues(alpha: .72)
         : const Color(0x00000000);
@@ -159,11 +162,16 @@ class FocusListRow extends StatefulWidget {
     this.trailing,
     this.selected = false,
     this.autofocus = false,
+    this.quiet,
     required this.onPressed,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Colour of [subtitle]; default: the grey of the palette. On a page lit
+  /// by a cover the grey is too dark (DSN-054).
+  final Color? quiet;
   final Widget? leading;
   final Widget? trailing;
   final bool selected;
@@ -259,7 +267,7 @@ class _FocusListRowState extends State<FocusListRow> {
                           style: TextStyle(
                             color: _focused
                                 ? PaTokens.focusLabel.withValues(alpha: .7)
-                                : PaTokens.textSecondary,
+                                : widget.quiet ?? PaTokens.textSecondary,
                             fontSize: 13,
                           ),
                         ),

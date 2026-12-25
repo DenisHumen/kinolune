@@ -529,6 +529,12 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     for (var d = 0; d < 4; d++) {
       f(d < drops.length ? drops[d].radius * px : 0);
     }
+    final view = switch (owner?.rootNode) {
+      final RenderView v => v.size * _dpr,
+      _ => Size(g.right, g.bottom),
+    };
+    f(view.width);
+    f(view.height);
     final lens = ui.ImageFilter.shader(shader);
     final sigma = _blurSigma * _dpr * scale;
     if (sigma <= 0.3) return lens;

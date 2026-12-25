@@ -1050,6 +1050,15 @@ class _MiniPlayer extends StatelessWidget {
   final double maxWidth;
   final MiniPlayerStyle style;
 
+  /// DSN-030: the mini player on the app's glass; on a TV its edge is quiet
+  /// until the remote comes to it.
+  Widget _glass(Widget child, BorderRadius radius) => PaGlass(
+    level: PaGlassLevel.regular,
+    edge: style == MiniPlayerStyle.tv ? .6 : 1,
+    borderRadius: radius,
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
@@ -1081,7 +1090,8 @@ class _MiniPlayer extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
-                radius ?? (style == MiniPlayerStyle.capsule && !book ? 32 : 14),
+                // A capsule in every size (DSN-054).
+                radius ?? 36,
               ),
               boxShadow: const [
                 BoxShadow(
@@ -1112,17 +1122,13 @@ class _MiniPlayer extends StatelessWidget {
             if (music)
               docked(
                 book
-                    ? const BookMiniBar()
+                    ? BookMiniBar(style: style, surface: _glass)
                     : NowPlayingBar(
                         controller: services.music,
                         style: style,
-                        onOpen: () => openNowPlaying(context),
-                        // DSN-030: the mini player on the app's glass.
-                        surface: (child, radius) => PaGlass(
-                          level: PaGlassLevel.regular,
-                          borderRadius: radius,
-                          child: child,
-                        ),
+                        onOpen: (cover, body) =>
+                            openNowPlaying(context, cover: cover, body: body),
+                        surface: _glass,
                       ),
               ),
           ],

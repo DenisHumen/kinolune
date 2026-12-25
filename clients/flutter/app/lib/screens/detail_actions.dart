@@ -438,17 +438,21 @@ class DetailActionRow extends StatelessWidget {
     required this.primary,
     this.secondary = const [],
     this.round = const [],
+    this.oneRow = false,
   });
 
   final Widget? primary;
   final List<Widget> secondary;
   final List<Widget> round;
 
+  /// One row on a phone too: the words stand beside a cover (DSN-054).
+  final bool oneRow;
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final gap = d.isPhone ? 10.0 : 16.0;
-    if (d.isCompact(context)) {
+    if (d.isCompact(context) && !oneRow) {
       return Column(
         key: const ValueKey('detail-actions'),
         mainAxisSize: MainAxisSize.min,

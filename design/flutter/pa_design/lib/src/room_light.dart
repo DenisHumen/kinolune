@@ -59,8 +59,12 @@ class PaRoomField {
   /// (a colour over the page; transparent on the bare page). Whatever the
   /// hue: light is added to the page channel by channel, and a hue the eye
   /// sees well costs more contrast. Words that miss 4.5:1 without any light
-  /// set no limit.
-  static double ceilingFor(Color base, List<(Color text, Color matte)> words) {
+  /// set no limit. [most]: no brighter than this whatever the words are.
+  static double ceilingFor(
+    Color base,
+    List<(Color text, Color matte)> words, {
+    double most = .03,
+  }) {
     const hues = [
       (1.0, 1.0, 1.0), (1.0, .0, .0), (.0, 1.0, .0), (.0, .0, 1.0), //
       (1.0, .5, .0), (1.0, 1.0, .0), (.0, 1.0, 1.0), (1.0, .0, 1.0), //
@@ -85,7 +89,7 @@ class PaRoomField {
       return (math.max(a, c) + .05) / (math.min(a, c) + .05);
     }
 
-    var ceiling = .03;
+    var ceiling = most;
     for (final (text, matte) in words) {
       if (contrast(0, hues.first, text, matte) < 4.5) continue;
       for (final hue in hues) {

@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
-import 'package:kinolune/widgets/focusable.dart' show KButton;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -21,8 +20,14 @@ Future<void> _tap(WidgetTester t, Finder f) async {
   await settle(t, 10);
 }
 
+/// Opens the filters and picks [chip] (DSN-054: one button, a glass menu).
+Future<void> _filter(WidgetTester t, String chip) async {
+  await _tap(t, find.byKey(const ValueKey('music-filters')));
+  await _tap(t, find.byKey(ValueKey('music-chip-$chip')));
+}
+
 Future<void> _openLibrary(WidgetTester t) =>
-    _tap(t, find.byKey(const ValueKey('music-tab-library')));
+    _tap(t, find.byKey(const ValueKey('music-section-albums')));
 
 final _flows = <String, Future<void> Function(WidgetTester)>{
   'home': (_) async {},
@@ -72,18 +77,21 @@ void main() {
     expect(find.text('Tides & Tunnels'), findsWidgets);
 
     // Hi-Res: more than 48 kHz or more than 16 bits.
-    await _tap(t, find.byKey(const ValueKey('music-chip-hiRes')));
+    await _filter(t, 'hiRes');
     expect(find.text('Nocturne Avenue'), findsOneWidget);
     expect(find.text('Tides & Tunnels'), findsOneWidget);
     expect(find.text('Analog Dawn'), findsNothing);
     expect(find.text('Paper Planets'), findsNothing);
-    await _tap(t, find.byKey(const ValueKey('music-chip-hiRes')));
+    // The picked one stays in sight; a touch takes it off.
+    await _tap(t, find.byKey(const ValueKey('music-picked-hiRes')));
+    expect(find.byKey(const ValueKey('music-picked-hiRes')), findsNothing);
+    expect(find.text('Analog Dawn'), findsOneWidget);
 
     // Lossless leaves out the MP3 album; Downloaded the network one.
-    await _tap(t, find.byKey(const ValueKey('music-chip-lossless')));
+    await _filter(t, 'lossless');
     expect(find.text('Paper Planets'), findsNothing);
     expect(find.text('Analog Dawn'), findsOneWidget);
-    await _tap(t, find.byKey(const ValueKey('music-chip-downloaded')));
+    await _filter(t, 'downloaded');
     expect(find.text('Tides & Tunnels'), findsNothing);
     expect(find.text('Quiet Machines'), findsOneWidget);
 
@@ -138,7 +146,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await _tap(t, find.widgetWithText(KButton, 'Velvet Static'));
+    await _tap(t, find.byKey(const ValueKey('music-album-artist')));
     expect(
       find.text('Group  ·  XW  ·  Since 2012  ·  Jazz, Soul Jazz'),
       findsOneWidget,

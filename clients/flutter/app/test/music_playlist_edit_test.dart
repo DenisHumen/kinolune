@@ -5,6 +5,7 @@
 // not edited. Empty «Жанры» and «Композиторы» say why, and «Папки» leave
 // out the path all of them share.
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -84,6 +85,8 @@ void main() {
       await t.tap(_key('music-playlist-${(await own(lib)).id}'));
       await settle(t, 8);
 
+      await t.tap(_key('detail-more'));
+      await settle(t, 8);
       await t.tap(_key('music-playlist-rename'));
       await settle(t, 6);
       expect(find.text('Вечер'), findsWidgets);
@@ -100,6 +103,8 @@ void main() {
         findsOneWidget,
       );
 
+      await t.tap(_key('detail-more'));
+      await settle(t, 8);
       await t.tap(_key('music-playlist-delete'));
       await settle(t, 10);
       expect(find.byType(MusicPlaylistScreen), findsNothing);
@@ -144,9 +149,13 @@ void main() {
     );
     await t.tap(_key('music-playlist-${server.id}'));
     await settle(t, 8);
+    await t.tap(_key('detail-more'));
+    await settle(t, 8);
     expect(_key('music-playlist-export'), findsOneWidget);
     expect(_key('music-playlist-rename'), findsNothing);
     expect(_key('music-playlist-delete'), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 8);
     await t.longPress(_key('track-t1'));
     await settle(t, 8);
     expect(_key('track-menu-playlist'), findsOneWidget);

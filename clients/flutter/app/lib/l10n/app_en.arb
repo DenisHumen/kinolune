@@ -4234,7 +4234,7 @@
       }
     }
   },
-  "musicAlbumLabel": "ALBUM",
+  "musicAlbumLabel": "Album",
   "@musicAlbumLabel": {
     "description": "Overline above the album title (all caps)."
   },
@@ -4251,7 +4251,7 @@
   "@musicArtistGroup": {
     "description": "Artist page: the artist is a group, orchestra or choir (MusicBrainz)."
   },
-  "musicArtistLabel": "ARTIST",
+  "musicArtistLabel": "Artist",
   "@musicArtistLabel": {
     "description": "Overline above the artist name (all caps)."
   },
@@ -4288,7 +4288,7 @@
   "@musicChipLossless": {
     "description": "Filter chip: FLAC, ALAC, WAV, APE, WavPack."
   },
-  "musicComposerLabel": "COMPOSER",
+  "musicComposerLabel": "Composer",
   "@musicComposerLabel": {
     "description": "Overline above the composer name (all caps)."
   },
@@ -4310,6 +4310,10 @@
   "@musicEpLabel": {
     "description": "Overline above the title of an EP (MusicBrainz release type, all caps)."
   },
+  "musicFilters": "Filters",
+  "@musicFilters": {
+    "description": "Button of the music library that opens the filters: Downloaded, Hi-Res, Lossless"
+  },
   "musicFirstReleased": "First released {year}",
   "@musicFirstReleased": {
     "description": "Album page: year of the first release of the album (MusicBrainz), when the files are of a later edition.",
@@ -4319,12 +4323,12 @@
       }
     }
   },
-  "musicFolderLabel": "FOLDER",
+  "musicFolderLabel": "Folder",
   "@musicFolderLabel": {
     "description": "Overline above the folder path (all caps)."
   },
   "musicFrequentlyPlayed": "Frequently played",
-  "musicGenreLabel": "GENRE",
+  "musicGenreLabel": "Genre",
   "@musicGenreLabel": {
     "description": "Overline above the genre name (all caps)."
   },
@@ -4394,6 +4398,14 @@
     "description": "MUS-015: music handoff, equalizer, scrobbling."
   },
   "musicHomeEmpty": "Play something: recently and frequently played music shows up here.",
+  "musicLastAdded": "Just added",
+  "@musicLastAdded": {
+    "description": "Over the large album of the music Home while nothing was played"
+  },
+  "musicLastPlayed": "Last played",
+  "@musicLastPlayed": {
+    "description": "Over the large album of the music Home"
+  },
   "musicM3uExport": "Export M3U",
   "musicM3uExported": "{count, plural, one{Exported {count} track} other{Exported {count} tracks}}",
   "@musicM3uExported": {
@@ -4440,7 +4452,7 @@
       }
     }
   },
-  "musicMixLabel": "MIX",
+  "musicMixLabel": "Mix",
   "@musicMixLabel": {
     "description": "Overline above the mix name (all caps)."
   },
@@ -4485,7 +4497,7 @@
   "@musicPlaylistEmptyHint": {
     "description": "The user's own empty playlist; the quoted text is musicAddToPlaylist."
   },
-  "musicPlaylistLabel": "PLAYLIST",
+  "musicPlaylistLabel": "Playlist",
   "@musicPlaylistLabel": {
     "description": "Overline above the playlist name (all caps)."
   },
@@ -4560,7 +4572,7 @@
   "musicSectionGenres": "Genres",
   "musicSectionPlaylists": "Playlists",
   "musicSectionTracks": "Tracks",
-  "musicServerPlaylistLabel": "PLAYLIST FROM {server}",
+  "musicServerPlaylistLabel": "Playlist from {server}",
   "@musicServerPlaylistLabel": {
     "description": "Overline of a playlist mirrored from a music server (MUS-012).",
     "placeholders": {
@@ -4582,7 +4594,7 @@
     }
   },
   "musicShuffleAll": "Shuffle all",
-  "musicSingleLabel": "SINGLE",
+  "musicSingleLabel": "Single",
   "@musicSingleLabel": {
     "description": "Overline above the title of a single (MusicBrainz release type, all caps)."
   },

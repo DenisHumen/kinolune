@@ -4,15 +4,22 @@
 // shown only while the library has books (the core finds them; the user
 // never says what is a book). «Продолжить слушать» first, then every book;
 // a book page with its chapters; the mini bar of the open book.
+//
+// DSN-054: the book listened to last stands large on top and lights the
+// shelf; the chapters of a page show what was heard; the mini player is the
+// one of music.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
+import 'package:pa_design/pa_design.dart' show PaCrescent;
+import 'package:pa_player/pa_player.dart' show MiniPlayer, PlayingLine;
 
 import '../../features/audiobooks/audiobook_service.dart';
 import '../../integration/library.dart';
+import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
 import '../../profiles/grown_ups_only.dart';
 import '../../services/app_services.dart';
+import '../../shell/film_route.dart' show filmRoute;
 import '../../theme/kinolune_theme.dart';
 import '../sources_screen.dart';
 import '../../widgets/artwork.dart';
@@ -30,12 +37,18 @@ String bookCardSubtitle(AppLocalizations l, Audiobook b) {
   final p = b.progress;
   if (p != null && p.finished) return l.audiobookFinished;
   if (b.inProgress && b.durationMs > 0) {
-    return l.audiobookLeft(formatRuntime(l, b.durationMs - p!.positionMs));
+    return l.audiobookLeft(_left(l, b.durationMs - p!.positionMs));
   }
   return [
     bookByline(b),
     if (b.durationMs > 0) formatRuntime(l, b.durationMs),
   ].where((s) => s.isNotEmpty).join(' · ');
+}
+
+/// «1 ч 20 мин»; the last minute by the second.
+String _left(AppLocalizations l, int ms) {
+  final long = formatRuntime(l, ms);
+  return long.isEmpty ? formatTimecode(ms) : long;
 }
 
 /// The cover of a book.
@@ -71,7 +84,7 @@ class AudiobooksScreen extends StatelessWidget {
                 hasScrollBody: false,
                 child: EmptyState(
                   icon: Icons.menu_book_outlined,
-                  art: EmptyArt.music,
+                  picture: const PaCrescent(size: 132),
                   title: l.audiobookEmptyTitle,
                   message: l.audiobookEmptyMessage,
                   // DSN-028 №4: the one button that fixes it.
@@ -79,7 +92,9 @@ class AudiobooksScreen extends StatelessWidget {
                     child: KButton(
                       key: const ValueKey('audiobooks-empty-sources'),
                       primary: true,
-                      icon: Icons.folder_open_outlined,
+                      lens: true,
+                      autofocus: d.isTv,
+                      icon: Icons.folder_open_rounded,
                       label: l.sourcesManage,
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -91,22 +106,24 @@ class AudiobooksScreen extends StatelessWidget {
                 ),
               )
             else ...[
-              if (started.isNotEmpty)
+              if (started.firstOrNull case final book?)
+                SliverToBoxAdapter(child: _hero(context, service, book)),
+              if (started.length > 1)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.only(bottom: d.rowGap),
                     child: MediaRow(
                       key: const ValueKey('audiobooks-continue'),
                       title: l.audiobookContinue,
-                      itemCount: started.length,
+                      itemCount: started.length - 1,
                       height: albumRowHeight(
                         d,
                         MediaQuery.textScalerOf(context),
                       ),
                       itemBuilder: (context, i) => BookCard(
-                        book: started[i],
+                        book: started[i + 1],
                         width: d.albumWidth,
-                        onTap: () => openAudiobook(context, started[i]),
+                        onTap: () => openAudiobook(context, started[i + 1]),
                       ),
                     ),
                   ),
@@ -155,6 +172,40 @@ class AudiobooksScreen extends StatelessWidget {
   }
 }
 
+/// «Продолжить слушать», large: the chapter and what is left, the ring of
+/// the button shows what was heard.
+Widget _hero(BuildContext context, AudiobookService service, Audiobook book) {
+  final d = KDensity.of(context);
+  final l = context.l10n;
+  final p = book.progress!;
+  final i = book.chapters.lastIndexWhere((c) => c.bookStartMs <= p.positionMs);
+  return CoverHero(
+    key: const ValueKey('audiobooks-hero'),
+    url: book.coverUri,
+    seed: book.id,
+    overline: l.musicLastPlayed,
+    title: book.title,
+    subtitle: bookByline(book),
+    detail: i < 0 ? null : book.chapters[i].title ?? l.audiobookChapter(i + 1),
+    onOpen: () => openAudiobook(context, book),
+    primary: KButton(
+      key: const ValueKey('audiobooks-hero-listen'),
+      label: l.audiobookContinue,
+      detail: bookCardSubtitle(l, book),
+      icon: Icons.play_arrow_rounded,
+      primary: true,
+      lens: true,
+      progress: p.fraction,
+      expand: CoverHero.stacked(context),
+      autofocus: d.isTv,
+      onPressed: () async {
+        await service.play(book);
+        if (context.mounted) openBookPlayer(context);
+      },
+    ),
+  );
+}
+
 /// A square book card with a progress line on the cover.
 class BookCard extends StatelessWidget {
   const BookCard({
@@ -197,8 +248,10 @@ class BookCard extends StatelessWidget {
 /// Opens the page of [book].
 void openAudiobook(BuildContext context, Audiobook book) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AudiobookScreen(bookId: book.id, initial: book),
+      filmRoute(
+        context,
+        coverOrigin(book.id),
+        (_) => AudiobookScreen(bookId: book.id, initial: book),
       ),
     );
 
@@ -245,46 +298,46 @@ class AudiobookScreen extends StatelessWidget {
     final series = book.series;
     return MusicPage(
       slivers: [
-        SliverPadding(
-          padding: musicPagePadding(d, bottom: 24),
-          sliver: SliverToBoxAdapter(
-            child: MusicPageHeader(
-              art: bookArt(book),
-              overline: l.audiobookLabel,
-              title: book.title,
-              facts: [
-                bookByline(book),
-                if (book.year != null) '${book.year}',
-                if (book.chapters.isNotEmpty)
-                  l.audiobookChapterCount(book.chapters.length),
-                formatRuntime(l, book.durationMs),
-              ].where((s) => s.isNotEmpty).join('  ·  '),
-              details: [
-                if (book.narrator != null) l.audiobookNarrator(book.narrator!),
-                if (series != null)
-                  book.seriesNumberLabel == null
-                      ? series
-                      : l.audiobookSeriesNumber(
-                          series,
-                          book.seriesNumberLabel!,
-                        ),
-              ].join('  ·  '),
-              buttons: [
-                KButton(
-                  key: const ValueKey('audiobook-listen'),
-                  label: label,
-                  icon: Icons.play_arrow_rounded,
-                  primary: true,
-                  autofocus: !d.isPhone,
-                  onPressed: () async {
-                    await service.play(
-                      book,
-                      startMs: p != null && p.finished ? 0 : null,
-                    );
-                    if (context.mounted) openBookPlayer(context);
-                  },
-                ),
-              ],
+        SliverToBoxAdapter(
+          child: CoverPageHeader(
+            art: bookArt(book),
+            artUrl: book.coverUri,
+            artSeed: book.id,
+            overline: l.audiobookLabel,
+            title: book.title,
+            link: bookByline(book).isEmpty
+                ? null
+                : HeaderLink(label: bookByline(book), onTap: null),
+            facts: [
+              if (book.year != null) '${book.year}',
+              if (book.chapters.isNotEmpty)
+                l.audiobookChapterCount(book.chapters.length),
+              formatRuntime(l, book.durationMs),
+            ].where((s) => s.isNotEmpty).join('  ·  '),
+            details: [
+              if (book.narrator != null) l.audiobookNarrator(book.narrator!),
+              if (series != null)
+                book.seriesNumberLabel == null
+                    ? series
+                    : l.audiobookSeriesNumber(series, book.seriesNumberLabel!),
+            ].join('  ·  '),
+            primary: KButton(
+              key: const ValueKey('audiobook-listen'),
+              label: label,
+              detail: book.inProgress ? bookCardSubtitle(l, book) : null,
+              icon: Icons.play_arrow_rounded,
+              primary: true,
+              lens: true,
+              progress: book.inProgress ? p!.fraction : null,
+              expand: CoverHero.stacked(context),
+              autofocus: !d.isPhone,
+              onPressed: () async {
+                await service.play(
+                  book,
+                  startMs: p != null && p.finished ? 0 : null,
+                );
+                if (context.mounted) openBookPlayer(context);
+              },
             ),
           ),
         ),
@@ -320,36 +373,25 @@ class AudiobookScreen extends StatelessWidget {
             itemCount: book.chapters.length,
             itemBuilder: (context, i) {
               final c = book.chapters[i];
-              final playing = i == current;
-              return ListTile(
+              final end = c.bookStartMs + c.durationMs;
+              final heard = p?.positionMs ?? 0;
+              final here =
+                  book.inProgress && heard >= c.bookStartMs && heard < end;
+              return TrackRow(
                 key: ValueKey('audiobook-chapter-$i'),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                leading: SizedBox(
-                  width: 32,
-                  child: playing
-                      ? Icon(Icons.graphic_eq_rounded, color: KColors.accent)
-                      : Text(
-                          '${i + 1}',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.labelMedium,
-                        ),
-                ),
-                title: Text(
-                  c.title ?? l.audiobookChapter(i + 1),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: playing
-                      ? theme.textTheme.bodyLarge?.copyWith(
-                          color: KColors.accent,
-                        )
-                      : theme.textTheme.bodyLarge,
-                ),
-                trailing: c.durationMs > 0
-                    ? Text(
-                        formatTimecode(c.durationMs),
-                        style: theme.textTheme.labelMedium,
-                      )
+                number: '${i + 1}',
+                title: c.title ?? l.audiobookChapter(i + 1),
+                titleLines: 2,
+                trailing: c.durationMs > 0 ? formatTimecode(c.durationMs) : '',
+                current: i == current,
+                playing: i == current && service.player.playing,
+                // Where the listener is, open or not.
+                progress: here && c.durationMs > 0
+                    ? (heard - c.bookStartMs) / c.durationMs
                     : null,
+                done: (p?.finished ?? false) || heard >= end,
+                artUrl: book.coverUri,
+                artSeed: book.id,
                 onTap: () => service.playChapter(book, i),
               );
             },
@@ -360,9 +402,12 @@ class AudiobookScreen extends StatelessWidget {
   }
 }
 
-/// The mini bar of the open book, docked like the music one.
+/// The mini player of the open book: the one of music (DSN-054).
 class BookMiniBar extends StatelessWidget {
-  const BookMiniBar({super.key});
+  const BookMiniBar({super.key, required this.style, this.surface});
+
+  final MiniPlayerStyle style;
+  final MiniPlayerSurface? surface;
 
   @override
   Widget build(BuildContext context) {
@@ -375,108 +420,76 @@ class BookMiniBar extends StatelessWidget {
         final b = player.book;
         if (b == null) return const SizedBox.shrink();
         final d = player.duration.inMilliseconds;
-        final f = d <= 0
-            ? 0.0
-            : (player.position.inMilliseconds / d).clamp(0.0, 1.0);
         final chapters = player.chapters;
         final i = player.chapterIndex;
-        final chapter = chapters.isEmpty
-            ? null
-            : chapters[i].title ?? l.audiobookChapter(i + 1);
-        // DSN-030: the docked bar is a capsule of glass, like the chrome.
+        final desktop = style == MiniPlayerStyle.bar;
         // BUG-146: a node of its own for screen readers. Without it the
         // title, the chapter and the progress joined the node of the whole
         // window, and Windows lost the tree of the book player above.
-        final bar = PaGlass(
-          level: PaGlassLevel.thin,
-          borderRadius: BorderRadius.circular(14),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              key: const ValueKey('book-mini-bar'),
-              onTap: () => openBookPlayer(context),
-              child: SizedBox(
-                height: 68,
-                child: Column(
-                  children: [
-                    LinearProgressIndicator(
-                      value: f,
-                      minHeight: 2,
-                      backgroundColor: KColors.stroke,
-                      color: KColors.textPrimary,
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Row(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: SizedBox.square(
-                                dimension: 48,
-                                child: Artwork(
-                                  url: b.artworkUri,
-                                  seed: b.key ?? b.title,
-                                  style: ArtStyle.album,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    b.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall,
-                                  ),
-                                  if (chapter != null)
-                                    Text(
-                                      chapter,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall,
-                                    ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              key: const ValueKey('book-bar-back30'),
-                              tooltip: l.audiobookBack30,
-                              icon: const Icon(Icons.replay_30_rounded),
-                              onPressed: player.back,
-                            ),
-                            IconButton(
-                              key: const ValueKey('book-bar-play'),
-                              tooltip: player.playing
-                                  ? l.audiobookPause
-                                  : l.audiobookListen,
-                              icon: Icon(
-                                player.playing
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                              ),
-                              iconSize: 32,
-                              onPressed: player.togglePlay,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+        return Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: MiniPlayer(
+            style: style,
+            surface: surface,
+            barKey: const ValueKey('book-mini-bar'),
+            cover: PlayingBookArt(service: service),
+            coverUri: b.artworkUri,
+            coverColour: generatedArtColour(openBookSeed(service)),
+            title: b.title,
+            subtitle: chapters.isEmpty
+                ? b.author
+                : chapters[i].title ?? l.audiobookChapter(i + 1),
+            progress: d <= 0
+                ? 0
+                : (player.position.inMilliseconds / d).clamp(0.0, 1.0),
+            playing: player.playing,
+            openLabel: b.title,
+            onOpen: (cover, body) =>
+                openBookPlayer(context, cover: cover, body: body),
+            onPlay: player.togglePlay,
+            onNext: player.forward,
+            before: [
+              FocusIconButton(
+                key: const ValueKey('book-bar-back30'),
+                glyph: PlayerGlyph.back,
+                glyphLabel: '30',
+                tooltip: l.audiobookBack30,
+                size: 40,
+                iconSize: 26,
+                onPressed: player.back,
               ),
+            ],
+            play: FocusIconButton(
+              key: const ValueKey('book-bar-play'),
+              glyph: player.playing ? PlayerGlyph.pause : PlayerGlyph.play,
+              tooltip: player.playing ? l.audiobookPause : l.audiobookListen,
+              size: 44,
+              iconSize: 25,
+              onPressed: player.togglePlay,
+            ),
+            after: [
+              if (desktop)
+                FocusIconButton(
+                  key: const ValueKey('book-bar-forward30'),
+                  glyph: PlayerGlyph.forward,
+                  glyphLabel: '30',
+                  tooltip: l.audiobookForward30,
+                  size: 40,
+                  iconSize: 26,
+                  onPressed: player.forward,
+                ),
+            ],
+            line: PlayingLine(
+              position: player.position,
+              duration: player.duration,
+              step: const Duration(seconds: 30),
+              onSeek: player.seek,
+              label: b.title,
+              scale: .86,
             ),
           ),
         );
-        return Semantics(container: true, explicitChildNodes: true, child: bar);
       },
     );
   }
@@ -526,19 +539,19 @@ class _BookDescriptionState extends State<BookDescription> {
             const SizedBox(height: 6),
             Row(
               children: [
-                if (long)
-                  TextButton(
+                if (long) ...[
+                  KButton(
                     key: const ValueKey('audiobook-description-more'),
+                    label: _open ? l.audiobookShowLess : l.audiobookShowMore,
                     onPressed: () => setState(() => _open = !_open),
-                    child: Text(
-                      _open ? l.audiobookShowLess : l.audiobookShowMore,
-                    ),
                   ),
-                const Spacer(),
-                Text(
-                  l.audiobookDescriptionSource,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: KColors.textTertiary,
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Text(
+                    l.audiobookDescriptionSource,
+                    textAlign: long ? TextAlign.end : TextAlign.start,
+                    style: theme.textTheme.labelSmall,
                   ),
                 ),
               ],
