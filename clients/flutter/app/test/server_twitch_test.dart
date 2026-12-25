@@ -405,7 +405,7 @@ void main() {
       expect(find.text(l.serverSetupErrorSignIn), findsOneWidget);
       await t.enterText(_key('server-owner-password'), 'home');
       await _tap(t, 'server-owner-sign-in');
-      expect(find.text('WXYZABCD'), findsOneWidget);
+      expect(t.widget<WaitingCode>(find.byType(WaitingCode)).code, 'WXYZABCD');
       s.codeTyped();
       await t.pump(serverTwitchPoll);
       await settle(t, 8);
