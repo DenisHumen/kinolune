@@ -27,6 +27,17 @@ protocol LibrarySetup: Sendable {
     func cloudSync() throws -> FamilyCloud
     func setCloudSync(_ on: Bool) throws -> FamilyCloud
     func cloudSyncNow(base: URL, account: String, token: String) throws -> FamilyCloud
+    /// SUB-039: this device in its family.
+    var deviceID: String { get }
+    /// SUB-039: whether Kinolune+ covers the remote away from home, and
+    /// until when (nil: until the next call).
+    func allowAway(_ allowed: Bool, until: Date?)
+    /// The devices that listen on the event stream of the account now.
+    func awayHere(_ devices: [String])
+    /// A frame of that stream; checked in the core like one from home.
+    func awayFrame(_ json: String)
+    /// What the core wants posted for devices away from home.
+    func listenAway(_ post: @escaping @Sendable (String) -> Void)
     func offer() throws -> FamilySetupOffer
     /// nil: no phone yet.
     func wait() throws -> FamilySetupReceived?
@@ -90,6 +101,21 @@ final class CoreSetup: LibrarySetup, @unchecked Sendable {
         try family.cloudSyncNow(baseUrl: base.absoluteString, accountId: account, serviceToken: token)
     }
 
+    private final class Away: FamilyAwayListener, @unchecked Sendable {
+        let post: @Sendable (String) -> Void
+        init(_ post: @escaping @Sendable (String) -> Void) { self.post = post }
+        func onRemoteAway(body: String) { post(body) }
+    }
+
+    var deviceID: String { family.deviceId() }
+    func allowAway(_ allowed: Bool, until: Date?) {
+        family.setAwayAllowed(allowed: allowed, untilMs: until.map { Int64($0.timeIntervalSince1970 * 1000) })
+    }
+
+    func awayHere(_ devices: [String]) { family.awayHere(devices: devices) }
+    func awayFrame(_ json: String) { _ = family.awayFrame(json: json) }
+    func listenAway(_ post: @escaping @Sendable (String) -> Void) { family.listenAway(listener: Away(post)) }
+
     func offer() throws -> FamilySetupOffer { try family.setupOffer() }
     func wait() throws -> FamilySetupReceived? { try family.setupWait(timeoutMs: 3000) }
     func cancelOffer() { family.setupCancel() }
@@ -131,16 +157,19 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
     private var arrived: [Int64] = []
     private let hasPhone: Bool
 
-    init(hasPhone: Bool = ProcessInfo.processInfo.arguments.contains(FixtureSetup.phoneArgument)) {
+    init(
+        hasPhone: Bool = ProcessInfo.processInfo.arguments.contains(FixtureSetup.phoneArgument), paired: Bool = false
+    ) {
         self.hasPhone = hasPhone
+        self.paired = paired
     }
 
     var isPaired: Bool { lock.withLock { paired } }
     var devices: [FamilyDevice] {
         guard isPaired else { return [] }
         return [
-            FamilyDevice(id: "tv", name: "Apple TV", thisDevice: true, online: true),
-            FamilyDevice(id: "phone", name: "Sample Phone", thisDevice: false, online: true),
+            FamilyDevice(id: "tv", name: "Apple TV", thisDevice: true, online: true, away: false),
+            FamilyDevice(id: "phone", name: "Sample Phone", thisDevice: false, online: true, away: false),
         ]
     }
 
@@ -188,6 +217,21 @@ final class FixtureSetup: LibrarySetup, @unchecked Sendable {
             return cloud
         }
     }
+
+    let deviceID = "tv"
+    /// SUB-039: what the remote away from home was told, in order (tests).
+    private var awayLog: [String] = []
+    private var postAway: (@Sendable (String) -> Void)?
+    var away: [String] { lock.withLock { awayLog } }
+    func allowAway(_ allowed: Bool, until _: Date?) { lock.withLock { awayLog.append("allowed \(allowed)") } }
+    func awayHere(_ devices: [String]) {
+        lock.withLock { awayLog.append("here " + devices.joined(separator: ",")) }
+    }
+
+    func awayFrame(_ json: String) { lock.withLock { awayLog.append("frame " + json) } }
+    func listenAway(_ post: @escaping @Sendable (String) -> Void) { lock.withLock { postAway = post } }
+    /// The core has a frame for a device away from home (tests).
+    func sendAway(_ body: String) { lock.withLock { postAway }?(body) }
 
     func offer() throws -> FamilySetupOffer {
         FamilySetupOffer(code: "123456", qr: "kinolune://setup?v=1&c=123456&n=Apple%20TV")

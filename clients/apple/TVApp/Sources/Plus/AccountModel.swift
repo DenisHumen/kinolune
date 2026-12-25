@@ -322,10 +322,17 @@ final class AccountModel: ObservableObject {
         return fresh.token
     }
 
-    func cloudNews() async throws -> AsyncThrowingStream<Int64, Error> {
+    func cloudNews(peer: String?) async throws -> AsyncThrowingStream<CloudEvent, Error> {
         let service = try await cloudToken()
         guard let backend, let account else { throw AccountError(code: "not_configured") }
-        return try await backend.syncEvents(service, proof: proof(for: account.id))
+        return try await backend.syncEvents(service, peer: peer, proof: proof(for: account.id))
+    }
+
+    /// SUB-039: a sealed frame of the remote for devices away from home.
+    func postRemote(_ body: Data) async throws {
+        let service = try await cloudToken()
+        guard let backend, let account else { throw AccountError(code: "not_configured") }
+        try await backend.postRemote(service, body: body, proof: proof(for: account.id))
     }
 
     /// The cloud refused the account: ask the backend what happened.
