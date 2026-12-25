@@ -1,11 +1,10 @@
 # Политика конфиденциальности / Privacy Policy
 
-> Черновик для LEGAL-007 · версия 4 · 2026-12-25 (у проекта есть сервер Kinolune+, §5 и §10; счётчик установок — §5.1). Вступает в силу с первой публичной сборки.
-> «project_alpha» — рабочее название. После DEC-004 его заменят на итоговое имя приложения и NAS-ОС.
+> Версия 5 · 2026-12-25 (LEGAL-007): аккаунт Kinolune и что хранит наш сервер — §5.2, счётчик установок — §5.1. Действует для сборок, в которых есть вход в аккаунт (с 0.1.0-alpha.31).
 > Ответы для анкет App Store и Google Play: [store-privacy.md](store-privacy.md).
 > **Это не юридическая консультация.** Перед публикацией в сторах текст стоит показать юристу.
 >
-> *English version below — [jump to English](#english).*
+> *English version below — [jump to English](#english). Українською про акаунт і лічильник — [нижче](#ukrainian).*
 
 ---
 
@@ -13,15 +12,16 @@
 
 ### 1. Коротко
 
-- **Мы не собираем ваши данные.** В сегодняшних сборках нет связи с серверами проекта и учётных записей, а рекламы и трекинга нет ни в каких. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
-- Единственное, что приложение и ваш медиасервер сами сообщают проекту, — **обезличенный счётчик установок** раз в день. Он есть только в сборках, которые знают адрес нашего сервера, о нём предупреждают до первой отправки, и он выключается (§5.1). Сегодня таких сборок нет.
+- **Мы не знаем, что вы смотрите.** Разработчики Kinolune не получают и не видят вашу медиатеку, историю просмотров, поисковые запросы и пароли. Рекламы и трекинга нет.
+- **Аккаунт необязателен.** Всё на ваших устройствах и вашем сервере работает без него. Если вы вошли, наш сервер хранит вашу почту, номер аккаунта, даты входа и список устройств — всё перечислено в §5.2. Удалить всё это можно в приложении.
+- Без входа приложение и ваш медиасервер сообщают проекту только одно — **обезличенный счётчик установок** раз в день. О нём предупреждают до первой отправки, и он выключается (§5.1).
 - Всё хранится **на ваших устройствах**: в приложении, на вашем медиасервере или NAS, в ваших сетевых папках.
 - Чтобы найти обложки, описания, субтитры и тексты песен, приложение **само обращается к публичным сервисам** (TMDB, AniList и др.). Эти сервисы видят ваш IP-адрес и сам запрос. Их список — в §4.
 - Отчёты о сбоях сохраняются **только если вы это включили**. Отправить отчёт можете **только вы, вручную**.
 
 ### 2. К чему относится политика
 
-К приложениям project_alpha на всех платформах: iOS, iPadOS, tvOS, macOS, Android, Android TV, Windows, Linux, а также к медиасерверу project_alpha и NAS-ОС на его основе. Все они — свободное ПО под лицензией MPL-2.0. Исходный код открыт: <https://github.com/DenisHumen/kinolune>, и любое утверждение этой политики можно проверить по коду.
+К приложениям Kinolune на всех платформах: iOS, iPadOS, tvOS, macOS, Android, Android TV, Windows, Linux, а также к медиасерверу Kinolune и NAS-ОС на его основе. Все они — свободное ПО под лицензией MPL-2.0. Исходный код открыт: <https://github.com/DenisHumen/kinolune>, и любое утверждение этой политики можно проверить по коду.
 
 Политика не относится к сторонним сервисам, к которым обращается приложение (§4), к магазинам приложений (Apple, Google, Microsoft) и к сайтам площадок пожертвований. У каждого из них своя политика.
 
@@ -78,7 +78,7 @@
 
 **Проверка обновлений** (только сборки с GitHub, не из магазинов): раз в сутки и по кнопке «Проверить обновления» приложение напрямую с устройства читает подписанный список выпусков своего канала на сайте проекта (GitHub Pages, `…github.io/kinolune/updates/`), а описание найденного выпуска — у `api.github.com` (пока на сайте нет списка канала — и сам список выпусков). Запросы содержат только User-Agent `Kinolune` — без аккаунта, токена, cookie, версии приложения и идентификаторов устройства; файл обновления скачивается с GitHub так же. Ежедневную проверку можно выключить: «Настройки → О программе → Обновления → Проверять обновления раз в день».
 
-Синхронизация между **вашими** устройствами идёт напрямую по локальной сети (обнаружение через mDNS), через вашу сетевую папку (служебные файлы `.project_alpha/state/`) или через ваш собственный сервер. Проект при этом ничего не получает.
+Синхронизация между **вашими** устройствами идёт напрямую по локальной сети (обнаружение через mDNS), через вашу сетевую папку (служебные файлы `.Kinolune/state/`) или через ваш собственный сервер. Проект при этом ничего не получает.
 
 ### 5. Чего мы не делаем
 
@@ -87,7 +87,7 @@
 - Не продаём и не передаём ваши данные.
 - Не требуем учётную запись: всё, что работает на ваших устройствах и вашем сервере, работает без неё.
 
-**Kinolune+.** У проекта есть свой сервер для будущей подписки Kinolune+. Сегодняшние сборки к нему не обращаются, войти в аккаунт в них нельзя. Когда подписка появится, на сервере будут данные тех, кто сам вошёл в аккаунт. До этого в политике появится раздел о том, что именно хранится, зачем, сколько и как это удалить.
+Сборки, которые вы собрали сами, и сборки F-Droid не знают адреса нашего сервера: в них нет ни счётчика (§5.1), ни аккаунта (§5.2).
 
 ### 5.1. Счётчик установок
 
@@ -108,6 +108,31 @@
 - **Медиасервер** ничего не отправляет, пока его администратор не ответит на веб-странице сервера, в мастере настройки или на главной: там написано, что уходит, и стоит галочка «Учитывать этот сервер» (по умолчанию включена). Если сервер настроен только через приложение и веб-страницу никто не открывал, отметок нет.
 - Выключить счётчик сервера можно той же галочкой, переменной `ALPHA_MEDIA_INSTALL_COUNT=off` или строкой `install_count = false` в разделе `[stats]` файла настроек.
 - В сборках без адреса нашего сервера счётчика нет вовсе, как и этих пунктов в приложении и на странице сервера.
+
+### 5.2. Аккаунт Kinolune
+
+Аккаунт бесплатный и нужен только тем, кому он полезен: на него активируют подарочные коды Kinolune+, и он один на все ваши устройства. Пароля у нас нет: вы входите через Google (позже — и через Apple) в своём браузере, приложение ваш пароль не видит.
+
+Когда вы открываете экран входа, приложение спрашивает сервер, какие способы входа есть. В этом запросе о вас ничего нет.
+
+Что хранит сервер, когда вы вошли:
+
+| Что | Зачем | Сколько |
+|---|---|---|
+| Номер аккаунта (случайный), дата создания и второй случайный номер — для магазинов | Связать ваш вход и устройства; второй номер называют магазину при покупке Kinolune+, чтобы она попала к вам | Пока есть аккаунт |
+| Через кого вы вошли (Google или Apple), ваш номер у них, **почта**, даты первого и последнего входа | Узнать вас при следующем входе, ответить на письмо в поддержку | Пока есть аккаунт |
+| Вход: отпечаток ключа сеанса, когда начат и до какого числа | Держать вас в аккаунте | До выхода или 30 дней без использования |
+| Устройства: открытый ключ, платформа (например, `windows`), даты | Отличать ваши устройства, чтобы чужое не выдало себя за них | Пока устройство в аккаунте |
+| Kinolune+: до какого числа и откуда (подарок, магазин) | Знать, что вам доступно | Пока есть аккаунт |
+
+- От Google мы просим только подтверждение входа и адрес почты (`openid`, `email`). Имя, фото, контакты, Диск и YouTube не запрашиваем и не получаем. Эти данные служат только для входа и поддержки: мы их не продаём, не передаём, не используем для рекламы и не обучаем на них ИИ.
+- IP-адрес сервер видит, как при любом запросе. Для защиты от перебора он до суток хранит отпечаток адреса, сделанный с секретным ключом. Ключа в базе нет, и по одной базе адрес не восстановить; сам адрес не записывается.
+- Если у аккаунта есть Kinolune+ и вы **сами включили** облачную синхронизацию, её данные зашифрованы на вашем устройстве ключом, которого у нас нет: мы видим размер и время. С Kinolune+ своими устройствами можно управлять и вне дома: сервер знает, какие из них сейчас на связи, передаёт им зашифрованные команды и не хранит их. Адрес для уведомлений есть на сервере, только пока действует Kinolune+; когда она кончается, адрес удаляется в течение часа.
+- Заблокированный за нарушения аккаунт хранит причину и срок блокировки; отпечаток входа остаётся до её конца, даже если аккаунт удалить.
+- Наша команда ведёт журнал своих действий: кто и когда открывал карточку аккаунта или что-то в нём менял. В выгрузку журнал не входит. При удалении аккаунта его номер из журнала стирается.
+- Сервер арендован в Европейском союзе. Резервные копии базы хранятся до 31 дня.
+
+**Выгрузить и удалить.** «Настройки → Аккаунт Kinolune → Выгрузить мои данные» сохраняет всё перечисленное файлом. «Удалить аккаунт» там же стирает это с сервера сразу, а из резервных копий — не позже чем через 31 день. Медиатека, профили и прогресс на ваших устройствах остаются. Доступ Kinolune можно отозвать и у Google: <https://myaccount.google.com/connections>.
 
 ### 6. Отчёты о сбоях и диагностика
 
@@ -130,7 +155,7 @@
 
 ### 10. Ваши права
 
-В сегодняшних сборках мы не обрабатываем ваши персональные данные, поэтому запросы на доступ, исправление или удаление к проекту обычно неприменимы: все данные у вас, и вы управляете ими сами (§3). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису. С появлением аккаунтов Kinolune+ (§5) этот раздел изменится.
+Без аккаунта у нас нет ваших персональных данных: всё у вас, и вы управляете этим сами (§3). С аккаунтом получить свои данные и удалить их можно в приложении в любой момент (§5.2); если войти не получается, напишите нам (§12). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису.
 
 ### 11. Изменения
 
@@ -150,15 +175,16 @@
 
 ### 1. Summary
 
-- **We do not collect your data.** Today's builds have no connection to project servers and no accounts, and no build has ads or tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
-- The only thing the app and your media server themselves tell the project is an **anonymous install count** once a day. It exists only in builds that know our server's address, you are told before the first one is sent, and you can turn it off (§5.1). There are no such builds today.
+- **We do not know what you watch.** The Kinolune developers never receive or see your library, watch history, searches or passwords. There are no ads and no tracking.
+- **An account is optional.** Everything on your devices and your own server works without one. If you sign in, our server keeps your email, an account number, the dates of signing in and the list of your devices; §5.2 names all of it. You can delete all of it in the app.
+- Without signing in, the app and your media server tell the project one thing only: an **anonymous install count** once a day. You are told before the first one is sent, and you can turn it off (§5.1).
 - Everything stays **on your devices**: in the app, on your own media server or NAS, in your own network shares.
 - To fetch artwork, descriptions, subtitles and lyrics, the app **contacts public services directly** (TMDB, AniList, etc.). Those services see your IP address and the request itself; see §4.
 - Crash reports are stored **only if you turn them on**, and are sent **only by you, manually**.
 
 ### 2. Scope
 
-This policy covers the project_alpha apps on all platforms (iOS, iPadOS, tvOS, macOS, Android, Android TV, Windows, Linux), the project_alpha media server and the NAS OS built on it. All of them are free software under MPL-2.0. The source code is public at <https://github.com/DenisHumen/kinolune>, so every statement here can be verified against the code.
+This policy covers the Kinolune apps on all platforms (iOS, iPadOS, tvOS, macOS, Android, Android TV, Windows, Linux), the Kinolune media server and the NAS OS built on it. All of them are free software under MPL-2.0. The source code is public at <https://github.com/DenisHumen/kinolune>, so every statement here can be verified against the code.
 
 It does not cover the third-party services the app contacts (§4), app stores (Apple, Google, Microsoft) or donation platforms. Each has its own policy.
 
@@ -215,7 +241,7 @@ Requests go **from your device or your own server straight to the service**, nev
 
 **Update checks** (GitHub builds only, not store builds): once a day and when you press "Check for updates" the app reads the signed release list of its channel from the project site (GitHub Pages, `…github.io/kinolune/updates/`) and the notes of a found release from `api.github.com` (and, while the site has no list for the channel yet, the list itself), straight from your device. The requests carry only the User-Agent `Kinolune` — no account, token, cookie, app version or device identifier; an update file is downloaded from GitHub the same way. You can turn the daily check off: Settings → About → Updates → "Check for updates once a day".
 
-Sync between **your own** devices goes directly over your local network (mDNS discovery), through your network share (`.project_alpha/state/` files) or through your own server. The project receives nothing.
+Sync between **your own** devices goes directly over your local network (mDNS discovery), through your network share (`.Kinolune/state/` files) or through your own server. The project receives nothing.
 
 ### 5. What we do not do
 
@@ -224,7 +250,7 @@ Sync between **your own** devices goes directly over your local network (mDNS di
 - No selling or sharing of your data.
 - No account is required: everything that runs on your devices and your own server works without one.
 
-**Kinolune+.** The project has its own server for the future Kinolune+ subscription. Today's builds do not contact it, and you cannot sign in to an account in them. Once the subscription is available, the server will hold data of people who chose to sign in. Before that, this policy will get a section on what is stored, why, for how long and how to delete it.
+Builds you made yourself and F-Droid builds do not know our server's address: they have neither the count (§5.1) nor the account (§5.2).
 
 ### 5.1. Install count
 
@@ -245,6 +271,31 @@ There is nothing else in it: no device name, no account, nothing about your libr
 - The **media server** sends nothing until its administrator answers on the server's web page, in the setup or on the home page: it says what is sent and has a "Count this server" box (on by default). If the server was set up only through the app and nobody opened its web page, no marks are sent.
 - You can turn the server's count off with the same box, with `ALPHA_MEDIA_INSTALL_COUNT=off`, or with `install_count = false` in the `[stats]` section of its configuration file.
 - Builds without our server's address have no counter at all, and no such setting in the app or on the server's page.
+
+### 5.2. The Kinolune account
+
+The account is free and only for those who have a use for it: Kinolune+ gift codes are added to it, and it is one for all your devices. We have no password of yours: you sign in with Google (later with Apple too) in your own browser, and the app never sees your password.
+
+When you open the sign-in screen, the app asks the server which ways to sign in it offers. That request says nothing about you.
+
+What the server keeps once you have signed in:
+
+| What | Why | How long |
+|---|---|---|
+| An account number (random), the date it was made, and a second random number for stores | To tie your sign-in and devices together; the second one is told to a store when you buy Kinolune+, so that the purchase reaches you | As long as the account exists |
+| Who you signed in with (Google or Apple), your number there, your **email**, the dates of the first and the last sign-in | To know you the next time, to answer a support request | As long as the account exists |
+| The sign-in: a fingerprint of the session key, when it began and when it ends | To keep you signed in | Until you sign out, or 30 days without use |
+| Devices: a public key, the platform (for example `windows`), dates | To tell your devices from someone else's | As long as the device is on the account |
+| Kinolune+: until when and where from (a gift, a store) | To know what you may use | As long as the account exists |
+
+- We ask Google only to confirm the sign-in and for your email address (`openid`, `email`). We do not ask for or receive your name, photo, contacts, Drive or YouTube. This data serves the sign-in and support only: we do not sell it, share it, use it for ads or train AI on it.
+- The server sees an IP address, as with any request. Against brute force it keeps a fingerprint of it, made with a secret key, for up to a day. The key is not in the database, and the database alone does not give the address back; the address itself is not written down.
+- If the account has Kinolune+ and you **turned on** cloud sync yourself, its data is encrypted on your device with a key we do not have: we see its size and time. With Kinolune+ you can also control your own devices away from home: the server knows which of them are connected now, hands encrypted commands to them and does not keep these. An address for notifications is on the server only while Kinolune+ lasts; when it ends, the address is deleted within an hour.
+- An account banned for abuse keeps the reason and the end of the ban; a fingerprint of the sign-in stays until then, even if the account is deleted.
+- Our team keeps a journal of what it does: who opened the card of an account, or changed something in it, and when. The journal is not part of the export. When the account is deleted, its number is erased from the journal.
+- The server is rented in the European Union. Backups of the database are kept for up to 31 days.
+
+**Export and delete.** Settings → Kinolune account → "Export my data" saves everything listed here as a file. "Delete account" in the same place erases it from the server at once and from the backups within 31 days. The library, profiles and progress on your devices stay. You can also take Kinolune's access back at Google: <https://myaccount.google.com/connections>.
 
 ### 6. Crash reports and diagnostics
 
@@ -267,7 +318,7 @@ Secrets are kept in OS secure storage (§3). Requests to external services use H
 
 ### 10. Your rights
 
-In today's builds we do not process your personal data, so access, correction or deletion requests to the project generally do not apply: all data is with you, and you control it (§3). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service. This section will change once Kinolune+ accounts (§5) are available.
+Without an account we have no personal data of yours: everything is with you, and you control it (§3). With an account you can get your data and delete it in the app at any time (§5.2); if you cannot sign in, write to us (§12). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service.
 
 ### 11. Changes
 
@@ -278,3 +329,21 @@ This policy changes only through a public pull request in the repository, and it
 - Questions: [GitHub Issues](https://github.com/DenisHumen/kinolune/issues).
 - Vulnerabilities and private reports: [Private Vulnerability Reporting](https://github.com/DenisHumen/kinolune/security/advisories/new).
 - Privacy contact email: *to be added by the owner before store submission (Google Play requires a contact).*
+
+---
+
+<a id="ukrainian"></a>
+
+## Українською: акаунт і лічильник установок
+
+Повний текст політики — російською та англійською вище. Тут — усе, що стосується нашого сервера.
+
+- **Ми не знаємо, що ви дивитеся.** Медіатека, історія переглядів, пошук і паролі до нас не потрапляють. Реклами й трекінгу немає.
+- **Обліковий запис необов'язковий і безкоштовний.** Усе на ваших пристроях і вашому сервері працює без нього. Вхід — через Google (згодом і через Apple) у вашому браузері; пароля ми не бачимо.
+- **Що зберігає сервер, коли ви увійшли:** випадковий номер облікового запису, дату створення та другий випадковий номер — для магазинів; через кого ви увійшли, ваш номер там, **пошту**, дати першого й останнього входу; відбиток ключа сеансу, його початок і строк (до виходу або 30 днів без використання); пристрої — відкритий ключ, платформа, дати; до якого числа діє Kinolune+ і звідки вона. Від Google ми просимо лише підтвердження входу й адресу пошти (`openid`, `email`). Ці дані ми не продаємо, не передаємо, не використовуємо для реклами й не навчаємо на них ШІ.
+- **IP-адресу** сервер бачить, як за будь-якого запиту; для захисту від перебору до доби зберігає її відбиток, зроблений із секретним ключем. Ключа в базі немає, і за самою базою адресу не відновити; сама адреса не записується.
+- **Kinolune+.** Хмарна синхронізація вмикається лише вами, її дані зашифровані ключем, якого в нас немає. Своїми пристроями можна керувати й поза домом: сервер знає, які з них зараз на зв'язку, передає їм зашифровані команди й не зберігає їх. Адреса для сповіщень є на сервері, лише поки діє Kinolune+; коли вона закінчується, адресу видаляють протягом години.
+- **Вивантажити й видалити:** «Налаштування → Обліковий запис Kinolune». Видалення стирає все із сервера одразу, з резервних копій — не пізніше ніж за 31 день. Дані на ваших пристроях залишаються. Відбиток входу заблокованого облікового запису залишається до кінця блокування. Сервер орендовано в Європейському Союзі.
+- **Журнал команди.** Ми записуємо, хто з нас і коли відкривав картку облікового запису або щось у ньому змінював. До вивантаження журнал не входить; після видалення облікового запису його номер із журналу стирається.
+- **Лічильник установок.** Раз на день застосунок і медіасервер повідомляють: тип, платформа, версія, випадкове число на один день і чи це перша позначка. Застосунок попереджає про це до першого надсилання; вимкнути — «Налаштування → Конфіденційність».
+- У збірках, які ви зібрали самі, та у збірках F-Droid немає ні облікового запису, ні лічильника.

@@ -256,6 +256,7 @@
 | [NNNN](NNNN-store-demo-library.md) | Демо-медиатека играет встроенный ролик CC BY, который `tools/demo/clips.py` готовит перед сборкой для стора | Предложен | PKG-013 |
 | [NNNN](NNNN-trailer-end-refused-and-press.md) | Трейлер закрывается сам, недоступный ролик сменяется следующим, ссылки — только по нажатию | Принят | UI-036 |
 | [NNNN](NNNN-title-translator-own-inference.md) | Переводчик названий ru/uk → en: свой вывод модели на Rust (`pa-translate`), модели Firefox Translations с CDN Mozilla с закреплённым SHA-256; уточняет ADR-0238 | Принят | META-041 |
+| [NNNN](NNNN-server-from-nothing-and-safe-update.md) | Сервер с нуля одной командой: Docker из его репозитория, копия данных до обновления и возврат прежнего сервера; уточняет ADR-0190 и ADR-0248 | Предложено | SRV-027 |
 | [NNNN](NNNN-watch-remote-through-the-phone.md) | Пульт на Apple Watch — через iPhone (WatchConnectivity) в сессию `remote`; команды `next` и `take`; часы встраиваются отдельным шагом; visionOS — с iPad-приложения | Принят | EXT-001, EXT-002 |
 | [NNNN](NNNN-watch-library.md) | Медиатека на Apple Watch — страницами с iPhone; фильм на другом устройстве открывается по ключу тайтла (`open`, `answer`); с App Lock или PIN часы ничего не хранят | Предложен | EXT-005 |
 | [NNNN](NNNN-watch-notices.md) | Уведомления на Apple Watch — локальные, кнопки выполняет iPhone в работающем движке; виджет «сейчас играет» читает запись приложения часов и стареет сам | Предложен | EXT-003 |

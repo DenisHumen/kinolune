@@ -13,7 +13,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show Listenable;
+import 'package:flutter/foundation.dart' show Listenable, debugPrint;
 
 import '../twitch/live_notifications.dart' show LiveAlertInfo;
 import 'in_app_notices.dart';
@@ -179,6 +179,7 @@ class PushAccountWatch {
     required this.accountId,
     required this.deviceId,
     required this.start,
+    this.stop,
   }) {
     account.addListener(check);
   }
@@ -188,12 +189,18 @@ class PushAccountWatch {
   final String? Function() accountId;
   final String? Function() deviceId;
   final void Function() start;
+
+  /// [accountId] became null after a [start]: signed out, or Kinolune+ with
+  /// pushes ended and the backend must not keep the address (SUB-040).
+  final void Function()? stop;
   (String, String)? _started;
 
   void check() {
     final a = accountId();
     if (a == null) {
+      final was = _started;
       _started = null;
+      if (was != null) stop?.call();
       return;
     }
     final d = deviceId();
@@ -216,6 +223,18 @@ class PushRegistrar {
   /// The addresses given out so far: signing out takes them back.
   Iterable<PushAddress> get known => _known;
   final _known = <PushAddress>{};
+
+  /// Asks the backend to forget the addresses given out. One it refuses does
+  /// not keep the others there.
+  Future<void> takeBack(Future<void> Function(PushAddress address) drop) async {
+    for (final a in [..._known]) {
+      try {
+        await drop(a);
+      } catch (e) {
+        debugPrint('Push address not taken back: $e');
+      }
+    }
+  }
 
   void start() {
     _subs
