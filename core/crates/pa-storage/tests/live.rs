@@ -13,7 +13,7 @@ use common::{Env, exists, wait_until};
 use pa_jobs::{
     JobContext, JobId, JobState, NewJob, PauseReason, RunOutcome, priority, serde_json::json,
 };
-use pa_storage::{LiveReserve, StorageManager, wait};
+use pa_storage::{Fit, LiveReserve, StorageConfig, StorageManager, wait};
 
 const DOWNLOAD: &str = "offline_copy";
 const LIVE: &str = "twitch_live_record";
@@ -70,6 +70,29 @@ fn hard_reserve_is_a_share_of_the_reserve_with_a_cap() {
         max_bytes: u64::MAX,
     };
     assert_eq!(all.of(7), 7);
+}
+
+/// BUG-357: the 10 GB bound of the app moves where downloads stop, not
+/// where a recording does.
+#[test]
+fn the_bound_of_the_app_does_not_move_the_end_of_a_recording() {
+    const GB: u64 = 1_000_000_000;
+    let env = |total, config| Env::with_config(total, config, |t| t.reserve_percent(5.0));
+    for total in [32 * GB, 128 * GB, 200 * GB, 256 * GB, 2000 * GB] {
+        let hard = |config| env(total, config).storage.usage().unwrap()[0].hard_reserve;
+        assert_eq!(hard(StorageConfig::app()), hard(StorageConfig::default()));
+    }
+    let app = env(2000 * GB, StorageConfig::app());
+    app.fs.set_external(&app.volume, 1997 * GB);
+    assert_eq!(
+        app.storage.check_fit("dl", 1),
+        Fit::NotNow(wait::DISK_RESERVE)
+    );
+    let rec = app.queue.enqueue(&live()).unwrap();
+    let hold = Arc::new(AtomicBool::new(false));
+    register(&app, LIVE, hold);
+    app.queue.tick().unwrap();
+    assert_ne!(state(&app, rec), JobState::WaitingResources);
 }
 
 #[test]
