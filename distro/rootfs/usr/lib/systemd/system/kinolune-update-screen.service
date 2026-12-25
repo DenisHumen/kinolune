@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-043: an update of the system is put in place while the computer goes down
+# (ostree-finalize-staged). The start screen shows how far it is instead of a moon that only
+# goes dim, so that nobody pulls the plug.
+[Unit]
+Description=Progress of the system update on the screen
+DefaultDependencies=no
+ConditionPathExists=/run/ostree/staged-deployment
+ConditionPathExists=!/run/ostree/staged-deployment-locked
+ConditionKernelCommandLine=!plymouth.enable=0
+After=plymouth-reboot.service plymouth-poweroff.service
+
+[Service]
+Type=exec
+Environment=LANG=C.UTF-8
+EnvironmentFile=-/etc/locale.conf
+ExecStart=/usr/libexec/alpha/kinolune-update-screen
+
+[Install]
+WantedBy=reboot.target poweroff.target

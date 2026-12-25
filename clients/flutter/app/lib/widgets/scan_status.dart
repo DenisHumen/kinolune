@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
+import 'thing_row.dart';
+import 'k_waiting.dart';
 
 /// Human name of a metadata provider.
 String providerName(String provider) => switch (provider) {
@@ -70,58 +72,63 @@ String scanStatusText(AppLocalizations l, ScanProgress p) {
 /// while the step has no count yet.
 double? scanFraction(ScanProgress p) {
   final total = p.total ?? 0;
-  if (total <= 0) return null;
+  // Nothing done yet: a ring that turns, not an empty one.
+  if (total <= 0 || p.processed <= 0) return null;
   return (p.processed / total).clamp(0.0, 1.0);
 }
 
-/// The bar and the line of a running scan.
+/// The ring and the line of a running scan.
 class ScanStatusView extends StatelessWidget {
   const ScanStatusView({super.key, required this.progress, this.dense = false});
 
   final ScanProgress progress;
 
-  /// Small text under a thin bar (sidebar).
+  /// Small text beside a small ring (sidebar).
   final bool dense;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final theme = Theme.of(context).textTheme;
     final wait = scanWaitText(l, progress);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+    final style = dense ? theme.labelSmall : rowDetailStyle(context);
+    final fraction = scanFraction(progress);
+    // The ring of everything on its way (DSN-054), the step beside it.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: scanFraction(progress),
-            minHeight: dense ? 4 : 6,
+        KWaiting(
+          key: const ValueKey('scan-ring'),
+          size: dense ? 20 : 30,
+          progress: fraction,
+        ),
+        SizedBox(width: dense ? 9 : 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                scanStepText(l, progress),
+                key: const ValueKey('scan-step'),
+                style: style,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (wait != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(
+                    wait,
+                    key: const ValueKey('scan-wait'),
+                    style: style?.copyWith(color: KColors.textPrimary),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          scanStepText(l, progress),
-          key: const ValueKey('scan-step'),
-          style: dense ? theme.textTheme.labelSmall : theme.textTheme.bodySmall,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        if (wait != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              wait,
-              key: const ValueKey('scan-wait'),
-              style:
-                  (dense
-                          ? theme.textTheme.labelSmall
-                          : theme.textTheme.bodySmall)
-                      ?.copyWith(color: KColors.accentSoft),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
       ],
     );
   }

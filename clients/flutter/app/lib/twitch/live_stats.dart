@@ -17,6 +17,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -77,7 +78,20 @@ class _Entry extends ChangeNotifier implements LiveStatsEntry {
     final changed = !known || _value != s;
     known = true;
     _value = s;
-    if (changed) notifyListeners();
+    if (changed) _tell();
+  }
+
+  /// A page that is being built may bring a newer listing than the one a
+  /// count already on screen shows (the same channel twice on a page): that
+  /// count follows after the frame.
+  void _tell() {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      return notifyListeners();
+    }
+    scheduler.addPostFrameCallback((_) {
+      if (!detached) notifyListeners();
+    });
   }
 }
 

@@ -240,7 +240,9 @@ void main() {
         how = 'not found on the LAN, by address';
         await t.tap(find.byKey(const ValueKey('onboarding-address')));
         await t.idle(800);
-        await t.tap(find.text(l.sourcesTypeSmb));
+        await t.tap(find.byKey(const ValueKey('source-place-network')));
+        await t.idle(800);
+        await t.tap(find.byKey(const ValueKey('source-kind-smb')));
       }
       await t.idle(1500);
       await t.shot('smb-dialog');

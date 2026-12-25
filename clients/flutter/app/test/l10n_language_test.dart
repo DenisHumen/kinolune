@@ -64,8 +64,11 @@ void main() {
     expect(lib.metadataLanguage, 'ru-RU');
     // DSN-029: in the «interface» group of Settings.
     await openSettingsGroup(tester, 'interface');
-    await showClear(tester, find.text('English'));
+    final row = find.byKey(const ValueKey('settings-language'));
+    await showClear(tester, row);
     await settle(tester, 4);
+    await tester.tap(row);
+    await settle(tester, 6);
     await tester.tap(find.text('English'));
     await settle(tester, 4);
     expect(find.text('Settings'), findsWidgets);
@@ -73,8 +76,11 @@ void main() {
     expect(lib.metadataLanguage, 'en-US');
     // Back to the system language (UI-016: sections follow Language, so it
     // is not at the end of the scroll any more).
-    await showClear(tester, find.text('System default'));
+    await settle(tester, 6);
+    await showClear(tester, row);
     await settle(tester, 4);
+    await tester.tap(row);
+    await settle(tester, 6);
     await tester.tap(find.text('System default'));
     await settle(tester, 4);
     expect(find.text('Настройки'), findsWidgets);

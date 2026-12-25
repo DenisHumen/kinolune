@@ -21,6 +21,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/media_delete_ui.dart';
 import 'package:kinolune/screens/music/album_menu.dart';
+import 'package:kinolune/screens/music/music_pages.dart' show AlbumScreen;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,7 +68,7 @@ Future<void> _pumpLibrary(WidgetTester t, AppServices s, _Device d) async {
   setSurface(t, d.size, dpr: d.dpr);
   await t.pumpWidget(testApp(s, formFactor: d.ff, section: Section.music));
   await settle(t, 8);
-  await _tap(t, _key('music-tab-library'));
+  await _tap(t, _key('music-section-albums'));
 }
 
 /// The ids of the album's tracks in the library.
@@ -157,6 +158,8 @@ void main() {
       final ids = await _trackIds(lib);
       await _pumpLibrary(t, s, d);
       await _tap(t, find.text(_album));
+      // DSN-054: last and red in the «•••» of the page.
+      await _tap(t, _key('detail-more'));
       expect(find.byKey(albumDeleteKey), findsOneWidget);
       expect(find.text(l.libraryDeleteAlbum), findsOneWidget);
       await _tap(t, find.byKey(albumDeleteKey));
@@ -166,7 +169,7 @@ void main() {
       expect(lib.deleteCalls.single.$2, true);
       expect(find.text(l.libraryDeleteDone), findsOneWidget);
       // The page of the gone album closed.
-      expect(find.byKey(albumDeleteKey), findsNothing);
+      expect(find.byType(AlbumScreen), findsNothing);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
@@ -212,7 +215,11 @@ void main() {
       await settle(t, 6);
     }
     await _tap(t, find.text(_album));
+    await _tap(t, _key('detail-more'));
+    expect(_key('music-more-queue'), findsOneWidget);
     expect(find.byKey(albumDeleteKey), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 8);
     final row = _key('track-${ids.last}');
     await showClear(t, row);
     await settle(t, 2);
@@ -285,7 +292,11 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
     await _tap(t, find.text(_album));
+    await _tap(t, _key('detail-more'));
+    expect(_key('music-more-queue'), findsOneWidget);
     expect(find.byKey(albumDeleteKey), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 8);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

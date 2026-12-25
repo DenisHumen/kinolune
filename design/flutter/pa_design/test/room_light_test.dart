@@ -183,4 +183,35 @@ void main() {
     expect(under(const Color(0xFF8A8A8A)),
         lessThan(under(const Color(0xFFB07A40)) * .85));
   });
+
+  testWidgets('a small lamp: round, never over the ceiling, gone at the edge',
+      (t) async {
+    const ceiling = .02;
+    late Uint8List px;
+    await t.runAsync(() async {
+      final f = await PaRoomField.lamp(const Color(0xFF6A86D8), 1, ceiling);
+      px = (await f!.image.toByteData())!.buffer.asUint8List();
+    });
+    double at(double u, double v) {
+      const a = PaRoomField.area;
+      final x = ((u - a.left) / a.width * PaRoomField.width).floor();
+      final y = ((v - a.top) / a.height * PaRoomField.height).floor();
+      final p = (y.clamp(0, PaRoomField.height - 1) * PaRoomField.width +
+              x.clamp(0, PaRoomField.width - 1)) *
+          4;
+      double lin(int i) => math
+          .pow(math.pow(px[p + i] / 255, 2) * PaRoomField.scale, 2.2)
+          .toDouble();
+      return .2126 * lin(0) + .7152 * lin(1) + .0722 * lin(2);
+    }
+
+    expect(at(.5, .5), lessThanOrEqualTo(ceiling * 1.02));
+    expect(at(.5, .5), greaterThan(ceiling * .6));
+    // As far to the side as down: the same light.
+    expect(at(1.1, .5), closeTo(at(.5, 1.1), ceiling * .05));
+    expect(at(.5, 1.1), lessThan(at(.5, .8)));
+    for (final edge in [at(-.7, .5), at(1.7, .5), at(.5, -1), at(.5, 2.2)]) {
+      expect(edge, lessThan(1e-5));
+    }
+  });
 }

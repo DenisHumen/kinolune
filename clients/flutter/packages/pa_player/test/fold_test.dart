@@ -155,9 +155,12 @@ void main() {
     expect(_rect(t, 'np-title').top, greaterThanOrEqualTo(_laptop.bottom));
     expect(_rect(t, 'np-play').top, greaterThanOrEqualTo(_laptop.bottom));
 
-    // The queue is the same one on the wide page: its History tab stays.
-    await t.ensureVisible(find.byKey(const ValueKey('np-tab-history')));
-    await t.pump(const Duration(milliseconds: 500));
+    // The queue opens over the fold. It is the same one on every page: its
+    // History tab stays.
+    await t.tap(find.byKey(const ValueKey('np-show-queue')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+    expect(_rect(t, 'np-tab-history').bottom, lessThanOrEqualTo(_laptop.top));
     await t.tap(find.byKey(const ValueKey('np-tab-history')));
     await t.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('np-history')), findsOneWidget);
@@ -166,17 +169,17 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('np-history')), findsOneWidget);
-    expect(_rect(t, 'np-title').right, lessThanOrEqualTo(_book.left));
-    expect(_rect(t, 'np-play').right, lessThanOrEqualTo(_book.left));
-    expect(_rect(t, 'np-tab-history').left, greaterThanOrEqualTo(_book.right));
+    expect(_rect(t, 'np-title').left, greaterThanOrEqualTo(_book.right));
+    expect(_rect(t, 'np-play').left, greaterThanOrEqualTo(_book.right));
+    expect(_rect(t, 'np-tab-history').right, lessThanOrEqualTo(_book.left));
 
     // The camera at the side leaves less than 900 px.
     t.view.padding = const FakeViewPadding(left: 59);
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
-    expect(_rect(t, 'np-title').right, lessThanOrEqualTo(_book.left));
-    expect(_rect(t, 'np-play').right, lessThanOrEqualTo(_book.left));
-    expect(_rect(t, 'np-tab-history').left, greaterThanOrEqualTo(_book.right));
+    expect(_rect(t, 'np-title').left, greaterThanOrEqualTo(_book.right));
+    expect(_rect(t, 'np-play').left, greaterThanOrEqualTo(_book.right));
+    expect(_rect(t, 'np-tab-history').right, lessThanOrEqualTo(_book.left));
     await _close(t);
   }, variant: _iOS);
 }

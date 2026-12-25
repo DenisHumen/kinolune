@@ -23,6 +23,7 @@ import 'package:kinolune/twitch/live_notifications_platform.dart'
     show liveNotificationId;
 import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:kinolune/screens/detail_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -306,12 +307,13 @@ void main() {
     await settle(t, 10);
     final bell = find.byKey(const ValueKey('twitch-channel-notify'));
     expect(bell, findsOneWidget);
-    expect(find.text('Live alerts on'), findsOneWidget);
+    String said() => t.widget<DetailRoundButton>(bell).label;
+    expect(said(), 'Live alerts on');
     await t.ensureVisible(bell);
     await t.tap(bell);
     await settle(t, 4);
     expect(services.twitch.notifyOf(channel.login), isFalse);
-    expect(find.text('Live alerts off'), findsOneWidget);
+    expect(said(), 'Live alerts off');
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

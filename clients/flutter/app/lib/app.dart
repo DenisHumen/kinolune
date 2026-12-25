@@ -52,6 +52,7 @@ import 'platform/window_controls.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
+import 'screens/music/player_covers.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
@@ -205,6 +206,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     super.initState();
     _gamepad?.start();
     registerAppLicenses();
+    usePlayerCovers();
     _lifecycle;
     _noticeFeeds.start();
     _sessionCover.start();

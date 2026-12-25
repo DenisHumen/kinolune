@@ -1152,7 +1152,9 @@ void main() {
       expect(_focusIn(t, 'twitch-history-person-moss_lantern'), isTrue);
       await pressKey(t, LogicalKeyboardKey.arrowUp);
       expect(_focusIn(t, 'twitch-history-search'), isTrue);
+      // «Back» is over the field, the settings at the end of its row.
       await pressKey(t, LogicalKeyboardKey.arrowUp);
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
       expect(_focusIn(t, 'twitch-history-settings'), isTrue);
       await pressKey(t, LogicalKeyboardKey.select);
       await settle(t);

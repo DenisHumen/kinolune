@@ -22,6 +22,8 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/focusable.dart';
 import 'twitch_widgets.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/k_window.dart';
+import '../detail_actions.dart' show DetailRoundButton;
 
 /// The follow button of [channel]: on the channel page, in the live card
 /// menu and in the players.
@@ -30,14 +32,10 @@ class TwitchFollowButton extends StatefulWidget {
     super.key,
     required this.channel,
     this.autofocus = false,
-    this.compact = false,
   });
 
   final TwitchChannel channel;
   final bool autofocus;
-
-  /// An icon button with a tooltip (player bars).
-  final bool compact;
 
   @override
   State<TwitchFollowButton> createState() => _TwitchFollowButtonState();
@@ -98,23 +96,17 @@ class _TwitchFollowButtonState extends State<TwitchFollowButton> {
           label = l.twitchFollow;
           icon = Icons.favorite_outline_rounded;
         }
-        final onPressed = _busy ? null : () => _press(twitch, follows);
-        if (widget.compact) {
-          return IconButton(
-            key: const ValueKey('twitch-follow'),
-            tooltip: label,
-            autofocus: widget.autofocus,
-            icon: Icon(icon),
-            onPressed: onPressed,
-          );
-        }
-        return KButton(
+        final on = signedIn ? follows == true : fav;
+        return DetailRoundButton(
           key: const ValueKey('twitch-follow'),
           autofocus: widget.autofocus,
-          primary: signedIn && follows != true,
-          icon: icon,
+          icon: signedIn
+              ? Icons.favorite_outline_rounded
+              : Icons.star_outline_rounded,
+          selectedIcon: icon,
+          selected: on,
           label: label,
-          onPressed: onPressed,
+          onPressed: _busy ? null : () => _press(twitch, follows),
         );
       },
     );
@@ -135,20 +127,21 @@ Future<void> followOnTwitch(
   if (unfollow) {
     final ok = await showKDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => KWindow(
         key: const ValueKey('twitch-unfollow-dialog'),
-        title: Text(l.twitchUnfollowTitle(name)),
-        content: Text(l.twitchUnfollowMessage),
+        title: l.twitchUnfollowTitle(name),
+        message: l.twitchUnfollowMessage,
         actions: [
-          TextButton(
+          KButton(
             autofocus: true,
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
+            label: l.commonCancel,
           ),
-          FilledButton(
+          KButton(
             key: const ValueKey('twitch-unfollow-confirm'),
+            destructive: true,
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.twitchUnfollow),
+            label: l.twitchUnfollow,
           ),
         ],
       ),

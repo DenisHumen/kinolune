@@ -6,7 +6,7 @@ import '../integration/library.dart';
 import '../review/review_inbox_screen.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
 
 typedef _FixMatch = ({String? title, int? year, int? tmdbId});
 
@@ -17,7 +17,7 @@ typedef _FixMatch = ({String? title, int? year, int? tmdbId});
 /// фильм».
 Future<void> showFixMatchDialog(BuildContext context, LibraryItem item) async {
   if (await showReviewForItem(context, item) || !context.mounted) return;
-  final result = await showKDialog<_FixMatch>(
+  final result = await showKForm<_FixMatch>(
     context: context,
     builder: (_) => _FixMatchDialog(item: item),
   );
@@ -59,58 +59,51 @@ class _FixMatchDialogState extends State<_FixMatchDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      title: Text(l.commonFixMatch),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.item.filePath,
-                style: Theme.of(context).textTheme.labelSmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 16),
-              TextField(
+    void save() => Navigator.pop<_FixMatch>(context, (
+      title: _title.text.trim().isEmpty ? null : _title.text.trim(),
+      year: int.tryParse(_year.text.trim()),
+      tmdbId: int.tryParse(_tmdb.text.trim()),
+    ));
+    return FormWindow(
+      key: const ValueKey('fix-match'),
+      title: l.commonFixMatch,
+      lead: widget.item.filePath,
+      main: FormAction(
+        key: const ValueKey('fix-match-save'),
+        icon: Icons.check_rounded,
+        onPressed: save,
+        label: l.commonSave,
+      ),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: KField(
+                label: l.fixMatchFieldTitle,
                 controller: _title,
                 autofocus: true,
-                decoration: InputDecoration(labelText: l.fixMatchFieldTitle),
+                onSubmitted: (_) => save(),
               ),
-              const SizedBox(height: 12),
-              TextField(
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 96,
+              child: KField(
+                label: l.fixMatchFieldYear,
                 controller: _year,
                 keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: l.fixMatchFieldYear),
+                onSubmitted: (_) => save(),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _tmdb,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: l.fixMatchFieldTmdbId,
-                  helperText: l.fixMatchTmdbHelper,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop<_FixMatch>(context, (
-            title: _title.text.trim().isEmpty ? null : _title.text.trim(),
-            year: int.tryParse(_year.text.trim()),
-            tmdbId: int.tryParse(_tmdb.text.trim()),
-          )),
-          child: Text(l.commonSave),
+        KField(
+          label: l.fixMatchFieldTmdbId,
+          controller: _tmdb,
+          keyboardType: TextInputType.number,
+          help: l.fixMatchTmdbHelper,
+          onSubmitted: (_) => save(),
         ),
       ],
     );

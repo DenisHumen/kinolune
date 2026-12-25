@@ -268,6 +268,8 @@ void main() {
         await t.pump();
         expect(c.repeat, QueueRepeat.all);
 
+        await t.tap(find.byKey(const ValueKey('np-show-queue')));
+        await t.pumpAndSettle();
         await t.tap(find.byKey(const ValueKey('queue-2')));
         await t.pump();
         expect(engine.calls.last, 'jump:2');

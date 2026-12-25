@@ -126,6 +126,22 @@ abstract final class KColors {
   /// TV focused button: white fill, dark label (01 §4.5 focus/*).
   static Color get focusFill => _c.focusFill;
   static Color get focusLabel => _c.focusLabel;
+
+  /// [statusProblem] as the ink of the white plate of the focus (DSN-054):
+  /// the same red, as dark as 5:1 on the plate needs, so that what takes
+  /// something away for good stays red when it is chosen.
+  static Color get focusProblem {
+    final plate = focusFill.computeLuminance();
+    var red = HSLColor.fromColor(statusProblem);
+    double contrast(double a, double b) =>
+        a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+    while (red.lightness > .02 &&
+        contrast(red.toColor().computeLuminance(), plate) < 5) {
+      red = red.withLightness(red.lightness - .02);
+    }
+    return red.toColor();
+  }
+
   static Color get focusGlow => _c.focusRing.withValues(alpha: .45);
 
   /// TV focus ring (`focus.ring`, BUG-063): forms and sheets on TV.
@@ -552,6 +568,20 @@ ThemeData buildKinoluneTheme(
         ),
       ),
       constraints: const BoxConstraints(maxWidth: 640),
+    ),
+    // DSN-054: a plate of the app, not the light one of Material.
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: glass.thick.fallback,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.fromBorderSide(rim),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      textStyle: textTheme.bodySmall?.copyWith(
+        color: c.textPrimary,
+        fontFamily: family,
+        fontFamilyFallback: kFontFallback,
+      ),
     ),
     // The material of the card menu (UI-063): glass, the preview radius.
     popupMenuTheme: PopupMenuThemeData(

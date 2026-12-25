@@ -33,6 +33,7 @@ export 'package:pa_player/pa_player.dart'
         PlayerBarRow,
         PlayerBarSurface,
         PlayerGlyph,
+        ScrollFade,
         Scrubber,
         sideButton,
         transportButton,
@@ -61,6 +62,7 @@ export 'package:pa_player/pa_player.dart'
         ExternalSubtitle,
         SubtitleAppearance,
         SubtitleBackground,
+        SubtitleEdge,
         SubtitleFont,
         SubtitleMemory,
         // PLAY-004 track policy and sound processing
@@ -74,6 +76,7 @@ export 'package:pa_player/pa_player.dart'
         TrackMemory,
         TrackPolicy,
         normalizeLanguage,
+        ownLanguageName,
         SubtitleOverlay,
         SubtitleSettings,
         SystemCaptionStyle,

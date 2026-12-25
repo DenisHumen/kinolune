@@ -38,6 +38,7 @@ import '../trailers/trailer_controller.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/genre_names.dart';
 import '../widgets/hero_scrim.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
@@ -285,7 +286,8 @@ class _MovieDetailState extends State<_MovieDetail> {
         )
       else
         formatRuntime(l, details.runtimeMs ?? item.durationMs),
-      if (details.genres.isNotEmpty) details.genres.take(3).join(', '),
+      if (details.genres.isNotEmpty)
+        details.genres.take(3).map((g) => genreName(l, g)).join(', '),
     ].where((s) => s.isNotEmpty).toList();
     final badges = techBadges(details.tech, _defaultVersion);
 
@@ -402,26 +404,19 @@ class _MovieDetailState extends State<_MovieDetail> {
     ];
     final secondary = [?trailerButton(context, _trailer)];
 
-    final resumeLine = progress == null
+    // The button says where it goes on from; the line only what it does not:
+    // that the place comes from another device (DSN-054).
+    final resumeLine = progress == null || widget.resumeDevice == null
         ? null
-        : (widget.resumeDevice == null
-              ? l.detailResumeSource(
-                  formatTimecode(progress.positionMs),
-                  formatAgo(
-                    l,
-                    progress.updatedAt,
-                    now: Services.read(context).clock(),
-                  ),
-                )
-              : l.detailResumeSourceDevice(
-                  formatTimecode(progress.positionMs),
-                  widget.resumeDevice!,
-                  formatAgo(
-                    l,
-                    progress.updatedAt,
-                    now: Services.read(context).clock(),
-                  ),
-                ));
+        : l.detailResumeSourceDevice(
+            formatTimecode(progress.positionMs),
+            widget.resumeDevice!,
+            formatAgo(
+              l,
+              progress.updatedAt,
+              now: Services.read(context).clock(),
+            ),
+          );
 
     final info = ConstrainedBox(
       constraints: BoxConstraints(
@@ -477,9 +472,7 @@ class _MovieDetailState extends State<_MovieDetail> {
                     ),
             ),
           ),
-          // The phone's button already says where it goes on from.
-          if (resumeLine != null &&
-              (!d.isCompact(context) || widget.resumeDevice != null)) ...[
+          if (resumeLine != null) ...[
             const SizedBox(height: 10),
             Text(
               resumeLine,
@@ -561,6 +554,7 @@ class _MovieDetailState extends State<_MovieDetail> {
               child: DetailSection(
                 title: l.detailTechInfo,
                 child: TechInfoSection(
+                  folded: true,
                   item: item,
                   tech: details.tech,
                   version: _defaultVersion,

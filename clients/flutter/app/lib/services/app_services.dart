@@ -3425,6 +3425,10 @@ class Services extends InheritedNotifier<AppServices> {
   static AppServices of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<Services>()!.notifier!;
 
+  /// [of] where a page may stand without the app around it.
+  static AppServices? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Services>()?.notifier;
+
   /// Read without subscribing to rebuilds.
   static AppServices read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<Services>()!.notifier!;
