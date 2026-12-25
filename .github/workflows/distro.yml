@@ -251,6 +251,7 @@ jobs:
       - name: Rules of the launcher session, generated theme
         run: |
           distro/desktop/tests/session-test.sh
+          distro/desktop/tests/start-sound-test.sh
           python3 distro/desktop/theme/generate.py --check
 
       - name: Desktop test
