@@ -510,6 +510,20 @@ ThemeData buildKinoluneTheme(
       ),
       constraints: const BoxConstraints(maxWidth: 640),
     ),
+    // DSN-054: a plate of the app, not the light one of Material.
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: glass.thick.fallback,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.fromBorderSide(rim),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      textStyle: textTheme.bodySmall?.copyWith(
+        color: c.textPrimary,
+        fontFamily: family,
+        fontFamilyFallback: kFontFallback,
+      ),
+    ),
     // The material of the card menu (UI-063): glass, the preview radius.
     popupMenuTheme: PopupMenuThemeData(
       color: glass.regular.fallback,

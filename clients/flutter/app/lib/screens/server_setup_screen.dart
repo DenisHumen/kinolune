@@ -1527,8 +1527,8 @@ class _ServerFoundBannerState extends State<ServerFoundBanner> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           KButton(
+            // Not white: Home has a main action of its own (DSN-054).
             key: const ValueKey('home-server-banner'),
-            primary: true,
             icon: Icons.dns_outlined,
             label: l.serverSetupBannerLine(server.name),
             onPressed: () => openServerSetup(context, server),

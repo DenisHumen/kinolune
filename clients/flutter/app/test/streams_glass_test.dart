@@ -314,6 +314,31 @@ void main() {
     ]) {
       await _open(t, ff: ff, size: size);
       expect(blurs() <= 3 && all() <= 3, isTrue, reason: '$ff home: ${all()}');
+      final tabs = [
+        for (final e
+            in find
+                .byWidgetPredicate(
+                  (w) => switch (w.key) {
+                    ValueKey<String>(:final value) => value.startsWith(
+                      'twitch-tab-',
+                    ),
+                    _ => false,
+                  },
+                )
+                .evaluate())
+          e.widget.key!,
+      ];
+      expect(tabs.length, greaterThan(1));
+      for (final k in tabs) {
+        await t.ensureVisible(find.byKey(k));
+        await settle(t, 4);
+        await t.tap(find.byKey(k));
+        await settle(t, 12);
+        expect(all(), lessThanOrEqualTo(3), reason: '$ff $k');
+      }
+      await t.ensureVisible(find.byKey(tabs.first));
+      await t.tap(find.byKey(tabs.first));
+      await settle(t, 12);
       await _push(
         t,
         const TwitchChannelScreen(
