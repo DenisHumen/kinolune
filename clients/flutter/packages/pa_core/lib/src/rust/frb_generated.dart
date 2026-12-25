@@ -59803,8 +59803,9 @@ class CoreLibraryImpl extends RustOpaque implements CoreLibrary {
   /// Reaches SMB and WebDAV sources through the source manager
   /// (`pa-sources`) with the passwords of the secret store whose
   /// fallback file is in `data_dir` (the same as for `CoreSources.open`).
-  /// Until this is called only local folders are scanned. Fails if the
-  /// secret store cannot be opened; local folders keep working.
+  /// Until this is called only local folders are reached; a network one
+  /// waits for the call for a few seconds (UI-076). Fails if the secret
+  /// store cannot be opened; local folders keep working.
   Future<void> connectSources({required String dataDir}) => RustLib.instance.api
       .crateApiLibraryCoreLibraryConnectSources(that: this, dataDir: dataDir);
 
