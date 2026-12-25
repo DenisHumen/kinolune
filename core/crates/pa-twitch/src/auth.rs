@@ -354,6 +354,12 @@ impl PartialEq for SharedTokens {
 }
 
 impl SharedTokens {
+    /// When Twitch handed the pair out (unix seconds of the device that got
+    /// it; 0: not known).
+    pub fn obtained_at(&self) -> u64 {
+        self.tokens.obtained_at
+    }
+
     /// Twitch user id of the pair.
     pub fn user_id(&self) -> &str {
         &self.tokens.user_id
@@ -889,9 +895,15 @@ impl TwitchAuth {
     /// Signs out: revokes the access token at Twitch (best effort: a network
     /// failure does not keep the tokens) and deletes them from the store.
     pub async fn sign_out(&self) -> AuthResult<()> {
+        self.sign_out_confirmed().await.map(|_| ())
+    }
+
+    /// [`TwitchAuth::sign_out`] that says whether Twitch confirmed the
+    /// revocation (BUG-045); `false` also when nobody was signed in.
+    pub async fn sign_out_confirmed(&self) -> AuthResult<bool> {
         let _guard = self.refresh_lock.lock().await;
         let Some(tokens) = self.lock().tokens.clone() else {
-            return Ok(());
+            return Ok(false);
         };
         let request = self.form(
             "revoke",
@@ -900,9 +912,10 @@ impl TwitchAuth {
                 ("token", tokens.access.secret()),
             ],
         );
-        // Ignored on purpose: the local copy goes away in any case.
-        let _ = self.send(request).await;
-        self.forget_tokens(&tokens).await
+        // A failure is no error: the local copy goes away in any case.
+        let revoked = self.send(request).await.is_ok_and(|r| is_success(&r));
+        self.forget_tokens(&tokens).await?;
+        Ok(revoked)
     }
 
     // ----- family devices (TWI-045) ----------------------------------------
@@ -1001,6 +1014,29 @@ impl TwitchAuth {
             return Ok(());
         };
         self.forget_tokens(&tokens).await
+    }
+
+    /// [`TwitchAuth::forget_local`] for a pair that could not be read from
+    /// the store at start: deletes what is stored for `user_id`.
+    pub async fn forget_stored(&self, user_id: &str) -> AuthResult<()> {
+        let _guard = self.refresh_lock.lock().await;
+        let key = secret_key(user_id)?;
+        self.blocking(move |s| s.delete(&key)).await.map(|_| ())
+    }
+
+    /// When Twitch first refused the refresh token of the current pair, if
+    /// this device waits for the family's newer one (unix seconds).
+    pub fn waiting_since(&self) -> Option<u64> {
+        self.lock().tokens.as_ref()?.awaiting_since
+    }
+
+    /// The time of this sign-in's clock (unix seconds), as in
+    /// [`SharedTokens::obtained_at`].
+    pub fn unix_now(&self) -> u64 {
+        self.clock
+            .now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs())
     }
 
     // ----- internals -----------------------------------------------------
@@ -1225,13 +1261,6 @@ impl TwitchAuth {
 
     fn needs_refresh(&self, tokens: &Tokens) -> bool {
         self.unix_now() + self.config.refresh_margin.as_secs() >= tokens.expires_at
-    }
-
-    fn unix_now(&self) -> u64 {
-        self.clock
-            .now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
