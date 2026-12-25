@@ -484,9 +484,12 @@ class _PinKey extends StatelessWidget {
             color: focused ? KColors.focusFill : KColors.bgElevated2,
           ),
           child: label != null
-              ? Text(
-                  label!,
-                  style: theme.textTheme.headlineSmall?.copyWith(color: fg),
+              // BUG-324: the key has its name, the digit would double it.
+              ? ExcludeSemantics(
+                  child: Text(
+                    label!,
+                    style: theme.textTheme.headlineSmall?.copyWith(color: fg),
+                  ),
                 )
               : Icon(icon, color: fg, size: size * .4),
         );

@@ -14,8 +14,8 @@ import UIKit
 /// - before iOS 26, or when the system refused: the short time iOS gives an
 ///   app that leaves the screen;
 /// - whatever is left: a processing task the system runs when the device is
-///   idle. It may start the app without a screen, with an engine of its own
-///   that a scene opened later takes over (one engine, one queue).
+///   idle. It may start the app without a screen, with an engine
+///   that a window opened later takes over (AppEngine: one engine, one queue).
 /// Main thread only.
 final class BackgroundDownloads: NSObject {
   static let shared = BackgroundDownloads()
@@ -25,11 +25,7 @@ final class BackgroundDownloads: NSObject {
   /// How long a background launch waits for Dart to report the queue.
   private static let dartTimeout: TimeInterval = 60
 
-  /// Registers the plugins and channels of the app on an engine.
-  var registerPlugins: ((FlutterPluginRegistry) -> Void)?
-
   private var channel: FlutterMethodChannel?
-  private var engine: FlutterEngine?
   /// The last report, nil until Dart reported since its engine started.
   private var snapshot: DownloadSnapshot?
   private var progress = DownloadProgress()
@@ -77,9 +73,6 @@ final class BackgroundDownloads: NSObject {
     }
     self.channel = channel
   }
-
-  /// The engine of a background launch, for a scene that opens now.
-  var headlessEngine: FlutterEngine? { engine }
 
   private func update(_ s: DownloadSnapshot) {
     snapshot = s
@@ -231,7 +224,8 @@ final class BackgroundDownloads: NSObject {
       DispatchQueue.main.async { self?.endKick(success: false) }
     }
     endKick(after: Self.dartTimeout)
-    startEngineIfNeeded()
+    // A launch by the system has no window, so nothing started Dart.
+    AppEngine.shared.startIfNeeded()
     apply()
   }
 
@@ -249,16 +243,5 @@ final class BackgroundDownloads: NSObject {
     kick = nil
     scheduleKick()
     task.setTaskCompleted(success: success)
-  }
-
-  /// A launch by the system has no scene, so nothing started Dart.
-  private func startEngineIfNeeded() {
-    guard channel == nil, engine == nil, UIApplication.shared.connectedScenes.isEmpty else {
-      return
-    }
-    let engine = FlutterEngine(name: "app.kinolune.background", project: nil, allowHeadlessExecution: true)
-    guard engine.run() else { return }
-    self.engine = engine
-    registerPlugins?(engine)
   }
 }

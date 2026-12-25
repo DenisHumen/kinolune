@@ -266,11 +266,14 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
         if (!_checking && _status != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              _status!,
-              key: const ValueKey('opensubtitles-status'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: _statusBad ? KColors.statusWarning : null,
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _status!,
+                key: const ValueKey('opensubtitles-status'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: _statusBad ? KColors.statusWarning : null,
+                ),
               ),
             ),
           ),

@@ -63,6 +63,7 @@ class OfflineDownload {
     this.createdAt,
     this.preparing,
     this.optimizeKbps,
+    this.stalled = false,
   });
 
   final int? jobId;
@@ -90,6 +91,10 @@ class OfflineDownload {
 
   /// Bit rate of the optimized copy, kbit/s; null: the original files.
   final int? optimizeKbps;
+
+  /// Runs, but no bytes come (BUG-303): the source went away, and the core
+  /// reconnects to it. Set by [OfflineController].
+  final bool stalled;
 
   /// 0–1 when the size is known.
   double? get progress {
@@ -131,6 +136,25 @@ class OfflineDownload {
     createdAt: createdAt,
     preparing: preparing,
     optimizeKbps: optimizeKbps,
+    stalled: stalled && s == state,
+  );
+
+  OfflineDownload asStalled() => OfflineDownload(
+    itemId: itemId,
+    title: title,
+    state: state,
+    jobId: jobId,
+    copyId: copyId,
+    version: version,
+    bytesDone: bytesDone,
+    bytesTotal: bytesTotal,
+    waitingFor: waitingFor,
+    error: error,
+    watched: watched,
+    createdAt: createdAt,
+    preparing: preparing,
+    optimizeKbps: optimizeKbps,
+    stalled: true,
   );
 
   List<OfflineAction> get actions => switch (state) {
@@ -159,6 +183,7 @@ class OfflineSettings {
     this.usedBytes = 0,
     this.availableBytes,
     this.totalBytes,
+    this.reserveBytes,
   });
 
   final String? folder;
@@ -169,6 +194,11 @@ class OfflineSettings {
   final int usedBytes;
   final int? availableBytes;
   final int? totalBytes;
+
+  /// Free space downloads leave to the system and other apps: 5 % of the
+  /// volume, at most 10 GB (BUG-357). A download that would take from it
+  /// waits.
+  final int? reserveBytes;
 }
 
 /// What to download.
@@ -441,6 +471,7 @@ class CoreOfflineBackend implements OfflineBackend {
       usedBytes: s.usedBytes,
       availableBytes: s.availableBytes,
       totalBytes: s.totalBytes,
+      reserveBytes: s.reserveBytes,
     );
   });
 
@@ -480,6 +511,76 @@ class OfflineController extends ChangeNotifier {
   StreamSubscription<OfflineChange>? _sub;
   Timer? _reload;
   bool _disposed = false;
+
+  /// How long a running download may get no bytes before it is shown as
+  /// [OfflineDownload.stalled]. The core notices a source that is gone only
+  /// when its own time runs out (a minute and more), and then reconnects
+  /// without leaving the running state.
+  static const stallAfter = Duration(seconds: 10);
+
+  /// By job: the bytes last seen, and the time left for more. No timers
+  /// while nobody looks.
+  final Map<int, (int, Timer?)> _bytes = {};
+
+  static bool _expectsBytes(OfflineDownload d) =>
+      d.state == OfflineState.running &&
+      d.preparing == null &&
+      (d.bytesTotal == null || d.bytesDone < d.bytesTotal!);
+
+  /// Follows the bytes of the running downloads and marks the stalled.
+  void _watchBytes() {
+    final live = <int>{};
+    for (var i = 0; i < _downloads.length; i++) {
+      final d = _downloads[i];
+      final job = d.jobId;
+      if (job == null || !_expectsBytes(d)) continue;
+      live.add(job);
+      final seen = _bytes[job];
+      if (seen != null && seen.$1 == d.bytesDone) {
+        if (seen.$2 != null) {
+          if (!seen.$2!.isActive && !d.stalled) {
+            _downloads = List.of(_downloads)..[i] = d.asStalled();
+          }
+          continue;
+        }
+      }
+      seen?.$2?.cancel();
+      _bytes[job] = (
+        d.bytesDone,
+        hasListeners ? Timer(stallAfter, _onStall) : null,
+      );
+    }
+    _bytes.removeWhere((job, b) {
+      if (live.contains(job)) return false;
+      b.$2?.cancel();
+      return true;
+    });
+  }
+
+  void _onStall() {
+    _index();
+    _notify();
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    final first = !hasListeners;
+    super.addListener(listener);
+    if (first) _watchBytes();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) _forgetBytes();
+  }
+
+  void _forgetBytes() {
+    for (final (_, timer) in _bytes.values) {
+      timer?.cancel();
+    }
+    _bytes.clear();
+  }
 
   /// Downloads in the queue and copies on the device, newest first: those
   /// of every profile. Screens show [visible].
@@ -596,6 +697,7 @@ class OfflineController extends ChangeNotifier {
   }
 
   void _index() {
+    _watchBytes();
     final by = <String, OfflineDownload>{};
     for (final d in _downloads) {
       final seen = by[d.itemId];
@@ -740,6 +842,7 @@ class OfflineController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _reload?.cancel();
+    _forgetBytes();
     unawaited(_sub?.cancel());
     super.dispose();
   }

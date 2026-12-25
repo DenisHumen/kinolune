@@ -72,6 +72,18 @@ class _Device {
   CoreSources? sources;
   int? home;
   Future<bool>? signingIn;
+  late final CoreChatHistory chat = CoreChatHistory.open(
+    library_: library,
+    smallDevice: false,
+    options: const CoreChatOptions(
+      cacheDir: '',
+      devicePixelRatio: 1,
+      dark: true,
+      animate: false,
+      flushMs: 50,
+      thirdPartyEmotes: false,
+    ),
+  );
 
   static const _films = ['First Film 1999', 'Second Film 2004'];
 
@@ -256,6 +268,47 @@ void main() {
           return {'login': s?.login, 'here': s?.signedInHere};
         case 'twitch_pair':
           return secretGet(key: 'twitch.tokens:${c['user_id']}');
+        case 'chat_sync':
+          await d.chat.setSync(sync_: c['on'] == true);
+          return null;
+        case 'chat':
+          // TWI-053: what the history pages of the app read.
+          final status = await d.chat.status();
+          final found = await d.chat.search(
+            query: '${c['query'] ?? ''}',
+            filter: const CoreHistoryFilter(),
+            limit: 100,
+          );
+          return {
+            'people': [
+              for (final p in await d.chat.people(query: '', limit: 100))
+                p.login,
+            ],
+            'found': [for (final l in found) l.id],
+            'lines': status.lines.toInt(),
+            'deleting': status.cloud.deleting,
+            'error': status.cloud.error,
+          };
+        case 'chat_forget':
+          await d.chat.forget(
+            scope: CoreForgetScope.values.byName('${c['scope']}'),
+            id: '',
+            login: '${c['login'] ?? ''}',
+            forever: false,
+          );
+          return null;
+        case 'cloud_get':
+          // Any request of the sync service, with this device's own rights.
+          try {
+            final r = await d.account.paidRequest(
+              'sync',
+              method: 'GET',
+              path: '${c['path']}',
+            );
+            return {'status': r.status, 'body': base64Encode(r.body)};
+          } on AccountException catch (e) {
+            return {'error': e.code};
+          }
         case 'push_register':
           try {
             await d.account.pushTarget('unifiedpush', '${c['url']}');

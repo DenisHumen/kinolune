@@ -8,7 +8,10 @@
 //! - [`SourcesConnector`] opens every kind the source manager knows
 //!   (`pa-sources`, NET-011): local folders, SMB shares through libsmb2
 //!   and WebDAV collections, with the password from the secret store
-//!   (`pa-secrets`). Nothing is mounted; the app never sees the password.
+//!   (`pa-secrets`). Nothing is mounted; the app never sees the password;
+//! - [`PendingConnector`] stands in while the app is starting (UI-076):
+//!   its first screen does not wait for the secret store, so a poster or a
+//!   film of a network source asked for by then waits here instead.
 //!
 //! [`SourceOpener`] serves files of any source to the loopback HTTP
 //! proxy (`pa-proxy`, NET-007), so players that only take a URL can play
@@ -17,7 +20,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 use pa_vfs::{ByteSource, ErrorKind, LocalFs, Vfs, VfsError, VfsPath};
@@ -110,6 +113,65 @@ impl Connector for SourcesConnector {
         self.manager
             .server_playlists(source.id)
             .map_err(|e| Error::Io(e.to_string()))
+    }
+}
+
+/// Local folders at once; anything else waits for the connector that
+/// [`settle`](Self::settle) brings, for `wait` at most (UI-076).
+#[derive(Debug)]
+pub struct PendingConnector {
+    settled: Mutex<Option<Arc<dyn Connector>>>,
+    changed: Condvar,
+    wait: Duration,
+}
+
+impl PendingConnector {
+    /// How long the app's own start may take to open the secret store: the
+    /// keychain has deadlines of a few seconds (CORE-007).
+    pub const WAIT: Duration = Duration::from_secs(10);
+
+    /// A connector that lets network sources wait for `wait`.
+    #[must_use]
+    pub fn new(wait: Duration) -> Self {
+        Self {
+            settled: Mutex::new(None),
+            changed: Condvar::new(),
+            wait,
+        }
+    }
+
+    /// Everything that waits, and every later call, goes to `connector`.
+    pub fn settle(&self, connector: Arc<dyn Connector>) {
+        *self.settled.lock().unwrap_or_else(|e| e.into_inner()) = Some(connector);
+        self.changed.notify_all();
+    }
+
+    fn settled(&self) -> Arc<dyn Connector> {
+        let guard = self.settled.lock().unwrap_or_else(|e| e.into_inner());
+        let (guard, _) = self
+            .changed
+            .wait_timeout_while(guard, self.wait, |c| c.is_none())
+            .unwrap_or_else(|e| e.into_inner());
+        guard.clone().unwrap_or_else(|| Arc::new(LocalConnector))
+    }
+}
+
+impl Connector for PendingConnector {
+    fn connect(&self, source: &Source) -> Result<Arc<dyn Vfs>, Error> {
+        if source.local_root.is_some() {
+            return local(source);
+        }
+        self.settled().connect(source)
+    }
+
+    fn server_playlists(
+        &self,
+        source: &Source,
+    ) -> Result<Option<Vec<pa_sources::ServerPlaylist>>, Error> {
+        if source.local_root.is_some() {
+            return Ok(None);
+        }
+        self.settled().server_playlists(source)
     }
 }
 

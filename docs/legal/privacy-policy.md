@@ -1,6 +1,6 @@
 # Политика конфиденциальности / Privacy Policy
 
-> Черновик для LEGAL-007 · версия 3 · 2026-12-23 (счётчик установок приложения и медиасервера, §5.1). Вступает в силу с первой публичной сборки.
+> Черновик для LEGAL-007 · версия 4 · 2026-12-25 (у проекта есть сервер Kinolune+, §5 и §10; счётчик установок — §5.1). Вступает в силу с первой публичной сборки.
 > «project_alpha» — рабочее название. После DEC-004 его заменят на итоговое имя приложения и NAS-ОС.
 > Ответы для анкет App Store и Google Play: [store-privacy.md](store-privacy.md).
 > **Это не юридическая консультация.** Перед публикацией в сторах текст стоит показать юристу.
@@ -13,7 +13,7 @@
 
 ### 1. Коротко
 
-- **Мы не собираем ваши данные.** У проекта нет серверов, нет учётных записей, нет аналитики, рекламы и трекинга. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
+- **Мы не собираем ваши данные.** В сегодняшних сборках нет связи с серверами проекта и учётных записей, а рекламы и трекинга нет ни в каких. Разработчики project_alpha не получают и не видят ваши медиатеки, историю просмотров, поисковые запросы, IP-адреса и пароли.
 - Единственное, что приложение и ваш медиасервер сами сообщают проекту, — **обезличенный счётчик установок** раз в день. Он есть только в сборках, которые знают адрес нашего сервера, о нём предупреждают до первой отправки, и он выключается (§5.1). Сегодня таких сборок нет.
 - Всё хранится **на ваших устройствах**: в приложении, на вашем медиасервере или NAS, в ваших сетевых папках.
 - Чтобы найти обложки, описания, субтитры и тексты песен, приложение **само обращается к публичным сервисам** (TMDB, AniList и др.). Эти сервисы видят ваш IP-адрес и сам запрос. Их список — в §4.
@@ -34,6 +34,9 @@
 | Настройки | Там же | Работа приложения |
 | Адреса ваших источников (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, ваш сервер) | Там же | Подключение к источникам |
 | **Пароли, токены и API-ключи** (сетевые папки, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, ваши ключи TMDB, TVDB, LLM и др.) | **Системное защищённое хранилище:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). Если на Linux его нет — зашифрованный файл, и приложение предупредит об этом | Вход в ваши сервисы. В логи и отчёты секреты не попадают: они маскируются |
+| Чат Twitch: ваша переписка (ваши сообщения, ответы и упоминания вас) — без срока; остальные увиденные сообщения — не дольше суток | Локальная база и отдельные файлы на этом устройстве. Переписка попадает на другие ваши устройства, в вашу папку синхронизации или в облако Kinolune+, только если вы это включили, и только зашифрованной общим ключом устройств вашей семьи: мы её прочитать не можем | Поиск по переписке; сохранение выключается, а удалить можно одно сообщение, переписку с человеком или всю историю |
+| Копия для Apple Watch: последний главный экран (названия, прогресс до шести недосмотренных) и показанные картинки, до 20 МБ и не дольше 30 дней | Кэш приложения на ваших часах. **Не хранится**, если включён App Lock или у профиля свой PIN; стирается, когда часы узнают от iPhone о блокировке или смене профиля | Показ медиатеки на часах. Данные идут с iPhone на часы средствами Apple и не попадают к нам |
+| Что играет сейчас, для циферблата Apple Watch: название, устройство, место в фильме | Один файл на ваших часах, всегда только последнее состояние. **Без названия**, если включён App Lock или у профиля свой PIN | Виджет «Пульт». К нам не попадает |
 | Логи | Папка приложения, с ротацией | Диагностика; пути и токены из логов вырезаются |
 | Отчёты о сбоях | Папка приложения, **только при включённой настройке** | Диагностика (§6) |
 
@@ -41,7 +44,7 @@
 
 ### 4. Что приложение отправляет напрямую сторонним сервисам
 
-Запросы идут **с вашего устройства или с вашего сервера прямо в сервис**, минуя любые серверы проекта (их нет). Каждый сервис видит ваш **IP-адрес**, **User-Agent** (имя и версия приложения) и **содержимое запроса**. Как сервис обрабатывает эти данные, определяет его собственная политика конфиденциальности. Большинство интеграций можно выключить в настройках, а некоторые работают только после того, как вы их включите.
+Запросы идут **с вашего устройства или с вашего сервера прямо в сервис**, минуя серверы проекта. Каждый сервис видит ваш **IP-адрес**, **User-Agent** (имя и версия приложения) и **содержимое запроса**. Как сервис обрабатывает эти данные, определяет его собственная политика конфиденциальности. Большинство интеграций можно выключить в настройках, а некоторые работают только после того, как вы их включите.
 
 | Сервис | Когда | Что передаётся (кроме IP и User-Agent) |
 |---|---|---|
@@ -51,7 +54,8 @@
 | **Shikimori** | Распознавание аниме, русские названия | Название, ID |
 | **Kitsu** (kitsu.app) | Распознавание аниме, которое AniList не нашёл уверенно по названию, записанному кириллицей (META-041); без ключа | Название (латиницей, транслитерация названия из имени файла или папки) |
 | **AniDB** | Аниме, если вы ввели свой аккаунт AniDB | ed2k-хэш файла и размер, ID; ваш логин AniDB |
-| **TVmaze** (tvmaze.com) | Эпизоды ежедневных шоу по дате эфира, если в имени файла дата вместо номера (META-012); без ключа | Название шоу или его ID TheTVDB/IMDb и дата эфира |
+| **TVmaze** (tvmaze.com) | Эпизоды ежедневных шоу по дате эфира, если в имени файла дата вместо номера (META-012), и сериалы, которых нет в TMDB (META-043); без ключа | Название шоу или его ID TheTVDB/IMDb и дата эфира |
+| **Wikidata, Википедия, Викисклад** (wikidata.org, wikipedia.org, commons.wikimedia.org) | Фильмы и сериалы, которых нет в TMDB или у которых там нет описания, постера, года или длительности (META-043); без ключа | Название или ID IMDb/TMDB, язык описания; адрес страницы или картинки, которую показывает карточка |
 | **TheTVDB** (thetvdb.com) | **Только если вы ввели свой ключ** в «Настройки → Метаданные»: эпизоды ежедневных шоу, которых нет в TMDB и TVmaze (META-012) | Название шоу или его ID и дата эфира; ваш ключ и PIN (только при входе) |
 | **Fanart.tv** (fanart.tv) | Прозрачные логотипы и арты распознанных фильмов и сериалов (META-012) | ID TMDB фильма или ID TheTVDB сериала; ключ проекта и ваш личный ключ, если указан |
 | **OpenSubtitles** | Поиск и загрузка субтитров; распознавание фильма или сериала, который TMDB не нашёл по названию (META-012) | Хэш файла (moviehash) и размер, ID фильма или серии, язык; ваш логин OpenSubtitles, если указан. Для распознавания — только хэш (16 символов), без имени и пути файла |
@@ -65,7 +69,7 @@
 | **Twitch** (API Helix, видео, чат) и сервисы эмодзи **7TV**, **BTTV**, **FFZ** | Раздел Twitch | Ваш токен Twitch после входа по коду устройства (пароль Twitch приложение не видит), ID каналов и VOD, сообщения чата, которые вы отправляете |
 | **Trakt** | **Только если вы подключили** свой аккаунт Trakt | История и прогресс просмотра, оценки, список «посмотреть позже» — в ваш аккаунт Trakt |
 | **Plex**, **Jellyfin**, **Emby** | Если вы добавили такой сервер | Запросы к **вашему** серверу; для Plex — также вход через plex.tv |
-| **Релеи iroh** (встроенный в ваш сервер или ваш собственный; ретранслятор Kinolune+ — только с подпиской) | Удалённый доступ к **вашему** серверу, если вы его включили | Соединение зашифровано от устройства до сервера; релей видит только IP-адреса и зашифрованный трафик, но не содержимое |
+| **Релеи iroh** (встроенный в ваш сервер или ваш собственный; ретранслятор Kinolune+ — только с подпиской) | Удалённый доступ к **вашему** серверу, если вы его включили | Соединение зашифровано от устройства до сервера; релей видит только IP-адреса и зашифрованный трафик, но не содержимое. У ретранслятора Kinolune+ есть месячный предел трафика, поэтому мы храним, сколько байт за месяц прошло за счёт аккаунта: без времени, содержимого и собеседников, около трёх месяцев; удаляется вместе с аккаунтом |
 | **GitHub** (github.com, raw.githubusercontent.com, GitHub Pages, ghcr.io) | Обновление таблиц маппинга аниме и подписанного конфига приложения; проверка обновлений в сборках вне сторов; загрузка обновлений NAS-ОС | Обычный HTTP-запрос файла (IP, User-Agent) |
 | **GitHub** (api.github.com, github.com, raw.githubusercontent.com): базы аниме | Раз в сутки, если не выключено в «Настройки → Метаданные → Обновлять базу аниме» (включено по умолчанию): проверка последнего выпуска anime-offline-database (cedya77, ODbL) и, если он новее, загрузка (~6 МБ) с проверкой; так же обновляется список сопоставлений эпизодов Anime-Lists | Прямой запрос с вашего устройства без учётной записи, токена и идентификаторов устройства; GitHub видит ваш IP-адрес и User-Agent приложения |
 | **Mozilla** (firefox-settings-attachments.cdn.mozilla.net): модели перевода названий | Включено по умолчанию, выключается в «Настройки → Метаданные → Перевод названий для поиска». Один раз на язык (русский, украинский), когда в медиатеке впервые встретилось название, которого нет в базах; загрузка до 13 МБ, в приложении — не через мобильную сеть | Обычный HTTP-запрос файла (IP, User-Agent). Сам перевод идёт на устройстве, название Mozilla не получает |
@@ -80,8 +84,10 @@
 
 - Не встраиваем SDK аналитики, рекламы, атрибуции и трекинга.
 - Не используем рекламные идентификаторы (IDFA, рекламный ID Android) и не отслеживаем вас в других приложениях и на сайтах.
-- Не продаём и не передаём данные: у нас их нет.
-- Не просим создавать учётную запись проекта.
+- Не продаём и не передаём ваши данные.
+- Не требуем учётную запись: всё, что работает на ваших устройствах и вашем сервере, работает без неё.
+
+**Kinolune+.** У проекта есть свой сервер для будущей подписки Kinolune+. Сегодняшние сборки к нему не обращаются, войти в аккаунт в них нельзя. Когда подписка появится, на сервере будут данные тех, кто сам вошёл в аккаунт. До этого в политике появится раздел о том, что именно хранится, зачем, сколько и как это удалить.
 
 ### 5.1. Счётчик установок
 
@@ -116,7 +122,7 @@
 
 ### 8. Дети
 
-Приложение не предназначено специально для детей и ни у кого не собирает персональные данные, в том числе у детей до 13 лет (до 16 — в ЕС). Детские профили и родительский контроль работают локально.
+Приложение не предназначено специально для детей, и в сегодняшних сборках ни у кого не собирает персональные данные, в том числе у детей до 13 лет (до 16 — в ЕС). Детские профили и родительский контроль работают локально.
 
 ### 9. Безопасность
 
@@ -124,7 +130,7 @@
 
 ### 10. Ваши права
 
-Мы не обрабатываем ваши персональные данные, поэтому запросы на доступ, исправление или удаление к проекту обычно неприменимы: все данные у вас, и вы управляете ими сами (§3). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису.
+В сегодняшних сборках мы не обрабатываем ваши персональные данные, поэтому запросы на доступ, исправление или удаление к проекту обычно неприменимы: все данные у вас, и вы управляете ими сами (§3). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису. С появлением аккаунтов Kinolune+ (§5) этот раздел изменится.
 
 ### 11. Изменения
 
@@ -144,7 +150,7 @@
 
 ### 1. Summary
 
-- **We do not collect your data.** The project runs no servers, has no accounts, no analytics, no ads and no tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
+- **We do not collect your data.** Today's builds have no connection to project servers and no accounts, and no build has ads or tracking. The project_alpha developers never receive or see your libraries, watch history, searches, IP address or passwords.
 - The only thing the app and your media server themselves tell the project is an **anonymous install count** once a day. It exists only in builds that know our server's address, you are told before the first one is sent, and you can turn it off (§5.1). There are no such builds today.
 - Everything stays **on your devices**: in the app, on your own media server or NAS, in your own network shares.
 - To fetch artwork, descriptions, subtitles and lyrics, the app **contacts public services directly** (TMDB, AniList, etc.). Those services see your IP address and the request itself; see §4.
@@ -165,6 +171,9 @@ It does not cover the third-party services the app contacts (§4), app stores (A
 | Settings | Same | App operation |
 | Your sources (SMB, NFS, WebDAV, Plex, Jellyfin, Emby, your server) | Same | Connecting to them |
 | **Passwords, tokens and API keys** (shares, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, your own TMDB/TVDB/LLM keys, …) | **OS secure storage:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). If unavailable on Linux, an encrypted file is used and the app warns you | Signing in to your services. Secrets are masked in logs and reports |
+| Twitch chat: your conversations (your messages, replies and mentions of you), with no time limit; other messages you saw, for a day at most | Local database and separate files on this device. Conversations reach your other devices, your sync folder or the Kinolune+ cloud only if you turn that on, and only encrypted with the key your family's devices share: we cannot read them | Searching your conversations; saving can be turned off, and you can delete one message, a conversation with a person or the whole history |
+| Copy for Apple Watch: the last home screen (titles, progress of up to six unfinished ones) and the pictures shown, up to 20 MB and no longer than 30 days | Cache of the app on your watch. **Not kept** when App Lock is on or the profile has its own PIN; erased once the watch hears from the iPhone about a lock or another profile | Showing your library on the watch. The data goes from the iPhone to the watch by Apple's means and never reaches us |
+| What plays now, for the Apple Watch face: title, device, position | One file on your watch, only the latest state. **Without the title** when App Lock is on or the profile has its own PIN | The «Remote» widget. Never reaches us |
 | Logs | App folder, rotated | Diagnostics; paths and tokens are stripped |
 | Crash reports | App folder, **only if enabled** | Diagnostics (§6) |
 
@@ -172,7 +181,7 @@ You can delete everything by uninstalling the app or clearing its data in system
 
 ### 4. What the app sends directly to third-party services
 
-Requests go **from your device or your own server straight to the service**, never through project servers (there are none). Each service sees your **IP address**, the **User-Agent** (app name and version) and the **request content**, and handles them under its own privacy policy. Most integrations can be turned off in settings; some work only after you turn them on.
+Requests go **from your device or your own server straight to the service**, never through project servers. Each service sees your **IP address**, the **User-Agent** (app name and version) and the **request content**, and handles them under its own privacy policy. Most integrations can be turned off in settings; some work only after you turn them on.
 
 | Service | When | What is sent (besides IP and User-Agent) |
 |---|---|---|
@@ -182,7 +191,8 @@ Requests go **from your device or your own server straight to the service**, nev
 | **Shikimori** | Anime matching, Russian titles | Title, IDs |
 | **Kitsu** (kitsu.app) | Anime that AniList did not match confidently by a title written in Cyrillic (META-041); no key | Title (in Latin script, a transliteration of the file or folder name) |
 | **AniDB** | Anime, if you add your AniDB account | ed2k file hash and size, IDs; your AniDB login |
-| **TVmaze** (tvmaze.com) | Episodes of daily shows by air date, when a file name has a date instead of a number (META-012); no key | Show title or its TheTVDB/IMDb ID and the air date |
+| **TVmaze** (tvmaze.com) | Episodes of daily shows by air date, when a file name has a date instead of a number (META-012), and series TMDB does not have (META-043); no key | Show title or its TheTVDB/IMDb ID and the air date |
+| **Wikidata, Wikipedia, Wikimedia Commons** (wikidata.org, wikipedia.org, commons.wikimedia.org) | Films and series that TMDB does not have, or has without a description, poster, year or running time (META-043); no key | The title or an IMDb/TMDB ID and the language of the description; the address of the page or picture the card shows |
 | **TheTVDB** (thetvdb.com) | **Only if you entered your own key** in «Settings → Metadata»: daily-show episodes that TMDB and TVmaze do not have (META-012) | Show title or its ID and the air date; your key and PIN (at sign-in only) |
 | **Fanart.tv** (fanart.tv) | Clear logos and clear art of recognized movies and shows (META-012) | TMDB movie ID or TheTVDB show ID; the project key and your personal key, if set |
 | **OpenSubtitles** | Subtitle search and download; recognizing a movie or show that TMDB did not find by its name (META-012) | File hash (moviehash) and size, movie/episode IDs, language; your OpenSubtitles login if set. For recognition only the hash (16 characters), never the file name or path |
@@ -196,7 +206,7 @@ Requests go **from your device or your own server straight to the service**, nev
 | **Twitch** (Helix API, video, chat) and emote services **7TV**, **BTTV**, **FFZ** | Twitch section | Your Twitch token after device-code sign-in (the app never sees your Twitch password), channel and VOD IDs, chat messages you send |
 | **Trakt** | **Only if you connect** your Trakt account | Watch history and progress, ratings, watchlist — to your Trakt account |
 | **Plex**, **Jellyfin**, **Emby** | If you add such a server | Requests to **your** server; for Plex also sign-in via plex.tv |
-| **iroh relays** (the one built into your server or your own; the Kinolune+ relay only with a subscription) | Remote access to **your** server, if enabled | Connections are end-to-end encrypted between device and server; a relay sees only IP addresses and encrypted traffic, never content |
+| **iroh relays** (the one built into your server or your own; the Kinolune+ relay only with a subscription) | Remote access to **your** server, if enabled | Connections are end-to-end encrypted between device and server; a relay sees only IP addresses and encrypted traffic, never content. Traffic through the Kinolune+ relay has a monthly limit, so we keep how many bytes passed on behalf of the account each month: no times, content or who talked to whom, for about three months; deleted with the account |
 | **GitHub** (github.com, raw.githubusercontent.com, GitHub Pages, ghcr.io) | Updating anime mapping tables and the signed app config; update checks in non-store builds; NAS OS updates | Plain HTTP file request (IP, User-Agent) |
 | **GitHub** (api.github.com, github.com, raw.githubusercontent.com): anime databases | Once a day, unless turned off in Settings → Metadata → "Update the anime database" (on by default): the latest release of anime-offline-database (cedya77, ODbL) is checked and, if newer, downloaded (~6 MB) and verified; the Anime-Lists episode mapping list is refreshed the same way | A direct request from your device with no account, token or device identifier; GitHub sees your IP address and the app's User-Agent |
 | **Mozilla** (firefox-settings-attachments.cdn.mozilla.net): title translation models | On by default, can be turned off in Settings → Metadata → "Translate titles for search". Once per language (Russian, Ukrainian), when the library first has a title no database knows; up to 13 MB, in the app not over mobile data | Plain HTTP file request (IP, User-Agent). The translation itself runs on the device; Mozilla does not receive the title |
@@ -211,8 +221,10 @@ Sync between **your own** devices goes directly over your local network (mDNS di
 
 - No analytics, advertising, attribution or tracking SDKs.
 - No advertising identifiers (IDFA, Android Advertising ID); no tracking across other apps or websites.
-- No selling or sharing of data; we have none.
-- No project account is required.
+- No selling or sharing of your data.
+- No account is required: everything that runs on your devices and your own server works without one.
+
+**Kinolune+.** The project has its own server for the future Kinolune+ subscription. Today's builds do not contact it, and you cannot sign in to an account in them. Once the subscription is available, the server will hold data of people who chose to sign in. Before that, this policy will get a section on what is stored, why, for how long and how to delete it.
 
 ### 5.1. Install count
 
@@ -247,7 +259,7 @@ The project is funded by voluntary donations. Non-store builds link to donation 
 
 ### 8. Children
 
-The app is not directed specifically at children and collects no personal data from anyone, including children under 13 (under 16 in the EU). Kids profiles and parental controls work locally.
+The app is not directed specifically at children, and today's builds collect no personal data from anyone, including children under 13 (under 16 in the EU). Kids profiles and parental controls work locally.
 
 ### 9. Security
 
@@ -255,7 +267,7 @@ Secrets are kept in OS secure storage (§3). Requests to external services use H
 
 ### 10. Your rights
 
-We do not process your personal data, so access, correction or deletion requests to the project generally do not apply: all data is with you, and you control it (§3). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service.
+In today's builds we do not process your personal data, so access, correction or deletion requests to the project generally do not apply: all data is with you, and you control it (§3). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service. This section will change once Kinolune+ accounts (§5) are available.
 
 ### 11. Changes
 

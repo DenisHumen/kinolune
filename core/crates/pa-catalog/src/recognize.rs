@@ -337,7 +337,7 @@ fn add_local_titles(conn: &Connection, work: i64, plan: &WorkPlan) -> Result<(),
     Ok(())
 }
 
-fn create_work(
+pub(crate) fn create_work(
     conn: &Connection,
     kind: &str,
     title: &str,
@@ -1258,6 +1258,36 @@ fn plan_changed(o: &Old, plan: Option<&FilePlan>) -> bool {
             && TitleKey::new(&o.title).loose != TitleKey::new(&plan.work.title).loose)
 }
 
+/// The new name of a moved file names another work than `o` (BUG-302): none
+/// of its titles is one the work is known by (the provider's in every
+/// language, or a name another file of it had), or it is a movie of another
+/// year. A renamed file is often the user's way to correct a wrong match.
+fn names_another_work(conn: &Connection, o: &Old, plan: &FilePlan) -> Result<bool, Error> {
+    let known: HashSet<String> = {
+        let mut stmt = conn.prepare_cached("SELECT text FROM titles WHERE work_id = ?1")?;
+        stmt.query_map([o.work_id], |r| r.get::<_, String>(0))?
+            .chain(std::iter::once(Ok(o.title.clone())))
+            .map(|t| t.map(|t| TitleKey::new(&t).loose))
+            .collect::<Result<_, _>>()?
+    };
+    let same_title = std::iter::once(&plan.work.title)
+        .chain(&plan.work.alt_titles)
+        .any(|t| known.contains(&TitleKey::new(t).loose));
+    if !same_title {
+        return Ok(true);
+    }
+    // Release years differ by one between countries; the year of a series
+    // folder may be a season's.
+    let (false, Some(new)) = (plan.work.is_series(), plan.work.year) else {
+        return Ok(false);
+    };
+    let old: Option<i64> =
+        conn.query_row("SELECT year FROM works WHERE id = ?1", [o.work_id], |r| {
+            r.get(0)
+        })?;
+    Ok(old.is_some_and(|old| (old - new).abs() > 1))
+}
+
 /// The names with a type marker (`Fairy Tail OVA`) of files that share a
 /// series with files named without it (`Fairy Tail`), by work.
 fn mixed_in(old: &[(Old, Option<FilePlan>)]) -> HashSet<(i64, String)> {
@@ -1458,8 +1488,9 @@ fn record_scan_season(tx: &Connection, file_id: i64, season: i64) -> Result<(), 
 /// no user decision, no folder rule, not personal media):
 ///
 /// - the match is dropped, so [`run`] recognises the file anew, when the
-///   new plan says something else (see [`plan_changed`]); its work is
-///   asked again by the metadata run when a provider had matched it;
+///   new plan says something else (see [`plan_changed`]) or the new name is
+///   another work's ([`names_another_work`]); its work is asked again by
+///   the metadata run when a provider had matched it;
 /// - otherwise the scan's season is brought up to date, and an anime work
 ///   is asked again (`work_metadata.fetched_at_ms` = 0): its renumbering
 ///   reads the new path.
@@ -1509,7 +1540,11 @@ pub(crate) fn replan_moved(
             .optional()?;
         let Some(o) = old else { continue };
         let plan = planner.plan(&o.path);
-        let changed = plan_changed(&o, plan.as_ref());
+        let changed = plan_changed(&o, plan.as_ref())
+            || match &plan {
+                Some(p) => names_another_work(&tx, &o, p)?,
+                None => false,
+            };
         if changed {
             tx.execute("DELETE FROM matches WHERE id = ?1", [o.match_id])?;
             dropped += 1;

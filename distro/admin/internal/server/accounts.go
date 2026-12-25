@@ -50,6 +50,10 @@ func (s *Server) accountsError(w http.ResponseWriter, r *http.Request, sess *aut
 		writeError(w, http.StatusNotFound, "not_found", message(err))
 	case errors.Is(err, privhelper.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", message(err))
+	case errors.Is(err, privhelper.ErrPlace):
+		// "place: auth: …": why the place for copies refused, worded by the page.
+		code, text, _ := strings.Cut(message(err), ": ")
+		writeError(w, http.StatusBadGateway, "backup_"+code, text)
 	case errors.Is(err, privhelper.ErrUnavailable):
 		s.log().Error("priv helper", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "the system helper is unavailable")

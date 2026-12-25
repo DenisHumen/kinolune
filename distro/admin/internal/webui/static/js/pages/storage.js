@@ -28,7 +28,7 @@ const shortDev = (dev) => String(dev || '').replace(/^\/dev\//, '');
 
 // --- words ----------------------------------------------------------------------------------
 
-function levelWord(lv) {
+export function levelWord(lv) {
   return ({ ok: t('level.ok'), warn: t('level.warn'), bad: t('level.bad'), off: t('level.off') })[lv] || t('level.unknown');
 }
 
@@ -154,13 +154,13 @@ function fsWord(b) {
 }
 
 function candHint(d) {
-  return [bytes(d.size), shortDev(d.device), healthWord(d), d.has_data ? t('pool.has_data') : null].filter(Boolean).join(' · ');
+  return [bytes(d.size), shortDev(d.device), healthWord(d), (d.labels || []).join(', '), d.copies ? t('pool.has_copies') : d.has_data ? t('pool.has_data') : null].filter(Boolean).join(' · ');
 }
 
 // --- page plumbing --------------------------------------------------------------------------
 
 /** Waits for the first answer of the sources the view needs (so the header and H1 exist when the view returns). */
-async function ready(ctx, keys) {
+export async function ready(ctx, keys) {
   const need = keys.filter((k) => { const s = ctx.store.get(k); return s.enabled && !s.at && !s.error; });
   if (need.length) await ctx.store.refresh(need);
 }
@@ -169,7 +169,7 @@ async function ready(ctx, keys) {
  * The object header, rebuilt only when what it shows changes (level, fact,
  * actions' state). Focus on a header control survives a rebuild.
  */
-function liveHeader(main, ctx) {
+export function liveHeader(main, ctx) {
   let el = null;
   let sig = '';
   return (opts) => {
@@ -195,7 +195,7 @@ function liveHeader(main, ctx) {
  * with the same key `update(node)` runs instead (tables keep focus that way).
  * A null key (or a null build) leaves the place empty.
  */
-function slot(parent) {
+export function slot(parent) {
   const mark = document.createComment('slot');
   parent.append(mark);
   let key;
@@ -212,7 +212,7 @@ function slot(parent) {
 }
 
 /** A warning when a source failed but older data is still shown. */
-function staleNote(s, keys) {
+export function staleNote(s, keys) {
   for (const k of keys) {
     const x = s.get(k);
     if (x.data && x.error) return { key: `${k}:${x.error.code}:${x.at}`, node: () => alert('warn', t('storage.stale', { time: time(x.at) }), ' ', errText(x.error)) };
@@ -220,7 +220,7 @@ function staleNote(s, keys) {
   return null;
 }
 
-const retry = (key) => () => store.refresh([key]);
+export const retry = (key) => () => store.refresh([key]);
 
 // --- shared tables --------------------------------------------------------------------------
 
@@ -346,7 +346,7 @@ async function unmount(dev) {
 // --- dialogs: create storage, replace a disk -------------------------------------------------
 
 /** A radio or checkbox with a title and a hint under it. */
-function choice({ type, name, value, checked, label, hint, testid, onChange }) {
+export function choice({ type, name, value, checked, label, hint, testid, onChange }) {
   const id = uid('ch');
   const hid = hint ? `${id}-hint` : null;
   const input = h('input', { type, name, value, checked, id, 'data-testid': testid, 'aria-describedby': hid });
@@ -358,7 +358,7 @@ function choice({ type, name, value, checked, label, hint, testid, onChange }) {
  * Asks for the administrator's password and runs `run(pw)`. A wrong password
  * asks again (with the error); other errors propagate. false when cancelled.
  */
-async function withAdminPassword({ intro, submit, run }) {
+export async function withAdminPassword({ intro, submit, run }) {
   let note = '';
   for (;;) {
     const r = await formDialog({
@@ -381,6 +381,20 @@ async function withAdminPassword({ intro, submit, run }) {
   }
 }
 
+/**
+ * One more question before disks with backup copies of Kinolune are erased.
+ * Resolves null (no), or what the request says: {erase_copies: true} or {}.
+ */
+export async function askCopies(disks) {
+  const old = disks.filter((d) => d && d.copies);
+  if (!old.length) return {};
+  const yes = await confirmDialog({
+    title: t('pool.copies_title'), text: t('pool.copies_text', { disks: old.map((d) => d.model || shortDev(d.device)).join(', ') }),
+    ok: t('pool.copies_erase'), danger: true, testid: 'erase-copies',
+  });
+  return yes ? { erase_copies: true } : null;
+}
+
 /** The create-storage wizard (DIST-015): name, goal, disks, a live plan; then the admin password. */
 async function createWizard(ctx, started = () => {}) {
   const st = store.data('storage') || {};
@@ -389,7 +403,7 @@ async function createWizard(ctx, started = () => {}) {
   const goals = (st.goals && st.goals.length ? st.goals : Object.keys(MIN_DISKS));
   if (!cands.length) { toast(t('pool.no_disks'), 'info'); return; }
   let goal = goals.includes('balanced') ? 'balanced' : goals[0];
-  const picked = new Set(cands.length === 1 ? [cands[0].id] : []);
+  const picked = new Set(cands.length === 1 && !cands[0].copies ? [cands[0].id] : []);
   if (cands.length === 1) goal = 'max_space';
 
   const nameIn = h('input', {
@@ -475,6 +489,8 @@ async function createWizard(ctx, started = () => {}) {
   const name = nameIn.value.trim();
   const disks = [...picked];
   const g = goal;
+  const copies = await askCopies(cands.filter((d) => picked.has(d.id)));
+  if (!copies) return;
   await withAdminPassword({
     intro: tn('pool.erase_confirm_n', disks.length),
     submit: t('pool.create_named', { name }),
@@ -482,7 +498,7 @@ async function createWizard(ctx, started = () => {}) {
       started();
       toast(t('pool.creating', { name }), 'info', { ms: 15000 });
       try {
-        await post('/api/v1/storage/pools', { name, goal: g, disks, admin_password: pw }, { label: t('pool.task_create', { name }), timeout: CREATE_TIMEOUT });
+        await post('/api/v1/storage/pools', { name, goal: g, disks, ...copies, admin_password: pw }, { label: t('pool.task_create', { name }), timeout: CREATE_TIMEOUT });
         toast(t('pool.created', { name }), 'ok');
       } finally {
         await store.refresh(['storage', 'disks']);
@@ -498,8 +514,8 @@ async function createWizard(ctx, started = () => {}) {
  * rebuild the header buttons; these keys keep a second request from starting
  * and build the buttons busy while the first one runs.
  */
-const inflight = new Set();
-async function exclusive(key, fn) {
+export const inflight = new Set();
+export async function exclusive(key, fn) {
   if (inflight.has(key)) return undefined;
   inflight.add(key);
   try { return await fn(() => store.touch(['storage'])); } finally {
@@ -514,7 +530,7 @@ async function replaceWizard(p, started = () => {}) {
   const cands = st.disks || [];
   if (!cands.length) { toast(t('pool.replace_need_disk'), 'info'); return; }
   const bad = ((p.health && p.health.members) || []).filter((m) => m.state === 'failed' || m.state === 'missing');
-  let picked = cands.length === 1 ? cands[0].id : null;
+  let picked = cands.length === 1 && !cands[0].copies ? cands[0].id : null;
   const errEl = h('div.field-err', { role: 'alert', hidden: true });
   const head = uid('rh');
   const rname = uid('rd');
@@ -541,13 +557,15 @@ async function replaceWizard(p, started = () => {}) {
   });
   if (!ok || !picked) return;
   const d = cands.find((x) => x.id === picked) || {};
+  const copies = await askCopies([d]);
+  if (!copies) return;
   await withAdminPassword({
     intro: t('pool.replace_confirm', { disk: d.model || shortDev(d.device) || picked }),
     submit: t('pool.replace_named', { name: p.name }),
     run: async (pw) => {
       started();
       try {
-        await post(`/api/v1/storage/pools/${enc(p.name)}/replace`, { disk: picked, admin_password: pw }, { label: t('pool.task_replace', { name: p.name }) });
+        await post(`/api/v1/storage/pools/${enc(p.name)}/replace`, { disk: picked, ...copies, admin_password: pw }, { label: t('pool.task_replace', { name: p.name }) });
         toast(t('pool.replace_started'), 'ok');
       } finally {
         await store.refresh(['storage', 'disks']);

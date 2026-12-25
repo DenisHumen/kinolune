@@ -50,7 +50,7 @@
 //!
 //! let transport = ReplayTransport::default();
 //! transport.push(
-//!     "/movie/1?language=ru-RU",
+//!     "/movie/1?append_to_response=images&include_image_language=null&language=ru-RU",
 //!     HttpResponse { status: 200, headers: vec![], body: r#"{"id":1,"title":"Пример"}"#.into() },
 //! );
 //! let client = TmdbClient::new(
@@ -94,6 +94,7 @@ pub mod tmdb;
 pub mod tracemoe;
 pub mod tvdb;
 pub mod tvmaze;
+pub mod wikimedia;
 pub mod zip_archive;
 
 /// `User-Agent` of live clients: the app name (also the name of the

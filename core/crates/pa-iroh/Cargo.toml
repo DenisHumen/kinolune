@@ -32,3 +32,7 @@ tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-th
 [[test]]
 name = "tunnel"
 required-features = ["tunnel", "relay-server"]
+
+[[test]]
+name = "refusal"
+required-features = ["tunnel", "relay-server"]

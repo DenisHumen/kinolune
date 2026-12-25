@@ -5,6 +5,8 @@
 // PaColorScheme, PaTokens, PaDensity, Inter font); this file only adapts them
 // to Flutter's ThemeData and to the form factors of the app.
 
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoIcons, CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -117,6 +119,10 @@ abstract final class KColors {
   /// Darkest backdrop (behind video, under shadows of text over artwork).
   static Color get sunken => _c.bgSunken;
 
+  /// The body of dark glass (the lens of the main button): the deepest tone
+  /// of the dark scheme in both themes, so its light reads.
+  static Color get lens => _palette.dark.bgSunken;
+
   /// TV focused button: white fill, dark label (01 §4.5 focus/*).
   static Color get focusFill => _c.focusFill;
   static Color get focusLabel => _c.focusLabel;
@@ -182,12 +188,16 @@ class KDensity {
     required this.focusScaleCard,
     required this.focusScaleButton,
     required this.type,
+    this.foldGutter,
   });
 
   factory KDensity._from(FormFactor f, PaDensity p, double k) {
     double s(TextStyle t) => t.fontSize! * k;
     final tv = f == FormFactor.tv;
     final touch = f == FormFactor.phone;
+    // DSN-053: beside the large titles the 11 and 10 of macOS lists are lost
+    // on a computer: captions and facts are a step larger here.
+    final small = f == FormFactor.desktop ? 1.0 : 0.0;
     return KDensity(
       formFactor: f,
       pageInsets: EdgeInsets.fromLTRB(
@@ -216,8 +226,8 @@ class KDensity {
         headline: s(p.typeHeadline),
         body: s(p.typeBody),
         callout: s(p.typeCallout),
-        caption: s(p.typeCaption),
-        caption2: s(p.typeCaption2),
+        caption: s(p.typeCaption) + small,
+        caption2: s(p.typeCaption2) + small,
       ),
     );
   }
@@ -243,6 +253,15 @@ class KDensity {
   final double focusScaleButton;
   final KType type;
 
+  /// UI-080: the width of the strip in the middle of the page that covers the
+  /// fold of a half-open iPhone Duo held as a book; null everywhere else. Grids
+  /// keep their gap over it.
+  final double? foldGutter;
+
+  /// The left and right [pageInsets] alone.
+  EdgeInsets get pageSides =>
+      EdgeInsets.only(left: pageInsets.left, right: pageInsets.right);
+
   bool get isTv => formFactor == FormFactor.tv;
   bool get isPhone => formFactor == FormFactor.phone;
 
@@ -267,8 +286,55 @@ class KDensity {
   double bottomOf(BuildContext context) =>
       pageInsets.bottom + MediaQuery.paddingOf(context).bottom;
 
-  static KDensity of(BuildContext context) =>
-      forFactor(FormFactorScope.of(context));
+  /// UI-080: on a touch layout [pageInsets] take in the system insets at the
+  /// sides (the camera and the status bar of an iPhone Duo, the notch of a
+  /// phone on its side), so a page never puts its text under them while its
+  /// pictures still run to the edge. Inside a [SafeArea] they are zero.
+  static KDensity of(BuildContext context) {
+    final d = forFactor(FormFactorScope.of(context));
+    if (!d.isPhone) return d;
+    final side = MediaQuery.maybePaddingOf(context) ?? EdgeInsets.zero;
+    final fold = PaFold.of(context);
+    final gutter = fold == null || fold.horizontal
+        ? null
+        : _gutter(fold.bounds, fold.window.width);
+    if (side.left == 0 && side.right == 0 && gutter == null) return d;
+    return d._within(side, gutter);
+  }
+
+  /// A strip around the middle of the page that covers the whole [fold], also
+  /// when it lies a little aside; null when it lies far from the middle.
+  static double? _gutter(Rect fold, double width) {
+    final middle = width / 2;
+    final half = math.max(middle - fold.left, fold.right - middle);
+    return half > width / 6 ? null : half * 2;
+  }
+
+  KDensity _within(EdgeInsets side, double? gutter) {
+    // With a fold down the middle both sides are equal: the middle of the page
+    // is the middle of the screen.
+    final both = math.max(side.left, side.right);
+    return KDensity(
+      formFactor: formFactor,
+      pageInsets: pageInsets.copyWith(
+        left: pageInsets.left + (gutter == null ? side.left : both),
+        right: pageInsets.right + (gutter == null ? side.right : both),
+      ),
+      gap: gap,
+      rowGap: rowGap,
+      posterWidth: posterWidth,
+      landscapeWidth: landscapeWidth,
+      albumWidth: albumWidth,
+      cardRadius: cardRadius,
+      panelRadius: panelRadius,
+      controlRadius: controlRadius,
+      focusScalePoster: focusScalePoster,
+      focusScaleCard: focusScaleCard,
+      focusScaleButton: focusScaleButton,
+      type: type,
+      foldGutter: gutter,
+    );
+  }
 
   static KDensity forFactor(FormFactor f) => switch (f) {
     FormFactor.tv => tv,
@@ -543,6 +609,10 @@ ThemeData buildKinoluneTheme(
       ),
       labelStyle: textTheme.bodyMedium?.copyWith(color: c.textSecondary),
       hintStyle: textTheme.bodyMedium?.copyWith(color: tertiary),
+      // BUG-315: Material cuts both to one line, and what to do is at the end.
+      // Four, not three: the round field has wider margins (DSN-053).
+      errorMaxLines: 4,
+      helperMaxLines: 4,
     ),
     // BUG-147: the same pair as a selected chip. Material's default is the
     // `secondaryContainer` of its own dark scheme, a bright teal.

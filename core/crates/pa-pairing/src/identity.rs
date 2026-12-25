@@ -129,6 +129,21 @@ impl DeviceIdentity {
         Self::from_seeds(device_id, &sign, &dh).map(Some)
     }
 
+    /// The private keys as hex, for one record with the family.
+    pub(crate) fn seeds_hex(&self) -> (Zeroizing<String>, Zeroizing<String>) {
+        (
+            Zeroizing::new(codec::to_hex(self.sign.as_bytes())),
+            Zeroizing::new(codec::to_hex(self.dh.as_bytes())),
+        )
+    }
+
+    /// The keys of [`seeds_hex`](Self::seeds_hex).
+    pub(crate) fn from_seeds_hex(device_id: String, sign: &str, dh: &str) -> Result<Self> {
+        let sign = Zeroizing::new(codec::from_hex_array::<32>(sign)?);
+        let dh = Zeroizing::new(codec::from_hex_array::<32>(dh)?);
+        Self::from_seeds(device_id, &sign, &dh)
+    }
+
     /// Saves the private keys into `store` (replacing older ones).
     pub fn save(&self, store: &dyn SecretStore) -> Result<()> {
         let sign = Zeroizing::new(codec::to_hex(self.sign.as_bytes()));

@@ -40,6 +40,9 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
     /// The user tapped "back to the app" in the PiP window: show the player
     /// again, then call the completion with `true`.
     public var onRestore: ((@escaping (Bool) -> Void) -> Void)?
+    /// The PiP window is about to open: an app that pauses in the background
+    /// must know before it gets there.
+    public var onWillStart: (() -> Void)?
     /// Could not start (reason for logs).
     public var onFailure: ((String) -> Void)?
 
@@ -91,6 +94,15 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
             onMain { self?.startIfPossible(controller) }
         }
     }
+
+    #if os(iOS)
+    /// Leaving the app opens the PiP window by itself. Our own engine only:
+    /// mpv draws into the layer on request.
+    public var startsAutomatically: Bool {
+        get { controller?.canStartPictureInPictureAutomaticallyFromInline ?? false }
+        set { if renderer == nil { controller?.canStartPictureInPictureAutomaticallyFromInline = newValue } }
+    }
+    #endif
 
     public var isActive: Bool {
         controller?.isPictureInPictureActive ?? false
@@ -163,6 +175,10 @@ public final class PictureInPicture: NSObject, @unchecked Sendable {
 }
 
 extension PictureInPicture: AVPictureInPictureControllerDelegate {
+    public func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        onWillStart?()
+    }
+
     public func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         onActiveChanged?(true)
     }

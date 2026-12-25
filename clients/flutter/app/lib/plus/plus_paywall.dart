@@ -55,6 +55,9 @@ class _PlusPaywallState extends State<PlusPaywall> {
     return Scaffold(
       key: const ValueKey('plus-paywall'),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: ListenableBuilder(
           listenable: c,
           builder: (context, _) => SingleChildScrollView(

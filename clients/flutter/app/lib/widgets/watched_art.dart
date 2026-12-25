@@ -23,6 +23,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../sync/live_progress.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
 import 'artwork_image.dart';
@@ -244,12 +245,7 @@ class WatchedStill extends StatelessWidget {
     this.splitBlur = true,
     this.radius = 0,
     this.highlighted = false,
-    this.nextOutline = true,
   });
-
-  /// The outline of [next]; off on a TV, where a frame means focus
-  /// (BUG-205).
-  final bool nextOutline;
 
   /// Focused or under the pointer: a watched still in full colour (UI-068).
   final bool highlighted;
@@ -260,7 +256,8 @@ class WatchedStill extends StatelessWidget {
   final double fraction;
   final String? remaining;
 
-  /// The next episode to watch: outline and «Далее».
+  /// The next episode to watch: the label «Далее» (DSN-053: a frame round
+  /// a picture means focus, on every device).
   final bool next;
 
   /// Episode number over a still blurred whole (Hide Spoilers).
@@ -388,16 +385,6 @@ class WatchedStill extends StatelessWidget {
                     child: _LeftChip(text: remaining!, small: small),
                   ),
                 if (next) ...[
-                  if (nextOutline)
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        key: const ValueKey('watched-next'),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: KColors.accent, width: 2.5),
-                          borderRadius: BorderRadius.circular(radius),
-                        ),
-                      ),
-                    ),
                   Positioned(
                     left: 8,
                     bottom: started ? 16 : 8,
@@ -521,6 +508,9 @@ class PosterWatchMarks extends StatelessWidget {
   /// Unwatched episodes of a show, when known.
   final int? episodesLeft;
 
+  /// A poster carries its own title, often at the top: the mark is small.
+  static const _onPoster = 18.0;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -552,6 +542,7 @@ class PosterWatchMarks extends StatelessWidget {
                   ? WatchMark(
                       key: ValueKey('badge-watched-$itemId'),
                       state: WatchArt.watched,
+                      size: _onPoster,
                     )
                   : left != null
                   ? EpisodesLeftMark(
@@ -561,6 +552,7 @@ class PosterWatchMarks extends StatelessWidget {
                   : WatchMark(
                       key: ValueKey('badge-inProgress-$itemId'),
                       state: WatchArt.started,
+                      size: _onPoster,
                     ),
             ),
             if (!allWatched && f != null)
@@ -568,10 +560,13 @@ class PosterWatchMarks extends StatelessWidget {
                 left: 8,
                 right: 8,
                 bottom: 8,
-                child: KProgressBar(
-                  key: ValueKey('badge-progress-$itemId'),
-                  value: f,
-                  height: 3,
+                child: LiveProgress(
+                  itemId: itemId,
+                  builder: (context, live) => KProgressBar(
+                    key: ValueKey('badge-progress-$itemId'),
+                    value: live?.fraction ?? f,
+                    height: 3,
+                  ),
                 ),
               ),
           ],

@@ -47,11 +47,24 @@ import 'package:flutter/services.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
+import 'focusable.dart' show clearOfBar, wholeOnTv;
+import 'popup_route_watch.dart';
+
 /// Turns the TV focus engine on for everything below (the app on TV).
 class TvFocusEngine extends StatefulWidget {
-  const TvFocusEngine({super.key, this.enabled = true, required this.child});
+  const TvFocusEngine({
+    super.key,
+    this.enabled = true,
+    this.above,
+    required this.child,
+  });
 
   final bool enabled;
+
+  /// An element above the navigator (the demo's banner, PKG-013). Moves stop
+  /// at the edge of the navigator's page, so Up from the top edge goes here;
+  /// not while a dialog or a menu is open. Skipped while it is not on screen.
+  final FocusNode? above;
   final Widget child;
 
   @override
@@ -59,7 +72,7 @@ class TvFocusEngine extends StatefulWidget {
 }
 
 class _TvFocusEngineState extends State<TvFocusEngine> {
-  late final _action = _TvDirectionalFocusAction();
+  late final _action = _TvDirectionalFocusAction(() => widget.above);
 
   @override
   void initState() {
@@ -146,8 +159,11 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
   }
 
   /// Off a TV a held OK presses once too: Flutter's own Enter goes on, and a
-  /// menu that a hold opened would be picked from at once.
+  /// menu that a hold opened would be picked from at once. Esc closes the
+  /// pages over the shell (BUG-320).
   static final _always = <ShortcutActivator, Intent>{
+    for (final key in _ownBackKeys)
+      SingleActivator(key, includeRepeats: false): const _PageBackIntent(),
     _Repeats(_selectKeys, inFields: false): const DoNothingIntent(),
   };
 
@@ -205,7 +221,7 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
                     _LeaveFieldIntent: _LeaveFieldAction(_action),
                     _TvBackIntent: _TvBackAction(),
                   }
-                : const {},
+                : <Type, Action<Intent>>{_PageBackIntent: _PageBackAction()},
             child: widget.child,
           ),
         ),
@@ -326,6 +342,34 @@ class _TvBackAction extends Action<_TvBackIntent> {
   }
 }
 
+/// Esc in a window, that neither the page nor the shell took.
+class _PageBackIntent extends Intent {
+  const _PageBackIntent();
+}
+
+/// Closes the page the focus is in, as the system's Back does: a title
+/// opened from a notice or a link, Now Playing, the book player. Menus and
+/// dialogs are left to Flutter's own Esc: in a window it does not close a
+/// dialog that a click beside it does not close.
+class _PageBackAction extends Action<_PageBackIntent> {
+  static NavigatorState? get _navigator {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null || !context.mounted) return null;
+    if (ModalRoute.of(context) is! PageRoute) return null;
+    // An open menu lies over the page and has its route: it closes first, by
+    // Flutter's own Esc or by the gamepad's Back (BUG-342).
+    final above = _TvBackAction._context;
+    if (above != null && _TvBackAction._dismissOf(above) != null) return null;
+    return _TvBackAction._navigatorOf(context);
+  }
+
+  @override
+  bool isEnabled(_PageBackIntent intent) => _navigator != null;
+
+  @override
+  void invoke(_PageBackIntent intent) => unawaited(_navigator?.maybePop());
+}
+
 /// Closes the menu the focus is in, or a dialog that a click beside it
 /// closes. False when there is none: Back is then for the page.
 bool closeFocusedMenu() => _TvBackAction.dismiss();
@@ -378,6 +422,11 @@ class _LeaveFieldAction extends Action<_LeaveFieldIntent> {
 /// The D-pad arrows: Up and Down by rows, Left and Right along the line.
 /// Text fields keep their own action (the caret), which is nearer to them.
 class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
+  _TvDirectionalFocusAction(this._above);
+
+  /// [TvFocusEngine.above] of now.
+  final FocusNode? Function() _above;
+
   @override
   void invoke(DirectionalFocusIntent intent) {
     final from = FocusManager.instance.primaryFocus;
@@ -410,7 +459,16 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     };
     if (to == null) {
-      from.focusInDirection(intent.direction);
+      final moved = from.focusInDirection(intent.direction);
+      final above = _above();
+      if (!moved &&
+          intent.direction == TraversalDirection.up &&
+          above != null &&
+          (above.context?.mounted ?? false) &&
+          above.canRequestFocus &&
+          PopupRouteWatch.open.value == 0) {
+        above.requestFocus();
+      }
     } else {
       FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
         to,
@@ -432,7 +490,20 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
         from.requestFocus();
         return;
       }
+      // Left and Right never leave the row: at its last card, with only the
+      // padding left to scroll, Flutter's move went to the row below.
+      final row = vertical || !(from.context?.mounted ?? false)
+          ? null
+          : TvFocus.rowOf(from.context!);
+      if (row != null &&
+          ctx != null &&
+          ctx.mounted &&
+          !identical(TvFocus.rowOf(ctx), row)) {
+        from.requestFocus();
+        return;
+      }
       _moved = now;
+      _up = intent.direction == TraversalDirection.up;
       UiSounds.play(UiSound.focus);
       _keepInView(now, 2);
     });
@@ -442,6 +513,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   /// The element the last D-pad move focused.
   static FocusNode? _moved;
 
+  /// That move went up the page.
+  static bool _up = false;
+
   /// A long page built lazily (Home) places the rows it builds again above
   /// the view by estimate and corrects them on the next layout, which moved
   /// a just focused element off the screen: it is scrolled into view again,
@@ -449,6 +523,8 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   static void _keepInView(FocusNode node, int frames) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = node.context;
+      // Back to the start of the row is not undone by the move before it.
+      if (!identical(node, _moved)) return;
       if (!node.hasPrimaryFocus || ctx == null || !ctx.mounted) return;
       for (final policy in const [
         ScrollPositionAlignmentPolicy.keepVisibleAtStart,
@@ -456,7 +532,9 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
       ]) {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
-      if (frames > 1) _keepInView(node, frames - 1);
+      if (frames > 1) return _keepInView(node, frames - 1);
+      clearOfBar(node);
+      wholeOnTv(node, up: _up);
     });
     WidgetsBinding.instance.scheduleFrame();
   }
@@ -659,6 +737,7 @@ abstract final class TvFocus {
     if (!p.hasContentDimensions || (p.pixels - start).abs() < .5) {
       return false;
     }
+    _TvDirectionalFocusAction._moved = null;
     p.jumpTo(start);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // The focused element may be gone with the scroll: its scope stays.

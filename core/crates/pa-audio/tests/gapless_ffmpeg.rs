@@ -245,6 +245,31 @@ fn lossless_joints_equal_the_original() {
 }
 
 #[test]
+fn seeking_lands_within_a_millisecond() {
+    let Some(env) = setup() else { return };
+    let frames = 3 * 44_100;
+    let pcm = signal(frames, 44_100);
+    let original = to_f32(&pcm);
+    for (name, args) in [
+        ("seek.wav", &["-c:a", "pcm_s16le"][..]),
+        ("seek.flac", &["-c:a", "flac"][..]),
+    ] {
+        assert!(env.encode(&pcm, 44_100, name, args), "{name}: encoder");
+        let mut d = env.decoders.open(&env.track(name)).unwrap();
+        // Forwards, back to the start and forwards again.
+        for ms in [1234u64, 0, 2500] {
+            d.seek(Duration::from_millis(ms)).unwrap();
+            let mut got = Vec::new();
+            while d.read(&mut got).unwrap().is_some() {}
+            let want = usize::try_from(ms * 441 / 10).unwrap();
+            let from = frames - got.len() / 2;
+            assert!(from.abs_diff(want) <= 45, "{name}: {ms} ms: frame {from}");
+            assert!(got == original[2 * from..], "{name}: {ms} ms: samples");
+        }
+    }
+}
+
+#[test]
 fn lossless_joints_through_the_resampler() {
     let Some(env) = setup() else { return };
     let total: usize = SIZES.iter().sum();

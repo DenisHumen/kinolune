@@ -16,13 +16,14 @@
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use pa_catalog as c;
 use pa_catalog::cloud_rounds::{CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::FolderSyncer;
 use pa_discovery::DeviceClass;
+use pa_model::MediaKey;
 use pa_sync::lan::service::{
     PlatformBonjour, ServiceConfig, ServiceError, ServiceEvent, SyncLibrary, SyncService,
 };
@@ -239,6 +240,9 @@ pub struct FamilyPlaying {
     pub rate: f64,
     /// 0 to 100.
     pub volume: f64,
+    /// [`FamilyRemoteCommand::Next`] works: there is a next episode
+    /// (EXT-002).
+    pub next: bool,
 }
 
 impl FamilyPlaying {
@@ -256,13 +260,14 @@ impl FamilyPlaying {
             "playing": self.playing,
             "rate": self.rate,
             "volume": self.volume.round(),
+            "next": self.next,
         })
         .to_string()
     }
 }
 
 /// A key of the remote on a phone (UI-050).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum FamilyRemoteCommand {
     Play,
     Pause,
@@ -283,12 +288,135 @@ pub enum FamilyRemoteCommand {
     Skip {
         by_ms: i64,
     },
+    /// The next episode.
+    Next,
+    /// Play here what another device of the family plays, from its place
+    /// (EXT-002). `None`: this library does not have it, or that device
+    /// plays nothing now; the phone has to hear «no»
+    /// ([`FamilySync::tell_playing`] with `None`).
+    Take {
+        item_id: Option<String>,
+        /// Where that device is.
+        position_ms: u64,
+    },
+    /// Open this title here, from its own newest place (EXT-005). The
+    /// sender waits for [`FamilySync::answer`] to `ask`; a question it
+    /// repeats does not come again.
+    Open {
+        ask: FamilyAsk,
+        /// `false`: asked by another profile than the active one here.
+        profile_ok: bool,
+        /// `None`: this library does not have the film or episode, its file
+        /// is missing, the active profile may not see it, or `profile_ok`
+        /// is `false`.
+        item_id: Option<String>,
+    },
+}
+
+/// A question of another device: open a title here (EXT-005).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FamilyAsk {
+    /// Who asks (its device id).
+    pub device: String,
+    /// The id it gave the question; the same for every repeat.
+    pub id: String,
+}
+
+impl FamilyAsk {
+    /// `None`: a question without an id cannot be answered.
+    fn from_json(j: &serde_json::Value, device: &str) -> Option<Self> {
+        let id = j["id"].as_str().filter(|id| !id.is_empty())?;
+        Some(Self {
+            device: device.to_owned(),
+            id: id.to_owned(),
+        })
+    }
+}
+
+/// The answer to a [`FamilyAsk`] (EXT-005): [`Opening`](Self::Opening) once
+/// the title was found, then `Playing` or `No` within 45 seconds.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FamilyOpenAnswer {
+    Opening,
+    /// Tell the player's state first ([`FamilySync::tell_playing`]).
+    Playing,
+    /// `why`: a word of `docs/api/sync-protocol.md` §7.7, such as
+    /// `not_found` or `locked`.
+    No {
+        why: String,
+    },
+}
+
+impl FamilyOpenAnswer {
+    /// The body of an `answer` command to the question `re`.
+    fn to_json(&self, re: &str) -> String {
+        let (at, why) = match self {
+            Self::Opening => ("opening", None),
+            Self::Playing => ("playing", None),
+            Self::No { why } => ("no", Some(why)),
+        };
+        let mut body = serde_json::json!({
+            "v": 1,
+            // Its own id: a repeated answer is a new frame.
+            "id": OpId::new_v7().to_string(),
+            "do": "answer",
+            "re": re,
+            "at": at,
+        });
+        if let Some(why) = why {
+            body["why"] = why.as_str().into();
+        }
+        body.to_string()
+    }
+}
+
+/// How many questions and answers of [`FamilyAsk`] are remembered.
+const ASKS_KEPT: usize = 32;
+
+/// The last answers, for questions repeated because the answer was lost.
+#[derive(Default)]
+struct Answers(VecDeque<(FamilyAsk, FamilyOpenAnswer)>);
+
+impl Answers {
+    fn keep(&mut self, ask: FamilyAsk, answer: FamilyOpenAnswer) {
+        self.0.retain(|(known, _)| *known != ask);
+        self.0.push_back((ask, answer));
+        if self.0.len() > ASKS_KEPT {
+            self.0.pop_front();
+        }
+    }
+
+    fn of(&self, ask: &FamilyAsk) -> Option<&FamilyOpenAnswer> {
+        let mut all = self.0.iter();
+        all.find(|(known, _)| known == ask).map(|(_, a)| a)
+    }
+}
+
+fn lock(answers: &Mutex<Answers>) -> MutexGuard<'_, Answers> {
+    answers.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Sends `answer` to the device that asked, and to no other.
+fn send_answer(
+    service: &SyncService,
+    ask: &FamilyAsk,
+    answer: &FamilyOpenAnswer,
+) -> std::result::Result<(), ServiceError> {
+    let body = answer.to_json(&ask.id);
+    service
+        .remote_send(RemoteAction::Command, Some(&ask.device), &body)
+        .map(drop)
 }
 
 impl FamilyRemoteCommand {
     /// `None`: not a command, one this version does not know, or one of
-    /// another profile.
-    fn from_json(j: &serde_json::Value, profile: &str) -> Option<Self> {
+    /// another profile. `playing_on`: the item a device plays
+    /// now and its position.
+    fn from_json(
+        j: &serde_json::Value,
+        profile: &str,
+        playing_on: impl FnOnce(&str) -> Option<(String, u64)>,
+    ) -> Option<Self> {
         if j["profile"].as_str() != Some(profile) {
             return None;
         }
@@ -310,9 +438,44 @@ impl FamilyRemoteCommand {
             "skip" => Self::Skip {
                 by_ms: j["ms"].as_i64()?,
             },
+            "next" => Self::Next,
+            "take" => {
+                let (item_id, position_ms) = playing_on(j["from"].as_str()?).unzip();
+                Self::Take {
+                    item_id,
+                    position_ms: position_ms.unwrap_or(0),
+                }
+            }
             _ => return None,
         })
     }
+}
+
+/// The command of an `open` body (EXT-005); `None`: it names no title, or
+/// the library could not be read now (the sender asks again).
+fn open_command(
+    catalog: &c::Catalog,
+    profile: &str,
+    ask: &FamilyAsk,
+    j: &serde_json::Value,
+) -> Option<FamilyRemoteCommand> {
+    let key = j["key"].as_str()?;
+    let profile_ok = j["profile"].as_str() == Some(profile);
+    let item = match key.parse::<MediaKey>() {
+        Ok(key) if profile_ok => {
+            let aliases = j["aliases"].as_array().into_iter().flatten();
+            let aliases: Vec<String> = aliases
+                .filter_map(|a| a.as_str().map(str::to_owned))
+                .collect();
+            catalog.title_for_keys(&key, &aliases).ok()?
+        }
+        _ => None,
+    };
+    Some(FamilyRemoteCommand::Open {
+        ask: ask.clone(),
+        profile_ok,
+        item_id: item.map(|i| i.to_string()),
+    })
 }
 
 struct Library(Arc<c::Catalog>);
@@ -325,7 +488,7 @@ impl SyncLibrary for Library {
         self.0.disable_sync().map_err(|e| e.to_string())
     }
     fn pending(&self) -> std::result::Result<Vec<Op>, String> {
-        self.0.pending_ops(512).map_err(|e| e.to_string())
+        self.0.pending_ops(u32::MAX).map_err(|e| e.to_string())
     }
     fn ack(&self, op_id: OpId) -> std::result::Result<(), String> {
         self.0.ack_op(op_id).map(drop).map_err(|e| e.to_string())
@@ -360,6 +523,9 @@ pub struct FamilySync {
     cloud: CloudRounds,
     /// Has the key that signs cloud requests ([`crate::cloud_device`]).
     store: Arc<dyn pa_secrets::SecretStore>,
+    /// Shared with the thread of [`listen`](Self::listen) (EXT-005). Held
+    /// while an answer is sent: a repeat never overtakes a newer one.
+    answers: Arc<Mutex<Answers>>,
 }
 
 impl FamilySync {
@@ -380,6 +546,7 @@ impl FamilySync {
             folder,
             cloud,
             store,
+            answers: Arc::default(),
         }))
     }
 
@@ -564,8 +731,10 @@ impl FamilySync {
         let events = self.service.subscribe();
         let catalog = Arc::clone(&self.library.catalog);
         let service = Arc::downgrade(&self.service);
+        let answers = Arc::clone(&self.answers);
         std::thread::spawn(move || {
             let mut done = VecDeque::<String>::new();
+            let mut asked = VecDeque::<FamilyAsk>::new();
             while let Ok(event) = events.recv() {
                 match event {
                     ServiceEvent::LibraryChanged => listener.on_change(FamilyChange::Library),
@@ -607,15 +776,61 @@ impl FamilySync {
                         let Ok(profile) = catalog.sync_profile() else {
                             continue;
                         };
-                        let j = serde_json::from_str(&r.body).unwrap_or_default();
-                        let Some(command) = FamilyRemoteCommand::from_json(&j, &profile) else {
-                            continue;
-                        };
-                        // A key sent again because the answer was lost.
-                        if let Some(id) = j["id"].as_str() {
-                            if done.iter().any(|d| d == id) {
+                        let j: serde_json::Value =
+                            serde_json::from_str(&r.body).unwrap_or_default();
+                        if j["do"].as_str() == Some("open") {
+                            let Some(ask) = FamilyAsk::from_json(&j, &r.device_id) else {
+                                continue;
+                            };
+                            if asked.contains(&ask) {
+                                // Without an answer yet it comes later.
+                                let answers = lock(&answers);
+                                if let (Some(answer), Some(service)) =
+                                    (answers.of(&ask), service.upgrade())
+                                {
+                                    // Lost again: the sender asks again.
+                                    let _ = send_answer(&service, &ask, answer);
+                                }
                                 continue;
                             }
+                            let Some(command) = open_command(&catalog, &profile, &ask, &j) else {
+                                continue;
+                            };
+                            asked.push_back(ask);
+                            if asked.len() > ASKS_KEPT {
+                                asked.pop_front();
+                            }
+                            listener.on_remote(command);
+                            continue;
+                        }
+                        // A key sent again because the answer was lost.
+                        let id = j["id"].as_str();
+                        if id.is_some_and(|id| done.iter().any(|d| d == id)) {
+                            continue;
+                        }
+                        let playing_on = |device: &str| {
+                            // Its heartbeat (one a second) may be on the way.
+                            for i in 0..5 {
+                                if i > 0 {
+                                    std::thread::sleep(Duration::from_millis(400));
+                                }
+                                let all = service.upgrade()?.playing_elsewhere();
+                                let mut all = all.iter();
+                                if let Some(u) =
+                                    all.find(|u| u.hlc.device == device && u.profile == profile)
+                                {
+                                    let item = catalog.item_for_keys(&u.key, &u.aliases);
+                                    return Some((item.ok()??.to_string(), u.position_ms));
+                                }
+                            }
+                            None
+                        };
+                        let Some(command) =
+                            FamilyRemoteCommand::from_json(&j, &profile, playing_on)
+                        else {
+                            continue;
+                        };
+                        if let Some(id) = id {
                             done.push_back(id.to_owned());
                             if done.len() > 32 {
                                 done.pop_front();
@@ -646,6 +861,15 @@ impl FamilySync {
         };
         self.service.remote_send(action, None, &body)?;
         Ok(())
+    }
+
+    /// Answers a [`FamilyRemoteCommand::Open`] (EXT-005). Only the device
+    /// that asked hears it; the last answer is sent again when it repeats
+    /// the question, also when this send failed.
+    pub fn answer(&self, ask: FamilyAsk, answer: FamilyOpenAnswer) -> Result<()> {
+        let mut answers = lock(&self.answers);
+        answers.keep(ask.clone(), answer.clone());
+        Ok(send_answer(&self.service, &ask, &answer)?)
     }
 
     /// A fresh one-time code to show; an earlier one stops working.

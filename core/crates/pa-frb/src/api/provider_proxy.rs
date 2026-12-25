@@ -210,7 +210,7 @@ pub fn provider_proxy_status() -> CoreProviderProxyStatus {
                     ProxyTrouble::Quota { .. } => "quota",
                     ProxyTrouble::Down => "down",
                     ProxyTrouble::Partly => "partly",
-                    ProxyTrouble::Busy => return None,
+                    ProxyTrouble::Busy | ProxyTrouble::Unknown => return None,
                 }
                 .to_owned(),
             )

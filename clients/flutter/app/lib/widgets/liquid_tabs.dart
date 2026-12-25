@@ -26,6 +26,7 @@ import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
+import 'glass_pill.dart' show MatteSurface;
 
 /// The look of a [LiquidTabs].
 enum LiquidTone {
@@ -33,7 +34,7 @@ enum LiquidTone {
   /// labels in the colour on art.
   art,
 
-  /// On a page: the accent bubble, like a picked [FilterPill].
+  /// On a page: the same lens, the size of the chips.
   accent,
 }
 
@@ -48,6 +49,7 @@ class LiquidTabs extends StatefulWidget {
     required this.children,
     this.tone = LiquidTone.accent,
     this.wrap = false,
+    this.matte = false,
     this.glassKey,
   });
 
@@ -58,6 +60,10 @@ class LiquidTabs extends StatefulWidget {
   /// long show); else one line (put it in a horizontal scroll view when it
   /// may not fit).
   final bool wrap;
+
+  /// A matte capsule instead of glass, as the chips have (DSN-053): for tabs
+  /// that lie on the page below its picture, where a blur shows nothing.
+  final bool matte;
 
   /// Key of the glass panel (tests, catalog).
   final Key? glassKey;
@@ -219,9 +225,11 @@ class LiquidTabsState extends State<LiquidTabs>
       for (var i = 0; i < widget.children.length; i++)
         KeyedSubtree(key: _keyFor(i), child: widget.children[i]),
     ];
+    // DSN-053: the chosen one lies under a lens, as in the navigation. White
+    // is the focus.
     final fill = switch (widget.tone) {
       LiquidTone.art => KColors.onArt.withValues(alpha: .18),
-      LiquidTone.accent => KColors.accent,
+      LiquidTone.accent => KColors.overlay(.18),
     };
     return _LiquidScope(
       tone: widget.tone,
@@ -232,11 +240,17 @@ class LiquidTabsState extends State<LiquidTabs>
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: PaGlass(
-              key: widget.glassKey,
-              level: PaGlassLevel.thin,
-              borderRadius: radius,
-            ),
+            child: widget.matte
+                ? MatteSurface(
+                    key: widget.glassKey,
+                    borderRadius: radius,
+                    child: const SizedBox.expand(),
+                  )
+                : PaGlass(
+                    key: widget.glassKey,
+                    level: PaGlassLevel.thin,
+                    borderRadius: radius,
+                  ),
           ),
           Positioned.fill(
             child: RepaintBoundary(
@@ -481,9 +495,9 @@ class LiquidTab extends StatelessWidget {
             ? KColors.focusLabel
             : switch ((art, selected)) {
                 (true, true) => KColors.onArt,
-                (true, false) => KColors.textSecondary,
-                (false, true) => KColors.onAccent,
-                (false, false) => KColors.textPrimary,
+                // Grey does not keep 4.5:1 on thin glass over a bright picture.
+                (true, false) => KColors.textPrimary,
+                (false, _) => KColors.textPrimary,
               };
         final style = art
             ? theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600)

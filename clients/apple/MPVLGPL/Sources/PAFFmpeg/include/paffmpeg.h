@@ -70,6 +70,12 @@ typedef struct {
     bool has_dovi;
     uint8_t dovi[24];
     int dovi_profile;
+    /// Dolby Vision profile 7 in two tracks (Blu-ray, some MP4): this one is
+    /// the enhancement layer, not a picture of its own …
+    bool is_enhancement;
+    /// … and this one the base layer; the RPUs come in `enhancement_stream`.
+    bool has_enhancement_stream;
+    int enhancement_stream;
 
     // Audio.
     int sample_rate;
@@ -111,6 +117,10 @@ int64_t paff_duration_us(const PAFFInput *input);
 int64_t paff_bit_rate(const PAFFInput *input);
 int paff_stream_count(const PAFFInput *input);
 bool paff_stream(const PAFFInput *input, int index, PAFFStream *out);
+/// Chapters of the file. `title` may be NULL and is valid while open; times
+/// are microseconds from the start of the file.
+int paff_chapter_count(const PAFFInput *input);
+bool paff_chapter(const PAFFInput *input, int index, int64_t *start_us, int64_t *end_us, const char **title);
 /// Packets of other streams are skipped by the demuxer.
 void paff_enable(PAFFInput *input, int stream, bool enabled);
 
@@ -200,6 +210,24 @@ void paff_styled_add(PAFFStyled *styled, const uint8_t *data, int size, int64_t 
 int paff_styled_picture(PAFFStyled *styled, int64_t at_us, int width, int height, int video_width, int video_height,
                         PAFFSubtitlePicture *out);
 void paff_free(void *pointer);
+
+// MARK: Dolby Vision profile 7 (libdovi, inside our libmpv)
+
+/// The enhancement layer an RPU was made for: a MEL has no picture data and
+/// nothing is lost without it, a FEL has.
+typedef enum { PAFF_EL_NONE = 0, PAFF_EL_MEL = 1, PAFF_EL_FEL = 2 } PAFFEnhancement;
+
+/// Rewrites the RPU NAL unit (type 62, without a length or start code) of a
+/// profile 7 picture for profile 8.1. A NAL unit to free with paff_free, or
+/// NULL: the RPU is damaged or of another profile.
+uint8_t *paff_dovi_rpu_to_p81(const uint8_t *nal, int size, int *out_size, PAFFEnhancement *enhancement);
+
+/// Copies an HEVC access unit with `length_size`-byte lengths without its
+/// enhancement layer (NAL type 63, nuh_layer_id > 0) and RPU. `out` needs
+/// `size` bytes. Tells where the RPU is in `data` (`rpu_size` 0: there is
+/// none). `false`: the lengths do not add up, and the rest was copied as is.
+bool paff_dovi_base_layer(const uint8_t *data, int size, int length_size, uint8_t *out, int *out_size,
+                          int *rpu_offset, int *rpu_size);
 
 /// "avcodec 63.1.102" for the statistics.
 const char *paff_version(void);

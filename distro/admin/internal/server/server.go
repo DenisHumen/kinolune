@@ -65,6 +65,12 @@ type Network interface {
 	Up(ctx context.Context, uuid string) error
 	Down(ctx context.Context, uuid string) error
 	SetWireless(ctx context.Context, enabled bool) error
+	// The address of the server (DIST-039): tried, then kept or taken back.
+	CheckAddress(ctx context.Context, uuid string, want system.AddressSettings) error
+	ChangeAddress(ctx context.Context, uuid string, want system.AddressSettings) (*system.AddressChange, error)
+	KeepAddress(ctx context.Context) (*system.AddressChange, error)
+	RevertAddress(ctx context.Context) (*system.AddressChange, error)
+	AddressChange(ctx context.Context) *system.AddressChange
 }
 
 // Firewall is the firewalld part (system.Firewalld).
@@ -115,6 +121,8 @@ type Server struct {
 	Accounts Accounts
 	// Storage: pools through the storage helper (DIST-015).
 	Storage Accounts
+	// Backups: copies through the backup helper (DIST-027).
+	Backups Accounts
 	// Notices: disk failures, SMART, scrub, free space (DIST-016).
 	Notices *notify.Store
 	// Metrics: the last hour of load for the summary graphs (DIST-040).
@@ -200,6 +208,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/network/connections/{uuid}/up", s.admin(s.connectionUp))
 	m.HandleFunc("POST /api/v1/network/connections/{uuid}/down", s.admin(s.connectionDown))
 	m.HandleFunc("PUT /api/v1/network/wireless", s.admin(s.wireless))
+	m.HandleFunc("PUT /api/v1/network/connections/{uuid}/address", s.admin(s.changeAddress))
+	m.HandleFunc("POST /api/v1/network/address-change/confirm", s.admin(s.keepAddress))
+	m.HandleFunc("DELETE /api/v1/network/address-change", s.admin(s.revertAddress))
 
 	m.HandleFunc("GET /api/v1/firewall", s.admin(s.firewallStatus))
 	m.HandleFunc("PUT /api/v1/firewall/openings/{name}", s.admin(s.setOpening))
@@ -226,6 +237,30 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/storage/plan", s.admin(s.storagePlan))
 	m.HandleFunc("POST /api/v1/storage/pools", s.admin(s.createPool))
 	m.HandleFunc("POST /api/v1/storage/pools/{name}/replace", s.admin(s.replaceDisk))
+
+	m.HandleFunc("GET /api/v1/snapshots", s.admin(s.snapshots))
+	m.HandleFunc("POST /api/v1/snapshots", s.admin(s.createSnapshot))
+	m.HandleFunc("PUT /api/v1/snapshots/{pool}/{subvolume}/policy", s.admin(s.snapshotPolicy))
+	m.HandleFunc("POST /api/v1/snapshots/{pool}/resume", s.admin(s.snapshotResume))
+	m.HandleFunc("DELETE /api/v1/snapshots/{pool}/{subvolume}/{id}", s.admin(s.deleteSnapshot))
+	m.HandleFunc("GET /api/v1/snapshots/{pool}/{subvolume}/{id}/files", s.admin(s.snapshotFiles))
+	m.HandleFunc("POST /api/v1/restore/file", s.admin(s.restoreFile))
+	m.HandleFunc("POST /api/v1/restore/subvolume", s.admin(s.rollbackSubvolume))
+	m.HandleFunc("POST /api/v1/restore/backup", s.admin(s.restoreBackup))
+
+	m.HandleFunc("GET /api/v1/backups", s.admin(s.backups))
+	m.HandleFunc("POST /api/v1/backups", s.admin(s.createBackup))
+	m.HandleFunc("GET /api/v1/backups/disks", s.admin(s.backupDisks))
+	m.HandleFunc("POST /api/v1/backups/disks/format", s.admin(s.formatBackupDisk))
+	m.HandleFunc("POST /api/v1/backups/disks/scan", s.admin(s.scanBackupDisk))
+	m.HandleFunc("POST /api/v1/backups/connect", s.admin(s.connectBackup))
+	m.HandleFunc("PUT /api/v1/backups/{id}", s.admin(s.changeBackup))
+	m.HandleFunc("DELETE /api/v1/backups/{id}", s.admin(s.deleteBackup))
+	m.HandleFunc("POST /api/v1/backups/{id}/confirm", s.admin(s.confirmBackup))
+	m.HandleFunc("POST /api/v1/backups/{id}/run", s.admin(s.runBackup))
+	m.HandleFunc("POST /api/v1/backups/{id}/stop", s.admin(s.stopBackup))
+	m.HandleFunc("POST /api/v1/backups/{id}/recovery-key", s.admin(s.renewBackupKey))
+	m.HandleFunc("GET /api/v1/backups/{id}/copies/{copy}", s.admin(s.inspectCopy))
 
 	m.HandleFunc("GET /api/v1/power", s.admin(s.powerStatus))
 	m.HandleFunc("POST /api/v1/power/{action}", s.admin(s.power))
@@ -392,7 +427,12 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 
 // systemError maps errors of internal/system to HTTP.
 func (s *Server) systemError(w http.ResponseWriter, err error) {
+	var ce *system.CodeError
 	switch {
+	case errors.As(err, &ce) && errors.Is(err, system.ErrInvalid):
+		writeError(w, http.StatusBadRequest, ce.Code, ce.Text)
+	case errors.As(err, &ce):
+		writeError(w, http.StatusConflict, ce.Code, ce.Text)
 	case errors.Is(err, system.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, system.ErrForbidden):

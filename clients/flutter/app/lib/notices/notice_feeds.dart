@@ -38,10 +38,12 @@ import '../twitch/twitch_service.dart';
 import '../widgets/artwork.dart' show kDemoArtScheme;
 import '../widgets/artwork_image.dart' show artworkProvider;
 import '../widgets/format.dart';
+import '../widgets/local_pictures.dart';
 import 'availability_notices.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart' show maxNoticeMedia, noticeMediaPage;
 import 'notifier.dart';
+import 'title_notices.dart';
 
 /// How often the Twitch download and recording queues are read.
 const twitchQueuePoll = Duration(seconds: 30);
@@ -66,6 +68,7 @@ Future<LibraryItem> waitForArt(
       (i.backdropUrl ?? i.posterUrl)?.isNotEmpty ?? false;
   final deadline = DateTime.now().add(wait);
   var current = item;
+  await findPosters([if (item.backdropUrl == null) item], atMost: wait);
   while (!hasArt(current) && DateTime.now().isBefore(deadline)) {
     await Future<void>.delayed(step);
     if (stop?.call() ?? false) break;
@@ -77,9 +80,14 @@ Future<LibraryItem> waitForArt(
 }
 
 class NoticeFeeds {
-  NoticeFeeds(this.services);
+  NoticeFeeds(this.services, {TitleNotices? titles})
+    : _titles = titles ?? TitleNotices(services);
 
   final AppServices services;
+
+  /// EXT-003: the same news as a system notification, while the app is away.
+  final TitleNotices _titles;
+  AppLifecycleListener? _lifecycle;
 
   InAppNotices get notices => services.notices;
 
@@ -93,14 +101,16 @@ class NoticeFeeds {
   int? _profileId;
   AvailabilityNotices? _availability;
 
-  /// Follows the events once [services] has loaded.
+  /// Follows the events once [services] has all of its services (UI-076):
+  /// that is before sync starts, so none of its events is missed.
   void start() {
     if (_started || _disposed) return;
-    if (!services.loaded) {
+    if (!services.loaded || !services.joined) {
       services.addListener(_waitLoaded);
       return;
     }
     _started = true;
+    _lifecycle = AppLifecycleListener(onResume: _titles.cameBack);
     _profileId = services.profileControl.active?.id;
     _listen(services.profileControl, _onProfile);
     _followLibrary();
@@ -147,7 +157,7 @@ class NoticeFeeds {
   }
 
   void _waitLoaded() {
-    if (!services.loaded) return;
+    if (!services.loaded || !services.joined) return;
     services.removeListener(_waitLoaded);
     start();
   }
@@ -158,6 +168,7 @@ class NoticeFeeds {
     services.removeListener(_waitLoaded);
     _poll?.cancel();
     _availability?.dispose();
+    _lifecycle?.dispose();
     for (final s in _subs) {
       unawaited(s.cancel());
     }
@@ -189,7 +200,10 @@ class NoticeFeeds {
     // What the new profile sees is its starting point.
     _seen.clear();
     _since = null;
+    _batchId = null;
+    _batchWaits = false;
     services.achievements.profileChanged();
+    _titles.profileChanged();
   }
 
   // --------------------------------------------------------------- repair
@@ -234,6 +248,10 @@ class NoticeFeeds {
   String? _batchId;
   final List<LibraryItem> _batch = [];
   int _batchSeq = 0;
+
+  /// The batch is on its way: its banner still waits for artwork.
+  bool _batchWaits = false;
+  DateTime _artUntil = DateTime(0);
   final Map<String, LibraryItem?> _shows = {};
 
   /// What [_enrich] read for the titles of the current batch, by item id:
@@ -264,15 +282,67 @@ class NoticeFeeds {
       final at = i.addedAt;
       if (at != null && (_since == null || at.isAfter(_since!))) _since = at;
     }
-    if (fresh.isEmpty || _restricted) return;
-    if (_batchId == null || !notices.contains(_batchId!)) {
+    if (_restricted) return;
+    final id = _batchId;
+    final open = id != null && (_batchWaits || notices.contains(id));
+    final renamed = open && _reread(items);
+    if (fresh.isEmpty) {
+      if (open) unawaited(_refresh(id, changed: renamed));
+      return;
+    }
+    if (kind == ItemKind.episode) unawaited(_titles.episodes(fresh));
+    if (!open) {
       _batchId = 'library-${++_batchSeq}';
+      _batchWaits = true;
+      _artUntil = DateTime.now().add(artWait);
       _batch.clear();
       _rich.clear();
     }
     _batch.addAll(fresh);
     unawaited(_postBatch(_batchId!, List.of(_batch)));
   }
+
+  /// BUG-319: a scan finds a title by its file name; its translated name,
+  /// artwork and description come a moment later, for each title in its own
+  /// time. Puts what [items] say now into the batch; whether it changed.
+  bool _reread(List<LibraryItem> items) {
+    final now = {for (final i in items) i.id: i};
+    var changed = false;
+    for (var i = 0; i < _batch.length; i++) {
+      final item = now[_batch[i].id];
+      if (item == null || _looksSame(_batch[i], item)) continue;
+      _batch[i] = item;
+      changed = true;
+    }
+    return changed;
+  }
+
+  /// Shows the banner [id] again when a title of it ([changed]) or a show
+  /// of its episodes got its metadata.
+  Future<void> _refresh(String id, {required bool changed}) async {
+    final showIds = {for (final i in _batch) ?i.showId};
+    for (final showId in showIds) {
+      final before = _shows[showId];
+      if (before == null) continue;
+      LibraryItem? show;
+      try {
+        show = await services.library.item(showId);
+      } catch (_) {}
+      if (show == null || _looksSame(before, show)) continue;
+      _shows[showId] = show;
+      changed = true;
+    }
+    if (!changed || _disposed || id != _batchId) return;
+    if (!_batchWaits && !notices.contains(id)) return;
+    await _postBatch(id, List.of(_batch));
+  }
+
+  static bool _looksSame(LibraryItem a, LibraryItem b) =>
+      a.title == b.title &&
+      a.year == b.year &&
+      a.overview == b.overview &&
+      a.posterUrl == b.posterUrl &&
+      a.backdropUrl == b.backdropUrl;
 
   /// Not in the window before, and added after the newest item then (an
   /// older item can slide into the window when a newer one is removed).
@@ -304,11 +374,12 @@ class NoticeFeeds {
   /// opens with its picture instead of the placeholder (BUG-114).
   Future<List<LibraryItem>> _withArt(List<LibraryItem> batch) async {
     if (batch.isEmpty) return batch;
-    final deadline = DateTime.now().add(artWait);
+    // One wait for the whole batch, however often it grows or changes.
+    final deadline = _artUntil;
     final first = await waitForArt(
       batch.first,
       (id) => services.library.item(id),
-      wait: artWait,
+      wait: deadline.difference(DateTime.now()),
       stop: () => _disposed,
     );
     if (_disposed) return batch;
@@ -419,6 +490,9 @@ class NoticeFeeds {
       );
     }
 
+    // Closed by the user meanwhile.
+    if (!_batchWaits && !notices.contains(id)) return;
+    _batchWaits = false;
     _post(build(media));
     // DSN-032: then the ratings and the seasons and episodes of the shows.
     final rich = await _enrich(media);
@@ -587,6 +661,9 @@ class NoticeFeeds {
           : 'i${d.itemId}';
       final prev = _offline[key];
       _offline[key] = d.state;
+      if (_offlineSeeded && prev == null && d.state.isActive) {
+        unawaited(_titles.askOnce());
+      }
       final finished =
           d.state == OfflineState.done && (prev == null || prev.isActive);
       if (_offlineSeeded &&
@@ -594,6 +671,7 @@ class NoticeFeeds {
           prev != OfflineState.done &&
           off.isVisible(d)) {
         _downloaded(d);
+        unawaited(_titles.downloaded(d.itemId, d.title));
       }
     }
     _offlineSeeded = true;

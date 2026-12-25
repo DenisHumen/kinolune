@@ -106,6 +106,10 @@ Future<List<SeasonHit>> _seasonsOf(Library library, LibraryItem show) async {
     final details = lib is LibraryDetails
         ? await (lib as LibraryDetails).details(show.id).timeout(_patience)
         : ItemDetails.empty;
+    final poster = await show.findPoster().timeout(
+      _patience,
+      onTimeout: () => null,
+    );
     return [
       for (final n in numbers)
         SeasonHit(
@@ -113,6 +117,7 @@ Future<List<SeasonHit>> _seasonsOf(Library library, LibraryItem show) async {
           season: n,
           posterUrl: seasonArt(
             show: show,
+            showPoster: poster,
             details: details,
             episodes: episodes,
             season: n,

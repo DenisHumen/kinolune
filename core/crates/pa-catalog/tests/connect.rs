@@ -13,7 +13,10 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use pa_catalog::watch::{LibraryWatcher, WatchMode, WatchOptions, WatchReason};
-use pa_catalog::{Catalog, Connector, Error, ScanPhase, Source, SourceOpener, SourcesConnector};
+use pa_catalog::{
+    Catalog, Connector, Error, LocalConnector, PendingConnector, ScanPhase, Source, SourceOpener,
+    SourcesConnector,
+};
 use pa_proxy::{Proxy, ProxyOptions};
 use pa_scanner::CancelToken;
 use pa_secrets::{MemoryStore, SecretString};
@@ -576,4 +579,61 @@ fn a_bug_on_one_source_does_not_cost_the_library() {
         .unwrap();
     assert!(last_error.is_some_and(|e| e.contains("internal error while listing")));
     assert!(finished.is_some(), "the broken source's scan is closed");
+}
+
+/// UI-076: the first screen is there before the secret store is open.
+#[test]
+fn a_network_file_asked_for_during_the_start_waits_for_the_sources() {
+    let (_dir, cat, network, id) = setup();
+    let path = VfsPath::parse("/Movies/The Matrix 1999.mkv").unwrap();
+    let pending = Arc::new(PendingConnector::new(Duration::from_secs(20)));
+    cat.set_connector(pending.clone());
+    let opener = Arc::new(SourceOpener::new(Arc::clone(&cat)));
+
+    let (tx, rx) = mpsc::channel();
+    let asked = std::thread::spawn({
+        let (opener, path) = (Arc::clone(&opener), path.clone());
+        move || {
+            tx.send(opener.open_file(id, &path).map(|f| f.size()))
+                .unwrap()
+        }
+    });
+    assert!(
+        rx.recv_timeout(Duration::from_millis(200)).is_err(),
+        "it must wait, not fail"
+    );
+    cat.set_connector(network.clone());
+    pending.settle(network);
+    let size = rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+    assert_eq!(size, 120_000);
+    asked.join().unwrap();
+}
+
+/// UI-076: a secret store that never opens costs the wait once, not a hang;
+/// one that failed costs nothing.
+#[test]
+fn a_start_without_a_secret_store_fails_network_sources_and_not_local_ones() {
+    let (_dir, cat, _network, id) = setup();
+    let pending = Arc::new(PendingConnector::new(Duration::from_millis(100)));
+    cat.set_connector(pending.clone());
+    assert!(cat.connect(id).is_err());
+
+    let folder = tempfile::tempdir().unwrap();
+    let slow = Arc::new(PendingConnector::new(Duration::from_secs(60)));
+    cat.set_connector(slow.clone());
+    let local = cat
+        .add_source(
+            None,
+            "local",
+            "Films",
+            folder.path().to_str().unwrap(),
+            None,
+        )
+        .unwrap()
+        .id;
+    let from = std::time::Instant::now();
+    assert!(cat.connect(local).is_ok(), "a local folder never waits");
+    slow.settle(Arc::new(LocalConnector));
+    assert!(cat.connect(id).is_err());
+    assert!(from.elapsed() < Duration::from_secs(30));
 }

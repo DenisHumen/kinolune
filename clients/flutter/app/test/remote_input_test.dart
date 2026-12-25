@@ -104,6 +104,28 @@ Widget _harness({
   );
 }
 
+/// The states in the order a system sends them: a listener of Flutter refuses
+/// a jump, and on a Mac the app has one more of them.
+void _leave(WidgetTester t) {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]) {
+    t.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
+void _comeBack(WidgetTester t) {
+  for (final state in [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    t.binding.handleAppLifecycleStateChanged(state);
+  }
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -363,7 +385,7 @@ void main() {
         home: const Scaffold(),
       ),
     );
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    _leave(t);
     await t.pump();
     final session = await tv.requestInput(
       field: RemoteInputField.address,
@@ -376,7 +398,7 @@ void main() {
     ]);
     expect(find.byKey(const ValueKey('remote-input-field')), findsNothing);
 
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    _comeBack(t);
     await settle(t, 6);
     expect(find.byKey(const ValueKey('remote-input-field')), findsOneWidget);
     expect(notifier.cancels, 1);
@@ -385,14 +407,14 @@ void main() {
     // Gone before the user came back: nothing opens.
     await tv.sendInput(session!, action: RemoteInputAction.cancel);
     await settle(t, 6);
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    _leave(t);
     await t.pump();
     final other = await tv.requestInput(field: RemoteInputField.text);
     await settle(t, 2);
     await tv.sendInput(other!, action: RemoteInputAction.cancel);
     await settle(t, 2);
     expect(notifier.cancels, 2);
-    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    _comeBack(t);
     await settle(t, 6);
     expect(find.byKey(const ValueKey('remote-input-field')), findsNothing);
   });

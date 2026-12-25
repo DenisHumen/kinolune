@@ -20,6 +20,7 @@ import 'package:pa_library/pa_library.dart'
     show FileEntry, FileOutcome, FilesError, FilesException, NameConflict;
 
 import '../l10n/l10n.dart';
+import '../notices/notice_room.dart';
 import '../personal/personal_screen.dart' show PersonalLockGuard;
 import '../platform/form_factor.dart';
 import '../shell/above_tab_bar.dart';
@@ -113,7 +114,7 @@ class FilesScreen extends StatefulWidget {
   State<FilesScreen> createState() => _FilesScreenState();
 }
 
-class _FilesScreenState extends State<FilesScreen> {
+class _FilesScreenState extends State<FilesScreen> with NoticeRoomPage {
   late String _dir = widget.dir;
   List<FileEntry>? _entries;
   Object? _error;
@@ -503,7 +504,7 @@ class _FilesScreenState extends State<FilesScreen> {
           d.pageInsets.left - 8,
           0,
           d.pageInsets.right - 8,
-          96,
+          96 + MediaQuery.paddingOf(context).bottom + noticeRoom,
         ),
         itemCount: entries.length,
         itemBuilder: (_, i) => _row(entries[i], desktop),
@@ -562,10 +563,14 @@ class _FilesScreenState extends State<FilesScreen> {
       // Below the button, so «Загрузить» never covers the queue.
       extendBody: true,
       bottomNavigationBar: AboveTabBar(
-        child: switch (_files) {
-          final f? => UploadsPanel(controller: f, sourceId: widget.sourceId),
-          null => null,
-        },
+        // The button and the queue stand above the notice card (BUG-355).
+        child: Padding(
+          padding: EdgeInsets.only(bottom: noticeRoom),
+          child: switch (_files) {
+            final f? => UploadsPanel(controller: f, sourceId: widget.sourceId),
+            null => null,
+          },
+        ),
       ),
     );
   }

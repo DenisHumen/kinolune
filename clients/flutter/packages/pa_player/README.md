@@ -30,6 +30,10 @@ NowPlayingScreen(controller: music)
 `MusicPlayerController` принимают `engineFactory`, а `package:pa_player/testing.dart` даёт `FakePlayerEngine` —
 тесты приложения не требуют libmpv.
 
+## Свой движок Apple (PLAY-APL-014)
+
+`AppleEngine.wrap()` — фабрика для `PlayerScreen` на Mac и iPhone: фильм играет наш движок в слое системы под прозрачным Flutter ([ADR-NNNN](../../../../docs/adr/NNNN-app-on-apple-engine.md)), экран и управление те же. `AppleEngine.probe()` при запуске узнаёт, есть ли движок в сборке (`AppleEngine.available`). Чего он не умеет — файл, `edl://`, HLS, сдвиг и обработка звука, ASS в стиле пользователя, субтитры не SRT/VTT/ASS, — с того же места, с теми же дорожками и скоростью берёт обычный движок. Тесты — `test/apple_engine_test.dart`, с поддельной нативной стороной.
+
 ## Видеоплеер
 
 - OSD: название, scrubber с текущим временем, «осталось» и «закончится в ЧЧ:ММ», ±10 с, play/pause, дорожки аудио,
@@ -49,6 +53,8 @@ NowPlayingScreen(controller: music)
   у длительности (`EngineState.nearEnd`: 5 с или 2 %); иначе экран ошибки `interrupted`, позиция сохраняется как есть.
 - Resume: `startPositionMs` передаётся в mpv как `start` файла. Внешние субтитры из `subtitleUri` подключаются после
   открытия файла; соседние `.srt/.ass` подхватываются автоматически (`sub-auto=fuzzy`).
+- Вибрация в такт звуку (PLAY-023): `PlayerScreen(filmHaptics: true)` отдаёт громкость фильма в `pa_haptics`. Её меряет
+  боковая ветка `af` (`MpvLevelTap`), сам звук не меняется; без разрешения `FilmHapticsGate` ветки в цепочке нет.
 - Субтитры (PLAY-007, [ADR-0042](../../../../docs/adr/0042-subtitle-style-and-sidecars.md)): sidecar-файлы из
   медиатеки (`PlayRequest.subtitles`; сетевые — через loopback-прокси) загружаются после открытия файла, дорожку
   выбирает `pickSubtitle` (выбор, запомненный для сериала, иначе язык пользователя и forced). Текст рисует
@@ -63,6 +69,10 @@ NowPlayingScreen(controller: music)
 перемешиваются), repeat off/all/one, «назад» после 3 с перематывает трек в начало. Форматы — всё, что декодирует
 FFmpeg сборки: MP3, FLAC, ALAC, Opus, AAC, WAV/PCM, Vorbis, WavPack, APE, DSD. Обложка — `artworkUri`, иначе
 сгенерированная заглушка; на широких экранах (десктоп, ТВ) обложка слева, очередь справа.
+
+Свой движок (MUS-011, iPhone, iPad и Mac, эксперимент): `PaAudioEngine` управляет `pa-audio` ядра через `MusicCore`,
+звук выводит `ApplePcmOutput`. `MusicEngineSwitch` выбирает между ним и libmpv и при сбое продолжает в libmpv
+с того же места; монопольный вывод и скорость не 1× — всегда libmpv.
 
 ## Пример
 

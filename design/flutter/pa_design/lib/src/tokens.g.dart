@@ -24,6 +24,12 @@ abstract final class PaTokens {
   static const Color textOnLive = Color(0xFFFFFFFF);
   /// `text.on-scrim`
   static const Color textOnScrim = Color(0xFFFFFFFF);
+  /// `spectral.outer`
+  static const Color spectralOuter = Color(0xFF5B8CFF);
+  /// `spectral.core`
+  static const Color spectralCore = Color(0xFFFFFFFF);
+  /// `spectral.inner`
+  static const Color spectralInner = Color(0xFFFFA24A);
   /// `accent.default`
   static const Color accentDefault = Color(0xFF00777D);
   /// `accent.pressed`

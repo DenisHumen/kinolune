@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:pa_library/src/music_tags.dart';
@@ -208,31 +209,216 @@ void main() {
     );
   });
 
-  test('LocalImageIndex finds what findLocalImage finds, listing once', () {
-    touch(tmp.path, 'Movies/a.mkv');
-    touch(tmp.path, 'Movies/a-poster.jpg');
-    touch(tmp.path, 'Movies/b.mkv');
-    touch(tmp.path, 'Album/01.mp3');
-    touch(tmp.path, 'Album/folder.png');
-    final index = LocalImageIndex();
-    for (final (path, video, generic) in [
-      ('Movies/a.mkv', true, false),
-      ('Movies/b.mkv', true, false),
-      ('Album/01.mp3', false, true),
-    ]) {
-      final full = p.join(tmp.path, path);
+  test(
+    'LocalImageIndex finds what findLocalImage finds, listing once',
+    () async {
+      touch(tmp.path, 'Movies/a.mkv');
+      touch(tmp.path, 'Movies/a-poster.jpg');
+      touch(tmp.path, 'Movies/b.mkv');
+      touch(tmp.path, 'Album/01.mp3');
+      touch(tmp.path, 'Album/folder.png');
+      final index = LocalImageIndex();
+      for (final (path, video, generic) in [
+        ('Movies/a.mkv', true, false),
+        ('Movies/b.mkv', true, false),
+        ('Album/01.mp3', false, true),
+      ]) {
+        final full = p.join(tmp.path, path);
+        expect(
+          await index.findSoon(full, video: video, allowGeneric: generic),
+          findLocalImage(full, video: video, allowGeneric: generic),
+          reason: path,
+        );
+      }
+      // The folder is not listed again until clear().
+      touch(tmp.path, 'Movies/b.jpg');
+      final b = p.join(tmp.path, 'Movies/b.mkv');
+      expect(await index.findSoon(b, video: true), isNull);
+      index.clear();
+      expect(await index.findSoon(b, video: true), endsWith('b.jpg'));
       expect(
-        index.find(full, video: video, allowGeneric: generic),
-        findLocalImage(full, video: video, allowGeneric: generic),
-        reason: path,
+        await index.findSoon(p.join(tmp.path, 'gone', 'x.mkv'), video: true),
+        isNull,
       );
+    },
+  );
+
+  group('LocalImageIndex on a slow drive (UI-076)', () {
+    // Folders answer when the test says so.
+    late Map<String, Completer<Map<String, String>?>> asked;
+    late List<String> order;
+    late LocalImageIndex index;
+    late List<String> found;
+    late List<String> mounts;
+    String film(int i, [String drive = '/']) => p.join(drive, 'f$i', 'x.mkv');
+    String? see(String path) => index.find(path, video: true);
+    Future<void> answer(String path, Map<String, String>? images) async {
+      asked.remove(p.dirname(path))!.complete(images);
+      await pumpEventQueue();
     }
-    // The folder is not listed again until clear().
-    touch(tmp.path, 'Movies/b.jpg');
-    final b = p.join(tmp.path, 'Movies/b.mkv');
-    expect(index.find(b, video: true), isNull);
-    index.clear();
-    expect(index.find(b, video: true), endsWith('b.jpg'));
+
+    setUp(() {
+      asked = {};
+      order = [];
+      found = [];
+      mounts = [];
+      index = LocalImageIndex(
+        mounts: () => mounts,
+        list: (dir) {
+          order.add(dir);
+          return (asked[dir] = Completer()).future;
+        },
+      )..found.listen(found.add);
+    });
+    tearDown(() => index.close());
+
+    test('a picture is asked for without waiting and comes later', () async {
+      expect(see(film(1)), isNull);
+      expect(see(film(1)), isNull);
+      expect(order, hasLength(1), reason: 'one read, however often drawn');
+      final soon = index.findSoon(film(1), video: true);
+      await answer(film(1), {'poster': '/f1/poster.jpg'});
+      expect(found, [p.dirname(film(1))]);
+      expect(see(film(1)), endsWith('poster.jpg'));
+      expect(await soon, endsWith('poster.jpg'));
+      expect(order, hasLength(1));
+    });
+
+    test(
+      'a folder without pictures is not read again, nobody is told',
+      () async {
+        see(film(1));
+        await answer(film(1), {});
+        expect(see(film(1)), isNull);
+        expect(order, hasLength(1));
+        expect(found, isEmpty);
+      },
+    );
+
+    test('a few at a time, what was scrolled to last goes first', () async {
+      for (var i = 0; i < 100; i++) {
+        see(film(i));
+      }
+      expect(order, hasLength(LocalImageIndex.atOnce));
+      await answer(film(0), {});
+      expect(order.last, p.dirname(film(99)));
+      see(film(50)); // back on the screen
+      await answer(film(1), {});
+      expect(order.last, p.dirname(film(50)));
+    });
+
+    test('after a change the old picture stays until the new one', () async {
+      see(film(1));
+      await answer(film(1), {'poster': '/f1/old.jpg'});
+      index.clear();
+      expect(see(film(1)), endsWith('old.jpg'));
+      expect(see(film(1)), endsWith('old.jpg'));
+      expect(order, hasLength(2));
+      await answer(film(1), {'poster': '/f1/new.jpg'});
+      expect(see(film(1)), endsWith('new.jpg'));
+      expect(found, hasLength(2));
+      // The drive went away.
+      index.clear();
+      see(film(1));
+      await answer(film(1), null);
+      expect(see(film(1)), endsWith('new.jpg'));
+      expect(order, hasLength(3));
+      expect(found, hasLength(2));
+    });
+
+    test('a silent drive does not hold the others', () async {
+      for (var i = 0; i < 20; i++) {
+        see(film(i, r'Z:\'));
+      }
+      final before = order.length;
+      see(film(1, r'C:\'));
+      expect(order, hasLength(before + 1));
+    }, testOn: 'windows');
+
+    test('nor does a silent mount on a Mac, Linux or Android', () async {
+      mounts = ['/home', '/home/me/nas', '/mnt', '/storage/12AB-34CD'];
+      for (final silent in [
+        '/Volumes/NAS',
+        '/home/me/nas',
+        '/mnt',
+        '/storage/12AB-34CD',
+      ]) {
+        final before = order.length;
+        for (var i = 0; i < 20; i++) {
+          see('$silent/f$i/x.mkv');
+        }
+        expect(
+          order,
+          hasLength(before + LocalImageIndex.atOnce),
+          reason: silent,
+        );
+      }
+      for (final here in ['/Users/me/a', '/home/me/a', '/home/me/nas2/a']) {
+        see('$here/x.mkv');
+        expect(order.last, here);
+      }
+    });
+
+    test('a drive mounted later gets a queue of its own', () async {
+      for (var i = 0; i < 20; i++) {
+        see('/media/nas/f$i/x.mkv');
+      }
+      mounts = ['/media/nas'];
+      index.clear();
+      for (var i = 0; i < 20; i++) {
+        see('/media/nas/f$i/x.mkv');
+      }
+      expect(order, hasLength(LocalImageIndex.atOnce * 2));
+      // Both queues know the folders: each is read once.
+      while (asked.isNotEmpty) {
+        await answer('${asked.keys.first}/x.mkv', {});
+      }
+      for (var i = 6; i < 20; i++) {
+        expect(order.where((d) => d == '/media/nas/f$i'), hasLength(1));
+      }
+    });
+
+    test('the mount points of /proc/self/mounts', () {
+      expect(
+        mountPointsIn(
+          '/dev/sda1 / ext4 rw 0 0\n'
+          r'//nas/films /mnt/My\040films cifs rw 0 0'
+          '\ntmpfs /run tmpfs rw 0 0\n',
+        ),
+        ['/mnt/My films', '/run'],
+      );
+    });
+
+    test('a picture that appears during the reading is not missed', () async {
+      see(film(1));
+      index.clear();
+      see(film(1)); // the card is drawn again
+      expect(order, hasLength(1));
+      await answer(film(1), {});
+      expect(order, hasLength(2));
+      await answer(film(1), {'poster': '/f1/poster.jpg'});
+      expect(found, [p.dirname(film(1))]);
+      expect(see(film(1)), endsWith('poster.jpg'));
+      expect(order, hasLength(2));
+      // Who takes the address once gets the new one too.
+      index.clear();
+      final soon = index.findSoon(film(1), video: true);
+      index.clear();
+      await answer(film(1), {'poster': '/f1/old.jpg'});
+      await answer(film(1), {'poster': '/f1/new.jpg'});
+      expect(await soon, endsWith('new.jpg'));
+    });
+
+    test('closing lets go of who waits', () async {
+      for (var i = 0; i < 20; i++) {
+        see(film(i));
+      }
+      final soon = index.findSoon(film(19), video: true);
+      index.close();
+      expect(await soon, isNull);
+      await answer(film(0), {'poster': '/f0/poster.jpg'});
+      expect(found, isEmpty);
+    });
   });
 
   group('smb', () {

@@ -176,6 +176,11 @@ void main() {
       await tester.pump();
       expect(find.text('Episodes'), findsOneWidget);
       expect(find.text('Lunar Paperwork'), findsWidgets);
+      // A screen reader hears the title of a group on its own (BUG-341).
+      expect(
+        tester.getSemantics(find.text('Episodes')),
+        matchesSemantics(label: 'Episodes', isHeader: true),
+      );
       await tester.enterText(find.byType(TextField), 'qqqqq');
       await settle(tester, 2);
       expect(find.text('No results for “qqqqq”'), findsOneWidget);
@@ -254,6 +259,65 @@ void main() {
         expect(find.byKey(const ValueKey('search-history-orbit')), findsOne);
       });
     }
+
+    testWidgets('history: removing one keeps the focus off «Clear history» '
+        '(BUG-343)', (tester) async {
+      setSurface(tester, const Size(1280, 800));
+      final prefs = MemoryPreferences();
+      await tester.pumpWidget(
+        testApp(await _services(prefs), section: Section.search),
+      );
+      await settle(tester);
+      for (final q in ['lunar', 'orbit', 'moonlit']) {
+        await tester.enterText(find.byType(TextField), q);
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await settle(tester, 2);
+      }
+      await tester.tap(find.byTooltip('Clear'));
+      await settle(tester, 2);
+      // Newest first: moonlit, orbit, lunar.
+      final entry = [
+        for (final q in ['moonlit', 'orbit', 'lunar'])
+          find.byKey(ValueKey('search-history-$q')),
+      ];
+      await tester.tap(find.byTooltip('Remove “orbit” from history'));
+      await settle(tester, 2);
+      expect([for (final e in entry) e.evaluate().length], [1, 0, 1]);
+      // Enter takes the one after it, then the one before, then the field.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester, 2);
+      expect([for (final e in entry) e.evaluate().length], [1, 0, 0]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester, 2);
+      expect(find.text('Search your library'), findsOneWidget);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.focusNode!.hasFocus, isTrue);
+    });
+
+    testWidgets('typing on a result goes on in the field (BUG-343)', (
+      tester,
+    ) async {
+      setSurface(tester, const Size(1280, 800));
+      await tester.pumpWidget(
+        testApp(await _services(MemoryPreferences()), section: Section.search),
+      );
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'lun');
+      await settle(tester, 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(tester, 2);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.focusNode!.hasFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA, character: 'a');
+      await settle(tester, 2);
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.text, 'luna');
+      expect(
+        field.controller!.selection,
+        const TextSelection.collapsed(offset: 4),
+      );
+      expect(find.text('Lunar Paperwork'), findsWidgets);
+    });
 
     testWidgets('history: submit saves, an entry searches, clear empties', (
       tester,

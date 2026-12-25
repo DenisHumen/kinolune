@@ -26,6 +26,7 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
+import '../notices/notice_room.dart';
 import '../personal/personal_screen.dart'
     show moveFolderToPersonal, returnFolderToLibrary;
 import '../personal/source_content.dart' show PersonalPlaces;
@@ -63,18 +64,27 @@ Future<void> openFileBrowser(BuildContext context, ManagedSource source) =>
     );
 
 class FileBrowserScreen extends StatefulWidget {
-  const FileBrowserScreen({super.key, required this.source, this.dir = ''});
+  const FileBrowserScreen({
+    super.key,
+    required this.source,
+    this.dir = '',
+    @visibleForTesting this.browser,
+  });
 
   final ManagedSource source;
 
   /// Folder to start in, relative to the source root.
   final String dir;
 
+  /// Lists the folders instead of the source's own browser.
+  final SourceBrowser? browser;
+
   @override
   State<FileBrowserScreen> createState() => _FileBrowserScreenState();
 }
 
-class _FileBrowserScreenState extends State<FileBrowserScreen> {
+class _FileBrowserScreenState extends State<FileBrowserScreen>
+    with NoticeRoomPage {
   late AppServices _services;
   late SourceBrowser _browser;
   bool _started = false;
@@ -105,7 +115,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
     _services = Services.of(context);
     if (_started) return;
     _started = true;
-    _browser = SourceBrowser.of(_services.library, _services.sourceManager);
+    _browser =
+        widget.browser ??
+        SourceBrowser.of(_services.library, _services.sourceManager);
     unawaited(_loadPrefs());
     _personalSub = _services.personal?.changes.listen((_) => _readPlaces());
     unawaited(_readPlaces());
@@ -204,18 +216,19 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
       _error = null;
     });
     try {
-      final listing = await _browser.list(widget.source, _dir);
-      await _resolveItems(listing.entries);
-      final kinds = await _readKinds();
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _listing = listing;
-        _kinds = kinds;
-      });
-      // The row that had focus may be gone with the old folder: keep keys
-      // (Backspace) working. On TV the new first row autofocuses.
-      if (!_focus.hasFocus && !KDensity.of(context).isTv) {
-        _focus.requestFocus();
+      await for (final listing in _browser.listings(widget.source, _dir)) {
+        await _resolveItems(listing.entries);
+        final kinds = await _readKinds();
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _listing = listing;
+          _kinds = kinds;
+        });
+        // The row that had focus may be gone with the old folder: keep keys
+        // (Backspace) working. On TV the new first row autofocuses.
+        if (!_focus.hasFocus && !KDensity.of(context).isTv) {
+          _focus.requestFocus();
+        }
       }
     } catch (e) {
       if (!mounted || generation != _generation) return;
@@ -410,6 +423,9 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
         onKeyEvent: _onKey,
         child: Scaffold(
           body: SafeArea(
+            // UI-080: the sides are in pageInsets.
+            left: false,
+            right: false,
             child: CustomScrollView(
               key: const ValueKey('browser-scroll'),
               slivers: [
@@ -501,9 +517,11 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
                 else if (entries.isEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: d.pageInsets.left,
-                        vertical: 16,
+                      padding: EdgeInsets.fromLTRB(
+                        d.pageInsets.left,
+                        16,
+                        d.pageInsets.right,
+                        16,
                       ),
                       child: Text(
                         l.browserEmpty,
@@ -518,7 +536,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
                       d.pageInsets.left,
                       0,
                       d.pageInsets.right,
-                      d.bottomOf(context) + 90,
+                      d.bottomOf(context) + 90 + noticeRoom,
                     ),
                     sliver: SliverList.builder(
                       itemCount: entries.length,

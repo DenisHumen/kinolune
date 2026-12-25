@@ -117,10 +117,8 @@ void main() {
       expect(
         find.descendant(
           of: card,
-          // A TV has the label only: a frame there means focus (BUG-205).
-          matching: name == 'tv'
-              ? find.text(t.element(card).l10n.watchedNext)
-              : find.byKey(const ValueKey('watched-next')),
+          // The label only: a frame means focus (BUG-205, DSN-053).
+          matching: find.text(t.element(card).l10n.watchedNext),
         ),
         findsOneWidget,
       );

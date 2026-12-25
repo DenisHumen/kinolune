@@ -99,7 +99,7 @@ List<Uri> _mockBrowser({bool opens = true}) {
 }
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 2);
   await t.tap(f.first);
   await settle(t, 6);

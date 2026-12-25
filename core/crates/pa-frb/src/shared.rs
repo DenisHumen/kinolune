@@ -63,7 +63,7 @@ pub(crate) fn jobs(db: &Path) -> Result<Jobs, String> {
     }
     let queue = pa_jobs::JobQueue::open(db, pa_jobs::QueueConfig::default())
         .map_err(|e| format!("jobs: {e}"))?;
-    let storage = pa_storage::StorageManager::open(db, pa_storage::StorageConfig::default())
+    let storage = pa_storage::StorageManager::open(db, pa_storage::StorageConfig::app())
         .map_err(|e| format!("storage: {e}"))?;
     storage.attach(&queue);
     // CORE-009: job events go to `core_events` too.

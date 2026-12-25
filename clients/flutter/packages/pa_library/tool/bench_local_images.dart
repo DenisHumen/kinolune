@@ -12,7 +12,7 @@ import 'dart:io';
 import 'package:pa_library/src/music_tags.dart';
 import 'package:path/path.dart' as p;
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   final n = args.isNotEmpty ? int.parse(args[0]) : 10000;
   final lookups = args.length > 1 ? int.parse(args[1]) : 1000;
   final tmp = Directory.systemTemp.createTempSync('kinolune_images_');
@@ -46,7 +46,8 @@ void main(List<String> args) {
     sw = Stopwatch()..start();
     found = 0;
     for (var i = 0; i < n; i++) {
-      if (index.find(path(i), video: true, allowGeneric: false) != null) {
+      if (await index.findSoon(path(i), video: true, allowGeneric: false) !=
+          null) {
         found++;
       }
     }

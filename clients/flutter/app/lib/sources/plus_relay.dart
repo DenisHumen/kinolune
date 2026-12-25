@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import '../account/account_backend.dart';
 import '../account/account_controller.dart';
 import '../widgets/kinolune_plus.dart';
+import 'availability.dart';
 import 'remote_access.dart';
 
 /// What one grant did.
@@ -42,12 +43,17 @@ class PlusRelayGrant {
 }
 
 /// A grant the core could not send: `plus_required`, `unauthorized`,
-/// `unreachable`, `invalid`, `secrets`…
+/// `unreachable`, `invalid`, `secrets`…, or a relay that is used up for now
+/// ([refusal]).
 class PlusRelayException implements Exception {
-  const PlusRelayException(this.code, [this.message = '']);
+  const PlusRelayException(this.code, [this.message = '', this.refusal]);
+
+  PlusRelayException.refused(RelayRefusal refusal)
+    : this(refusal.reason.code, '', refusal);
 
   final String code;
   final String message;
+  final RelayRefusal? refusal;
 
   @override
   String toString() => 'PlusRelayException($code: $message)';
@@ -77,7 +83,8 @@ class PlusRelayController extends ChangeNotifier {
     AccountController account,
   ) => PlusRelayController(
     grant: link.grantPlusRelay,
-    accountId: () => account.account?.id,
+    // A banned account asks for nothing, like cloud sync.
+    accountId: () => account.account?.ban == null ? account.account?.id : null,
     relayToken: () async => (await account.serviceToken('relay')).token,
     baseUrl: () => account.backendUrl,
     allowed: () => kinolunePlusAllows('remote_relay'),
@@ -104,6 +111,13 @@ class PlusRelayController extends ChangeNotifier {
   bool _busy = false;
   Timer? _timer;
 
+  /// BUG-349: our relay is used up. Asked again when it works again, and
+  /// twice a day before (a limit may be raised).
+  DateTime? _refusedUntil;
+  String? _refusedAccount;
+  Timer? _again;
+  DateTime? _askedWhy;
+
   /// The last grant that went through.
   PlusRelayGrant? _granted;
   PlusRelayGrant? get granted => _granted;
@@ -120,6 +134,10 @@ class PlusRelayController extends ChangeNotifier {
     if (_busy || url == null || id == null || !allowed()) return;
     final last = _last;
     if (!force && last != null && _now().difference(last) < every) return;
+    // Another account has its own month.
+    if (_refusedAccount != null && _refusedAccount != id) _served();
+    final wait = _refusedUntil;
+    if (!force && wait != null && _now().isBefore(wait)) return;
     _busy = true;
     try {
       _granted = await grant(
@@ -129,20 +147,65 @@ class PlusRelayController extends ChangeNotifier {
       );
       _last = _now();
       _blocked = null;
+      _served();
     } on AccountException catch (e) {
       _blocked = e.code;
     } on PlusRelayException catch (e) {
       _blocked = e.code;
+      if (e.refusal case final r?) _refused(id, r);
     } finally {
       _busy = false;
       notifyListeners();
     }
   }
 
+  void _served() {
+    _refusedUntil = null;
+    _refusedAccount = null;
+    _again?.cancel();
+    _again = null;
+    relayRefusal.value = null;
+  }
+
+  void _refused(String account, RelayRefusal r) {
+    final now = _now();
+    var wait = r.resetsAt?.difference(now) ?? every;
+    if (wait > every) wait = every;
+    // A clock that is ahead must not turn this into asking all the time.
+    if (wait < _shortest) wait = _shortest;
+    _refusedAccount = account;
+    _refusedUntil = now.add(wait);
+    relayRefusal.value = r;
+    _again?.cancel();
+    _again = Timer(wait, () {
+      _again = null;
+      // Its month is over, whether or not the backend answers now.
+      if (relayRefusal.value?.isOver(_now()) ?? false) {
+        relayRefusal.value = null;
+      }
+      unawaited(grantNow(force: true));
+    });
+  }
+
+  static const _shortest = Duration(minutes: 5);
+
+  /// The relay itself refused a connection as used up: the backend tells
+  /// until when. Once per refusal, however many servers say so.
+  Future<void> askWhy() async {
+    final asked = _askedWhy;
+    if (relayRefusal.value != null) return;
+    if (asked != null && _now().difference(asked) < _shortest) return;
+    _askedWhy = _now();
+    await grantNow(force: true);
+  }
+
   /// Renews every [every] while the app runs.
   void start() {
     _timer?.cancel();
-    _timer = Timer.periodic(every, (_) => unawaited(grantNow(force: true)));
+    _timer = Timer.periodic(every, (_) {
+      // While the relay is used up [_again] asks.
+      if (_again == null) unawaited(grantNow(force: true));
+    });
   }
 
   /// The app came to the front.
@@ -151,6 +214,7 @@ class PlusRelayController extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _again?.cancel();
     super.dispose();
   }
 }
@@ -158,13 +222,22 @@ class PlusRelayController extends ChangeNotifier {
 /// Grants our relay with the app when this build has an account backend:
 /// once the account is restored, on every return to the front (at most
 /// twice a day), every half a day, and at once when a server on our relay
-/// was checked at home.
+/// was checked at home or [availability] says that the relay is used up.
 PlusRelayController watchPlusRelay(
   CoreRemoteAccessLink link,
-  AccountController account,
-) {
+  AccountController account, {
+  AvailabilityService? availability,
+}) {
   final c = PlusRelayController.forAccount(link, account)..start();
   link.onPlusServer = () => unawaited(c.grantNow(force: true));
+  availability?.addListener(() {
+    final refused = availability.targets.any(
+      (t) =>
+          t.status == Availability.unavailable &&
+          RelayRefusalReason.inText(t.reason) != null,
+    );
+    if (refused) unawaited(c.askWhy());
+  });
   AppLifecycleListener(onResume: c.onResume);
   unawaited(account.restored().then((_) => c.grantNow()));
   return c;

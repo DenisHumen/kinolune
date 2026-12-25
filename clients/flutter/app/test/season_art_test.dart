@@ -249,6 +249,7 @@ void main() {
     DetailArt art(int season, {bool hide = false, ShowEpisodes? e}) =>
         seasonArt(
           show: _show,
+          showPoster: _showPoster,
           details: _details,
           episodes: e ?? eps,
           season: season,

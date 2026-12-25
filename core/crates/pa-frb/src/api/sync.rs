@@ -33,6 +33,7 @@ use pa_catalog::cloud_rounds::{Changed, ChangedFile, CloudAccess, CloudRounds};
 use pa_catalog::folder_loop::{FolderSyncer, folder_round};
 use pa_catalog::pa_sync::handoff::{self, ResumePoint};
 use pa_catalog::pa_sync::input::{InputAction, InputField};
+use pa_catalog::pa_sync::lan::server::ServerAddress;
 use pa_catalog::pa_sync::lan::service::{
     DeviceStatus, InputRequest, JoinRequestInfo, RemoteInput, ServiceConfig, ServiceError,
     ServiceEvent, SyncLibrary, SyncService,
@@ -57,8 +58,8 @@ use crate::frb_generated::StreamSink;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreSyncError {
     /// `invalid_code`, `wrong_code`, `expired`, `not_found`,
-    /// `already_paired`, `refused`, `unknown_device`, `io`, `pairing`,
-    /// `secrets`.
+    /// `already_paired`, `refused`, `unknown_device`, `server_in_use`,
+    /// `io`, `pairing`, `secrets`.
     pub code: String,
     /// Human-readable message (no secrets, no codes).
     pub message: String,
@@ -92,6 +93,15 @@ impl From<CoreDeviceClass> for DeviceClass {
             CoreDeviceClass::Mobile => Self::Mobile,
         }
     }
+}
+
+/// How the devices of a family name one film or episode (EXT-005).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreItemKeys {
+    /// The key progress is synced under (`tmdb:movie:1`, `file:...`).
+    pub key: String,
+    /// Its other keys, best first.
+    pub aliases: Vec<String>,
 }
 
 /// Settings of [`CoreSync::open`].
@@ -812,7 +822,7 @@ impl SyncLibrary for CatalogSync {
     }
 
     fn pending(&self) -> std::result::Result<Vec<Op>, String> {
-        self.0.pending_ops(512).map_err(|e| e.to_string())
+        self.0.pending_ops(u32::MAX).map_err(|e| e.to_string())
     }
 
     fn ack(&self, op_id: OpId) -> std::result::Result<(), String> {
@@ -835,6 +845,24 @@ impl SyncLibrary for CatalogSync {
 
     fn restored_at(&self) -> u64 {
         u64::try_from(self.0.restored_at()).unwrap_or(0)
+    }
+
+    fn chat_hello(&self) -> Vec<String> {
+        self.0.chat_hello().unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "history of chat not compared");
+            Vec::new()
+        })
+    }
+
+    fn chat_news(&self) -> Vec<String> {
+        self.0.chat_news().unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "history of chat not sent");
+            Vec::new()
+        })
+    }
+
+    fn chat_receive(&self, body: &str) -> std::result::Result<Vec<String>, String> {
+        self.0.chat_receive(body).map_err(|e| e.to_string())
     }
 }
 
@@ -864,7 +892,7 @@ fn ms(v: u64) -> i64 {
 /// item, or a Twitch VOD (`twitch:vod:<id>`, TWI-005) that is no catalog
 /// item.
 fn app_item_id(catalog: &Catalog, key: &MediaKey, aliases: &[String]) -> Option<String> {
-    if let MediaKey::TwitchVod { .. } = key {
+    if let MediaKey::TwitchVod { .. } | MediaKey::TwitchRecording { .. } = key {
         return Some(key.to_string());
     }
     catalog
@@ -1203,6 +1231,43 @@ impl CoreSync {
         Ok(self.service.join(&input)?.into())
     }
 
+    /// Connects the user's own server (SYNC-023): its device id, the
+    /// address and the pinned certificate of the source, and the code of an
+    /// invitation the owner opened
+    /// ([`CoreServerAdmin::device_invite`](crate::api::server_admin::CoreServerAdmin::device_invite)).
+    /// Alone, this device joins the server's family; with other devices the
+    /// server joins theirs. For a server of the family only the address is
+    /// kept. `server_in_use`: both have devices of their own. `insecure`: a
+    /// server without TLS that is not on this device.
+    pub fn connect_server(
+        &self,
+        server_id: String,
+        address: String,
+        fingerprint: Option<String>,
+        code: String,
+    ) -> SyncResult<CoreSyncDevice> {
+        let address = ServerAddress::parse(&address, fingerprint.as_deref()).ok_or_else(|| {
+            CoreSyncError {
+                code: "not_found".into(),
+                message: "not an address of a server".into(),
+            }
+        })?;
+        // Alone, this device joins the server's family: its first profile
+        // waits for the family's, as in `join`.
+        let joins = !self.service.is_paired();
+        if joins {
+            self.catalog
+                .adopt_family_profiles()
+                .map_err(catalog_error)?;
+        }
+        let server = self.service.connect_server(&server_id, address, &code)?;
+        // Only the server and this device: nobody has a profile to give.
+        if joins && self.service.devices().len() <= 2 {
+            self.catalog.send_first_profile().map_err(catalog_error)?;
+        }
+        Ok(server.into())
+    }
+
     /// This device lets another one in. If it has no family yet it starts
     /// one, so its first profile goes out, also after a join that did not
     /// happen. (Not undone when the join fails: another way to join may be
@@ -1509,6 +1574,39 @@ impl CoreSync {
     /// (UI-050) shows only what its own profile watches.
     pub fn sync_profile(&self) -> SyncResult<String> {
         self.catalog.sync_profile().map_err(io)
+    }
+
+    /// The synced key and the aliases of a film or an episode (EXT-005):
+    /// another device finds its own copy by them ([`Self::item_by_keys`]).
+    /// `None`: a show, a track, a Twitch video, or no key yet (the file is
+    /// not fingerprinted).
+    pub fn item_keys(&self, item_id: String) -> SyncResult<Option<CoreItemKeys>> {
+        let Ok(item @ (ItemRef::Movie(_) | ItemRef::Episode(_))) = item_id.parse::<ItemRef>()
+        else {
+            return Ok(None);
+        };
+        let keys = self.catalog.sync_keys(item).map_err(io)?;
+        Ok(keys.map(|k| CoreItemKeys {
+            key: k.key.to_string(),
+            aliases: k.alias_texts(),
+        }))
+    }
+
+    /// The film or episode of this library that another device named by its
+    /// keys (EXT-005); `None` when it is not here, its file is missing or
+    /// the active profile may not see it.
+    pub fn item_by_keys(&self, key: String, aliases: Vec<String>) -> SyncResult<Option<String>> {
+        let Ok(key) = key.parse::<MediaKey>() else {
+            return Ok(None);
+        };
+        let item = self.catalog.title_for_keys(&key, &aliases).map_err(io)?;
+        Ok(item.map(|i| i.to_string()))
+    }
+
+    /// Changes when the library file is made anew (EXT-005): whoever keeps
+    /// item ids outside the app drops them then.
+    pub fn library_id(&self) -> SyncResult<String> {
+        self.catalog.library_id().map_err(io)
     }
 
     /// A remote for another device (UI-050): `State` and `Ended` tell the
@@ -1850,6 +1948,51 @@ mod tests {
         assert_eq!(b.set_folder_sync(Some(9999)).unwrap_err().code, "not_found");
         let auto = b.set_folder_sync_auto().unwrap();
         assert_eq!((auto.mode.as_str(), auto.source_id), ("auto", None));
+    }
+
+    /// EXT-005: the key of a film on one device names it on another one,
+    /// where it has another id; only films and episodes travel.
+    #[test]
+    fn a_film_is_found_by_the_keys_of_another_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let film = |folder: &str, name: &str, seed: u8| {
+            let path = dir.path().join(folder).join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, vec![seed; 150_000]).unwrap();
+        };
+        film("nas-a", "Birch Lane (2002)/Birch Lane (2002).mkv", 7);
+        film("nas-b", "Amber Road (2001)/Amber Road (2001).mkv", 8);
+        film("nas-b", "Films/Birch Lane (2002).mkv", 7);
+        let (_la, a, _) = device(dir.path(), &dir.path().join("nas-a"), "a");
+        let (_lb, b, _) = device(dir.path(), &dir.path().join("nas-b"), "b");
+        let find = |sync: &CoreSync, title: &str| {
+            let movies = sync.catalog.movies().unwrap();
+            let found = movies.iter().find(|m| m.title == title);
+            found.expect("scanned").id.to_string()
+        };
+        for sync in [&a, &b] {
+            sync.catalog
+                .scan(None, &pa_catalog::CancelToken::new(), &mut |_| {})
+                .unwrap();
+        }
+        let keys = a.item_keys(find(&a, "Birch Lane")).unwrap().expect("a key");
+        assert_eq!(
+            b.item_by_keys(keys.key.clone(), keys.aliases.clone())
+                .unwrap(),
+            Some(find(&b, "Birch Lane"))
+        );
+        let other = b.item_keys(find(&b, "Amber Road")).unwrap().expect("a key");
+        assert_eq!(a.item_by_keys(other.key, other.aliases).unwrap(), None);
+
+        for id in ["s1", "t1", VOD, "m999999", "", "junk"] {
+            assert_eq!(a.item_keys(id.into()).unwrap(), None, "{id}");
+        }
+        for key in [VOD, "", "junk", "tmdb:movie:x"] {
+            assert_eq!(a.item_by_keys(key.into(), vec![]).unwrap(), None, "{key}");
+        }
+        let id = a.library_id().unwrap();
+        assert!(!id.is_empty());
+        assert_eq!(a.library_id().unwrap(), id);
     }
 
     const VOD: &str = "twitch:vod:14014";

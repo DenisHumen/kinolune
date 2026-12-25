@@ -8,11 +8,14 @@
 //   KINOLUNE_SCREENSHOTS_DIR=$PWD/../../../docs/screenshots/progress/ui-025 \
 //     flutter test test/personal_media_test.dart
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
-import 'package:kinolune/integration/player.dart' show PlayerScreen;
+import 'package:kinolune/integration/player.dart'
+    show PlayRequest, PlayerScreen;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -80,6 +83,38 @@ void main() {
     expect(_key('personal-filters'), findsNothing);
   });
 
+  testWidgets('a screen reader hears a video as one button (BUG-312)', (
+    t,
+  ) async {
+    final handle = t.ensureSemantics();
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '2468');
+    await settle(t, 4);
+    final tiles = [
+      for (final k in ['personal-video', 'personal-continue'])
+        for (var id = 1; id < 40; id++)
+          if (_key('$k-$id').evaluate().isNotEmpty)
+            t.getSemantics(_key('$k-$id')),
+    ];
+    expect(tiles, isNotEmpty);
+    for (final n in tiles) {
+      expect(
+        n,
+        isSemantics(isButton: true, isImage: false, hasTapAction: true),
+      );
+      expect(n.label, isNot(contains('★★')));
+    }
+    expect(tiles.map((n) => n.label), contains(contains('5 ★')));
+    expect(tiles.map((n) => n.label), contains(contains('% watched')));
+    handle.dispose();
+  });
+
   testWidgets('a locked library opens only with its PIN', (t) async {
     setSurface(t, const Size(1280, 800));
     final personal = FakePersonalMedia.demo();
@@ -120,6 +155,32 @@ void main() {
     await settle(t, 4);
     expect(_key('personal-library-page-1'), findsNothing);
     expect(find.text('Locked'), findsOneWidget);
+  });
+
+  testWidgets('too many wrong PINs: the pad says how long to wait '
+      '(BUG-331)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo();
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    await _typePin(t, '1111');
+    expect(_key('pin-error'), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      await _typePin(t, '1111');
+    }
+    expect(_key('pin-locked'), findsOneWidget);
+    // The right PIN has to wait too, and closing the pad does not help.
+    await _typePin(t, '2468');
+    expect(_key('personal-library-page-1'), findsNothing);
+    await t.tap(find.text('Cancel'));
+    await settle(t, 4);
+    await t.tap(_key('personal-library-1'));
+    await settle(t, 4);
+    expect(_key('pin-locked'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('going to the background locks and covers', (t) async {
@@ -186,6 +247,21 @@ void main() {
     expect(_key('personal-privacy-cover'), findsNothing);
   });
 
+  // PLAY-APL-014: the window of iOS stays over the home screen, so a video
+  // behind a PIN gets none.
+  testWidgets('a video behind a lock has no window of iOS', (t) async {
+    final personal = await openFamily(t);
+    final sea = (await personal.videos(1))
+        .firstWhere((v) => v.title == 'Море 2025');
+    await t.tap(_key('personal-continue-${sea.fileId}'));
+    await settle(t, 6);
+    final pip = t.widget<PlayerScreen>(find.byType(PlayerScreen)).pip!;
+    expect(pip.enabled, isFalse);
+    expect(pip.overApp, isFalse);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('the sheet of a video closes when its library locks', (t) async {
     final personal = await openFamily(t);
     final sea = (await personal.videos(1))
@@ -214,6 +290,42 @@ void main() {
     await personal.lockAll();
     await settle(t, 6);
     expect(find.byType(PlayerScreen), findsOneWidget);
+  });
+
+  testWidgets('a video that cannot be played says why, then offers the '
+      'music a film paused (UI-076)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo()..playable = false;
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-2'));
+    await settle(t, 4);
+    unawaited(
+      s.music.play([
+        const PlayRequest(uri: 'file:///a.flac', itemId: 'a', title: 'a'),
+      ]),
+    );
+    await settle(t, 2);
+    expect(s.music.pauseForVideo(), isTrue);
+    final video = (await personal.videos(2)).first;
+    await t.ensureVisible(_key('personal-video-${video.fileId}'));
+    await t.tap(_key('personal-video-${video.fileId}'));
+    await settle(t, 6);
+    final l = AppLocalizations.of(t.element(find.byType(AppShell)));
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(find.text(l.personalCannotPlay), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    await settle(t, 4);
+    expect(_key('music-resume-offer'), findsOneWidget);
+    await t.tap(_key('music-resume'));
+    await settle(t, 4);
+    expect(s.music.playing, isTrue);
+    s.music.pause();
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 
   testWidgets('a movie moves into personal media and back', (t) async {

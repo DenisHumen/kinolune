@@ -155,24 +155,34 @@ fn build() -> Keys {
     Keys::none().with_project_key(Some("build"))
 }
 
-const FILM: &str = "/movie/1?language=ru-RU";
+const FILM: &str =
+    "/movie/1?append_to_response=images&include_image_language=null&language=ru-RU";
 
 #[test]
 fn a_subscriber_without_a_key_gets_the_film() {
     let s = stand();
     s.service
-        .says(200, &[("age", "3600")], json!({"id": 1, "title": "Фильм"}));
+        .says(200, &[("age", "3600")], json!({"id": 1, "title": "Фильм",
+            "images": {"backdrops": [
+                {"file_path": "/plain.jpg", "width": 1920, "iso_639_1": null},
+                {"file_path": "/titled.jpg", "iso_639_1": "en"}]}}));
     let c = s.tmdb(Keys::none());
     assert!(c.usable() && c.key_source().is_none());
     let film = c.details(MediaKind::Movie, 1).unwrap();
     assert_eq!(film.title.as_deref(), Some("Фильм"));
     assert_eq!(
         s.service.asked(),
-        [json!({"provider": "tmdb", "path": "/movie/1", "params": {"language": "ru-RU"}})]
+        [
+            json!({"provider": "tmdb", "path": "/movie/1", "params": {"language": "ru-RU",
+            "append_to_response": "images", "include_image_language": "null"}})
+        ]
     );
+    // One image of hundreds is kept, as in an answer of TMDB itself.
+    assert_eq!(film.textless_backdrop(), Some("/plain.jpg"));
     // Kept on the device; its age counts from TMDB's answer.
     let kept = s.cache.get(&format!("tmdb:{FILM}")).unwrap().unwrap();
     assert_eq!(kept.fetched_at, NOW - 3600);
+    assert!(!kept.body.contains("/titled.jpg"));
     c.details(MediaKind::Movie, 1).unwrap();
     assert_eq!(s.service.asked().len(), 1);
     assert!(s.direct.requests().is_empty());
@@ -183,6 +193,54 @@ fn a_subscriber_without_a_key_gets_the_film() {
         c.details(MediaKind::Movie, 2),
         Err(TmdbError::NotFound(_))
     ));
+}
+
+/// A service older than the app does not know the details with their images
+/// in one question, only the plain ones.
+#[test]
+fn an_older_service_still_gives_the_film() {
+    struct Older(Mutex<Vec<Value>>);
+    impl ProxySender for Older {
+        fn send(&self, body: &str) -> Result<HttpResponse, TransportError> {
+            let q: Value = serde_json::from_str(body).unwrap();
+            let known = q["params"].as_object().unwrap().keys().eq(["language"]);
+            self.0.lock().unwrap().push(q);
+            let (status, body) = if known {
+                (200, json!({"id": 1, "title": "Фильм"}))
+            } else {
+                (400, json!({"error": "not_allowed"}))
+            };
+            Ok(HttpResponse {
+                status,
+                headers: vec![],
+                body: body.to_string(),
+            })
+        }
+    }
+    let mut s = stand();
+    let older = Arc::new(Older(Mutex::default()));
+    s.route = Arc::new(ProxyRoute::new(older.clone(), s.clock.clone()));
+    s.route.set_on(true);
+    let c = s.tmdb(Keys::none());
+    let film = c.details(MediaKind::Movie, 1).unwrap();
+    assert_eq!(film.title.as_deref(), Some("Фильм"));
+    c.details(MediaKind::Movie, 1).unwrap();
+    assert_eq!(older.0.lock().unwrap().len(), 2, "kept on the device");
+    // Nothing to worry the user with.
+    assert_eq!(s.route.status(), None);
+}
+
+/// Signed out or turned off in the middle: what is asked then fails, to be
+/// tried again; it is not a title TMDB does not know.
+#[test]
+fn a_way_that_closes_is_an_error_not_an_empty_answer() {
+    let s = stand();
+    let c = s.tmdb(Keys::none());
+    assert!(c.usable());
+    s.route.set_on(false);
+    assert!(c.usable());
+    assert_eq!(c.details(MediaKind::Movie, 1), Err(TmdbError::NoKey));
+    assert!(!s.tmdb(Keys::none()).usable(), "a new client knows");
 }
 
 #[test]
@@ -238,7 +296,7 @@ fn without_an_answer_the_key_of_the_build_goes_on() {
         let s = stand();
         s.service.says(status, &[("retry-after", retry)], body);
         s.provider_says(FILM, json!({"id": 1}));
-        s.provider_says("/movie/2?language=ru-RU", json!({"id": 2}));
+        s.provider_says(&FILM.replace("/1", "/2"), json!({"id": 2}));
         s.provider_says("/movies/1", json!({"name": "x"}));
         let before = s.clock.monotonic();
         let c = s.tmdb(build());

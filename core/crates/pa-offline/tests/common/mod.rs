@@ -193,6 +193,8 @@ pub struct Env {
     pub db: PathBuf,
     pub share: PathBuf,
     pub offline_dir: PathBuf,
+    /// The simulated volume of `offline_dir`.
+    pub fs: Arc<FakeFs>,
     pub ctl: Arc<Control>,
     pub catalog: Arc<Catalog>,
     pub source: i64,
@@ -239,7 +241,7 @@ pub fn open(dir: &Path, copy: CopyConfig) -> Env {
     let storage = StorageManager::open(
         &db,
         StorageConfig {
-            fs,
+            fs: fs.clone(),
             ..StorageConfig::default()
         },
     )
@@ -267,6 +269,7 @@ pub fn open(dir: &Path, copy: CopyConfig) -> Env {
         db,
         share,
         offline_dir,
+        fs,
         ctl,
         catalog,
         source,

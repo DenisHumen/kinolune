@@ -32,6 +32,7 @@ use super::twitch::CoreTwitch;
 use super::twitch_chat::{
     CoreChatError, CoreChatFilters, CoreChatImage, CoreChatMessage, CoreChatOptions,
 };
+use super::twitch_chat_history::CoreChatHistory;
 use crate::frb_generated::StreamSink;
 
 /// One line of the replay.
@@ -197,6 +198,23 @@ impl CoreChatReplay {
         }
     }
 
+    /// Keeps the conversations of the signed-in user in this replay in
+    /// `history` (TWI-053), with their place in the recording. Does nothing
+    /// signed out.
+    pub fn record(&self, history: &CoreChatHistory, twitch: &CoreTwitch) {
+        #[cfg(pa_twitch_native)]
+        {
+            if let Ok(access) = twitch.chat_access() {
+                let me = Some((access.user_id, access.login));
+                self.inner.set_recorder(history.recording().start(me));
+            }
+        }
+        #[cfg(not(pa_twitch_native))]
+        {
+            let _ = (history, twitch);
+        }
+    }
+
     /// Viewer filters (TWI-024) for lines rendered from now on. Returns
     /// the problems of word rules that were skipped.
     #[frb(sync)]
@@ -258,7 +276,9 @@ mod native {
     use std::thread;
     use std::time::Duration;
 
+    use pa_catalog::chat_history::ChatRecorder;
     use pa_imagecache::UreqFetcher;
+    use pa_library::twitch_chat::Line;
     use pa_twitch::chat_replay::{
         ChatReplayError, ChatReplayFile, ChatReplayGql, Comment, OnlineReplay, ReplayTimeline,
     };
@@ -268,6 +288,7 @@ mod native {
         ChatAccess, CoreChatError, CoreChatFilters, CoreChatImage, CoreChatMessage,
         CoreChatOptions, USER_AGENT, image_prefs, lock, message as core_message,
     };
+    use super::super::twitch_chat_history::history_line;
     use super::{CoreReplayChunk, CoreReplayLine};
     use crate::frb_generated::StreamSink;
 
@@ -290,6 +311,11 @@ mod native {
 
     pub(super) struct Replay {
         source: Source,
+        /// Empty: a file that does not say.
+        vod_id: String,
+        recorder: Mutex<Option<Arc<ChatRecorder>>>,
+        /// Comments handed to the recorder.
+        recorded: Mutex<HashSet<String>>,
         channel: String,
         channel_id: Mutex<Option<String>>,
         options: CoreChatOptions,
@@ -340,6 +366,7 @@ mod native {
                 .map_err(|e| CoreChatError::new("io", e))?;
             Ok(Self::with(
                 Source::Online(Box::new(Online { replay, rt })),
+                video_id.to_owned(),
                 channel,
                 channel_id.filter(|id| !id.is_empty()),
                 options,
@@ -352,9 +379,11 @@ mod native {
                 ChatReplayFile::parse(&bytes).map_err(|e| CoreChatError::new("decode", e))?;
             let channel = file.channel_name();
             let channel_id = file.channel_id();
+            let vod_id = file.video.as_ref().and_then(|v| v.id.clone());
             let timeline = ReplayTimeline::from_comments(file.comments);
             Ok(Self::with(
                 Source::File(timeline),
+                vod_id.unwrap_or_default(),
                 channel,
                 channel_id,
                 options,
@@ -363,6 +392,7 @@ mod native {
 
         fn with(
             source: Source,
+            vod_id: String,
             channel: String,
             channel_id: Option<String>,
             options: CoreChatOptions,
@@ -371,6 +401,9 @@ mod native {
             let third_party_on = options.third_party_emotes;
             let replay = Self {
                 source,
+                vod_id,
+                recorder: Mutex::new(None),
+                recorded: Mutex::new(HashSet::new()),
                 channel,
                 channel_id: Mutex::new(channel_id),
                 prefs,
@@ -460,8 +493,31 @@ mod native {
             }
         }
 
+        pub(super) fn set_recorder(&self, recorder: Option<Arc<ChatRecorder>>) {
+            *lock(&self.recorder) = recorder;
+            lock(&self.recorded).clear();
+            // What is rendered already goes to the recorder too.
+            lock(&self.rendered).clear();
+        }
+
+        /// A comment that is shown at `at_ms`, once.
+        fn record(&self, message: &tc::ChatMessage, at_ms: u64) {
+            let recorder = lock(&self.recorder).clone();
+            if let Some(r) = recorder
+                && lock(&self.recorded).insert(message.id.clone())
+                && let Some(line) = history_line(message)
+            {
+                r.replayed(Line {
+                    vod_id: self.vod_id.clone(),
+                    vod_offset_ms: i64::try_from(at_ms).unwrap_or(0),
+                    ..line
+                });
+            }
+        }
+
         pub(super) fn close(&self) {
             *lock(&self.closed) = true;
+            lock(&self.recorder).take();
             lock(&self.watcher).take();
             lock(&self.images).take();
             lock(&self.sink).take();
@@ -617,10 +673,11 @@ mod native {
             let lines = items
                 .iter()
                 .filter_map(|t| {
-                    self.render(&t.comment).map(|message| CoreReplayLine {
-                        offset_ms: i64::try_from(t.at_ms).unwrap_or(i64::MAX),
-                        message,
-                    })
+                    self.render(&t.comment, t.at_ms)
+                        .map(|message| CoreReplayLine {
+                            offset_ms: i64::try_from(t.at_ms).unwrap_or(i64::MAX),
+                            message,
+                        })
                 })
                 .collect();
             CoreReplayChunk {
@@ -630,7 +687,7 @@ mod native {
             }
         }
 
-        fn render(&self, comment: &Comment) -> Option<CoreChatMessage> {
+        fn render(&self, comment: &Comment, at_ms: u64) -> Option<CoreChatMessage> {
             if let Some(done) = lock(&self.rendered).get(&comment.id) {
                 return done.clone();
             }
@@ -641,6 +698,7 @@ mod native {
             let out = if verdict.hidden.is_some() {
                 None
             } else {
+                self.record(&message, at_ms);
                 let base = Arc::clone(&lock(&self.base));
                 let assets = match lock(&self.third_party).clone() {
                     Some(tp) => Arc::new(base.with_third_party(Some(tp))),
@@ -755,6 +813,7 @@ mod native {
 
     #[cfg(test)]
     mod tests {
+        use super::super::super::twitch_chat_history::CoreChatHistory;
         use super::*;
 
         fn options(dir: &std::path::Path) -> CoreChatOptions {
@@ -838,6 +897,67 @@ mod native {
             assert_eq!(later.lines.len(), 1);
             r.close();
             assert_eq!(r.chunk_at(0, 0).unwrap_err().code, "closed");
+        }
+
+        /// TWI-053: conversations with their place in the recording, once,
+        /// and without what the viewer's filters hide.
+        #[test]
+        fn a_replay_leaves_its_conversations_in_the_history() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("1000000001.chat.json");
+            let comment = |id: &str, at: u32, who: &str, text: &str| {
+                format!(
+                    r#"{{"_id":"{id}","created_at":"2026-12-01T10:00:0{at}Z","content_offset_seconds":{at}.0,
+                      "commenter":{{"_id":"id_{who}","name":"{who}"}},"message":{{"body":"{text}"}}}}"#
+                )
+            };
+            let comments = [
+                comment("a", 1, "viewer_one", "@test_me question"),
+                comment("b", 2, "viewer_two", "crowd"),
+                comment("c", 3, "test_me", "@viewer_one answer"),
+                comment("d", 4, "blocked_one", "@test_me spam"),
+            ]
+            .join(",");
+            std::fs::write(
+                &path,
+                format!(
+                    r#"{{"streamer":{{"name":"test_channel","id":7001}},"video":{{"id":"1000000001"}},"comments":[{comments}]}}"#
+                ),
+            )
+            .unwrap();
+            let library =
+                Arc::new(pa_catalog::Catalog::open(dir.path().join("library.db")).unwrap());
+            let history = CoreChatHistory::of(Arc::clone(&library), true, options(dir.path()));
+            let r = Replay::file(&path.to_string_lossy(), options(dir.path())).unwrap();
+            r.set_filters(&CoreChatFilters {
+                blocked: vec!["blocked_one".into()],
+                words: vec![],
+                own_login: None,
+                highlight_keywords: vec![],
+                hide_bots: false,
+                extra_bots: vec![],
+            });
+            r.chunk_at(10_000, 60_000).unwrap();
+            let me = Some(("id_test_me".to_owned(), "test_me".to_owned()));
+            r.set_recorder(history.recording().start(me));
+            r.chunk_at(10_000, 60_000).unwrap();
+            r.chunk_at(10_000, 60_000).unwrap();
+            // Closing does not wait for the disk; quitting the app does.
+            r.close();
+            library.checkpoint().unwrap();
+
+            let person = history
+                .person(String::new(), "viewer_one".into())
+                .unwrap()
+                .unwrap();
+            let talk = history.talk(person.id, None, 10).unwrap();
+            let seen: Vec<_> = talk
+                .iter()
+                .map(|l| (l.id.as_str(), l.vod_id.as_deref(), l.vod_offset_ms))
+                .collect();
+            let vod = Some("1000000001");
+            assert_eq!(seen, [("c", vod, Some(3000)), ("a", vod, Some(1000))]);
+            assert_eq!(history.people(String::new(), 10).unwrap().len(), 1);
         }
     }
 }

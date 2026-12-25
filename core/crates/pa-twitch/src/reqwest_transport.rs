@@ -45,7 +45,7 @@ impl Transport for ReqwestTransport {
                 .await
                 .map_err(|e| TransportError(e.without_url().to_string()))?;
             let status = response.status().as_u16();
-            let headers = response
+            let headers: Vec<(String, String)> = response
                 .headers()
                 .iter()
                 .map(|(k, v)| {
@@ -55,6 +55,7 @@ impl Transport for ReqwestTransport {
                     )
                 })
                 .collect();
+            crate::server_time::note(&request.url, &headers);
             let body = response
                 .bytes()
                 .await

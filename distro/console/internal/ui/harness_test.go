@@ -90,7 +90,7 @@ func (a *app) open(sec int) {
 	a.t.Helper()
 	a.stacks[a.sec] = a.stacks[a.sec][:1]
 	a.inMenu = true
-	a.keys(string(rune('1'+sec)), "enter")
+	a.keys(string("1234567890"[sec]), "enter")
 }
 
 // choose puts the focus on a row.

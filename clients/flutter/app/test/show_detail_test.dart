@@ -13,6 +13,7 @@ import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
+import 'package:kinolune/screens/detail_sections.dart' show DetailPageBody;
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -104,6 +105,14 @@ const _showDetails = ItemDetails(
     CreditPerson(name: 'Bob Example', character: 'Rin'),
     CreditPerson(name: 'Carl Example', crew: true, job: 'Director'),
   ],
+  extras: [
+    MediaExtra(
+      title: 'Pilot',
+      kind: MediaExtraKind.other,
+      filePath: '/media/Shows/Star Harbor/Pilot.mkv',
+      durationMs: 150000,
+    ),
+  ],
 );
 
 const _episodeTech = ItemDetails(
@@ -184,7 +193,7 @@ Future<void> _scrollTop(WidgetTester t) async {
 
 /// DSN-038: the episode order is an entry of the «•••» menu.
 Future<void> _openMore(WidgetTester t) async {
-  await t.ensureVisible(find.byKey(detailMoreKey));
+  await showClearOfBar(t, find.byKey(detailMoreKey));
   await settle(t, 2);
   await t.tap(find.byKey(detailMoreKey));
   await settle(t, 6);
@@ -232,7 +241,7 @@ List<String> _cards(WidgetTester t) => [
 ];
 
 Future<void> _tapSeason(WidgetTester t, int s) async {
-  await t.ensureVisible(find.byKey(ValueKey('show-season-$s')));
+  await showClearOfBar(t, find.byKey(ValueKey('show-season-$s')));
   await settle(t, 2);
   await t.tap(find.byKey(ValueKey('show-season-$s')));
   await settle(t, 6);
@@ -291,6 +300,24 @@ void main() {
     final (s, _) = await _services();
     await _open(t, s);
     expect(_playLabel(t), 'Play S1 · E1');
+    await _close(t);
+  });
+
+  testWidgets('what is no episode is under the show (BUG-335)', (t) async {
+    final (s, _) = await _services();
+    await _open(t, s);
+    final row = find.byKey(const ValueKey('detail-extras'));
+    await t.scrollUntilVisible(
+      row,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(DetailPageBody),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.descendant(of: row, matching: find.text('Pilot')), findsOne);
     await _close(t);
   });
 
@@ -436,7 +463,7 @@ void main() {
     final tile = find.byKey(const ValueKey('settings-hide-spoilers'));
     // DSN-029: in the «playback» group of Settings.
     await openSettingsGroup(t, 'playback');
-    await t.ensureVisible(tile);
+    await showClear(t, tile);
     await settle(t, 4);
     await t.tap(tile);
     await settle(t, 4);

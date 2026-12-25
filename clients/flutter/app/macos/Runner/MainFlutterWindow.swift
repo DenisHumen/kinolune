@@ -8,6 +8,15 @@ class MainFlutterWindow: NSWindow {
     // One window: no «Show Tab Bar» in the View menu (BUG-251).
     NSWindow.allowsAutomaticWindowTabbing = false
 
+    #if DEBUG
+    // BUG-284: RunnerTests load into this app. Dart must not start for them:
+    // it opens the library and the keychain of whoever runs the tests.
+    if TestRun.active {
+      super.awakeFromNib()
+      return
+    }
+    #endif
+
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     // PLAY-DSK-003: a view around Flutter's own, so that the video can lie
@@ -27,6 +36,10 @@ class MainFlutterWindow: NSWindow {
     // UI-022: kinolune:// links for Dart and the menu bar's "Close Window".
     let messenger = flutterViewController.engine.binaryMessenger
     LaunchLinks.shared.attach(messenger, window: self)
+    // UI-077: the library for Siri, Shortcuts and Spotlight.
+    SystemIndexBridge.shared.attach(messenger)
+    // UI-082: the title on screen for the other devices (Handoff).
+    TitleHandoffBridge.shared.attach(messenger)
     // BUG-263: Restart, Shut Down and Log Out wait for Dart.
     SessionEnd.shared.attach(messenger)
     // PLAY-012: AirPlay for the cast button.
@@ -41,6 +54,9 @@ class MainFlutterWindow: NSWindow {
     MiniWindow.shared.attach(messenger, window: self)
     // PLAY-DSK-003: HDR video below the interface.
     VideoLayer.shared.attach(messenger, window: self, flutter: flutterViewController)
+    // UI-078: «Continue Watching» on the desktop and in the menu of the Dock icon.
+    ContinueWidgetBridge.shared.attach(messenger)
+    DockMenu.shared.attach(messenger, window: self)
     // DSN-031: the system «Reduce transparency» flag for the glass.
     SystemTransparency.shared.attach(messenger)
     // BUG-211: VoiceOver and «Reduce motion», which Flutter does not report.
@@ -52,6 +68,13 @@ class MainFlutterWindow: NSWindow {
       case "close":
         self?.performClose(nil)
         result(nil)
+      case "front":
+        // EXT-005: a film was started here from another device.
+        NSApp.unhide(nil)
+        if self?.isMiniaturized == true { self?.deminiaturize(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        self?.makeKeyAndOrderFront(nil)
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -60,6 +83,17 @@ class MainFlutterWindow: NSWindow {
     super.awakeFromNib()
   }
 }
+
+#if DEBUG
+/// BUG-284: Xcode sets these for an app it loads tests into.
+enum TestRun {
+  static let active = marks(ProcessInfo.processInfo.environment)
+
+  static func marks(_ environment: [String: String]) -> Bool {
+    environment["XCInjectBundleInto"] != nil || environment["XCTestConfigurationFilePath"] != nil
+  }
+}
+#endif
 
 /// PLAY-DSK-005 on the channel `app.kinolune/pip` (pa_player, pip.dart):
 /// `enter` makes the window small, without a title bar and above all others,
@@ -584,6 +618,11 @@ final class LaunchLinks: NSObject {
       let link = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?
         .stringValue
     else { return }
+    show(link)
+  }
+
+  /// Opens a link in the window, also in a closed one.
+  func show(_ link: String) {
     window?.makeKeyAndOrderFront(nil)
     open([link])
   }

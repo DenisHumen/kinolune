@@ -30,7 +30,7 @@ const _phone = Size(390, 844);
 const _tv = Size(960, 540);
 
 Future<void> _tap(WidgetTester t, Finder f) async {
-  await t.ensureVisible(f.first);
+  await showClear(t, f.first);
   await settle(t, 4);
   await t.tap(f.first);
   await settle(t, 10);
@@ -345,7 +345,7 @@ void main() {
       final card = find.byKey(
         const ValueKey('twitch-category-stream-madeup_0_1'),
       );
-      await t.ensureVisible(card);
+      await showClear(t, card);
       await settle(t, 2);
       await t.tap(card, buttons: kSecondaryButton);
       await settle(t, 6);

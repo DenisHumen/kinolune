@@ -7,6 +7,7 @@ library;
 
 export 'src/book/book_player_controller.dart';
 export 'src/engine/adaptive_buffer.dart';
+export 'src/engine/apple_engine.dart';
 export 'src/engine/audio_processing.dart';
 export 'src/engine/audio_profile.dart';
 export 'src/engine/exclusive_device.dart' show LinuxExclusiveDevice;
@@ -18,9 +19,12 @@ export 'src/engine/media_kit_engine.dart'
         ensurePaPlayerInitialized,
         paPlayerAvailable,
         paPlayerInitError;
+export 'src/engine/music_engine_switch.dart';
+export 'src/engine/pa_audio_engine.dart';
 export 'src/engine/parts.dart'
     show partsUri, partsOf, edlScheme, partLengths, partSubtitlesUri;
 export 'src/engine/playback_activity.dart';
+export 'src/engine/level_tap.dart';
 export 'src/engine/playback_error.dart';
 export 'src/engine/playback_stats.dart';
 export 'src/engine/player_engine.dart';
@@ -49,6 +53,7 @@ export 'src/system/audio_passthrough.dart';
 export 'src/system/display_match.dart';
 export 'src/system/media_session.dart';
 export 'src/system/music_session.dart';
+export 'src/system/pcm_output.dart';
 export 'src/system/pip.dart';
 export 'src/system/window_fullscreen.dart';
 export 'src/tracks/track_policy.dart';

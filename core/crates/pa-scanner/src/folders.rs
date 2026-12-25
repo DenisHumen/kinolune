@@ -54,6 +54,9 @@ pub struct FolderOptions {
     /// one season changed) wait for the next full run. `None`: the whole
     /// source.
     pub subtree: Option<VfsPath>,
+    /// Folders not entered: sources of their own (BUG-363), see
+    /// [`ScanOptions::skip`](crate::ScanOptions::skip).
+    pub skip: Vec<VfsPath>,
 }
 
 impl Default for FolderOptions {
@@ -67,6 +70,7 @@ impl Default for FolderOptions {
             read_playlists: true,
             now_ms: None,
             subtree: None,
+            skip: Vec::new(),
         }
     }
 }
@@ -126,6 +130,9 @@ impl WalkFilter for StructureWalk<'_> {
 
     fn enter(&self, parent: &VfsPath, name: &str) -> bool {
         if self.options.skip_hidden && name.starts_with('.') {
+            return false;
+        }
+        if walk::skipped(&self.options.skip, parent, name) {
             return false;
         }
         let lower = name.to_lowercase();

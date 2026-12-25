@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
+import '../shell/film_route.dart';
 import '../sources/server_family.dart' show isFamilyItem;
 import 'family_sources_sheet.dart';
 import 'movie_detail_screen.dart';
@@ -26,5 +27,6 @@ void openItem(BuildContext context, LibraryItem item, {LibraryItem? show}) {
     ),
     _ => MovieDetailScreen(item: item),
   };
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  // DSN-053: out of the poster that was activated, when there was one.
+  Navigator.of(context).push(filmRoute(context, item.id, (_) => page));
 }

@@ -4,7 +4,7 @@
 //! Everything goes through one path, [`TmdbClient::get_json`]:
 //!
 //! 1. **Cache** ([`ProviderCache`]): a fresh entry is returned without
-//!    network. Keys are credential-free (`tmdb:/movie/1?language=ru-RU`).
+//!    network. Keys are credential-free (`tmdb:/movie/1/credits?language=ru-RU`).
 //! 2. **Key** ([`Keys`]): the user's key, else the project key. With no key
 //!    the client serves a stale cache entry or fails with
 //!    [`TmdbError::NoKey`]; the app keeps working on recognised names.
@@ -31,6 +31,7 @@ pub mod model;
 pub mod provider;
 pub mod titles;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -40,7 +41,7 @@ use crate::cache::{CacheEntry, MAX_CACHE_AGE, ProviderCache};
 use crate::clock::Clock;
 use crate::http::{HttpRequest, HttpResponse, HttpTransport};
 use crate::key::{KeySource, Keys};
-use crate::key_source::{ApiKeySource, Provider};
+use crate::key_source::{ApiKeySource, KeyChoice, Provider};
 use crate::proxy::{Proxied, ProxyTrouble, age};
 use crate::rate::{RateLimit, RateLimiter, RetryPolicy, parse_retry_after};
 
@@ -177,6 +178,8 @@ pub struct TmdbClient {
     /// One request per cache key at a time (LIB-023).
     flight: crate::flight::InFlight,
     source: ApiKeySource,
+    /// See [`TmdbClient::usable`].
+    had_way: AtomicBool,
 }
 
 impl std::fmt::Debug for TmdbClient {
@@ -207,6 +210,7 @@ impl TmdbClient {
             limiter,
             flight: crate::flight::InFlight::default(),
             source: ApiKeySource::local_free(),
+            had_way: AtomicBool::new(false),
         }
     }
 
@@ -247,10 +251,20 @@ impl TmdbClient {
         keys.active().map(|(_, s)| s)
     }
 
-    /// Requests have a way to go: a key, or our service.
+    /// Requests have a way to go: a key, or our service. It stays true for
+    /// this client when the way through our service closes later (signed
+    /// out, turned off): what it is asked for then fails and is tried again,
+    /// instead of counting as a title TMDB does not know.
     pub fn usable(&self) -> bool {
         let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
-        self.source.usable(Provider::Tmdb, &keys)
+        match self.source.choose(Provider::Tmdb, &keys) {
+            KeyChoice::Proxy => {
+                self.had_way.store(true, Ordering::Relaxed);
+                true
+            }
+            KeyChoice::Key(..) => true,
+            KeyChoice::NoKey => self.had_way.load(Ordering::Relaxed),
+        }
     }
 
     /// Deletes cached TMDB responses older than six months (call at
@@ -306,13 +320,19 @@ impl TmdbClient {
         Ok(page)
     }
 
-    /// `/movie/{id}` or `/tv/{id}` in the configured language.
+    /// `/movie/{id}` or `/tv/{id}` in the configured language, with its
+    /// textless images in the same request (BUG-260,
+    /// [`Details::textless_backdrop`]).
     pub fn details(&self, kind: MediaKind, id: u64) -> Result<Details, TmdbError> {
         let class = match kind {
             MediaKind::Movie => TtlClass::Stable,
             MediaKind::Tv => TtlClass::TvDetails,
         };
-        self.get_json(&format!("/{}/{id}", kind.as_str()), self.lang(), class)
+        self.get_json(
+            &format!("/{}/{id}", kind.as_str()),
+            self.details_query(),
+            class,
+        )
     }
 
     /// `/tv/{id}` for the airing schedule (UI-057): a cached answer is used
@@ -321,7 +341,7 @@ impl TmdbClient {
     /// is offline.
     pub fn tv_airing(&self, id: u64) -> Result<Details, TmdbError> {
         let path = format!("/tv/{id}");
-        let body = self.get_body_with(&path, self.lang(), TtlClass::TvDetails, false)?;
+        let body = self.get_body_with(&path, self.details_query(), TtlClass::TvDetails, false)?;
         serde_json::from_str(&body).map_err(|e| TmdbError::Decode(format!("{path}: {e}")))
     }
 
@@ -504,6 +524,14 @@ impl TmdbClient {
         vec![("language".into(), self.config.language.clone())]
     }
 
+    /// Query of the details of a title.
+    fn details_query(&self) -> Vec<(String, String)> {
+        let mut q = self.lang();
+        q.push(("append_to_response".into(), "images".into()));
+        q.push(("include_image_language".into(), "null".into()));
+        q
+    }
+
     fn search_params(&self, query: &str) -> Vec<(String, String)> {
         let mut q = self.lang();
         q.push(("query".into(), query.trim().to_owned()));
@@ -552,6 +580,22 @@ impl TmdbClient {
         };
         let cache_key = format!("{PROVIDER}:{}", request.canonical());
         let now = self.clock.unix_secs();
+        // Before BUG-260 details were asked for and stored without images:
+        // that answer still helps when there is no new one.
+        let earlier = request
+            .query
+            .iter()
+            .any(|(k, _)| k == "append_to_response")
+            .then(|| {
+                let mut earlier = request.clone();
+                earlier
+                    .query
+                    .retain(|(k, _)| k != "append_to_response" && k != "include_image_language");
+                earlier
+            });
+        let earlier_key = earlier
+            .as_ref()
+            .map(|r| format!("{PROVIDER}:{}", r.canonical()));
         let cached = self.cache.get(&cache_key).ok().flatten();
         if let Some(entry) = &cached
             && entry.is_fresh(now)
@@ -565,13 +609,23 @@ impl TmdbClient {
             fresher => fresher.or(cached),
         };
         let stale = cached
+            .or_else(|| self.cache.get(&earlier_key?).ok().flatten())
             .filter(|e| stale_ok && e.is_usable(now))
             .map(|e| e.body);
 
         let keys = self.keys.read().unwrap_or_else(|e| e.into_inner()).clone();
         let mut trouble = None;
         if let Some(route) = self.source.proxy(Provider::Tmdb, &keys) {
-            match route.ask(Provider::Tmdb, &request, keys.active().is_none()) {
+            let patient = keys.active().is_none();
+            let mut said = route.ask(Provider::Tmdb, &request, patient);
+            // Our service may be older than this app and know the details
+            // of a title only without their images.
+            if said == Proxied::No(ProxyTrouble::Unknown)
+                && let Some(plain) = &earlier
+            {
+                said = route.ask(Provider::Tmdb, plain, patient);
+            }
+            match said {
                 Proxied::Answer(r) if r.status == 200 => return Ok(self.keep(&cache_key, class, r)),
                 Proxied::Answer(r) => return Err(http_error(&request, &r)),
                 Proxied::No(why) => trouble = Some(why),
@@ -615,7 +669,10 @@ impl TmdbClient {
 
     /// Caches an answer and returns its body. Its life starts when TMDB
     /// gave it, not when our service passed it on.
-    fn keep(&self, cache_key: &str, class: TtlClass, response: HttpResponse) -> String {
+    fn keep(&self, cache_key: &str, class: TtlClass, mut response: HttpResponse) -> String {
+        if let Some(body) = keep_textless_backdrop(&response.body) {
+            response.body = body;
+        }
         let ttl = self.ttl_for(class, &response.body).min(MAX_CACHE_AGE);
         let now = self.clock.unix_secs();
         let entry = CacheEntry {
@@ -681,6 +738,27 @@ impl TmdbClient {
             }
         }
     }
+}
+
+/// The details of a title with its [`Details::textless_backdrop`] as the
+/// only image: a well-known film has hundreds, and the answer stays in the
+/// cache for months. `None`: not such an answer.
+fn keep_textless_backdrop(body: &str) -> Option<String> {
+    if !body.contains("\"images\"") {
+        return None;
+    }
+    let mut value: serde_json::Value = serde_json::from_str(body).ok()?;
+    let details: Details = serde_json::from_str(body).ok()?;
+    let shown = details.textless_backdrop();
+    let kept = value
+        .get("images")?
+        .get("backdrops")?
+        .as_array()?
+        .iter()
+        .find(|b| shown.is_some_and(|path| b["file_path"] == path))
+        .cloned();
+    value["images"] = serde_json::json!({ "backdrops": Vec::from_iter(kept) });
+    Some(value.to_string())
 }
 
 fn tag_kind(results: &mut [SearchResult], kind: MediaKind) {

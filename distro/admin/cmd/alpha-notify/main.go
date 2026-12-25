@@ -47,10 +47,6 @@ import (
 
 var log = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
-type config struct {
-	NtfyURL string `json:"ntfy_url"`
-}
-
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: alpha-notify mdadm|smartd|space|scrub …")
@@ -165,39 +161,7 @@ func collect(ctx context.Context, store *notify.Store) error {
 
 // add records n and sends it out when it is new or worse.
 func add(ctx context.Context, store *notify.Store, n notify.Notice) error {
-	got, fresh, err := store.Add(n)
-	if err != nil {
-		return err
-	}
-	title, _ := notify.Text(got, "en")
-	log.Info("notice", "code", got.Code, "level", got.Level, "key", got.Key, "count", got.Count, "title", title)
-	if !fresh {
-		return nil
-	}
-	var cfg config
-	if data, err := os.ReadFile("/etc/alpha/notify.json"); err == nil {
-		_ = json.Unmarshal(data, &cfg)
-	}
-	if cfg.NtfyURL != "" {
-		if err := notify.SendNtfy(ctx, cfg.NtfyURL, got, language()); err != nil {
-			log.Warn("ntfy", "err", err)
-		}
-	}
-	return nil
-}
-
-// language of the installation (install.json), for ntfy.
-func language() string {
-	var inst struct {
-		Language string `json:"language"`
-	}
-	if data, err := os.ReadFile("/var/lib/alpha/install.json"); err == nil {
-		_ = json.Unmarshal(data, &inst)
-	}
-	if inst.Language == "" {
-		return "en"
-	}
-	return inst.Language
+	return notify.Raise(ctx, store, n, log)
 }
 
 func space(ctx context.Context, store *notify.Store) error {

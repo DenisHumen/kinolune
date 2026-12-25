@@ -5,6 +5,9 @@ package system
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -25,6 +28,9 @@ type NetworkStatus struct {
 	WirelessEnabled   bool            `json:"wireless_enabled"`
 	WirelessHardware  bool            `json:"wireless_hardware_enabled"`
 	Devices           []NetworkDevice `json:"devices"`
+	// AddressChange is a change of the address that waits for a
+	// confirmation, or how the last one ended.
+	AddressChange *AddressChange `json:"address_change,omitempty"`
 }
 
 // NetworkDevice is one interface.
@@ -47,12 +53,30 @@ type Connection struct {
 	Type        string `json:"type"`
 	Autoconnect bool   `json:"autoconnect"`
 	IPv4Method  string `json:"ipv4_method,omitempty"`
-	Active      bool   `json:"active"`
-	Device      string `json:"device,omitempty"`
+	IPv6Method  string `json:"ipv6_method,omitempty"`
+	// IPv4 are the saved settings; the addresses in force are the device's.
+	IPv4 *SavedIPv4 `json:"ipv4,omitempty"`
+	// Editable: its address may be changed here (while it is active).
+	Editable bool `json:"address_editable"`
+	// Controller is the bridge or bond this port belongs to: that one has the
+	// address.
+	Controller string `json:"controller,omitempty"`
+	Active     bool   `json:"active"`
+	Device     string `json:"device,omitempty"`
 }
 
 // NetworkManager reads network state and switches connections.
-type NetworkManager struct{ Bus *Bus }
+type NetworkManager struct {
+	Bus *Bus
+	Log *slog.Logger
+	// AddressTTL is how long a new address waits for its confirmation
+	// (0: AddressTTL).
+	AddressTTL time.Duration
+	// Reach replaces the check of a router and of names in tests (nil: reach).
+	Reach func(ctx context.Context, what, device, address string) (answers bool, err error)
+
+	trial addressTrial
+}
 
 var nmStates = map[uint32]string{
 	10: "asleep", 20: "disconnected", 30: "disconnecting", 40: "connecting",
@@ -168,6 +192,7 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 		return nil, err
 	}
 	out := make([]Connection, 0, len(paths))
+	names := map[string]string{} // a controller may be given by its UUID
 	for _, p := range paths {
 		var s map[string]map[string]dbus.Variant
 		if err := n.Bus.call(ctx, nmDest, p, nmIface+".Settings.Connection.GetSettings", []any{&s}); err != nil {
@@ -179,6 +204,12 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 			Type:        str(s["connection"], "type"),
 			Autoconnect: true,
 			IPv4Method:  str(s["ipv4"], "method"),
+			IPv6Method:  str(s["ipv6"], "method"),
+			IPv4:        ipv4Of(s),
+			Controller:  controllerOf(s),
+		}
+		if names[c.UUID] = str(s["connection"], "interface-name"); names[c.UUID] == "" {
+			names[c.UUID] = c.ID
 		}
 		if c.Type == "loopback" {
 			continue // NetworkManager has a profile of "lo" too
@@ -189,15 +220,22 @@ func (n *NetworkManager) Connections(ctx context.Context) ([]Connection, error) 
 		if a, ok := active[c.UUID]; ok {
 			c.Active = true
 			c.Device = a.device
+			c.Editable = a.port != "" && slices.Contains(editable, c.Type) && c.Controller == ""
 		}
 		out = append(out, c)
+	}
+	for i := range out {
+		if s := names[out[i].Controller]; s != "" {
+			out[i].Controller = s
+		}
 	}
 	return out, nil
 }
 
 type activeConn struct {
 	path   dbus.ObjectPath
-	device string
+	device string          // name of the port
+	port   dbus.ObjectPath // its object
 }
 
 func (n *NetworkManager) active(ctx context.Context) (map[string]activeConn, error) {
@@ -214,7 +252,7 @@ func (n *NetworkManager) active(ctx context.Context) (map[string]activeConn, err
 		ac := activeConn{path: ap}
 		if devs := objPaths(a, "Devices"); len(devs) > 0 {
 			if dp, err := n.Bus.getAll(ctx, nmDest, devs[0], nmIface+".Device"); err == nil {
-				ac.device = str(dp, "Interface")
+				ac.device, ac.port = str(dp, "Interface"), devs[0]
 			}
 		}
 		out[str(a, "Uuid")] = ac

@@ -20,6 +20,9 @@ abstract class Preferences {
   static const remoteAllowed = 'remote_allowed';
   static const remotePanel = 'remote_panel';
 
+  /// EXT-005: id of the device the watch started a title on last.
+  static const watchLastDevice = 'watch_last_device';
+
   /// BUG-072: milliseconds since the epoch until which the Home banner
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
@@ -58,6 +61,15 @@ abstract class Preferences {
   /// permission to allow it (BUG-108): the offer comes once per device,
   /// whatever the answer.
   static const twitchChatUpgradeOffered = 'twitch_chat_upgrade_offered';
+
+  /// 'true' once [profile] was told that its conversations in the Twitch
+  /// chat are kept (TWI-053).
+  static String twitchHistoryNote(String profile) =>
+      'twitch_history_note_$profile';
+
+  /// Deletions from the chat history that waited for «Undo» when the app
+  /// was closed (TWI-053), JSON; carried out by the next start.
+  static const twitchHistoryPending = 'twitch_history_pending';
 
   /// Chat filters and highlights of a profile (TWI-024), JSON of
   /// `ChatSettings`; [profile] is the profile's `syncId` (`default` for the first one).
@@ -100,6 +112,10 @@ abstract class Preferences {
   /// 'true' shrinks the desktop and tablet sidebar to icons (DSN-035);
   /// absent = the full sidebar. Kept per device, not synced.
   static const sidebarCollapsed = 'sidebar_collapsed';
+
+  /// 'true' puts the sections of a wide window into a sidebar instead of the
+  /// bar at the top (DSN-053). Kept per device, not synced.
+  static const navSidebar = 'nav_sidebar';
 
   /// Settings groups whose «Дополнительно» is open (ADR-0232): their
   /// `SettingsGroup` names, comma-separated; absent = none.
@@ -149,6 +165,16 @@ abstract class Preferences {
   /// absent = medium.
   static const hapticsIntensity = 'haptics_intensity';
 
+  /// 'true' / 'false': «Вибрация в такт звуку» (PLAY-023); absent = on for
+  /// the iPhone, off elsewhere (`FilmHaptics.onByDefault`).
+  static const filmHaptics = 'haptics_film';
+
+  /// Its strength in percent; absent = `FilmHaptics.defaultStrength`.
+  static const filmHapticsStrength = 'haptics_film_strength';
+
+  /// 'true': «Только громкие сцены»; absent = off.
+  static const filmHapticsLoudOnly = 'haptics_film_loud_only';
+
   /// 'true' / 'false': «Звуки интерфейса» (UI-065); absent = on for TV,
   /// off elsewhere (`UiSounds.onByDefault`).
   static const uiSounds = 'ui_sounds';
@@ -162,6 +188,13 @@ abstract class Preferences {
 
   /// SUB-023: 'true' — the experimental achievements are on, on this device.
   static const experimentalAchievements = 'experimental_achievements';
+
+  /// PLAY-APL-014: 'true' — films play on our own Apple engine (Mac, iPhone).
+  static const appleEngine = 'experimental_apple_engine';
+
+  /// MUS-011: 'true' — music plays through the own engine, on this device
+  /// (iPhone, iPad, Mac).
+  static const experimentalOwnAudio = 'experimental_own_audio';
 
   /// SUB-023: 'false' — no window / no sound of an unlocked achievement.
   static const achievementWindow = 'achievement_window';

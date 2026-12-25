@@ -5,9 +5,11 @@
 // or «до конца главы») and the chapter list.
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaFold;
 
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
@@ -77,6 +79,10 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
     // the page, the cover itself with the card radius, the round buttons
     // of the player (pa_player FocusIconButton) and glass sheets.
     final book = player.book;
+    // UI-080: the cover above the fold (left of it), the buttons below it
+    // (right).
+    final fold = PaFold.of(context);
+    final inset = MediaQuery.paddingOf(context);
     return Scaffold(
       key: const ValueKey('book-player'),
       extendBodyBehindAppBar: true,
@@ -153,19 +159,29 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
                     );
                     final controls = _controls(context, player);
                     if (wide) {
+                      // The left column, up to the fold.
+                      final column = fold == null || fold.horizontal
+                          ? null
+                          : fold.bounds.left - inset.left - 32 - 16;
+                      final split = column != null && column >= 200;
+                      final art = ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: cover,
+                      );
                       return Padding(
                         padding: const EdgeInsets.all(32),
                         child: Row(
                           children: [
-                            Flexible(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 420,
-                                ),
-                                child: cover,
-                              ),
+                            if (split)
+                              SizedBox(
+                                width: column,
+                                child: Center(child: art),
+                              )
+                            else
+                              Flexible(child: art),
+                            SizedBox(
+                              width: split ? fold!.bounds.width + 32 : 48,
                             ),
-                            const SizedBox(width: 48),
                             // UI-061: a phone held sideways at 200 % scrolls.
                             Expanded(
                               child: Center(
@@ -176,17 +192,27 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
                         ),
                       );
                     }
+                    var side = (c.maxHeight * .42).clamp(160.0, 360.0);
+                    var gap = 24.0;
+                    if (fold != null && fold.horizontal) {
+                      // The room starts under the app bar.
+                      final top =
+                          fold.window.height - inset.bottom - c.maxHeight;
+                      final above = fold.bounds.top - top - 8 - 16;
+                      if (above >= 160) {
+                        side = math.min(side, above);
+                        gap = above - side + fold.bounds.height + 32;
+                      }
+                    }
                     return SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
                       child: Column(
                         children: [
                           ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: (c.maxHeight * .42).clamp(160, 360),
-                            ),
+                            constraints: BoxConstraints(maxWidth: side),
                             child: cover,
                           ),
-                          const SizedBox(height: 24),
+                          SizedBox(height: gap),
                           controls,
                         ],
                       ),

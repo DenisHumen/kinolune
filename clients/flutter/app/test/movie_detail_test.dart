@@ -195,6 +195,21 @@ void main() {
     expect(techBadges(null, null), isEmpty);
   });
 
+  // BUG-384: the only button of the header took the title and the facts into
+  // its own node, and VoiceOver read all of it as one button.
+  testWidgets('the play button is a node of its own on a phone', (t) async {
+    final semantics = t.ensureSemantics();
+    final s = await _services();
+    await _open(t, s, 'Plain Film', ff: FormFactor.phone, size: _iphone);
+    final node = t.getSemantics(find.byKey(detailPlayKey));
+    final data = node.getSemanticsData();
+    expect(data.label, t.widget<KButton>(find.byKey(detailPlayKey)).label);
+    expect(data.flagsCollection.isButton, isTrue);
+    expect(node.rect.height, lessThan(80));
+    await _close(t);
+    semantics.dispose();
+  });
+
   group('golden', () {
     final densities = <(String, FormFactor, Size)>[
       ('phone', FormFactor.phone, const Size(390, 844)),

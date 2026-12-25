@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/notice_card.dart';
 
@@ -31,7 +32,8 @@ class FrameSearchNoticeBanner extends StatefulWidget {
       _FrameSearchNoticeBannerState();
 }
 
-class _FrameSearchNoticeBannerState extends State<FrameSearchNoticeBanner> {
+class _FrameSearchNoticeBannerState extends State<FrameSearchNoticeBanner>
+    with FirstFramePart {
   AppServices? _services;
   StreamSubscription<void>? _sub;
   int _pending = 0;
@@ -63,6 +65,7 @@ class _FrameSearchNoticeBannerState extends State<FrameSearchNoticeBanner> {
 
   Future<void> _load() async {
     final n = await _services?.framesAwaitingNotice() ?? 0;
+    partRead();
     if (mounted && n != _pending) setState(() => _pending = n);
   }
 

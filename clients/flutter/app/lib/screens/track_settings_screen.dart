@@ -24,6 +24,9 @@ class TrackSettingsScreen extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: ListenableBuilder(
           listenable: Listenable.merge([
             services.trackPolicy,

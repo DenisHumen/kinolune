@@ -11,7 +11,10 @@
 import 'package:pa_core/pa_core.dart';
 
 import 'plus_relay.dart';
+import 'relay_refusal.dart';
 import 'source_manager.dart';
+
+export 'relay_refusal.dart';
 
 /// Which relay the app uses outside the home.
 enum RemoteRelay {
@@ -68,6 +71,10 @@ enum RemoteProblem {
   noServerRelay,
   plusInactive,
   noTunnel,
+
+  /// Our relay is used up for now (BUG-349, `relayRefusal`).
+  relayLimitReached,
+  relayFull,
   unreachable;
 
   static RemoteProblem? parse(String? s) => switch (s) {
@@ -79,6 +86,8 @@ enum RemoteProblem {
     'no_server_relay' => noServerRelay,
     'plus_inactive' => plusInactive,
     'no_tunnel' => noTunnel,
+    'relay_limit_reached' => relayLimitReached,
+    'relay_full' => relayFull,
     _ => unreachable,
   };
 }
@@ -198,6 +207,20 @@ class CoreRemoteAccessLink implements RemoteAccessLink {
         accountId: accountId,
         serviceToken: serviceToken,
       );
+      final refused = g.refused;
+      if (RelayRefusalReason.parse(refused?.reason) case final reason?) {
+        final resetsMs = refused!.resetsMs;
+        throw PlusRelayException.refused(
+          RelayRefusal(
+            reason,
+            usedBytes: refused.usedBytes,
+            limitBytes: refused.limitBytes,
+            resetsAt: resetsMs == null
+                ? null
+                : DateTime.fromMillisecondsSinceEpoch(resetsMs),
+          ),
+        );
+      }
       return PlusRelayGrant(
         device: g.device,
         servers: g.servers,

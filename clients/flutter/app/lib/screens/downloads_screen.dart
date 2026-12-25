@@ -55,6 +55,12 @@ class DownloadsScreen extends StatefulWidget {
 }
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
+  /// The core tells when a download starts, not that its reason to wait or
+  /// the free space changed (another program took it): while something
+  /// waits, the page asks (BUG-357).
+  static const _askEvery = Duration(seconds: 10);
+  Timer? _ask;
+
   /// Entries removed from the list while «Отменить» is offered (QA-015).
   final _removing = <String>{};
 
@@ -79,6 +85,19 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       final offline = Services.read(context).offline;
       if (offline != null) unawaited(offline.cleanup());
     });
+    _ask = Timer.periodic(_askEvery, (_) {
+      final offline = Services.read(context).offline;
+      if (offline != null &&
+          offline.queue.any((d) => d.state == OfflineState.waiting)) {
+        unawaited(offline.refresh());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ask?.cancel();
+    super.dispose();
   }
 
   @override
@@ -108,7 +127,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 // DSN-030: an empty state in plain words, not a line of
                 // technical text.
                 Padding(
-                  padding: EdgeInsets.all(d.pageInsets.left + 8),
+                  // UI-080: the system insets of the sides only at the sides.
+                  padding: EdgeInsets.fromLTRB(
+                    d.pageInsets.left + 8,
+                    KDensity.forFactor(d.formFactor).pageInsets.left + 8,
+                    d.pageInsets.right + 8,
+                    KDensity.forFactor(d.formFactor).pageInsets.right + 8,
+                  ),
                   child: Column(
                     children: [
                       Icon(
@@ -153,7 +178,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   /// settings.
   Widget _narrow(BuildContext context, OfflineController offline) {
     final d = KDensity.of(context);
-    final side = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final side = d.pageSides;
     return FocusTraversalGroup(
       child: ListView(
         key: const ValueKey('downloads-narrow'),
@@ -234,9 +259,11 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       return [
         Padding(
           key: const ValueKey('downloads-empty'),
-          padding: EdgeInsets.symmetric(
-            horizontal: d.pageInsets.left,
-            vertical: 24,
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            24,
+            d.pageInsets.right,
+            24,
           ),
           child: EmptyState(
             icon: Icons.download_for_offline_outlined,
@@ -286,7 +313,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
     Widget tile(OfflineDownload item) => _DownloadTile(
       item: item,
-      wifiOnly: offline.settings.wifiOnly,
+      settings: offline.settings,
       autofocus: takeFocus(),
       onAction: (a) => act(item, a),
     );
@@ -369,9 +396,10 @@ class DownloadsSpaceCard extends StatelessWidget {
 
   final OfflineController offline;
 
-  /// Little space: less than 2 GiB or 5 % of the volume is free.
-  static bool lowSpace(int free, int total) =>
-      free < (2 << 30) || free * 20 < total;
+  /// Little space: less than 2 GiB is free, or less than downloads keep
+  /// free ([OfflineSettings.reserveBytes]).
+  static bool lowSpace(int free, int? reserve) =>
+      free < (2 << 30) || free < (reserve ?? 0);
 
   @override
   Widget build(BuildContext context) {
@@ -394,91 +422,110 @@ class DownloadsSpaceCard extends StatelessWidget {
       key: const ValueKey('downloads-space'),
       padding: const EdgeInsets.all(18),
       borderRadius: BorderRadius.circular(d.panelRadius * .75),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.storage_rounded,
-                  size: 22,
-                  color: KColors.accentSoft,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l.downloadsSpaceTitle,
-                    style: theme.textTheme.titleLarge,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (volume) ...[
-            _SpaceBar(used: used, other: other, free: free),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                _Legend(KColors.accent, l.downloadsSpaceDownloads(size(used))),
-                _Legend(
-                  KColors.textTertiary,
-                  l.downloadsSpaceOther(size(other)),
-                ),
-                _Legend(KColors.stroke, l.downloadsSpaceFree(size(free))),
-              ],
-            ),
-            if (lowSpace(free, total)) ...[
-              const SizedBox(height: 10),
-              Row(
-                key: const ValueKey('downloads-space-low'),
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Row(
                 children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    size: 18,
-                    color: KColors.live,
+                  Icon(
+                    Icons.storage_rounded,
+                    size: 22,
+                    color: KColors.accentSoft,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      l.downloadsSpaceLow,
-                      style: theme.textTheme.bodySmall,
+                      l.downloadsSpaceTitle,
+                      style: theme.textTheme.titleLarge,
                     ),
                   ),
                 ],
               ),
-            ],
-          ] else
+            ),
+            const SizedBox(height: 14),
+            if (volume) ...[
+              _SpaceBar(used: used, other: other, free: free),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  _Legend(
+                    KColors.accent,
+                    l.downloadsSpaceDownloads(size(used)),
+                  ),
+                  _Legend(
+                    KColors.textTertiary,
+                    l.downloadsSpaceOther(size(other)),
+                  ),
+                  _Legend(KColors.stroke, l.downloadsSpaceFree(size(free))),
+                ],
+              ),
+              if (s.reserveBytes case final kept?) ...[
+                const SizedBox(height: 10),
+                Text(
+                  l.downloadsSpaceKept(size(kept)),
+                  key: const ValueKey('downloads-space-kept'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+              ],
+              if (lowSpace(free, s.reserveBytes)) ...[
+                const SizedBox(height: 10),
+                Row(
+                  key: const ValueKey('downloads-space-low'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: KColors.live,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.downloadsSpaceLow,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ] else
+              Text(
+                l.offlineUsageNoVolume(size(used)),
+                style: theme.textTheme.bodySmall,
+              ),
+            const SizedBox(height: 14),
             Text(
-              l.offlineUsageNoVolume(size(used)),
-              style: theme.textTheme.bodySmall,
-            ),
-          const SizedBox(height: 14),
-          Text(
-            days == null ? l.downloadsCleanupOff : l.downloadsCleanupRule(days),
-            key: const ValueKey('downloads-cleanup-rule'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: KColors.textSecondary,
-            ),
-          ),
-          if (watched.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: KButton(
-                key: const ValueKey('downloads-delete-watched-now'),
-                icon: Icons.auto_delete_outlined,
-                label: l.downloadsDeleteWatched(watched.length),
-                onPressed: () => _deleteWatched(context, watched),
+              days == null
+                  ? l.downloadsCleanupOff
+                  : l.downloadsCleanupRule(days),
+              key: const ValueKey('downloads-cleanup-rule'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: KColors.textSecondary,
               ),
             ),
+            if (watched.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: KButton(
+                  key: const ValueKey('downloads-delete-watched-now'),
+                  icon: Icons.auto_delete_outlined,
+                  label: l.downloadsDeleteWatched(watched.length),
+                  onPressed: () => _deleteWatched(context, watched),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -687,13 +734,13 @@ class OfflineSettingsSection extends StatelessWidget {
 class _DownloadTile extends StatelessWidget {
   const _DownloadTile({
     required this.item,
-    required this.wifiOnly,
+    required this.settings,
     required this.onAction,
     this.autofocus = false,
   });
 
   final OfflineDownload item;
-  final bool wifiOnly;
+  final OfflineSettings settings;
   final void Function(OfflineAction) onAction;
   final bool autofocus;
 
@@ -707,7 +754,7 @@ class _DownloadTile extends StatelessWidget {
     final total = item.bytesTotal;
     final progress = item.progress;
     final details = [
-      offlineStateText(l, item, wifiOnly: wifiOnly),
+      offlineStateText(l, locale, item, settings),
       ?item.version,
       if (item.optimizeKbps case final kbps?)
         l.offlineOptimizedLabel((kbps / 1000).toStringAsFixed(0)),

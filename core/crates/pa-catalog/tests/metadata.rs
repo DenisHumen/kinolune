@@ -88,7 +88,9 @@ impl FakeProviders {
             "/movie/438631" => ok(r#"{"id":438631,"title":"Дюна","original_title":"Dune",
                 "original_language":"en","overview":"Пустынная планета.","release_date":"2021-09-15",
                 "status":"Released","runtime":155,"poster_path":"/dune-ru.jpg",
-                "backdrop_path":"/dune-bg.jpg","imdb_id":"tt0000001","vote_average":7.8,
+                "backdrop_path":"/dune-bg-with-title.jpg",
+                "images":{"backdrops":[{"file_path":"/dune-bg.jpg","iso_639_1":null}]},
+                "imdb_id":"tt0000001","vote_average":7.8,
                 "vote_count":12000,"genres":[{"id":878,"name":"фантастика"}],
                 "belongs_to_collection":{"id":726871,"name":"Дюна: Коллекция"}}"#),
             "/movie/438631/credits" => ok(r#"{"id":438631,"cast":[
@@ -531,6 +533,60 @@ fn without_a_tmdb_key_only_anime_is_asked() {
     assert!(calls.iter().all(|c| !c.starts_with("/search")), "{calls:?}");
 }
 
+/// SUB-014: the way through our service closes in the middle of a run (signed
+/// out, turned off). The films are tried again later; none of them counts as
+/// one TMDB does not know.
+#[test]
+fn a_run_that_loses_kinolune_plus_finds_nothing_missing() {
+    use pa_catalog::pa_metadata::key_source::ApiKeySource;
+    use pa_catalog::pa_metadata::proxy::{ProxyRoute, ProxySender};
+    use pa_runtime::{Entitlements, Feature};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Kinolune+ until the first question.
+    struct Ends(AtomicBool);
+    impl Entitlements for Ends {
+        fn allows(&self, _: Feature) -> bool {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+    impl ProxySender for Ends {
+        fn send(&self, _: &str) -> Result<HttpResponse, TransportError> {
+            self.0.store(false, Ordering::SeqCst);
+            Err(TransportError("signed out".into()))
+        }
+    }
+
+    let (dir, cat) = setup();
+    let fake = Arc::new(FakeProviders::default());
+    let mut p = providers(&fake, false);
+    let plus = Arc::new(Ends(AtomicBool::new(true)));
+    let clock = Arc::new(ManualClock::at_unix(1_800_000_000));
+    let route = Arc::new(ProxyRoute::new(plus.clone(), clock.clone()));
+    route.set_on(true);
+    let client = TmdbClient::new(
+        TmdbConfig::default(),
+        Keys::none(),
+        Arc::new(Transport(fake.clone())),
+        Arc::new(MemoryCache::default()),
+        clock,
+    );
+    let source = ApiKeySource::new(plus.clone()).with_proxy(route);
+    p.tmdb = Some(Arc::new(client.with_source(source)));
+    let report = run(&cat, &p);
+    assert!(!plus.0.load(Ordering::SeqCst), "our service was asked");
+    assert_eq!(report.not_found, 0, "{report:?}");
+    assert!(report.failed > 0, "{report:?}");
+    let missing: i64 = db(&dir)
+        .query_row(
+            "SELECT count(*) FROM work_metadata WHERE outcome = 'not_found'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(missing, 0);
+}
+
 #[test]
 fn an_nfo_imdb_id_is_looked_up_instead_of_searched() {
     let dir = tempfile::tempdir().unwrap();
@@ -687,4 +743,60 @@ fn without_a_key_only_anime_count_as_waiting() {
     let p = cat.pending_work("ru-RU", false).unwrap();
     assert_eq!(p.works_waiting, 1, "{p:?}");
     assert!(p.unfinished_scans.is_empty(), "{p:?}");
+}
+
+/// BUG-302: a file renamed to another film is recognised by its new name;
+/// a tidied name of the same film keeps the work and asks nobody.
+#[test]
+fn a_renamed_file_follows_its_new_name() {
+    let (dir, cat) = setup();
+    let fake = Arc::new(FakeProviders::default());
+    let p = providers(&fake, true);
+    run(&cat, &p);
+    let root = dir.path().join("media/Movies");
+    let rename = |from: &str, to: &str| {
+        let to = root.join(to);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::rename(root.join(from), to).unwrap();
+        cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    };
+    let films = || {
+        let mut v: Vec<_> = cat
+            .movies()
+            .unwrap()
+            .into_iter()
+            .filter(|m| !m.title.starts_with("Zzyzx"))
+            .map(|m| (m.title, m.year, m.tmdb_id))
+            .collect();
+        v.sort();
+        v
+    };
+    let dune = || vec![("Дюна".to_owned(), Some(2021), Some(438_631))];
+    assert_eq!(films(), dune());
+
+    // The same film by its name in another language, one year off.
+    let asked = fake.calls.lock().unwrap().len();
+    rename(
+        "Dune (2021)/Dune.2021.2160p.WEB-DL.mkv",
+        "Дюна/Дюна (2022).mkv",
+    );
+    assert_eq!(films(), dune());
+    run(&cat, &p);
+    assert_eq!(films(), dune());
+    let repeated = fake.calls.lock().unwrap()[asked..]
+        .iter()
+        .filter(|c| c.starts_with("/movie/") || c.contains("Дюна"))
+        .count();
+    assert_eq!(repeated, 0, "a tidied name asks nothing");
+
+    // Another film of the same name.
+    rename("Дюна/Дюна (2022).mkv", "Dune (1984)/Dune (1984).mkv");
+    assert_eq!(films(), [("Dune".to_owned(), Some(1984), None)]);
+
+    // Another film.
+    rename(
+        "Dune (1984)/Dune (1984).mkv",
+        "Sherlock Jr. (1924)/Sherlock Jr. (1924).mkv",
+    );
+    assert_eq!(films(), [("Sherlock Jr.".to_owned(), Some(1924), None)]);
 }

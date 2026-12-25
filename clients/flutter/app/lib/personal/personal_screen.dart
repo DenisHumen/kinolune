@@ -42,14 +42,14 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/pin_pad.dart';
-import '../profiles/profile_controller.dart' show PinCheck;
 import '../profiles/profile_flows.dart';
 import '../shell/above_tab_bar.dart';
-import '../screens/playback.dart' show offerMusicResume;
+import '../screens/outside_library.dart';
 import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/settings_tiles.dart';
@@ -253,16 +253,15 @@ Future<void> openPersonalLibrary(
   );
 }
 
-PinCheck _check(PinResult r) =>
-    r.ok ? PinCheck.ok : (r.locked ? PinCheck.locked : PinCheck.wrong);
-
 /// Asks for the PIN or password of [library]; true once it is unlocked.
 Future<bool> unlockPersonalLibrary(
   BuildContext context,
   PersonalLibrary library,
 ) async {
-  final personal = Services.read(context).personal;
+  final services = Services.read(context);
+  final personal = services.personal;
   if (personal == null) return false;
+  final profiles = services.profileControl;
   final l = context.l10n;
   switch (library.lock) {
     case PersonalLock.none:
@@ -271,7 +270,10 @@ Future<bool> unlockPersonalLibrary(
       return showPinDialog(
         context,
         title: l.personalUnlockTitle(library.name),
-        check: (pin) async => _check(await personal.unlock(library.id, pin)),
+        // BUG-331: too many wrong PINs: the pad says how long to wait.
+        limiter: profiles.limiter,
+        check: (pin) =>
+            profiles.checkCounted(() => personal.unlock(library.id, pin)),
       );
     case PersonalLock.password:
       final ok = await showKDialog<bool>(
@@ -308,7 +310,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Future<void> _submit() async {
     final l = context.l10n;
     setState(() => _busy = true);
+    final limiter = Services.read(context).profileControl.limiter;
     final r = await widget.personal.unlock(widget.library.id, _field.text);
+    limiter.restore(r.attempts);
     if (!mounted) return;
     if (r.ok) {
       Navigator.pop(context, true);
@@ -421,6 +425,11 @@ class _LockDialogState extends State<_LockDialog> {
     return null;
   }
 
+  /// The errors follow the text once they are shown.
+  void _edited() {
+    if (_submitted) setState(() {});
+  }
+
   void _submit() {
     final l = context.l10n;
     setState(() => _submitted = true);
@@ -455,9 +464,10 @@ class _LockDialogState extends State<_LockDialog> {
                   decoration: InputDecoration(
                     labelText: l.personalName,
                     errorText: _submitted && _name.text.trim().isEmpty
-                        ? l.personalName
+                        ? l.personalNameRequired
                         : null,
                   ),
+                  onChanged: (_) => _edited(),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -480,7 +490,11 @@ class _LockDialogState extends State<_LockDialog> {
                   ),
                 ],
                 selected: {_lock},
-                onSelectionChanged: (s) => setState(() => _lock = s.first),
+                // Another lock asks for other things: no old errors.
+                onSelectionChanged: (s) => setState(() {
+                  _lock = s.first;
+                  _submitted = false;
+                }),
               ),
               if (_lock == PersonalLock.password) ...[
                 const SizedBox(height: 12),
@@ -495,6 +509,7 @@ class _LockDialogState extends State<_LockDialog> {
                     helperText: l.personalPasswordShort,
                     errorText: _passwordError(l),
                   ),
+                  onChanged: (_) => _edited(),
                 ),
                 // The label of this field sits on its top edge: room for it
                 // under the hint of the field above.
@@ -509,6 +524,7 @@ class _LockDialogState extends State<_LockDialog> {
                     labelText: l.personalPasswordRepeat,
                     errorText: _repeatError(l),
                   ),
+                  onChanged: (_) => _edited(),
                   onSubmitted: (_) => _submit(),
                 ),
               ],
@@ -644,48 +660,56 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
       list.contains(v) ? ([...list]..remove(v)) : [...list, v];
 
   Future<void> _play(PersonalVideo v) async {
-    final services = Services.read(context);
     final personal = _personal!;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final uris = await personal.playUris(_library.id, v);
-    if (!mounted) return;
+    final playing = OutsideVideo(context);
+    final uris = await personal.playUris(_library.id, v).onError((
+      Object e,
+      st,
+    ) {
+      playing.ended(played: false);
+      return Error.throwWithStackTrace(e, st);
+    });
+    if (!mounted) return playing.ended(played: false);
     if (uris.isEmpty) {
       messenger?.showSnackBar(SnackBar(content: Text(l.personalCannotPlay)));
-      return;
+      return playing.ended(played: false);
     }
-    final musicInterrupted = services.music.pauseForVideo();
     final id = _library.id;
-    await Navigator.of(context, rootNavigator: true).push(
-      _PersonalVideoRoute(
+    await playOutsideLibrary(
+      context,
+      PlayRequest(
+        uri: uris.first,
+        title: v.title,
+        durationMs: v.durationMs,
+        startPositionMs: personalResumeMs(v),
+      ),
+      // UI-033: the position stays in this library — no shared
+      // "Continue", no Watch Next, no sync.
+      onProgress: (pos, dur) => unawaited(
+        personal
+            .saveProgress(id, v, pos, dur)
+            .then<void>(
+              (_) {},
+              // Locked meanwhile (the app went to the background).
+              onError: (Object _) {},
+            ),
+      ),
+      // PLAY-APL-014: the window of iOS would show the video over the home
+      // screen after its library has locked.
+      pip:
+          _library.lock != PersonalLock.none &&
+              defaultTargetPlatform == TargetPlatform.iOS
+          ? SystemPip(enabled: false, overApp: false)
+          : null,
+      route: (builder) => _PersonalVideoRoute(
         libraryId: id,
         fullscreenDialog: true,
-        builder: (_) => PlayerScreen(
-          request: PlayRequest(
-            uri: uris.first,
-            title: v.title,
-            durationMs: v.durationMs,
-            startPositionMs: personalResumeMs(v),
-          ),
-          // UI-033: the position stays in this library — no shared
-          // "Continue", no Watch Next, no sync.
-          onProgress: (pos, dur) => unawaited(
-            personal
-                .saveProgress(id, v, pos, dur)
-                .then<void>(
-                  (_) {},
-                  // Locked meanwhile (the app went to the background).
-                  onError: (Object _) {},
-                ),
-          ),
-          engineFactory: services.playerEngineFactory,
-          subtitleSettings: services.subtitleSettings,
-          subtitleLanguages: services.subtitleLanguages,
-          seekStep: Duration(seconds: services.skipSeconds.value),
-        ),
+        builder: builder,
       ),
+      video: playing,
     );
-    if (musicInterrupted && mounted) offerMusicResume(services, messenger, l);
     // The row and the tiles show where it was left.
     unawaited(_load());
   }
@@ -846,9 +870,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                     height: tileWidth * 13 / 16,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: d.pageInsets.left,
-                      ),
+                      padding: d.pageSides,
                       itemCount: resume.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 16),
                       itemBuilder: (_, i) => SizedBox(
@@ -993,17 +1015,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             if (!_bare)
               SizedBox(
                 height: 48,
-                child: BackdropGroup(
-                  child: ListView.separated(
-                    key: const ValueKey('personal-filters'),
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: d.pageInsets.left,
-                    ),
-                    itemCount: chips.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, i) => Center(child: chips[i]),
-                  ),
+                child: ListView.separated(
+                  key: const ValueKey('personal-filters'),
+                  scrollDirection: Axis.horizontal,
+                  padding: d.pageSides,
+                  itemCount: chips.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => Center(child: chips[i]),
                 ),
               ),
             Expanded(child: content),
@@ -1269,6 +1287,7 @@ class _VideoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = context.l10n;
     final ms = video.durationMs;
     final stars = video.stars;
     final progress = video.progress;
@@ -1279,142 +1298,171 @@ class _VideoTile extends StatelessWidget {
       color: KColors.overlay(.05),
       borderRadius: BorderRadius.circular(KDensity.of(context).cardRadius),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: ValueKey('$keyPrefix-${video.fileId}'),
-        onTap: onPlay,
-        onLongPress: onMore,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      HSLColor.fromAHSL(1, hue.toDouble(), .35, .28).toColor(),
-                      HSLColor.fromAHSL(
-                        1,
-                        (hue + 40) % 360,
-                        .30,
-                        .14,
-                      ).toColor(),
-                    ],
+      // BUG-312: a screen reader hears one button: the name, how long it is,
+      // the stars and where it was left. The frame says nothing.
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          key: ValueKey('$keyPrefix-${video.fileId}'),
+          onTap: onPlay,
+          onLongPress: onMore,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        HSLColor.fromAHSL(
+                          1,
+                          hue.toDouble(),
+                          .35,
+                          .28,
+                        ).toColor(),
+                        HSLColor.fromAHSL(
+                          1,
+                          (hue + 40) % 360,
+                          .30,
+                          .14,
+                        ).toColor(),
+                      ],
+                    ),
                   ),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: VideoFrameImage(
-                        key: ValueKey('$keyPrefix-frame-box-${video.fileId}'),
-                        load: frame,
-                        imageKey: ValueKey('$keyPrefix-frame-${video.fileId}'),
-                        fallback: const SizedBox.expand(),
-                      ),
-                    ),
-                    Center(
-                      child: Icon(
-                        Icons.play_circle_outline_rounded,
-                        size: 44,
-                        color: KColors.onArt.withValues(alpha: .8),
-                      ),
-                    ),
-                    if (ms != null && ms > 0)
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: KColors.sunken.withValues(alpha: .7),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: VideoFrameImage(
+                            key: ValueKey(
+                              '$keyPrefix-frame-box-${video.fileId}',
                             ),
-                            child: Text(
-                              formatClock(ms),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: KColors.onArt,
+                            load: frame,
+                            imageKey: ValueKey(
+                              '$keyPrefix-frame-${video.fileId}',
+                            ),
+                            fallback: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 44,
+                          color: KColors.onArt.withValues(alpha: .8),
+                        ),
+                      ),
+                      if (ms != null && ms > 0)
+                        Positioned(
+                          right: 8,
+                          bottom: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: KColors.sunken.withValues(alpha: .7),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                formatClock(ms),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: KColors.onArt,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    if (video.moved)
-                      Positioned(
-                        left: 8,
-                        top: 8,
-                        child: Icon(
-                          Icons.movie_outlined,
-                          size: 18,
-                          color: KColors.onArt.withValues(alpha: .8),
+                      if (video.moved)
+                        Positioned(
+                          left: 8,
+                          top: 8,
+                          child: Icon(
+                            Icons.movie_outlined,
+                            size: 18,
+                            color: KColors.onArt.withValues(alpha: .8),
+                          ),
                         ),
-                      ),
-                    // UI-033: where it was left, or watched.
-                    if (progress != null && progress.watched)
-                      Positioned(
-                        right: 8,
-                        top: 8,
-                        child: Icon(
-                          Icons.check_circle_rounded,
-                          key: ValueKey('$keyPrefix-watched-${video.fileId}'),
-                          size: 18,
-                          color: KColors.onArt.withValues(alpha: .8),
+                      // UI-033: where it was left, or watched.
+                      if (progress != null && progress.watched)
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: Icon(
+                            Icons.check_circle_rounded,
+                            key: ValueKey('$keyPrefix-watched-${video.fileId}'),
+                            semanticLabel: l.watchedDone,
+                            size: 18,
+                            color: KColors.onArt.withValues(alpha: .8),
+                          ),
+                        )
+                      else if (progress?.fraction case final f?)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Semantics(
+                            label: l.watchedPercent((f * 100).round()),
+                            child: ExcludeSemantics(
+                              child: LinearProgressIndicator(
+                                key: ValueKey(
+                                  '$keyPrefix-progress-${video.fileId}',
+                                ),
+                                value: f,
+                                minHeight: 3,
+                                color: KColors.accent,
+                                backgroundColor: KColors.sunken.withValues(
+                                  alpha: .4,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                      )
-                    else if (progress?.fraction case final f?)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: LinearProgressIndicator(
-                          key: ValueKey('$keyPrefix-progress-${video.fileId}'),
-                          value: f,
-                          minHeight: 3,
-                          color: KColors.accent,
-                          backgroundColor: KColors.sunken.withValues(alpha: .4),
-                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            video.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            stars == null ? ' ' : '★' * stars,
+                            semanticsLabel: stars == null
+                                ? ''
+                                : l.personalStars(stars),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: KColors.accent,
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
+                    IconButton(
+                      key: ValueKey('$keyPrefix-more-${video.fileId}'),
+                      tooltip: l.commonMore,
+                      icon: const Icon(Icons.more_vert),
+                      onPressed: onMore,
+                    ),
                   ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          video.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        Text(
-                          stars == null ? ' ' : '★' * stars,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: KColors.accent,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    key: ValueKey('$keyPrefix-more-${video.fileId}'),
-                    tooltip: context.l10n.commonMore,
-                    icon: const Icon(Icons.more_vert),
-                    onPressed: onMore,
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1626,15 +1674,22 @@ class _PersonalFolderPickerState extends State<PersonalFolderPicker> {
       _error = null;
     });
     try {
-      final listing = await browser.list(source, dir);
-      if (!mounted || _source != source || _dir != dir) return;
-      final folders = [
-        for (final e in listing.entries)
-          if (e.isFolder && !isHiddenName(e.name)) e,
-      ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
-      setState(() => _entries = folders);
+      await for (final listing in browser.listings(source, dir)) {
+        if (!mounted || _source != source || _dir != dir) return;
+        final folders = [
+          for (final e in listing.entries)
+            if (e.isFolder && !isHiddenName(e.name)) e,
+        ]..sort((a, b) => naturalKey(a.name).compareTo(naturalKey(b.name)));
+        setState(() {
+          _entries = folders;
+          // Out of reach is not «no folders inside».
+          _error = folders.isEmpty ? listing.liveError : null;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && _source == source && _dir == dir) {
+        setState(() => _error = e);
+      }
     }
   }
 
@@ -1780,7 +1835,7 @@ Future<PersonalLibrary?> pickPersonalLibrary(BuildContext context) async {
             title: Text(l.personalChooseLibrary),
             children: [
               for (final lib in libraries)
-                SimpleDialogOption(
+                DialogOption(
                   key: ValueKey('personal-target-${lib.id}'),
                   onPressed: () => Navigator.pop(c, lib),
                   child: Row(
@@ -1904,8 +1959,9 @@ class _PersonalPrivacyState extends State<PersonalPrivacy>
   bool get _private {
     if (active.value) return true;
     if (defaultTargetPlatform != TargetPlatform.iOS) return false;
-    return Services.read(context).profileControl.locksOnLeave &&
-        !SystemPip.instance.active.value;
+    // Also while a film is in the system's window: it shows only the film,
+    // and the app behind it is as open as ever (PLAY-APL-014).
+    return Services.read(context).profileControl.locksOnLeave;
   }
 
   @override

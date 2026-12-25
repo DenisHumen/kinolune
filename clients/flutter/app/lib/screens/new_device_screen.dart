@@ -588,6 +588,9 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l.newDeviceSendTitle)),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,

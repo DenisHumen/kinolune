@@ -32,6 +32,8 @@ path = [
   "config/**/*.minisig",
   "config/**/*.pub",
   "packaging/linux/kinolune-repo-public.asc",
+  # DIST-042: the name of the machine, one word.
+  "distro/desktop/rootfs/etc/hostname",
   "**/*.arb",
   # SUB-016: StoreKit configuration for local Xcode testing (JSON).
   "**/*.storekit",
@@ -181,6 +183,7 @@ path = [
   "design/brand/v1/export/**",
   "design/brand/v1/preview.png",
   "clients/apple/TVApp/Resources/Assets.xcassets/**",
+  "clients/apple/WatchApp/Resources/Assets.xcassets/**",
   "packaging/app/linux/icons/**",
   "packaging/app/windows/images/**",
   "design/placeholders/export/**",
@@ -241,6 +244,7 @@ SPDX-License-Identifier = "MPL-2.0"
 # DOC-015: posters and stills of Blender Foundation open films for the demo
 # library, from Wikimedia Commons (resized and cropped). Authors and sources:
 # clients/flutter/app/lib/fakes/open_films.dart (kOpenFilmsNotice).
+# sintel-backdrop.jpg: a frame of the official 1080p trailer (durian.blender.org).
 [[annotations]]
 path = [
   "clients/flutter/app/assets/demo-films/big-buck-bunny-*.jpg",
@@ -265,6 +269,13 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "Blender Foundation (Cosmos Laundromat, Spring, Coffee Run, Caminandes: Llamigos; Andy Goralczyk)"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# The list of the demo clips (PKG-013); the clips are not committed.
+[[annotations]]
+path = "clients/flutter/app/assets/demo-clips/clips.json"
+precedence = "override"
+SPDX-FileCopyrightText = "project_alpha contributors"
+SPDX-License-Identifier = "MPL-2.0"
 
 # Our own pictures of the Mac remote (UI-051).
 [[annotations]]

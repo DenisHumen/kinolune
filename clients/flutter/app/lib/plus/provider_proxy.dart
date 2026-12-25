@@ -12,6 +12,7 @@ import 'package:pa_core/pa_core.dart' as core;
 
 import '../account/account_backend.dart';
 import '../account/account_controller.dart';
+import '../services/app_services.dart';
 import '../services/preferences.dart';
 
 /// Why our service does not help now.
@@ -210,3 +211,15 @@ class ProviderProxyController extends ChangeNotifier {
 
 /// The app's one controller; null without an account backend.
 ProviderProxyController? providerProxy;
+
+/// Starts [providerProxy] for the app's account. It does not wait for the
+/// account: the switch follows it when it is there.
+Future<ProviderProxyController> startProviderProxy(AppServices services) async {
+  final c = providerProxy ??= ProviderProxyController.forAccount(
+    const CoreProviderProxyLink(),
+    services.preferences,
+    sharedAccountController(services.secureStore),
+  );
+  await c.start();
+  return c;
+}

@@ -2,10 +2,10 @@
 //
 // Screenshots of the stills strip of a title (DSN-037): in the quick look
 // at a show of the demo library on a desktop (1440×900; BUG-203: Space on
-// the poster under the mouse) and in the glass preview of a card of
-// «Continue» in the remote's focus on a TV (960×540 logical, 1920×1080
-// pixels), before and after the strip moves on. A phone has no preview
-// (a long press opens the card menu, UI-063). The images go to
+// the poster under the mouse), before and after the strip moves on. On a TV
+// the picture above Home is the preview (DSN-053): no window opens over it.
+// A phone has none either (a long press opens the card menu, UI-063). The
+// images go to
 // $KINOLUNE_SCREENSHOTS_DIR when it is set (docs/qa/redesign-2026-12-10/
 // dsn-037/), named with $KINOLUNE_SHOTS_PREFIX (default `after`).
 //   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots flutter test test/preview_stills_screenshots_test.dart
@@ -64,9 +64,16 @@ void main() {
         await pressKey(t, LogicalKeyboardKey.arrowDown);
         await pressKey(t, LogicalKeyboardKey.arrowRight);
       }
-      // The quick look shows at once, the TV popup after 3 s; captured
+      // The quick look shows at once, a popup would after 3 s; captured
       // between two steps of the strip.
       await settle(t, 40);
+      if (ff == FormFactor.tv) {
+        expect(find.byKey(const ValueKey('card-preview')), findsNothing);
+        await capture(t, '$prefix-preview-$name');
+        await t.pumpWidget(const SizedBox());
+        await settle(t, 2);
+        return;
+      }
       expect(find.byKey(const ValueKey('card-preview')), findsOneWidget);
       if (!before) {
         expect(

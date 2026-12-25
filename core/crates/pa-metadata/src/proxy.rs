@@ -62,6 +62,9 @@ pub enum ProxyTrouble {
     Partly,
     /// It asked to wait a little. Nothing to tell the user about.
     Busy,
+    /// It does not know this one question (an app newer than it). Nothing
+    /// to tell the user about: the other questions go on.
+    Unknown,
 }
 
 /// What the service counts apart: a provider, and the downloads of
@@ -185,7 +188,7 @@ impl ProxyRoute {
             .values()
             .filter(|n| n.until > now)
             .filter_map(|n| match n.why {
-                ProxyTrouble::Busy => None,
+                ProxyTrouble::Busy | ProxyTrouble::Unknown => None,
                 ProxyTrouble::Down if notes.answered > n.turn => Some(ProxyTrouble::Partly),
                 why => Some(why),
             })
@@ -195,7 +198,7 @@ impl ProxyRoute {
                     until_unix,
                 } => (2 * u8::from(*downloads), *until_unix),
                 ProxyTrouble::Down => (1, 0),
-                ProxyTrouble::Partly | ProxyTrouble::Busy => (3, 0),
+                _ => (3, 0),
             })
     }
 
@@ -306,7 +309,7 @@ impl ProxyRoute {
                     return self.note(bucket, wait, why);
                 }
                 // A question the service does not know: the others go on.
-                "not_allowed" | "malformed" => return Proxied::No(ProxyTrouble::Partly),
+                "not_allowed" | "malformed" => return Proxied::No(ProxyTrouble::Unknown),
                 "provider_off" => return self.note(bucket, OFF, ProxyTrouble::Partly),
                 "provider_failed" => return self.note(bucket, DOWN, ProxyTrouble::Partly),
                 "plus_required" | "account_banned" | "not_found" => {
@@ -554,7 +557,7 @@ mod tests {
         let (_, _, route) = route(vec![says(400, r#"{"error":"not_allowed"}"#, None)]);
         assert_eq!(
             route.ask(Provider::Tmdb, &film(), true),
-            Proxied::No(ProxyTrouble::Partly)
+            Proxied::No(ProxyTrouble::Unknown)
         );
         assert_eq!(route.status(), None);
     }

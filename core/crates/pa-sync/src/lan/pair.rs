@@ -171,7 +171,7 @@ async fn serve(
     }
 }
 
-fn ws_config() -> WebSocketConfig {
+pub(crate) fn ws_config() -> WebSocketConfig {
     WebSocketConfig::default()
         .max_message_size(Some(pa_pairing::pair::MAX_FRAME_LEN))
         .max_frame_size(Some(pa_pairing::pair::MAX_FRAME_LEN))
@@ -250,6 +250,51 @@ where
     Ok((request.device_id, request.name))
 }
 
+/// One attempt of `invitation` over a WebSocket this device opened
+/// (SYNC-023: its server joins the family). Returns the id of the device
+/// that joined.
+pub(crate) async fn invite_over<S>(
+    mut ws: WebSocketStream<S>,
+    mut invitation: Invitation,
+    admit: &Admit,
+) -> Result<String, JoinError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    // The other side speaks first: a refusal comes before any secret.
+    let theirs = recv(&mut ws).await.ok_or(JoinError::Interrupted)?;
+    if let PairMessage::Error { code, .. } = &theirs {
+        return Err(JoinError::Pairing(refused(code)));
+    }
+    let (mut inviter, hello) = Inviter::start(&mut invitation, now_ms())?;
+    send(&mut ws, &hello).await;
+    inviter.receive_hello(&theirs)?;
+    let msg = recv(&mut ws).await.ok_or(JoinError::Interrupted)?;
+    if let PairMessage::Error { code, .. } = &msg {
+        return Err(JoinError::Pairing(refused(code)));
+    }
+    let request = match inviter.open_intro(&msg) {
+        Ok(request) => request,
+        Err(e) => {
+            let code = match e {
+                pa_pairing::Error::WrongCode => code::WRONG_CODE,
+                _ => code::BAD_MESSAGE,
+            };
+            send(&mut ws, &PairMessage::error(code, None)).await;
+            return Err(e.into());
+        }
+    };
+    let (welcome, _) = admit(inviter, &request)?;
+    send(&mut ws, &welcome).await;
+    // Without the word that the family is saved there, the server is not in
+    // it: pairing again starts afresh.
+    match recv(&mut ws).await {
+        Some(PairMessage::Done) => Ok(request.device_id),
+        Some(PairMessage::Error { code, .. }) => Err(JoinError::Pairing(refused(&code))),
+        _ => Err(JoinError::Interrupted),
+    }
+}
+
 async fn send<S>(ws: &mut WebSocketStream<S>, msg: &PairMessage)
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -326,7 +371,7 @@ async fn join_inner(
     setup: bool,
 ) -> Result<(Joined, Option<String>), JoinError> {
     let unreachable = |e: io::Error| JoinError::Unreachable(e.to_string());
-    let mut ws = timeout(STEP_TIMEOUT, async {
+    let ws = timeout(STEP_TIMEOUT, async {
         let tcp = TcpStream::connect(addr).await?;
         tcp.set_nodelay(true)?;
         let stream = TlsConnector::from(Arc::new(tls::client_config()?))
@@ -341,7 +386,20 @@ async fn join_inner(
     .await
     .map_err(|_| JoinError::Unreachable("timed out".into()))?
     .map_err(unreachable)?;
+    join_over(ws, me, pairing_code, inviter, setup).await
+}
 
+/// Runs the joiner's side over an open WebSocket.
+pub(crate) async fn join_over<S>(
+    mut ws: WebSocketStream<S>,
+    me: JoinAs<'_>,
+    pairing_code: &PairingCode,
+    inviter: Option<[u8; 32]>,
+    setup: bool,
+) -> Result<(Joined, Option<String>), JoinError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let theirs = recv(&mut ws).await.ok_or(JoinError::Interrupted)?;
     if let PairMessage::Error { code, .. } = &theirs {
         return Err(JoinError::Pairing(refused(code)));

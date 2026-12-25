@@ -39,8 +39,9 @@ void main() {
   testWidgets('search stands apart and opens the Search tab', (t) async {
     await _pump(t, Section.home);
     final search = find.byKey(const ValueKey('nav-search-glass'));
-    final tabs = t.getRect(find.byKey(const ValueKey('nav-tabs-glass')));
-    expect(t.getRect(search).left, greaterThan(tabs.right));
+    // DSN-053: one surface of glass, two drops that stand apart on it.
+    final last = t.getRect(find.byKey(const ValueKey('nav-tab-2')));
+    expect(t.getRect(search).left, greaterThan(last.right + 8));
     expect(t.getSize(search), const Size.square(58));
     expect(find.byKey(const ValueKey('nav-tabs-lens')), findsOneWidget);
     await t.tap(search);
@@ -49,8 +50,11 @@ void main() {
       t.state<AppShellState>(find.byType(AppShell)).section,
       Section.search,
     );
-    // No tab of the capsule is the current one now.
-    expect(find.byKey(const ValueKey('nav-tabs-lens')), findsNothing);
+    // No tab of the capsule is the current one now: the lens went over.
+    expect(
+      t.getRect(find.byKey(const ValueKey('nav-tabs-lens'))).left,
+      greaterThan(last.right),
+    );
     await _close(t);
   });
 

@@ -1,22 +1,46 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Build the NAS OS container image.
-#   distro/scripts/build-image.sh [TAG] [VERSION]
-# Defaults: TAG=localhost/alpha-os:dev, VERSION=0.0.0-dev.<timestamp>
+# Build an OS container image: Server (NAS, the default) or Desktop (DIST-042).
+#   distro/scripts/build-image.sh [--desktop] [TAG] [VERSION]
+# Defaults: TAG=localhost/alpha-os:dev (alpha-os-desktop:dev), VERSION=0.0.0-dev.<timestamp>
 # Env: ALPHA_SIGNATURE_POLICY=auto|enforce|off (see Containerfile), ALPHA_IMAGE_REPO,
 #      MEDIA_JOBS (parallel jobs for the media server and its FFmpeg, default 4).
+# Desktop only: APP_RPM=file.rpm takes the app from a local package
+#      (packaging/linux/build-packages.sh); otherwise it comes from the DNF repository
+#      of the project, KINOLUNE_VERSION pins it and KINOLUNE_CHANNEL is beta or stable.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
-TAG="${1:-localhost/alpha-os:dev}"
+EDITION=server
+if [[ "${1:-}" == --desktop ]]; then
+    EDITION=desktop
+    shift
+fi
 VERSION="${2:-0.0.0-dev.$(date -u +%Y%m%d%H%M%S)}"
 
-stage_media_src
+if [[ "${EDITION}" == desktop ]]; then
+    TAG="${1:-localhost/alpha-os-desktop:dev}"
+    app_rpm_dir="${WORK_DIR}/app-rpm"
+    rm -rf "${app_rpm_dir}"
+    mkdir -p "${app_rpm_dir}"
+    if [[ -n "${APP_RPM:-}" ]]; then
+        cp "${APP_RPM}" "${app_rpm_dir}/"
+    fi
+    args=(--target desktop
+        --build-context "app-rpm=${app_rpm_dir}"
+        --build-context "linux-repo=${DISTRO_DIR}/../packaging/linux"
+        --build-arg "KINOLUNE_VERSION=${KINOLUNE_VERSION:-}"
+        --build-arg "KINOLUNE_CHANNEL=${KINOLUNE_CHANNEL:-beta}")
+else
+    TAG="${1:-localhost/alpha-os:dev}"
+    stage_media_src
+    args=(--build-context "media-src=${MEDIA_SRC}"
+        --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}")
+fi
 
-log "Building ${TAG} (version ${VERSION}) with ${ENGINE}"
+log "Building ${TAG} (${EDITION}, version ${VERSION}) with ${ENGINE}"
 nice -n 10 "${ENGINE}" build \
-    --build-context "media-src=${MEDIA_SRC}" \
-    --build-arg "MEDIA_JOBS=${MEDIA_JOBS:-4}" \
+    "${args[@]}" \
     --build-arg "ALPHA_OS_VERSION=${VERSION}" \
     --build-arg "ALPHA_SIGNATURE_POLICY=${ALPHA_SIGNATURE_POLICY:-auto}" \
     ${ALPHA_IMAGE_REPO:+--build-arg "ALPHA_IMAGE_REPO=${ALPHA_IMAGE_REPO}"} \

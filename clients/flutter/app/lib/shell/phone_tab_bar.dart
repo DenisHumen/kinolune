@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The tab bar of the phone and tablet-portrait layout (DSN-046): as on
-// iOS, the tabs sit on one floating glass capsule with a quiet lens under
-// the current one, and Search stands apart in a circle at the trailing end.
-// The same on Android: the app looks one way on every touch screen.
+// The tab bar of the phone (DSN-046): the tabs sit on one floating glass
+// capsule with a lens under the current one, Search stands apart in a circle
+// at the trailing end. The same on Android: the app looks one way on every
+// touch screen.
+//
+// DSN-053: capsule and circle are two drops on one surface of glass. The
+// lens goes over like a drop of water; on its way to Search it pulls the
+// glass along and the two flow together for a moment. While the page is
+// scrolled down the capsule draws together to the sign of the current
+// section and leaves the page to the pictures.
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
+import 'package:pa_design/pa_design.dart'
+    show PaDrop, PaDropsClipper, PaGlassDrops;
 
 import '../theme/kinolune_theme.dart';
-import 'chrome_veil.dart';
+import '../widgets/sliding_lens.dart' show KLens;
+import 'liquid_span.dart';
 
 /// One tab of a [PhoneTabBar].
 class PhoneTab {
@@ -24,7 +33,7 @@ class PhoneTab {
   final String label;
 }
 
-class PhoneTabBar extends StatelessWidget {
+class PhoneTabBar extends StatefulWidget {
   const PhoneTabBar({
     super.key,
     required this.tabs,
@@ -33,6 +42,7 @@ class PhoneTabBar extends StatelessWidget {
     required this.search,
     required this.searchSelected,
     required this.onSearch,
+    this.back,
   });
 
   final List<PhoneTab> tabs;
@@ -44,108 +54,191 @@ class PhoneTabBar extends StatelessWidget {
   final bool searchSelected;
   final VoidCallback onSearch;
 
+  /// The page is scrolled down: the bar steps back.
+  final ValueNotifier<bool>? back;
+
   static const height = 58.0;
 
   @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(height / 2);
-    final count = tabs.length + 1;
-    final still = PaMotion.of(context).reduceMotion;
-    final at = selected;
-    return MediaQuery.withClampedTextScaling(
-      // The bar keeps its height: larger text has the long-press and the
-      // screen reader, as the system tab bar does.
-      maxScaleFactor: 1.2,
-      child: Row(
+  State<PhoneTabBar> createState() => _PhoneTabBarState();
+}
+
+class _PhoneTabBarState extends State<PhoneTabBar>
+    with TickerProviderStateMixin {
+  late final _lens = LiquidSpan(this);
+  late final _step = LiquidStep(this);
+
+  static const _h = PhoneTabBar.height;
+
+  /// Stepped back the drops are a little smaller.
+  static const _small = 50.0;
+  static const _inset = 4.0;
+
+  ValueListenable<bool>? get _back => widget.back;
+
+  @override
+  void initState() {
+    super.initState();
+    _back?.addListener(_onBack);
+  }
+
+  @override
+  void didUpdateWidget(PhoneTabBar old) {
+    super.didUpdateWidget(old);
+    if (old.back != widget.back) {
+      old.back?.removeListener(_onBack);
+      _back?.addListener(_onBack);
+    }
+    _onBack();
+  }
+
+  void _onBack() {
+    if (!mounted) return;
+    final back = (_back?.value ?? false) && widget.selected != null;
+    _step.go(back ? 1 : 0, still: liquidStill(context));
+  }
+
+  @override
+  void dispose() {
+    _back?.removeListener(_onBack);
+    _lens.dispose();
+    _step.dispose();
+    super.dispose();
+  }
+
+  /// The drop that is left opens the bar and, as a tap on the current tab
+  /// always does, takes the page to its root or to its top.
+  void _tap(int i) {
+    widget.back?.value = false;
+    widget.onSelected(i);
+  }
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
+    // The bar keeps its height: larger text has the long-press and the
+    // screen reader, as the system tab bar does.
+    maxScaleFactor: 1.2,
+    child: SizedBox(
+      height: _h,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Built once: while the bar draws together they only move and fade.
+          final tabs = [
+            for (final (i, tab) in widget.tabs.indexed)
+              _Tab(
+                tab: tab,
+                selected: i == widget.selected,
+                index: i,
+                count: widget.tabs.length + 1,
+                word: _step,
+                onTap: () => _tap(i),
+              ),
+          ];
+          final search = _Tab(
+            tab: widget.search,
+            selected: widget.searchSelected,
+            index: widget.tabs.length,
+            count: widget.tabs.length + 1,
+            onTap: widget.onSearch,
+          );
+          return ListenableBuilder(
+            listenable: Listenable.merge([_step, _lens]),
+            builder: (context, _) => _bar(box.maxWidth, tabs, search),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _bar(double width, List<Widget> tabs, Widget searchTab) {
+    final t = _step.value;
+    final n = tabs.length;
+    final open = Rect.fromLTWH(0, 0, width - _h - 8, _h);
+    const low = (_h - _small) / 2;
+    final capsule = Rect.lerp(
+      open,
+      const Rect.fromLTWH(0, low, _small, _small),
+      t,
+    )!;
+    final search = Rect.lerp(
+      Rect.fromLTWH(width - _h, 0, _h, _h),
+      Rect.fromLTWH(width - _small, low, _small, _small),
+      t,
+    )!;
+    final tabW = (open.width - 2 * _inset) / n;
+    final at = widget.selected;
+    final pivot = at ?? 0;
+    final fade = _wordsAt(_step);
+    double tabLeft(int i) =>
+        capsule.left +
+        _inset +
+        pivot * tabW * (1 - t) +
+        (i - pivot) * tabW -
+        ((tabW - (_small - 2 * _inset)) / 2) * (i == pivot ? t : 0);
+
+    // Where the lens stands in the open bar.
+    final (l, r) = widget.searchSelected
+        ? (width - _h + _inset, width - _inset)
+        : (_inset + pivot * tabW, _inset + (pivot + 1) * tabW);
+    if (at != null || widget.searchSelected) {
+      _lens.go(l, r, still: liquidStill(context));
+    }
+    final lens = Rect.fromLTRB(_lens.left, _inset, _lens.right, _h - _inset);
+    // Stepped back the drop itself is the sign: no lens in it.
+    final lensOn = (at != null || widget.searchSelected) ? fade : 0.0;
+
+    // At rest the two drops stand apart; while the lens passes the gap the
+    // glass follows it over: a neck grows and tears again.
+    final gap = (open.right + width - _h) / 2;
+    final near =
+        (1 - (lens.center.dx - gap).abs() / (_h / 2 + _inset)).clamp(0.0, 1.0) *
+        fade;
+
+    final drops = [PaDrop.capsule(capsule), PaDrop.capsule(search)];
+    final blend = 5 + 34 * near;
+    return PaGlassDrops(
+      key: const ValueKey('nav-tabs-glass'),
+      blend: blend,
+      drops: drops,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Expanded(
-            child: PaGlass(
-              key: const ValueKey('nav-tabs-glass'),
-              // Posters pass under the labels: the denser glass.
-              level: PaGlassLevel.thick,
-              borderRadius: radius,
-              // BUG-124: the words keep their contrast over any picture.
-              child: ChromeVeil(
-                radius: height / 2,
-                child: SizedBox(
-                  height: height,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Stack(
-                      children: [
-                        if (at != null)
-                          AnimatedAlign(
-                            duration: still
-                                ? Duration.zero
-                                : const Duration(milliseconds: 320),
-                            curve: Curves.easeOutCubic,
-                            alignment: AlignmentDirectional(
-                              tabs.length < 2
-                                  ? 0
-                                  : -1 + 2 * at / (tabs.length - 1),
-                              0,
-                            ),
-                            child: FractionallySizedBox(
-                              widthFactor: 1 / tabs.length,
-                              heightFactor: 1,
-                              child: DecoratedBox(
-                                key: const ValueKey('nav-tabs-lens'),
-                                decoration: BoxDecoration(
-                                  color: KColors.overlay(.12),
-                                  borderRadius: radius,
-                                ),
-                              ),
-                            ),
+          if (lensOn > 0)
+            Positioned.fill(
+              child: IgnorePointer(
+                // On its way over the gap the lens stays inside the glass.
+                child: ClipPath(
+                  clipBehavior: _lens.moving ? Clip.antiAlias : Clip.none,
+                  clipper: PaDropsClipper(drops, blend),
+                  child: Stack(
+                    children: [
+                      Positioned.fromRect(
+                        rect: lens,
+                        child: Opacity(
+                          opacity: lensOn,
+                          child: KLens(
+                            key: const ValueKey('nav-tabs-lens'),
+                            radius: lens.height / 2,
                           ),
-                        Row(
-                          children: [
-                            for (final (i, t) in tabs.indexed)
-                              Expanded(
-                                child: _Tab(
-                                  tab: t,
-                                  selected: i == at,
-                                  index: i,
-                                  count: count,
-                                  onTap: () => onSelected(i),
-                                ),
-                              ),
-                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          PaGlass(
+          for (final (i, tab) in tabs.indexed)
+            Positioned(
+              left: tabLeft(i),
+              top: 0,
+              bottom: 0,
+              width: tabW,
+              child: BarPlace(opacity: i == pivot ? 1 : fade, child: tab),
+            ),
+          Positioned.fromRect(
             key: const ValueKey('nav-search-glass'),
-            level: PaGlassLevel.thick,
-            borderRadius: radius,
-            child: ChromeVeil(
-              radius: height / 2,
-              child: SizedBox.square(
-                dimension: height,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: searchSelected ? KColors.overlay(.12) : null,
-                      borderRadius: radius,
-                    ),
-                    child: _Tab(
-                      tab: search,
-                      selected: searchSelected,
-                      index: tabs.length,
-                      count: count,
-                      showLabel: false,
-                      onTap: onSearch,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            rect: search,
+            child: searchTab,
           ),
         ],
       ),
@@ -160,22 +253,26 @@ class _Tab extends StatelessWidget {
     required this.index,
     required this.count,
     required this.onTap,
-    this.showLabel = true,
+    this.word,
   });
 
   final PhoneTab tab;
   final bool selected;
   final int index;
   final int count;
-  final bool showLabel;
+
+  /// The step of the bar: the word under the sign goes with it. Null: a sign
+  /// without a word.
+  final LiquidStep? word;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? KColors.accentSoft : KColors.textPrimary;
+    // Which one is chosen says the lens, not a fainter word.
+    final color = KColors.textPrimary;
     final icon = Icon(
       selected ? tab.selectedIcon : tab.icon,
-      size: showLabel ? 24 : 25,
+      size: word != null ? 23 : 24,
       color: color,
     );
     return Semantics(
@@ -197,26 +294,28 @@ class _Tab extends StatelessWidget {
           borderRadius: BorderRadius.circular(PhoneTabBar.height / 2),
           onTap: onTap,
           child: ExcludeSemantics(
-            child: showLabel
+            child: word != null
                 ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       icon,
-                      const SizedBox(height: 1),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Text(
-                          tab.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: color,
-                                fontSize: 11,
-                                height: 1.2,
-                                fontWeight: FontWeight.w600,
-                              ),
+                      _Word(
+                        step: word!,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+                          child: Text(
+                            tab.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: color,
+                                  fontSize: 11,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
                         ),
                       ),
                     ],
@@ -229,4 +328,30 @@ class _Tab extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How much of the words under the signs is there.
+double _wordsAt(LiquidStep step) => (1 - step.value * 2.4).clamp(0.0, 1.0);
+
+/// The word under a sign, folding away with the bar.
+class _Word extends StatelessWidget {
+  const _Word({required this.step, required this.child});
+
+  final LiquidStep step;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: step,
+    builder: (context, child) {
+      final t = _wordsAt(step);
+      return ClipRect(
+        child: Align(
+          heightFactor: t,
+          child: Opacity(opacity: t, child: child),
+        ),
+      );
+    },
+    child: child,
+  );
 }

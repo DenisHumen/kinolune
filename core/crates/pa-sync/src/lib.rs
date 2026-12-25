@@ -91,6 +91,7 @@
 //! ```
 
 pub mod backend;
+pub mod chat;
 pub mod cluster;
 pub mod folder;
 pub mod handoff;
@@ -104,6 +105,7 @@ pub mod music;
 pub mod nodelog;
 pub mod op;
 pub mod outbox;
+pub mod pages;
 pub mod profiles;
 pub mod proto;
 pub mod remote;
@@ -174,6 +176,11 @@ impl OnRecord {
     /// library locked: it may only leave a note for somebody else.
     pub fn new(call: impl Fn() + Send + Sync + 'static) -> Self {
         Self(std::sync::Arc::new(call))
+    }
+
+    /// Leaves the note.
+    pub fn call(&self) {
+        (self.0)();
     }
 }
 
@@ -305,8 +312,8 @@ impl Replica {
         };
         outbox::enqueue(conn, &op, now_ms)?;
         self.state.apply(&op);
-        if let Some(OnRecord(call)) = &self.on_record {
-            call();
+        if let Some(call) = &self.on_record {
+            call.call();
         }
         Ok(op)
     }

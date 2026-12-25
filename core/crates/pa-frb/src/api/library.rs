@@ -904,6 +904,8 @@ pub struct CoreLibrary {
     sync: Mutex<Option<Weak<SyncService>>>,
     proxy: Mutex<Option<pa_proxy::Proxy>>,
     opener: Arc<c::SourceOpener>,
+    /// UI-076: network sources wait in it until `connect_sources`.
+    pending: Arc<c::PendingConnector>,
     /// LIB-030: this process's lock on the database, held while open.
     _lock: Arc<crate::app_lock::AppLock>,
 }
@@ -927,8 +929,11 @@ impl CoreLibrary {
         // repair a database the first one is writing (LIB-030).
         let lock = app_lock(Path::new(&path))?;
         let catalog = Arc::new(c::Catalog::open(path)?);
+        let pending = Arc::new(c::PendingConnector::new(c::PendingConnector::WAIT));
+        catalog.set_connector(pending.clone());
         Ok(Self {
             _lock: lock,
+            pending,
             opener: Arc::new(c::SourceOpener::new(Arc::clone(&catalog))),
             catalog,
             cancel: Mutex::new(None),
@@ -956,10 +961,24 @@ impl CoreLibrary {
     /// Reaches SMB and WebDAV sources through the source manager
     /// (`pa-sources`) with the passwords of the secret store whose
     /// fallback file is in `data_dir` (the same as for `CoreSources.open`).
-    /// Until this is called only local folders are scanned. Fails if the
-    /// secret store cannot be opened; local folders keep working.
+    /// Until this is called only local folders are reached; a network one
+    /// waits for the call for a few seconds (UI-076). Fails if the secret
+    /// store cannot be opened; local folders keep working.
     pub fn connect_sources(&self, data_dir: String) -> Result<()> {
-        let opened = crate::shared::secret_store(Path::new(&data_dir))
+        let connected = self.open_connector(Path::new(&data_dir));
+        let connector: Arc<dyn c::Connector> = match &connected {
+            Ok(network) => network.clone(),
+            Err(_) => Arc::new(c::LocalConnector),
+        };
+        self.catalog.set_connector(connector.clone());
+        // Whatever the first screen asked for already goes on (or fails).
+        self.pending.settle(connector);
+        self.opener.reset();
+        connected.map(|_| ())
+    }
+
+    fn open_connector(&self, data_dir: &Path) -> Result<Arc<c::SourcesConnector>> {
+        let opened = crate::shared::secret_store(data_dir)
             .map_err(|e| LibraryError::new("secrets", format!("secret store: {e}")))?;
         // Passwords of synced sources arrive into the same store (SYNC-010).
         self.catalog.set_source_secrets(Arc::clone(&opened.store));
@@ -967,10 +986,7 @@ impl CoreLibrary {
             .map_err(|e| LibraryError::new("database", e))?;
         // SRV-013: the tunnel to the own server from outside the home.
         super::remote_access::install();
-        self.catalog
-            .set_connector(Arc::new(c::SourcesConnector::new(Arc::new(manager))));
-        self.opener.reset();
-        Ok(())
+        Ok(Arc::new(c::SourcesConnector::new(Arc::new(manager))))
     }
 
     /// Base URL of the loopback HTTP proxy that streams files of any source

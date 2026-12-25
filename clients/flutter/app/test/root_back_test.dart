@@ -2,8 +2,8 @@
 //
 // BUG-257: Back on the pages that open over the shell. The shell's own Back
 // does not reach them, so with a gamepad alone they had no way out. Each is
-// closed by B, in the TV mode and in a window, and by Esc in the TV mode;
-// a key that is still held closes one page, not all of them.
+// closed by B and by Esc, in the TV mode and in a window (BUG-320); a key
+// that is still held closes one page, not all of them.
 
 import 'dart:async';
 
@@ -202,6 +202,52 @@ void main() {
     await close(t);
   });
 
+  // BUG-320: a title opened from a notice stayed open.
+  for (final MapEntry(key: name, value: show) in _pages.entries) {
+    testWidgets('$name: Esc closes it in a window', (t) async {
+      await open(t, tv: false);
+      show(t, services);
+      await settle(t, 6);
+      expect(_root(t).canPop(), isTrue);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 6);
+      expect(_root(t).canPop(), isFalse);
+      await close(t);
+    });
+  }
+
+  testWidgets('in a window Esc leaves a dialog that must be answered', (
+    t,
+  ) async {
+    await open(t, tv: false);
+    openNowPlaying(_shellContext(t));
+    await settle(t, 6);
+    for (final dismissible in [false, true]) {
+      unawaited(
+        showDialog<void>(
+          context: _root(t).overlay!.context,
+          barrierDismissible: dismissible,
+          builder: (_) => AlertDialog(
+            actions: [
+              TextButton(autofocus: true, onPressed: () {}, child: _ok),
+            ],
+          ),
+        ),
+      );
+      await settle(t, 6);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 6);
+      expect(
+        find.byType(AlertDialog),
+        dismissible ? findsNothing : findsOneWidget,
+      );
+      if (!dismissible) _root(t).pop();
+      await settle(t, 6);
+      expect(_root(t).canPop(), isTrue, reason: 'Now Playing stays open');
+    }
+    await close(t);
+  });
+
   testWidgets('a held Back closes one page, the shell under it stays', (
     t,
   ) async {
@@ -289,6 +335,7 @@ void main() {
       navigator: t.widget<MaterialApp>(find.byType(MaterialApp)).navigatorKey!,
       goHome: () {},
       allowed: ValueNotifier(true),
+      open: (_, {positionMs, required wanted}) async => RemoteNo.failed,
     );
     openNowPlaying(_shellContext(t));
     await settle(t, 6);

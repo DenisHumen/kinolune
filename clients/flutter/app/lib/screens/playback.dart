@@ -18,13 +18,16 @@ import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/dialog_option.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
+import 'outside_library.dart';
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
+import 'video_opening.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
 
@@ -70,10 +73,26 @@ import '../widgets/k_overlays.dart';
 /// devices where the title is; a newer position of another device wins
 /// over [startPositionMs] unless [fromStart]. The progress saves are also
 /// the heartbeats of the session ([HandoffController.report]).
+/// [positionAtMs] is when [startPositionMs] was true, if another device
+/// handed it over (UI-082): anything saved later wins.
+///
+/// Without [askVersion] a movie with several versions plays its default one:
+/// another device asked for it (EXT-002). Media3 is not used then: it tells
+/// no state, so the remote could neither see nor control it (EXT-005). With
+/// [onUnplayable] a file that cannot be played opens no dialog: nobody may be
+/// there to close it, and who asked hears it instead.
+///
+/// [then]: what plays after it (a playlist, UI-083) instead of the next
+/// episode of the show.
+///
+/// [clear] is asked once the title is known to play here, before anything
+/// starts (BUG-272): it closes what plays now. False: not wanted any more.
 ///
 /// [opened] (UI-079): the files the user opened together, this item first;
-/// they play one after another instead of the next episode. [wanted]: false
-/// once a newer file was opened while this one was being prepared.
+/// they play one after another instead of the next episode.
+///
+/// Once [wanted] says no (a newer file was opened, or another title was asked
+/// for), a player that is not open yet does not open.
 Future<void> playVideo(
   BuildContext context,
   LibraryItem original, {
@@ -81,36 +100,125 @@ Future<void> playVideo(
   bool Function()? wanted,
   int startPositionMs = 0,
   bool fromStart = false,
+  int? positionAtMs,
   ServerTranscode? transcode,
+  bool askVersion = true,
+  Future<bool> Function()? clear,
+  void Function(Unplayable reason)? onUnplayable,
+  List<LibraryItem>? then,
 }) async {
   // SRV-025: a title only the user's servers have picks its server.
   if (isFamilyItem(original)) return openFamilyTitle(context, original);
+  // UI-076: the same film pressed again while it is being opened is one
+  // press; another film takes its place.
+  final opening = VideoOpening.of((
+    Services.read(context),
+    original.id,
+    startPositionMs,
+    fromStart,
+    positionAtMs,
+    transcode,
+    then,
+    // Opened from outside again (UI-079): a new list, so not the same press.
+    opened,
+  ), wanted: wanted);
+  if (opening == null) return;
+  // MUS-003: music is global state; a video pauses it and offers it back.
+  final services = Services.read(context);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final l = context.l10n;
+  // A film before this one may still be offering it: from here on this one
+  // does, whatever becomes of it.
+  _resumeOffer?.withdraw();
+  // One that plays now goes on when this title cannot play (BUG-272), and
+  // answers for the music until it is closed.
+  Object? video;
+  if (clear == null || !PlayerScreen.anyOpen.value) video = claimPausedMusic();
+  try {
+    await _playVideo(
+      context,
+      original,
+      opening,
+      opened: opened,
+      startPositionMs: startPositionMs,
+      fromStart: fromStart,
+      positionAtMs: positionAtMs,
+      transcode: transcode,
+      askVersion: askVersion,
+      clear: clear == null
+          ? null
+          : () {
+              video ??= claimPausedMusic();
+              return clear();
+            },
+      onUnplayable: onUnplayable,
+      then: then,
+    );
+  } finally {
+    opening.end();
+    // After the film, and when it was dropped or failed on the way (UI-076).
+    if (video case final video? when !opening.gaveWay) {
+      offerMusicResume(services, messenger, l, video: video);
+    }
+  }
+}
+
+Future<void> _playVideo(
+  BuildContext context,
+  LibraryItem original,
+  VideoOpening opening, {
+  required List<OpenedFile> opened,
+  required int startPositionMs,
+  required bool fromStart,
+  required int? positionAtMs,
+  required ServerTranscode? transcode,
+  required bool askVersion,
+  required Future<bool> Function()? clear,
+  required void Function(Unplayable reason)? onUnplayable,
+  required List<LibraryItem>? then,
+}) async {
+  // UI-076: pressed on the first screen: the server's reports, the place on
+  // another device and the downloaded copy are there a moment later.
+  if (Services.read(context) case final s when !s.joined) {
+    opening.waiting(context);
+    await s.waitJoined();
+    opening.ready();
+    if (!context.mounted || !opening.wanted) return;
+    // App Lock closed the app meanwhile (BUG-267).
+    if (s.profileControl.locked) return;
+  }
   // LIB-010: a movie with several versions asks which one to play.
-  final item = await chooseVersion(context, original);
-  if (item == null || !context.mounted) return;
+  final item = askVersion ? await chooseVersion(context, original) : original;
+  if (item == null || !context.mounted || !opening.wanted) return;
   // LIB-020: a disc image and the like say why instead of opening the player.
   if (item.unplayable case final reason?) {
-    return showUnplayable(context, reason);
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
   final services = Services.read(context);
   // PLAY-017: a Blu-ray or DVD plays its main title; a protected one says
   // so instead.
   final disc = await discOf(services.library, item);
-  if (!context.mounted) return;
+  if (!context.mounted || !opening.wanted) return;
   if (disc?.protection != null) {
-    return showUnplayable(context, Unplayable.protectedDisc);
+    const reason = Unplayable.protectedDisc;
+    if (onUnplayable == null) return showUnplayable(context, reason);
+    onUnplayable(reason);
+    return;
   }
+  if (clear != null && !await clear()) return;
+  if (!context.mounted || !opening.wanted) return;
   final l = context.l10n;
-  // MUS-003: music is global state; a video pauses it and offers it back.
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final musicInterrupted = services.music.pauseForVideo();
+  pauseMusicForVideo(services.music);
   final handoff = services.handoff;
   final start = await handoff.startPosition(
     item,
     startPositionMs,
     fromStart: fromStart,
+    requestedAtMs: positionAtMs,
   );
-  if (!context.mounted) return;
+  if (!context.mounted || !opening.wanted) return;
   var request = await _request(
     services,
     l,
@@ -122,24 +230,31 @@ Future<void> playVideo(
   if (opened.isNotEmpty) {
     request = request.withOpenedSubtitles(opened.first.subtitles);
   }
-  if (!context.mounted) return;
-  if (wanted != null && !wanted()) return;
+  if (!context.mounted || !opening.wanted) return;
   // UI-014: track panels across the top with tabs for the remote.
   final tv = FormFactorScope.of(context) == FormFactor.tv;
   final reporter = JellyfinReporter(services.jellyfin);
   // SYNC-011: start/pause/stop of what plays reach Trakt.
   final trakt = TraktScrobbler(services.trakt);
+  // PLAY-012: the OSD's cast button reads the engine's position.
+  final engineRef = _EngineRef()..item = item;
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
   // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
   // fallback (AVI, WMV…) goes there without starting Media3.
-  if (androidPlayerChoiceAvailable &&
+  if (askVersion &&
+      androidPlayerChoiceAvailable &&
       services.androidPlayer.value == AndroidPlayer.media3 &&
       media3Plays(request.uri) &&
       media3PlaysDisc(disc) &&
       await media3Chosen(services.library, item, request.uri) &&
       context.mounted) {
-    handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-    final saver = _saver(services, item, reporter, null, trakt);
+    engineRef.player = handoff.begin(
+      item.id,
+      start,
+      durationMs: item.durationMs ?? 0,
+    );
+    final saver = _saver(services, item, reporter, engineRef, trakt);
+    opening.end();
     final last = await playInMedia3(
       request,
       itemId: item.id,
@@ -148,13 +263,12 @@ Future<void> playVideo(
     );
     if (last != null) {
       saver(last.positionMs, last.durationMs);
-      handoff.end();
+      handoff.end(player: engineRef.player);
       reporter.close();
       trakt.close();
-      if (musicInterrupted) offerMusicResume(services, messenger, l);
       return;
     }
-    if (!context.mounted) return;
+    if (!context.mounted || !opening.wanted) return;
   }
   // PLAY-AND-005: the TV follows the video's frame rate while it plays.
   // PLAY-DSK-008: on Windows the monitor does, while the film fills it.
@@ -167,22 +281,44 @@ Future<void> playVideo(
   // (read before the player opens, so the first audio starts right).
   final passthrough = AudioPassthrough(mode: services.audioOutputMode.value);
   await passthrough.prepare();
-  if (!context.mounted) return;
-  if (wanted != null && !wanted()) return;
-  handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
-  // PLAY-012: the OSD's cast button reads the engine's position.
-  final engineRef = _EngineRef()..item = item;
+  final loadNext = opened.length > 1
+      ? _openedLoader(
+          services,
+          l,
+          opened.sublist(1),
+          reporter,
+          engineRef,
+          trakt,
+        )
+      : await _nextLoader(
+          services,
+          l,
+          item,
+          reporter,
+          playing: engineRef,
+          trakt: trakt,
+          then: then,
+        );
+  if (!context.mounted || !opening.wanted) return;
+  engineRef.player = handoff.begin(
+    item.id,
+    start,
+    durationMs: item.durationMs ?? 0,
+  );
+  opening.end();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (_) => HandoffScope(
         controller: handoff,
+        player: engineRef.player,
         child: PlayerScreen(
+          filmHaptics: true,
           request: request,
           engineFactory: engineRef.wrap(
             display.wrap(
               passthrough.wrap(
-                handoff.engineFactory(services.playerEngineFactory),
+                handoff.engineFactory(services.filmEngineFactory),
               ),
             ),
           ),
@@ -202,16 +338,7 @@ Future<void> playVideo(
                     ),
                   ),
                 ],
-          loadNext: opened.length > 1
-              ? _openedLoader(
-                  services,
-                  l,
-                  opened.sublist(1),
-                  reporter,
-                  engineRef,
-                  trakt,
-                )
-              : _nextLoader(services, l, item, reporter, engineRef, trakt),
+          loadNext: loadNext,
           // QA-015: off only stops the countdown; «Далее» stays.
           continuousPlayback: services.continuousPlayback.value,
           subtitleSettings: services.subtitleSettings,
@@ -232,39 +359,120 @@ Future<void> playVideo(
   reporter.close();
   trakt.close();
   await display.restore();
-  if (musicInterrupted) offerMusicResume(services, messenger, l);
 }
 
-/// After a video that paused the music: "Music paused · Resume".
+/// The video that answers for the paused music: the last one that started.
+/// The film it was opened over (from the Finder, UI-079) closes meanwhile and
+/// must not offer the music over it.
+Object? _musicVideo;
+
+/// A video starts; it gives the answer to [offerMusicResume] when it ends.
+Object claimPausedMusic() => _musicVideo = Object();
+
+/// Whether no other video started after the one with this [claim].
+bool isLastVideo(Object claim) => identical(claim, _musicVideo);
+
+/// A video starts: true when it paused the music, or takes the place of a
+/// film that did (UI-076).
+bool pauseMusicForVideo(MusicPlayerController music) {
+  _resumeOffer?.withdraw();
+  return (music.interruptedByVideo && !music.playing) || music.pauseForVideo();
+}
+
+/// The last "Music paused · Resume". Only it may say that the music is not
+/// wanted any more: an older one goes away because of another video, and
+/// that one offers the music again (UI-076).
+_ResumeOffer? _resumeOffer;
+
+class _ResumeOffer {
+  _ResumeOffer(this._music, this._messenger);
+
+  final MusicPlayerController _music;
+  final ScaffoldMessengerState _messenger;
+  late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> bar;
+
+  /// On the screen, not behind another message: only then it can be closed.
+  bool _shown = false;
+
+  bool get _current => identical(_resumeOffer, this);
+
+  void shown() {
+    // Told once for each scaffold.
+    if (_shown) return;
+    _shown = true;
+    if (!_current) _close();
+  }
+
+  void resume() {
+    if (_current) _music.resumeAfterVideo();
+  }
+
+  /// Another video starts: the offer goes, the music still waits.
+  void withdraw() {
+    if (!_current) return;
+    _resumeOffer = null;
+    if (_shown) _close();
+  }
+
+  void _close() {
+    if (_messenger.mounted) bar.close();
+  }
+
+  void closed(SnackBarClosedReason reason) {
+    if (!_current) return;
+    _resumeOffer = null;
+    if (reason != SnackBarClosedReason.action) _music.dismissInterruption();
+  }
+}
+
+/// After a video that paused the music: "Music paused · Resume". [queued]:
+/// after the message on the screen (why the video did not play), not in its
+/// place. [video]: see [claimPausedMusic].
 void offerMusicResume(
   AppServices services,
   ScaffoldMessengerState? messenger,
-  AppLocalizations l,
-) {
+  AppLocalizations l, {
+  required Object video,
+  bool queued = false,
+}) {
+  if (!identical(video, _musicVideo)) return;
   final music = services.music;
   if (!music.interruptedByVideo) return;
-  if (messenger == null) {
+  if (messenger == null || !messenger.mounted) {
     music.dismissInterruption();
     return;
   }
-  messenger
-    ..removeCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        key: const ValueKey('music-resume-offer'),
-        content: Text(l.musicPausedByVideo),
-        duration: const Duration(seconds: 8),
-        // BUG-178: with an action Flutter keeps it until it is pressed.
-        persist: false,
-        action: SnackBarAction(
-          key: const ValueKey('music-resume'),
-          label: l.musicResume,
-          onPressed: music.resumeAfterVideo,
-        ),
+  _resumeOffer?.withdraw();
+  if (!queued) messenger.removeCurrentSnackBar();
+  final offer = _ResumeOffer(music, messenger);
+  offer.bar = messenger.showSnackBar(
+    SnackBar(
+      key: const ValueKey('music-resume-offer'),
+      content: Text(l.musicPausedByVideo),
+      duration: const Duration(seconds: 8),
+      // BUG-178: with an action Flutter keeps it until it is pressed.
+      persist: false,
+      onVisible: offer.shown,
+      action: SnackBarAction(
+        key: const ValueKey('music-resume'),
+        label: l.musicResume,
+        onPressed: offer.resume,
       ),
-    ).closed.then((reason) {
-      if (reason != SnackBarClosedReason.action) music.dismissInterruption();
-    });
+    ),
+  );
+  _resumeOffer = offer;
+  unawaited(offer.bar.closed.then(offer.closed));
+}
+
+/// The title of the series [id]: the second line of the system's player
+/// widget under an episode (BUG-281).
+Future<String?> _titleOf(Library library, String id) async {
+  try {
+    return (await library.item(id))?.title;
+  } catch (e) {
+    debugPrint('Title of $id not read: $e');
+    return null;
+  }
 }
 
 Future<PlayRequest> _request(
@@ -295,8 +503,10 @@ Future<PlayRequest> _request(
     title: item.kind == ItemKind.episode
         ? '${episodeCode(l, item)}  ${item.title}'
         : item.title,
+    artist: series == null ? null : await _titleOf(services.library, series),
     startPositionMs: startMs,
-    artworkUri: item.backdropUrl ?? item.posterUrl,
+    artworkUri: item.backdropUrl,
+    artworkLater: () => item.posterUrl,
     durationMs: item.durationMs,
     subtitles: await sidecarSubtitles(services.library, item),
     subtitleSearch: subtitleSearchFor(
@@ -333,6 +543,7 @@ Future<PlayRequest> _request(
             for (final s in title.streams)
               if (s.language.isNotEmpty) s.id: s.language,
           },
+    fileFacts: await appleEngineFacts(services, item, uri),
   );
 }
 
@@ -435,6 +646,9 @@ class _EngineRef {
   /// The item playing now (Up Next moves it on).
   late LibraryItem item;
 
+  /// Its handoff session ([HandoffController.begin]).
+  Object? player;
+
   PlayerEngineFactory wrap(PlayerEngineFactory base) =>
       ({bool video = true}) => engine = base(video: video);
 }
@@ -460,7 +674,9 @@ Future<void> playWithServerTranscode(
   LibraryItem item, {
   int startPositionMs = 0,
 }) async {
-  final link = Services.read(context).jellyfin;
+  final services = Services.read(context);
+  if (!services.joined) await services.waitJoined();
+  final link = services.jellyfin;
   if (link == null) return;
   bool server;
   try {
@@ -487,7 +703,7 @@ Future<void> playWithServerTranscode(
           child: Text(l.detailTranscodeHint),
         ),
         for (final (i, bitrate) in serverTranscodeSteps.indexed)
-          SimpleDialogOption(
+          DialogOption(
             key: ValueKey('server-transcode-$i'),
             onPressed: () =>
                 Navigator.pop(context, ServerTranscode(maxBitrate: bitrate)),
@@ -615,7 +831,7 @@ void Function(int, int) _saver(
         updatedAt: DateTime.now(),
       ),
     );
-    services.handoff.report(item.id, pos, dur);
+    services.handoff.report(item.id, pos, dur, player: playing?.player);
     reporter.report(item.id, pos);
     trakt?.report(item.id, pos, dur);
   };
@@ -650,27 +866,56 @@ class ProgressWriter {
   }
 }
 
-/// Up Next for an episode: the next one of its show, from its saved
-/// position if it is in progress. With continuous playback off (Settings →
+/// Up Next: the next episode of the show, from its saved position if it is
+/// in progress; after the last one, and after a movie, the next title of the
+/// franchise (META-044). With continuous playback off (Settings →
 /// Playback, UI-016) the card still comes, without the countdown (QA-015).
-Future<UpNextItem?> Function()? _nextLoader(
+/// With [then] it is the first of those instead.
+Future<Future<UpNextItem?> Function()?> _nextLoader(
   AppServices services,
   AppLocalizations l,
   LibraryItem item,
-  JellyfinReporter reporter, [
+  JellyfinReporter reporter, {
   _EngineRef? playing,
   TraktScrobbler? trakt,
-]) {
-  if (item.kind != ItemKind.episode) return null;
+  List<LibraryItem>? then,
+}) async {
   final library = services.library;
+  final franchises = library is LibraryFranchises
+      ? library as LibraryFranchises
+      : null;
+  // A playlist goes on in its own order (UI-083), past what cannot play.
+  final rest = then?.skipWhile((i) => i.unplayable != null).toList();
+  final episode = item.kind == ItemKind.episode;
+  if (rest != null) {
+    if (rest.isEmpty) return null;
+  } else if (!episode &&
+      // Only a movie something follows gets a loader: after any other one the
+      // player plays it again.
+      (item.kind != ItemKind.movie ||
+          await franchises?.franchiseNext(item.id) == null)) {
+    return null;
+  }
   return () async {
-    final next = await library.nextEpisode(item.id);
+    final own =
+        rest?.first ?? (episode ? await library.nextEpisode(item.id) : null);
+    final other = own == null ? await franchises?.franchiseNext(item.id) : null;
+    final next = own ?? other?.play;
     if (next == null) return null;
     final start = resumePositionMs(await library.progress(next.id));
     return UpNextItem(
       request: await _request(services, l, next, start, eager: false),
       onProgress: _saver(services, next, reporter, playing, trakt),
-      loadNext: _nextLoader(services, l, next, reporter, playing, trakt),
+      loadNext: await _nextLoader(
+        services,
+        l,
+        next,
+        reporter,
+        playing: playing,
+        trakt: trakt,
+        then: rest?.sublist(1),
+      ),
+      franchiseTitle: other?.title.title,
     );
   };
 }
@@ -729,10 +974,10 @@ Future<UpNextItem?> Function()? _openedLoader(
   AppServices services,
   AppLocalizations l,
   List<OpenedFile> files,
-  JellyfinReporter reporter, [
-  _EngineRef? playing,
+  JellyfinReporter reporter,
+  _EngineRef playing,
   TraktScrobbler? trakt,
-]) {
+) {
   final at = files.indexWhere((f) => f.item?.unplayable == null);
   if (at < 0) return null;
   final next = files[at];
@@ -754,7 +999,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         // The other devices do not hear about this file.
         onStart: () {
           reporter.close();
-          handoff.end();
+          handoff.leave(player: playing.player);
         },
         loadNext: loadNext,
       );
@@ -767,7 +1012,12 @@ Future<UpNextItem?> Function()? _openedLoader(
       // After a file outside the library there is no session to go on with.
       onStart: () {
         if (handoff.playingItemId != null) return;
-        handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+        playing.player = handoff.begin(
+          item.id,
+          start,
+          durationMs: item.durationMs ?? 0,
+          player: playing.player,
+        );
       },
       loadNext: loadNext,
     );
@@ -787,13 +1037,14 @@ PlayRequest trackRequest(LibraryItem t) => PlayRequest(
   title: t.title,
   artist: t.artist,
   album: t.album,
-  artworkUri: t.posterUrl,
+  artworkLater: () => t.posterUrl,
   durationMs: t.durationMs,
 );
 
 /// Plays a file outside the library (the file browser, "Open with
 /// Kinolune", UI-022): audio in the music player, video in the fullscreen
-/// player without progress. [after]: what plays next (UI-079).
+/// player without progress ([playOutsideLibrary]). [after]: what plays next
+/// (UI-079).
 Future<void> playLooseFile(
   BuildContext context,
   PlayRequest request, {
@@ -806,33 +1057,27 @@ Future<void> playLooseFile(
     services.music.play([request]);
     return;
   }
-  services.music.pause();
   // A title of the library may be among what plays next.
   final known = after.any((f) => f.item != null);
   final reporter = JellyfinReporter(services.jellyfin);
   final trakt = known ? TraktScrobbler(services.trakt) : null;
-  await Navigator.of(context, rootNavigator: true).push(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => PlayerScreen(
-        request: request,
-        // A file outside the library has no progress to keep.
-        onProgress: (_, _) {},
-        engineFactory: known
-            ? services.handoff.engineFactory(services.playerEngineFactory)
-            : services.playerEngineFactory,
-        loadNext: _openedLoader(services, l, after, reporter, null, trakt),
-        continuousPlayback: services.continuousPlayback.value,
-        subtitleSettings: services.subtitleSettings,
-        subtitleLanguages: services.subtitleLanguages,
-        seekStep: Duration(seconds: services.skipSeconds.value),
-      ),
-    ),
+  final handoff = services.handoff;
+  final player = Object();
+  final playing = _EngineRef()..player = player;
+  await playOutsideLibrary(
+    context,
+    request,
+    // BUG-272: its session needs the engine, as in [playVideo].
+    engineFactory: known
+        ? handoff.engineFactory(services.filmEngineFactory, player: player)
+        : services.filmEngineFactory,
+    loadNext: _openedLoader(services, l, after, reporter, playing, trakt),
   );
-  if (!known) return;
-  reporter.close();
-  trakt?.close();
-  services.handoff.end();
+  if (known) {
+    reporter.close();
+    trakt?.close();
+    handoff.end(player: player);
+  }
 }
 
 void openNowPlaying(BuildContext context) {

@@ -116,6 +116,7 @@ pub mod anime_signals;
 mod audiobooks;
 pub mod book_metadata;
 mod book_names;
+pub mod chat_history;
 pub mod cloud_rounds;
 mod cloud_state;
 mod cloud_sync;
@@ -138,7 +139,9 @@ mod folder_probe;
 pub mod folder_rules;
 mod folder_sync;
 pub mod frame_search;
+pub mod franchise;
 mod guard;
+pub mod hash_dataset;
 mod import_v0;
 mod index;
 mod items;
@@ -173,6 +176,7 @@ mod sections;
 mod server_playlists;
 mod server_state;
 mod shikimori_fallback;
+mod shot;
 mod sources;
 pub mod subtitle_search;
 mod subtitles;
@@ -199,11 +203,13 @@ pub use anime_order::AnimeLists;
 pub use audiobooks::{Audiobook, BookChapter, BookProgress};
 pub use book_metadata::{BookMetadataOptions, BookMetadataReport, BookProviders};
 pub use cloud_sync::{CloudSyncRun, CloudSyncStatus};
-pub use connect::{ClosedFiles, Connector, LocalConnector, SourceOpener, SourcesConnector};
+pub use connect::{
+    ClosedFiles, Connector, LocalConnector, PendingConnector, SourceOpener, SourcesConnector,
+};
 pub use content_kind::{FolderKind, OwnVideo};
 pub use db_settings::DbSettings;
 pub use delete::{DeleteReport, SourceDeletion};
-pub use details::{Credit, ExternalId, Extra, FileRef, ItemDetails, Rating, TechInfo};
+pub use details::{Credit, ExternalId, Extra, FieldSource, FileRef, ItemDetails, Rating, TechInfo};
 pub use ed2k::{
     ED2K_JOB, Ed2kHandler, Ed2kOptions, Ed2kProgress, Ed2kReport, Ed2kTrigger, ed2k_job,
 };
@@ -217,6 +223,7 @@ pub use frame_search::{
     FfmpegFrames, FrameReader, FrameSearchOptions, FrameSearchProgress, FrameSearchReport,
     FrameSource,
 };
+pub use franchise::FranchiseNext;
 pub use import_v0::ImportReport;
 pub use items::{Item, ItemKind, ItemRef, SearchGroup, Unplayable};
 pub use knowledge::{KnowledgePlan, NfoReport, NfoTarget, RenameTarget};
@@ -294,6 +301,8 @@ pub struct Catalog {
     sync: Mutex<Option<pa_sync::Replica>>,
     /// Who hears of every op recorded here ([`Catalog::set_on_record`]).
     on_record: Mutex<Option<pa_sync::OnRecord>>,
+    /// The history of Twitch chat (TWI-053), shared with its recorders.
+    chat: Arc<chat_history::ChatShared>,
     /// Secret store and family seal key for the source list sync
     /// (SYNC-010). Locked after `sync`, never before.
     source_sync: Mutex<sync::SourceSyncCtx>,
@@ -355,6 +364,8 @@ impl Catalog {
             log_repair(r, "on open");
             mark_loss(&path, r);
         }
+        let chat = Arc::default();
+        chat_history::on_open(&conn, &path, &chat);
         Ok(Self {
             restored_at: AtomicI64::new(pa_library::backups::restored_at(&path)),
             path,
@@ -364,6 +375,7 @@ impl Catalog {
             index: Mutex::new(None),
             sync: Mutex::new(None),
             on_record: Mutex::new(None),
+            chat,
             source_sync: Mutex::new(sync::SourceSyncCtx::default()),
             parent: Mutex::new(profiles::ParentSession::default()),
             personal: Mutex::new(personal::PersonalSession::default()),
@@ -476,6 +488,8 @@ impl Catalog {
     /// connection holding the log only makes it partial: `true` if the whole
     /// log was moved.
     pub fn checkpoint(&self) -> Result<bool, Error> {
+        // What a chat has just handed over is in the log then.
+        self.chat_settle(Duration::from_secs(2));
         let conn = self.lock();
         let busy: i64 = conn
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))

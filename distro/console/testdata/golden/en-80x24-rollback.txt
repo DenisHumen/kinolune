@@ -9,7 +9,7 @@ Kinolune OS 45.20261201.1  kinolune · 192.168.1.20                          ann
   Users                 │   ▲ Media server: playback in progress
   Log                   │
   Power                 │ > Cancel
-                        │   Roll back and reboot
+  Command line          │   Roll back and reboot
                         │
                         │
                         │

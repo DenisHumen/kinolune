@@ -2,8 +2,8 @@
 #
 # CI-002: every workflow passes zizmor (template injection, credential
 # persistence, cache poisoning, unpinned actions, unsound conditions).
-# BUG-047: release signing secrets are read only in jobs that run in the
-# protected environment `release` (tools/ci/check_signing_secrets.py).
+# BUG-047: release signing secrets are read only in jobs that run in their
+# protected environment, `release` or `store` (tools/ci/check_signing_secrets.py).
 # Fork-safe: `pull_request` only, read-only token, no secrets, offline.
 name: Workflow lint
 
@@ -24,10 +24,27 @@ on:
       - "tools/release/release_manifest.py"
       - "tools/release/test_release_manifest.py"
       - "core/crates/pa-update/testdata/releases.json"
+      # PKG-008, PKG-012: signing of the Apple builds, and the projects whose
+      # bundles it lists.
+      - "tools/release/apple_signing.py"
+      - "tools/release/test_apple_signing.py"
+      - "tools/release/homebrew_cask.py"
+      - "tools/release/test_homebrew_cask.py"
+      - "packaging/app/apple/**"
+      - "packaging/app/macos/sign-release.sh"
+      - "packaging/app/macos/entitlements/**"
+      - "packaging/homebrew/**"
+      - "clients/apple/TVApp/project.yml"
+      - "clients/flutter/app/ios/Runner.xcodeproj/project.pbxproj"
+      - "clients/flutter/app/ios/Runner/*.entitlements"
       - "tools/ci/twitch_canary_issue.py"
       - "tools/ci/test_twitch_canary_issue.py"
       - "tools/ci/flutter_drive_watchdog.py"
       - "tools/ci/test_flutter_drive_watchdog.py"
+      - "tools/ci/land.py"
+      - "tools/ci/test_land.py"
+      - "tools/ci/enable-kvm.sh"
+      - "tools/ci/test_enable_kvm.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
   push:
@@ -46,10 +63,27 @@ on:
       - "tools/release/release_manifest.py"
       - "tools/release/test_release_manifest.py"
       - "core/crates/pa-update/testdata/releases.json"
+      # PKG-008, PKG-012: signing of the Apple builds, and the projects whose
+      # bundles it lists.
+      - "tools/release/apple_signing.py"
+      - "tools/release/test_apple_signing.py"
+      - "tools/release/homebrew_cask.py"
+      - "tools/release/test_homebrew_cask.py"
+      - "packaging/app/apple/**"
+      - "packaging/app/macos/sign-release.sh"
+      - "packaging/app/macos/entitlements/**"
+      - "packaging/homebrew/**"
+      - "clients/apple/TVApp/project.yml"
+      - "clients/flutter/app/ios/Runner.xcodeproj/project.pbxproj"
+      - "clients/flutter/app/ios/Runner/*.entitlements"
       - "tools/ci/twitch_canary_issue.py"
       - "tools/ci/test_twitch_canary_issue.py"
       - "tools/ci/flutter_drive_watchdog.py"
       - "tools/ci/test_flutter_drive_watchdog.py"
+      - "tools/ci/land.py"
+      - "tools/ci/test_land.py"
+      - "tools/ci/enable-kvm.sh"
+      - "tools/ci/test_enable_kvm.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
 
@@ -65,7 +99,7 @@ concurrency:
 jobs:
   lint:
     # One job (CI-018); a failed check does not stop the next one. A merge
-    # blocker (fastmerge matches "hygiene"): a stale crate: block in the paths
+    # blocker (land.py waits for it): a stale crate: block in the paths
     # filters would silently stop android-core/apple-core, which have no push
     # trigger, from running for the new crate at all.
     name: Workflow lint (hygiene)
@@ -87,6 +121,13 @@ jobs:
       - name: flutter drive watchdog of apple-core (BUG-039)
         if: ${{ !cancelled() }}
         run: python3 -B -m unittest tools/ci/test_flutter_drive_watchdog.py
+      - name: Landing without a second CI run (CI-021)
+        if: ${{ !cancelled() }}
+        run: python3 -B -m unittest tools/ci/test_land.py
+      # Runs in heavy nightly jobs only: test it on the PRs that change it.
+      - name: /dev/kvm of the heavy jobs (CI-020)
+        if: ${{ !cancelled() }}
+        run: python3 -B -m unittest tools/ci/test_enable_kvm.py
       - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
         if: ${{ !cancelled() }}
         run: python3 tools/ci/affected.py sync-paths --check
@@ -99,6 +140,10 @@ jobs:
       - name: Release manifest generator (SITE-004)
         if: ${{ !cancelled() }}
         run: python3 -m unittest tools/release/test_release_manifest.py
+      - name: Apple signing scripts and the Homebrew cask (PKG-008, PKG-012)
+        # No Apple account and no Mac: stand-ins for codesign and the rest.
+        if: ${{ !cancelled() }}
+        run: python3 -B -m unittest tools/release/test_apple_signing.py tools/release/test_homebrew_cask.py
       # The script that files the nightly Twitch canary issue (TWI-020) runs
       # only on a schedule: test it on the PRs that change it.
       - name: Twitch canary issue script (tools/ci/test_twitch_canary_issue.py)

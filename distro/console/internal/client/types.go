@@ -93,7 +93,10 @@ type Candidate struct {
 	Model   string `json:"model"`
 	Size    uint64 `json:"size"`
 	HasData bool   `json:"has_data"`
-	Health  Health `json:"health"`
+	// Copies: it was formatted for backup copies (DIST-027); the server erases
+	// it only when the request says erase_copies.
+	Copies bool   `json:"copies"`
+	Health Health `json:"health"`
 }
 
 // PlanAnswer is what a goal gives on the chosen disks.
@@ -193,10 +196,56 @@ type Entry struct {
 
 // Network is the state of the network.
 type Network struct {
-	Connectivity string      `json:"connectivity"`
-	Wireless     bool        `json:"wireless_enabled"`
-	WirelessHW   bool        `json:"wireless_hardware_enabled"`
-	Devices      []NetDevice `json:"devices"`
+	Connectivity string         `json:"connectivity"`
+	Wireless     bool           `json:"wireless_enabled"`
+	WirelessHW   bool           `json:"wireless_hardware_enabled"`
+	Devices      []NetDevice    `json:"devices"`
+	Change       *AddressChange `json:"address_change"`
+}
+
+// AddressChange is a new address of the server on trial, or how the last
+// trial ended.
+type AddressChange struct {
+	UUID     string `json:"uuid"`
+	Device   string `json:"device"`
+	State    string `json:"state"`
+	Method   string `json:"method"`
+	Address  string `json:"address"`
+	Previous string `json:"previous"`
+	Ready    bool   `json:"ready"`
+	Expires  int    `json:"expires_in"`
+	// Checks: does the router answer, are names found.
+	Checks []struct {
+		What    string `json:"what"`
+		Address string `json:"address"`
+		State   string `json:"state"`
+	} `json:"checks"`
+}
+
+// Pending tells that the trial is not over.
+func (c *AddressChange) Pending() bool {
+	return c != nil && (c.State == "applying" || c.State == "waiting")
+}
+
+// Works tells that everything the server could check answers.
+func (c *AddressChange) Works() bool {
+	for _, x := range c.Checks {
+		if x.State != "ok" {
+			return false
+		}
+	}
+	return c.Ready
+}
+
+// IPv4 are the saved IPv4 settings of a network.
+type IPv4 struct {
+	Method  string   `json:"method"`
+	Address string   `json:"address"`
+	Prefix  int      `json:"prefix"`
+	Gateway string   `json:"gateway"`
+	DNS     []string `json:"dns"`
+	// Extra are the other fixed addresses, which stay ("address/prefix").
+	Extra []string `json:"extra"`
 }
 
 // NetDevice is a network port.
@@ -220,8 +269,13 @@ type Connection struct {
 	ID     string `json:"id"`
 	Type   string `json:"type"`
 	Method string `json:"ipv4_method"`
+	V6     string `json:"ipv6_method"`
+	IPv4   IPv4   `json:"ipv4"`
+	Edit   bool   `json:"address_editable"`
 	Active bool   `json:"active"`
 	Device string `json:"device"`
+	// Controller is the bridge or bond the port belongs to.
+	Controller string `json:"controller"`
 }
 
 // Firewall is what the home network may reach.

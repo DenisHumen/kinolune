@@ -48,8 +48,11 @@ bool get kinolunePlusLaunched => _launched;
 bool get kinolunePlusActive =>
     debugKinolunePlusLaunched ?? plusAvailability.active;
 
-/// Whether this user's Kinolune+ grant allows [feature] now (a name from
-/// `kPlusFeatures`); false where entitlements do not work in this build.
+/// Whether this person's Kinolune+ gives [feature] now (a name from
+/// `kPlusFeatures`): bought in this device's store, or on the signed-in
+/// account (a gift, the web, another device). False where entitlements do
+/// not work in this build. What to show only: our services check every
+/// request themselves.
 bool kinolunePlusAllows(String feature) =>
     kinolunePlusActive && plusEntitlements.allows(feature);
 

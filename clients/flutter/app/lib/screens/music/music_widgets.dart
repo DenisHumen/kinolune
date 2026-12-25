@@ -8,12 +8,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
+import '../../offline/offline_ui.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../widgets/anchored_grid.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../../widgets/local_pictures.dart';
 
 /// Album title, or "Unknown album".
 String albumTitle(AppLocalizations l, MusicAlbum a) =>
@@ -86,7 +89,7 @@ class TrackTile extends StatelessWidget {
                           child: SizedBox.square(
                             dimension: 40,
                             child: Artwork(
-                              url: track.posterUrl,
+                              url: posterOf(context, track),
                               seed: albumSeedFor(track),
                               style: ArtStyle.album,
                             ),
@@ -131,6 +134,11 @@ class TrackTile extends StatelessWidget {
                   const SizedBox(width: 8),
                   FormatBadge(badge!, compact: true),
                 ],
+                OfflineBadge(
+                  itemId: track.id,
+                  size: 16,
+                  padding: const EdgeInsets.only(left: 8),
+                ),
                 const SizedBox(width: 12),
                 Text(
                   track.durationMs == null
@@ -214,7 +222,7 @@ class ArtistCard extends StatelessWidget {
               child: AspectRatio(
                 aspectRatio: 1,
                 child: Artwork(
-                  url: artist.artUrl,
+                  url: coverOf(context, artist.artItem, artist.artUrl),
                   seed: artist.artSeed,
                   style: ArtStyle.album,
                 ),
@@ -278,7 +286,7 @@ class AlbumRow extends StatelessWidget {
       itemBuilder: (context, i) => AlbumCard(
         width: d.albumWidth,
         seed: albums[i].artSeed,
-        artUrl: albums[i].artUrl,
+        artUrl: coverOf(context, albums[i].artItem, albums[i].artUrl),
         title: albumTitle(l, albums[i]),
         subtitle: albumArtist(l, albums[i]),
         onTap: () => onOpen(albums[i]),
@@ -307,8 +315,9 @@ class AlbumGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    return SliverGrid(
+    return AnchoredSliverGrid(
       gridDelegate: CardGridDelegate(
+        foldGutter: d.foldGutter,
         minItemWidth: d.albumWidth,
         mainSpacing: 18,
         crossSpacing: d.gap,
@@ -320,7 +329,7 @@ class AlbumGrid extends StatelessWidget {
           builder: (context, c) => AlbumCard(
             width: c.maxWidth,
             seed: albums[i].artSeed,
-            artUrl: albums[i].artUrl,
+            artUrl: coverOf(context, albums[i].artItem, albums[i].artUrl),
             title: albumTitle(l, albums[i]),
             subtitle: [
               albumArtist(l, albums[i]),
@@ -438,6 +447,9 @@ class MusicPage extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: CustomScrollView(
           clipBehavior: Clip.none,
           slivers: [

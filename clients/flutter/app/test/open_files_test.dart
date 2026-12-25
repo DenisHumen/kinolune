@@ -106,6 +106,15 @@ Future<void> _close(WidgetTester t) async {
 }
 
 void main() {
+  // On Windows the player asks which formats go to the receiver untouched,
+  // and in a test nobody answers.
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(AudioPassthrough.channelName),
+          (_) async => '',
+        );
+  });
   tearDown(() {
     AppLinkQueue.instance.reset();
     LaunchLinks.reset();
@@ -197,7 +206,56 @@ void main() {
     expect(_player(t).request.startPositionMs, 1000000);
     // The other devices hear about the title only.
     expect(app.services.handoff.playingItemId, 'm1');
+    // BUG-272: and can control it.
+    expect(app.services.handoff.engine, same(app.films.single));
+    Navigator.of(t.element(find.byType(PlayerScreen))).pop();
+    await settle(t);
+    expect(app.services.handoff.playingItemId, isNull);
     await _close(t);
+  });
+
+  testWidgets('a title after a file outside the library has its engine again '
+      '(BUG-272)', (t) async {
+    final app = await _start(
+      t,
+      items: const [
+        _first,
+        LibraryItem(
+          id: 'm2',
+          kind: ItemKind.movie,
+          title: 'Third Film',
+          filePath: '/media/Films/Third.mkv',
+          durationMs: 6000000,
+        ),
+      ],
+    );
+    final handoff = app.services.handoff;
+    await _open(t, [
+      '/media/Films/First.mkv',
+      '/elsewhere/Second.mkv',
+      '/media/Films/Third.mkv',
+    ]);
+    expect(handoff.playingItemId, 'm1');
+    expect(handoff.engine, same(app.films.single));
+
+    Future<void> next(String title) async {
+      app.films.last.finish();
+      await settle(t, 3);
+      await t.tap(find.byKey(const ValueKey('up-next-play')));
+      await settle(t, 4);
+      expect(_player(t).request.title, title);
+    }
+
+    await next('Second.mkv');
+    expect(handoff.playingItemId, isNull);
+    expect(handoff.engine, isNull);
+    await next('Third Film');
+    expect(handoff.playingItemId, 'm2');
+    expect(handoff.engine, same(app.films.single));
+    // The player that began the first session ends the last one.
+    await _close(t);
+    expect(handoff.playingItemId, isNull);
+    expect(handoff.engine, isNull);
   });
 
   testWidgets('a new file replaces the film that plays', (t) async {
@@ -225,6 +283,47 @@ void main() {
     expect(players, findsOneWidget);
     expect(_player(t).request.title, 'First Film');
     expect(app.films.where((e) => !e.disposed), hasLength(1));
+    await _close(t);
+  });
+
+  testWidgets('the same film opened twice at once opens', (t) async {
+    final app = await _start(t);
+    AppLinkQueue.instance
+      ..add(const FileLink('/media/Films/First.mkv'))
+      ..add(const FileLink('/media/Films/First.mkv'));
+    await settle(t, 20);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(_player(t).request.title, 'First Film');
+    expect(app.films.where((e) => !e.disposed), hasLength(1));
+    await _close(t);
+  });
+
+  testWidgets('music a film paused is offered after the file in its place', (
+    t,
+  ) async {
+    final app = await _start(t);
+    final music = app.services.music;
+    final offer = find.byKey(
+      const ValueKey('music-resume-offer'),
+      skipOffstage: false,
+    );
+    await music.play([const PlayRequest(uri: '/song.flac', title: 'Song')]);
+    await _open(t, ['/media/Films/First.mkv']);
+    expect(music.playing, isFalse);
+    await t.pump(const Duration(seconds: 1));
+    await _open(t, ['/elsewhere/holiday.mkv']);
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    expect(_player(t).request.title, 'holiday.mkv');
+    expect(offer, findsNothing);
+    _player(t).exit();
+    await settle(t, 20);
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(offer, findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('music-resume')));
+    await settle(t, 4);
+    expect(music.playing, isTrue);
+    music.pause();
     await _close(t);
   });
 

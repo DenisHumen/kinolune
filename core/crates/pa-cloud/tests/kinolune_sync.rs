@@ -8,9 +8,13 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use pa_cloud::kinolune::{KinoluneSyncFs, ProxyHttp, SyncAuth, SyncCache, proxy_query};
+use pa_cloud::kinolune::{
+    KinoluneSyncFs, ProxyHttp, RelayRefusal, RelaySession, RelayTraffic, SyncAuth, SyncCache,
+    proxy_query,
+};
 use pa_vfs::{Vfs, VfsError, VfsPath};
 
 #[derive(Debug)]
@@ -308,6 +312,9 @@ fn the_relay_grant_is_asked_with_the_token_and_a_proof() {
         }
     });
     let grant = pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &["bb".to_owned()]).unwrap();
+    let RelaySession::Granted(grant) = grant else {
+        panic!("{grant:?}")
+    };
     assert_eq!(grant.url, "https://relay.example.test");
     assert_eq!(grant.expires_ms, 42);
     assert_eq!(grant.endpoints, ["aa", "bb"]);
@@ -371,4 +378,111 @@ fn a_proxy_question_carries_the_token_and_a_proof() {
     assert_eq!((a.status, a.age, a.retry_after), (429, None, Some(60)));
     server.join().unwrap();
     assert!(proxy_query(&http, "http://127.0.0.1:1", &Auth, body).is_err());
+}
+
+/// Answers every request with `status`, `headers` and `body`; counts them.
+fn relay_backend(
+    status: u16,
+    headers: &'static str,
+    body: &'static str,
+) -> (String, Arc<AtomicUsize>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            let mut len = 0;
+            loop {
+                let mut h = String::new();
+                r.read_line(&mut h).unwrap();
+                let h = h.trim_end().to_ascii_lowercase();
+                if h.is_empty() {
+                    break;
+                }
+                if let Some(v) = h.strip_prefix("content-length:") {
+                    len = v.trim().parse().unwrap();
+                }
+            }
+            r.read_exact(&mut vec![0; len]).unwrap();
+            count.fetch_add(1, Ordering::SeqCst);
+            let head = format!(
+                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\n{headers}connection: close\r\n\r\n",
+                body.len()
+            );
+            s.write_all(head.as_bytes()).unwrap();
+            s.write_all(body.as_bytes()).unwrap();
+        }
+    });
+    (base, asked)
+}
+
+#[test]
+fn a_used_up_relay_is_an_answer_with_the_usage_and_the_date() {
+    // BUG-349: both refusals of the backend, asked once each.
+    let traffic = RelayTraffic {
+        used_bytes: 7_000,
+        limit_bytes: Some(6_000),
+        resets_ms: 1_798_761_600_000,
+    };
+    let limit = r#"{"error":"relay_limit_reached","traffic":{"used_bytes":7000,"limit_bytes":6000,"resets_ms":1798761600000}}"#;
+    let full = r#"{"error":"relay_full","traffic":{"used_bytes":5,"limit_bytes":null,"resets_ms":1798761600000}}"#;
+    for (status, headers, body, want) in [
+        (
+            429,
+            "retry-after: 90\r\n",
+            limit,
+            RelayRefusal {
+                code: "relay_limit_reached",
+                traffic: Some(traffic),
+                retry_after: Some(90),
+            },
+        ),
+        (
+            503,
+            "retry-after: 90\r\n",
+            full,
+            RelayRefusal {
+                code: "relay_full",
+                traffic: Some(RelayTraffic {
+                    used_bytes: 5,
+                    limit_bytes: None,
+                    ..traffic
+                }),
+                retry_after: Some(90),
+            },
+        ),
+        (
+            503,
+            "",
+            r#"{"error":"relay_full","traffic":"soon"}"#,
+            RelayRefusal {
+                code: "relay_full",
+                traffic: None,
+                retry_after: None,
+            },
+        ),
+    ] {
+        let (base, asked) = relay_backend(status, headers, body);
+        let got = pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &["bb".to_owned()]);
+        assert_eq!(got.unwrap(), RelaySession::Refused(want));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[test]
+fn other_429_and_503_are_not_a_used_up_relay() {
+    for (status, body) in [
+        (429, r#"{"error":"rate_limited"}"#),
+        (503, r#"{"error":"relay_not_ready"}"#),
+        (503, "<html>"),
+        // The code of the other status.
+        (429, r#"{"error":"relay_full"}"#),
+    ] {
+        let (base, _) = relay_backend(status, "", body);
+        let e = pa_cloud::kinolune::relay_session(&base, &Auth, "aa", &[]).unwrap_err();
+        assert_eq!(e.kind(), pa_vfs::ErrorKind::Unavailable, "{status} {body}");
+    }
 }

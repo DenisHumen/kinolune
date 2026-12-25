@@ -964,10 +964,7 @@ mod imp {
                 progress: j.progress,
                 bytes_done: i64::try_from(j.bytes_done).unwrap_or(i64::MAX),
                 bytes_total: j.bytes_total.map(|b| i64::try_from(b).unwrap_or(i64::MAX)),
-                waiting_for: j
-                    .wait_reason
-                    .clone()
-                    .or_else(|| j.pause_reason.map(|r| r.to_string())),
+                waiting_for: j.waiting_for().map(str::to_owned),
                 error: (j.state == JobState::Failed || j.state == JobState::Retrying)
                     .then(|| j.error.clone())
                     .flatten(),

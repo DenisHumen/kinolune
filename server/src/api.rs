@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 17;
+pub const API_MINOR: u32 = 19;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -215,6 +215,12 @@ pub struct RemoteHealth {
     /// Kinolune+.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay_unavailable: Option<String>,
+    /// Why our relay does not let the server in for now (API 1.19):
+    /// `relay_limit_reached` (the traffic of the month is used up) or
+    /// `relay_full` (that of all subscribers together). The server comes
+    /// back by itself; the home network and direct connections work.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_refused: Option<String>,
 }
 
 /// A new pairing invitation.
@@ -285,7 +291,11 @@ mod tests {
     fn spec_is_openapi_3_1_with_every_route() {
         let spec: serde_json::Value = serde_json::from_str(&openapi_json()).unwrap();
         assert!(spec["openapi"].as_str().unwrap().starts_with("3.1"));
-        for path in [crate::sync::PATH, crate::pairing::PAIR_PATH] {
+        for path in [
+            crate::sync::PATH,
+            crate::pairing::PAIR_PATH,
+            crate::pairing::PAIR_JOIN_PATH,
+        ] {
             assert!(spec["paths"][path].is_object(), "{path} is not described");
         }
     }

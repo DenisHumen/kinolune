@@ -19,7 +19,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart';
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -34,6 +33,7 @@ import '../widgets/glass_pill.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/logo.dart';
 import '../widgets/scan_status.dart';
+import '../widgets/k_panel.dart';
 import 'add_source_dialog.dart';
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
@@ -71,7 +71,7 @@ class OnboardingScreen extends StatefulWidget {
   /// "Open home" on the last step or "Skip" on any.
   final VoidCallback onFinish;
 
-  /// Loads the built-in demo library (fictional titles) to look around;
+  /// Loads the built-in demo library (open films) to look around;
   /// null hides the button (setup opened again later).
   final VoidCallback? onTryDemo;
 
@@ -131,6 +131,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
           SafeArea(
+            // UI-080: the sides are in pageInsets.
+            left: false,
+            right: false,
             child: FocusTraversalGroup(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,9 +179,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           : Alignment.center,
                       child: SingleChildScrollView(
                         key: ValueKey(_step),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: d.pageInsets.left,
-                          vertical: d.isTv ? 8 : 16,
+                        padding: EdgeInsets.fromLTRB(
+                          d.pageInsets.left,
+                          d.isTv ? 8 : 16,
+                          d.pageInsets.right,
+                          d.isTv ? 8 : 16,
                         ),
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
@@ -317,6 +322,7 @@ class _WelcomeStep extends StatelessWidget {
     final demoButton = demo == null
         ? null
         : KButton(
+            key: const ValueKey('onboarding-demo'),
             icon: Icons.auto_awesome_outlined,
             label: l.onboardingTryDemo,
             onPressed: demo,
@@ -333,25 +339,23 @@ class _WelcomeStep extends StatelessWidget {
       // DSN-030: the v2 chips (glass capsules), one blur for the row.
       ValueListenableBuilder<Locale?>(
         valueListenable: services.locale,
-        builder: (context, current, _) => BackdropGroup(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (locale, name) in <(Locale?, String)>[
-                (null, l.settingsLanguageSystem),
-                (const Locale('en'), l.settingsLanguageEnglish),
-                (const Locale('ru'), l.settingsLanguageRussian),
-                (const Locale('uk'), l.settingsLanguageUkrainian),
-              ])
-                FilterPill(
-                  key: ValueKey('onboarding-language-${locale ?? 'system'}'),
-                  label: name,
-                  selected: current == locale,
-                  onTap: () => services.setLocale(locale),
-                ),
-            ],
-          ),
+        builder: (context, current, _) => Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (locale, name) in <(Locale?, String)>[
+              (null, l.settingsLanguageSystem),
+              (const Locale('en'), l.settingsLanguageEnglish),
+              (const Locale('ru'), l.settingsLanguageRussian),
+              (const Locale('uk'), l.settingsLanguageUkrainian),
+            ])
+              FilterPill(
+                key: ValueKey('onboarding-language-${locale ?? 'system'}'),
+                label: name,
+                selected: current == locale,
+                onTap: () => services.setLocale(locale),
+              ),
+          ],
         ),
       ),
     ];
@@ -636,8 +640,7 @@ class _Panel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PaGlass(
-    level: PaGlassLevel.regular,
+  Widget build(BuildContext context) => KPanel(
     borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: child,

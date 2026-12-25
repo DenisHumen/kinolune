@@ -65,7 +65,7 @@ Future<FakeSourceManager> _open(
 }
 
 Future<void> _submit(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(const ValueKey('source-submit')));
+  await showClear(tester, find.byKey(const ValueKey('source-submit')));
   await tester.tap(find.byKey(const ValueKey('source-submit')));
   await settle(tester, 8);
 }
@@ -181,7 +181,7 @@ void main() {
 
   testWidgets('an M3U playlist is added by link', (tester) async {
     final manager = await _open(tester);
-    await tester.ensureVisible(find.text(en.sourcesTypePlaylist));
+    await showClear(tester, find.text(en.sourcesTypePlaylist));
     await tester.tap(find.text(en.sourcesTypePlaylist));
     await settle(tester, 4);
     expect(find.text(en.sourcesPlaylistAddress), findsOneWidget);

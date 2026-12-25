@@ -20,38 +20,32 @@ import 'package:path/path.dart' as p;
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
-import '../profiles/profile_controller.dart';
 import '../screens/playback.dart';
+import '../screens/video_opening.dart';
 import '../services/app_services.dart';
 import '../shell/app_shell.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
 import 'app_links.dart';
 import 'open_recent.dart';
+import 'outside_start.dart';
 
 const _subtitleExtensions = {'.srt', '.ass', '.ssa', '.vtt', '.sub', '.sup'};
 
 bool _isSubtitle(String path) =>
     _subtitleExtensions.contains(p.extension(path).toLowerCase());
 
-/// Files opened so far: those that wait give way to newer ones.
-int _turn = 0;
-
-/// Films opened here and not closed yet. [PlayerScreen.anyOpen] leaves out a
-/// player that is being prepared or still comes in.
-int _films = 0;
-
-/// Plays the files of [link] in [shell]; [home] shows Home and gives the
-/// context to play from.
+/// Plays the files of [link] in [shell]; [start] is their turn, [home] shows
+/// Home and gives the context to play from.
 Future<void> openFiles(
   AppShellState shell,
-  FileLink link, {
+  FileLink link,
+  OutsideStart start, {
   required BuildContext? Function() home,
 }) async {
-  final turn = ++_turn;
   final services = Services.read(shell.context);
-  await _unlocked(services.profileControl);
-  if (turn != _turn) return;
+  await unlocked(services.profileControl);
+  if (!start.wanted) return;
   if (!shell.mounted) {
     // Another profile was chosen: its shell opens them.
     AppLinkQueue.instance.add(link);
@@ -74,9 +68,12 @@ Future<void> openFiles(
     media.add(film);
   }
 
+  // UI-076: before anything is waited for: a film that waits for the
+  // services gives way to what is opened now.
+  VideoOpening.drop(forVideo: true);
   final known = await _LibraryFiles.read(services);
   final files = await Future.wait(media.map(known.find));
-  if (turn != _turn || !shell.mounted) return;
+  if (!start.wanted || !shell.mounted) return;
   // A file the library sees but has no title for may lie in a locked
   // personal library: it is not remembered.
   unawaited(
@@ -85,10 +82,15 @@ Future<void> openFiles(
         if (f.item != null || !f.inSource) f.path,
     ]),
   );
-  await _closePlayer(shell.context);
-  if (turn != _turn || !shell.mounted) return;
+  // It will not play: the film goes on.
+  if (files.first.item?.unplayable case final reason?) {
+    return showUnplayable(shell.context, reason);
+  }
+  if (!start.take()) return;
   final context = home();
   if (context == null || !context.mounted) return;
+  if (!await start.clear(context)) return;
+  if (!context.mounted) return;
 
   if (media.every((f) => FileLink(f).audio)) {
     await services.music.play([
@@ -100,60 +102,24 @@ Future<void> openFiles(
     ]);
     return;
   }
-  _films++;
-  try {
-    await playOpenedFiles(context, [
-      for (final f in files)
-        OpenedFile(
-          f.path,
-          item: f.item,
-          subtitles: [
-            for (final s in subtitles)
-              if (files.length == 1 || _belongs(s, f.path))
-                ExternalSubtitle(uri: s, title: p.basename(s)),
-          ],
-        ),
-    ], wanted: () => turn == _turn);
-  } finally {
-    _films--;
-  }
+  await playOpenedFiles(context, [
+    for (final f in files)
+      OpenedFile(
+        f.path,
+        item: f.item,
+        subtitles: [
+          for (final s in subtitles)
+            if (files.length == 1 || _belongs(s, f.path))
+              ExternalSubtitle(uri: s, title: p.basename(s)),
+        ],
+      ),
+  ], wanted: () => start.wanted && !services.profileControl.locked);
 }
 
 /// Tells in one line why nothing opened.
 void showOpenProblem(AppShellState shell, String text) {
   ScaffoldMessenger.maybeOf(shell.context)
       ?.showSnackBar(SnackBar(content: Text(text)));
-}
-
-/// Until App Lock is open.
-Future<void> _unlocked(ProfileController control) {
-  if (!control.locked) return Future.value();
-  final open = Completer<void>();
-  void check() {
-    if (control.locked) return;
-    control.removeListener(check);
-    open.complete();
-  }
-
-  control.addListener(check);
-  return open.future;
-}
-
-/// The film that plays now gives way: its position is saved as it closes.
-Future<void> _closePlayer(BuildContext context) async {
-  final playing = PlayerScreen.anyOpen;
-  if (!playing.value && _films == 0) return;
-  final closed = Completer<void>();
-  void check() {
-    if (!playing.value && !closed.isCompleted) closed.complete();
-  }
-
-  playing.addListener(check);
-  Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
-  if (playing.value) {
-    await closed.future.timeout(const Duration(seconds: 2), onTimeout: () {});
-  }
-  playing.removeListener(check);
 }
 
 /// [subtitle] is named after [film]: `Film.srt`, `Film.en.srt`.
@@ -197,7 +163,11 @@ class _LibraryFiles {
   static Future<_LibraryFiles> read(AppServices services) async {
     List<ManagedSource>? sources;
     try {
-      sources = await services.sourceManager.list();
+      // Right after the start they are still being connected (UI-076): the
+      // file does not wait for a keychain that is silent.
+      sources = await services.sourceManager.list().timeout(
+        const Duration(seconds: 5),
+      );
     } on Object catch (e) {
       debugPrint('Sources not read: $e');
     }
