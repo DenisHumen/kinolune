@@ -130,7 +130,7 @@ void main() {
       addTearDown(tester.view.reset);
       Widget? shown;
       StartScreen.arm(run: (w) => shown = w);
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
       await _load(tester);
       // Pixels of the screen, whatever the scale of the interface is. The moon
       // is 388 of the 480 pixels of its picture, on the boot screen 200 or 400.
