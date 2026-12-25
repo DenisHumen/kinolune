@@ -91,13 +91,20 @@ export function encodePng(w, h, px, ch, palette = null) {
 }
 
 /** 256 colours for one picture: k-means in the space of square roots, where the eye is even. */
-function toPalette(px) {
-  const eye = Uint8Array.from({ length: 256 }, (_, v) => Math.round(Math.sqrt(v / 255) * 80)); // steps nobody sees
-  const id = (i) => (eye[px[i]] << 14) | (eye[px[i + 1]] << 7) | eye[px[i + 2]];
+function toPalette(px, w) {
+  // Steps nobody sees, and a fixed fine grain between them: without it the quiet slopes of the
+  // dark glass turn into stripes on a large screen.
+  const N = 100, GRAIN = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const eye = Float32Array.from({ length: 256 }, (_, v) => Math.sqrt(v / 255) * N);
+  const id = (i) => {
+    const p = i / 3, g = (GRAIN[(Math.floor(p / w) % 4) * 4 + (p % w) % 4] + 0.5) / 16;
+    const q = (v) => (v < 3 ? 0 : Math.min(N, Math.floor(eye[v] + g)));
+    return (q(px[i]) << 14) | (q(px[i + 1]) << 7) | q(px[i + 2]);
+  };
   const count = new Map();
   for (let i = 0; i < px.length; i += 3) count.set(id(i), (count.get(id(i)) ?? 0) + 1);
   const keys = [...count.keys()].filter((k) => k).sort((a, b) => a - b);
-  const pts = keys.map((k) => [(k >> 14) / 80, ((k >> 7) & 127) / 80, (k & 127) / 80, Math.sqrt(count.get(k))]);
+  const pts = keys.map((k) => [(k >> 14) / N, ((k >> 7) & 127) / N, (k & 127) / N, Math.sqrt(count.get(k))]);
   const byLight = pts.map((_, i) => i).sort((a, b) => pts[a][1] - pts[b][1]);
   const c = Array.from({ length: 255 }, (_, i) => pts[byLight[Math.floor(((i + 0.5) / 255) * pts.length)]].slice(0, 3));
   const near = new Uint8Array(pts.length);
@@ -262,7 +269,7 @@ async function main() {
       const put = async (name, b) => { bytes += b.length; await writeFile(path.join(dir, name), b); };
       for (const [i, m] of keys.entries()) {
         const size = CANVAS * k, px = k === 1 ? dense[m] : await shot(m / DENSE, size, 32);
-        const [idx, pal] = k === 1 ? [px, null] : toPalette(px);
+        const [idx, pal] = k === 1 ? [px, null] : toPalette(px, size);
         await put(`moon-${two(i)}.png`, encodePng(size, size, idx, 3, pal));
       }
       await writeBars(k);

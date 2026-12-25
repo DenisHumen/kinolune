@@ -226,7 +226,7 @@ fun ask(words, count) {
   }
   if (words != global.asked) {
     global.asked = words;
-    write(note, words, high + 208 * scale, 0.72);
+    write(note, words, high + 218 * scale, 0.72);
   }
   most = 22; # more do not fit; the field stays full
   if (count > most) count = most;
