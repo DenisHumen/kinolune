@@ -15,6 +15,7 @@ distro/tests/branding.sh localhost/alpha-os:dev        # брендинг Kinolu
 distro/scripts/build-image.sh --desktop                # издание Desktop (DIST-042), см. distro/desktop/README.md
 distro/desktop/tests/session-test.sh                   # правила сеанса Desktop, секунды, без VM
 distro/desktop/tests/start-sound-test.sh               # звук при включении Desktop (DIST-045), секунды, ничего не слышно
+distro/tests/vm-start-sound.sh desktop                 # ~40 мин: звук при включении в QEMU, запись в файл и сдвиг относительно картинки (DIST-045)
 distro/tests/vm-desktop.sh                             # ~90 мин: Desktop с экраном: режим ТВ, переключение, падения, вход, обновление, три сломанных обновления
 distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → rollback → upgrade → digest-пин
 distro/tests/boot-splash.sh IMAGE                      # DIST-043: заставка в образе (тема, initramfs, параметры ядра), минута, без VM

@@ -4,7 +4,8 @@
 #   distro/tests/vm-start-sound.sh [desktop|server]   # ~40 min, needs what vm-greenboot.sh needs,
 #                                                     # numpy and Pillow; nothing is heard
 # Desktop:
-#  1. power on and a restart: played once, in step with the light on the moon (OFFSET_LIMIT, ms);
+#  1. played once at every start; in step with the light on the moon (OFFSET_LIMIT, ms) after
+#     power on and after a restart. The very first start of a new disk is slow: only once;
 #  2. after it WirePlumber has its outputs and the player of the app is heard;
 #  3. muted, or switched off: silence;
 #  4. the start is not slower than without the sound (START_LIMIT, seconds);
@@ -94,10 +95,13 @@ measure() {
         "${DISTRO_DIR}/desktop/rootfs/usr/share/kinolune-os/start-sound.wav" > "${OUT}/$1.json"
     log "$1: $(cat "${OUT}/$1.json") | $(said | grep -E "playing|silent" || echo "no word of it")"
 }
-heard() { # heard NAME: once, in step
-    local offset
+once() { # once NAME
     measure "$1"
     [[ "$(value "$1" played)" == 1 ]] || bad "$1: played $(value "$1" played) times"
+}
+heard() { # heard NAME: once, in step
+    local offset
+    once "$1"
     offset="$(value "$1" offset_ms)"
     [[ "${offset}" != none ]] || { bad "$1: no offset"; return 0; }
     ((${offset#-} <= OFFSET_LIMIT)) || bad "$1: ${offset} ms from the light, the limit is ${OFFSET_LIMIT} ms"
@@ -119,10 +123,13 @@ push "${IMAGE}"
 "${DISTRO_DIR}/scripts/make-disk.sh" "docker://${LOCAL_REPO}:sound" "${VM_REPO}:sound" "${DISK}" "${KEY}.pub"
 
 # --- 1. power on, a restart -----------------------------------------------------------------------
-VM_SCREEN=1920x1080 VM_SOUND="${CARD}" "${DISTRO_DIR}/scripts/run-vm.sh" "${DISK}"
-sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/1-power-on.npz" 60
-settled
-journal 1-power-on
+power_on() { # power_on NAME
+    VM_SCREEN=1920x1080 VM_SOUND="${CARD}" "${DISTRO_DIR}/scripts/run-vm.sh" "${DISK}"
+    sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/$1.npz" 60
+    settled
+    journal "$1"
+}
+power_on 1-power-on
 if [[ "${EDITION}" == server ]]; then
     vm "test ! -e /usr/share/kinolune-os/start-sound.wav && ! systemctl cat kinolune-start-sound.service" >/dev/null 2>&1 \
         || bad "the Server edition has the start sound"
@@ -133,7 +140,13 @@ if [[ "${EDITION}" == server ]]; then
     log "OK the Server edition is silent"
     exit 0
 fi
-heard 1-power-on
+once 1-power-on
+mv "${CARD}" "${OUT}/card-first.wav" # QEMU keeps its open file
+vm systemctl poweroff || true
+wait_for 90 "the machine is off" bash -c "! kill -0 $("${QEMU_EXEC_ARR[@]}" cat "${WORK_DIR}/qemu.pid")"
+stop_vm
+power_on 2-power-on-again
+heard 2-power-on-again
 start 2-restart
 heard 2-restart
 
@@ -153,24 +166,21 @@ sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/3-pipewire.npz" 10
 sound tone "${OUT}/3-pipewire.npz" "${CARD}" 1000 > "${OUT}/3-pipewire.json"
 log "a program through PipeWire: $(cat "${OUT}/3-pipewire.json")"
 python3 -c "import sys; sys.exit(float(sys.argv[1]) < 0.8)" "$(value 3-pipewire tone)" || bad "PipeWire is not heard after the start sound"
-# The app of TV mode itself opens the file, the way its release test does (PKG-021): the
-# launcher stands still, the app starts again under the same compositor. On a new machine the
-# first page is the greeting: "Skip" in the corner comes first.
+# The app of TV mode itself plays the file, the way its release test does (PKG-021), in the
+# session right after the start sound. On a new machine the first page is the greeting: "Skip"
+# in the corner comes first.
 scr() { python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" "$@"; }
 scr click 950 45
 sleep 6
-scr shot "${OUT}/3-skipped.png"
-vm "pkill -STOP -f kinolune-tv-ap[p]; pkill -x -u ${TV_USER} kinolune; sleep 2
-    systemd-run --quiet --user --machine=${TV_USER}@.host --unit=app-sound --setenv=KINOLUNE_SMOKE_PLAY=/run/tone.wav \
-        --setenv=GDK_BACKEND=wayland /usr/bin/kinolune --tv" || bad "the app did not start"
-sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/3-app.npz" 30
+vm "cp /run/tone.wav /var/tmp/tone.wav && chmod 644 /var/tmp/tone.wav && restorecon /var/tmp/tone.wav
+    echo 'export KINOLUNE_SMOKE_PLAY=/var/tmp/tone.wav' > /etc/profile.d/kinolune-smoke.sh"
+start 3-app
+once 3-app
 scr shot "${OUT}/3-app.png"
-sound tone "${OUT}/3-app.npz" "${CARD}" 1000 > "${OUT}/3-app.json"
-log "the player of the app: $(cat "${OUT}/3-app.json")"
-vm "journalctl -b _UID=1000 --no-pager -o short-monotonic | tail -120" > "${OUT}/3-app.journal" || true
-us "wpctl status" > "${OUT}/3-app-wpctl.txt" || true
-grep -q "KINOLUNE_SMOKE_PLAY open" "${OUT}/3-app.journal" || bad "the app did not open the file"
-python3 -c "import sys; sys.exit(float(sys.argv[1]) < 0.8)" "$(value 3-app tone)" || bad "the app is not heard after the start sound"
+sound tone "${OUT}/3-app.npz" "${CARD}" 1000 > "${OUT}/3-app-tone.json"
+log "the player of the app after the start sound: $(cat "${OUT}/3-app-tone.json")"
+python3 -c "import sys; sys.exit(float(sys.argv[1]) < 0.8)" "$(value 3-app-tone tone)" || bad "the app is not heard after the start sound"
+vm "tr '\\0' '\\n' < /proc/\$(pgrep -xo -u ${TV_USER} kinolune)/environ | grep SMOKE; rm /etc/profile.d/kinolune-smoke.sh" >&2 || bad "the variable did not reach the app"
 
 # --- 3. muted, switched off ---------------------------------------------------------------------------
 us "wpctl set-mute @DEFAULT_AUDIO_SINK@ 1" || bad "wpctl set-mute"

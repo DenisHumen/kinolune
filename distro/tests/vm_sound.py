@@ -33,8 +33,9 @@ RATE = 48000
 FRAME = 4  # bytes: two channels, 16 bits
 SMALL = 64  # the moon is compared at this size
 LOOP = 8.0
-# When the sound should begin on the clock of the picture (LIGHTS of kinolune-start-sound-play).
-LIGHTS = (0.40, 3.55, 4.00)
+# When the sound may begin on the clock of the picture (LIGHTS of kinolune-start-sound-play):
+# the light being born takes half a second and then rests, the other two are moments.
+LIGHTS = ((0.40, 0.90), (3.55, 3.55), (4.00, 4.00))
 
 
 def moon(path: str) -> np.ndarray:
@@ -196,9 +197,9 @@ def main() -> int:
             result["likeness"] = round(found[0][1], 3)
             if zero:
                 begin = (begin_at - zero[0]) % LOOP
-                light = min(LIGHTS, key=lambda v: abs(begin - v))
+                light = min((min(max(begin, a), b) for a, b in LIGHTS), key=lambda v: abs(begin - v))
                 result["begins_at_s"] = round(begin, 2)
-                result["light_s"] = light
+                result["light_s"] = round(light, 2)
                 result["offset_ms"] = round((begin - light) * 1000)
     print(json.dumps(result))
     return 0

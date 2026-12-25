@@ -206,12 +206,12 @@ lead() { # lead UPTIME MS WHAT: plymouthd began at 1.00 s, the picture at 1.20 s
     plays "$3" "after $2 ms"
     stream "$2" "$3"
 }
-lead 1.25 350 "the light is about to be born: wait for it"
+lead 1.25 250 "the light is about to be born: wait for it"
 lead 1.50 200 "the light is born now"
-lead 3.75 1000 "wait for the light to flood the moon"
-lead 4.60 600 "wait for the flash in the play button"
+lead 3.75 900 "wait for the light to flood the moon"
+lead 4.60 500 "wait for the flash in the play button"
 lead 2.20 200 "the light is too far away: begin at once"
-lead 8.80 800 "the light of the next round"
+lead 8.80 700 "the light of the next round"
 machine; rm "${R}/proc/412/comm"
 plays "without a picture" "after 200 ms, picture none"
 machine; at 5.00; rmdir "${R}/sys/firmware/efi"
@@ -220,7 +220,7 @@ machine; at 5.00; rmdir "${R}/sys/firmware/efi"; mkdir -p "${R}/dev/dri"; : > "$
 PATH="${OLD_PATH}" sleep 1.7
 plays "BIOS: the picture is as old as the screen" "picture 1"
 age="$(sed -n 's/.*picture \([0-9]*\) ms old/\1/p' "${T}/out")"
-((age >= 1450 && age < 2400)) || fail "BIOS: ${age} ms"
+((age >= 1650 && age < 2600)) || fail "BIOS: ${age} ms"
 
 # --- the file ---
 python3 - "${WAV}" << 'PY' || fail "the sound file"
