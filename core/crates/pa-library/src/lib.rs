@@ -40,6 +40,7 @@ pub mod labels;
 pub mod lists;
 mod migrations;
 pub mod music;
+pub mod nested_sources;
 pub mod personal;
 pub mod profiles;
 pub mod progress;

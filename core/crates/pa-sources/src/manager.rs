@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use pa_library::nested_sources::owe_outer_scans;
 use pa_library::rusqlite::{Connection, OptionalExtension, Row, params};
 use pa_secrets::{SecretKey, SecretStore, SecretString};
 
@@ -353,6 +354,7 @@ impl SourceManager {
             s.name = non_empty(name, "name")?;
         }
         let old_uri = s.uri.clone();
+        let in_library = s.enabled && s.scan_into_library;
         if let Some(address) = &update.address {
             s.uri = address::normalize(kind, address)?;
         }
@@ -411,6 +413,12 @@ impl SourceManager {
         if let (Some(key), Some(p)) = (&credential_ref, set) {
             self.secrets.set(&SecretKey::new(key.clone())?, p)?;
         }
+        if kind == SourceKind::Local
+            && (s.uri != old_uri || in_library != (s.enabled && s.scan_into_library))
+        {
+            owe_outer_scans(&tx, &old_uri)?;
+            owe_outer_scans(&tx, &s.uri)?;
+        }
         tx.commit()?;
         drop(conn);
         // The row no longer points at the old secret; a failure here only
@@ -429,6 +437,9 @@ impl SourceManager {
         let mut conn = self.lock();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM sources WHERE id = ?1", [id])?;
+        if stored.source.kind == SourceKind::Local {
+            owe_outer_scans(&tx, &stored.source.uri)?;
+        }
         if let Some(key) = &stored.credential_ref {
             self.secrets.delete(&SecretKey::new(key.clone())?)?;
             crate::kinolune::forget(key);
