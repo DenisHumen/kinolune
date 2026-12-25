@@ -43,6 +43,7 @@ import '../flavor.dart';
 import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
 import '../platform/form_factor.dart';
 import '../integration/library.dart';
+import '../integration/player.dart' show AppleEngine;
 import '../l10n/l10n.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_flows.dart';
@@ -1090,7 +1091,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         advanced: true,
         terms: [l.filesStorageTitle, l.filesStorageHint],
       ),
-    if (services.achievements.available)
+    if (ExperimentalSettingsSection.offered(services))
       _Entry(
         SettingsGroup.about,
         const ExperimentalSettingsSection(),
@@ -1098,7 +1099,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         terms: [
           l.settingsExperimentalTitle,
           l.settingsExperimentalSubtitle,
-          l.achievementsTitle,
+          if (services.achievements.available) l.achievementsTitle,
+          if (AppleEngine.available.value) l.settingsExperimentalAppleEngine,
         ],
       ),
     _Entry(

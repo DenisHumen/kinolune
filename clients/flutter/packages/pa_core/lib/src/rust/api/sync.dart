@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `app_events`, `app_item_id`, `catalog_error`, `cloud_changed`, `found_family`, `io`, `key`, `ms`, `name_of`, `of`, `of`, `parts`, `quick_pull`, `remote`, `setup_sources`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CatalogSync`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `chat_hello`, `chat_news`, `chat_receive`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `restate`, `restored_at`, `set_seal_key`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `ack`, `apply`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `chat_hello`, `chat_news`, `chat_receive`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `disable`, `enable`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `pending`, `restate`, `restored_at`, `set_seal_key`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>>
 abstract class CoreSync implements RustOpaqueInterface {
@@ -128,6 +128,20 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// Whether sync runs.
   bool isRunning();
 
+  /// The film or episode of this library that another device named by its
+  /// keys (EXT-005); `None` when it is not here, its file is missing or
+  /// the active profile may not see it.
+  Future<String?> itemByKeys({
+    required String key,
+    required List<String> aliases,
+  });
+
+  /// The synced key and the aliases of a film or an episode (EXT-005):
+  /// another device finds its own copy by them ([`Self::item_by_keys`]).
+  /// `None`: a show, a track, a Twitch video, or no key yet (the file is
+  /// not fingerprinted).
+  Future<CoreItemKeys?> itemKeys({required String itemId});
+
   /// Joins the family of the device that shows `input`: a scanned QR
   /// code or the typed 6-digit code. Returns that device.
   Future<CoreSyncDevice> join({required String input});
@@ -160,6 +174,10 @@ abstract class CoreSync implements RustOpaqueInterface {
 
   /// A trusted device (SYNC-015): new devices asking to join now.
   Future<List<CoreJoinRequest>> joinRequests();
+
+  /// Changes when the library file is made anew (EXT-005): whoever keeps
+  /// item ids outside the app drops them then.
+  Future<String> libraryId();
 
   /// Hands music to the device `to` (MUS-015): with `queue` (the app's
   /// queue JSON, sealed with the family key) a push — `to` plays it and
@@ -538,6 +556,28 @@ enum CoreInputField {
 
   /// Digits only.
   pin,
+}
+
+/// How the devices of a family name one film or episode (EXT-005).
+class CoreItemKeys {
+  /// The key progress is synced under (`tmdb:movie:1`, `file:...`).
+  final String key;
+
+  /// Its other keys, best first.
+  final List<String> aliases;
+
+  const CoreItemKeys({required this.key, required this.aliases});
+
+  @override
+  int get hashCode => key.hashCode ^ aliases.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreItemKeys &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          aliases == other.aliases;
 }
 
 /// This new device's open request to join (SYNC-015).

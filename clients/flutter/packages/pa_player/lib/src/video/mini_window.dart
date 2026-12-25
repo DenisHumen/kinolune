@@ -77,6 +77,8 @@ class _MiniWindowControlsState extends State<_MiniWindowControls> {
         child: AnimatedOpacity(
           opacity: _inside || notice != null ? 1 : 0,
           duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
+          // A screen reader has no mouse to bring them up with (BUG-356).
+          alwaysIncludeSemantics: true,
           child: ColoredBox(
             color: const Color(0x66000000),
             child: Padding(

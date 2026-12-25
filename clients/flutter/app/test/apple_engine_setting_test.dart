@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/screens/experimental_settings.dart';
+import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:material_ui/material_ui.dart';
@@ -81,4 +82,35 @@ void main() {
     expect(prefs.values[Preferences.appleEngine], isNull);
     await end(t);
   });
+
+  for (final there in [true, false]) {
+    testWidgets('BUG-350: in Settings without achievements: $there', (t) async {
+      setSurface(t, const Size(1280, 900));
+      await native(t, there: there);
+      final s = await demoServices(
+        preferences: MemoryPreferences()
+          ..values[Preferences.profilesPickerOnStart] = 'false',
+        engineFactory: ({bool video = true}) => FakePlayerEngine(),
+      );
+      expect(s.achievements.available, isFalse);
+      await t.pumpWidget(testApp(s));
+      await settle(t);
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: SettingsScreen()),
+            ),
+          );
+      await settle(t);
+      await openSettingsGroup(t, 'about');
+      await openAdvancedSettings(t);
+      expect(await revealInSettings(t, find.byKey(key)), there);
+      expect(
+        find.byKey(const ValueKey('settings-experimental-achievements')),
+        findsNothing,
+      );
+      await end(t);
+    });
+  }
 }
