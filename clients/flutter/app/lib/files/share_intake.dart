@@ -21,14 +21,21 @@ class ShareIntake {
   final MethodChannel channel;
   bool _disposed = false;
 
+  /// Whose handler the channel has now. On a profile switch the new shell
+  /// starts before the old one is disposed (BUG-271, as in `LaunchLinks`).
+  static ShareIntake? _current;
+
   /// Listens for shares and takes one that started the app.
   Future<void> start() async {
+    _current = this;
     channel.setMethodCallHandler(_onCall);
     try {
       final first = await channel.invokeListMethod<String>('take');
-      if (first != null && first.isNotEmpty && !_disposed) {
-        unawaited(onShared(first));
-      }
+      if (first == null || first.isEmpty) return;
+      // The system has given them away: when this shell went away meanwhile,
+      // the next one gets them.
+      final to = _disposed ? _current : this;
+      if (to != null) unawaited(to.onShared(first));
     } on MissingPluginException {
       return;
     } on PlatformException catch (e) {
@@ -50,6 +57,8 @@ class ShareIntake {
 
   void dispose() {
     _disposed = true;
+    if (!identical(_current, this)) return;
+    _current = null;
     channel.setMethodCallHandler(null);
   }
 }

@@ -722,6 +722,57 @@ void main() {
     intake.dispose();
   });
 
+  // BUG-271: on a profile switch the new shell listens before the old one is
+  // disposed, and the old one took the channel away with it.
+  test('a share after a profile switch reaches the new shell', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('test/share-switch');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final takes = <Completer<List<String>>>[];
+    messenger.setMockMethodCallHandler(channel, (call) {
+      takes.add(Completer());
+      return takes.last.future;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final before = <List<String>>[];
+    final after = <List<String>>[];
+    final old = ShareIntake(
+      channel: channel,
+      onShared: (p) async => before.add(p),
+    );
+    final next = ShareIntake(
+      channel: channel,
+      onShared: (p) async => after.add(p),
+    );
+    final oldStarted = old.start();
+    final nextStarted = next.start();
+    old.dispose();
+    // What the old one asked for comes only now: not lost either.
+    takes[0].complete(['/cache/shared/1/a.mp4']);
+    takes[1].complete([]);
+    await Future.wait([oldStarted, nextStarted]);
+    expect(after, [
+      ['/cache/shared/1/a.mp4'],
+    ]);
+
+    Object? reply;
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('shared', ['/cache/shared/2/b.mp4']),
+      ),
+      (data) {
+        if (data == null) return;
+        reply = const StandardMethodCodec().decodeEnvelope(data);
+      },
+    );
+    expect(reply, isTrue);
+    expect(after.last, ['/cache/shared/2/b.mp4']);
+    expect(before, isEmpty);
+    next.dispose();
+  });
+
   // BUG-096: on iOS the app's folder in «Files» (`Documents`) is the device
   // folder, and «Личное» gets its folder there at start — also when empty,
   // so «Files» shows the app's folder; elsewhere nothing is made at start.

@@ -44,6 +44,7 @@ import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
 import 'platform/outside_start.dart' show RootRoutes;
 import 'platform/reduce_motion.dart';
+import 'platform/session_cover.dart';
 import 'platform/system_bars.dart';
 import 'platform/system_index.dart';
 import 'platform/system_shortcuts.dart';
@@ -163,6 +164,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// the demo.
   late final TitleHandoff _titleHandoff = TitleHandoff(widget.services);
 
+  /// BUG-267: the lock screen of a phone is seen without the app's PIN.
+  late final SessionCover _sessionCover = SessionCover(
+    widget.services.profileControl,
+  );
+
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
   DateTime? _hiddenAt;
@@ -205,6 +211,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     usePlayerCovers();
     _lifecycle;
     _noticeFeeds.start();
+    _sessionCover.start();
     _continueWidget.start().ignore();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
@@ -378,6 +385,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   void dispose() {
     NotificationTaps.instance.unlisten(_onNotificationTap);
     _noticeFeeds.dispose();
+    _sessionCover.dispose();
     _continueWidget.dispose();
     _systemIndex.dispose();
     _titleHandoff.dispose();

@@ -13,9 +13,10 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/branding.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
 import 'package:kinolune/integration/player.dart'
-    show PlayRequest, PlayerScreen;
+    show PlayRequest, PlayerScreen, SystemMediaSession;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -280,6 +281,23 @@ void main() {
     await settle(t, 2);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+  // BUG-267: App Lock is off here. The phone locks, the library with it, and
+  // no frame comes that would take the player and its card away.
+  testWidgets('the system never has the name of a video behind a lock', (
+    t,
+  ) async {
+    final personal = await openFamily(t);
+    final sea = (await personal.videos(1))
+        .firstWhere((v) => v.title == 'Море 2025');
+    await t.tap(_key('personal-continue-${sea.fileId}'));
+    await settle(t, 6);
+    final playing = SystemMediaSession.instance.active!;
+    expect(playing.info!.title, sea.title);
+    expect(playing.info!.outsideName, kAppName);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  }, variant: TargetPlatformVariant.all());
+
   testWidgets('the sheet of a video closes when its library locks', (t) async {
     final personal = await openFamily(t);
     final sea = (await personal.videos(1))
@@ -309,6 +327,9 @@ void main() {
     await personal.lockAll();
     await settle(t, 6);
     expect(find.byType(PlayerScreen), findsOneWidget);
+    final playing = SystemMediaSession.instance.active!.info!;
+    expect(playing.title, video.title);
+    expect(playing.outsideName, isNull);
   });
 
   testWidgets('a video that cannot be played says why, then offers the '

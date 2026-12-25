@@ -36,6 +36,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaEdgeLight, PaMotion, PaSpectralEdge;
 
+import '../branding.dart';
 import '../files/personal_files.dart';
 import '../files/uploads_panel.dart';
 import '../files/web_upload_screen.dart';
@@ -862,6 +863,9 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         title: v.title,
         durationMs: v.durationMs,
         startPositionMs: personalResumeMs(v),
+        // BUG-267: the lock screen shows it before the player is gone, and
+        // the media panel of a computer shows it to anyone.
+        outsideName: _library.lock == PersonalLock.none ? null : kAppName,
       ),
       // UI-033: the position stays in this library — no shared
       // "Continue", no Watch Next, no sync.
