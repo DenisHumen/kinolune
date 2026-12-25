@@ -13,7 +13,7 @@ import '../services/app_services.dart';
 import '../sources/server_admin.dart';
 import '../sources/source_manager.dart';
 import '../widgets/calm_error.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
 import 'server_setup_screen.dart' show serverErrorText;
 
 /// `https://host:port` of a stored address: the key of [ServerSessions].
@@ -33,8 +33,9 @@ Future<ServerSession?> ownerSession(
   final kept = services.serverSessions.of(serverSessionAddress(server.address));
   if (kept != null) return kept;
   if (services.serverSetup == null) return null;
-  return showKDialog<ServerSession>(
+  return showKForm<ServerSession>(
     context: context,
+    maxWidth: 460,
     builder: (_) => _OwnerDialog(server: server),
   );
 }
@@ -89,55 +90,46 @@ class _OwnerDialogState extends State<_OwnerDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
+    return FormWindow(
       key: const ValueKey('server-owner'),
-      title: Text(l.serverManageSignInTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l.serverManageSignInBody),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('server-owner-user'),
-              controller: _user,
-              enabled: !_busy,
-              autocorrect: false,
-              decoration: InputDecoration(labelText: l.serverSetupOwnerName),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('server-owner-password'),
-              controller: _password,
-              enabled: !_busy,
-              autofocus: true,
-              obscureText: true,
-              decoration: InputDecoration(labelText: l.serverSetupPassword),
-              onSubmitted: (_) => _busy ? null : unawaited(_signIn()),
-            ),
-            if (_error case final e?)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: CalmErrorText(
-                  e,
-                  textKey: const ValueKey('server-owner-error'),
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-          ],
-        ),
+      title: l.serverManageSignInTitle,
+      lead: l.serverManageSignInBody,
+      locked: _busy,
+      main: FormAction(
+        key: const ValueKey('server-owner-sign-in'),
+        icon: Icons.login_rounded,
+        label: l.serverManageSignIn,
+        busy: _busy,
+        onPressed: _signIn,
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
+      children: [
+        KField(
+          fieldKey: const ValueKey('server-owner-user'),
+          label: l.serverSetupOwnerName,
+          controller: _user,
+          enabled: !_busy,
         ),
-        FilledButton(
-          key: const ValueKey('server-owner-sign-in'),
-          onPressed: _busy ? null : _signIn,
-          child: Text(l.serverManageSignIn),
+        KField(
+          fieldKey: const ValueKey('server-owner-password'),
+          label: l.serverSetupPassword,
+          controller: _password,
+          enabled: !_busy,
+          autofocus: true,
+          secret: true,
+          textInputAction: TextInputAction.done,
+          gap: 4,
+          onSubmitted: (_) => _busy ? null : unawaited(_signIn()),
         ),
+        if (_error case final e?) ...[
+          const SizedBox(height: 12),
+          FormTrouble(
+            child: CalmErrorText(
+              e,
+              textKey: const ValueKey('server-owner-error'),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        ],
       ],
     );
   }

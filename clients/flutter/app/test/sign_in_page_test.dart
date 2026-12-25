@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// DSN-054: signing in, the page — the ways in and which of them can be
+// pressed, the brands' rules that can be checked, what goes wrong and how
+// it is said, the code, the remote, screen readers and large text.
+//   flutter test test/sign_in_page_test.dart
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart' show SvgPicture;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/account_entry.dart';
+import 'package:kinolune/account/account_screen.dart';
+import 'package:kinolune/account/sign_in_button.dart';
+import 'package:kinolune/account/sign_in_ways.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
+import 'package:kinolune/widgets/moon.dart';
+import 'package:kinolune/widgets/qr_code.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/sign_in_backend.dart';
+import 'support/test_app.dart';
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+Future<void> _open(
+  WidgetTester t,
+  AccountController c, {
+  FormFactor ff = FormFactor.phone,
+  Size size = const Size(390, 844),
+  double scale = 1,
+  List<Uri>? opened,
+}) async {
+  setSurface(t, size);
+  t.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+  final s = await demoServices();
+  await s.setLocale(const Locale('en'));
+  await t.pumpWidget(testApp(s, formFactor: ff));
+  await settle(t, 10);
+  t
+      .state<NavigatorState>(find.byType(Navigator).first)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) => AccountScreen(
+            controller: c,
+            openUrl: (u) async {
+              opened?.add(u);
+              return true;
+            },
+          ),
+        ),
+      );
+  await settle(t, 12);
+}
+
+Future<void> _press(WidgetTester t, String key) async {
+  await t.ensureVisible(_key(key));
+  await settle(t, 3);
+  await t.tap(_key(key));
+  await settle(t, 6);
+}
+
+Future<void> _end(WidgetTester t, AccountController c) async {
+  c.cancelSignIn();
+  await t.pump(const Duration(seconds: 6));
+  await t.pumpWidget(const SizedBox());
+  await settle(t, 2);
+}
+
+bool _focusIn(String key) {
+  final at = FocusManager.instance.primaryFocus?.context;
+  if (at == null) return false;
+  var found = false;
+  at.visitAncestorElements((e) {
+    found = e.widget.key == ValueKey(key);
+    return !found;
+  });
+  return found;
+}
+
+void main() {
+  // Real letters: the widths of the buttons are part of what is checked.
+  setUpAll(loadAppFonts);
+  setUp(
+    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (_) async => null),
+  );
+  tearDown(() {
+    SignInMarks.debugDraw = null;
+    debugKinolunePlusLaunched = null;
+  });
+
+  testWidgets('Google works, Apple is «Soon» and cannot be pressed', (t) async {
+    final b = SignInBackend();
+    final c = signInController(b);
+    await _open(t, c);
+    final google = _key('account-sign-in-google');
+    final apple = _key('account-sign-in-apple');
+    expect(find.descendant(of: apple, matching: find.text('Soon')), findsOne);
+    expect(
+      find.descendant(of: google, matching: find.text('Soon')),
+      findsNothing,
+    );
+    // Equal prominence: the same size, one under the other.
+    expect(t.getSize(apple), t.getSize(google));
+    expect(t.getTopLeft(apple).dx, t.getTopLeft(google).dx);
+    await t.tap(apple);
+    await settle(t, 4);
+    expect(b.calls, isEmpty);
+    expect(c.phase, AccountPhase.signedOut);
+    await _end(t, c);
+  });
+
+  testWidgets('Apple becomes a button by itself, equal to Google', (t) async {
+    final b = SignInBackend(offered: AccountProvider.values.toSet());
+    final c = signInController(b);
+    await _open(t, c);
+    expect(find.text('Soon'), findsNothing);
+    expect(
+      t.getSize(_key('account-sign-in-apple')),
+      t.getSize(_key('account-sign-in-google')),
+    );
+    await _press(t, 'account-sign-in-apple');
+    expect(b.calls, ['start apple']);
+    await _end(t, c);
+  });
+
+  testWidgets('screen readers: two buttons, one of them dimmed', (t) async {
+    final semantics = t.ensureSemantics();
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    expect(
+      t.getSemantics(find.bySemanticsLabel('Sign in with Google')),
+      isSemantics(isButton: true, hasTapAction: true),
+    );
+    expect(
+      t.getSemantics(
+        find.bySemanticsLabel(RegExp(r'^Sign in with Apple\. Soon')),
+      ),
+      isSemantics(
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        hasTapAction: false,
+      ),
+    );
+    semantics.dispose();
+    await _end(t, c);
+  });
+
+  testWidgets('without a file of the brand there is no mark', (t) async {
+    // Nothing that imitates one: the button has its words only.
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    expect(find.byIcon(Icons.apple), findsNothing);
+    expect(find.byIcon(Icons.g_mobiledata), findsNothing);
+    await _end(t, c);
+  });
+
+  for (final time in ['first', 'second']) {
+    testWidgets('the official mark of Google is there, the $time time', (
+      t,
+    ) async {
+      final c = signInController(SignInBackend());
+      await _open(t, c);
+      final mark = find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == SignInMarks.google,
+      );
+      expect(mark, findsOneWidget);
+      expect(
+        find.byType(SvgPicture),
+        findsNothing,
+        reason: 'none of Apple yet',
+      );
+      await _end(t, c);
+    });
+  }
+
+  test('assets/signin holds only the official files', () {
+    final names = [
+      for (final f in Directory('assets/signin').listSync())
+        f.uri.pathSegments.last,
+    ];
+    expect(
+      {
+        'README.md',
+        for (final f in SignInMarks.all) f.split('/').last,
+      }.containsAll(names),
+      isTrue,
+      reason: '$names',
+    );
+  });
+
+  // The files of the brands are not here yet: a plain box as tall and wide
+  // as each of them stands in for it.
+  Widget box(String file) => SizedBox.fromSize(
+    size: file == SignInMarks.google ? const Size(20, 20) : const Size(56, 56),
+    child: const ColoredBox(color: Color(0xFF808080)),
+  );
+
+  for (final (name, ff, size) in const [
+    ('a phone', FormFactor.phone, Size(390, 844)),
+    ('a narrow phone', FormFactor.phone, Size(320, 640)),
+    ('a TV', FormFactor.tv, Size(960, 540)),
+  ]) {
+    testWidgets('the marks keep the rules of the brands: $name', (t) async {
+      SignInMarks.debugDraw = box;
+      final c = signInController(SignInBackend());
+      await _open(t, c, ff: ff, size: size);
+      // The button under the remote stands forward: measured at rest.
+      if (ff == FormFactor.tv) {
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        await settle(t, 20);
+      }
+      Rect at(String k) => t.getRect(_key(k));
+      final google = at('account-sign-in-google');
+      final g = t.getRect(find.byKey(const ValueKey(AccountProvider.google)));
+      final a = t.getRect(find.byKey(const ValueKey(AccountProvider.apple)));
+      final words = t.getRect(find.text('Sign in with Google'));
+      final appleWords = t.getRect(find.text('Sign in with Apple'));
+      // Google: 12 before its mark, 10 after it.
+      expect(g.left - google.left, moreOrLessEquals(12, epsilon: 1.5));
+      expect(words.left - g.right, moreOrLessEquals(10, epsilon: 1.5));
+      // Apple: the file is as tall as the button.
+      expect(a.height, moreOrLessEquals(google.height, epsilon: .5));
+      // One line for the marks, one for the words, one size.
+      expect(a.center.dx, moreOrLessEquals(g.center.dx, epsilon: .5));
+      expect(appleWords.left, moreOrLessEquals(words.left, epsilon: .5));
+      double font(String s) => t.widget<Text>(find.text(s)).style!.fontSize!;
+      expect(font('Sign in with Apple'), font('Sign in with Google'));
+      expect(font('Sign in with Apple'), greaterThan(google.height * .33));
+      expect(find.byType(Opacity).hitTestable(), findsNothing);
+      await _end(t, c);
+    });
+  }
+
+  test('the logo is the white one on the dark capsule', () {
+    const soon = SignInWay(AccountProvider.apple, SignInWayState.soon);
+    const ready = SignInWay(AccountProvider.apple, SignInWayState.ready);
+    expect(SignInMarks.of(soon), SignInMarks.appleWhite);
+    expect(SignInMarks.of(ready), SignInMarks.appleBlack);
+  });
+
+  testWidgets('nothing is promised that cannot be had yet', (t) async {
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    expect(find.textContaining('subscription comes later'), findsOne);
+    expect(_key('account-privacy'), findsOne);
+    expect(_key('account-terms'), findsNothing);
+    debugKinolunePlusLaunched = true;
+    await _press(t, 'account-sign-in-google');
+    await _press(t, 'account-cancel-sign-in');
+    expect(find.textContaining('subscription comes later'), findsNothing);
+    await _end(t, c);
+  });
+
+  testWidgets('«Continue without an account» leaves the page', (t) async {
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    await _press(t, 'account-skip');
+    await settle(t, 12);
+    expect(find.byType(AccountScreen), findsNothing);
+    await _end(t, c);
+  });
+
+  testWidgets('while the page is being opened nothing else is pressed', (
+    t,
+  ) async {
+    final b = SignInBackend()..gate = Completer();
+    final c = signInController(b);
+    await _open(t, c);
+    await _press(t, 'account-sign-in-google');
+    expect(t.widget<SignInButton>(_key('account-sign-in-google')).busy, isTrue);
+    await t.tap(_key('account-sign-in-google'));
+    await settle(t, 3);
+    expect(b.calls, ['start google']);
+    b.gate!.complete();
+    await settle(t, 6);
+    expect(_key('account-waiting'), findsOne);
+    await _end(t, c);
+  });
+
+  for (final (code, words) in [
+    ('network', 'No connection to the account service'),
+    ('denied', 'Sign-in was cancelled'),
+    ('expired', null),
+    ('server', null),
+    ('rate_limited', null),
+    ('provider_disabled', null),
+  ]) {
+    testWidgets('$code is said on the page, the buttons try again', (t) async {
+      final semantics = t.ensureSemantics();
+      final b = SignInBackend(startError: code);
+      final c = signInController(b);
+      await _open(t, c);
+      await _press(t, 'account-sign-in-google');
+      final error = _key('account-sign-in-error');
+      expect(error, findsOne);
+      expect(find.byType(SnackBar), findsNothing);
+      if (words != null) expect(find.text(words), findsOne);
+      expect(t.getSemantics(error), isSemantics(isLiveRegion: true));
+      b.startError = null;
+      await _press(t, 'account-sign-in-google');
+      expect(error, findsNothing);
+      expect(_key('account-waiting'), findsOne);
+      semantics.dispose();
+      await _end(t, c);
+    });
+  }
+
+  testWidgets('a phone: the code goes along, then the page can be opened '
+      'again', (t) async {
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final opened = <Uri>[];
+    final c = signInController(SignInBackend());
+    await _open(t, c, opened: opened);
+    await _press(t, 'account-sign-in-google');
+    expect(opened, isEmpty);
+    expect(find.byType(QrCodeView), findsNothing);
+    expect(find.text('Copy the code and open the page'), findsOne);
+    await _press(t, 'account-open-browser');
+    expect(copied, 'BCDF-GHJK');
+    expect(opened, hasLength(1));
+    expect(find.text('Open the page again'), findsOne);
+    await _end(t, c);
+  });
+
+  testWidgets('a computer opens the page at once and has the QR code', (
+    t,
+  ) async {
+    final opened = <Uri>[];
+    final c = signInController(SignInBackend());
+    await _open(
+      t,
+      c,
+      ff: FormFactor.desktop,
+      size: const Size(1280, 800),
+      opened: opened,
+    );
+    await _press(t, 'account-sign-in-google');
+    expect(opened, hasLength(1));
+    expect(find.byType(QrCodeView), findsOne);
+    // The code is the largest thing said on the page.
+    final code = t.getSize(find.text('BCDF-GHJK')).height;
+    expect(
+      code,
+      greaterThan(
+        t
+                .widget<Text>(
+                  find.text('Enter the code in\u00a0the\u00a0browser'),
+                )
+                .style!
+                .fontSize! *
+            1.2,
+      ),
+    );
+    await _end(t, c);
+  });
+
+  testWidgets('no net while waiting: said quietly, the code stays', (t) async {
+    final b = SignInBackend();
+    final c = signInController(b);
+    await _open(t, c);
+    await _press(t, 'account-sign-in-google');
+    expect(find.text('Waiting for you to sign in…'), findsNothing);
+    await _press(t, 'account-open-browser');
+    expect(find.text('Waiting for you to sign in…'), findsOne);
+    b.pollError = 'network';
+    await t.pump(const Duration(seconds: 3));
+    await settle(t, 3);
+    expect(c.reconnecting, isTrue);
+    expect(find.textContaining('Still trying'), findsOne);
+    expect(find.text('BCDF-GHJK'), findsOne);
+    expect(find.text('Open the page again'), findsOne);
+    b
+      ..pollError = null
+      ..done = true;
+    await t.pump(const Duration(seconds: 30));
+    await settle(t, 6);
+    expect(_key('account-signed-in'), findsOne);
+    await _end(t, c);
+  });
+
+  testWidgets('one moon travels from the ways in to the code', (t) async {
+    final c = signInController(SignInBackend());
+    await _open(t, c);
+    final state = t.state(find.byType(MoonFlight));
+    await _press(t, 'account-sign-in-google');
+    expect(t.state(find.byType(MoonFlight)), same(state));
+    await _end(t, c);
+  });
+
+  testWidgets('the remote: Google first, past Apple to the way on; the code '
+      'is entered on a phone', (t) async {
+    final opened = <Uri>[];
+    final c = signInController(SignInBackend());
+    await _open(
+      t,
+      c,
+      ff: FormFactor.tv,
+      size: const Size(960, 540),
+      opened: opened,
+    );
+    expect(_focusIn('account-sign-in-google'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    await settle(t, 3);
+    expect(_focusIn('account-skip'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    await settle(t, 3);
+    expect(_focusIn('account-sign-in-google'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 8);
+    expect(opened, isEmpty);
+    expect(find.byType(QrCodeView), findsOne);
+    expect(find.text('Sign in on your phone'), findsOne);
+    expect(find.text('Enter the code in\u00a0the\u00a0browser'), findsNothing);
+    expect(find.text('2'), findsOne);
+    expect(_focusIn('account-cancel-sign-in'), isTrue);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 8);
+    expect(_key('account-signed-out'), findsOne);
+    expect(_focusIn('account-sign-in-google'), isTrue);
+    await _end(t, c);
+  });
+
+  testWidgets('a TV without a browser does not offer one', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final c = signInController(SignInBackend());
+      await _open(t, c, ff: FormFactor.tv, size: const Size(960, 540));
+      await _press(t, 'account-sign-in-google');
+      expect(_key('account-waiting'), findsOne);
+      expect(_key('account-open-browser'), findsNothing);
+      await _end(t, c);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  for (final (name, ff, size, scale) in const [
+    ('a narrow phone, text 200 %', FormFactor.phone, Size(320, 640), 2.0),
+    ('a phone on its side, 130 %', FormFactor.phone, Size(844, 390), 1.3),
+    ('a small window, 150 %', FormFactor.desktop, Size(700, 500), 1.5),
+    ('a TV, 150 %', FormFactor.tv, Size(960, 540), 1.5),
+  ]) {
+    testWidgets('large text fits: $name', (t) async {
+      final c = signInController(SignInBackend());
+      await _open(t, c, ff: ff, size: size, scale: scale);
+      expect(t.takeException(), isNull);
+      await _press(t, 'account-sign-in-google');
+      expect(t.takeException(), isNull);
+      // Never broken in two.
+      final code = find.text('BCDF-GHJK');
+      expect(code, findsOne);
+      expect(t.getRect(code).left, greaterThanOrEqualTo(0));
+      expect(t.getRect(code).right, lessThanOrEqualTo(size.width));
+      await t.ensureVisible(_key('account-cancel-sign-in'));
+      await settle(t, 3);
+      await _end(t, c);
+    });
+  }
+
+  group('where one finds it', () {
+    Future<void> lastStep(WidgetTester t, VoidCallback onFinish) async {
+      setSurface(t, const Size(390, 844));
+      final s = await demoServices();
+      await s.setLocale(const Locale('en'));
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.phone));
+      await settle(t, 10);
+      t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => OnboardingScreen(
+                onFinish: onFinish,
+                initialStep: OnboardingStep.done,
+              ),
+            ),
+          );
+      await settle(t, 40);
+    }
+
+    testWidgets('the first run offers it and never needs it', (t) async {
+      debugKinolunePlusLaunched = true;
+      var finished = 0;
+      await lastStep(t, () => finished++);
+      final row = _key('onboarding-account');
+      expect(row, findsOne);
+      expect(
+        find.descendant(of: row, matching: find.textContaining('Optional')),
+        findsOne,
+      );
+      await t.tap(_key('onboarding-next'));
+      expect(finished, 1);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('a build without accounts says nothing of them', (t) async {
+      debugKinolunePlusLaunched = false;
+      await lastStep(t, () {});
+      expect(find.byType(AccountEntry), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  });
+}

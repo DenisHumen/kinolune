@@ -484,7 +484,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             // SUB-002: the account place, hidden until M13.
-                            const KinolunePlusAccountSlot(),
+                            const KinolunePlusAccountSlot(sign: 26),
                             search,
                             ValueListenableBuilder<SettingsGroup?>(
                               valueListenable: _shown,

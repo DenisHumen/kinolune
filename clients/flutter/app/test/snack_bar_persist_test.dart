@@ -14,6 +14,9 @@ void main() {
     for (final dir in ['lib', '../packages/pa_player/lib']) {
       for (final f in Directory(dir).listSync(recursive: true)) {
         if (f is! File || !f.path.endsWith('.dart')) continue;
+        // Dresses the message of a screen and passes its `persist` on
+        // (test/glass_parts_test.dart).
+        if (f.path.endsWith('k_message.dart')) continue;
         final code = f.readAsStringSync();
         for (final m in RegExp(r'\bSnackBar\(').allMatches(code)) {
           final call = _call(code, m.end);

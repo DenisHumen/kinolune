@@ -91,6 +91,7 @@ void main() {
     await settle(tester);
     expect(find.text('Пароль для «Neighbours»'), findsOneWidget);
     await tester.enterText(_key('network-password'), 'guess-1234');
+    await tester.pump();
     await tester.tap(_key('network-password-connect'));
     await settle(tester);
     expect(find.text('Неверный пароль. Попробуйте ещё раз.'), findsOneWidget);
@@ -152,6 +153,7 @@ void main() {
     await settle(tester);
     await tester.enterText(_key('network-hidden-ssid'), 'Attic');
     await tester.enterText(_key('network-hidden-password'), 'attic-secret');
+    await tester.pump();
     await tester.tap(_key('network-hidden-connect'));
     await settle(tester);
     expect(find.text('Підключено до «Attic»'), findsOneWidget);

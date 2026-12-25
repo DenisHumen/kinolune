@@ -424,7 +424,7 @@ void main() {
         [?s.notices.current, ...s.notices.queued].map((n) => n.id),
         containsAll(rec.banners.map((n) => n.id).toSet()),
       );
-      expect(find.text(en.noticeNewInLibrary), findsOneWidget);
+      expect(find.textContaining(en.noticeNewInLibrary), findsOneWidget);
     });
 
     testWidgets('the app notifier defaults to the local one', (t) async {

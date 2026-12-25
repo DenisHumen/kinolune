@@ -147,6 +147,15 @@ Future<AppServices> _app(
   return s;
 }
 
+/// The capsule opens into the whole card (DSN-054).
+Future<void> _openCard(WidgetTester t) async {
+  final more = find.byKey(const ValueKey('notice-more'));
+  if (more.evaluate().isEmpty) return;
+  // Its words: the button stands under long ones (DSN-054).
+  await t.tapAt(t.getTopLeft(more) + const Offset(24, 24));
+  await settle(t, 6);
+}
+
 void main() {
   setUpAll(loadAppFonts);
   setUp(_opened.clear);
@@ -163,6 +172,7 @@ void main() {
         final s = await _app(t, ff: ff, size: size, dpr: dpr);
         s.notices.post(_notice([_m(_movie(), ratings: _ratingsAll)]));
         await settle(t, 6);
+        await _openCard(t);
         expect(_banner, findsOneWidget);
         expect(find.text('Dune: Part Two'), findsOneWidget);
         expect(find.text(ru.noticeNewInLibrary), findsOneWidget);
@@ -193,6 +203,7 @@ void main() {
       final s = await _app(t);
       s.notices.post(_notice([_m(_movie(art: false))]));
       await settle(t, 6);
+      await _openCard(t);
       expect(_banner, findsOneWidget);
       expect(_title, findsOneWidget);
       // The brand placeholder stands in for the art.
@@ -218,6 +229,7 @@ void main() {
         ]),
       );
       await settle(t, 6);
+      await _openCard(t);
       expect(
         find.text(
           '2023 · ${en.noticeNewEpisode('${en.showEpisodeCode(2, 3)} The Northern Plateau')}',
@@ -236,6 +248,7 @@ void main() {
       final s = await _app(t);
       s.notices.post(_notice([_m(_movie())]));
       await settle(t, 6);
+      await _openCard(t);
       await t.tap(_title);
       await settle(t, 6);
       expect(_opened, ['m-dune']);
@@ -249,6 +262,7 @@ void main() {
         final s = await _app(t, ff: ff, size: size, dpr: dpr);
         s.notices.post(_notice(_three()));
         await settle(t, 6);
+        await _openCard(t);
         expect(_dots, findsOneWidget);
         expect(find.text(ru.noticeMediaPosition(1, 3)), findsOneWidget);
         expect(find.text('Dune: Part Two'), findsOneWidget);
@@ -263,6 +277,7 @@ void main() {
       final s = await _app(t);
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       expect(_previous, findsNothing);
       await t.tap(_next);
       await settle(t, 6);
@@ -289,6 +304,7 @@ void main() {
       );
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       await t.fling(_title, const Offset(-200, 0), 1000);
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
@@ -305,6 +321,7 @@ void main() {
       final s = await _app(t);
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       await t.pump(noticeMediaPage);
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
@@ -324,6 +341,7 @@ void main() {
       final s = await _app(t);
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       await t.pump(noticeMediaPage * 2);
       await settle(t, 6);
       expect(find.text('Dune: Part Two'), findsOneWidget);
@@ -334,6 +352,7 @@ void main() {
       final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       await pressKey(t, LogicalKeyboardKey.f6);
       expect(_focusLabel, 'notice media');
       await settle(t, 4);
@@ -363,6 +382,7 @@ void main() {
       final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       await pressKey(t, LogicalKeyboardKey.f6);
       await pressKey(t, LogicalKeyboardKey.arrowRight);
       await settle(t, 6);
@@ -384,6 +404,7 @@ void main() {
       final s = await _app(t);
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: t.getCenter(_action));
       await t.pump();
@@ -402,6 +423,7 @@ void main() {
       );
       s.notices.post(_notice(_three()));
       await settle(t, 6);
+      await _openCard(t);
       await t.fling(_title, const Offset(-200, 0), 1000);
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
@@ -426,6 +448,7 @@ void main() {
         ),
       );
       await settle(t, 6);
+      await _openCard(t);
       expect(_action, findsOneWidget);
       await t.tap(_next);
       await settle(t, 6);
@@ -439,12 +462,14 @@ void main() {
       final three = _three();
       s.notices.post(_notice(three));
       await settle(t, 6);
+      await _openCard(t);
       await t.tap(_next);
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
       // A newer title comes first now.
       s.notices.post(_notice([_m(_movie(id: 'm-newer')), ...three]));
       await settle(t, 6);
+      await _openCard(t);
       expect(find.text(_show.title), findsOneWidget);
       expect(find.text(ru.noticeMediaPosition(3, 4)), findsOneWidget);
       await t.tap(_action);
@@ -460,6 +485,7 @@ void main() {
       ];
       s.notices.post(_notice(plain));
       await settle(t, 6);
+      await _openCard(t);
       await t.tap(_next);
       await settle(t, 6);
       expect(_counts, findsNothing);
@@ -501,6 +527,7 @@ void main() {
       ]),
     );
     await settle(t, 6);
+    await _openCard(t);
     final label = t.getRect(find.byKey(const ValueKey('notice-media-label')));
     final position = t.getRect(
       find.byKey(const ValueKey('notice-media-position')),
@@ -538,6 +565,7 @@ void main() {
       // The ratings and the counts are read after the first post.
       await t.runAsync(() => Future<void>.delayed(Duration.zero));
       await settle(t, 6);
+      await _openCard(t);
       expect(_banner, findsOneWidget);
       final notice = s.notices.current!;
       expect(notice.media, isNotEmpty);
@@ -561,6 +589,7 @@ void main() {
         final s = await _app(t, ff: ff, size: size, empty: true);
         s.notices.post(_notice(_three()));
         await settle(t, 6);
+        await _openCard(t);
         await expectLater(
           _glass,
           matchesGoldenFile('goldens/notice_media_$name.png'),

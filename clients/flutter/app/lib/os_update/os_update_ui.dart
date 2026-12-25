@@ -17,9 +17,14 @@ import '../screens/detail_sections.dart' show formatSize;
 import '../services/app_services.dart';
 import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
+import '../sync/device_sync.dart' show SyncDeviceKind;
 import '../widgets/calm_error.dart';
+import '../widgets/device_art.dart';
 import '../widgets/focusable.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
+import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/notice_capsule.dart';
+import '../widgets/thing_row.dart';
 import 'local_os_update.dart';
 import 'os_update_controller.dart';
 
@@ -75,25 +80,35 @@ class _OsUpdateNoticeHostState extends State<OsUpdateNoticeHost> {
   Widget build(BuildContext context) {
     final v = _shown;
     final reduce = PaMotion.of(context).reduceMotion;
+    final d = KDensity.of(context);
+    final compact = d.isCompact(context);
     return Stack(
       children: [
         Positioned.fill(child: widget.child),
         Positioned(
-          right: 20,
-          top: MediaQuery.paddingOf(context).top + 64,
-          child: AnimatedSwitcher(
-            duration: reduce ? Duration.zero : KMotion.page,
-            child: v == null
-                ? const SizedBox.shrink()
-                : _Notice(
-                    key: ValueKey('os-update-notice-$v'),
-                    version: v,
-                    onOpen: () {
-                      _hide?.cancel();
-                      setState(() => _shown = null);
-                      unawaited(showOsUpdateMenu(context, _c!));
-                    },
-                  ),
+          // Where every notice stands (notice_host.dart).
+          left: 8,
+          right: compact ? 8 : d.pageInsets.right,
+          top:
+              MediaQuery.paddingOf(context).top +
+              (compact ? 8 : (d.isTv ? 92 : 78)),
+          child: Align(
+            alignment: compact ? Alignment.topCenter : Alignment.topRight,
+            heightFactor: 1,
+            child: AnimatedSwitcher(
+              duration: reduce ? Duration.zero : KMotion.page,
+              child: v == null
+                  ? const SizedBox.shrink()
+                  : _Notice(
+                      key: ValueKey('os-update-notice-$v'),
+                      version: v,
+                      onOpen: () {
+                        _hide?.cancel();
+                        setState(() => _shown = null);
+                        unawaited(showOsUpdateMenu(context, _c!));
+                      },
+                    ),
+            ),
           ),
         ),
       ],
@@ -109,7 +124,6 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final text = context.l10n.osUpdateNotice(version);
     return Semantics(
       liveRegion: true,
@@ -117,34 +131,13 @@ class _Notice extends StatelessWidget {
       label: text,
       excludeSemantics: true,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: PaGlass(
-          level: PaGlassLevel.thick,
-          borderRadius: BorderRadius.circular(
-            KDensity.of(context).controlRadius,
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onOpen,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.system_update_alt, size: 20),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(text, style: theme.textTheme.bodyMedium),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: NoticeCapsule(
+          hug: true,
+          leading: const NoticeSign(Icons.system_update_alt_rounded),
+          title: text,
+          titleLines: 2,
+          onTap: onOpen,
         ),
       ),
     );
@@ -231,10 +224,9 @@ class SystemStatusButtons extends StatelessWidget {
 
 /// Opens the update menu: a sheet on a phone, a centred window on a TV.
 Future<void> showOsUpdateMenu(BuildContext context, OsUpdateController c) {
-  return showKSheet<void>(
+  return showKForm<void>(
     context: context,
-    isScrollControlled: true,
-    constraints: const BoxConstraints(maxWidth: 560),
+    maxWidth: 500,
     builder: (_) => OsUpdateMenu(controller: c),
   );
 }
@@ -265,26 +257,14 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
 
   Future<void> _rollback(String version) async {
     final l = context.l10n;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l.serverOsRollbackConfirm(version)),
-        content: Text(l.osUpdateRollbackNote),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            key: const ValueKey('os-update-rollback-confirm'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l.serverOsRollbackDo),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructive(
+      context,
+      title: l.serverOsRollbackConfirm(version),
+      message: l.osUpdateRollbackNote,
+      confirmLabel: l.serverOsRollbackDo,
+      confirmKey: const ValueKey('os-update-rollback-confirm'),
     );
-    if (ok == true) await c.act(ServerOsAction.rollback);
+    if (ok) await c.act(ServerOsAction.rollback);
   }
 
   String? _failure(AppLocalizations l) {
@@ -358,136 +338,163 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
     final notes = os == null ? '' : _notes(os.notes);
     final failure = _failure(l);
 
-    return SingleChildScrollView(
+    final tv = KDensity.of(context).isTv;
+    final quietly = !working && !ready && state != ServerOsState.available;
+    final previous = !working && state != ServerOsState.rollbackQueued
+        ? os?.previousVersion
+        : null;
+    return FormWindow(
       key: const ValueKey('os-update-menu'),
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(l.osUpdateTitle, style: theme.textTheme.titleLarge),
-          const SizedBox(height: 4),
-          if (os?.version case final v?)
-            Text(l.osUpdateCurrent(v), style: secondary),
-          const SizedBox(height: 20),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              headline,
-              key: const ValueKey('os-update-headline'),
-              style: theme.textTheme.titleMedium,
-            ),
-          ),
-          if (working) ...[
-            const SizedBox(height: 16),
-            const LinearProgressIndicator(key: ValueKey('os-update-progress')),
-          ],
-          if (state == ServerOsState.available && !working) ...[
-            const SizedBox(height: 8),
-            Text(
-              [
-                if (os?.downloadSize case final size?)
-                  l.osUpdateSize(
-                    formatSize(l, Localizations.localeOf(context), size),
-                  ),
-                l.osUpdateDuration,
-              ].join(' '),
-              key: const ValueKey('os-update-size'),
-              style: secondary,
-            ),
-            const SizedBox(height: 20),
-            KButton(
+      title: l.osUpdateTitle,
+      cancelLabel: l.networkClose,
+      // «Later» is the way out then.
+      closes: working || !ready || os!.installLater,
+      // One thing to do now, the quieter one beside it.
+      main: working
+          ? null
+          : state == ServerOsState.available
+          ? FormAction(
               key: const ValueKey('os-update-do'),
-              primary: true,
-              expand: true,
               autofocus: true,
-              icon: Icons.system_update_alt,
+              icon: Icons.download_rounded,
               label: l.osUpdateDo,
               onPressed: () => c.act(ServerOsAction.download),
-            ),
-          ],
-          if (ready && !working) ...[
-            const SizedBox(height: 8),
-            Text(l.osUpdateRebootNote, style: secondary),
-            const SizedBox(height: 20),
-            KButton(
+            )
+          : ready
+          ? FormAction(
               key: const ValueKey('os-update-reboot'),
-              primary: true,
-              expand: true,
               autofocus: true,
-              icon: Icons.restart_alt,
+              icon: Icons.restart_alt_rounded,
               label: l.osUpdateRebootNow,
               onPressed: () => c.act(ServerOsAction.install),
-            ),
-            const SizedBox(height: 10),
-            if (os!.installLater)
-              KButton(
-                key: const ValueKey('os-update-cancel'),
-                expand: true,
-                icon: Icons.event_busy,
-                label: l.serverOsCancel,
-                onPressed: () => c.act(ServerOsAction.cancel),
-              )
-            else
-              KButton(
-                key: const ValueKey('os-update-later'),
-                expand: true,
-                icon: Icons.schedule,
-                label: l.osUpdateRebootLater,
-                onPressed: () => c.act(ServerOsAction.installLater),
-              ),
-          ],
-          if (state == ServerOsState.upToDate && !working) ...[
-            const SizedBox(height: 20),
-            KButton(
+            )
+          : null,
+      other: working
+          ? null
+          : ready && !os!.installLater
+          ? KButton(
+              key: const ValueKey('os-update-later'),
+              tall: true,
+              icon: Icons.schedule_rounded,
+              label: l.osUpdateRebootLater,
+              onPressed: () => c.act(ServerOsAction.installLater),
+            )
+          : state == ServerOsState.upToDate
+          ? KButton(
               key: const ValueKey('os-update-check'),
-              expand: true,
               autofocus: true,
-              icon: Icons.refresh,
+              icon: Icons.refresh_rounded,
               label: l.serverOsCheck,
               onPressed: () => c.act(ServerOsAction.check),
-            ),
-          ],
-          if (failure != null) ...[
-            const SizedBox(height: 12),
-            CalmErrorText(
-              failure,
-              textKey: const ValueKey('os-update-failure'),
-              style: theme.textTheme.bodyMedium,
-            ),
-          ] else if (os?.error case final e? when !working) ...[
-            const SizedBox(height: 12),
-            CalmErrorText(
-              l.serverOsLastError(e),
-              textKey: const ValueKey('os-update-last-error'),
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-          if (notes.isNotEmpty && os?.state != ServerOsState.upToDate) ...[
-            const SizedBox(height: 24),
-            Text(l.osUpdateNotes, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Text(
-              notes,
-              key: const ValueKey('os-update-notes'),
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-          if (os?.previousVersion case final prev?
-              when !working && state != ServerOsState.rollbackQueued) ...[
-            const SizedBox(height: 24),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                key: const ValueKey('os-update-rollback'),
-                icon: const Icon(Icons.history, size: 18),
-                label: Text(l.serverOsRollback(prev)),
-                onPressed: () => _rollback(prev),
-              ),
-            ),
-          ],
+            )
+          : null,
+      children: [
+        if (!tv) const SizedBox(height: 4),
+        Center(
+          child: DeviceArt(
+            key: working ? const ValueKey('os-update-progress') : null,
+            kind: SyncDeviceKind.server,
+            height: tv ? 92 : 132,
+            lit: !c.restarting,
+            busy: working,
+            icon: quietly && state == ServerOsState.upToDate
+                ? Icons.check_rounded
+                : null,
+          ),
+        ),
+        SizedBox(height: tv ? 12 : 18),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            headline,
+            key: const ValueKey('os-update-headline'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge,
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (os?.version case final v?)
+          Text(
+            l.osUpdateCurrent(v),
+            textAlign: TextAlign.center,
+            style: secondary,
+          ),
+        if (state == ServerOsState.available && !working)
+          Text(
+            [
+              if (os?.downloadSize case final size?)
+                l.osUpdateSize(
+                  formatSize(l, Localizations.localeOf(context), size),
+                ),
+              l.osUpdateDuration,
+            ].join(' '),
+            key: const ValueKey('os-update-size'),
+            textAlign: TextAlign.center,
+            style: secondary,
+          ),
+        if (ready && !working)
+          Text(
+            l.osUpdateRebootNote,
+            textAlign: TextAlign.center,
+            style: secondary,
+          ),
+        if (failure != null) ...[
+          const SizedBox(height: 12),
+          CalmErrorText(
+            failure,
+            textKey: const ValueKey('os-update-failure'),
+            style: theme.textTheme.bodyMedium,
+          ),
+        ] else if (os?.error case final e? when !working) ...[
+          const SizedBox(height: 12),
+          CalmErrorText(
+            l.serverOsLastError(e),
+            textKey: const ValueKey('os-update-last-error'),
+            style: theme.textTheme.bodySmall,
+          ),
         ],
-      ),
+        if (notes.isNotEmpty && os?.state != ServerOsState.upToDate) ...[
+          SizedBox(height: tv ? 14 : 24),
+          Text(l.osUpdateNotes, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 6),
+          Text(
+            notes,
+            key: const ValueKey('os-update-notes'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: KColors.textSecondary,
+            ),
+          ),
+        ],
+        if (ready && !working && os!.installLater) ...[
+          const SizedBox(height: 14),
+          FormOutset(
+            child: ThingRow(
+              key: const ValueKey('os-update-cancel'),
+              picture: const ThingPicture(
+                icon: Icons.event_busy_rounded,
+                size: 36,
+              ),
+              title: l.serverOsCancel,
+              onTap: () => c.act(ServerOsAction.cancel),
+            ),
+          ),
+        ],
+        if (previous case final prev?) ...[
+          SizedBox(height: tv ? 8 : 18),
+          FormOutset(
+            child: ThingRow(
+              key: const ValueKey('os-update-rollback'),
+              picture: const ThingPicture(
+                icon: Icons.history_rounded,
+                size: 36,
+              ),
+              title: l.serverOsRollback(prev),
+              onTap: () => _rollback(prev),
+              trailing: const RowChevron(),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

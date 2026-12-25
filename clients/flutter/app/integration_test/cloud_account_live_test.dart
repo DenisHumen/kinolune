@@ -196,22 +196,29 @@ void main() {
 
     // The family: a code shown on one, typed on the other.
     await open(const DevicesScreen());
+    // DSN-054: one button, its window asks which way.
+    await tap(key('devices-add'));
     if (phone) {
-      await tap(find.byIcon(Icons.qr_code_2));
+      await tap(key('devices-show-code'));
+      // Sources with a password: the question about them comes first.
+      if (shown(key('devices-code-do'))) await tap(key('devices-code-do'));
       await until('a code', () => shown(key('devices-invite-code')));
       await shot('invite');
       final code = tester.widget<Text>(key('devices-invite-code')).data!;
       tell('invite', code.replaceAll(' ', ''));
     } else {
+      await tap(key('devices-enter-code'));
       await type('devices-code', await hear('invite'));
-      await tap(find.byIcon(Icons.link));
+      await tap(key('devices-connect'));
     }
     await until(
       'one family',
       () => services.sync.devices().length == 2,
       secs: 60,
     );
+    await until('linked', () => shown(key('devices-linked-done')));
     await shot('family');
+    await tap(key('devices-linked-done'));
     await back();
 
     await open(AccountScreen(controller: account, cloudSync: cloud));
