@@ -1026,29 +1026,34 @@ class CoverHero extends StatelessWidget {
     final radius = LiftedCover.coverRadius(size);
     Widget art() => Artwork(url: url, seed: seed, style: ArtStyle.album);
     BuildContext? picture;
-    final cover = KFocusable(
-      key: const ValueKey('cover-hero-art'),
-      onActivate: onOpen == null
-          ? null
-          : () {
-              FilmOrigin.mark(
-                picture,
-                coverOrigin(seed),
-                radius: radius,
-                art: (_) => art(),
-              );
-              onOpen!();
-            },
-      onContextMenu: onMenu,
-      radius: radius,
-      lift: true,
-      // On a TV the button beside it is the way in.
-      focusable: !d.isTv,
-      semanticLabel: title,
-      builder: (context, _) {
-        picture = context;
-        return LiftedCover(size: size, child: art());
-      },
+    // A stop of its own: a screen reader would read the words beside it as a
+    // part of its name.
+    final cover = Semantics(
+      container: true,
+      child: KFocusable(
+        key: const ValueKey('cover-hero-art'),
+        onActivate: onOpen == null
+            ? null
+            : () {
+                FilmOrigin.mark(
+                  picture,
+                  coverOrigin(seed),
+                  radius: radius,
+                  art: (_) => art(),
+                );
+                onOpen!();
+              },
+        onContextMenu: onMenu,
+        radius: radius,
+        lift: true,
+        // On a TV the button beside it is the way in.
+        focusable: !d.isTv,
+        semanticLabel: title,
+        builder: (context, _) {
+          picture = context;
+          return LiftedCover(size: size, child: art());
+        },
+      ),
     );
     final quiet = theme.textTheme.labelMedium?.copyWith(
       color: KColors.textSecondary,
