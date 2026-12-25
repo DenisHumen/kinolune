@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MPL-2.0
+# Starts early and looks for the sound card itself. sound.target would be the usual way, but
+# alsa-state.service holds it back until the base system is up, 1 to 3 s later. Nothing is
+# ordered after this service, so the start of the machine never waits for it.
+# Off for good: kinolune.start-sound=0 among the kernel arguments.
+[Unit]
+Description=Kinolune OS: the start sound (DIST-045)
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
+DefaultDependencies=no
+ConditionKernelCommandLine=!kinolune.start-sound=0
+RequiresMountsFor=/var/home /var/lib
+# After it the kernel knows what char-alsa below is.
+After=systemd-modules-load.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+# Not oneshot: the start of the system would count as unfinished until the end.
+Type=exec
+RemainAfterExit=yes
+ExecStart=/usr/libexec/kinolune/kinolune-start-sound-play
+StateDirectory=kinolune-start-sound
+RuntimeDirectory=kinolune-start-sound
+RuntimeDirectoryPreserve=yes
+# It reads settings in the homes as root: only that, and only the sound card.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateNetwork=yes
+DevicePolicy=closed
+DeviceAllow=char-alsa rw
+
+[Install]
+WantedBy=sysinit.target

@@ -12,6 +12,7 @@
 # VM_SCREEN=1920x1080 attaches a display (still no window), a sound card, a USB keyboard
 #   and a tablet; tests/vm_screen.py takes pictures and sends keys through the QMP
 #   socket ${WORK_DIR}/qmp.sock (DIST-042).
+# VM_SOUND=file.wav records what the sound card plays (DIST-045); without it nobody hears it.
 # QEMU_EXEC="docker exec <container>" runs QEMU through a helper container that has
 # qemu and /dev/kvm (the paths must be the same inside it).
 set -euo pipefail
@@ -59,11 +60,15 @@ if [[ -n "${VM_MONITOR:-}" ]]; then
 fi
 
 screen=()
+sound=none,id=a0
+if [[ -n "${VM_SOUND:-}" ]]; then
+    sound="wav,id=a0,path=${VM_SOUND},out.frequency=48000,out.channels=2,out.format=s16"
+fi
 if [[ -n "${VM_SCREEN:-}" ]]; then
     # shellcheck disable=SC2054 # the commas belong to QEMU
     screen=(-vga none -device "virtio-vga,xres=${VM_SCREEN%x*},yres=${VM_SCREEN#*x}"
             -device qemu-xhci -device usb-kbd -device usb-tablet
-            -audiodev none,id=a0 -device intel-hda -device hda-output,audiodev=a0
+            -audiodev "${sound}" -device intel-hda -device hda-output,audiodev=a0
             -qmp "unix:${WORK_DIR}/qmp.sock,server=on,wait=off")
 fi
 
