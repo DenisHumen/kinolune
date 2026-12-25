@@ -26,6 +26,7 @@ import 'package:kinolune/integration/library.dart' show LibraryProfile;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/connection_status_screen.dart';
 import 'package:kinolune/screens/licences_screen.dart';
@@ -42,6 +43,7 @@ import 'package:pa_design/pa_design.dart'
     show
         PaAmbientLight,
         PaAmbientMode,
+        PaGlassSettings,
         PaLiquidGlass,
         PaPerformanceProfile,
         PaRoomField,
@@ -116,15 +118,21 @@ class _Diag implements DiagnosticsBackend {
 
 /// A bright frame that "plays".
 class _FilmEngine extends FakePlayerEngine {
-  _FilmEngine() : super(loadedDuration: const Duration(minutes: 12));
+  _FilmEngine({this.white = false})
+    : super(loadedDuration: const Duration(minutes: 12));
+
+  /// Snow from edge to edge: the worst frame for words on glass.
+  final bool white;
 
   @override
   Widget buildVideo(BuildContext context, {BoxFit fit = BoxFit.contain}) =>
       SizedBox.expand(
-        child: Image.asset(
-          'assets/demo-films/sintel-backdrop.jpg',
-          fit: BoxFit.cover,
-        ),
+        child: white
+            ? const ColoredBox(color: Color(0xFFFFFFFF))
+            : Image.asset(
+                'assets/demo-films/sintel-backdrop.jpg',
+                fit: BoxFit.cover,
+              ),
       );
 }
 
@@ -522,12 +530,30 @@ void main() {
       'ru',
     ),
     ('weak-desktop', FormFactor.desktop, const Size(1280, 800), 1.0, 1.0, 'ru'),
+    // «Reduce Motion» and «Reduce Transparency» together.
+    ('quiet-phone', FormFactor.phone, const Size(390, 844), 2.0, 1.0, 'ru'),
+    (
+      'quiet-desktop',
+      FormFactor.desktop,
+      const Size(1280, 800),
+      1.0,
+      1.0,
+      'ru',
+    ),
+    ('quiet-tv', FormFactor.tv, const Size(960, 540), 2.0, 1.0, 'ru'),
   ]) {
     film('words, $name', (t) async {
       setSurface(t, size, dpr: dpr);
+      final quiet = name.startsWith('quiet');
+      if (quiet) {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
       t.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
       final s = await _services(advanced: true, locale: locale);
+      if (quiet) await s.setReduceTransparencyMode(ReduceTransparencyMode.on);
       await t.pumpWidget(
         testApp(
           s,
@@ -553,18 +579,45 @@ void main() {
       await _frame(t, 'words-health-$name');
       await _push(t, const SettingsKeysScreen());
       await _frame(t, 'words-keys-$name');
+      if (quiet) {
+        await _push(t, const TrackSettingsScreen());
+        // ignore: unawaited_futures
+        pickLanguages(t.element(find.byType(TrackSettingsScreen)), ['rus']);
+        await settle(t, 10);
+        await _frame(t, 'words-languages-$name');
+      }
       await _done(t, s);
     });
   }
+
+  film('subtitles on a phone on its side', (t) async {
+    setSurface(t, const Size(844, 390), dpr: 2);
+    final s = await _services();
+    await t.pumpWidget(
+      testApp(s, formFactor: FormFactor.phone, section: Section.settings),
+    );
+    await settle(t, 16);
+    await _push(t, const SubtitleSettingsScreen());
+    await t.tap(find.byKey(const ValueKey('subtitles-look-2')));
+    await settle(t, 6);
+    await _frame(t, 'subtitles-phone-side');
+    await _scroll(t, 200);
+    await _frame(t, 'subtitles-own-phone-side');
+    await _done(t, s);
+  });
 
   // What the player asks and says over a bright film.
   for (final (name, ff, size, dpr) in [
     ..._targets,
     ('phone-side', FormFactor.phone, const Size(844, 390), 2.0),
     ('phone-uk-200', FormFactor.phone, const Size(360, 780), 2.0),
+    ('white', FormFactor.desktop, const Size(1280, 800), 1.0),
+    ('white-tv', FormFactor.tv, const Size(960, 540), 2.0),
+    ('white-quiet', FormFactor.desktop, const Size(1280, 800), 1.0),
   ]) {
     final tv = ff == FormFactor.tv;
     final large = name.endsWith('200');
+    final white = name.startsWith('white');
 
     Future<(_FilmEngine, PlayerScreenState)> play(
       WidgetTester t, {
@@ -577,7 +630,7 @@ void main() {
         t.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
       }
-      final engine = _FilmEngine();
+      final engine = _FilmEngine(white: white);
       PaTokens.fontFamily = kFontFamily;
       await t.pumpWidget(
         RepaintBoundary(
@@ -588,6 +641,14 @@ void main() {
             locale: Locale(large ? 'uk' : 'ru'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
+            builder: !name.endsWith('quiet')
+                ? null
+                : (_, child) => PaGlassSettings(
+                    scheme: PaTokens.glassScheme,
+                    performance: PaPerformanceProfile.full,
+                    reduceTransparency: true,
+                    child: child!,
+                  ),
             onGenerateRoute: (_) => PageRouteBuilder<void>(
               pageBuilder: (_, _, _) => PlayerScreen(
                 tvLayout: tv,
@@ -672,13 +733,14 @@ void main() {
           error: const PlaybackError(PlaybackErrorCode.openFailed, 'no file'),
         ),
       );
-      await settle(t, 12);
+      // Longer than the controls stay: the button is still lit.
+      await settle(t, 60);
       await _frame(t, 'player-error-$name');
       await t.pumpWidget(const SizedBox());
       await settle(t, 3);
     });
 
-    if (large) continue;
+    if (large || white) continue;
     film('no player engine, $name', (t) async {
       setSurface(t, size, dpr: dpr);
       PaTokens.fontFamily = kFontFamily;

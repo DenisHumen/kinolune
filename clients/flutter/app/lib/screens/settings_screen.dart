@@ -1209,6 +1209,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
         const _ProfilesSection(),
         terms: [
           l.profilesTitle,
+          if (services.profileControl.active case final p?) profileName(l, p),
           if (services.achievements.view != AchievementsView.none)
             l.achievementsTitle,
           l.profilesSwitch,
@@ -1291,6 +1292,10 @@ List<_Entry> _settingsEntries(BuildContext context) {
         // UI-068.
         l.settingsDimWatched,
         l.settingsWatchedLast,
+        if (services.advancedSettingsGroups.value.contains(
+          SettingsGroup.interface,
+        ))
+          l.settingsPalette,
       ],
       hints: [
         l.settingsReduceTransparencySubtitle,

@@ -179,7 +179,10 @@ class _OwnClientState extends State<_OwnClient> {
 
   void _say(String text) {
     final m = _messenger;
-    if (m != null && m.mounted) m.showSnackBar(SnackBar(content: Text(text)));
+    if (m == null || !m.mounted) return;
+    m
+      ..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
@@ -193,7 +196,9 @@ class _OwnClientState extends State<_OwnClient> {
   /// waits for its id; with both gone the built-in app is back.
   Future<bool> _keep() async {
     final id = _id.text.trim(), secret = _secret.text.trim();
-    if (id.isEmpty && secret.isNotEmpty) return false;
+    if (id.isEmpty && (secret.isNotEmpty || !widget.trakt.ownClient)) {
+      return false;
+    }
     return _set(id, secret);
   }
 

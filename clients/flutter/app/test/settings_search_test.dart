@@ -310,7 +310,7 @@ void main() {
 
     await t.enterText(secret, '');
     await leaveField(t);
-    trakt.ownClients.clear();
+    expect(trakt.ownClients, isEmpty);
     await t.enterText(id, ' my-app ');
     await leaveField(t);
     expect(trakt.ownClients, [('my-app', '')]);
