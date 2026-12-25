@@ -312,7 +312,9 @@ class Store(unittest.TestCase):
             self.assertEqual(len(files), 1, f"{code.bundle_id}: configurations differ: {files}")
             file = files.pop()
             wanted = plistlib.loads((REPO / "clients/flutter/app/ios" / file).read_bytes()) if file else {}
-            self.assertEqual(wanted, {"com.apple.security.application-groups": list(code.groups)} if code.groups else {})
+            store = {"com.apple.security.application-groups": list(code.groups)} if code.groups else {}
+            waiting = signing.SIMULATOR_ONLY.get(code.bundle_id, {})
+            self.assertEqual(wanted, {**store, **waiting})
 
 
 # A stand-in for Apple's tools: writes down its arguments (and, for `security`,

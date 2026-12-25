@@ -37,6 +37,7 @@ import 'personal/personal_screen.dart' show PersonalPrivacy;
 import 'platform/app_links.dart'
     show AppLink, AppLinkQueue, DownloadsLink, ItemLink;
 import 'platform/app_menu.dart';
+import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
 import 'platform/form_factor.dart';
 import 'platform/reduce_motion.dart';
@@ -431,6 +432,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
     // The home screen shows the user's library, never the demo: a card would
     // stay there after the app is closed and lead nowhere.
     if (identical(services, widget.services)) _continueWidget.start().ignore();
+    CarPlay.current?.use(services);
     setState(() => _services = services);
   }
 

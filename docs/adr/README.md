@@ -265,6 +265,7 @@
 | [NNNN](NNNN-cluster-compaction-and-catch-up.md) | Кластер сжимает журналы, отставший сервер догоняет по кадру `base`; «забыть» сервер — не отзыв доступа | Предложен | SYNC-019 |
 | [NNNN](NNNN-library-from-the-journal.md) | Прогресс в медиатеке сервера пишется по победившим операциям журнала; сначала журнал, потом медиатека | Предложен | SYNC-020 |
 | [NNNN](NNNN-server-takes-app-ops-into-its-log.md) | Сервер пишет операции приложений в свой журнал: запуски приложения не растят вектор версий | Предложен | SYNC-024 |
+| [NNNN](NNNN-carplay-lists-from-dart.md) | CarPlay: списки из Dart по каналу, один движок на экран телефона и машины | Предложен | MUS-014 |
 | [NNNN](NNNN-film-haptics-from-mpv-levels.md) | Вибрация в такт звуку: уровни меряет фильтр libmpv и отдаёт через канал, анализ и план — в Dart, играет Core Haptics | Предложен | PLAY-023 |
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |

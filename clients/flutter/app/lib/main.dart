@@ -42,6 +42,7 @@ import 'os_update/os_update_controller.dart';
 import 'platform/mac_accessibility.dart';
 import 'platform/mac_field_names.dart';
 import 'platform/app_links.dart';
+import 'platform/carplay.dart';
 import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
@@ -694,6 +695,10 @@ Future<void> main(List<String> args) async {
     unawaited(
       BackgroundDownloads(offline, preferences: services.preferences).start(),
     );
+  }
+  // MUS-014: music in the car; iOS may have started the app for it alone.
+  if (Platform.isIOS) {
+    unawaited((CarPlay.current = CarPlay(services)).start());
   }
   // TWI-014: the native player; `decideTwitchRoute` still picks it only in
   // a full build whose config allows it.

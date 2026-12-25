@@ -8,8 +8,9 @@ import UserNotifications
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // NET-022, MUS-014: Dart also runs without a window.
+    AppEngine.shared.registerPlugins = { [weak self] in self?.register($0) }
     // NET-022: downloads while the app is not on the screen.
-    BackgroundDownloads.shared.registerPlugins = { [weak self] in self?.register($0) }
     BackgroundDownloads.shared.start()
     // EXT-002: a key of the watch may be what started the app.
     WatchBridge.shared.start()
@@ -78,6 +79,10 @@ import UserNotifications
     // NET-022: the download queue, for the time the app is not on the screen.
     if let registrar = registry.registrar(forPlugin: "KinoluneDownloads") {
       BackgroundDownloads.shared.attach(registrar.messenger())
+    }
+    // MUS-014: the music library in the car.
+    if let registrar = registry.registrar(forPlugin: "KinoluneCarPlay") {
+      CarScreen.shared.attach(registrar.messenger())
     }
   }
 

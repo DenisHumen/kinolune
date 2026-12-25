@@ -252,7 +252,7 @@ final class WatchBridge: NSObject {
     if dartListens { return run(true) }
     let id = UUID()
     waiting[id] = { run(true) }
-    BackgroundDownloads.shared.startEngineIfNeeded()
+    AppEngine.shared.startIfNeeded()
     DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in
       if self?.waiting.removeValue(forKey: id) != nil { run(false) }
     }
