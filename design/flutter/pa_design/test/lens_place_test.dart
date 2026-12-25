@@ -79,4 +79,23 @@ void main() {
       agree(t, 'scrolled to ${scroll.offset}');
     }
   });
+
+  testWidgets('it is on an enlarged canvas where its glass is', (t) async {
+    // «TV mode» of a computer: the canvas is drawn larger and says so in the
+    // pixel ratio of its pages.
+    await t.pumpWidget(MediaQuery(
+      data: MediaQueryData(devicePixelRatio: t.view.devicePixelRatio * 2),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: FittedBox(
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(
+            size: t.view.physicalSize / t.view.devicePixelRatio / 2,
+            child: const Align(alignment: Alignment(.4, .2), child: glass),
+          ),
+        ),
+      ),
+    ));
+    agree(t, 'drawn twice as large');
+  });
 }
