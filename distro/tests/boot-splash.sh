@@ -32,7 +32,8 @@ grep -q "Plymouth.ttf -> .*InterVariable" /tmp/list || bad "the letters are not 
 grep -qE 'gpu/drm/(amd|i915|xe|nouveau)/' /tmp/list && bad "drivers of graphics cards in the initramfs"
 size=$(($(stat -c %s "${img}") / 1000000))
 [ "${size}" -le 130 ] || bad "initramfs ${size} MB (the base has 115, the start screen adds 7)"
-lsinitrd -f usr/lib/initrd-release "${img}" 2>/dev/null | grep -q '^PRETTY_NAME="Kinolune OS' || bad "os-release of the initramfs"
+release="$(lsinitrd -f usr/lib/initrd-release "${img}" 2>/dev/null)"
+grep -q '^PRETTY_NAME="Kinolune OS' <<< "${release}" || bad "os-release of the initramfs: ${release}"
 
 kargs="$(cat /usr/lib/bootc/kargs.d/*.toml)"
 for k in quiet splash loglevel=3 vt.global_cursor_default=0; do
