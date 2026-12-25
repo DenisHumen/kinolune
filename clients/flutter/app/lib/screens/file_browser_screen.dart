@@ -26,6 +26,7 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
+import '../notices/notice_room.dart';
 import '../personal/personal_screen.dart'
     show moveFolderToPersonal, returnFolderToLibrary;
 import '../personal/source_content.dart' show PersonalPlaces;
@@ -82,7 +83,8 @@ class FileBrowserScreen extends StatefulWidget {
   State<FileBrowserScreen> createState() => _FileBrowserScreenState();
 }
 
-class _FileBrowserScreenState extends State<FileBrowserScreen> {
+class _FileBrowserScreenState extends State<FileBrowserScreen>
+    with NoticeRoomPage {
   late AppServices _services;
   late SourceBrowser _browser;
   bool _started = false;
@@ -534,7 +536,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen> {
                       d.pageInsets.left,
                       0,
                       d.pageInsets.right,
-                      d.bottomOf(context) + 90,
+                      d.bottomOf(context) + 90 + noticeRoom,
                     ),
                     sliver: SliverList.builder(
                       itemCount: entries.length,

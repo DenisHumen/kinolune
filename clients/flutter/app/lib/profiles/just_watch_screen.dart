@@ -7,13 +7,22 @@
 // grown-up and ask for the parent PIN: "Leave", the profile picker
 // ([ProfileController.needsFor]), and under the cards "Choose films", the
 // favourites of the profile (UI-084).
+//
+// BUG-272: links reach this screen, too. It plays what its cards may play
+// and drops the rest, so nothing waits for the profile of the parent.
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../platform/android_tv.dart';
+import '../platform/app_links.dart';
+import '../platform/outside_start.dart';
+import '../remote/watch_library.dart';
 import '../screens/home_feed.dart';
 import '../screens/playback.dart';
 import '../services/app_services.dart';
@@ -24,6 +33,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'just_watch_pick_screen.dart';
 import 'profile_avatar.dart';
+import 'profile_controller.dart';
 import 'profile_picker.dart';
 
 /// Key of the "Leave" button.
@@ -46,9 +56,18 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
   late Stream<List<UpNextEntry>> _upNext;
   late Stream<List<LibraryItem>> _favorites;
 
+  ProfileController? _lock;
+  LaunchLinks? _links;
+  AndroidTvLauncher? _androidLinks;
+
+  /// Links that came under the App Lock pad. Kept here and not in the queue:
+  /// they go away with this profile.
+  final _underLock = <AppLink>[];
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_lock == null) _startLinks();
     final lib = Services.of(context).library;
     if (identical(lib, _lib)) return;
     _lib = lib;
@@ -60,6 +79,92 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
       final LibraryLists l => l.favorites(),
       _ => Stream.value(const <LibraryItem>[]),
     };
+  }
+
+  void _startLinks() {
+    final services = Services.read(context);
+    _lock = services.profileControl..addListener(_onLock);
+    AppLinkQueue.instance.attach(_take);
+    Future<void> add(AppLink link) async => AppLinkQueue.instance.add(link);
+    if (launchLinksPlatform) {
+      (_links = LaunchLinks(onLink: add)).start().ignore();
+    } else if (!kIsWeb && Platform.isAndroid) {
+      _androidLinks = AndroidTvLauncher(
+        services: services,
+        onLink: add,
+        publish: false,
+      )..start().ignore();
+    }
+  }
+
+  void _onLock() {
+    if (_lock!.locked || _underLock.isEmpty) return;
+    final links = [..._underLock];
+    _underLock.clear();
+    links.forEach(_open);
+  }
+
+  /// Always taken: what may not play here must not wait for the next shell.
+  Future<bool> _take(AppLink link) async {
+    // The one of a cold start comes before the first frame.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return true;
+    _lock!.locked ? _underLock.add(link) : _open(link);
+    return true;
+  }
+
+  void _open(AppLink link) => unawaited(
+    _play(link).catchError((Object e) {
+      debugPrint('Just watch: link failed: ${e.runtimeType}');
+    }),
+  );
+
+  Future<void> _play(AppLink link) async {
+    final services = Services.read(context);
+    final start = OutsideStart();
+    // What was started last plays already; the film that is open here may
+    // have no card any more: paused at its start or near its end.
+    final playing = playingTitle(services);
+    if (playing != null &&
+        (link is ContinueLink || link is PlayLink && link.id == playing)) {
+      start.take();
+      return playOn(services);
+    }
+    final item = switch (link) {
+      PlayLink(:final id) => await WatchLibrary(
+        services,
+      ).startable(id, shows: true),
+      ContinueLink() =>
+        (await _feed.continueRow(extra: const []).first)
+            .map((e) => e.item)
+            .nonNulls
+            .where((i) => i.kind != ItemKind.track)
+            .firstOrNull,
+      _ => null,
+    };
+    if (item == null) return;
+    // App Lock may have closed meanwhile.
+    await unlocked(services.profileControl);
+    await start.asking(() async {
+      if (!mounted || !start.takeToAsk(context)) return;
+      if (await playsHere(services, item)) return playOn(services);
+      if (!mounted) return;
+      await playJustWatch(
+        context,
+        item,
+        wanted: () => start.wanted && !services.profileControl.locked,
+        clear: () async => mounted && await start.clear(context),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _lock?.removeListener(_onLock);
+    _links?.dispose();
+    _androidLinks?.dispose();
+    AppLinkQueue.instance.detach(_take);
+    super.dispose();
   }
 
   void _leave() => unawaited(
@@ -248,12 +353,23 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
 
 /// Plays a favourite at once: a movie or episode from its position, a show
 /// from the episode to watch next (the started one, else the first not
-/// watched, else the first).
-Future<void> playJustWatch(BuildContext context, LibraryItem item) async {
+/// watched, else the first). [wanted] and [clear]: as in [playVideo].
+Future<void> playJustWatch(
+  BuildContext context,
+  LibraryItem item, {
+  bool Function()? wanted,
+  Future<bool> Function()? clear,
+}) async {
   if (item.kind != ItemKind.show) {
     final p = await Services.read(context).library.progress(item.id);
     if (!context.mounted) return;
-    return playVideo(context, item, startPositionMs: resumePositionMs(p));
+    return playVideo(
+      context,
+      item,
+      startPositionMs: resumePositionMs(p),
+      wanted: wanted,
+      clear: clear,
+    );
   }
   final lib = Services.read(context).library;
   final episodes = await lib.episodes(item.id).first;
@@ -269,7 +385,13 @@ Future<void> playJustWatch(BuildContext context, LibraryItem item) async {
     }
   }
   if (!context.mounted) return;
-  return playVideo(context, target ?? episodes.first, startPositionMs: start);
+  return playVideo(
+    context,
+    target ?? episodes.first,
+    startPositionMs: start,
+    wanted: wanted,
+    clear: clear,
+  );
 }
 
 /// A titled horizontal row of [_BigCard]s.

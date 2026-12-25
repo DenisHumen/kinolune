@@ -77,7 +77,8 @@ class PlusRelayController extends ChangeNotifier {
     AccountController account,
   ) => PlusRelayController(
     grant: link.grantPlusRelay,
-    accountId: () => account.account?.id,
+    // A banned account asks for nothing, like cloud sync.
+    accountId: () => account.account?.ban == null ? account.account?.id : null,
     relayToken: () async => (await account.serviceToken('relay')).token,
     baseUrl: () => account.backendUrl,
     allowed: () => kinolunePlusAllows('remote_relay'),

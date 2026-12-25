@@ -14,7 +14,7 @@ Pod::Spec.new do |s|
   s.osx.dependency 'FlutterMacOS'
   s.ios.deployment_target = '13.0'
   s.osx.deployment_target = '11.0'
-  s.frameworks            = 'MediaPlayer'
+  s.frameworks            = 'AVFoundation', 'MediaPlayer'
   s.swift_version         = '5.0'
   s.pod_target_xcconfig   = { 'DEFINES_MODULE' => 'YES' }
 end

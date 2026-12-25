@@ -24,7 +24,20 @@ pub enum ReplayGainMode {
     Auto,
 }
 
-/// Settings of the engine. Changes apply from the next track on.
+/// What follows the last track (or the current one).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Repeat {
+    /// The queue ends.
+    #[default]
+    Off,
+    /// The queue starts over.
+    All,
+    /// The current track starts over.
+    One,
+}
+
+/// Settings of the engine. The gain changes at once, the crossfade from
+/// the next joint on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioSettings {
     /// Crossfade between tracks of different albums, `0..=12 s`; zero is
@@ -39,6 +52,9 @@ pub struct AudioSettings {
     /// Keeps `gain × peak ≤ 1` when the tags give a peak; tracks without a
     /// peak are clamped to full scale at the output instead.
     pub clip_protection: bool,
+    /// The queue ends at a track that fails instead of going on with the
+    /// next one: for a caller that continues in another player.
+    pub stop_on_failure: bool,
 }
 
 impl Default for AudioSettings {
@@ -49,6 +65,7 @@ impl Default for AudioSettings {
             preamp_db: 0.0,
             fallback_db: 0.0,
             clip_protection: true,
+            stop_on_failure: false,
         }
     }
 }

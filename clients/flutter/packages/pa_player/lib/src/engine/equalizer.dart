@@ -116,6 +116,13 @@ class Equalizer {
           : 0.0,
   ];
 
+  /// The gain of every one of [bands], dB.
+  List<double> get bandGains => _gains;
+
+  /// Whether some frequency gets louder: it needs a limiter.
+  bool get boosts =>
+      _preamp + _gains.fold<double>(0, (m, v) => v > m ? v : m) > 0;
+
   double get _preamp => preampDb.clamp(-12, 12).toDouble();
 
   /// Whether it changes the sound at all.
@@ -132,8 +139,7 @@ class Equalizer {
       for (var i = 0; i < bands.length; i++)
         if (g[i] != 0) 'equalizer=f=${bands[i]}:t=o:w=1:g=${_db(g[i])}',
     ];
-    final peak = _preamp + g.fold<double>(0, (m, v) => v > m ? v : m);
-    if (peak > 0) parts.add('alimiter=limit=$limiterCeiling:level=0');
+    if (boosts) parts.add('alimiter=limit=$limiterCeiling:level=0');
     return 'lavfi=[${parts.join(',')}]';
   }
 

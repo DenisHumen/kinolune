@@ -96,6 +96,13 @@ cargo run -q -p pa-ffi --locked --features cli --bin uniffi-bindgen -- \
   --language kotlin --out-dir "$OUT/kotlin"
 
 echo "==> AAR ($variant)"
-(cd "$PROJECT" && gradle "assemble${variant^}" -PpaGenDir="$OUT" --console=plain)
+# Maven Central refuses a busy runner (HTTP 429) for longer than Gradle's own
+# retries (CI-013): on CI two more tries, two minutes apart (CI-020).
+for try in 1 2 3; do
+    (cd "$PROJECT" && gradle "assemble${variant^}" -PpaGenDir="$OUT" --console=plain) && break
+    [ -n "${CI:-}" ] && [ "$try" -lt 3 ] || exit 1
+    echo "gradle failed, try $try of 3; again in 2 minutes" >&2
+    sleep 120
+done
 cp "$PROJECT/build/outputs/aar/pa-core-android-$variant.aar" "$OUT/pa-core-android.aar"
 echo "done: $OUT/pa-core-android.aar"

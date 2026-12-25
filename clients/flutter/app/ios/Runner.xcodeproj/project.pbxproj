@@ -10,6 +10,11 @@
 		0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B6DA94E367A91C19027436 /* RemoteIsland.swift */; };
 		E80200000000000000000001 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000002 /* WatchBridge.swift */; };
 		E80200000000000000000003 /* WatchWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000004 /* WatchWire.swift */; };
+		E80200000000000000000005 /* WatchLibraryWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000006 /* WatchLibraryWire.swift */; };
+		E80200000000000000000007 /* WatchArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80200000000000000000008 /* WatchArt.swift */; };
+		E8020000000000000000000B /* NoticeActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8020000000000000000000C /* NoticeActions.swift */; };
+		E80200000000000000000009 /* WatchArtTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8020000000000000000000A /* WatchArtTests.swift */; };
+		E8020000000000000000000D /* NoticeActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8020000000000000000000E /* NoticeActionsTests.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		31E4D4D27943BB9C880DD95D /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5809950DC2C62BAE78F5971 /* Pods_Runner.framework */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -40,6 +45,10 @@
 		A4CF50513C2211745FE87BE5 /* RemoteActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0A1F2EF30769E8AA5C8357 /* RemoteActivityWidget.swift */; };
 		D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0EDD0588E5878C9B615AF6 /* RemoteActivityShared.swift */; };
 		EA8826A844046644245FFF54 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 9007FF9FC3768FDDBFA44788 /* Localizable.strings */; };
+		9A1B2C3D4E5F6000000E1401 /* AppEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1402 /* AppEngine.swift */; };
+		9A1B2C3D4E5F6000000E1403 /* CarPlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1404 /* CarPlay.swift */; };
+		9A1B2C3D4E5F6000000E1405 /* CarPlayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1406 /* CarPlayModel.swift */; };
+		9A1B2C3D4E5F6000000E1407 /* CarPlayModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000E1408 /* CarPlayModelTests.swift */; };
 		9A1B2C3D4E5F600000001302 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */; };
 		9A1B2C3D4E5F600000001304 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */; };
 		9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */; };
@@ -125,6 +134,11 @@
 		72B6DA94E367A91C19027436 /* RemoteIsland.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RemoteIsland.swift; sourceTree = "<group>"; };
 		E80200000000000000000002 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
 		E80200000000000000000004 /* WatchWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchWire.swift; path = ../../../../apple/WatchApp/WatchRemoteKit/Sources/WatchRemoteKit/WatchWire.swift; sourceTree = "<group>"; };
+		E80200000000000000000006 /* WatchLibraryWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchLibraryWire.swift; path = ../../../../apple/WatchApp/WatchRemoteKit/Sources/WatchRemoteKit/WatchLibraryWire.swift; sourceTree = "<group>"; };
+		E80200000000000000000008 /* WatchArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchArt.swift; sourceTree = "<group>"; };
+		E8020000000000000000000C /* NoticeActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeActions.swift; sourceTree = "<group>"; };
+		E8020000000000000000000A /* WatchArtTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchArtTests.swift; sourceTree = "<group>"; };
+		E8020000000000000000000E /* NoticeActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeActionsTests.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		75BF88B2AD7721A03D2CA57D /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -156,6 +170,11 @@
 		D35B1277835CFE4202428203 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		D6299ED0043988F73AF57159 /* uk */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F4880F47E69D30DF0DB4B9FB /* RemoteActivity.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = RemoteActivity.xcconfig; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1402 /* AppEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEngine.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1404 /* CarPlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlay.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1406 /* CarPlayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayModel.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1408 /* CarPlayModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayModelTests.swift; sourceTree = "<group>"; };
+		9A1B2C3D4E5F6000000E1409 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000001301 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9A1B2C3D4E5F600000001303 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		9A1B2C3D4E5F6000000A4003 /* ContinueShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueShared.swift; sourceTree = "<group>"; };
@@ -234,6 +253,9 @@
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 				9A1B2C3D4E5F6000000B2164 /* FolderAccessTests.swift */,
+				9A1B2C3D4E5F6000000E1408 /* CarPlayModelTests.swift */,
+				E8020000000000000000000A /* WatchArtTests.swift */,
+				E8020000000000000000000E /* NoticeActionsTests.swift */,
 				9A1B2C3D4E5F6000000B2816 /* AppMenuTests.swift */,
 				9A1B2C3D4E5F6000000B2542 /* KeychainServiceTests.swift */,
 				9A1B2C3D4E5F6000000A4009 /* ContinueWidgetTests.swift */,
@@ -318,10 +340,17 @@
 				9A1B2C3D4E5F600000000012 /* PushBridge.swift */,
 				9A1B2C3D4E5F600000000032 /* DownloadPolicy.swift */,
 				9A1B2C3D4E5F600000000022 /* BackgroundDownloads.swift */,
+				9A1B2C3D4E5F6000000E1402 /* AppEngine.swift */,
+				9A1B2C3D4E5F6000000E1404 /* CarPlay.swift */,
+				9A1B2C3D4E5F6000000E1406 /* CarPlayModel.swift */,
+				9A1B2C3D4E5F6000000E1409 /* Runner.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				72B6DA94E367A91C19027436 /* RemoteIsland.swift */,
 				E80200000000000000000002 /* WatchBridge.swift */,
 				E80200000000000000000004 /* WatchWire.swift */,
+				E80200000000000000000006 /* WatchLibraryWire.swift */,
+				E80200000000000000000008 /* WatchArt.swift */,
+				E8020000000000000000000C /* NoticeActions.swift */,
 				9A1B2C3D4E5F6000000A4007 /* ContinueWidgetBridge.swift */,
 				9A1B2C3D4E5F60000078B007 /* QuickActions.swift */,
 				9A1B2C3D4E5F6000000A400A /* AppGroup.entitlements */,
@@ -616,6 +645,9 @@
 			files = (
 				331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2163 /* FolderAccessTests.swift in Sources */,
+				9A1B2C3D4E5F6000000E1407 /* CarPlayModelTests.swift in Sources */,
+				E80200000000000000000009 /* WatchArtTests.swift in Sources */,
+				E8020000000000000000000D /* NoticeActionsTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2815 /* AppMenuTests.swift in Sources */,
 				9A1B2C3D4E5F6000000B2541 /* KeychainServiceTests.swift in Sources */,
 				9A1B2C3D4E5F6000000A4008 /* ContinueWidgetTests.swift in Sources */,
@@ -642,10 +674,16 @@
 				9A1B2C3D4E5F600000000011 /* PushBridge.swift in Sources */,
 				9A1B2C3D4E5F600000000031 /* DownloadPolicy.swift in Sources */,
 				9A1B2C3D4E5F600000000021 /* BackgroundDownloads.swift in Sources */,
+				9A1B2C3D4E5F6000000E1401 /* AppEngine.swift in Sources */,
+				9A1B2C3D4E5F6000000E1403 /* CarPlay.swift in Sources */,
+				9A1B2C3D4E5F6000000E1405 /* CarPlayModel.swift in Sources */,
 				D99D51BFC05682601DABA210 /* RemoteActivityShared.swift in Sources */,
 				0B18800FB8CB05968B0614AB /* RemoteIsland.swift in Sources */,
 				E80200000000000000000001 /* WatchBridge.swift in Sources */,
 				E80200000000000000000003 /* WatchWire.swift in Sources */,
+				E80200000000000000000005 /* WatchLibraryWire.swift in Sources */,
+				E80200000000000000000007 /* WatchArt.swift in Sources */,
+				E8020000000000000000000B /* NoticeActions.swift in Sources */,
 				9A1B2C3D4E5F6000000A4001 /* ContinueShared.swift in Sources */,
 				9A1B2C3D4E5F6000000A4006 /* ContinueWidgetBridge.swift in Sources */,
 				9A1B2C3D4E5F600000077003 /* TitleCatalog.swift in Sources */,
@@ -822,7 +860,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -1033,7 +1071,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
@@ -1056,7 +1094,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
-				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/AppGroup.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;

@@ -70,6 +70,10 @@ NowPlayingScreen(controller: music)
 FFmpeg сборки: MP3, FLAC, ALAC, Opus, AAC, WAV/PCM, Vorbis, WavPack, APE, DSD. Обложка — `artworkUri`, иначе
 сгенерированная заглушка; на широких экранах (десктоп, ТВ) обложка слева, очередь справа.
 
+Свой движок (MUS-011, iPhone, iPad и Mac, эксперимент): `PaAudioEngine` управляет `pa-audio` ядра через `MusicCore`,
+звук выводит `ApplePcmOutput`. `MusicEngineSwitch` выбирает между ним и libmpv и при сбое продолжает в libmpv
+с того же места; монопольный вывод и скорость не 1× — всегда libmpv.
+
 ## Пример
 
 `example/` — приложение для ручной проверки, см. [example/README.md](example/README.md).

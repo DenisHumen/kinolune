@@ -17,8 +17,11 @@ import 'package:kinolune/features/updates/releases.dart';
 import 'package:kinolune/features/updates/update_controller.dart';
 import 'package:kinolune/features/updates/update_platform.dart';
 import 'package:kinolune/features/updates/update_rules.dart';
+import 'package:kinolune/plus/plus_availability.dart';
+import 'package:kinolune/plus/plus_store.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
+import 'package:pa_purchases/pa_purchases.dart';
 
 import 'support/fake_release_host.dart';
 
@@ -403,7 +406,12 @@ void main() {
     // SUB-008: the channel is a parameter; the switch stays hidden until
     // Kinolune+ launches (M13) and then needs `beta_channel`.
     group('channels (SUB-008)', () {
-      tearDown(() => debugKinolunePlusLaunched = null);
+      final original = plusAvailability;
+      tearDown(() {
+        debugKinolunePlusLaunched = null;
+        plusAvailability = original;
+        plusEntitlements.clear();
+      });
 
       test('before M13 the build decides and the choice is closed', () async {
         await prefs.write(UpdatePrefs.channel, 'stable');
@@ -451,6 +459,70 @@ void main() {
         await c.setChannel(UpdateChannel.stable);
         expect(c.release, isNull, reason: 'a pre-release is no offer');
       });
+
+      // BUG-348: the app passes nothing; the controller asks the one
+      // answer about Kinolune+ itself.
+      test('without an answer passed it follows Kinolune+: opens, and closes '
+          'with its end', () async {
+        plusAvailability = PlusAvailability(
+          mode: PlusMode.sandbox,
+          accountUrl: 'https://api.example.test/',
+        );
+        await prefs.write(UpdatePrefs.channel, 'beta');
+        final c = UpdateController(
+          current: v('0.0.9'),
+          target: const UpdateTarget(UpdateKind.androidApk, abis: ['x86_64']),
+          source: GitHubReleaseSource(api: host.api),
+          verify: fakeVerifier({apk: good}),
+          cacheDir: Directory('${cache.path}/updates'),
+          preferences: prefs,
+          clock: () => now,
+        );
+        addTearDown(c.dispose);
+        await c.start();
+        var told = 0;
+        c.addListener(() => told++);
+        expect(c.canChooseChannel, isFalse);
+        expect(c.channel, UpdateChannel.stable);
+        await c.check();
+        expect(c.phase, UpdatePhase.upToDate);
+
+        told = 0;
+        plusEntitlements.applyStore(
+          PlusStatus(
+            active: true,
+            expiresAt: DateTime.now().add(const Duration(days: 30)),
+            productId: 'plus_annual',
+          ),
+        );
+        expect(told, isPositive, reason: 'the open About page shows it');
+        expect(c.canChooseChannel, isTrue);
+        expect(c.channel, UpdateChannel.beta, reason: 'the saved choice');
+        await c.check();
+        expect(c.release?.version.text, '0.1.0-alpha.7');
+
+        plusEntitlements.applyStore(PlusStatus.none);
+        expect(c.canChooseChannel, isFalse);
+        expect(c.channel, UpdateChannel.stable);
+        expect(c.release, isNull, reason: 'no pre-release is offered');
+        expect(await prefs.read(UpdatePrefs.channel), 'beta');
+      });
+
+      test(
+        'a pre-release build stays on its stream without Kinolune+',
+        () async {
+          plusAvailability = PlusAvailability(
+            mode: PlusMode.sandbox,
+            accountUrl: 'https://api.example.test/',
+          );
+          final c = controller();
+          await c.start();
+          await c.check();
+          expect(c.release?.version.text, '0.1.0-alpha.7');
+          plusEntitlements.applyStore(PlusStatus.none);
+          expect(c.release?.version.text, '0.1.0-alpha.7');
+        },
+      );
 
       test('a beta build updates along app-v*-beta.N end to end', () async {
         const betaApk = 'kinolune-0.2.0-beta.2-android-x86_64.apk';

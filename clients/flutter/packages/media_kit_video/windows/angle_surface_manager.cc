@@ -7,6 +7,8 @@
 // LICENSE file.
 #include "angle_surface_manager.h"
 
+#include <dxgi1_3.h>
+
 #include <iostream>
 
 #pragma comment(lib, "dxgi.lib")
@@ -23,6 +25,24 @@
   }
 
 int ANGLESurfaceManager::instance_count_ = 0;
+
+namespace {
+
+// Holds a Win32 mutex, also when |Create| throws.
+class ScopedMutex {
+ public:
+  explicit ScopedMutex(HANDLE mutex) : mutex_(mutex) {
+    ::WaitForSingleObject(mutex_, INFINITE);
+  }
+  ~ScopedMutex() { ::ReleaseMutex(mutex_); }
+  ScopedMutex(const ScopedMutex&) = delete;
+  ScopedMutex& operator=(const ScopedMutex&) = delete;
+
+ private:
+  HANDLE mutex_;
+};
+
+}  // namespace
 
 ANGLESurfaceManager::ANGLESurfaceManager(int32_t width, int32_t height)
     : width_(width), height_(height) {
@@ -42,28 +62,76 @@ void ANGLESurfaceManager::SetSize(int32_t width, int32_t height) {
   if (width == width_ && height == height_) {
     return;
   }
+  // Kinolune (BUG-351): |Read| runs on Flutter's raster thread & must not see
+  // the textures while they are replaced.
+  ScopedMutex lock(mutex_);
   width_ = width;
   height_ = height;
   Create();
 }
 
 void ANGLESurfaceManager::Draw(std::function<void()> callback) {
-  ::WaitForSingleObject(mutex_, INFINITE);
+  ScopedMutex lock(mutex_);
   MakeCurrent(true);
   callback();
   SwapBuffers();
   MakeCurrent(false);
-  ::ReleaseMutex(mutex_);
 }
 
 void ANGLESurfaceManager::Read() {
-  ::WaitForSingleObject(mutex_, INFINITE);
-  if (d3d_11_device_context_ != nullptr) {
+  ScopedMutex lock(mutex_);
+  // The textures are missing after a |Create| that failed.
+  if (d3d_11_device_context_ != nullptr && d3d_11_texture_2D_ != nullptr &&
+      internal_d3d_11_texture_2D_ != nullptr) {
     d3d_11_device_context_->CopyResource(d3d_11_texture_2D_.Get(),
                                          internal_d3d_11_texture_2D_.Get());
     d3d_11_device_context_->Flush();
   }
-  ::ReleaseMutex(mutex_);
+}
+
+void ANGLESurfaceManager::ReadAndWait() {
+  Read();
+  ScopedMutex lock(mutex_);
+  if (d3d_11_device_ == nullptr || d3d_11_device_context_ == nullptr) {
+    return;
+  }
+  D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
+  Microsoft::WRL::ComPtr<ID3D11Query> query = nullptr;
+  if (FAILED(d3d_11_device_->CreateQuery(&desc, &query))) {
+    return;
+  }
+  d3d_11_device_context_->End(query.Get());
+  // A busy card needs a few milliseconds. The limit is for one that hangs.
+  const auto limit = ::GetTickCount64() + 200;
+  while (d3d_11_device_context_->GetData(query.Get(), nullptr, 0, 0) ==
+             S_FALSE &&
+         ::GetTickCount64() < limit) {
+    ::Sleep(0);
+  }
+}
+
+void ANGLESurfaceManager::Trim() {
+  // The device ANGLE draws with; |d3d_11_device_| only holds the textures.
+  auto query_display = reinterpret_cast<PFNEGLQUERYDISPLAYATTRIBEXTPROC>(
+      eglGetProcAddress("eglQueryDisplayAttribEXT"));
+  auto query_device = reinterpret_cast<PFNEGLQUERYDEVICEATTRIBEXTPROC>(
+      eglGetProcAddress("eglQueryDeviceAttribEXT"));
+  EGLAttrib egl_device = 0;
+  EGLAttrib d3d_11_device = 0;
+  if (!query_display || !query_device ||
+      !query_display(display_, EGL_DEVICE_EXT, &egl_device) ||
+      !query_device(reinterpret_cast<EGLDeviceEXT>(egl_device),
+                    EGL_D3D11_DEVICE_ANGLE, &d3d_11_device) ||
+      !d3d_11_device) {
+    // ANGLE draws through Direct3D 9.
+    return;
+  }
+  // Windows 8.1 or greater.
+  Microsoft::WRL::ComPtr<IDXGIDevice3> dxgi_device = nullptr;
+  if (SUCCEEDED(reinterpret_cast<ID3D11Device*>(d3d_11_device)
+                    ->QueryInterface(IID_PPV_ARGS(&dxgi_device)))) {
+    dxgi_device->Trim();
+  }
 }
 
 void ANGLESurfaceManager::MakeCurrent(bool value) {
@@ -100,9 +168,6 @@ void ANGLESurfaceManager::Create() {
 
 void ANGLESurfaceManager::CleanUp(bool release_context) {
   if (release_context) {
-    if (display_ != EGL_NO_DISPLAY && surface_ != EGL_NO_SURFACE) {
-      eglReleaseTexImage(display_, surface_, EGL_BACK_BUFFER);
-    }
     if (display_ != EGL_NO_DISPLAY && context_ != EGL_NO_CONTEXT) {
       eglDestroyContext(display_, context_);
       context_ = EGL_NO_CONTEXT;
@@ -297,11 +362,8 @@ bool ANGLESurfaceManager::CreateAndBindEGLSurface() {
   if (surface_ == EGL_NO_SURFACE) {
     FAIL("eglCreatePbufferFromClientBuffer");
   }
-  GLuint t;
-  glGenTextures(1, &t);
-  glBindTexture(GL_TEXTURE_2D, t);
-  eglBindTexImage(display_, surface_, EGL_BACK_BUFFER);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  // Kinolune (BUG-351): upstream also bound |surface_| to a new GL texture here.
+  // Nothing sampled it & nothing deleted it: every resize kept the previous
+  // surface in memory.
   return true;
 }

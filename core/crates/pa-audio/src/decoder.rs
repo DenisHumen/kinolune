@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pa_probe::{AudioOptions, AudioReader, Ffmpeg};
 use pa_vfs::ByteSource;
@@ -56,7 +57,13 @@ impl Track {
     }
 }
 
-/// Decodes one track from its start, in order.
+/// Frames of `at` at `rate`.
+pub(crate) fn frames_at(at: Duration, rate: u32) -> u64 {
+    u64::try_from(at.as_nanos() * u128::from(rate) / 1_000_000_000).unwrap_or(u64::MAX)
+}
+
+/// Decodes one track in order, from its start or from where
+/// [`seek`](Self::seek) went.
 pub trait TrackDecoder {
     /// Tags of the track.
     fn tags(&self) -> &TrackTags;
@@ -68,6 +75,19 @@ pub trait TrackDecoder {
     ///
     /// [`AudioError::Decode`] if the track cannot be read any further.
     fn read(&mut self, out: &mut Vec<f32>) -> Result<Option<SourceFormat>, AudioError>;
+
+    /// Moves to `to` from the start of the track; the next
+    /// [`read`](Self::read) goes on from there.
+    ///
+    /// # Errors
+    ///
+    /// [`AudioError::Decode`] if the track cannot be sought.
+    fn seek(&mut self, to: Duration) -> Result<(), AudioError>;
+
+    /// Length of the track, if it is known.
+    fn duration(&self) -> Option<Duration> {
+        None
+    }
 }
 
 /// Opens tracks. Called on the engine's decoding thread.
@@ -131,6 +151,15 @@ impl TrackDecoder for FfmpegDecoder {
             sample_rate: f.sample_rate,
             channels: f.channels,
         }))
+    }
+
+    fn seek(&mut self, to: Duration) -> Result<(), AudioError> {
+        let ms = u64::try_from(to.as_millis()).unwrap_or(u64::MAX);
+        Ok(self.reader.seek_pcm(ms)?)
+    }
+
+    fn duration(&self) -> Option<Duration> {
+        self.reader.duration_ms().map(Duration::from_millis)
     }
 }
 
@@ -204,5 +233,19 @@ impl TrackDecoder for MemoryDecoder {
         out.extend_from_slice(&self.track.samples[self.at..end]);
         self.at = end;
         Ok(Some(self.track.format))
+    }
+
+    fn seek(&mut self, to: Duration) -> Result<(), AudioError> {
+        let ch = self.track.format.channels.max(1);
+        let frame = usize::try_from(frames_at(to, self.track.format.sample_rate));
+        let frame = frame.unwrap_or(usize::MAX);
+        self.at = frame.min(self.track.samples.len() / ch) * ch;
+        Ok(())
+    }
+
+    fn duration(&self) -> Option<Duration> {
+        let frames = self.track.samples.len() / self.track.format.channels.max(1);
+        let rate = f64::from(self.track.format.sample_rate.max(1));
+        Some(Duration::from_secs_f64(frames as f64 / rate))
     }
 }

@@ -68,6 +68,13 @@ class MainFlutterWindow: NSWindow {
       case "close":
         self?.performClose(nil)
         result(nil)
+      case "front":
+        // EXT-005: a film was started here from another device.
+        NSApp.unhide(nil)
+        if self?.isMiniaturized == true { self?.deminiaturize(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        self?.makeKeyAndOrderFront(nil)
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }

@@ -45,7 +45,9 @@ fetch_all() {
         mkdir -p "$(dirname "$file")"
         if [ ! -f "$file" ]; then
             log "downloading $path"
-            curl -fsSL --retry 3 --proto '=https' -o "$file.part" "$MEDIA3_RAW/$path" \
+            # A 503 of raw.githubusercontent.com lasts longer than curl's own
+            # 1+2+4 s: 8 more tries, 20 s apart (CI-020).
+            curl -fsSL --retry 8 --retry-delay 20 --retry-connrefused --proto '=https' -o "$file.part" "$MEDIA3_RAW/$path" \
                 || die "download failed: $MEDIA3_RAW/$path"
             mv "$file.part" "$file"
         fi

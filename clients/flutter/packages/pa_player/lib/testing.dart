@@ -3,6 +3,7 @@
 /// Test helpers: a scriptable [FakePlayerEngine] that needs no libmpv.
 library;
 
+export 'src/engine/seek_guard.dart';
 export 'src/engine/stats_contract.dart';
 
 import 'package:flutter/foundation.dart';
