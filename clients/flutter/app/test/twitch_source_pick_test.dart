@@ -120,11 +120,13 @@ void main() {
       _SourcesLibrary library, {
       Availability server = Availability.available,
       Duration? startAt,
+      bool exact = false,
     }) => planTwitchPlayback(
       library: library,
       availability: FakeAvailability([_server(server)]),
       key: _vod,
       startAt: startAt,
+      exact: exact,
     );
 
     test('the file on the server in the home network wins, at the synced '
@@ -195,6 +197,30 @@ void main() {
       final p = (await plan(lib, startAt: const Duration(minutes: 42)))!;
       expect(p.resumed, isFalse);
       expect(p.startMs, 42 * 60000 + 120000);
+    });
+
+    // TWI-053: from a message of the chat history.
+    test('an exact moment wins over the saved position', () async {
+      final lib = _SourcesLibrary(files: const [_onServer], resume: 3600000);
+      final p = (await plan(
+        lib,
+        startAt: const Duration(minutes: 5),
+        exact: true,
+      ))!;
+      expect(p.startMs, 300000);
+      expect(p.resumed, isFalse);
+      // A recording that began later does not hold it.
+      final late = _SourcesLibrary(
+        files: const [_File(_rec, '/rec/[s5501].mkv', offsetMs: -600000)],
+        resume: 3600000,
+      );
+      final q = (await plan(
+        late,
+        startAt: const Duration(minutes: 5),
+        exact: true,
+      ))!;
+      expect(q.source.route, TwitchSourceRoute.online);
+      expect(q.startMs, 300000);
     });
 
     test('a file without a stream URL is skipped', () async {

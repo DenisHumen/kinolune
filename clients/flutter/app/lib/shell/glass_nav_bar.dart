@@ -174,6 +174,7 @@ class GlassNavBar extends StatefulWidget {
     required this.back,
     this.lead = 150,
     this.logo,
+    this.tabsEnd,
   });
 
   final List<GlassNavItem> tabs;
@@ -191,6 +192,10 @@ class GlassNavBar extends StatefulWidget {
 
   /// Drawn in [lead], and given up when the words need its place (a TV).
   final Widget? logo;
+
+  /// Where the sections have to end, short of the tools: the fold of a
+  /// half-open iPhone Duo (UI-080). They stand in the middle before it.
+  final double? tabsEnd;
 
   static double heightOf(KDensity d) => d.isTv ? 40 : (d.isPhone ? 52 : 46);
 
@@ -328,7 +333,11 @@ class _GlassNavBarState extends State<GlassNavBar>
     final toolsW = widget.tools.length * cell + 2 * inset;
     const gap = 12.0;
     var lead = widget.lead > 0 ? widget.lead + gap : 0.0;
-    bool fit() => sum(widths) + 2 * inset <= width - lead - toolsW - gap;
+    final end = math.min(
+      width - toolsW - gap,
+      widget.tabsEnd ?? double.infinity,
+    );
+    bool fit() => sum(widths) + 2 * inset <= end - lead;
     // Nothing on a TV explains a sign: no pointer, no tooltip. The words
     // stand closer first, then take the place of the logo.
     if (d.isTv && !fit()) widths = [for (final w in widths) w - 8];
@@ -344,8 +353,8 @@ class _GlassNavBarState extends State<GlassNavBar>
     final full = sum(widths) + 2 * inset;
     // In the middle of the window, or as near as its neighbours allow.
     final left = math.max(
-      math.min((width - full) / 2, width - toolsW - gap - full),
-      math.min(lead, math.max(width - toolsW - gap - full, 0.0)),
+      math.min(((widget.tabsEnd ?? width) - full) / 2, end - full),
+      math.min(lead, math.max(end - full, 0.0)),
     );
     final openCapsule = Rect.fromLTWH(left, 0, full, h);
     final openTools = Rect.fromLTWH(width - toolsW, 0, toolsW, h);

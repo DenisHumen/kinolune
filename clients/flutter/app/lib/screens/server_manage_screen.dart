@@ -529,6 +529,9 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       key: const ValueKey('server-manage'),
       appBar: AppBar(title: Text(widget.source.name)),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: FocusTraversalGroup(
           child: Align(
             alignment: Alignment.topCenter,

@@ -61,6 +61,9 @@ class _PlusPaywallState extends State<PlusPaywall> {
     return Scaffold(
       key: const ValueKey('plus-paywall'),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: Stack(
           children: [
             ListenableBuilder(
@@ -85,7 +88,9 @@ class _PlusPaywallState extends State<PlusPaywall> {
             // The way back is in sight on a TV too, as on every page.
             Positioned(
               top: d.isTv ? 20 : 8,
-              left: d.isTv ? d.pageInsets.left - 12 : 8,
+              left: d.isTv
+                  ? d.pageInsets.left - 12
+                  : 8 + MediaQuery.paddingOf(context).left,
               child: IconButton(
                 tooltip: l.commonBack,
                 onPressed: () => Navigator.of(context).maybePop(),

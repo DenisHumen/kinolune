@@ -32,11 +32,16 @@ class ProfilePickerScreen extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final picker = SafeArea(
+      // UI-080: the sides are in pageInsets.
+      left: false,
+      right: false,
       child: Center(
         child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: d.pageInsets.left,
-            vertical: 24,
+          padding: EdgeInsets.fromLTRB(
+            d.pageInsets.left,
+            24,
+            d.pageInsets.right,
+            24,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

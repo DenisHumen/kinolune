@@ -39,8 +39,9 @@ import 'platform/app_links.dart'
 import 'platform/app_menu.dart';
 import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
-import 'platform/outside_start.dart' show RootRoutes;
+import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
+import 'platform/outside_start.dart' show RootRoutes;
 import 'platform/reduce_motion.dart';
 import 'platform/system_bars.dart';
 import 'platform/system_index.dart';
@@ -487,7 +488,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
               builder: (context, locale, _) => SemanticsRestart(
                 tag: _services.tvMode.on,
                 child: SystemReduceMotion(
-                  child: WindowControlsPadding(child: _app(tv, locale)),
+                  // UI-080: the fold of a half-open iPhone Duo.
+                  child: FoldMedia(
+                    child: WindowControlsPadding(child: _app(tv, locale)),
+                  ),
                 ),
               ),
             );

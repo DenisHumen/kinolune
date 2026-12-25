@@ -57,11 +57,16 @@ class _LockedPage extends StatelessWidget {
       key: ValueKey('profiles-gate-${kind.name}'),
       color: KColors.bgBase,
       child: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: Center(
           child: PinPadScroll(
-            padding: EdgeInsets.symmetric(
-              horizontal: d.pageInsets.left,
-              vertical: 16,
+            padding: EdgeInsets.fromLTRB(
+              d.pageInsets.left,
+              16,
+              d.pageInsets.right,
+              16,
             ),
             child: PinPad(
               // On TV the menu keeps the focus; Down reaches the pad.
@@ -102,11 +107,16 @@ class AppLockScreen extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: SafeArea(
+          // UI-080: the sides are in pageInsets.
+          left: false,
+          right: false,
           child: Center(
             child: PinPadScroll(
-              padding: EdgeInsets.symmetric(
-                horizontal: d.pageInsets.left,
-                vertical: 16,
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left,
+                16,
+                d.pageInsets.right,
+                16,
               ),
               child: PinPad(
                 head: active == null

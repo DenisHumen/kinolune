@@ -420,6 +420,7 @@ impl Catalog {
         }
         // UI-032: the preview frames of its personal libraries.
         self.prune_personal_frames(&conn);
+        self.chat_drop_strangers(&conn);
         drop(conn);
         self.sync_profiles()?;
         Ok(())

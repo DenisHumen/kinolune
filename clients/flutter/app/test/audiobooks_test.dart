@@ -8,6 +8,8 @@
 //   KINOLUNE_SCREENSHOTS_DIR=$PWD/../../../docs/screenshots/progress/mus-018 \
 //     flutter test test/audiobooks_test.dart
 
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -253,6 +255,50 @@ void main() {
       await _close(t);
     });
   }
+
+  testWidgets('half open, the player keeps off the fold (UI-080)', (t) async {
+    void fold(Size size, Rect strip, {double side = 0}) {
+      setSurface(t, size);
+      t.view.padding = FakeViewPadding(top: 24, left: side, bottom: 20);
+      t.view.displayFeatures = [
+        DisplayFeature(
+          bounds: strip,
+          type: DisplayFeatureType.fold,
+          state: DisplayFeatureState.postureHalfOpened,
+        ),
+      ];
+    }
+
+    await _open(
+      t,
+      size: const Size(669, 951),
+      formFactor: FormFactor.phone,
+      section: Section.audiobooks,
+    );
+    await settle(t, 4);
+    await _tapKey(t, 'audiobook-card-0');
+    await _tapKey(t, 'audiobook-listen');
+
+    fold(const Size(669, 951), const Rect.fromLTRB(0, 455, 669, 495));
+    await settle(t, 2);
+    expect(t.getRect(_key('book-title')).top, greaterThanOrEqualTo(495));
+
+    final cover = find.descendant(
+      of: _key('book-player'),
+      matching: find.byType(AspectRatio),
+    );
+    for (final side in [0.0, 59.0]) {
+      fold(
+        const Size(951, 669),
+        const Rect.fromLTRB(455, 0, 495, 669),
+        side: side,
+      );
+      await settle(t, 2);
+      expect(t.getRect(cover.first).right, lessThanOrEqualTo(455));
+      expect(t.getRect(_key('book-title')).left, greaterThanOrEqualTo(495));
+    }
+    await _close(t);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('a book and music never play at once', (t) async {
     final (s, _, _) = await _open(t, section: Section.audiobooks);

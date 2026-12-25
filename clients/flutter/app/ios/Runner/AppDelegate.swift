@@ -43,6 +43,10 @@ import UserNotifications
     if let registrar = registry.registrar(forPlugin: "KinoluneTransparency") {
       SystemTransparency.shared.attach(registrar.messenger())
     }
+    // UI-080: the fold of an iPhone Duo.
+    if let registrar = registry.registrar(forPlugin: "KinoluneFold") {
+      DeviceFold.shared.attach(registrar.messenger())
+    }
     // UI-081: the menu bar of an iPad, and the buttons of its window.
     if let registrar = registry.registrar(forPlugin: "KinoluneAppMenu") {
       AppMenu.shared.attach(registrar.messenger())

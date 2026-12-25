@@ -62,6 +62,7 @@ Future<void> playTwitch(
       availability: services.availability,
       key: twitchVodKey(id),
       startAt: target.startAt,
+      exact: target.exact,
       now: services.clock(),
     );
     if (!context.mounted) return;
@@ -70,6 +71,7 @@ Future<void> playTwitch(
         context,
         plan,
         title: target.title ?? '',
+        exact: target.exact,
         clear: clear,
       );
     }
@@ -122,11 +124,13 @@ String twitchVodKey(String videoId) => 'twitch:vod:$videoId'; // l10n-ignore
 /// saved stream of this device's archive in its own player (chat,
 /// chapters), any other file — a VOD downloaded on the server, a share in
 /// the home network — in the player, with its position saved under
-/// [TwitchPlaySource.playKey]. [clear]: as in [playTwitch].
+/// [TwitchPlaySource.playKey]. [exact]: not from where the file was left.
+/// [clear]: as in [playTwitch].
 Future<void> playTwitchFile(
   BuildContext context,
   TwitchPlayPlan plan, {
   required String title,
+  bool exact = false,
   Future<bool> Function()? clear,
 }) async {
   final services = Services.read(context);
@@ -146,6 +150,7 @@ Future<void> playTwitchFile(
     return playArchiveFile(
       context,
       saved,
+      startAt: exact ? Duration(milliseconds: plan.startMs) : null,
       progress: Progress(
         itemId: source.playKey,
         positionMs: plan.startMs,

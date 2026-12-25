@@ -74,6 +74,9 @@ class CoreReplaySource implements ChatReplaySource {
   }
 
   final CoreChatReplay _replay;
+
+  /// The core's replay (TWI-053 records it).
+  CoreChatReplay get replay => _replay;
   final _images = StreamController<ChatImage>.broadcast();
   late final StreamSubscription<List<CoreChatImage>> _sub;
 

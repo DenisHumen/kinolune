@@ -23,6 +23,7 @@
 //! reads (restore on a new device) and reports `read_only`.
 
 use pa_library::rusqlite::{OptionalExtension, params};
+use pa_library::twitch_chat::Dest;
 use pa_sync::backend::{BackendError, FolderBackend, Health, SyncBackend, codes};
 use pa_sync::folder::{Cursors, DIR, Folder, FolderError, FolderTrust};
 use pa_sync::seal::SealKey;
@@ -376,6 +377,8 @@ impl Catalog {
             );
         }
         let read_only = backend.status().health == Health::ReadOnly;
+        // After the profiles: a conversation belongs to one (TWI-053).
+        self.chat_round(Dest::Cloud, trust, vfs);
         self.lock().execute(
             "UPDATE sync_cloud SET cursors = ?1, snapshot_size = ?2, last_sync_ms = ?3,
                  last_error = NULL, devices = ?4, read_only = ?5, skipped = ?6

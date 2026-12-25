@@ -20,22 +20,29 @@ precision highp float;
 
 uniform vec2 uSize;        // input image size (set by the engine)
 uniform vec4 uRect;        // the glass in input pixels: left, top, width, height
-uniform float uRadius;     // corner radius, px
-uniform float uUnit;       // px per design unit
-uniform float uBevel;      // design units
-uniform float uRefract;    // design units at the rim
-uniform float uMag;        // magnify the middle
-uniform float uDisp;       // colour split
-uniform float uBendCurve;  // falloff of the bend from the rim
-uniform float uEdgeBand;   // depth of the bend band, share of the bevel
-uniform float uRim;
-uniform float uRimWidth;
-uniform float uFresnel;
-uniform float uInner;
-uniform float uCaustic;
-uniform float uTopRefl;
-uniform float uTopBase;
-uniform float uSaturation;
+// One slot a uniform on Metal, and it has 31: the numbers go by fours, or no
+// Apple device draws the glass (BUG-383). Dart sets them one by one, in the
+// order below.
+uniform vec4 uForm;
+#define uRadius uForm.x      // corner radius, px
+#define uUnit uForm.y        // px per design unit
+#define uBevel uForm.z       // design units
+#define uRefract uForm.w     // design units at the rim
+uniform vec4 uBend;
+#define uMag uBend.x         // magnify the middle
+#define uDisp uBend.y        // colour split
+#define uBendCurve uBend.z   // falloff of the bend from the rim
+#define uEdgeBand uBend.w    // depth of the bend band, share of the bevel
+uniform vec4 uEdge;
+#define uRim uEdge.x
+#define uRimWidth uEdge.y
+#define uFresnel uEdge.z
+#define uInner uEdge.w
+uniform vec4 uTone;
+#define uCaustic uTone.x
+#define uTopRefl uTone.y
+#define uTopBase uTone.z
+#define uSaturation uTone.w
 uniform vec2 uLightDir;
 uniform float uLightMix;
 uniform vec4 uTint;        // tint colour (rgb) and how much of it covers the glass

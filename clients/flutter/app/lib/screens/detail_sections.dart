@@ -874,6 +874,9 @@ class _DetailPageBodyState extends State<DetailPageBody> with WantsBarBack {
           left: d.pageInsets.left - 8,
           top: 0,
           child: SafeArea(
+            // UI-080: the sides are in pageInsets.
+            left: false,
+            right: false,
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.only(top: 8),

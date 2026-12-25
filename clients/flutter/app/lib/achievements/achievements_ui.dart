@@ -194,7 +194,7 @@ class AchievementsScreen extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       key: const ValueKey('achievements-screen'),
-      appBar: kLargeTitleBar(context, l.achievementsTitle, centred: true),
+      appBar: kLargeTitleBar(context, l.achievementsTitle, centerTitle: true),
       body: _Reader(
         read: (c) => itemId == null ? c.all() : c.of(itemId!),
         builder: (context, view, all) => switch (view) {

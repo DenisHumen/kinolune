@@ -51,13 +51,14 @@ Widget channelGrid(
 }) {
   final d = KDensity.of(context);
   return Padding(
-    padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+    padding: d.pageSides,
     child: FocusTraversalGroup(
       child: GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         clipBehavior: Clip.none,
         gridDelegate: CardGridDelegate(
+          foldGutter: d.foldGutter,
           minItemWidth: d.landscapeWidth,
           crossSpacing: d.gap,
           mainSpacing: d.gap,
@@ -526,7 +527,7 @@ class ChannelCategoriesTab extends StatelessWidget {
     }
     final width = d.isTv ? 120.0 : (d.isPhone ? 104.0 : 132.0);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -625,7 +626,7 @@ class ChannelAboutTab extends StatelessWidget {
       ?kind,
     ];
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+      padding: d.pageSides,
       // DSN-047: the panels take the whole width, in columns.
       child: SizedBox(
         width: double.infinity,

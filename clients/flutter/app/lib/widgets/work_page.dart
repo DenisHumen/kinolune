@@ -67,26 +67,30 @@ class WorkPage extends StatelessWidget {
     final d = KDensity.of(context);
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         bottom: false,
         child: LayoutBuilder(
           builder: (context, box) {
-            final side = math.max(
-              d.pageInsets.left,
-              (box.maxWidth - measure) / 2,
-            );
-            final rows = side - 12;
+            final middle = (box.maxWidth - measure) / 2;
+            final left = math.max(d.pageInsets.left, middle);
+            final right = math.max(d.pageInsets.right, middle);
             return Stack(
               children: [
                 CustomScrollView(
                   key: scrollKey,
                   slivers: [
                     SliverPadding(
-                      padding: EdgeInsets.symmetric(horizontal: side),
+                      padding: EdgeInsets.only(left: left, right: right),
                       sliver: SliverToBoxAdapter(child: _head(context)),
                     ),
                     for (final s in slivers)
                       SliverPadding(
-                        padding: EdgeInsets.symmetric(horizontal: rows),
+                        padding: EdgeInsets.only(
+                          left: left - 12,
+                          right: right - 12,
+                        ),
                         sliver: s,
                       ),
                     SliverToBoxAdapter(
@@ -101,8 +105,8 @@ class WorkPage extends StatelessWidget {
                 ),
                 if (floating case final f?)
                   Positioned(
-                    left: side,
-                    right: side,
+                    left: left,
+                    right: right,
                     bottom: d.bottomOf(context) + room,
                     child: Align(alignment: Alignment.bottomCenter, child: f),
                   ),

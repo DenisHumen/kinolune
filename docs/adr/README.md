@@ -269,6 +269,7 @@
 | [NNNN](NNNN-pool-snapshots-and-backups.md) | Снимки пулов — btrfs вне шары, «Предыдущие версии» через `shadow_copy2`; резервные копии на USB, S3/B2 и другой NAS — restic с ключом восстановления; защищённые дни не удаляются при нехватке места | Предложен | DIST-027 |
 | [NNNN](NNNN-carplay-lists-from-dart.md) | CarPlay: списки из Dart по каналу, один движок на экран телефона и машины | Предложен | MUS-014 |
 | [NNNN](NNNN-film-haptics-from-mpv-levels.md) | Вибрация в такт звуку: уровни меряет фильтр libmpv и отдаёт через канал, анализ и план — в Dart, играет Core Haptics | Предложен | PLAY-023 |
+| [NNNN](NNNN-chat-history.md) | История чата Twitch: переписка — без срока в медиатеке и запечатанным файлом на всех устройствах; поток толпы — 24 часа и только на устройстве | Предложен | TWI-053 |
 | [NNNN](NNNN-dolby-vision-p7-as-81.md) | Dolby Vision профиля 7 на Apple: свой движок на лету делает профиль 8.1 (libdovi из нашего libmpv), без годных метаданных — HDR10; уточняет ADR-0254 | Предложен | PLAY-APL-007 |
 | [NNNN](NNNN-ios-continue-widget-snapshot.md) | Виджет «Продолжить просмотр» на iPhone и iPad: снимок ряда в App Group, один extension на все виджеты, entitlement только в симуляторе до подписи | Предложен | UI-040 |
 | [NNNN](NNNN-apple-system-index.md) | Siri, «Команды» и Spotlight на iPhone, iPad и Mac: каталог названий на нативной стороне, работа — ссылкой `kinolune://`; под блокировками каталога нет | Предложен | UI-077 |
@@ -279,6 +280,7 @@
 | [NNNN](NNNN-console-tui-over-local-api.md) | Терминал управляет сервером через тот же API по локальному сокету: вход и подтверждения общие с веб-управлением | Предложен | DIST-039 |
 | [NNNN](NNNN-app-on-apple-engine.md) | Приложение для Mac и iPhone играет через свой движок Apple под тем же экраном плеера — по переключателю, media_kit остаётся запасным | Предложен | PLAY-APL-014 |
 | [NNNN](NNNN-macos-hdr-layer-under-flutter.md) | HDR и Dolby Vision 5 на macOS: слой Metal под прозрачным Flutter, HDR и в окне; HDR слоя включается с главного потока | Принят | PLAY-DSK-003 |
+| [NNNN](NNNN-iphone-duo-fold-in-media-query.md) | Сгиб iPhone Duo читает нативная часть и кладёт в `MediaQuery.displayFeatures`; содержимое по одну сторону сгиба, управление по другую | Предложен | UI-080 |
 | [NNNN](NNNN-ipad-menu-bar.md) | Меню iPad: описание одно с Mac, рисует его наш код в Runner через `UIMenuBuilder` | Предложен | UI-081 |
 | [NNNN](NNNN-apple-signing-in-its-own-job.md) | Сборки Apple подписываются в отдельной задаче без чужого кода, права — без исключений hardened runtime; профили TestFlight заданы явно | Предложен | PKG-008, PKG-012 |
 | [NNNN](NNNN-full-size-art-for-the-whole-screen.md) | Картинка на весь экран: отдельная просьба к кэшу, оригинал TMDB вместо `w1280`, на диске — копия шириной с экран; уточняет ADR-0036 | Предложен | BUG-260 |

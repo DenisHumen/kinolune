@@ -73,14 +73,15 @@ Future<Progress?> twitchLinkedResume(Library library, String? key) async {
 /// Where [key] (`twitch:vod:<id>`, `twitch:rec:<stream_id>`) plays from:
 /// the best place the app can open, starting at the saved position (or
 /// at [startAt] of the caller, in [key]'s timeline, when nothing is
-/// saved). A file that does not hold the saved moment (a recording that
-/// started later) is passed over. Null: the library knows no places (no
+/// saved, or with [exact] always). A file that does not hold the moment (a
+/// recording that started later) is passed over. Null: the library knows no places (no
 /// core, the demo) or none is left — the caller plays online as before.
 Future<TwitchPlayPlan?> planTwitchPlayback({
   required Library library,
   required AvailabilityService availability,
   required String key,
   Duration? startAt,
+  bool exact = false,
   DateTime? now,
 }) async {
   if (library is! LibraryTwitchSources) return null;
@@ -97,7 +98,7 @@ Future<TwitchPlayPlan?> planTwitchPlayback({
     return null;
   }
   if (found.isEmpty) return null;
-  final resume = await twitchLinkedResume(library, key);
+  final resume = exact ? null : await twitchLinkedResume(library, key);
   for (final s in found) {
     if (s.isFile && s.uri == null) continue;
     if (resume != null) {
@@ -106,7 +107,9 @@ Future<TwitchPlayPlan?> planTwitchPlayback({
       return TwitchPlayPlan(source: s, startMs: at, resumed: true);
     }
     final from = startAt?.inMilliseconds ?? 0;
-    return TwitchPlayPlan(source: s, startMs: s.positionIn(from) ?? 0);
+    final at = s.positionIn(from);
+    if (at == null && exact) continue;
+    return TwitchPlayPlan(source: s, startMs: at ?? 0);
   }
   return null;
 }

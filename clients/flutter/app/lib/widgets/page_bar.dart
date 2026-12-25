@@ -8,13 +8,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/kinolune_theme.dart';
 
-/// An [AppBar] whose [title] is the large page title of v2.
+/// An [AppBar] whose [title] is the large page title of v2. [centerTitle]:
+/// as [AppBar.centerTitle], the platform decides without it.
 PreferredSizeWidget kLargeTitleBar(
   BuildContext context,
   String title, {
   List<Widget>? actions,
-  // Over a page whose content stands round the middle (DSN-054).
-  bool? centred,
+  bool? centerTitle,
 }) {
   final d = KDensity.of(context);
   final style = Theme.of(context).textTheme.headlineLarge;
@@ -24,7 +24,7 @@ PreferredSizeWidget kLargeTitleBar(
       d.isTv && (ModalRoute.of(context)?.impliesAppBarDismissal ?? false);
   return AppBar(
     toolbarHeight: d.isTv ? 64 : 76,
-    centerTitle: centred,
+    centerTitle: centerTitle,
     leadingWidth: back ? d.pageInsets.left + 48 : null,
     leading: back
         ? Align(

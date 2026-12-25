@@ -23,6 +23,7 @@
 //! (`sync_outbox`, this device's own, trusted) go to the folder again.
 
 use pa_library::rusqlite::{OptionalExtension, params};
+use pa_library::twitch_chat::Dest;
 use pa_sync::backend::{FolderBackend, Health, SyncBackend, codes};
 use pa_sync::folder::{Cursors, Folder, FolderTrust};
 use pa_sync::{Op, outbox};
@@ -464,6 +465,10 @@ impl Catalog {
         }
         let snapshot = backend.snapshot_size();
         let read_only = backend.status().health == Health::ReadOnly;
+        // After the profiles: a conversation belongs to one (TWI-053).
+        if let Some(trust) = trust {
+            self.chat_round(Dest::Folder, trust, vfs.as_ref());
+        }
         {
             let conn = self.lock();
             // Without a family the folder is reached but no op moves: the

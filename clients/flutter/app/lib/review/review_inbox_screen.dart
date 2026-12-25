@@ -1064,6 +1064,9 @@ class _ReviewQuestionState extends State<ReviewQuestion> {
     final compact = d.isCompact(context);
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         bottom: false,
         child: LayoutBuilder(
           builder: (context, box) {

@@ -227,3 +227,90 @@ fn synthetic_chat_at_100_per_second_is_batched() {
     assert!(batches <= 15, "batches {batches}");
     assert!(badges > 0 && emotes > 0);
 }
+
+/// A [`ListSource`] whose events come after the first tick of the session:
+/// that one is due at once and would hand over what is already there.
+struct LateSource(ListSource);
+
+impl ChatSource for LateSource {
+    fn kind(&self) -> SourceKind {
+        self.0.kind()
+    }
+    fn can_send(&self) -> bool {
+        self.0.can_send()
+    }
+    fn next_event(&self) -> BoxFuture<'_, Option<ChatEvent>> {
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            self.0.next_event().await
+        })
+    }
+    fn send_message<'a>(
+        &'a self,
+        channel: &'a str,
+        text: &'a str,
+        reply_to: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<SentChatMessage, ChatError>> {
+        self.0.send_message(channel, text, reply_to)
+    }
+    fn close(&self) {}
+}
+
+/// TWI-053: the history hears a message when it comes, not when its batch
+/// is full: closing the chat loses nothing.
+#[test]
+fn the_tap_hears_what_the_batches_never_brought() {
+    let message = |id: &str, login: &str| {
+        ChatEvent::Message(Box::new(ChatMessage {
+            id: id.into(),
+            user: pa_twitch_chat::ChatUser {
+                login: login.into(),
+                ..Default::default()
+            },
+            text: "hello".into(),
+            ..Default::default()
+        }))
+    };
+    let events = [
+        message("a", "viewer_one"),
+        message("b", "blocked_one"),
+        ChatEvent::ChatCleared {
+            channel: ChannelRef::default(),
+        },
+    ];
+    let (tx, rx) = mpsc::channel();
+    let batches = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&batches);
+    let (filters, _) = pa_twitch_chat::ChatFilters::new(&pa_twitch_chat::FilterSettings {
+        blocked: vec!["blocked_one".into()],
+        ..Default::default()
+    });
+    let session = ChatSession::start_tapped(
+        move || {
+            Ok(Box::new(LateSource(ListSource(Mutex::new(events.into())))) as Box<dyn ChatSource>)
+        },
+        Arc::new(ChannelAssets::default()),
+        None,
+        SessionConfig {
+            flush_interval: Duration::from_secs(3600),
+            ..SessionConfig::default()
+        },
+        Arc::new(filters),
+        Some(Arc::new(move |seen: pa_twitch_chat::Tapped<'_>| {
+            let _ = tx.send(match seen {
+                pa_twitch_chat::Tapped::Line(m) => m.id.clone(),
+                pa_twitch_chat::Tapped::Event(_) => "event".into(),
+            });
+        })),
+        move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            true
+        },
+    )
+    .unwrap();
+    let heard = || rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(heard(), "a");
+    assert_eq!(heard(), "event", "a filtered line is not heard");
+    assert_eq!(batches.load(Ordering::SeqCst), 0, "no batch yet");
+    drop(session);
+}

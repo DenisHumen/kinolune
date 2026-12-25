@@ -41,6 +41,7 @@ use pa_model::MediaKey;
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
+use crate::chat::ChatFrame;
 use crate::hlc::{Hlc, is_valid_device_id};
 use crate::input::InputFrame;
 use crate::music::MusicFrame;
@@ -458,6 +459,9 @@ pub enum Message {
     /// `music`.
     #[serde(rename = "tw")]
     TwitchWatch(TwitchWatchFrame),
+    /// The history of Twitch chat (TWI-053). Ephemeral, like `music`.
+    #[serde(rename = "chat")]
+    Chat(ChatFrame),
     /// The player's state and the commands of a remote (UI-050).
     /// Ephemeral, like `music`.
     #[serde(rename = "remote")]
@@ -569,6 +573,7 @@ impl Message {
             Self::Music(f) => f.validate(),
             Self::Upload(f) => f.validate(),
             Self::TwitchWatch(f) => f.validate(),
+            Self::Chat(f) => f.validate(),
             Self::Remote(f) => f.validate(),
             Self::Family(f) => {
                 if f.body.is_empty() || f.body.len() > MAX_FAMILY_LEN {

@@ -1119,7 +1119,7 @@ class _TwitchArchiveSettingsScreenState
     final l = context.l10n;
     final s = _s;
     final theme = Theme.of(context);
-    final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final pad = d.pageSides;
     return StreamPage(
       key: const ValueKey('twitch-archive-settings-page'),
       title: l.twitchArchiveStorage,

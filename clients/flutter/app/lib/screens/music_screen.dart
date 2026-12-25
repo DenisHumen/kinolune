@@ -30,6 +30,7 @@ import '../profiles/grown_ups_only.dart';
 import '../services/app_services.dart';
 import '../shell/film_route.dart' show filmRoute;
 import '../theme/kinolune_theme.dart';
+import '../widgets/anchored_grid.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
@@ -493,8 +494,9 @@ class _MusicScreenState extends State<MusicScreen> {
         onOpen: (a) => openAlbum(context, all, a),
         onMenu: (a, at) => showAlbumMenu(context, all, a, position: at),
       ),
-      MusicSection.artists => SliverGrid(
+      MusicSection.artists => AnchoredSliverGrid(
         gridDelegate: CardGridDelegate(
+          foldGutter: d.foldGutter,
           minItemWidth: d.albumWidth,
           mainSpacing: 18,
           crossSpacing: d.gap,
@@ -710,8 +712,9 @@ class _MusicScreenState extends State<MusicScreen> {
                         ),
                       ),
                     ),
-                  SliverGrid(
+                  AnchoredSliverGrid(
                     gridDelegate: CardGridDelegate(
+                      foldGutter: d.foldGutter,
                       minItemWidth: d.albumWidth,
                       mainSpacing: 18,
                       crossSpacing: d.gap,

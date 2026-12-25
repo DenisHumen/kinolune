@@ -13,7 +13,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
+import 'package:pa_design/pa_design.dart' show PaFold, PaMotion;
 
 import '../play_request.dart';
 import '../ui/focus_button.dart';
@@ -135,6 +135,10 @@ class _PlayingStageState extends State<PlayingStage>
     value: widget.panel == null ? 0 : 1,
   );
   Widget? _panel;
+
+  /// The panel is the same one in every layout: it keeps its tab and its
+  /// place when an iPhone Duo opens or closes (UI-080).
+  final _panelKey = GlobalKey();
   Animation<double>? _route;
 
   @override
@@ -236,6 +240,13 @@ class _PlayingStageState extends State<PlayingStage>
       final size = box.biggest;
       final layout = PlayingLayout.of(size);
       final pad = MediaQuery.paddingOf(context);
+      // UI-080: half open, the cover lies on one side of the fold, the words
+      // and the controls on the other; nothing stands on it.
+      final fold = size == MediaQuery.sizeOf(context)
+          ? PaFold.of(context)
+          : null;
+      final strip = fold?.bounds.translate(-pad.left, -pad.top);
+      final book = fold != null && !fold.horizontal;
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -264,8 +275,9 @@ class _PlayingStageState extends State<PlayingStage>
                 animation: _open,
                 builder: (context, _) {
                   final t = _open.value;
+                  if (book) return _side(t, fold: strip);
                   return switch (layout) {
-                    PlayingLayout.tall => _tall(t),
+                    PlayingLayout.tall => _tall(t, fold: strip),
                     PlayingLayout.side => _side(t),
                     PlayingLayout.wide => _wide(t),
                   };
@@ -371,64 +383,67 @@ class _PlayingStageState extends State<PlayingStage>
     );
   }
 
-  Widget _top({List<Widget> trailing = const []}) => SizedBox(
-    height: math.max(56, 40 * _scale),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          FocusIconButton(
-            key: const ValueKey('stage-close'),
-            icon: Icons.keyboard_arrow_down_rounded,
-            tooltip: widget.closeLabel,
-            size: 44,
-            iconSize: 30,
-            // The page itself, whatever is open on it.
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          Expanded(
-            child: _words(
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      widget.heading,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: quiet,
-                        fontSize: 12,
-                        height: 1.3,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  if (widget.from case final from? when _scale < 1.6)
-                    Flexible(
-                      child: Text(
-                        from,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: PaTokens.text,
-                          fontSize: 13,
-                          height: 1.3,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
+  Widget _top({List<Widget> trailing = const [], bool heading = true}) =>
+      SizedBox(
+        height: math.max(56, 40 * _scale),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              FocusIconButton(
+                key: const ValueKey('stage-close'),
+                icon: Icons.keyboard_arrow_down_rounded,
+                tooltip: widget.closeLabel,
+                size: 44,
+                iconSize: 30,
+                // The page itself, whatever is open on it.
+                onPressed: () => Navigator.of(context).pop(),
               ),
-            ),
+              Expanded(
+                child: _words(
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (heading)
+                        Flexible(
+                          child: Text(
+                            widget.heading,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: quiet,
+                              fontSize: 12,
+                              height: 1.3,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      if (widget.from case final from?
+                          when heading && _scale < 1.6)
+                        Flexible(
+                          child: Text(
+                            from,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: PaTokens.text,
+                              fontSize: 13,
+                              height: 1.3,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (trailing.isEmpty) const SizedBox(width: 48) else ...trailing,
+            ],
           ),
-          if (trailing.isEmpty) const SizedBox(width: 48) else ...trailing,
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 
   Widget _panelBox(double t) => IgnorePointer(
     ignoring: widget.panel == null,
@@ -436,7 +451,10 @@ class _PlayingStageState extends State<PlayingStage>
       opacity: _phase(t, .35, .95),
       child: ExcludeFocus(
         excluding: widget.panel == null,
-        child: _panel ?? const SizedBox.shrink(),
+        child: KeyedSubtree(
+          key: _panelKey,
+          child: _panel ?? const SizedBox.shrink(),
+        ),
       ),
     ),
   );
@@ -457,7 +475,7 @@ class _PlayingStageState extends State<PlayingStage>
 
   // ------------------------------------------------------------------- tall
 
-  Widget _tall(double t) => LayoutBuilder(
+  Widget _tall(double t, {Rect? fold}) => LayoutBuilder(
     builder: (context, c) {
       const layout = PlayerBarLayout.phone;
       final modes = widget.modes(layout);
@@ -485,6 +503,11 @@ class _PlayingStageState extends State<PlayingStage>
           28 +
           foot;
       final height = math.max(c.maxHeight, least);
+      // How tall the cover's part is over a fold across the page.
+      final head = math.max(56.0, 40 * _scale);
+      final above = fold != null && fold.top - head >= 160 + 16
+          ? fold.top - head - 16
+          : null;
       final side = big ? 40.0 : 24.0;
       Widget narrow(Widget child) => Center(
         child: ConstrainedBox(
@@ -493,6 +516,78 @@ class _PlayingStageState extends State<PlayingStage>
         ),
       );
       final shown = (1 - t).clamp(0.0, 1.0);
+      final under = <Widget>[
+        if (shown > 0)
+          ClipRect(
+            child: Align(
+              alignment: Alignment.topCenter,
+              heightFactor: shown,
+              child: Opacity(
+                opacity: _phase(shown, .5, 1),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(side, 18, side, 0),
+                  child: _words(_title(centred: true, size: titleSize)),
+                ),
+              ),
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(side, 6, side, 0),
+          child: narrow(_words(widget.line)),
+        ),
+        const SizedBox(height: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: narrow(
+            _bar(
+              layout,
+              leading: modes.take(1).toList(),
+              trailing: modes.skip(1).toList(),
+            ),
+          ),
+        ),
+        if (tools.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(side, 8, side, 0),
+            child: narrow(
+              _words(
+                FocusTraversalGroup(
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 14,
+                    children: tools,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        SizedBox(height: foot),
+      ];
+      if (above != null) {
+        final rest = c.maxHeight - fold!.bottom - 16;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _top(),
+            SizedBox(height: above, child: _tallArea(t, side)),
+            SizedBox(height: fold.height + 32),
+            Expanded(
+              child: SingleChildScrollView(
+                key: const ValueKey('stage-scroll'),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: math.max(rest, 0)),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: under,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      }
       return SingleChildScrollView(
         key: const ValueKey('stage-scroll'),
         physics: least > c.maxHeight + .5
@@ -505,52 +600,7 @@ class _PlayingStageState extends State<PlayingStage>
             children: [
               _top(),
               Expanded(child: _tallArea(t, side)),
-              if (shown > 0)
-                ClipRect(
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    heightFactor: shown,
-                    child: Opacity(
-                      opacity: _phase(shown, .5, 1),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(side, 18, side, 0),
-                        child: _words(_title(centred: true, size: titleSize)),
-                      ),
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(side, 6, side, 0),
-                child: narrow(_words(widget.line)),
-              ),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: narrow(
-                  _bar(
-                    layout,
-                    leading: modes.take(1).toList(),
-                    trailing: modes.skip(1).toList(),
-                  ),
-                ),
-              ),
-              if (tools.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(side, 8, side, 0),
-                  child: narrow(
-                    _words(
-                      FocusTraversalGroup(
-                        child: Wrap(
-                          alignment: WrapAlignment.center,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 14,
-                          children: tools,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              SizedBox(height: foot),
+              ...under,
             ],
           ),
         ),
@@ -611,22 +661,30 @@ class _PlayingStageState extends State<PlayingStage>
 
   // ------------------------------------------------------------------- side
 
-  Widget _side(double t) => LayoutBuilder(
+  /// [fold]: a fold down the middle; the columns keep off it.
+  Widget _side(double t, {Rect? fold}) => LayoutBuilder(
     builder: (context, c) {
       const layout = PlayerBarLayout.phone;
       final modes = widget.modes(layout);
       final height = c.maxHeight;
-      final square = (height - 72).clamp(120.0, 380.0);
+      final column = fold == null ? null : math.max(fold.left - 24 - 16, 120.0);
+      final square = math.min(
+        (height - 72).clamp(120.0, 380.0),
+        column ?? double.infinity,
+      );
       return Column(
         children: [
-          _top(trailing: widget.tools(layout)),
+          // The heading would stand on the fold.
+          _top(trailing: widget.tools(layout), heading: fold == null),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
               child: Row(
                 children: [
                   SizedBox(
-                    width: square + (c.maxWidth * .42 - square) * t.clamp(0, 1),
+                    width:
+                        column ??
+                        square + (c.maxWidth * .42 - square) * t.clamp(0, 1),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -646,7 +704,7 @@ class _PlayingStageState extends State<PlayingStage>
                       ],
                     ),
                   ),
-                  const SizedBox(width: 24),
+                  SizedBox(width: fold == null ? 24 : fold.width + 32),
                   Expanded(
                     child: Center(
                       child: SingleChildScrollView(

@@ -156,7 +156,7 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final pad = d.pageSides;
     final lib = _lib;
     final f = _filter;
     if (!widget.loaded) return const StreamShapes(aspect: 3 / 4, width: 160);
@@ -536,7 +536,10 @@ class _PartTile extends StatelessWidget {
     // A cover of a game stands, a frame of a stream lies.
     final frame = seed.startsWith('stream-');
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left - 12),
+      padding: EdgeInsets.only(
+        left: d.pageInsets.left - 12,
+        right: d.pageInsets.right - 12,
+      ),
       child: ThingRow(
         picture: ThingPicture(
           icon: p?.watched ?? false
@@ -980,21 +983,25 @@ Future<void> playArchivePart(
   );
 }
 
-/// Plays a saved stream without a game from where it was left.
+/// Plays a saved stream without a game from where it was left, or at
+/// [startAt].
 Future<void> playArchiveFile(
   BuildContext context,
   TwitchSavedFile file, {
   Progress? progress,
+  Duration? startAt,
   Future<bool> Function()? clear,
 }) async {
   final services = Services.read(context);
-  final p = await _resume(services, file.progressKey, progress);
+  final p = startAt != null
+      ? null
+      : await _resume(services, file.progressKey, progress);
   if (clear != null && !await clear() || !context.mounted) return;
   return _openPlayer(
     context,
     services,
     file,
-    _request(file, file.title, p),
+    _request(file, file.title, p, gameStart: startAt ?? Duration.zero),
     onProgress: _saver(services, file),
   );
 }

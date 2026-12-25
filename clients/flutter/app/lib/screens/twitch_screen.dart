@@ -29,6 +29,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
 
+import '../features/twitch/history/history_forget.dart';
+import '../features/twitch/history/history_page.dart';
 import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
@@ -413,6 +415,15 @@ class _Header extends StatelessWidget {
         selected: tab == TwitchTab.search,
         onPressed: () => onTab(TwitchTab.search),
       ),
+      // TWI-053: the conversations in the chats.
+      if (services.visibleHistory != null && !d.isCompact(context))
+        DetailRoundButton(
+          size: size,
+          key: const ValueKey('twitch-history'),
+          icon: Icons.forum_outlined,
+          label: l.twitchHistoryTitle,
+          onPressed: () => openTwitchHistory(context),
+        ),
       if (AppFlavor.twitchArchive &&
           services.twitchDownloads != null &&
           !d.isCompact(context)) ...[
@@ -480,14 +491,22 @@ class _Header extends StatelessWidget {
 
 /// The account of the section: the picture of who is signed in, or a plain
 /// sign. Its menu has the account, and on a phone what the header has no room
-/// for (what was saved).
+/// for (the conversations, what was saved).
 class _AccountButton extends StatelessWidget {
   const _AccountButton(this.twitch);
 
   final TwitchService twitch;
 
   static bool shown(BuildContext context, TwitchService twitch) =>
-      twitch.account != null || twitch.canSignIn || _saved(context);
+      twitch.account != null ||
+      twitch.canSignIn ||
+      _saved(context) ||
+      _history(context);
+
+  /// So are the conversations in the chats (TWI-053).
+  static bool _history(BuildContext context) =>
+      KDensity.of(context).isCompact(context) &&
+      Services.of(context).visibleHistory != null;
 
   /// The saved streams are in this menu.
   static bool _saved(BuildContext context) =>
@@ -503,21 +522,30 @@ class _AccountButton extends StatelessWidget {
       label: account == null ? l.navTwitch : l.twitchSignedInAs(account.login),
       anchor: boxOf(context),
       sections: [
-        if (_saved(context))
+        if (_history(context) || _saved(context))
           DetailMenuSection([
-            DetailMenuEntry(
-              key: const ValueKey('twitch-downloads'),
-              icon: Icons.download_rounded,
-              label: l.twitchDownloads,
-              onPick: () => openTwitchDownloads(context),
-            ),
-            if (Services.of(context).visibleArchive != null)
+            if (_history(context))
               DetailMenuEntry(
-                key: const ValueKey('twitch-archive'),
-                icon: Icons.video_library_outlined,
-                label: l.twitchArchiveTitle,
-                onPick: () => openTwitchArchive(context),
+                key: const ValueKey('twitch-history'),
+                icon: Icons.forum_outlined,
+                label: l.twitchHistoryTitle,
+                onPick: () => openTwitchHistory(context),
               ),
+            if (_saved(context)) ...[
+              DetailMenuEntry(
+                key: const ValueKey('twitch-downloads'),
+                icon: Icons.download_rounded,
+                label: l.twitchDownloads,
+                onPick: () => openTwitchDownloads(context),
+              ),
+              if (Services.of(context).visibleArchive != null)
+                DetailMenuEntry(
+                  key: const ValueKey('twitch-archive'),
+                  icon: Icons.video_library_outlined,
+                  label: l.twitchArchiveTitle,
+                  onPick: () => openTwitchArchive(context),
+                ),
+            ],
           ]),
         DetailMenuSection(title: account == null ? null : twitch.accountName, [
           if (account != null) ...[
@@ -529,10 +557,10 @@ class _AccountButton extends StatelessWidget {
               onPick: () => unawaited(twitch.refreshAccount(force: true)),
             ),
             DetailMenuEntry(
-              key: const ValueKey('twitch-sign-out'),
+              key: const ValueKey('twitch-account-sign-out'),
               icon: Icons.logout_rounded,
               label: l.twitchSignOut,
-              onPick: () => unawaited(twitch.signOut()),
+              onPick: () => unawaited(signOutOfTwitch(context)),
             ),
           ] else if (twitch.canSignIn)
             DetailMenuEntry(
@@ -550,7 +578,7 @@ class _AccountButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final account = twitch.account;
-    if (account == null && !_saved(context)) {
+    if (account == null && !_saved(context) && !_history(context)) {
       return DetailRoundButton(
         size: _Header.toolOf(KDensity.of(context)),
         key: const ValueKey('twitch-sign-in-button'),
@@ -775,7 +803,7 @@ class _HomePageState extends State<_HomePage> {
           TwitchRowTitle(l.twitchCategories),
           gap(
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: FocusTraversalGroup(
                 child: Wrap(
                   spacing: 8,
@@ -1549,7 +1577,7 @@ class _SearchTabState extends State<_SearchTab> {
           ),
         ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+          padding: d.pageSides,
           child: FocusTraversalGroup(
             child: Wrap(
               spacing: 8,
@@ -1580,7 +1608,7 @@ class _SearchTabState extends State<_SearchTab> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+          padding: d.pageSides,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: ConstrainedBox(
@@ -1638,9 +1666,11 @@ class _SearchTabState extends State<_SearchTab> {
               children: [
                 if (add != null)
                   Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: d.pageInsets.left,
-                      vertical: 4,
+                    padding: EdgeInsets.fromLTRB(
+                      d.pageInsets.left,
+                      4,
+                      d.pageInsets.right,
+                      4,
                     ),
                     child: Wrap(
                       spacing: 12,

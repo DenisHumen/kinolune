@@ -98,7 +98,10 @@ class _TwitchDownloadsScreenState extends State<TwitchDownloadsScreen> {
         for (final item in items ?? const <TwitchDownloadItem>[])
           if (!_removing.contains(item.jobId))
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left - 12),
+              padding: EdgeInsets.only(
+                left: d.pageInsets.left - 12,
+                right: d.pageInsets.right - 12,
+              ),
               child: _DownloadTile(item: item, onAction: (a) => _act(item, a)),
             ),
       ],

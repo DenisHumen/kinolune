@@ -44,6 +44,7 @@ import 'twitch_player_screen.dart'
         readTwitchChatWidth,
         saveTwitchChatWidth,
         twitchChatLayout,
+        twitchFold,
         twitchSideChatWidth;
 import 'twitch_widgets.dart' show TwitchChapterStrip;
 
@@ -334,6 +335,9 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
             layout = TwitchChatLayout.none;
           }
           _chatShown = layout != TwitchChatLayout.none;
+          // UI-080: half open, the film and the chat lie on two sides of the
+          // fold.
+          final fold = twitchFold(context, c.biggest);
           switch (layout) {
             case TwitchChatLayout.none:
               // Hidden, not removed: it keeps its lines.
@@ -350,25 +354,35 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
                   SafeArea(
                     bottom: false,
                     child: SizedBox(
-                      height: math.max(
-                        c.maxWidth * 9 / 16,
-                        math.min(c.maxHeight * 0.45, 340.0),
-                      ),
+                      height: fold != null && fold.horizontal
+                          ? fold.first.height -
+                                MediaQuery.paddingOf(context).top
+                          : math.max(
+                              c.maxWidth * 9 / 16,
+                              math.min(c.maxHeight * 0.45, 340.0),
+                            ),
                       child: video,
                     ),
                   ),
+                  if (fold != null && fold.horizontal)
+                    SizedBox(height: fold.bounds.height),
                   Expanded(child: chat),
                 ],
               );
             case TwitchChatLayout.side:
               final tv = f == FormFactor.tv;
+              final book = fold != null && !fold.horizontal;
               final width = tv
                   ? c.maxWidth * 0.28
+                  : book
+                  ? fold.second.width
                   : twitchSideChatWidth(_chatWidth, c.maxWidth);
               return Row(
                 children: [
                   Expanded(child: video),
-                  if (!tv)
+                  if (book)
+                    SizedBox(width: fold.bounds.width)
+                  else if (!tv)
                     TwitchChatResizeHandle(
                       onDrag: (dx) => _setChatWidth((_chatWidth ?? width) - dx),
                       onEnd: () =>
@@ -392,7 +406,9 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
                 ],
               );
             case TwitchChatLayout.overlay:
-              final width = f == FormFactor.phone
+              final width = fold != null && !fold.horizontal
+                  ? fold.second.width
+                  : f == FormFactor.phone
                   ? c.maxWidth * 0.38
                   : (c.maxWidth * 0.3).clamp(300.0, 420.0);
               return Stack(

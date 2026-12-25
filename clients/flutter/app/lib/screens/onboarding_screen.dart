@@ -149,6 +149,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       },
       child: Scaffold(
         body: SafeArea(
+          // UI-080: the sides are in pageInsets.
+          left: false,
+          right: false,
           child: FocusTraversalGroup(
             child: LayoutBuilder(
               builder: (context, box) {
@@ -270,8 +273,8 @@ class _Fit {
   bool get wide => size.width >= 720 && size.width > size.height * 1.1;
 
   static double _marginOf(BuildContext context, double width) {
-    final least = KDensity.of(context).pageInsets.left;
-    return math.max(least, (width - 1240) / 2);
+    final d = KDensity.of(context).pageInsets;
+    return math.max(math.max(d.left, d.right), (width - 1240) / 2);
   }
 }
 

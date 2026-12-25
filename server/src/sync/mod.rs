@@ -1334,6 +1334,8 @@ impl Connection {
             | Message::Music(_)
             | Message::Upload(_)
             | Message::TwitchWatch(_)
+            // TWI-053: history of chat, sealed; relayed unread, never stored.
+            | Message::Chat(_)
             | Message::Remote(_) => {
                 if self.hub.is_first(&text) {
                     self.hub.publish(self.id, text);

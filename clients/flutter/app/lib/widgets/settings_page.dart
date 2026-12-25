@@ -95,6 +95,9 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
+      // UI-080: the sides are in pageInsets.
+      left: false,
+      right: false,
       bottom: false,
       child: KDensity.of(context).isTv
           ? _tv(context)

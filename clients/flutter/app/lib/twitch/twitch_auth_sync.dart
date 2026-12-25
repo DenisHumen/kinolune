@@ -30,6 +30,7 @@ class TwitchDeviceSignIn {
 class TwitchSharedState {
   const TwitchSharedState({
     this.login,
+    this.userId,
     this.signedInHere = false,
     this.offHere = false,
     this.shared = false,
@@ -39,6 +40,9 @@ class TwitchSharedState {
 
   /// Login of the shared account, if signed in anywhere.
   final String? login;
+
+  /// Twitch id of the same account.
+  final String? userId;
   final bool signedInHere;
 
   /// "Signed out on this device": the family's sign-in is not taken here
@@ -126,6 +130,7 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
   static TwitchSharedState _of(core.CoreTwitchSharedState s) =>
       TwitchSharedState(
         login: s.login,
+        userId: s.userId,
         signedInHere: s.signedInHere,
         offHere: s.offHere,
         shared: s.shared,
@@ -208,6 +213,7 @@ class FakeTwitchAuthSync implements TwitchAuthSync {
   void _publish() {
     _state.value = TwitchSharedState(
       login: _login,
+      userId: _login == null ? null : 'demo-user',
       signedInHere: _devices[thisDevice] ?? false,
       offHere: _offHere,
       shared: true,

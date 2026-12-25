@@ -108,7 +108,9 @@ pub use irc_source::{
 pub use model::*;
 pub use pa_twitch::SentChatMessage;
 pub use render::{Fragment, RenderedBadge, RenderedMessage};
-pub use session::{ChatLine, ChatSession, ImageReady, SessionConfig, SessionEvent};
+pub use session::{
+    ChatLine, ChatSession, ChatTap, ImageReady, SessionConfig, SessionEvent, Tapped,
+};
 pub use source::{Backoff, ChatApi, ChatError, ChatSource, SourceKind};
 pub use synthetic::{
     DEMO_CHANNEL, SyntheticChatSource, demo_assets, demo_third_party, synthetic_source,

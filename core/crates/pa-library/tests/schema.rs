@@ -105,7 +105,15 @@ const TABLES: &[&str] = &[
     "twitch_auth_last",
     "twitch_categories",
     "twitch_category_segments",
+    "twitch_chat_forgets",
+    "twitch_chat_lines",
     "twitch_chat_logs",
+    "twitch_chat_marks",
+    "twitch_chat_people",
+    "twitch_chat_prefs",
+    "twitch_chat_search",
+    "twitch_chat_sync",
+    "twitch_chat_talks",
     "twitch_clips",
     "twitch_favorites",
     "twitch_live_sessions",
@@ -575,6 +583,15 @@ fn build_graph(conn: &Connection) -> Graph {
             VALUES (103, 10, 'Twitch/twitchdev/2000000001.mkv', 1000, {now});
         INSERT INTO twitch_assets (id, file_id, kind, user_id, video_id, title, origin, created_at_ms)
             VALUES (125, 103, 'vod', '141981764', '2000000001', 'VOD', 'server', {now});
+        INSERT INTO twitch_chat_lines (id, profile_id, message_id, account, ts_ms, text)
+            VALUES (126, 2, 'm1', '1001', {now}, 'hello');
+        INSERT INTO twitch_chat_people (id, profile_id, user_id, login) VALUES (127, 2, '1002', 'viewer_one');
+        INSERT INTO twitch_chat_talks (person_id, line_id) VALUES (127, 126);
+        INSERT INTO twitch_chat_forgets (profile_id, scope, key, until_ms, at_ms) VALUES (2, 'all', '', 1, 1);
+        INSERT INTO twitch_chat_marks (profile_id, kind, at_ms) VALUES (2, 'channel', 1);
+        INSERT INTO twitch_chat_prefs (profile_id) VALUES (2);
+        INSERT INTO twitch_chat_sync (dest) VALUES ('cloud');
+        INSERT INTO twitch_chat_search (rowid, who, text) VALUES (126, '', 'hello');
         INSERT INTO twitch_chat_logs (asset_id, path, created_at_ms)
             VALUES (125, 'Twitch/twitchdev/2000000001.chat.json.gz', {now});
         INSERT INTO twitch_record_rules (profile_id, user_id, categories_filter_json, created_at_ms, updated_at_ms)

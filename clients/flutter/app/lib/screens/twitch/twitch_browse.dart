@@ -174,9 +174,11 @@ class TwitchPagerFooter extends StatelessWidget {
       return const SizedBox.shrink();
     }
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: d.pageInsets.left,
-        vertical: 12,
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left,
+        12,
+        d.pageInsets.right,
+        12,
       ),
       child: child,
     );
@@ -396,7 +398,7 @@ Widget twitchGrid(
 }) {
   final d = KDensity.of(context);
   return Padding(
-    padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+    padding: d.pageSides,
     child: FocusTraversalGroup(
       child: GridView.builder(
         shrinkWrap: true,
@@ -404,6 +406,7 @@ Widget twitchGrid(
         clipBehavior: Clip.none,
         padding: EdgeInsets.zero,
         gridDelegate: CardGridDelegate(
+          foldGutter: d.foldGutter,
           minItemWidth: minItemWidth,
           crossSpacing: d.gap,
           mainSpacing: d.gap,

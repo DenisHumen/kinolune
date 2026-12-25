@@ -502,14 +502,14 @@ class SettingsTile extends StatelessWidget {
                 ),
                 // Words never touch the switch (DSN-054).
                 const SizedBox(width: 12),
-                trailing ??
-                    (onTap != null
-                        ? Icon(
-                            sign,
-                            size: sign == Icons.chevron_right ? null : 20,
-                            color: ink ?? KColors.textTertiary,
-                          )
-                        : const SizedBox.shrink()),
+                if (trailing case final trailing?)
+                  _OnPlaque(plaque: plaque, child: trailing)
+                else if (onTap != null)
+                  Icon(
+                    sign,
+                    size: sign == Icons.chevron_right ? null : 20,
+                    color: ink ?? KColors.textTertiary,
+                  ),
               ],
             ),
           );
@@ -531,6 +531,8 @@ class SettingsSwitchTile extends StatelessWidget {
     required this.onChanged,
     this.subtitle,
     this.leading,
+    this.subtitleLines = 2,
+    this.autofocus = false,
   });
 
   final IconData icon;
@@ -539,6 +541,10 @@ class SettingsSwitchTile extends StatelessWidget {
   final Widget? leading;
   final String title;
   final String? subtitle;
+
+  /// More where the text must be read to its end.
+  final int subtitleLines;
+  final bool autofocus;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -556,16 +562,37 @@ class SettingsSwitchTile extends StatelessWidget {
     leading: leading,
     title: title,
     subtitle: subtitle,
-    subtitleLines: 2,
+    subtitleLines: subtitleLines,
+    autofocus: autofocus,
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: KSwitch(value: value, onChanged: _toggle),
+        child: Builder(
+          builder: (context) => KSwitch(
+            value: value,
+            onChanged: _toggle,
+            onPlaque: _OnPlaque.of(context),
+          ),
+        ),
       ),
     ),
     toggled: value,
     haptic: null,
   );
+}
+
+/// Whether the row around is the light plaque of the remote's focus: what is
+/// light on the glass cannot be seen on it.
+class _OnPlaque extends InheritedWidget {
+  const _OnPlaque({required this.plaque, required super.child});
+
+  final bool plaque;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_OnPlaque>()?.plaque ?? false;
+
+  @override
+  bool updateShouldNotify(_OnPlaque old) => old.plaque != plaque;
 }
 
 /// A row with a line to slide along (a size, a place): the name, the value

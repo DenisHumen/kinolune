@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../branding.dart';
+import '../features/twitch/history/history_forget.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
@@ -246,6 +247,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final formFactor = FormFactorScope.of(context);
     return Scaffold(
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: ListView(
           padding: EdgeInsets.only(bottom: d.bottomOf(context) + 90),
           children: [
@@ -263,7 +267,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               ),
             PageTitle(l.devicesTitle),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+              padding: d.pageSides,
               child: Align(
                 alignment: Alignment.topLeft,
                 child: ConstrainedBox(
@@ -824,27 +828,20 @@ class _TwitchSignInPanel extends StatelessWidget {
   final TwitchAuthSync? auth;
   final List<SyncDevice> devices;
 
-  Future<void> _signOutEverywhere(BuildContext context) async {
+  Future<void> _signOutEverywhere(BuildContext context) {
     final l = context.l10n;
-    final ok = await showKDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(l.devicesTwitchSignOutAllTitle),
-        content: Text(l.devicesTwitchSignOutAllBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(l.commonCancel),
-          ),
-          TextButton(
-            key: const ValueKey('devices-twitch-signout-all-confirm'),
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(l.devicesTwitchSignOutAll),
-          ),
-        ],
-      ),
+    return signOutAndForget(
+      context,
+      // Signed out here, the family's sign-in is still the one that ends.
+      account:
+          auth?.state.value.userId ??
+          Services.read(context).twitch.account?.userId,
+      signOut: () async => auth?.signOutEverywhere(),
+      title: l.devicesTwitchSignOutAllTitle,
+      body: l.devicesTwitchSignOutAllBody,
+      action: l.devicesTwitchSignOutAll,
+      confirmKey: const ValueKey('devices-twitch-signout-all-confirm'),
     );
-    if (ok == true) await auth?.signOutEverywhere();
   }
 
   @override

@@ -1012,7 +1012,7 @@ class RowShapes extends StatelessWidget {
     return PaWaiting(
       label: context.l10n.twitchWaiting,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+        padding: d.pageSides,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 20,

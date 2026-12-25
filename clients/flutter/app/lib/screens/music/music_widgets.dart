@@ -21,6 +21,7 @@ import '../../shell/film_route.dart';
 import '../../shell/glass_nav_bar.dart' show BarBack;
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/art_room.dart';
+import '../../widgets/anchored_grid.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
@@ -662,8 +663,9 @@ class AlbumGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    return SliverGrid(
+    return AnchoredSliverGrid(
       gridDelegate: CardGridDelegate(
+        foldGutter: d.foldGutter,
         minItemWidth: d.albumWidth,
         mainSpacing: 18,
         crossSpacing: d.gap,

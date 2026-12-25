@@ -37,6 +37,8 @@ import '../diagnostics/diagnostics.dart';
 import '../diagnostics/diagnostics_section.dart';
 import '../diagnostics/health_screen.dart' show openHealthScreen;
 import '../features/music/music_extras_settings.dart';
+import '../features/twitch/history/history_forget.dart';
+import '../features/twitch/history/history_settings_page.dart';
 import '../files/storage_settings.dart';
 import '../flavor.dart';
 import '../platform/app_menu.dart' show DesktopOs, currentDesktopOs;
@@ -323,10 +325,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 found: found,
               );
             }
-            Widget column(Widget child) => Padding(
-              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-              child: child,
-            );
+            Widget column(Widget child) =>
+                Padding(padding: d.pageSides, child: child);
             if (d.isTv) {
               return _tvPanes(
                 context,
@@ -1551,6 +1551,8 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsHomeLiveRefresh,
         if (_twitchArchive(services)) l.twitchArchiveSettings,
         l.twitchChatPauseAnimations,
+        l.twitchHistorySettings,
+        l.twitchHistoryTitle,
       ],
       words: [
         'Twitch',
@@ -2557,6 +2559,15 @@ class _TwitchSection extends StatelessWidget {
             onChanged: services.setTwitchChatPauseAnimations,
           ),
         ),
+        // TWI-053: what is kept of the chats, its size, deleting it.
+        if (services.visibleHistory != null)
+          SettingsTile(
+            key: const ValueKey('settings-twitch-history'),
+            icon: Icons.forum_outlined,
+            title: l.twitchHistorySettings,
+            subtitle: l.twitchHistorySettingsHint,
+            onTap: () => openTwitchHistorySettings(context),
+          ),
       ],
     );
   }
@@ -2634,7 +2645,7 @@ class _TwitchAccountCard extends StatelessWidget {
             KButton(
               key: const ValueKey('settings-twitch-sign-out'),
               label: l.settingsTwitchAccountSignOut,
-              onPressed: twitch.signOut,
+              onPressed: () => unawaited(signOutOfTwitch(context)),
             ),
           ] else
             KButton(

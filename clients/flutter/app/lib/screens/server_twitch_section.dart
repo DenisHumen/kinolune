@@ -563,7 +563,7 @@ class _ServerTwitchRuleScreenState extends State<ServerTwitchRuleScreen> {
     final l = context.l10n;
     final d = KDensity.of(context);
     final rule = _rule;
-    final side = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
+    final side = d.pageSides;
     return Scaffold(
       key: ValueKey('server-twitch-rule-page-${rule.userId}'),
       body: ListView(

@@ -191,6 +191,9 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
     return Scaffold(
       key: const ValueKey('just-watch-screen'),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: StreamBuilder<List<ContinueEntry>>(
           stream: _continue,
           builder: (context, c) => StreamBuilder<List<UpNextEntry>>(

@@ -88,6 +88,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202702061000, "202702061000_META-022_hash_dataset"),
     migration!(202702071000, "202702071000_META-043_field_sources"),
     migration!(202702081000, "202702081000_META-044_work_franchise"),
+    migration!(202702101000, "202702101000_TWI-053_twitch_chat"),
 ];
 
 impl MigrationFile {

@@ -438,7 +438,7 @@ class SearchGenresScreen extends StatelessWidget {
         read: (library) => loadGenres(library, 100),
         inset: false,
         waiting: SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+          padding: d.pageSides,
           sliver: SliverGrid.count(
             crossAxisCount: d.isCompact(context) ? 2 : 4,
             crossAxisSpacing: d.isPhone ? 10 : 16,
@@ -577,22 +577,21 @@ class PosterWall extends StatelessWidget {
     return SliverLayoutBuilder(
       builder: (context, box) {
         final grid = CardGridDelegate(
+          foldGutter: d.foldGutter,
           minItemWidth: d.isPhone ? d.posterWidth * .8 : d.posterWidth,
           crossSpacing: d.gap,
           mainSpacing: d.isTv ? 24 : 18,
           artAspect: 1.5,
           extraHeight: cardCaptionHeight(d, MediaQuery.textScalerOf(context)),
         );
-        final columns =
-            ((box.crossAxisExtent + d.gap) / (grid.minItemWidth + d.gap))
-                .floor()
-                .clamp(1, 99);
-        final width = (box.crossAxisExtent - (columns - 1) * d.gap) / columns;
+        final tiles = grid.getLayout(box);
+        final width = tiles.getGeometryForChildIndex(0).crossAxisExtent;
         final items = this.items;
         if (items == null) {
           return SliverGrid.builder(
             gridDelegate: grid,
-            itemCount: columns * 4,
+            // About four rows.
+            itemCount: 4 * (box.crossAxisExtent / width).floor().clamp(1, 99),
             itemBuilder: (context, i) => Align(
               alignment: Alignment.topCenter,
               child: WaitingShape(width: width, height: width * 1.5),

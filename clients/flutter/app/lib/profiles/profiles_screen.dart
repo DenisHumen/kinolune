@@ -99,7 +99,7 @@ class ProfilesScreen extends StatelessWidget {
     // add one as capsules, the usual one white.
     return Scaffold(
       key: const ValueKey('profiles-screen'),
-      appBar: kLargeTitleBar(context, l.profilesTitle, centred: true),
+      appBar: kLargeTitleBar(context, l.profilesTitle, centerTitle: true),
       body: ListenableBuilder(
         listenable: ctl,
         builder: (context, _) => ListView(

@@ -118,6 +118,9 @@ class _JustWatchPickScreenState extends State<JustWatchPickScreen> {
     return Scaffold(
       key: const ValueKey('just-watch-pick-screen'),
       body: SafeArea(
+        // UI-080: the sides are in pageInsets.
+        left: false,
+        right: false,
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
@@ -183,6 +186,7 @@ class _JustWatchPickScreenState extends State<JustWatchPickScreen> {
                 padding: side.copyWith(bottom: d.bottomOf(context) + 24),
                 sliver: SliverGrid(
                   gridDelegate: CardGridDelegate(
+                    foldGutter: d.foldGutter,
                     // The grid of the library: three posters across a
                     // phone, two with large text.
                     minItemWidth: d.isTv
