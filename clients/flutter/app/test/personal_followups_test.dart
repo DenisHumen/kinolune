@@ -432,7 +432,7 @@ void main() {
       await _tapKey(t, 'personal-folder-entry-Отпуск/2024');
       expect(_key('personal-folder-error'), findsOneWidget);
       expect(find.text(en.personalFolderNoSubfolders), findsNothing);
-      await _tapKey(t, 'personal-folder-up');
+      await _tapKey(t, 'form-back');
       await _tapKey(t, 'personal-folder-ok');
       final lib = (await personal.libraries()).firstWhere((l) => l.id == 2);
       expect(

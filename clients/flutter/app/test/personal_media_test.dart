@@ -284,7 +284,8 @@ void main() {
     final personal = await openFamily(t);
     final sea = (await personal.videos(1))
         .firstWhere((v) => v.title == 'Море 2025');
-    await t.tap(_key('personal-continue-more-${sea.fileId}'));
+    // DSN-054: its menu opens with a long press.
+    await t.longPress(_key('personal-continue-${sea.fileId}'));
     await settle(t, 6);
     expect(_key('personal-video-tags'), findsOneWidget);
     await personal.lockAll();
