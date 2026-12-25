@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/build_info.dart';
 import 'package:kinolune/fakes/demo_clips.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -128,11 +129,13 @@ void main() {
   for (final withClips in [true, false]) {
     testWidgets('into the demo and out again, clips: $withClips', (t) async {
       setSurface(t, const Size(1280, 900));
+      const build = BuildInfo(coreVersion: '1.2.3');
       final own = AppServices(
         library: FakeLibrary(scanStepDelay: Duration.zero),
         secureStore: MemorySecureStore(),
         preferences: MemoryPreferences(),
         playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+        buildInfo: build,
       );
       await own.init();
       await t.pumpWidget(
@@ -166,6 +169,7 @@ void main() {
         withClips ? hasLength(1) : hasLength(greaterThan(1)),
       );
       expect(shown.personal, withClips ? isNull : isNotNull);
+      expect(shown.buildInfo, same(build), reason: 'BUG-347');
 
       await t.tap(find.byKey(const ValueKey('demo-leave')));
       await settle(t);
