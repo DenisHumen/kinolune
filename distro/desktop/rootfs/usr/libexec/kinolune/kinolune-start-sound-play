@@ -29,7 +29,8 @@ SHOWN=200         # from the start of plymouthd, or of the screen, to the first 
 MAX_WAIT=2000     # further away than this: do not wait for the light
 MIN_LEAD=200      # silence first: a TV needs a moment to open its sound
 MAX_UPTIME=90000  # a card plugged in later is not a start of the machine
-CARD_WAIT=15      # tenths of a second for the TV to answer over HDMI
+TV_WAIT=15        # tenths of a second for a TV to answer, where there is an HDMI output
+NO_TV_WAIT=3      # and where none is known yet: its card may come a moment later
 # What WirePlumber gives an output nobody has turned up or down yet (0.4 cubed).
 DEFAULT_GAIN=0.064
 
@@ -145,7 +146,9 @@ for ((i = 0; ; i++)); do
     list="$(outputs 2>/dev/null)"
     picked="$(choose "${want:-hdmi}")"
     [[ -z "${picked}" ]] || break
-    if ((i >= CARD_WAIT)); then
+    patience="${NO_TV_WAIT}"
+    [[ -n "${want}" || "${list}" == *hdmi* ]] && patience="${TV_WAIT}"
+    if ((i >= patience)); then
         [[ "${want}" == analog ]] && other=hdmi || other=analog
         picked="$(choose "${other}")"
         break
@@ -156,7 +159,8 @@ done
 read -r kind card device place _ <<< "${picked}"
 
 # --- muted, and how loud ---
-# Speakers have their volume in the card, and alsa-restore has just set it.
+# Speakers have their volume in the card. The system sets the remembered one too, but later.
+[[ "${kind}" == hdmi ]] || alsactl --no-lock restore "${card}" > /dev/null 2>&1
 # HDMI has none: PipeWire turns the sound down itself, so this does the same.
 # Otherwise the start would be far louder than every film after it.
 gain=1

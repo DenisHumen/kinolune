@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# udev starts sound.target when the first sound card appears. Nothing is ordered
+# udev starts it with the first sound card (90-kinolune-start-sound.rules). Nothing is ordered
 # after this service, so the start of the machine never waits for it.
 # Off for good: kinolune.start-sound=0 among the kernel arguments.
 [Unit]
@@ -7,8 +7,8 @@ Description=Kinolune OS: the start sound (DIST-045)
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/distro/desktop
 DefaultDependencies=no
 ConditionKernelCommandLine=!kinolune.start-sound=0
-After=sound.target local-fs.target alsa-state.service alsa-restore.service
 RequiresMountsFor=/var/home /var/lib
+After=systemd-remount-fs.service systemd-tmpfiles-setup-dev.service
 Conflicts=shutdown.target
 Before=shutdown.target
 
@@ -30,4 +30,5 @@ DevicePolicy=closed
 DeviceAllow=char-alsa rw
 
 [Install]
+# If the rule of udev is missing: late, but not never.
 WantedBy=sound.target

@@ -21,6 +21,7 @@ export PATH="${T}/bin:${PATH}"
 fail() { echo "FAIL: $*" >&2; [[ ! -f "${T}/out" ]] || cat "${T}/out" >&2; exit 1; }
 stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "${T}/bin/$1"; chmod +x "${T}/bin/$1"; }
 stub aplay 'cat > "${T}/played"; exit "$(cat "${T}/aplay-exit" 2>/dev/null || echo 0)"'
+stub alsactl 'echo "$*" >> "${T}/alsactl"'
 stub amixer 'cat "${T}/amixer-$2" 2>/dev/null'
 stub sleep 'exit 0'
 
@@ -93,7 +94,9 @@ plays "muted speakers do not matter to the TV" "hdmi 0,7, gain 0.064,"
 machine
 sink alsa_output.pci-0000_00_1f.3.analog-stereo
 routes "${BOARD}={\"mute\":false, \"channelVolumes\":[0.2, 0.2]}"
+rm -f "${T}/alsactl"
 plays "speakers when they were chosen, with the volume of the card" "analog 1,0, gain 1,"
+grep -qx -- "--no-lock restore 1" "${T}/alsactl" || fail "the remembered volume of the card"
 machine
 sink alsa_output.pci-0000_00_1f.3.analog-stereo
 routes "${BOARD}={\"mute\":true}"
@@ -105,6 +108,14 @@ plays "the second of two screens when it was chosen" "hdmi 0,7,"
 machine
 : > "${T}/amixer-0"; jack 0 3 off; jack 0 7 off
 plays "no TV: the speakers" "analog 1,0, gain 1,"
+machine
+echo "00-00: Generic Analog : Generic Analog : playback 1" > "${R}/proc/asound/pcm"
+stub sleep 'echo . >> "${T}/naps"'
+rm -f "${T}/naps"
+plays "no HDMI output at all: the speakers" "analog 0,0, gain 1,"
+(($(wc -l < "${T}/naps") <= 3)) || fail "waited for a TV that cannot be"
+stub sleep 'exit 0'
+grep -q 'SYSTEMD_WANTS}+="kinolune-start-sound.service"' "${ROOTFS}/usr/lib/udev/rules.d/90-kinolune-start-sound.rules" || fail "the rule of udev"
 machine
 sink bluez_output.AA_BB.1
 quiet "headphones over Bluetooth" "the chosen output is Bluetooth"

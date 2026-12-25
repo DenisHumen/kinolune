@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# DIST-045: the start sound begins with the sound card itself. sound.target would be the usual
+# way, but alsa-state.service holds it back until the base system is up, 1 to 3 s later.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC[0-9]*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="kinolune-start-sound.service"

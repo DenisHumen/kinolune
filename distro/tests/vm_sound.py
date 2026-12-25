@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """What a test VM plays and shows at the same time (DIST-045, run-vm.sh with VM_SOUND).
 
-  vm_sound.py watch SOCKET CARD.wav OUT.npz SECONDS   the moon on the screen about ten times a second and
-                                                 the length of the recording, both with the time
+  vm_sound.py watch SOCKET CARD.wav OUT.npz SECONDS   the moon on the screen about ten times a second,
+                                                 until the card plays, and the length of the recording, both with the time
   vm_sound.py step OUT.npz CARD.wav THEME START.wav   how often START.wav was played while OUT.npz was
                                                  taken, and how far it was from the light
   vm_sound.py tone OUT.npz CARD.wav HERTZ        whether a tone of this height was played then
@@ -64,6 +64,11 @@ def watch(socket_path: str, card: str, out: str, seconds: float) -> None:
         os.chmod(folder, 0o755)
         path = os.path.join(folder, "frame.ppm")
         while time.monotonic() - start < seconds:
+            # A screendump stops the virtual sound card for a moment and the recording gets holes:
+            # no pictures while it plays. The clock of the picture is known from those before.
+            if len(sizes) > 120 and sizes[-1][1] > sizes[-120][1]:
+                time.sleep(0.05)
+                continue
             before = time.monotonic()
             qmp("screendump", filename=path)
             times.append((before + time.monotonic()) / 2)
@@ -131,9 +136,9 @@ def picture_zero(data: dict, theme: str) -> tuple[float, float, int] | None:
 def matches(sound: np.ndarray, wanted: np.ndarray) -> list[tuple[int, float]]:
     """Where `wanted` is in `sound`: (sample, likeness 0..1), the clearest first."""
     step = 4
-    x, w = (np.convolve(v, np.ones(step) / step)[step - 1 :: step] for v in (sound, wanted))
-    if len(x) < len(w):
+    if len(sound) < len(wanted):
         return []
+    x, w = (np.convolve(v, np.ones(step) / step)[step - 1 :: step] for v in (sound, wanted))
     n = 1 << int(np.ceil(np.log2(len(x) + len(w))))
     dot = np.fft.irfft(np.fft.rfft(x, n) * np.conj(np.fft.rfft(w, n)), n)[: len(x) - len(w) + 1]
     power = np.cumsum(np.pad(x**2, (1, 0)))

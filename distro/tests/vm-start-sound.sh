@@ -148,15 +148,24 @@ with wave.open(sys.argv[1], "wb") as f:
     f.writeframes(b"".join(struct.pack("<hh", *[int(12000 * math.sin(2 * math.pi * 1000 * i / 48000))] * 2) for i in range(48000 * 15)))
 EOF
 vm "cat > /run/tone.wav && chmod 644 /run/tone.wav" < "${OUT}/tone.wav"
-# The app of TV mode itself opens the file, the way its release test does (PKG-021).
-app=/usr/libexec/kinolune/kinolune-tv-app
-vm "sed '2i export KINOLUNE_SMOKE_PLAY=/run/tone.wav' ${app} > /run/tv-app && chmod 755 /run/tv-app && chcon --reference=${app} /run/tv-app
-    mount --bind /run/tv-app ${app} && systemctl restart plasmalogin.service"
-sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/3-app.npz" 35
+us "timeout 6 paplay /run/tone.wav" >/dev/null 2>&1 &
+sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/3-pipewire.npz" 10
+sound tone "${OUT}/3-pipewire.npz" "${CARD}" 1000 > "${OUT}/3-pipewire.json"
+log "a program through PipeWire: $(cat "${OUT}/3-pipewire.json")"
+python3 -c "import sys; sys.exit(float(sys.argv[1]) < 0.8)" "$(value 3-pipewire tone)" || bad "PipeWire is not heard after the start sound"
+# The app of TV mode itself opens the file, the way its release test does (PKG-021): the
+# launcher stands still, the app starts again under the same compositor.
+vm "pkill -STOP -f kinolune-tv-ap[p]; pkill -x -u ${TV_USER} kinolune; sleep 2
+    systemd-run --quiet --user --machine=${TV_USER}@.host --unit=app-sound --setenv=KINOLUNE_SMOKE_PLAY=/run/tone.wav \
+        --setenv=GDK_BACKEND=wayland /usr/bin/kinolune --tv" || bad "the app did not start"
+sound watch "${WORK_DIR}/qmp.sock" "${CARD}" "${OUT}/3-app.npz" 30
+python3 "${DISTRO_DIR}/tests/vm_screen.py" "${WORK_DIR}/qmp.sock" shot "${OUT}/3-app.png"
 sound tone "${OUT}/3-app.npz" "${CARD}" 1000 > "${OUT}/3-app.json"
 log "the player of the app: $(cat "${OUT}/3-app.json")"
+vm "journalctl -b _UID=1000 --no-pager -o short-monotonic | tail -120" > "${OUT}/3-app.journal" || true
+us "wpctl status" > "${OUT}/3-app-wpctl.txt" || true
+grep -q "KINOLUNE_SMOKE_PLAY open" "${OUT}/3-app.journal" || bad "the app did not open the file"
 python3 -c "import sys; sys.exit(float(sys.argv[1]) < 0.8)" "$(value 3-app tone)" || bad "the app is not heard after the start sound"
-vm "journalctl --user-unit wireplumber -b --no-pager -o short-monotonic; journalctl -b _UID=1000 --no-pager -o short-monotonic | tail -80" > "${OUT}/3-app.journal" || true
 
 # --- 3. muted, switched off ---------------------------------------------------------------------------
 us "wpctl set-mute @DEFAULT_AUDIO_SINK@ 1" || bad "wpctl set-mute"
