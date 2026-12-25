@@ -572,7 +572,7 @@ void main() {
     expect(_menuOpen(), isTrue);
     final preview = _key('long-press-menu-preview');
     expect(
-      find.descendant(of: preview, matching: find.byType(LiveBadge)),
+      find.descendant(of: preview, matching: find.byType(LiveMark)),
       findsOneWidget,
     );
     expect(

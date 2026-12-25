@@ -30,7 +30,6 @@ const _legacy = <String, int>{
   'lib/screens/about_screen.dart': 1,
   'lib/screens/playback.dart': 1,
   'lib/screens/subtitle_settings_screen.dart': 3,
-  'lib/screens/twitch/twitch_archive_screens.dart': 1,
   'lib/screens/twitch/twitch_widgets.dart': 8,
   'lib/services/local_profile.dart': 8,
   'lib/shell/app_shell.dart': 1,
