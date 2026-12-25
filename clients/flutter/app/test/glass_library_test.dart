@@ -195,6 +195,8 @@ void main() {
     await settle(t);
     expect(find.byType(PaCrescent), findsOneWidget);
     expect(find.text('Search your library'), findsOneWidget);
+    // In the middle of the page, not of the field.
+    expect(t.getCenter(find.byType(PaCrescent)).dx, closeTo(720, 1));
     await _done(t);
   });
 

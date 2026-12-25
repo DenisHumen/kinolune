@@ -176,7 +176,9 @@ void main() {
       await tester.pump();
       expect(find.text('Episodes'), findsOneWidget);
       expect(find.text('Lunar Paperwork'), findsWidgets);
-      // A screen reader hears the title of a group on its own (BUG-341).
+      // A screen reader hears the title of a group on its own (BUG-341),
+      // once the group has come in.
+      await settle(tester, 6);
       expect(
         tester.getSemantics(find.text('Episodes')),
         matchesSemantics(label: 'Episodes', isHeader: true),
@@ -296,7 +298,7 @@ void main() {
       expect([for (final e in entry) e.evaluate().length], [1, 0, 0]);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await settle(tester, 2);
-      expect(find.text('Search your library'), findsOneWidget);
+      expect(find.text('Browse by genre'), findsOneWidget);
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.focusNode!.hasFocus, isTrue);
     });

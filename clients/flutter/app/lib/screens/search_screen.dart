@@ -464,7 +464,7 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  /// What the page says while there are no results stands under the middle of
+  /// What the page says about a search without results stands under the middle of
   /// the field: on a computer the field is a line at the start of the page,
   /// and the middle of the window would be a second axis (DSN-053).
   Widget _underField({required double height, required Widget child}) {
@@ -500,7 +500,8 @@ class _SearchScreenState extends State<SearchScreen> {
                 },
                 onEmpty: _toField,
               ),
-        empty: _underField(
+        // Nothing else on the page: in its middle (DSN-054).
+        empty: SizedBox(
           height: 320,
           child: EmptyState(
             icon: Icons.search,
