@@ -49,6 +49,12 @@
 |---|---|---|---|---|
 | — | — | — | — | — |
 
+## Знаки других компаний в кнопках входа
+
+| Файл | Что | Правила | Условия |
+|---|---|---|---|
+| `clients/flutter/app/assets/signin/google-g.png` | Знак «G» Google из официального `signin-assets.zip` (2026-12-25) | <https://developers.google.com/identity/branding-guidelines> | Товарный знак Google LLC, не под MPL-2.0. Только в кнопке «Войти через Google», без перекраски и обрезки |
+
 ## Бренд Kinolune (собственный)
 
 | Файл / каталог | Что | Лицензия | Примечание |

@@ -39,7 +39,9 @@ import 'sign_in_ways.dart';
 
 /// The official marks this build carries.
 abstract final class SignInMarks {
-  static const google = 'assets/signin/google-g.svg';
+  /// A picture, not the SVG: Google draws the colours of its mark with a
+  /// conic gradient that flutter_svg does not know (assets/signin/README.md).
+  static const google = 'assets/signin/google-g.png';
 
   /// For the white button.
   static const appleBlack = 'assets/signin/apple-logo-black.svg';
@@ -49,8 +51,8 @@ abstract final class SignInMarks {
 
   static const all = [google, appleBlack, appleWhite];
 
-  /// Draws [file] in tests in place of the artwork: the files are not in the
-  /// repository yet.
+  /// Draws [file] in tests in place of the artwork: Apple's files are not in
+  /// the repository yet.
   @visibleForTesting
   static Widget Function(String file)? debugDraw;
 
@@ -262,7 +264,11 @@ class SignInButton extends StatelessWidget {
     final height = way.provider == AccountProvider.apple
         ? _f.height
         : _f.markSide;
-    final art = SignInMarks.debugDraw?.call(file) ?? SvgPicture.asset(file);
+    final art =
+        SignInMarks.debugDraw?.call(file) ??
+        (file.endsWith('.png')
+            ? Image.asset(file, filterQuality: FilterQuality.medium)
+            : SvgPicture.asset(file));
     return Padding(
       padding: EdgeInsetsDirectional.only(start: before, end: after),
       child: SizedBox(

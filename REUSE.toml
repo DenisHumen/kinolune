@@ -298,3 +298,10 @@ path = "docs/design/tv-mode/*.webp"
 precedence = "override"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# The mark of Google on its sign-in button (DSN-054): a trademark, not ours.
+[[annotations]]
+path = "clients/flutter/app/assets/signin/google-g.png"
+precedence = "override"
+SPDX-FileCopyrightText = "Google LLC"
+SPDX-License-Identifier = "LicenseRef-Google-Sign-In-Branding"
