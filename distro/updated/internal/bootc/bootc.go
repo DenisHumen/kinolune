@@ -92,6 +92,15 @@ type ImageStatus struct {
 	Architecture string         `json:"architecture,omitempty"`
 }
 
+// Built is when the image was built; false when it does not say.
+func (s *ImageStatus) Built() (time.Time, bool) {
+	if s == nil {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339, s.Timestamp)
+	return t, err == nil && t.Unix() > 0
+}
+
 // BootEntry is one deployment (booted, staged or rollback).
 type BootEntry struct {
 	Image        *ImageStatus `json:"image"`
@@ -162,18 +171,31 @@ func ParseStatus(data []byte) (*Host, error) {
 
 // Available returns the update found by the last `bootc upgrade --check`
 // that is neither booted nor already staged, or nil.
+//
+// bootc records what a check found on the image it pulled last: on the
+// staged one when something is staged, on the booted one otherwise. With an
+// update waiting, the record of the booted image is that same update, or an
+// older one, and says nothing about newer versions (BUG-380).
 func (h *Host) Available() *ImageStatus {
 	b := h.Status.Booted
-	if b == nil || b.CachedUpdate == nil || b.CachedUpdate.ImageDigest == "" {
+	if b == nil {
 		return nil
 	}
-	if b.CachedUpdate.ImageDigest == b.Digest() {
+	from := b
+	if h.Status.Staged != nil {
+		from = h.Status.Staged
+	}
+	c := from.CachedUpdate
+	// Back from an update that did not hold: the image pulled last is the
+	// one behind the running system, and what came out after it is recorded
+	// there. The running one still names the version that failed (BUG-392).
+	if r := h.Status.Rollback; from == b && c != nil && r != nil && c.ImageDigest == r.Digest() && r.CachedUpdate != nil {
+		c = r.CachedUpdate
+	}
+	if c == nil || c.ImageDigest == "" || c.ImageDigest == b.Digest() || c.ImageDigest == h.Status.Staged.Digest() {
 		return nil
 	}
-	if h.Status.Staged.Digest() == b.CachedUpdate.ImageDigest {
-		return nil
-	}
-	return b.CachedUpdate
+	return c
 }
 
 // Client wraps the bootc operations used by alpha-updated.
@@ -214,12 +236,6 @@ func (c Client) Download(ctx context.Context) error {
 // applied on the next reboot. No reboot here; the agent reboots itself.
 func (c Client) Unlock(ctx context.Context) error {
 	_, err := c.R.Run(ctx, "upgrade", "--from-downloaded")
-	return err
-}
-
-// Upgrade runs `bootc upgrade` (pull and stage, applied on the next reboot).
-func (c Client) Upgrade(ctx context.Context) error {
-	_, err := c.R.Run(ctx, "upgrade")
 	return err
 }
 

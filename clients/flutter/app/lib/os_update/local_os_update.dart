@@ -162,6 +162,8 @@ ServerOsUpdate parseAgentStatus(Map<String, dynamic> m) {
     previousVersion: versionOf(m['rollback']),
     operation: str((u['operation'] as Map?)?['kind']),
     error: str((u['last_error'] as Map?)?['message']),
+    errorCode: str((u['last_error'] as Map?)?['code']),
+    errorVersion: str((u['last_error'] as Map?)?['version']),
     installLater: u['pending_apply'] == true,
     lastCheck: DateTime.tryParse(u['last_check'] as String? ?? ''),
     channel: str(settings['channel']) ?? 'stable',

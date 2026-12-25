@@ -19,6 +19,25 @@ import (
 // Image is one image in the fake registry.
 type Image struct {
 	Digest, Version string
+	// Built is the build time; empty: DefaultBuilt, NoDate: the image does
+	// not say.
+	Built string
+}
+
+// DefaultBuilt is the build time of an Image that names none.
+const DefaultBuilt = "2026-11-20T03:00:00Z"
+
+// NoDate in Image.Built: bootc reports no timestamp.
+const NoDate = "-"
+
+func (i Image) timestamp() any {
+	switch i.Built {
+	case "":
+		return DefaultBuilt
+	case NoDate:
+		return nil
+	}
+	return i.Built
 }
 
 type deployment struct {
@@ -37,7 +56,12 @@ type Fake struct {
 	staged   *deployment
 	rollback *deployment
 	queued   bool
-	cached   *Image
+	// pulled is the image each reference was last pulled to; cached holds,
+	// by the digest of that image, what a check found after it. bootc keeps
+	// it the same way: with an update staged, a newer one is recorded on the
+	// staged image and the booted one still names the staged (BUG-380).
+	pulled map[string]Image
+	cached map[string]Image
 	// OldBootc: do not report downloadOnly in status (bootc before the field).
 	OldBootc bool
 	// Fail makes a command fail: key is the args joined by spaces
@@ -56,6 +80,8 @@ func New(ref string, img Image) *Fake {
 		spec:     ref,
 		booted:   &deployment{ref: ref, img: img},
 		Fail:     map[string]string{},
+		pulled:   map[string]Image{ref: img},
+		cached:   map[string]Image{},
 	}
 }
 
@@ -91,16 +117,45 @@ func (f *Fake) Boot() {
 		f.rollback, f.booted, f.staged = f.booted, f.staged, nil
 		f.spec = f.booted.ref
 	}
-	f.cached = nil
+	f.cached = map[string]Image{}
 }
 
-// GreenbootRollback simulates a failed boot of the new deployment that
-// greenboot rolled back: the staged deployment is lost, the old one runs.
+// GreenbootRollback simulates a new deployment that was started, failed its
+// checks and was left by greenboot: the old one runs, the failed one stays
+// behind it as the rollback, and what the last check found is still recorded.
 func (f *Fake) GreenbootRollback() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.staged != nil && !f.staged.locked {
+		f.rollback = f.staged
+	}
 	f.staged = nil
-	f.cached = nil
+}
+
+// PowerCut simulates a power cut before the staged deployment was written:
+// it is gone, everything else is as it was.
+func (f *Fake) PowerCut() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.staged = nil
+}
+
+// look is what every contact with the registry does: a digest other than the
+// last pulled one is recorded on that image. An unchanged one changes nothing,
+// so an old record outlives the version it names.
+func (f *Fake) look() Image {
+	img := f.Registry[f.spec]
+	if last := f.pulled[f.spec]; last.Digest != "" && last.Digest != img.Digest {
+		f.cached[last.Digest] = img
+	}
+	return img
+}
+
+// pull is look and the download.
+func (f *Fake) pull() Image {
+	img := f.look()
+	f.pulled[f.spec] = img
+	return img
 }
 
 // Checksum is the ostree checksum the fake reports for a deployment of img.
@@ -143,17 +198,12 @@ func (f *Fake) Run(ctx context.Context, args ...string) ([]byte, error) {
 	case cmd == "status --format=json":
 		return f.status()
 	case cmd == "upgrade --check":
-		img := f.Registry[f.spec]
-		if img.Digest != f.booted.img.Digest {
-			f.cached = &img
-		} else {
-			f.cached = nil
-		}
+		f.look()
 		return nil, nil
 	case cmd == "upgrade --download-only":
-		img := f.Registry[f.spec]
+		img := f.pull()
 		if img.Digest == f.booted.img.Digest {
-			return []byte("No changes in " + f.spec), nil
+			return []byte("No update available."), nil
 		}
 		f.staged = &deployment{ref: f.spec, img: img, locked: true}
 		return nil, nil
@@ -164,7 +214,7 @@ func (f *Fake) Run(ctx context.Context, args ...string) ([]byte, error) {
 		f.staged.locked = false
 		return nil, nil
 	case cmd == "upgrade":
-		img := f.Registry[f.spec]
+		img := f.pull()
 		if img.Digest != f.booted.img.Digest {
 			f.staged = &deployment{ref: f.spec, img: img}
 		}
@@ -175,6 +225,7 @@ func (f *Fake) Run(ctx context.Context, args ...string) ([]byte, error) {
 			return nil, &bootc.ExecError{Args: args, ExitCode: 1, Stderr: "manifest unknown", Err: errors.New("exit status 1")}
 		}
 		f.spec = args[1]
+		f.pulled[f.spec] = img
 		f.staged = &deployment{ref: args[1], img: img}
 		return nil, nil
 	case cmd == "rollback":
@@ -187,7 +238,7 @@ func (f *Fake) Run(ctx context.Context, args ...string) ([]byte, error) {
 	return nil, fmt.Errorf("fakebootc: unknown command %q", cmd)
 }
 
-func (f *Fake) entry(d *deployment, withCache bool) map[string]any {
+func (f *Fake) entry(d *deployment) map[string]any {
 	if d == nil {
 		return nil
 	}
@@ -195,7 +246,7 @@ func (f *Fake) entry(d *deployment, withCache bool) map[string]any {
 		"image": map[string]any{
 			"image":       map[string]any{"image": d.ref, "transport": "registry"},
 			"version":     d.img.Version,
-			"timestamp":   "2026-11-20T03:00:00Z",
+			"timestamp":   d.img.timestamp(),
 			"imageDigest": d.img.Digest,
 		},
 		"cachedUpdate": nil,
@@ -209,11 +260,12 @@ func (f *Fake) entry(d *deployment, withCache bool) map[string]any {
 	if d.locked && !f.OldBootc {
 		e["downloadOnly"] = true
 	}
-	if withCache && f.cached != nil {
+	if c, ok := f.cached[d.img.Digest]; ok {
 		e["cachedUpdate"] = map[string]any{
-			"image":       map[string]any{"image": f.spec, "transport": "registry"},
-			"version":     f.cached.Version,
-			"imageDigest": f.cached.Digest,
+			"image":       map[string]any{"image": d.ref, "transport": "registry"},
+			"version":     c.Version,
+			"timestamp":   c.timestamp(),
+			"imageDigest": c.Digest,
 		}
 	}
 	return e
@@ -229,9 +281,9 @@ func (f *Fake) status() ([]byte, error) {
 			"bootOrder": "default",
 		},
 		"status": map[string]any{
-			"staged":         f.entry(f.staged, false),
-			"booted":         f.entry(f.booted, true),
-			"rollback":       f.entry(f.rollback, false),
+			"staged":         f.entry(f.staged),
+			"booted":         f.entry(f.booted),
+			"rollback":       f.entry(f.rollback),
 			"rollbackQueued": f.queued,
 			"type":           "bootcHost",
 		},

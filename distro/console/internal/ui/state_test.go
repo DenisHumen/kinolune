@@ -285,6 +285,19 @@ func TestEverythingCanBeRead(t *testing.T) {
 // fails makes a read answer with an error.
 func fails(fake.Request) *fake.Answer { return fake.Error(500, "system") }
 
+// The channel is behind, and a version that came back is offered: both are said.
+func TestUpdatesSayWhatIsNotInstalled(t *testing.T) {
+	a := home(t, fake.New(t).Home())
+	a.open(secUpdates)
+	a.hasNot("старше вашей", "уже стояла")
+	a.api.Edit("update", func(d map[string]any) {
+		u := d["update"].(map[string]any)
+		u["failed"], u["older"] = true, map[string]any{"version": "45.20261101.9", "digest": "sha256:old"}
+	})
+	a.keys("f5")
+	a.has("На канале стоит версия старше вашей: 45.20261101.9.", "здесь уже стояла")
+}
+
 func TestStaleData(t *testing.T) {
 	a := home(t, fake.New(t).Home())
 	a.open(secStorage)

@@ -17,7 +17,8 @@
 | `scripts/ci-build.sh`, `ci-sbom.sh`, `sign-image.sh` | сборка в CI (build → rechunk → lint), SBOM (syft), подпись cosign |
 | `keys/` | публичный ключ cosign `alpha-os.pub` (кладёт владелец, см. ниже) |
 | `tests/signature-policy.sh` | DIST-002: устройство отклоняет неподписанный образ |
-| `tests/branding.sh` | DIST-003: брендинг Kinolune OS в собранном образе (os-release, нет бренда Fedora, логотип в `fastfetch`) |
+| `tests/branding.sh` | DIST-003: брендинг Kinolune OS в собранном образе (os-release, нет бренда Fedora, логотип в `fastfetch`); также: `/boot` без автомонтирования (BUG-310), вход в режим восстановления (BUG-381), правило SELinux для `chpasswd` (BUG-382) |
+| `tests/rescue-login.sh`, `tests/rescue_login.py` | BUG-381: режим восстановления — администратор входит своим паролем, остальные нет; настоящие systemd, sulogin, su и PAM в контейнере, без аргумента на базовом образе, с аргументом на готовом |
 | `branding/` | генератор логотипа для `fastfetch` из знака Kinolune и синхронизация ассетов бренда в `rootfs/` |
 | `scripts/run-vm.sh` | запуск диска в QEMU/KVM (2 vCPU, 3 GiB, SSH на `127.0.0.1:22522`, `VM_UEFI=1` для OVMF) |
 | `admin/` | `alpha-admin` (Go): бэкенд админки — вход пользователями ОС, REST поверх D-Bus, прокси к `alpha-updated`, самоподписанный TLS (DIST-013), см. [admin/README.md](admin/README.md) |
@@ -58,6 +59,9 @@
   - Обязательная проверка не прошла: `red.d` сохраняет диагностику в `/var/lib/alpha/failed-updates/<время>/` (версия, `bootc status`, упавшие юниты, журналы медиасервера, админки, Samba, NetworkManager, grubenv; хранятся последние 10) и перезагружает. После `GREENBOOT_MAX_BOOT_ATTEMPTS=3` неудачных загрузок GRUB загружает прошлый деплоймент.
   - Стоковая проверка DNS репозиториев выключена (`/etc/greenboot/greenboot.conf`): NAS без интернета откатывал бы каждое обновление.
 - `bootc-fetch-apply-updates.timer` и его `.service` **замаскированы**: обновлениями управляет `alpha-updated` (DIST-009) — скачивает в фоне, ставит в окне обслуживания и не перезагружает NAS во время просмотра.
+- **`boot.automount` замаскирован** (BUG-310). На диске без отдельного раздела `/boot` (так ставит `bootc install to-disk`, установщик делает раздел) systemd вешает на `/boot` автомонтирование. При выключении оно может снять `/boot` раньше, чем `ostree-finalize-staged` допишет обновление, и тогда загружается прежняя версия.
+- **Режим восстановления** (BUG-381, [ADR](../docs/adr/NNNN-os-recovery-login.md)). root закрыт, поэтому `rescue.service` и `emergency.service` запускают `alpha-rescue-login`: администратор вводит своё имя и пароль и получает командную строку root. Попасть туда самому: в меню загрузки `e`, в конец строки `linux` дописать `systemd.unit=rescue.target`, затем Ctrl+X. Вход в начальном образе загрузки (системный диск не найден) закрыт: остаётся флешка.
+- **Свой модуль SELinux `kinolune-passwd`** (BUG-382), одно правило: `/usr/share/alpha/selinux/kinolune-passwd.cil`. Служба `alpha-admin-priv@` работает с `NoNewPrivileges=yes`, и без правила `chpasswd` не переходил в свой домен `passwd_t`: пароль менялся, но программа оставалась в домене `unconfined_service_t` с полными правами, а в журнале был отказ. `NoNewPrivileges` остаётся: `passwd_t` может меньше, чем домен помощника, и правило никому не добавляет прав.
 - Версия образа — `/usr/share/alpha/version` (`ALPHA_OS_VERSION`, build-arg).
 
 ## Брендинг Kinolune OS (DIST-003)

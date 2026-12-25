@@ -62,8 +62,12 @@ func (m *Model) updatesPage() *page {
 			rows = append(rows, m.indented(m.t("upd.rollback_queued"))...)
 		}
 		if u.LastError != nil && u.Operation == nil {
-			rows = append(rows, m.indented(m.t("tui.upd_failed"))...)
-			rows = append(rows, m.indented(m.cut(u.LastError.Message, 3*(bodyW-2)))...)
+			if key := "upd.err." + u.LastError.Code; m.d.Has(key) {
+				rows = append(rows, m.indented(m.t(key, "v", u.LastError.Version))...)
+			} else {
+				rows = append(rows, m.indented(m.t("tui.upd_failed"))...)
+				rows = append(rows, m.indented(m.cut(u.LastError.Message, 3*(bodyW-2)))...)
+			}
 		}
 		rows = append(rows, row{})
 		current := u.CurrentVersion
@@ -92,6 +96,14 @@ func (m *Model) updatesPage() *page {
 		rows = append(rows, m.facts(m.t("upd.current"), current, m.t("upd.available"), available, m.t("upd.staged"), staged,
 			m.t("upd.previous"), s.Rollback.Name(), m.t("upd.last_check"), checked, m.t("upd.next_window"), window,
 			m.t("upd.last_apply"), last)...)
+		if u.Failed && u.Available != nil {
+			rows = append(rows, row{})
+			rows = append(rows, m.indented(m.t("upd.failed", "v", u.Available.Name()))...)
+		}
+		if u.Older != nil {
+			rows = append(rows, row{})
+			rows = append(rows, m.indented(m.t("upd.older", "v", u.Older.Name()))...)
+		}
 		if u.Available != nil && u.Rollout != nil {
 			notes := u.Rollout.Notes[m.d.Lang]
 			if notes == "" {

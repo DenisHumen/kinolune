@@ -24,6 +24,7 @@ sys.argv[0] = "vm_samba_check"
 BASE = "https://127.0.0.1"
 PASSWORD = os.environ.get("E2E_PASSWORD", "E2e-pass-1")
 DINA_PASSWORD = "Dina-pass-1"
+DINA_FIRST_PASSWORD = "Dina-pass-0"
 
 # vm_api_check.py's client, without importing a file we get on stdin.
 import http.cookiejar  # noqa: E402
@@ -47,6 +48,12 @@ def fail(msg):
 
 def sh(cmd):
     return subprocess.run(cmd, shell=True, check=False, capture_output=True, text=True).stdout.strip()
+
+
+def signs_in(user, password):
+    """The PAM rules of the system (su), asked by somebody who is not root."""
+    return subprocess.run(["runuser", "-u", "nobody", "--", "su", "-s", "/usr/bin/bash", "-c", "true", "--", user],
+                          input=password + "\n", capture_output=True, text=True, check=False).returncode == 0
 
 
 class Client:
@@ -150,11 +157,30 @@ def setup():
     code, body = c.call("POST", "/api/v1/users", {"username": "dina", "full_name": "Dina", "password": DINA_PASSWORD,
                                                  "admin_password": "wrong"})
     expect(code, 403, "create with wrong admin password", body)
-    code, body = c.call("POST", "/api/v1/users", {"username": "dina", "full_name": "Dina", "password": DINA_PASSWORD,
+    code, body = c.call("POST", "/api/v1/users", {"username": "dina", "full_name": "Dina", "password": DINA_FIRST_PASSWORD,
                                                  "admin_password": PASSWORD})
     expect(code, 201, "create dina", body)
     if not body["samba"] or body["admin"] or "alpha-users" not in sh("id -nG dina"):
         fail(f"dina {body}")
+
+    # A new password (BUG-382): in force for the system at once, the old one is
+    # not (SMB: the same from outside the VM). chpasswd runs in its own SELinux
+    # domain, and nothing is denied on the way.
+    code, body = c.call("PUT", "/api/v1/users/dina/password", {"password": DINA_PASSWORD, "admin_password": PASSWORD})
+    if code not in (200, 204):
+        fail(f"new password of dina: {code} {body}")
+    if not signs_in("dina", DINA_PASSWORD) or signs_in("dina", DINA_FIRST_PASSWORD):
+        fail("the new password does not work, or the old one still does")
+    audit = sh("journalctl -b --no-pager -o cat _TRANSPORT=audit")
+    if not audit:
+        fail("no audit messages in the journal: nothing is proved about SELinux")
+    denied = [line for line in audit.splitlines() if "denied" in line and ("nnp_transition" in line or "chpasswd" in line)]
+    if denied:
+        fail(f"SELinux denials: {denied[-3:]}")
+    if any("chpasswd" in line and "unconfined_service_t" in line for line in audit.splitlines()):
+        fail("chpasswd stayed in the domain of the helper")
+    ok("API: a new password works, the old one does not; chpasswd is not denied its SELinux domain")
+
     code, body = c.call("GET", "/api/v1/users")
     users = {u["name"]: u for u in body["users"]}
     if not users.get("carla", {}).get("samba") or not users["carla"]["admin"]:

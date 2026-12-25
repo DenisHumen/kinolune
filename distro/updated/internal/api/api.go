@@ -28,6 +28,7 @@ type Agent interface {
 	Check() (agent.Operation, error)
 	Download() (agent.Operation, error)
 	Apply(when string) (*agent.Operation, error)
+	AllowOlder() error
 	CancelPending()
 	Rollback(reboot bool) (agent.Operation, error)
 	Settings() settings.Settings
@@ -76,9 +77,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/update/apply", s.audited(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			When string `json:"when"`
+			// Older: the build of the channel is older than the running
+			// one, and the person wants it all the same (BUG-387).
+			Older bool `json:"older"`
 		}
 		if !decode(w, r, &body, true) {
 			return
+		}
+		if body.Older {
+			if err := s.A.AllowOlder(); err != nil {
+				writeError(w, err)
+				return
+			}
 		}
 		op, err := s.A.Apply(body.When)
 		if err == nil && op == nil {

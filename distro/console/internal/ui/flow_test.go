@@ -354,6 +354,22 @@ func TestUpdateOther(t *testing.T) {
 	}
 }
 
+// What the agent says to the person is said in their language; the words of
+// bootc stay as they are (BUG-380).
+func TestUpdateErrorIsTranslated(t *testing.T) {
+	a := home(t, fake.New(t).Home())
+	a.open(secUpdates)
+	fail := func(e map[string]any) {
+		a.api.Edit("update", func(d map[string]any) { d["update"].(map[string]any)["last_error"] = e })
+		a.keys("f5")
+	}
+	fail(map[string]any{"op": "apply", "message": "the chosen version was replaced", "code": "version-replaced", "version": "45.9"})
+	a.has("Вместо выбранной версии вышла 45.9.")
+	a.hasNot("the chosen version", "Последнее действие не удалось")
+	fail(map[string]any{"op": "download", "message": "No space left on device"})
+	a.has("Последнее действие не удалось", "No space left on device")
+}
+
 func TestUpdateSettings(t *testing.T) {
 	a := home(t, fake.New(t).Home())
 	a.open(secUpdates)
