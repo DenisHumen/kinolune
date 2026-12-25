@@ -23,12 +23,13 @@ beyond the last KEEP ones. Standard library only.
 Env of upload: R2_ENDPOINT (https://<account>.r2.cloudflarestorage.com), R2_BUCKET,
 R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY; or R2_KEY_FILE, a file with these lines made by
 tools/release/r2-key.py. The key is never printed.
+Env of every step: PUBLIC_BASE, the public address of the bucket (publish-iso.yml has it).
 """
 import argparse, datetime, hashlib, hmac, json, os, re, shutil, subprocess, sys, time
 import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
-PUBLIC = os.environ.get("PUBLIC_BASE", "https://download.kinolune.com")
+PUBLIC = os.environ.get("PUBLIC_BASE", "").rstrip("/")
 PART = 64 << 20  # up to 10 000 equal parts: 625 GB, far above any ISO
 TRACKERS = ["udp://tracker.opentrackr.org:1337/announce", "udp://open.stealth.si:80/announce"]
 VERSION = re.compile(r"[0-9][0-9A-Za-z.-]{0,60}")
@@ -424,6 +425,8 @@ def main(argv=None):
     c["sign"].add_argument("--secret-key", required=True)
     c["upload"].add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
+    if not PUBLIC.startswith(("https://", "http://127.0.0.1:")):
+        die("PUBLIC_BASE is not set: the public address of the bucket")
     if a.cmd == "prepare" and a.keep < 1:
         die("--keep must be at least 1")
     {"prepare": prepare, "sign": sign, "upload": upload, "verify": verify}[a.cmd](a)
