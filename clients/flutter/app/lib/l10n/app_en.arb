@@ -3041,7 +3041,7 @@
   "fixMatchFieldYear": "Year",
   "fixMatchTmdbHelper": "From the address of the title on themoviedb.org",
   "fixMatchUpdated": "Match updated",
-  "forYouGenreAction": "action films",
+  "forYouGenreAction": "action",
   "@forYouGenreAction": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
@@ -3057,7 +3057,7 @@
   "@forYouGenreComedy": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
-  "forYouGenreCrime": "crime films",
+  "forYouGenreCrime": "crime",
   "@forYouGenreCrime": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
@@ -3069,7 +3069,7 @@
   "@forYouGenreDrama": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
-  "forYouGenreFamily": "family films",
+  "forYouGenreFamily": "family titles",
   "@forYouGenreFamily": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
@@ -3077,7 +3077,7 @@
   "@forYouGenreFantasy": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
-  "forYouGenreHistory": "historical films",
+  "forYouGenreHistory": "historical titles",
   "@forYouGenreHistory": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
@@ -3085,7 +3085,7 @@
   "@forYouGenreHorror": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
-  "forYouGenreMusic": "music films",
+  "forYouGenreMusic": "titles about music",
   "@forYouGenreMusic": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
@@ -3105,7 +3105,7 @@
   "@forYouGenreThriller": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },
-  "forYouGenreWar": "war films",
+  "forYouGenreWar": "titles about war",
   "@forYouGenreWar": {
     "description": "A genre as the object of «watch» («You often watch comedies»): accusative where a language has it."
   },

@@ -73,7 +73,11 @@ class ForYouController extends ChangeNotifier {
   bool _stale = true;
   bool _counting = false, _again = false, _disposed = false;
 
-  /// The part of the day, the day and the language [_row] is for.
+  /// Between two profiles: nothing is shown or asked until [load].
+  bool _left = false;
+
+  /// The day, its part and the language [_row] is for, or the one that is
+  /// being counted.
   (int, int, String)? _moment;
   DateTime? _countedAt;
 
@@ -92,26 +96,42 @@ class ForYouController extends ChangeNotifier {
   Future<void> load() async {
     _drop();
     final session = _session;
-    final own = await preferences.read(preferenceOf(profile()));
-    // One switch for everybody before DSN-018.
-    final on =
-        (own ?? await preferences.read(Preferences.recommendationsEnabled)) !=
-        'false';
+    var on = false;
+    try {
+      final own = await preferences.read(preferenceOf(profile()));
+      // One switch for everybody before DSN-018.
+      on =
+          (own ?? await preferences.read(Preferences.recommendationsEnabled)) !=
+          'false';
+    } catch (e) {
+      // It may have been switched off: then nothing is recorded.
+      _log(e);
+    }
     if (_disposed || session != _session) return;
+    _left = false;
     enabled.value = on;
     await _switch();
     unawaited(refresh());
   }
 
-  /// The profile is about to change: its row goes first.
-  void leave() => _drop();
+  /// Another profile is active now: the row of the old one goes at once, and
+  /// an answer that is still on its way is not for the new one. [load]
+  /// follows.
+  void leave() {
+    _left = true;
+    _drop();
+  }
 
+  /// Throws when the choice could not be kept; it holds until the app is
+  /// closed.
   Future<void> setEnabled(bool on) async {
     if (!on) _drop();
     enabled.value = on;
-    await preferences.write(preferenceOf(profile()), '$on');
+    // The core first: whatever happens to the preference, a film that plays
+    // is no longer written down.
     await _switch();
     if (on) unawaited(refresh());
+    await preferences.write(preferenceOf(profile()), '$on');
   }
 
   Future<void> _switch() => _switching = _switching.then((_) async {
@@ -137,16 +157,19 @@ class ForYouController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// For a player.
-  WatchRecorder recorder() => WatchRecorder(
-    _library,
-    allowed: () => enabled.value,
-    onRecorded: () {
-      _stale = true;
-      unawaited(refresh());
-    },
-    clock: _clock,
-  );
+  /// For a player of the active profile.
+  WatchRecorder recorder() {
+    final who = profile();
+    return WatchRecorder(
+      _library,
+      allowed: () => !_left && enabled.value && profile() == who,
+      onRecorded: () {
+        _stale = true;
+        unawaited(refresh());
+      },
+      clock: _clock,
+    );
+  }
 
   // ------------------------------------------------------------- the row
 
@@ -190,15 +213,19 @@ class ForYouController extends ChangeNotifier {
   /// Counts the row; it is shown when it may change.
   Future<void> refresh() async {
     final library = _library;
-    if (library == null || !enabled.value || _disposed) return;
-    _again = true;
-    if (_counting) return;
-    _counting = true;
+    if (library == null || !enabled.value || _left || _disposed) return;
+    if (_counting) {
+      // Not twice for the same evening: it is long in a large library.
+      _again |= _stale || _moment != _now();
+      return;
+    }
+    _counting = _again = true;
     try {
-      while (_again && enabled.value && !_disposed) {
+      while (_again && enabled.value && !_left && !_disposed) {
         _again = false;
         _stale = false;
         final (marks, moment, at) = (_marks, _now(), _clock());
+        _moment = moment;
         final row = await library.forYou(
           language: moment.$3,
           limit: cards,
@@ -208,7 +235,6 @@ class ForYouController extends ChangeNotifier {
           _again = true;
           continue;
         }
-        _moment = moment;
         _countedAt = at;
         _fresh = row;
         settle();
@@ -225,7 +251,7 @@ class ForYouController extends ChangeNotifier {
   /// Shows what waits, if it may.
   void settle() {
     final fresh = _fresh;
-    if (fresh == null || _disposed) return;
+    if (fresh == null || _left || _disposed) return;
     final sameHeight =
         fresh.items.isEmpty == _row.items.isEmpty &&
         fresh.reason == _row.reason;
@@ -235,14 +261,33 @@ class ForYouController extends ChangeNotifier {
   }
 
   /// Takes out the cards that are no longer to be offered: [gone] says so
-  /// of a title and of when the row was counted.
+  /// of a title and of when the row was counted. A reason that speaks of a
+  /// title [hidden] from this profile now (it became personal) is not said
+  /// any more, whoever looks at the row.
   Future<void> prune(
-    Future<bool> Function(LibraryItem item, DateTime counted) gone,
-  ) async {
-    final (session, counted) = (_session, _countedAt);
+    Future<bool> Function(LibraryItem item, DateTime counted) gone, {
+    required Future<bool> Function(String itemId) hidden,
+  }) async {
+    final (session, counted, row) = (_session, _countedAt, _row);
     if (counted == null) return;
+    final about = {
+      ...?row.reason?.about,
+      for (final i in row.items) ...?i.reason?.about,
+    };
+    final silent = <String>{};
+    for (final id in about) {
+      try {
+        if (await hidden(id)) silent.add(id);
+      } catch (e) {
+        _log(e);
+        // Not known: better no reason than a private title on a TV.
+        silent.add(id);
+      }
+    }
+    if (session != _session) return;
+    if (silent.isNotEmpty) _show(_silenced(silent));
     final out = <String>{};
-    for (final i in _row.items) {
+    for (final i in row.items) {
       try {
         if (await gone(i.item, counted)) out.add(i.item.id);
       } catch (e) {
@@ -260,6 +305,16 @@ class ForYouController extends ChangeNotifier {
         if (!ids.contains(i.item.id)) i,
     ],
   );
+
+  /// The row without what it says of [ids].
+  ForYouRow _silenced(Set<String> ids) {
+    ForYouReason? kept(ForYouReason? r) =>
+        r != null && r.about.any(ids.contains) ? null : r;
+    return ForYouRow(
+      reason: kept(_row.reason),
+      items: [for (final i in _row.items) ForYouItem(i.item, kept(i.reason))],
+    );
+  }
 
   /// «Не интересно», with [similar] «Меньше похожего». The card goes at
   /// once; null when nothing happened.
@@ -294,7 +349,7 @@ class ForYouController extends ChangeNotifier {
         limit: cards,
         at: _clock(),
       );
-      if (marks != _marks) return;
+      if (marks != _marks || _left) return;
       final here = {for (final i in _row.items) i.item.id};
       _show(
         ForYouRow(

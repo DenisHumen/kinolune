@@ -77,6 +77,19 @@ class _RecommendationsSettingsSectionState
     await _read();
   }
 
+  Future<void> _switch(bool on) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failed = context.l10n.settingsRecommendationsFailed;
+    try {
+      await _forYou!.setEnabled(on);
+    } catch (e) {
+      debugPrint('For you: ${e.runtimeType}');
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(failed)));
+    }
+  }
+
   Future<void> _clear() async {
     final l = context.l10n;
     final sure = await showKDialog<bool>(
@@ -135,7 +148,7 @@ class _RecommendationsSettingsSectionState
             subtitle: l.settingsRecommendationsSwitchSubtitle,
             subtitleLines: 3,
             value: on,
-            onChanged: services.setRecommendationsEnabled,
+            onChanged: (on) => unawaited(_switch(on)),
           ),
         ),
         if (state != null) ...[

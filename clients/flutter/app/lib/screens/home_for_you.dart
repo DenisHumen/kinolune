@@ -67,8 +67,12 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
   Timer? _undoGone;
   final _undoFocus = FocusNode(debugLabel: 'for-you-undo');
 
+  /// The card whose page is open and where it stood: a remote comes back to
+  /// that place, whatever stands there then.
+  ({String id, int index})? _opened;
+
   Timer? _look;
-  bool _pruning = false;
+  bool _pruning = false, _pruneAgain = false;
 
   @override
   void initState() {
@@ -149,6 +153,7 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
       if (!mounted) return;
       if (_onScreen) {
         _prune();
+        _comeBack();
         forYou.opened();
         _lookAgain();
       } else {
@@ -170,13 +175,18 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
 
   void _changed() {
     _forYou?.changed();
-    if (_onScreen) _prune();
+    _prune();
   }
 
-  /// A title watched, begun or taken away meanwhile leaves the row.
+  /// A title watched, begun or taken away meanwhile leaves the row, and
+  /// what became personal is not named in it.
   void _prune() {
     final forYou = _forYou;
-    if (forYou == null || _pruning || forYou.row.items.isEmpty) return;
+    if (forYou == null || forYou.row.items.isEmpty) return;
+    if (_pruning) {
+      _pruneAgain = true;
+      return;
+    }
     _pruning = true;
     final library = _services.library;
     final watched = _services.watchedTitles;
@@ -187,13 +197,19 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
             final p = await library.progress(item.id);
             if (p != null && p.updatedAt.isAfter(counted)) return true;
             return await library.item(item.id) == null;
-          })
-          .whenComplete(() => _pruning = false),
+          }, hidden: (id) async => await library.item(id) == null)
+          .whenComplete(() {
+            _pruning = false;
+            if (!_pruneAgain || !mounted) return;
+            _pruneAgain = false;
+            _prune();
+          }),
     );
   }
 
   void _rowChanged() {
     if (!mounted) return;
+    int? lost;
     setState(() {
       final here = {for (final i in _forYou!.row.items) i.item.id};
       if (here.contains(_undo?.item.id)) {
@@ -202,12 +218,18 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
       }
       if (!here.contains(_pointed)) _pointed = null;
       // The focus does not go down with its card.
-      if (_cards.entries.any(
-        (c) => !here.contains(c.key) && c.value.hasFocus,
-      )) {
+      final focused = _cards.entries
+          .where((c) => !here.contains(c.key) && c.value.hasFocus)
+          .firstOrNull;
+      if (focused != null) {
+        lost = math.max(_order.indexOf(focused.key), 0);
         FocusManager.instance.primaryFocus?.unfocus();
       }
+      _order = [for (final i in _forYou!.row.items) i.item.id];
     });
+    // «Отменить» of a TV takes the focus itself.
+    if (lost case final index? when _undo == null) _focusAt(index);
+    _comeBack();
     _sayWhy();
     _lookAgain();
     // After the frame that no longer has them.
@@ -222,12 +244,35 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
     });
   }
 
+  /// The cards as they stood before the last change.
+  List<String> _order = const [];
+
+  void _open(LibraryItem item) {
+    _opened = (id: item.id, index: _order.indexOf(item.id));
+    openItem(context, item);
+  }
+
+  /// Back from the page of a card that is no longer in the row (it was
+  /// watched there): the focus goes to what stands in its place, else it
+  /// would start from the top of Home.
+  void _comeBack() {
+    final opened = _opened;
+    if (opened == null || !_onScreen) return;
+    final here = _forYou?.row.items.any((i) => i.item.id == opened.id) ?? false;
+    // Still there: the focus is on it, until [_prune] takes it away.
+    if (here) return;
+    _opened = null;
+    _focusAt(math.max(opened.index, 0));
+  }
+
   // ------------------------------------------------------------ the reason
 
   void _point(LibraryItem item, bool on) {
     widget.onFocus(item, on);
     if (on) {
       _pointed = item.id;
+      // The remote went on: the way back is over.
+      if (_opened?.id != item.id) _opened = null;
     } else if (_pointed == item.id) {
       _pointed = null;
     }
@@ -319,23 +364,58 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
     if (focused) _focusAt(gone.index);
   }
 
-  /// The card that stands at [index] now takes the focus; with a finger
-  /// there is no focus to keep.
+  /// The card that stands at [index] now takes the focus, or without a row
+  /// what is next to its place; with a finger there is no focus to keep.
   void _focusAt(int index) {
     final traditional =
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     if (!KDensity.of(context).isTv && !traditional) return;
     _focusLater(() {
       final items = _forYou?.row.items ?? const [];
-      if (items.isEmpty) return null;
+      if (items.isEmpty) return _neighbour();
       final at = items[math.min(index, items.length - 1)].item.id;
       return _cards[at]?.traversalDescendants.firstOrNull;
     });
   }
 
+  /// What the remote can stop at right above the place of the row, else the
+  /// first thing under it.
+  FocusNode? _neighbour() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached) return null;
+    final top = box.localToGlobal(Offset.zero).dy;
+    FocusNode? above, under;
+    for (final n in FocusScope.of(context).traversalDescendants) {
+      final r = n.rect;
+      // Of the page, not of the menu beside it.
+      if (n.context == null ||
+          Scrollable.maybeOf(n.context!, axis: Axis.vertical)?.position !=
+              _page) {
+        continue;
+      }
+      if (r.top < top) {
+        if (above == null || r.top > above.rect.top + 1) above = n;
+      } else {
+        under ??= n;
+      }
+    }
+    return above ?? under;
+  }
+
   void _focusLater(FocusNode? Function() node) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) node()?.requestFocus();
+        final to = mounted ? node() : null;
+        if (to == null) return;
+        to.requestFocus();
+        final at = to.context;
+        if (at == null) return;
+        // Only the arrows bring what they reach into view.
+        for (final edge in const [
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ]) {
+          unawaited(Scrollable.ensureVisible(at, alignmentPolicy: edge));
+        }
       });
 
   @override
@@ -394,7 +474,7 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
             ? (h) => _point(item, h)
             : null,
         preview: false,
-        onTap: () => openItem(context, item),
+        onTap: () => _open(item),
         onContextMenu: (p) => showLibraryItemMenu(
           context,
           item,

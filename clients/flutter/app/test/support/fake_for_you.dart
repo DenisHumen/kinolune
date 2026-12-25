@@ -39,6 +39,9 @@ class ForYouLibrary extends FakeLibrary implements LibraryForYou {
   /// What the row waits for: a large library.
   Completer<void>? slow;
   int counted = 0;
+
+  /// What the switch waits for: a core that is busy.
+  Completer<void>? switching;
   bool fail = false;
 
   final hidden = <String>{};
@@ -47,6 +50,7 @@ class ForYouLibrary extends FakeLibrary implements LibraryForYou {
 
   @override
   Future<void> setRecommendations({required bool enabled}) async {
+    await switching?.future;
     calls.add('on $enabled');
     on = enabled;
   }

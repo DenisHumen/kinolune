@@ -1712,10 +1712,8 @@ class AppServices extends ChangeNotifier {
     // Folder sync may change the library before [startSync].
     _syncSub ??= sync.events.listen(_onSyncEvent);
     profileControl
-      ..beforeSwitch = (() {
-        forYou.leave();
-        return cutOff;
-      })
+      ..beforeSwitch = (() => cutOff)
+      ..onLeft = forYou.leave
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
       ..addListener(_updateTwitchShown);
@@ -3279,8 +3277,6 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
-    // DSN-018: the core stopped recording with the old profile.
-    await forYou.load();
     // UI-076: first what is going on for the old profile ends, then the new
     // one's things are read, which may take long: nothing the new person
     // plays goes to the old one's accounts or queue.
@@ -3288,6 +3284,9 @@ class AppServices extends ChangeNotifier {
     final music = musicQueue.switchProfile().catchError((Object e) {
       debugPrint('Music queue not switched for the profile: $e');
     });
+    // DSN-018: the core stopped recording with the old profile. Nothing else
+    // waits for it: it may be busy with a scan.
+    final picks = forYou.load();
     // SYNC-021: the interface settings the new profile has in the family.
     await applySyncedSettings();
     // TWI-009: a kid profile stops "X is live" alerts at once; recordings
@@ -3317,6 +3316,7 @@ class AppServices extends ChangeNotifier {
     }
     // MUS-003: the music queue and smart playlists are per profile.
     await music;
+    await picks;
     try {
       await _secretLoads.run('scrobbling', scrobbling.load);
       await smartPlaylists.load();

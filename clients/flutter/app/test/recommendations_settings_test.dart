@@ -135,4 +135,29 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
+
+  testWidgets('a choice that cannot be kept says so', (t) async {
+    final prefs = _FullDisk();
+    final s = await demoServices(library: ForYouLibrary(), preferences: prefs);
+    await s.setLocale(const Locale('ru'));
+    setSurface(t, const Size(1280, 900));
+    await t.pumpWidget(testApp(s, section: Section.settings));
+    await settle(t, 8);
+    await _open(t, 'settings-recommendations');
+    prefs.full = true;
+    await t.tap(_key('settings-recommendations'));
+    await settle(t, 6);
+    expect(find.text('Не получилось. Попробуйте ещё раз.'), findsOneWidget);
+    expect(s.recommendationsEnabled.value, isFalse);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+}
+
+class _FullDisk extends MemoryPreferences {
+  bool full = false;
+
+  @override
+  Future<void> write(String key, String? value) =>
+      full ? Future.error(StateError('full')) : super.write(key, value);
 }

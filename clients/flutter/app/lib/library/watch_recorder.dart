@@ -30,7 +30,8 @@ class WatchRecorder {
   /// Null: the library keeps no journal.
   final LibraryForYou? _library;
 
-  /// «Учитывать мои просмотры» is on.
+  /// «Учитывать мои просмотры» is on, and the profile this player belongs to
+  /// is the active one: a film on the TV may go on under another one.
   final bool Function() allowed;
 
   /// A play ended and may have changed the row.
@@ -42,6 +43,10 @@ class WatchRecorder {
   final Duration idle;
 
   _Play? _play;
+
+  /// Not to be recorded, to its end: what a profile watched with the switch
+  /// off does not begin in the middle, nor in the journal of the next one.
+  String? _refused;
   Timer? _pause;
   bool _closed = false;
 
@@ -52,10 +57,14 @@ class WatchRecorder {
   /// [itemId] starts at [positionMs]. Only a player that tells nothing
   /// until its end (Media3) needs it; the first [report] says the same.
   void begin(String itemId, int positionMs) {
-    if (_closed || _play?.itemId == itemId) return;
+    if (_closed || _play?.itemId == itemId || _refused == itemId) return;
     leave();
     final library = _library;
-    if (library == null || !allowed()) return;
+    if (library == null) return;
+    if (!allowed()) {
+      _refused = itemId;
+      return;
+    }
     _play = _Play(library, _add, itemId, positionMs, _clock());
   }
 
@@ -80,6 +89,7 @@ class WatchRecorder {
     _pause = null;
     final play = _play;
     _play = null;
+    _refused = null;
     if (play != null && await play.end()) onRecorded?.call();
   }
 
