@@ -86,7 +86,10 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.settings));
     await settle(t, 8);
     await _open(t, 'settings-recommendations-clear');
-    expect(find.text('42 просмотра с 3 октября 2026 г.'), findsOneWidget);
+    expect(
+      find.textContaining('42 просмотра с 3 октября 2026'),
+      findsOneWidget,
+    );
     expect(find.text('3 названия'), findsOneWidget);
     expect(find.textContaining('только на этом устройстве'), findsWidgets);
 

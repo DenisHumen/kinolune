@@ -201,6 +201,12 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
         _undo = null;
       }
       if (!here.contains(_pointed)) _pointed = null;
+      // The focus does not go down with its card.
+      if (_cards.entries.any(
+        (c) => !here.contains(c.key) && c.value.hasFocus,
+      )) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
     });
     _sayWhy();
     _lookAgain();
@@ -308,6 +314,7 @@ class _HomeForYouRowState extends State<HomeForYouRow> {
     final gone = _undo;
     if (gone == null || !mounted) return;
     final focused = _undoFocus.hasFocus;
+    if (focused) _undoFocus.unfocus();
     setState(() => _undo = null);
     if (focused) _focusAt(gone.index);
   }

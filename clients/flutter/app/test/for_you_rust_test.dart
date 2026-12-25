@@ -68,7 +68,15 @@ void main() {
   tearDown(() async {
     s.dispose();
     await lib.close();
-    tmp.deleteSync(recursive: true);
+    // A row that was being counted holds the file a moment longer.
+    for (var i = 0; ; i++) {
+      try {
+        return tmp.deleteSync(recursive: true);
+      } on FileSystemException {
+        if (i == 50) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
   });
 
   bool file() => File('${tmp.path}/db/taste/taste.db').existsSync();

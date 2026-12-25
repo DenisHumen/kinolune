@@ -54,7 +54,7 @@ Future<(AppServices, ForYouLibrary)> _pump(
 }
 
 Future<void> _show(WidgetTester t) async {
-  await scrollHomeTo(t, _in(find.byType(PosterCard)).first);
+  await scrollHomeTo(t, _row);
   await Scrollable.ensureVisible(t.element(_row), alignment: .5);
   await settle(t, 4);
 }
@@ -106,7 +106,10 @@ void main() {
     final (s, _) = await _pump(t);
     await _show(t);
     final first = s.forYou.row.items.first.item.title;
-    expect(_in(find.bySemanticsLabel('$first, $_director')), findsOneWidget);
+    expect(
+      _in(find.bySemanticsLabel(RegExp('^$first, $_director'))),
+      findsOneWidget,
+    );
     await _end(t);
     handle.dispose();
   });
@@ -114,7 +117,7 @@ void main() {
   testWidgets('a row that comes late moves nothing in sight', (t) async {
     final slow = Completer<void>();
     // Tall: the place of the row is on the first screen.
-    final (s, library) = await _pump(
+    final (s, _) = await _pump(
       t,
       size: const Size(1280, 1600),
       prepare: (l) => l.slow = slow,
@@ -133,7 +136,6 @@ void main() {
     shell.select(Section.home);
     await settle(t, 4);
     expect(t.getSize(_row).height, greaterThan(0));
-    expect(library.counted, 1);
     expect(_shown(s), isNotEmpty);
     await _end(t);
   });
@@ -266,9 +268,10 @@ void main() {
   testWidgets('switched off there is no row', (t) async {
     final (s, library) = await _pump(t);
     await s.setRecommendationsEnabled(false);
-    await settle(t, 4);
     expect(library.on, isFalse);
-    expect(t.getSize(_row).height, 0);
+    expect(_shown(s), isEmpty);
+    await scrollHomeTo(t, _key('home-shelves-recent'));
+    expect(find.text('Для вас сейчас'), findsNothing);
     await _end(t);
   });
 

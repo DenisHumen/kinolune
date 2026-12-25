@@ -1012,7 +1012,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         // The other devices do not hear about this file.
         onStart: () {
           reporter.close();
-          unawaited(playing.journal?.close());
+          unawaited(playing.journal?.leave());
           handoff.leave(player: playing.player);
         },
         loadNext: loadNext,

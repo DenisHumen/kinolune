@@ -25,10 +25,7 @@ Future<ForYouLibrary> _home(WidgetTester t, FormFactor ff, Size size) async {
   await s.setLocale(const Locale('ru'));
   await t.pumpWidget(testApp(s, formFactor: ff));
   await settle(t, 8);
-  await scrollHomeTo(
-    t,
-    find.descendant(of: _row, matching: find.byType(PosterCard)).first,
-  );
+  await scrollHomeTo(t, _row);
   await Scrollable.ensureVisible(t.element(_row), alignment: .4);
   await settle(t, 4);
   await loadImages(t);

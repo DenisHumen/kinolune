@@ -13,7 +13,9 @@ import 'package:flutter/foundation.dart';
 
 import '../integration/library.dart';
 
-/// One player: its reports ([report], as often as it likes), then [close].
+/// One player: its reports ([report], as often as it likes), then [close];
+/// what it says after that (its screen goes a moment later) is not a new
+/// play.
 /// Another item (Up Next) ends the one before it. Nothing here can stop a
 /// film: an error is logged without saying what was playing.
 class WatchRecorder {
@@ -41,15 +43,20 @@ class WatchRecorder {
 
   _Play? _play;
   Timer? _pause;
+  bool _closed = false;
+
+  /// The calls go one after another: the number of a play comes from its
+  /// first, and it ends before the next one begins.
+  Future<void> _calls = Future.value();
 
   /// [itemId] starts at [positionMs]. Only a player that tells nothing
   /// until its end (Media3) needs it; the first [report] says the same.
   void begin(String itemId, int positionMs) {
-    if (_play?.itemId == itemId) return;
-    _end();
+    if (_closed || _play?.itemId == itemId) return;
+    leave();
     final library = _library;
     if (library == null || !allowed()) return;
-    _play = _Play(library, itemId, positionMs, _clock());
+    _play = _Play(library, _add, itemId, positionMs, _clock());
   }
 
   void report(String itemId, int positionMs, int durationMs) {
@@ -62,36 +69,44 @@ class WatchRecorder {
   }
 
   /// The player closed. Completes when the journal has it (tests).
-  Future<void> close() => _end();
+  Future<void> close() {
+    _closed = true;
+    return leave();
+  }
 
-  Future<void> _end() async {
+  /// What played is over; the player goes on with something else.
+  Future<void> leave() async {
     _pause?.cancel();
     _pause = null;
     final play = _play;
     _play = null;
     if (play != null && await play.end()) onRecorded?.call();
   }
+
+  Future<void> _add(Future<void> Function() call) =>
+      _calls = _calls.then((_) => call()).catchError((Object e) {
+        // Only the kind of the error: a log never says what somebody watches.
+        debugPrint('Watch journal: ${e.runtimeType}');
+      });
 }
 
 class _Play {
-  _Play(this._library, this.itemId, int positionMs, DateTime at) {
+  _Play(this._library, this._add, this.itemId, int positionMs, DateTime at) {
     _add(() async {
       _id = await _library.watchBegin(itemId, _ms(positionMs), at: at);
     });
   }
 
-  /// A wait longer than this was a pause.
-  static const _paused = Duration(seconds: 30);
+  /// A wait longer than this was a pause: a player tells every second.
+  static const _paused = Duration(minutes: 2);
 
   final LibraryForYou _library;
+  final Future<void> Function(Future<void> Function() call) _add;
   final String itemId;
 
   /// Null: it is not recorded (any more).
   int? _id;
   ({int position, int duration, DateTime at})? _last;
-
-  /// The calls go one after another: the number comes from the first.
-  Future<void> _calls = Future.value();
 
   static Duration _ms(int v) => Duration(milliseconds: v);
 
@@ -121,7 +136,7 @@ class _Play {
   /// True when there was something to record.
   Future<bool> end() async {
     var recorded = false;
-    _add(() async {
+    await _add(() async {
       final (id, last) = (_id, _last);
       if (id == null) return;
       recorded = true;
@@ -133,14 +148,6 @@ class _Play {
         at: last?.at,
       );
     });
-    await _calls;
     return recorded;
-  }
-
-  void _add(Future<void> Function() call) {
-    _calls = _calls.then((_) => call()).catchError((Object e) {
-      // Only the kind of the error: a log never says what somebody watches.
-      debugPrint('Watch journal: ${e.runtimeType}');
-    });
   }
 }

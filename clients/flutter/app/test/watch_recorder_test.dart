@@ -14,6 +14,7 @@ import 'support/fake_for_you.dart';
 import 'support/test_app.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late ForYouLibrary library;
   var allowed = true, recorded = 0;
   var now = DateTime(2026, 12, 25, 20);
@@ -37,6 +38,8 @@ void main() {
       ..report('a', 10000, 90000)
       ..report('a', 11000, 90000);
     await r.close();
+    // The screen of the player says its last word while it goes.
+    r.report('a', 12000, 90000);
     await r.close();
     expect(library.calls, [
       'begin a 10',
