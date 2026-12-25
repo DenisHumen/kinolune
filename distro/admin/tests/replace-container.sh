@@ -73,8 +73,11 @@ loops[0]="$(losetup -f --show d1)"; wipefs -aq "${loops[0]}"
 mount -o degraded "${loops[2]}" pools/mirror
 id="$(btrfs filesystem show pools/mirror | awk '/MISSING/ {print $2; exit}')"
 btrfs replace start -f "${id}" "${loops[0]}" pools/mirror
-btrfs replace cancel pools/mirror || { echo "FAIL: nothing to cancel, the machine is too fast"; exit 1; }
-[[ "$(state)" == "STATE=degraded INTERRUPTED=true MEMBERS=2" ]] || { echo "FAIL: after the cut-off: $(state)"; exit 1; }
+cut=
+for _ in $(seq 1 200); do btrfs replace cancel pools/mirror 2>/dev/null && { cut=1; break; }; sleep 0.02; done
+[[ -n "${cut}" ]] || { echo "FAIL: nothing to cancel, the machine is too fast"; exit 1; }
+for _ in $(seq 1 10); do s="$(state)"; [[ "$s" == "STATE=degraded INTERRUPTED=true MEMBERS=2" ]] && break; sleep 0.5; done
+[[ "$s" == "STATE=degraded INTERRUPTED=true MEMBERS=2" ]] || { echo "FAIL: after the cut-off: $s"; exit 1; }
 echo "OK a cut-off replacement is said to be one"
 sed -i "s|${loops[2]}\"|${loops[0]}\"|" /run/systemd/system/helper.service
 systemctl daemon-reload; systemctl start --wait helper.service || { journalctl -u helper.service --no-pager | tail -20; echo "FAIL: not started again"; exit 1; }

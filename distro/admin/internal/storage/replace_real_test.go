@@ -53,5 +53,6 @@ func TestStatusOnRealBtrfs(t *testing.T) {
 	}
 	p := Paths{Pools: env[0] + "/pools", Media: env[0] + "/media", Units: env[0] + "/units"}
 	h := Status(context.Background(), realRun{}, p, "mirror", nil)
+	t.Logf("%+v", h)
 	t.Logf("STATE=%s INTERRUPTED=%v MEMBERS=%d", h.State, h.Interrupted, len(h.Members))
 }

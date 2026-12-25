@@ -118,7 +118,7 @@ func TestBtrfsHealthOfACutOffReplacement(t *testing.T) {
 		}
 	}
 	// While it runs the new disk is devid 0, twice.
-	running := missing + "\tdevid    0 size 8.00GiB used 1.29GiB path /dev/sdg\n\tdevid    0 size 0 used 0 path  MISSING\n"
+	running := strings.Replace(missing, "Total devices 2", "Total devices 4", 1) + "\tdevid    0 size 8.00GiB used 1.29GiB path /dev/sdg\n\tdevid    0 size 0 used 0 path  MISSING\n"
 	h := BtrfsHealth(running, "", "12.5% done, 0 write errs, 0 uncorr. read errs", all)
 	states := map[string]int{}
 	for _, m := range h.Members {

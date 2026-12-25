@@ -164,6 +164,7 @@ func BtrfsHealth(show, stats, replace string, exists func(string) bool) Health {
 		id, _ := strconv.Atoi(m[1])
 		mem := Member{Device: m[2], Devid: id, State: MemberOK, Errors: errs[m[2]]}
 		gone := strings.Contains(m[2]+m[3], "MISSING") || strings.HasPrefix(m[2], "<") || !exists(m[2])
+		seen++ // btrfs counts both lines of devid 0 in "Total devices"
 		if id == 0 {
 			if running != nil && !gone {
 				mem.State = MemberRebuilding
@@ -178,7 +179,6 @@ func BtrfsHealth(show, stats, replace string, exists func(string) bool) Health {
 			mem.State = MemberFailed
 		}
 		h.Members = append(h.Members, mem)
-		seen++
 	}
 	if t := totalRE.FindStringSubmatch(show); t != nil {
 		total, _ := strconv.Atoi(t[1])
