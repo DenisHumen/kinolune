@@ -724,6 +724,7 @@ function poolSummary(p, s) {
   const alerts = [];
   if (p.mounted === false) alerts.push(alert('bad', t('pool.not_mounted_text')));
   if (hl && hl.interrupted) alerts.push(alert('bad', t('pool.replace_interrupted')));
+  if (hl && hl.one_copy) alerts.push(alert('warn', t('pool.one_copy')));
   if (bad.length) {
     alerts.push(alert(hl.state === 'degraded' ? 'bad' : 'warn', bad.map((m) => h('p', memberSentence(m))),
       hl.state === 'degraded' && !cands.length ? h('p', t('pool.replace_need_disk')) : null));

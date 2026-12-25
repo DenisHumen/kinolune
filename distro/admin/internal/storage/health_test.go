@@ -130,6 +130,71 @@ func TestBtrfsHealthOfACutOffReplacement(t *testing.T) {
 	}
 }
 
+// As btrfs-progs 7.1 prints it for a mirror whose disk was replaced after
+// files had been written without it: all disks are there, a part has no pair.
+const dfOneCopy = `Data, single: total=532.00MiB, used=162.55MiB
+Data, RAID1: total=360.00MiB, used=337.45MiB
+System, single: total=32.00MiB, used=16.00KiB
+System, RAID1: total=8.00MiB, used=0.00B
+Metadata, single: total=128.00MiB, used=0.00B
+Metadata, RAID1: total=120.00MiB, used=736.00KiB
+GlobalReserve, single: total=5.75MiB, used=0.00B
+`
+
+const dfMirror = `Data, RAID1: total=763.00MiB, used=500.00MiB
+System, RAID1: total=8.00MiB, used=16.00KiB
+Metadata, RAID1: total=140.00MiB, used=800.00KiB
+GlobalReserve, single: total=5.75MiB, used=0.00B
+`
+
+func TestAPoolWithOneCopyIsNotWhole(t *testing.T) {
+	for _, tc := range []struct {
+		df, layout string
+		want       bool
+	}{
+		{dfMirror, "btrfs raid1/raid1", true},
+		{dfOneCopy, "btrfs raid1/raid1", false},
+		{"System, single: total=32.00MiB, used=16.00KiB\n", "btrfs raid1/raid1", false}, // enough to lose the pool
+		{"Data, RAID1: total=1.00GiB, used=1.00MiB\n", "btrfs raid1c3/raid1c3", false},
+		{"Data, single: total=8.00MiB, used=0.00B\nMetadata, RAID1: total=1.00GiB, used=1.00MiB\n", "btrfs single/raid1", true},
+		{"Data, single: total=0.00B, used=0.00B\n" + dfMirror, "btrfs raid1/raid1", true},
+		{dfOneCopy, "mdadm raid5, btrfs single/dup", true}, // md keeps the copies there
+	} {
+		if got := inLayout(tc.df, tc.layout); got != tc.want {
+			t.Errorf("%s: %v\n%s", tc.layout, got, tc.df)
+		}
+	}
+	h := Health{State: HealthOK, Rebuild: -1}
+	h.oneCopy("No balance found on '/var/srv/pools/mirror'")
+	if h.State != HealthDegraded || !h.OneCopy || h.Rebuild != -1 {
+		t.Errorf("nothing runs: %+v", h)
+	}
+	h = Health{State: HealthOK, Rebuild: -1}
+	h.oneCopy("Balance on '/var/srv/pools/mirror' is running\n3 out of about 11 chunks balanced (4 considered),  75% left\n")
+	if h.State != HealthRebuilding || !h.OneCopy || h.Rebuild != 0.25 {
+		t.Errorf("running: %+v", h)
+	}
+	h = Health{State: HealthDegraded, Rebuild: -1}
+	h.oneCopy("")
+	if h.OneCopy {
+		t.Error("a missing disk comes first")
+	}
+}
+
+func TestMirrorRunsInItsOwnUnit(t *testing.T) {
+	f := &fakeRun{}
+	p := paths(t)
+	addPool(t, p, "mirror", "1a2b")
+	if err := Mirror(context.Background(), f, p, "mirror"); err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(f.calls, "\n")
+	if !strings.Contains(all, "systemd-run --unit=kinolune-mirror-mirror.service") ||
+		!strings.Contains(all, "btrfs balance start --force -dconvert=raid1,soft -mconvert=raid1,soft -sconvert=raid1,soft "+filepath.Join(p.Pools, "mirror")) {
+		t.Fatal(all)
+	}
+}
+
 // replaceRun plays btrfs and systemd: status answers from a list, the last
 // one repeats.
 type replaceRun struct {
@@ -184,7 +249,7 @@ func TestReplaceSaysYesOnlyWhenItBegan(t *testing.T) {
 		}
 		// In a unit of its own, in the foreground there: not a child of this helper.
 		if all := strings.Join(f.calls, "\n"); !strings.Contains(all, "systemd-run --unit=kinolune-replace-mirror.service --service-type=exec") ||
-			strings.Contains(all, "\nbtrfs replace start") {
+			strings.Contains(all, "\nbtrfs replace start") || !strings.Contains(all, "btrfs balance start --force -dconvert=raid1,soft") {
 			t.Errorf("%s: %s", name, all)
 		}
 	}

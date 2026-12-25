@@ -33,7 +33,7 @@ for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i";
 cd /var/lab && mkdir -p pools/mirror media units
 loops=()
 trap 'umount /var/lab/pools/mirror 2>/dev/null || true; for l in "${loops[@]}"; do losetup -d "$l" 2>/dev/null || true; done' EXIT
-for i in 1 2 3; do truncate -s 1200M "d$i"; loops+=("$(losetup -f --show "d$i")"); done
+for i in 1 2 3; do truncate -s 1500M "d$i"; loops+=("$(losetup -f --show "d$i")"); done
 mkfs.btrfs -q -f -d raid1 -m raid1 "${loops[0]}" "${loops[1]}"
 uuid="$(blkid -s UUID -o value "${loops[0]}")"
 mount "${loops[0]}" pools/mirror
@@ -43,6 +43,8 @@ umount pools/mirror
 losetup -d "${loops[1]}" # one disk is gone
 btrfs device scan --forget
 mount -o degraded "${loops[0]}" pools/mirror
+head -c 200M /dev/urandom > pools/mirror/later && sync # btrfs keeps one copy of this
+late="$(sha256sum < pools/mirror/later)"
 
 # The helper's own unit, with the test instead of the program.
 sed -e "s|^ExecStart=.*|ExecStart=/var/lab/storage.test -test.v -test.run ^TestReplaceOnRealBtrfs\$\$|" \
@@ -59,10 +61,14 @@ for _ in $(seq 1 60); do s="$(state)"; [[ "$s" == STATE=rebuilding* ]] || break;
 [[ "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" ]] || { echo "FAIL: the pool is not whole: $s"; btrfs replace status -1 pools/mirror; exit 1; }
 [[ "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: the file changed"; exit 1; }
 btrfs scrub start -B pools/mirror | grep -q 'no errors found' || { echo "FAIL: scrub"; exit 1; }
-echo "OK the replacement went on without the helper, the file is intact"
+echo "OK the replacement went on without the helper, the files are intact"
 
 # Cut off on the way: no word about a rebuild, and it can be started again.
 umount pools/mirror; losetup -d "${loops[0]}"; btrfs device scan --forget
+mount -o degraded,ro "${loops[2]}" pools/mirror || { echo "FAIL: the new disk alone does not hold the pool"; exit 1; }
+[[ "$(sha256sum < pools/mirror/film)$(sha256sum < pools/mirror/later)" == "${want}${late}" ]] || { echo "FAIL: files on the new disk alone"; exit 1; }
+umount pools/mirror; btrfs device scan --forget
+echo "OK the old disk died next: everything is on the new one"
 loops[0]="$(losetup -f --show d1)"; wipefs -aq "${loops[0]}"
 mount -o degraded "${loops[2]}" pools/mirror
 id="$(btrfs filesystem show pools/mirror | awk '/MISSING/ {print $2; exit}')"

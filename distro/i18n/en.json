@@ -248,6 +248,7 @@
   "pool.replace_confirm": "Disk {disk} will be erased. Enter your password to go on.",
   "pool.replace_started": "Replacing started; the rebuild runs in the background",
   "pool.replace_interrupted": "Replacing the disk was cut off, and nothing is filling the new one. The pool still has no spare: start the replacement again.",
+  "pool.one_copy": "Part of the files lies on one disk only: they were written while a disk was missing. The system is making the second copy by itself; until then keep all the disks connected.",
   "pool.replace_need_disk": "Connect a new disk to replace the failed one.",
   "pool.create_named": "Erase disks and create {name}",
   "pool.none_short": "No pools yet",
