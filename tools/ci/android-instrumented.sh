@@ -10,8 +10,8 @@
 # <inputs>: `gen` from tools/bindings/build-aar.sh (PA_TESTING=1) and `fixtures`
 # from clients/android/player/tools/make-fixtures.sh. With several devices
 # attached ANDROID_SERIAL names the one to test on. `softwareGpu`: the emulator
-# draws on the CPU and a screenshot stalls it, so SubtitleSyncTest compares the
-# subtitles with the video inside the window while playing (BUG-359).
+# draws on the CPU and has no time for a picture per frame, so SubtitleSyncTest
+# checks there what does not depend on the speed (BUG-359).
 # On a GitHub runner the emulator is stopped at the end (stop-emulator.sh).
 set -euo pipefail
 
