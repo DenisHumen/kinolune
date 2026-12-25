@@ -12812,6 +12812,18 @@
     "description": "Button of the sign-in card on the phone."
   },
   "twitchRemoveFavorite": "Remove from favorites",
+  "twitchRemovedDeviceDone": "I disconnected it",
+  "@twitchRemovedDeviceDone": {
+    "description": "BUG-045: a button: the user has disconnected Kinolune in the settings of Twitch, the warning goes."
+  },
+  "twitchRemovedDeviceOpen": "Twitch settings",
+  "@twitchRemovedDeviceOpen": {
+    "description": "BUG-045: a button that opens the Connections page of Twitch settings."
+  },
+  "twitchRemovedDeviceTook": "The removed device may still be signed in to Twitch, and signing out here does not end that. In Twitch settings → Connections, disconnect Kinolune, then sign in here again.",
+  "@twitchRemovedDeviceTook": {
+    "description": "BUG-045: Settings → Devices, Twitch. A device removed from the family may keep a sign-in of its own that only Twitch can end."
+  },
   "twitchReplayChatInSync": "In step with the video",
   "@twitchReplayChatInSync": {
     "description": "TWI-016: the chat replay has no delay."

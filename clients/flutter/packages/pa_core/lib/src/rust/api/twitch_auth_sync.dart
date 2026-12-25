@@ -8,9 +8,9 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'twitch.dart';
 
-// These functions are ignored because they are not marked as `pub`: `after_family`, `auth`, `connect`, `flag`, `key_mark`, `mark_active`, `new`, `noted`, `offer_local`, `old_refresh`, `pair_is_known_outside`, `pair_key`, `record`, `remember`, `rotate`, `set_flag`, `write_file`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Hook`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `latest`, `publish`
+// These functions are ignored because they are not marked as `pub`: `after_family`, `auth`, `connect`, `flag`, `key_mark`, `known_under`, `local`, `mark_active`, `new`, `noted`, `offer_local`, `old_refresh`, `pair_is_known_outside`, `pair_key`, `read_time`, `record`, `remember`, `remembered`, `rotate_pair`, `rotate`, `rotated_epoch`, `set_flag`, `settle_refused`, `taken`, `write_file`, `write_time`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Hook`, `Local`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `latest`, `publish`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTwitchAuthSync>>
 abstract class CoreTwitchAuthSync implements RustOpaqueInterface {
@@ -29,6 +29,11 @@ abstract class CoreTwitchAuthSync implements RustOpaqueInterface {
   /// from another device. Call after each sync round and on start.
   /// Returns the state for the UI.
   Future<CoreTwitchSharedState> reconcile();
+
+  /// The user has disconnected Kinolune in the settings of Twitch, which
+  /// ends every sign-in of the account: the warning about the removed
+  /// device goes.
+  Future<CoreTwitchSharedState> removedDeviceDisconnected();
 
   /// "Sign out" on another device from Devices: it deletes its copy when
   /// the op reaches it. This device itself: [`Self::sign_out_here`].
@@ -89,10 +94,17 @@ class CoreTwitchSharedState {
   /// The devices that said whether they take it.
   final List<CoreTwitchDeviceSignIn> devices;
 
-  /// After a device was removed from the family, Twitch still accepted
-  /// the refresh token it knows (BUG-045): offer "Sign out on all
-  /// devices", which revokes the shared sign-in everywhere.
+  /// After a device was removed from the family, its copy of the sign-in
+  /// may go on working (BUG-045): Twitch still accepted the refresh token
+  /// it knows ("Sign out on all devices" revokes the shared sign-in), or
+  /// `removed_device_took_sign_in`.
   final bool removedDeviceMaySignIn;
+
+  /// The removed device refreshed the pair before this one could: its
+  /// sign-in is its own now, and signing out here does not end it. Only
+  /// disconnecting Kinolune in the settings of Twitch does; then
+  /// [`CoreTwitchAuthSync::removed_device_disconnected`].
+  final bool removedDeviceTookSignIn;
 
   /// What the last [`CoreTwitchAuthSync::reconcile`] did, for the log
   /// (BUG-108; ids only, never a token): `adopted`, `kept_newer_local`,
@@ -109,6 +121,7 @@ class CoreTwitchSharedState {
     required this.shared,
     required this.devices,
     required this.removedDeviceMaySignIn,
+    required this.removedDeviceTookSignIn,
     this.note,
   });
 
@@ -121,6 +134,7 @@ class CoreTwitchSharedState {
       shared.hashCode ^
       devices.hashCode ^
       removedDeviceMaySignIn.hashCode ^
+      removedDeviceTookSignIn.hashCode ^
       note.hashCode;
 
   @override
@@ -135,6 +149,7 @@ class CoreTwitchSharedState {
           shared == other.shared &&
           devices == other.devices &&
           removedDeviceMaySignIn == other.removedDeviceMaySignIn &&
+          removedDeviceTookSignIn == other.removedDeviceTookSignIn &&
           note == other.note;
 }
 

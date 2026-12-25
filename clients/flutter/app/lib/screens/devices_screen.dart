@@ -20,6 +20,7 @@ import '../sync/device_sync.dart';
 import '../sync/family_join.dart';
 import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
+import '../twitch/removed_device_warning.dart';
 import '../twitch/twitch_auth_sync.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
@@ -871,26 +872,7 @@ class _TwitchSignInPanel extends StatelessWidget {
                 ),
               ),
             if (state.removedDeviceMaySignIn)
-              Padding(
-                key: const ValueKey('devices-twitch-removed-device-warning'),
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      color: KColors.statusWarning,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        l.twitchRevokeRotationWarning,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              RemovedDeviceWarning(auth: auth, state: state),
             for (final d in devices)
               _TwitchDeviceRow(
                 device: d,
