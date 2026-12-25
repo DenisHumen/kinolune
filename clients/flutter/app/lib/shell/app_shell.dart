@@ -202,6 +202,10 @@ class AppShellState extends State<AppShell> {
   /// The height of the mini player, for the messages above it (BUG-292).
   final miniHeight = ValueNotifier<double?>(null);
 
+  /// The height of the plate of a running scan in the corner of a computer's
+  /// window: the pages end above it.
+  final scanHeight = ValueNotifier<double?>(null);
+
   /// PLAY-AND-009: Watch Next and launcher links on Android TV.
   AndroidTvLauncher? _tv;
   ShareIntake? _share;
@@ -267,8 +271,14 @@ class AppShellState extends State<AppShell> {
     // focus, so this one replaces the focus tick).
     if (s != _section) UiSounds.play(UiSound.page);
     if (s == Section.movies || s == Section.shows) _lastLibrary = s;
-    barsBack.value = false;
     setState(() => _section = s);
+    _openBars();
+  }
+
+  /// Another section is on screen: the bars open and take the shade of its
+  /// page, not of the one that was left (DSN-053).
+  void _openBars() {
+    barsBack.value = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncScrolled();
     });
@@ -411,6 +421,7 @@ class AppShellState extends State<AppShell> {
     final show = s.twitchVisible;
     final music = !s.profileControl.musicHidden;
     if (show == _showTwitch && music == _showMusic) return;
+    final from = _section;
     setState(() {
       _showTwitch = show;
       _showMusic = music;
@@ -419,15 +430,18 @@ class AppShellState extends State<AppShell> {
       if (!show) twitchMini.close();
       if (!music && _section == Section.music) _section = Section.home;
     });
+    if (_section != from) _openBars();
   }
 
   void _onShowBooks() {
     final show = _services!.audiobooks.shown.value;
     if (show == _showBooks) return;
+    final from = _section;
     setState(() {
       _showBooks = show;
       if (!show && _section == Section.audiobooks) _section = Section.home;
     });
+    if (_section != from) _openBars();
   }
 
   @override
@@ -570,6 +584,7 @@ class AppShellState extends State<AppShell> {
     barsOver.dispose();
     _titlePages.dispose();
     miniHeight.dispose();
+    scanHeight.dispose();
     twitchMini.dispose();
     // What listens is told after the frame: the tree is locked now. The shell
     // of the next profile has said its own by then.
@@ -821,6 +836,7 @@ class AppShellState extends State<AppShell> {
     }
     if (_section != Section.home) {
       setState(() => _section = Section.home);
+      _openBars();
       if (d.isTv) _menuFocus[Section.home]!.requestFocus();
     }
   }
@@ -1175,18 +1191,11 @@ class _DownloadsEntry extends StatelessWidget {
 
   Widget _build(BuildContext context, OfflineController offline) {
     if (offline.visible.isEmpty) return const SizedBox.shrink();
-    final l = context.l10n;
     final theme = Theme.of(context);
     final active = offline.activeCount;
     final progress = offline.activeProgress;
-    final title = l.offlineScreenTitle;
-    final subtitle = active > 0
-        ? [
-            l.offlineSettingsOpenCount(active),
-            if (progress != null)
-              formatOfflinePercent(Localizations.localeOf(context), progress),
-          ].join(' · ')
-        : l.downloadsNavCopies(offline.copies.length);
+    final title = context.l10n.offlineScreenTitle;
+    final subtitle = _downloadsLine(context, offline);
     final glyph = Icon(
       active > 0 ? Icons.downloading_rounded : Icons.download_done_rounded,
       size: compact || phone ? 22 : 17,
@@ -1286,6 +1295,52 @@ class _DownloadsEntry extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// How many are on their way and how far, or how many are saved.
+String _downloadsLine(BuildContext context, OfflineController offline) {
+  final l = context.l10n;
+  final active = offline.activeCount;
+  if (active == 0) return l.downloadsNavCopies(offline.copies.length);
+  return [
+    l.offlineSettingsOpenCount(active),
+    if (offline.activeProgress case final p?)
+      formatOfflinePercent(Localizations.localeOf(context), p),
+  ].join(' · ');
+}
+
+/// «Downloads» in the floating bar (DSN-053): a sign among the tools, with
+/// the progress round it. A plate in the corner covered the end of every
+/// page for as long as one film was saved.
+class _DownloadsSign extends StatelessWidget {
+  const _DownloadsSign({required this.offline});
+
+  final OfflineController offline;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = KColors.textPrimary;
+    if (offline.activeCount == 0) {
+      return Icon(CupertinoIcons.arrow_down_circle, size: 20, color: color);
+    }
+    return SizedBox.square(
+      dimension: 22,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: CircularProgressIndicator(
+              value: offline.activeProgress ?? 0,
+              strokeWidth: 2,
+              color: color,
+              backgroundColor: color.withValues(alpha: .28),
+            ),
+          ),
+          Icon(CupertinoIcons.arrow_down, size: 12, color: color),
+        ],
       ),
     );
   }
@@ -1862,7 +1917,7 @@ class _SidebarItem extends StatelessWidget {
 /// A computer and a tablet (DSN-053): the page runs edge to edge and the
 /// navigation floats over it as drops of glass ([GlassNavBar]); the logo
 /// stands on the left, search, settings (the profile on a tablet) and
-/// «Режим ТВ» on the right, downloads and scanning in the corner below.
+/// «Режим ТВ» on the right, a running scan in the corner below.
 class _BarLayout extends StatelessWidget {
   const _BarLayout({required this.shell, required this.content});
 
@@ -1881,6 +1936,7 @@ class _BarLayout extends StatelessWidget {
     final media = MediaQuery.of(context);
     final services = Services.of(context);
     final tv = services.tvMode;
+    final offline = services.offline;
     final touch = !d.isDesktop;
     final tabs = [
       for (final s in shell.menuSections)
@@ -1913,9 +1969,17 @@ class _BarLayout extends StatelessWidget {
         children: [
           Positioned.fill(
             // Headers start below the bar, pictures run under it.
-            child: MediaQuery(
-              data: media.copyWith(
-                padding: media.padding.copyWith(top: top + _top + bar),
+            // Their end stands clear of the plate of a scan.
+            child: ValueListenableBuilder<double?>(
+              valueListenable: shell.scanHeight,
+              builder: (context, scan, child) => MediaQuery(
+                data: media.copyWith(
+                  padding: media.padding.copyWith(
+                    top: top + _top + bar,
+                    bottom: media.padding.bottom + (scan ?? 0),
+                  ),
+                ),
+                child: child!,
               ),
               child: BarBack(pages: shell._titlePages, child: content),
             ),
@@ -1941,49 +2005,65 @@ class _BarLayout extends StatelessWidget {
               // A page may ask for «Back» while it is on screen: the window
               // was made wider, the phone was turned.
               child: ListenableBuilder(
-                listenable: shell._titlePages,
-                builder: (context, _) => Stack(
-                  children: [
-                    GlassNavBar(
-                      key: const ValueKey('nav-desktop-bar'),
-                      back: shell.barsBack,
-                      lead: logo ? 150 : (shell._titleOpen ? bar : 0),
-                      tabs: [for (final s in tabs) item(s)],
-                      tools: [
-                        item(Section.search),
-                        touch
-                            ? item(
-                                Section.settings,
-                                label: l.navProfile,
-                                sign: _ProfileSign(
-                                  size: bar - 22,
-                                  onGlass: true,
-                                ),
-                              )
-                            : item(Section.settings),
-                        if (tv.supported)
-                          GlassNavItem(
-                            key: const ValueKey('nav-tv-mode'),
-                            icon: Icons.tv_rounded,
-                            label: l.tvModeTitle,
-                            onTap: tv.toggle,
-                          ),
-                      ],
-                      selectedTab: at < 0 ? null : at,
-                      selectedTool: tool < 0 ? null : tool,
-                    ),
-                    if (shell._titleOpen)
-                      GlassBackButton(
-                        size: bar,
-                        tooltip: l.commonBack,
-                        onPressed: () => shell
-                            ._navKeys[shell._section]!
-                            .currentState
-                            ?.maybePop()
-                            .ignore(),
+                listenable: Listenable.merge([shell._titlePages, offline]),
+                builder: (context, _) {
+                  final downloads =
+                      offline != null && offline.visible.isNotEmpty;
+                  return Stack(
+                    children: [
+                      GlassNavBar(
+                        key: const ValueKey('nav-desktop-bar'),
+                        back: shell.barsBack,
+                        lead: logo ? 150 : (shell._titleOpen ? bar : 0),
+                        tabs: [for (final s in tabs) item(s)],
+                        tools: [
+                          if (downloads)
+                            GlassNavItem(
+                              key: const ValueKey('nav-downloads'),
+                              icon: CupertinoIcons.arrow_down_circle,
+                              sign: _DownloadsSign(offline: offline),
+                              label:
+                                  '${l.offlineScreenTitle}, '
+                                  '${_downloadsLine(context, offline)}',
+                              onTap: shell.openDownloads,
+                            ),
+                          item(Section.search),
+                          touch
+                              ? item(
+                                  Section.settings,
+                                  label: l.navProfile,
+                                  sign: _ProfileSign(
+                                    size: bar - 22,
+                                    onGlass: true,
+                                  ),
+                                )
+                              : item(Section.settings),
+                          if (tv.supported)
+                            GlassNavItem(
+                              key: const ValueKey('nav-tv-mode'),
+                              icon: Icons.tv_rounded,
+                              label: l.tvModeTitle,
+                              onTap: tv.toggle,
+                            ),
+                        ],
+                        selectedTab: at < 0 ? null : at,
+                        selectedTool: tool < 0
+                            ? null
+                            : tool + (downloads ? 1 : 0),
                       ),
-                  ],
-                ),
+                      if (shell._titleOpen)
+                        GlassBackButton(
+                          size: bar,
+                          tooltip: l.commonBack,
+                          onPressed: () => shell
+                              ._navKeys[shell._section]!
+                              .currentState
+                              ?.maybePop()
+                              .ignore(),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -2004,8 +2084,8 @@ class _BarLayout extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // What runs in the background, quietly in the corner, over
-                  // the mini player when both are there.
+                  // A running scan, quietly in the corner, over the mini
+                  // player when both are there.
                   Align(
                     alignment: Alignment.centerRight,
                     heightFactor: 1,
@@ -2015,7 +2095,10 @@ class _BarLayout extends StatelessWidget {
                       ),
                       child: SizedBox(
                         width: 236,
-                        child: _BackgroundWork(shell: shell),
+                        child: PlayerBarHeight(
+                          height: shell.scanHeight,
+                          child: const _ScanPlate(),
+                        ),
                       ),
                     ),
                   ),
@@ -2107,7 +2190,8 @@ class _BarShade extends StatelessWidget {
   );
 }
 
-/// Fades out of the way while [away].
+/// Out of the way at once when [away] — «Back» stands in the same place, and
+/// a logo still fading looked out from behind it — and softly back.
 class _StepAside extends StatelessWidget {
   const _StepAside({required this.away, required this.child});
 
@@ -2117,7 +2201,7 @@ class _StepAside extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedOpacity(
     opacity: away ? 0 : 1,
-    duration: PaMotion.of(context).instant,
+    duration: away ? Duration.zero : PaMotion.of(context).instant,
     child: child,
   );
 }
@@ -2166,38 +2250,19 @@ class _BottomShade extends StatelessWidget {
   }
 }
 
-/// Downloads and the library scan in the corner of a computer's window: a
-/// small matte plate while something runs, nothing otherwise.
-class _BackgroundWork extends StatelessWidget {
-  const _BackgroundWork({required this.shell});
-
-  final AppShellState shell;
+/// The library scan in the corner of a computer's window: a small matte
+/// plate while it runs, nothing otherwise.
+class _ScanPlate extends StatelessWidget {
+  const _ScanPlate();
 
   @override
-  Widget build(BuildContext context) {
-    final services = Services.of(context);
-    final offline = services.offline;
-    return ListenableBuilder(
-      listenable: offline ?? const AlwaysStoppedAnimation(0),
-      builder: (context, _) {
-        final busy =
-            services.scanning || (offline?.visible.isNotEmpty ?? false);
-        if (!busy) return const SizedBox.shrink();
-        return KPanel(
+  Widget build(BuildContext context) => Services.of(context).scanning
+      ? KPanel(
           borderRadius: BorderRadius.circular(18),
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _DownloadsEntry(shell: shell),
-              const _ScanProgress(),
-            ],
-          ),
-        );
-      },
-    );
-  }
+          child: const _ScanProgress(),
+        )
+      : const SizedBox.shrink();
 }
 
 /// BUG-174: a narrow bar shows the sections without words, so films and
@@ -2410,12 +2475,6 @@ class _TvLayout extends StatelessWidget {
           _BarShade(over: shell.barsOver, height: _top + bar + 40),
           Positioned(
             left: d.pageInsets.left,
-            top: _top,
-            height: bar,
-            child: const Center(child: KinoluneLogo(size: 22)),
-          ),
-          Positioned(
-            left: d.pageInsets.left,
             right: d.pageInsets.right,
             top: _top,
             child: Focus(
@@ -2429,6 +2488,7 @@ class _TvLayout extends StatelessWidget {
                       child: GlassNavBar(
                         back: shell.barsBack,
                         lead: 130,
+                        logo: const KinoluneLogo(size: 22),
                         tabs: [for (final s in tabs) item(s)],
                         tools: [for (final s in tools) item(s)],
                         selectedTab: at < 0 ? null : at,

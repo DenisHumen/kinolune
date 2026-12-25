@@ -126,6 +126,7 @@ class GlassNavBar extends StatefulWidget {
     required this.selectedTool,
     required this.back,
     this.lead = 150,
+    this.logo,
   });
 
   final List<GlassNavItem> tabs;
@@ -141,6 +142,9 @@ class GlassNavBar extends StatefulWidget {
   /// Taken at the start by the logo; 0 without it.
   final double lead;
 
+  /// Drawn in [lead], and given up when the words need its place (a TV).
+  final Widget? logo;
+
   static double heightOf(KDensity d) => d.isTv ? 40 : (d.isPhone ? 52 : 46);
 
   @override
@@ -153,8 +157,11 @@ class _GlassNavBarState extends State<GlassNavBar>
   late final _step = LiquidStep(this);
   bool _near = false;
 
-  /// The item with the remote's or the keyboard's focus.
-  int? _focused;
+  /// The item with the remote's or the keyboard's focus ([_idOf]): places
+  /// shift when a section or Downloads comes and goes.
+  Object? _focused;
+
+  static Object _idOf(GlassNavItem item) => item.key ?? item.label;
 
   bool get _back =>
       widget.back.value &&
@@ -175,6 +182,20 @@ class _GlassNavBarState extends State<GlassNavBar>
       old.back.removeListener(_onBack);
       widget.back.addListener(_onBack);
     }
+    if (_focused != null &&
+        !widget.tabs
+            .followedBy(widget.tools)
+            .any((i) => _idOf(i) == _focused)) {
+      _focused = null;
+    }
+    _onBack();
+  }
+
+  /// A click hides the focus: the bar may step back again.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    KFocusLook.of(context);
     _onBack();
   }
 
@@ -182,13 +203,13 @@ class _GlassNavBarState extends State<GlassNavBar>
     if (mounted) _step.go(_back ? 1 : 0, still: liquidStill(context));
   }
 
-  void _onFocus(int i, GlassNavItem item, bool has) {
+  void _onFocus(GlassNavItem item, bool has) {
     item.onFocus?.call(has);
     if (!mounted) return;
     setState(() {
       if (has) {
-        _focused = i;
-      } else if (_focused == i) {
+        _focused = _idOf(item);
+      } else if (_focused == _idOf(item)) {
         _focused = null;
       }
     });
@@ -253,13 +274,25 @@ class _GlassNavBarState extends State<GlassNavBar>
     final cell = h - 2 * inset;
     final style = _style(context, d);
     var widths = _widths(context, style, d.isTv ? 15 : 16);
+    // A mouse click hides the focus, and with it the white lens.
+    final focused = KFocusLook.of(context) ? _focused : null;
     double sum(Iterable<double> w) => w.fold(0, (a, b) => a + b);
     // BUG-174: words that do not fit become signs, not a hidden tab.
     final toolsW = widget.tools.length * cell + 2 * inset;
     const gap = 12.0;
-    final lead = widget.lead > 0 ? widget.lead + gap : 0.0;
-    final words = sum(widths) + 2 * inset <= width - lead - toolsW - gap;
-    if (!words) widths = [for (final _ in widths) cell + 8];
+    var lead = widget.lead > 0 ? widget.lead + gap : 0.0;
+    bool fit() => sum(widths) + 2 * inset <= width - lead - toolsW - gap;
+    // Nothing on a TV explains a sign: no pointer, no tooltip. The words
+    // stand closer first, then take the place of the logo.
+    if (d.isTv && !fit()) widths = [for (final w in widths) w - 8];
+    if (widget.logo != null && !fit()) lead = 0;
+    final words = fit();
+    // Still too many: on a TV the chosen one, which is the one in focus
+    // there, keeps its word.
+    final named = d.isTv ? widget.selectedTab : null;
+    if (!words) {
+      widths = [for (final (i, w) in widths.indexed) i == named ? w : cell + 8];
+    }
 
     final full = sum(widths) + 2 * inset;
     // In the middle of the window, or as near as its neighbours allow.
@@ -286,23 +319,26 @@ class _GlassNavBarState extends State<GlassNavBar>
     );
 
     final chosen = widget.selectedTool != null
-        ? widget.tabs.length + widget.selectedTool!
-        : widget.selectedTab;
+        ? widget.tools[widget.selectedTool!]
+        : widget.selectedTab != null
+        ? widget.tabs[widget.selectedTab!]
+        : null;
     // Built once: while the bar draws together its words only move and fade.
     final tabs = [
       for (final (i, item) in widget.tabs.indexed)
         _Item(
           item: item,
-          word: words,
+          word: words || i == named,
           style: style,
           selected: i == widget.selectedTab,
-          lit: _focused == i,
-          onFocus: (f) => _onFocus(i, item, f),
+          lit: focused == _idOf(item),
+          onFocus: (f) => _onFocus(item, f),
         ),
     ];
     final signs = [
       for (final (i, item) in widget.tools.indexed)
         Positioned(
+          key: ValueKey(('tool', _idOf(item))),
           left: openTools.left + inset + i * cell,
           top: 0,
           width: cell,
@@ -312,8 +348,8 @@ class _GlassNavBarState extends State<GlassNavBar>
             word: false,
             style: style,
             selected: i == widget.selectedTool,
-            lit: _focused == widget.tabs.length + i,
-            onFocus: (f) => _onFocus(widget.tabs.length + i, item, f),
+            lit: focused == _idOf(item),
+            onFocus: (f) => _onFocus(item, f),
           ),
         ),
     ];
@@ -355,7 +391,7 @@ class _GlassNavBarState extends State<GlassNavBar>
             math.max(_lens.right, _lens.left + 8) + shift,
             rowH - inset,
           );
-          final lit = _focused != null && _focused == chosen;
+          final lit = chosen != null && focused == _idOf(chosen);
           // Between the drops the lens carries the glass with it.
           final outside =
               lens.right > capsule.right && lens.left < openTools.left ||
@@ -367,7 +403,7 @@ class _GlassNavBarState extends State<GlassNavBar>
             blend: openTools.left - openCapsule.right < 24 ? 6 : 22,
             // On a TV the strong edge belongs to the focus: the menu is
             // quiet until the remote comes up to it.
-            edge: d.isTv ? (_focused == null ? .4 : .7) : 1,
+            edge: d.isTv ? (focused == null ? .4 : .7) : 1,
             drops: [
               PaDrop.capsule(capsule),
               PaDrop.capsule(openTools),
@@ -376,6 +412,13 @@ class _GlassNavBarState extends State<GlassNavBar>
             child: Stack(
               clipBehavior: Clip.none,
               children: [
+                if (lead > 0 && widget.logo != null)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    height: h,
+                    child: Center(child: widget.logo),
+                  ),
                 if (chosen != null)
                   Positioned.fromRect(
                     rect: lens,
@@ -389,6 +432,7 @@ class _GlassNavBarState extends State<GlassNavBar>
                   ),
                 for (final (i, tab) in tabs.indexed)
                   Positioned(
+                    key: ValueKey(('tab', _idOf(widget.tabs[i]))),
                     left: tabLeft(i),
                     top: 0,
                     width: widths[i],
@@ -456,7 +500,9 @@ class _Item extends StatelessWidget {
         ),
       ),
     );
-    return word
+    // On a TV nothing points at a sign; one tree, so a word that becomes a
+    // sign keeps the focus.
+    return word || d.isTv
         ? body
         : Tooltip(message: item.label, excludeFromSemantics: true, child: body);
   }

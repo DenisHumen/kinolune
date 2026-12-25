@@ -36,6 +36,7 @@ const _most = <String, Map<String, int>>{
   'home': {'desktop': 1, 'tablet': 1, 'phone': 1, 'tv': 1},
   'movies': {'desktop': 1, 'tablet': 1, 'phone': 2, 'tv': 1},
   'film': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 2},
+  'show': {'desktop': 3, 'tablet': 3, 'phone': 3, 'tv': 2},
   'player': {'desktop': 2, 'tablet': 2, 'phone': 3, 'tv': 2},
 };
 
@@ -108,6 +109,14 @@ void main() {
 
         await open(Section.home);
         await count('home');
+        await open(Section.shows);
+        await t.ensureVisible(posterOf('Moonlit Bureau').first);
+        await settle(t, 6);
+        await t.tap(posterOf('Moonlit Bureau').hitTestable().first);
+        await settle(t, 20);
+        // Several seasons: their tabs are a capsule of their own.
+        expect(find.byKey(const ValueKey('season-tabs')), findsOneWidget);
+        await count('show');
         await open(Section.movies);
         await count('movies');
         final poster = find.byWidgetPredicate(

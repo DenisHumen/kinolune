@@ -757,9 +757,13 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     if (FocusManager.instance.highlightMode != FocusHighlightMode.traditional) {
       return;
     }
-    if (move != null && node != null && _toListStart(move, node)) return;
+    if (node == null || move != null && _toListStart(move, node)) return;
+    _keepInView(node);
+  }
+
+  void _keepInView(FocusNode node) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = node?.context;
+      final ctx = node.context;
       if (!identical(FocusManager.instance.primaryFocus, node) ||
           ctx == null ||
           !ctx.mounted ||
@@ -773,7 +777,7 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       ]) {
         unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
       }
-      clearOfBar(node!);
+      clearOfBar(node);
     });
   }
 
@@ -810,7 +814,19 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       if (!mounted || !list.mounted) return;
       final edge = _edgeOf(list, first: move.forward);
       if (edge == null) return;
-      _move = _TabMove(move.from, forward: move.forward, tries: move.tries + 1);
+      final next = _TabMove(
+        move.from,
+        forward: move.forward,
+        tries: move.tries + 1,
+      );
+      // It has the focus already (the last element of a page that Shift+Tab
+      // entered): nothing would change and nobody would look where it is.
+      if (edge.hasPrimaryFocus) {
+        if (!_toListStart(next, edge)) _keepInView(edge);
+        WidgetsBinding.instance.scheduleFrame();
+        return;
+      }
+      _move = next;
       _forgetMoveAfterFrame();
       edge.requestFocus();
     });

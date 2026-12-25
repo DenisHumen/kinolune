@@ -4,8 +4,8 @@
 // back: «Back» after a window changed its size, the focus of a gamepad, a
 // screen reader and a bar that stepped back, a swipe overtaken by the
 // system's Back, a picture that cannot be read, a light that comes too late,
-// the cost of a scroll, the downloads beside the mini player, the shade of a
-// bright picture, and glass that stays with its content while it moves.
+// the cost of a scroll, the shade of a bright picture, and glass that stays
+// with its content while it moves.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -15,8 +15,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
-import 'package:kinolune/fakes/fake_offline.dart';
-import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/platform/key_press.dart' as made;
 import 'package:kinolune/screens/detail_sections.dart' show GlassBackButton;
@@ -33,7 +31,6 @@ import 'package:kinolune/widgets/hero_scrim.dart';
 import 'package:kinolune/widgets/k_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
-import 'package:pa_player/pa_player.dart' show NowPlayingBar;
 
 import 'support/test_app.dart';
 
@@ -569,53 +566,6 @@ void main() {
       // Two frames may build them: the step back and a change of the choice.
       expect(items, lessThanOrEqualTo(16));
       expect(built, lessThan(most));
-      await _close(t);
-    });
-  }
-
-  for (final size in const [
-    Size(1280, 800),
-    Size(1440, 900),
-    Size(1920, 1080),
-    Size(820, 1180),
-  ]) {
-    testWidgets('downloads stand clear of the mini player, $size', (t) async {
-      setSurface(t, size);
-      final offline = OfflineController(
-        FakeOfflineBackend(titles: {'a': 'Arrival'}),
-      );
-      final services = await demoServices(offline: offline);
-      await offline.start();
-      await t.pumpWidget(
-        testApp(
-          services,
-          section: Section.music,
-          formFactor: size.width < 900 ? FormFactor.phone : FormFactor.desktop,
-        ),
-      );
-      await settle(t);
-      final album = find.text('Nocturne Avenue').last;
-      await Scrollable.ensureVisible(t.element(album), alignment: .5);
-      await settle(t, 4);
-      await t.tap(album);
-      await settle(t);
-      await t.tap(find.text('Play'));
-      await settle(t, 3);
-      await offline.download(const OfflineTarget.item('a'));
-      await settle(t, 6);
-      final bar = t.getRect(find.byType(NowPlayingBar));
-      final plate = find.ancestor(
-        of: find.byKey(const ValueKey('nav-downloads')),
-        matching: find.byType(KPanel),
-      );
-      expect(plate, findsOneWidget);
-      expect(bar.overlaps(t.getRect(plate)), isFalse);
-      expect(
-        find.byKey(const ValueKey('nav-downloads')).hitTestable(),
-        findsOneWidget,
-      );
-      services.music.pause();
-      await settle(t, 2);
       await _close(t);
     });
   }

@@ -13,6 +13,7 @@
 // remote.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -429,25 +430,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final bottom = d.bottomOf(context) + 90;
-    // DSN-053: one calm column in the middle of a wide window.
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
-        child: Row(
+    // DSN-053: one calm column in the middle of a wide window. The panes
+    // themselves reach its edges, so the wheel turns them from there too.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final side = math.max(0.0, (box.maxWidth - _panesWidth) / 2);
+        final left = side + d.pageInsets.left;
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 280 + d.pageInsets.left,
+              width: 280 + left,
               child: FocusTraversalGroup(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.only(bottom: bottom),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      PageTitle(l.navSettings),
                       Padding(
-                        padding: EdgeInsets.only(left: d.pageInsets.left),
+                        padding: EdgeInsets.only(left: side),
+                        child: PageTitle(l.navSettings),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(left: left),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -481,7 +486,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     padding: EdgeInsets.fromLTRB(
                       0,
                       d.safeTop(context),
-                      d.pageInsets.right,
+                      side + d.pageInsets.right,
                       bottom,
                     ),
                     child: Align(
@@ -496,10 +501,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
+
+  /// Both panes together, in the middle of the window.
+  static const _panesWidth = 1120.0;
 }
 
 /// A group on its own page: phones, TV, narrow windows (DSN-029).

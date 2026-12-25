@@ -26,6 +26,7 @@ import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
+import 'glass_pill.dart' show MatteSurface;
 
 /// The look of a [LiquidTabs].
 enum LiquidTone {
@@ -48,6 +49,7 @@ class LiquidTabs extends StatefulWidget {
     required this.children,
     this.tone = LiquidTone.accent,
     this.wrap = false,
+    this.matte = false,
     this.glassKey,
   });
 
@@ -58,6 +60,10 @@ class LiquidTabs extends StatefulWidget {
   /// long show); else one line (put it in a horizontal scroll view when it
   /// may not fit).
   final bool wrap;
+
+  /// A matte capsule instead of glass, as the chips have (DSN-053): for tabs
+  /// that lie on the page below its picture, where a blur shows nothing.
+  final bool matte;
 
   /// Key of the glass panel (tests, catalog).
   final Key? glassKey;
@@ -234,11 +240,17 @@ class LiquidTabsState extends State<LiquidTabs>
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: PaGlass(
-              key: widget.glassKey,
-              level: PaGlassLevel.thin,
-              borderRadius: radius,
-            ),
+            child: widget.matte
+                ? MatteSurface(
+                    key: widget.glassKey,
+                    borderRadius: radius,
+                    child: const SizedBox.expand(),
+                  )
+                : PaGlass(
+                    key: widget.glassKey,
+                    level: PaGlassLevel.thin,
+                    borderRadius: radius,
+                  ),
           ),
           Positioned.fill(
             child: RepaintBoundary(
