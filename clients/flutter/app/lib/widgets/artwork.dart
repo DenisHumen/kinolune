@@ -57,8 +57,11 @@ class BrandPlaceholder extends StatelessWidget {
             alignment: style == ArtStyle.poster && title != null
                 ? const Alignment(0, -.35)
                 : Alignment.center,
-            // A hero has words over it: nothing to draw behind them.
-            child: c.maxWidth > 420
+            // A hero has words over it: nothing to draw behind them. On a
+            // phone it is the wide art that stands upright.
+            child:
+                c.maxWidth > 420 ||
+                    style == ArtStyle.backdrop && c.maxHeight > c.maxWidth
                 ? const SizedBox.shrink()
                 : Icon(
                     style == ArtStyle.album
