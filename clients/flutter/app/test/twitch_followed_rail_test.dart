@@ -72,7 +72,6 @@ class _Host {
   Future<void> pump(
     List<TwitchChannel> channels, {
     Map<String, TwitchStream> seeds = const {},
-    TwitchRailMode mode = TwitchRailMode.side,
     bool forceCollapsed = false,
     bool onScreen = true,
     Key? key,
@@ -90,12 +89,10 @@ class _Host {
               alignment: Alignment.topLeft,
               child: SizedBox(
                 height: 900,
-                width: mode == TwitchRailMode.tab ? 400 : null,
                 child: TwitchFollowedRail(
                   key: key,
                   channels: channels,
                   seeds: seeds,
-                  mode: mode,
                   forceCollapsed: forceCollapsed,
                   preferences: prefs,
                   onWatch: (_, s) => watched.add(s.login),
@@ -138,6 +135,7 @@ void main() {
   testWidgets('live first by viewers with dot and rolling count; one '
       'LiveStats request per period and nothing else', (t) async {
     final h = _Host(t);
+    h.prefs.values[twitchRailCollapsedPref] = 'false';
     final now = t.binding.clock.now();
     h.helix.live['2'] = _stream('2', 300);
     h.helix.live['4'] = _stream('4', 1200);
@@ -146,6 +144,8 @@ void main() {
       // Home already knows channel 2 is live.
       seeds: {'user2': _stream('2', 300, at: now)},
     );
+    // The remembered width is read first.
+    await t.pump();
     // Seeded and shown at once, before any request.
     expect(h.helix.requests, isEmpty);
     expect(find.byKey(const ValueKey('twitch-rail-viewers-user2')), findsOne);
@@ -214,6 +214,10 @@ void main() {
     await h.pump([_ch('1'), _ch('2')]);
     await t.pump(liveStatsGather);
     await t.pump();
+    // DSN-054: folded to the pictures until the user opens it.
+    expect(_railWidth(t), twitchRailCollapsedWidth);
+    await t.tap(find.byKey(const ValueKey('twitch-rail-expand')));
+    await t.pumpAndSettle();
     expect(_railWidth(t), twitchRailDefaultWidth);
     expect(find.text('User2'), findsOne);
 
@@ -272,10 +276,7 @@ void main() {
     await h.pump([_ch('1')], forceCollapsed: true);
     await t.pumpAndSettle();
     expect(_railWidth(t), twitchRailCollapsedWidth);
-    final expand = t.widget<IconButton>(
-      find.byKey(const ValueKey('twitch-rail-expand')),
-    );
-    expect(expand.onPressed, isNull);
+    expect(find.byKey(const ValueKey('twitch-rail-expand')), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -316,8 +317,13 @@ void main() {
       final rail = find.byKey(const ValueKey('twitch-rail'));
       expect(rail, findsOne);
       expect(t.getTopLeft(rail).dx, lessThan(400));
-      // No phone tab beside the rail.
-      expect(find.byKey(const ValueKey('twitch-tab-followed')), findsNothing);
+      // The page stands clear of the rail, folded and open.
+      final tab = find.byKey(const ValueKey('twitch-tab-home'));
+      expect(t.getTopLeft(tab).dx, greaterThan(t.getTopRight(rail).dx));
+      await t.tap(find.byKey(const ValueKey('twitch-rail-expand')));
+      await settle(t);
+      expect(t.getSize(rail).width, twitchRailDefaultWidth);
+      expect(t.getTopLeft(tab).dx, greaterThan(t.getTopRight(rail).dx));
 
       // Demo: four of six follows live; live rows come first by viewers.
       final live = backend.live.toList()
@@ -383,7 +389,8 @@ void main() {
       );
     });
 
-    testWidgets('phone: the same list as a tab', (t) async {
+    testWidgets('phone: the followed channels are a list of «Channels», a '
+        'live one plays from its row', (t) async {
       setSurface(t, const Size(390, 844));
       final backend = FakeTwitchBackend.demo(now: demoNow);
       final services = await twitchServices(twitch: backend);
@@ -396,20 +403,32 @@ void main() {
       );
       await settle(t);
       expect(find.byKey(const ValueKey('twitch-rail')), findsNothing);
-      await t.tap(find.byKey(const ValueKey('twitch-tab-followed')));
+      final tab = find.byKey(const ValueKey('twitch-tab-channels'));
+      await t.ensureVisible(tab);
+      await settle(t, 2);
+      await t.tap(tab);
       await settle(t);
-      expect(find.byKey(const ValueKey('twitch-rail')), findsOne);
-      expect(find.byKey(const ValueKey('twitch-rail-collapse')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('twitch-channels-list')));
+      await settle(t);
+      await t.tap(find.byKey(const ValueKey('twitch-channels-following')));
+      await settle(t);
+      Finder row(String login) => find.byKey(ValueKey('twitch-channel-$login'));
+      for (final c in backend.channels) {
+        expect(row(c.login), findsOne);
+      }
       final top = backend.live.reduce((a, b) => a.viewers > b.viewers ? a : b);
-      expect(_row(top.login), findsOne);
-      await t.tap(_row(backend.channels.last.login));
+      expect(
+        find.byKey(ValueKey('twitch-search-watch-${top.login}')),
+        findsOne,
+      );
+      await t.tap(find.text(backend.channels.last.displayName));
       await settle(t);
       expect(find.byType(TwitchChannelScreen), findsOne);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
 
-    testWidgets('TV: no rail and no tab', (t) async {
+    testWidgets('TV: no rail', (t) async {
       setSurface(t, const Size(1920, 1080));
       final services = await twitchServices();
       await t.pumpWidget(
@@ -417,7 +436,6 @@ void main() {
       );
       await settle(t);
       expect(find.byKey(const ValueKey('twitch-rail')), findsNothing);
-      expect(find.byKey(const ValueKey('twitch-tab-followed')), findsNothing);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });

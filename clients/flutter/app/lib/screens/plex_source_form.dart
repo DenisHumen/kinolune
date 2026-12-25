@@ -21,6 +21,9 @@ import '../sources/plex_link.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../theme/kinolune_theme.dart';
 
 enum _Step { code, users, servers, connecting }
 
@@ -276,49 +279,28 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
     }
   }
 
-  Widget _spinnerLine(String text) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      const SizedBox.square(
-        dimension: 16,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      const SizedBox(width: 8),
-      Flexible(child: Text(text)),
-    ],
-  );
-
   List<Widget> _codeStep(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final ticket = _ticket;
-    return [
-      Text(l.sourcesPlexIntro),
-      const SizedBox(height: 16),
-      if (_expired) ...[
-        Text(
+    if (_expired) {
+      return [
+        FormNote(
           l.sourcesPlexCodeExpired,
           key: const ValueKey('plex-expired'),
-          textAlign: TextAlign.center,
+          icon: Icons.timer_off_outlined,
         ),
-      ] else if (ticket == null) ...[
-        if (_error == null) _spinnerLine(l.sourcesPlexStarting),
-      ] else ...[
-        Center(
-          child: SelectableText(
-            ticket.code,
-            key: const ValueKey('plex-code'),
-            style: theme.textTheme.displayMedium?.copyWith(letterSpacing: 8),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          l.sourcesPlexLinkHow(_linkLabel(ticket.linkUrl)),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 12),
-        _spinnerLine(l.sourcesPlexWaiting),
-      ],
+      ];
+    }
+    if (ticket == null) {
+      return [if (_error == null) WaitingLine(l.sourcesPlexStarting)];
+    }
+    return [
+      WaitingCode(
+        codeKey: const ValueKey('plex-code'),
+        code: ticket.code,
+        how: l.sourcesPlexLinkHow(_linkLabel(ticket.linkUrl)),
+        waiting: l.sourcesPlexWaiting,
+      ),
     ];
   }
 
@@ -328,213 +310,185 @@ class _PlexSourceFormState extends State<PlexSourceForm> {
 
   List<Widget> _usersStep(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final users = _state?.users ?? const <PlexUser>[];
     return [
-      Text(l.sourcesPlexWhoIsWatching, style: theme.textTheme.titleMedium),
-      const SizedBox(height: 8),
-      for (final u in users) ...[
-        ListTile(
-          key: ValueKey('plex-user-${u.uuid}'),
-          enabled: !_busy,
-          leading: const Icon(Icons.person_outline),
-          title: Text(u.name),
-          subtitle: u.admin
-              ? Text(l.sourcesPlexOwner)
-              : u.restricted
-              ? Text(l.sourcesPlexManaged)
-              : null,
-          trailing: u.protected && !u.admin
-              ? const Icon(Icons.lock_outline)
-              : const Icon(Icons.chevron_right),
-          onTap: () => _pickUser(u),
+      for (final (i, u) in users.indexed) ...[
+        FormOutset(
+          child: ThingRow(
+            key: ValueKey('plex-user-${u.uuid}'),
+            autofocus: d.isTv && i == 0,
+            enabled: !_busy,
+            picture: const ThingPicture(icon: Icons.person_outline_rounded),
+            title: u.name,
+            detail: u.admin
+                ? l.sourcesPlexOwner
+                : u.restricted
+                ? l.sourcesPlexManaged
+                : null,
+            trailing: u.protected && !u.admin
+                ? const Icon(Icons.lock_outline_rounded)
+                : const RowChevron(),
+            onTap: () => _pickUser(u),
+          ),
         ),
         if (_pinFor == u.uuid)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TextField(
-              key: const ValueKey('plex-pin'),
+            padding: const EdgeInsets.fromLTRB(58, 4, 0, 0),
+            child: KField(
+              fieldKey: const ValueKey('plex-pin'),
+              label: l.sourcesPlexUserPin(u.name),
               controller: _pin,
               autofocus: true,
-              obscureText: true,
+              secret: true,
               keyboardType: TextInputType.number,
               maxLength: 4,
               enabled: !_busy,
-              decoration: InputDecoration(
-                labelText: l.sourcesPlexUserPin(u.name),
-                errorText: _wrongPin ? l.sourcesPlexWrongPin : null,
-                counterText: '',
-              ),
+              error: _wrongPin ? l.sourcesPlexWrongPin : null,
               onSubmitted: (_) => _pickUser(u),
             ),
           ),
       ],
+      const SizedBox(height: 10),
     ];
   }
 
   List<Widget> _serversStep(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
     final servers = _state?.servers ?? const <PlexServer>[];
     if (servers.isEmpty) {
       return [
-        Text(l.sourcesPlexNoServers, key: const ValueKey('plex-no-servers')),
+        FormNote(
+          l.sourcesPlexNoServers,
+          key: const ValueKey('plex-no-servers'),
+          icon: Icons.info_outline_rounded,
+        ),
       ];
     }
     return [
-      Text(l.sourcesPlexChooseServer, style: theme.textTheme.titleMedium),
-      const SizedBox(height: 8),
       for (final s in servers)
-        ListTile(
-          key: ValueKey('plex-server-${s.id}'),
-          enabled: !_busy,
-          selected: s.id == _server,
-          leading: Icon(
-            s.id == _server
-                ? Icons.radio_button_checked
-                : Icons.radio_button_unchecked,
-          ),
-          title: Text(s.name),
-          subtitle: Text(
-            [
+        FormOutset(
+          child: ThingRow(
+            key: ValueKey('plex-server-${s.id}'),
+            autofocus: d.isTv && s.id == _server,
+            enabled: !_busy,
+            selected: s.id == _server,
+            picture: ThingPicture(icon: Icons.dns_outlined, waiting: !s.online),
+            title: s.name,
+            detail: [
               if (!s.owned) l.sourcesPlexServerShared,
               if (!s.online) l.sourcesPlexServerOffline,
               if (s.version.isNotEmpty) s.version,
             ].join(' · '),
+            trailing: RowTick(on: s.id == _server),
+            onTap: () => setState(() => _server = s.id),
           ),
-          trailing: const Icon(Icons.dns_outlined),
-          onTap: () => setState(() => _server = s.id),
         ),
+      const SizedBox(height: 10),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    const gap = SizedBox(height: 12);
-    final title = _editing
-        ? l.sourcesEditTitle
-        : '${l.addSourceTitle}: ${sourceTypeLabel(l, SourceType.plex)}';
-
-    final fields = <Widget>[
-      if (_editing)
-        TextField(
-          key: const ValueKey('plex-name'),
-          controller: _name,
-          decoration: InputDecoration(labelText: l.addSourceDisplayName),
-          onSubmitted: (_) => _busy ? null : _save(),
-        )
-      else
-        ...switch (_step) {
-          _Step.code => _codeStep(context),
-          _Step.users => _usersStep(context),
-          _Step.servers => _serversStep(context),
-          _Step.connecting => [_spinnerLine(l.sourcesPlexConnecting)],
-        },
-      if (!_editing) ...[
-        gap,
-        Text(l.sourcesPlexNote, style: theme.textTheme.bodySmall),
-      ],
-      if (_error case final e?) ...[
-        gap,
-        SourceErrorView(code: e.code, detail: e.detail),
-      ],
-    ];
-
     final Widget? action = _editing
-        ? FilledButton(
+        ? FormAction(
             key: const ValueKey('plex-save'),
-            onPressed: _busy ? null : _save,
-            child: Text(l.commonSave),
+            icon: Icons.check_rounded,
+            busy: _busy,
+            onPressed: _save,
+            label: l.commonSave,
           )
         : switch (_step) {
             _Step.code when _expired || (_error != null && _ticket == null) =>
-              FilledButton(
+              FormAction(
                 key: const ValueKey('plex-new-code'),
-                onPressed: _busy ? null : _start,
-                child: Text(l.sourcesPlexNewCode),
+                icon: Icons.refresh_rounded,
+                busy: _busy,
+                onPressed: _start,
+                label: l.sourcesPlexNewCode,
               ),
-            _Step.users when _pinFor != null => FilledButton(
+            _Step.users when _pinFor != null => FormAction(
               key: const ValueKey('plex-pin-continue'),
-              onPressed: _busy
-                  ? null
-                  : () {
-                      final u = _state?.users
-                          .where((u) => u.uuid == _pinFor)
-                          .firstOrNull;
-                      if (u != null) _pickUser(u);
-                    },
-              child: Text(l.sourcesPlexContinue),
+              icon: Icons.arrow_forward_rounded,
+              busy: _busy,
+              onPressed: () {
+                final u = _state?.users
+                    .where((u) => u.uuid == _pinFor)
+                    .firstOrNull;
+                if (u != null) _pickUser(u);
+              },
+              label: l.sourcesPlexContinue,
             ),
             _Step.servers when (_state?.servers.isNotEmpty ?? false) =>
-              FilledButton(
+              FormAction(
                 key: const ValueKey('plex-add'),
-                onPressed: _busy || _server == null ? null : _finish,
-                child: Text(l.sourcesPlexAdd),
+                icon: Icons.add_rounded,
+                busy: _busy,
+                onPressed: _server == null ? null : _finish,
+                label: l.sourcesPlexAdd,
               ),
             _ => null,
           };
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return FormWindow(
+      title: _editing
+          ? l.sourcesEditTitle
+          : switch (_step) {
+              _Step.users => l.sourcesPlexWhoIsWatching,
+              _Step.servers when _state?.servers.isNotEmpty ?? false =>
+                l.sourcesPlexChooseServer,
+              _ => sourceTypeLabel(l, SourceType.plex),
+            },
+      place: _step,
+      // From the PIN to the people, from the servers to them; a new code only
+      // after the way out.
+      onBack: !_editing && _step == _Step.users && _pinFor != null
+          ? () => setState(() {
+              _pinFor = null;
+              _wrongPin = false;
+            })
+          : !_editing &&
+                _step == _Step.servers &&
+                (_state?.users.isNotEmpty ?? false)
+          ? () => setState(() {
+              _error = null;
+              _step = _Step.users;
+            })
+          : widget.onBack == null
+          ? null
+          : () {
+              _stop();
+              widget.onBack!();
+            },
+      locked: _step == _Step.connecting || _busy && _step != _Step.code,
+      cancelKey: const ValueKey('plex-cancel'),
+      onCancel: () {
+        _stop();
+        Navigator.pop(context);
+      },
+      main: action,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            widget.onBack == null ? 24 : 8,
-            20,
-            24,
-            8,
+        if (_editing)
+          KField(
+            fieldKey: const ValueKey('plex-name'),
+            label: l.addSourceDisplayName,
+            controller: _name,
+            onSubmitted: (_) => _busy ? null : _save(),
+          )
+        else
+          ...switch (_step) {
+            _Step.code => _codeStep(context),
+            _Step.users => _usersStep(context),
+            _Step.servers => _serversStep(context),
+            _Step.connecting => [WaitingLine(l.sourcesPlexConnecting)],
+          },
+        if (_error case final e?)
+          FormTrouble(
+            child: SourceErrorView(code: e.code, detail: e.detail),
           ),
-          child: Row(
-            children: [
-              if (widget.onBack != null)
-                IconButton(
-                  tooltip: l.commonBack,
-                  onPressed: _step == _Step.connecting
-                      ? null
-                      : () {
-                          _stop();
-                          widget.onBack!();
-                        },
-                  icon: const BackButtonIcon(),
-                ),
-              Expanded(
-                child: Text(title, style: theme.textTheme.headlineSmall),
-              ),
-            ],
-          ),
-        ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: fields,
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              TextButton(
-                key: const ValueKey('plex-cancel'),
-                onPressed: () {
-                  _stop();
-                  Navigator.pop(context);
-                },
-                child: Text(l.commonCancel),
-              ),
-              ?action,
-            ],
-          ),
-        ),
+        if (!_editing && _step == _Step.code)
+          FormNote(l.sourcesPlexNote, icon: Icons.lock_outline_rounded),
       ],
     );
   }

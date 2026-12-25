@@ -34,6 +34,8 @@
 | `tests/vm-switch-rollback.sh` | сценарий фазы 0: switch → rollback → upgrade → rollback → digest-пин и возврат на тег |
 | `tests/vm-greenboot.sh` | DIST-011: обновление N-1 → N проходит проверки greenboot; плохое обновление (медиасервер не стартует) три раза не проходит их, система сама возвращается на прошлую версию, остаётся на ней после ещё одной перезагрузки, диагностика сохранена. В CI — job `vm-greenboot` в `distro.yml` (ночью, на main, вручную) |
 | `tests/vm-desktop.sh`, `tests/vm_screen.py` | DIST-042: издание Desktop в QEMU с виртуальным экраном — вход в режим ТВ, переключение, падения, пароли, пульт по CEC, обновление и откат, загрузка без экрана, автооткат. В CI — job `vm-desktop` (ночью, на main, вручную) |
+| `tests/boot-splash.sh`, `tests/update-screen-test.sh`, `tests/vm-boot-screen.sh` | DIST-043: заставка — проверка образа без VM; слова и полоса обновления на заглушках; съёмка экрана в QEMU от включения, время загрузки с заставкой и без неё |
+| `branding/plymouth/kinolune/` | DIST-043: тема загрузки (Plymouth), картинки рисует `design/scripts/boot-moon-build.mjs` |
 | `tests/vm-os-update.sh` | DIST-035, DIST-019: установленная система с v1; первый администратор медиасервера; через `/api/v1/system/update` — проверка видит v2, «установить» перезагружает в v2, «откатить» — обратно в v1 |
 | `tests/vm-install.sh` | DIST-005, DIST-008: установка `alpha-installer` по файлу ответов на виртуальный NVMe (UEFI), загрузка установленной системы, проверки по SSH (`bootc status`, `/health` медиасервера и `/healthz` админки, `smbclient`), `bootc upgrade --check` против реестра. `VM_SECURE_BOOT=1` — OVMF с Secure Boot и ключами Microsoft, `VM_TPM=1` — TPM 2.0 из swtpm, `VM_HDDS=3` — три пустых SATA-диска рядом с NVMe (установщик их не трогает). В CI — job `vm-install` в `distro.yml`: ночью, на main и вручную |
 | `tests/wifi-hwsim.sh`, `tests/wifi-hwsim-vm.sh` | DIST-032: Wi-Fi приложения (клиент NetworkManager, `tool/nm_probe.dart`) в VM Fedora Cloud с `mac80211_hwsim` — точки WPA2 и открытая, пользователь группы `kinolune` без root |
@@ -84,9 +86,24 @@
 - `/etc/fedora-release` и `/etc/redhat-release` → `fedora-release`: файлы, по имени которых семейство определяют python `distro`, факты ansible и сторонние установщики;
 - имена пакетов, репозитории `/etc/yum.repos.d`, ключи, каталог `EFI/fedora` (там подписанный shim).
 
-Чего нет в базе и поэтому не нужно менять: `fedora-logos` (тест падает, если пакет появится, — тогда `dnf swap fedora-logos generic-logos`), plymouth (headless NAS, заставки нет; готовая тема лежит в `branding/plymouth/kinolune`, подключает её DIST-037), `/etc/default/grub` и `grub2-mkconfig` (bootc использует статический конфиг bootupd + BLS), `lsb_release`.
+Чего нет в базе и поэтому не нужно менять: `fedora-logos` (тест падает, если пакет появится, — тогда `dnf swap fedora-logos generic-logos`), тема Plymouth от Fedora (своя — ниже), `/etc/default/grub` и `grub2-mkconfig` (bootc использует статический конфиг bootupd + BLS), `lsb_release`.
 
 Логотип для терминала: `python3 distro/branding/gen-fastfetch-logo.py` рисует знак (луна и «плей») полублоками по геометрии `design/brand/v3/mark-small.svg`; после правки бренда — `distro/branding/sync-assets.sh` (CI проверяет `--check`). Снимок — [docs/screenshots/progress/dist-003](../docs/screenshots/progress/dist-003/).
+
+## Заставка: включение, выключение, обновление (DIST-043)
+
+От прошивки до первого экрана системы видны только стеклянная луна и полоса; журнал — по Esc. Одинаково в Server и Desktop.
+
+- **Тема** — `branding/plymouth/kinolune` (плагин Plymouth `script`). Движение задаёт `design/brand/v3/boot/motion.mjs`: круг 8 с без шва. В теме 54 картинки, между ними скрипт плавно переходит, поэтому хватает 4 МБ на два размера (1080p и 4K). Картинки читаются по одной, когда нужны. Пересобрать: `npm run boot:moon` в `design/`.
+- **Полоса** показывает оценку Plymouth: какие службы уже готовы, по их времени в прошлую загрузку (`/var/lib/plymouth/boot-duration`). Назад не идёт. При самой первой загрузке прошлого раза нет, и полоса ползёт медленно, а в конце заполняется сразу.
+- **initramfs** пересобирает `/usr/libexec/alpha/alpha-boot-splash` отдельным слоем до всего, что меняется с каждой версией. `UseSimpledrm=1`: картинка рисуется на экране, который включила прошивка, а драйверы видеокарт со своими прошивками (около 150 МБ) в initramfs не попадают и грузятся с диска.
+- **Параметры ядра** — `usr/lib/bootc/kargs.d/20-kinolune-splash.toml`; доходят и до установленных систем с обновлением. **Меню GRUB** скрыто (`13_kinolune_quiet.cfg`), открывается по Esc, F4 или Shift в первую секунду. Эту часть bootupd пишет только при установке: на уже установленных системах меню мелькает, как раньше.
+- **Переход в сеанс (Desktop).** Менеджер входа запускается, пока луна ещё движется. `kinolune-splash-end.service` ждёт сеанс и только тогда закрывает Plymouth, оставляя последнюю картинку; `kinolune-session` запускает композитор после этого. Приложение начинает с той же луны на том же месте (`KINOLUNE_OS_SESSION=tv`).
+- **Время прошлой загрузки** Plymouth ищет до того, как подключён `/var`; `kinolune-boot-progress.service` просит его прочитать ещё раз.
+- **Обновление** ставится при выключении (`ostree-finalize-staged`). `kinolune-update-screen.service` показывает полосу и «осталось ~N с»; время — по трём прошлым обновлениям этого компьютера, до первого — 10 с. До настоящего конца полоса ждёт на 95 %.
+- **Пароль диска и сообщения** Plymouth показывает под луной, на месте полосы. Установщик шифрование пока не предлагает.
+- **Слабый или необычный экран.** Не успевает за движением — луна замирает. Нет графики — Plymouth сам переходит на текст. Последовательная консоль в `console=` — обычный журнал.
+- **Лицензии:** `plymouth`, `plymouth-plugin-script`, `plymouth-plugin-label` — GPL-2.0-or-later, отдельные программы ОС, в клиенты не входят; их библиотеки — LGPL, MIT и подобные; шрифт Inter — OFL-1.1.
 
 ## Сборка
 

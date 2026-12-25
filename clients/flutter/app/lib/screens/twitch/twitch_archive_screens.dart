@@ -8,8 +8,10 @@
 // profile that hides the Streams section (UI-015).
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
 
 import '../../l10n/l10n.dart';
 import '../../platform/local_path.dart';
@@ -19,7 +21,6 @@ import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_downloads.dart';
 import '../../widgets/cards.dart';
-import '../../widgets/dialog_option.dart';
 import '../../widgets/settings_tiles.dart';
 import '../../widgets/undo_snack.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
@@ -29,6 +30,14 @@ import 'twitch_saved_menu.dart';
 import '../../widgets/k_overlays.dart';
 import '../../widgets/calm_error.dart';
 import '../../platform/folder_access.dart';
+import '../../widgets/artwork.dart';
+import '../../widgets/focusable.dart';
+import '../../widgets/k_panel.dart';
+import '../../widgets/k_window.dart';
+import '../../widgets/named_field.dart';
+import '../../widgets/thing_row.dart';
+import 'stream_parts.dart';
+import 'twitch_widgets.dart' show TwitchAvatar, TwitchRowTitle;
 
 String archiveSize(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']; // l10n-ignore
@@ -49,11 +58,9 @@ String archiveDuration(Duration d) {
       : '$m:${d.inSeconds.remainder(60).toString().padLeft(2, '0')}';
 }
 
-String _date(DateTime t) =>
-    '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
-
-/// Paused and gap badges (no warning token in the design system yet).
-const _amber = Color(0xFFF2B84B);
+/// [s] inside a sentence: «The last 10» → «the last 10», «1080p» stays.
+String _inside(String s) =>
+    s.isEmpty ? s : '${s[0].toLowerCase()}${s.substring(1)}';
 
 // ------------------------------------------------------------ the library
 
@@ -138,7 +145,6 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
     final jobs = (_jobs ?? const <TwitchRecordingItem>[])
         .where(
@@ -155,151 +161,89 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
         .where((f) => f.kind != TwitchSavedKind.recording)
         .toList();
     final loaded = _saved != null;
-    final pad = d.pageSides;
-    return Scaffold(
+    // A wide window does not pull a row and its buttons apart.
+    Widget rows(List<Widget> children) => PageRows(children: children);
+    return StreamPage(
       key: const ValueKey('twitch-archive-page'),
-      body: ListView(
-        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
-        children: [
-          PageTitle(
-            l.twitchArchiveTitle,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
+      title: l.twitchArchiveTitle,
+      actions: [
+        RowButton(
+          key: const ValueKey('twitch-archive-import'),
+          label: l.twitchArchiveImport,
+          icon: Icons.drive_folder_upload_outlined,
+          filled: true,
+          onPressed: _import,
+        ),
+        RowButton(
+          key: const ValueKey('twitch-archive-settings'),
+          label: l.twitchArchiveStorage,
+          icon: Icons.tune_rounded,
+          filled: true,
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const TwitchArchiveSettingsScreen(),
+            ),
+          ),
+        ),
+      ],
+      children: [
+        ChipRow(
+          children: [
+            LiquidTabs(
               children: [
-                IconButton(
-                  key: const ValueKey('twitch-archive-import'),
-                  tooltip: l.twitchArchiveImport,
-                  icon: const Icon(Icons.drive_folder_upload_outlined),
-                  onPressed: _import,
-                ),
-                IconButton(
-                  key: const ValueKey('twitch-archive-settings'),
-                  tooltip: l.twitchArchiveSettings,
-                  icon: const Icon(Icons.tune_rounded),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const TwitchArchiveSettingsScreen(),
-                    ),
+                for (final (tab, label) in [
+                  (_Tab.library, l.twitchArchiveLibrary),
+                  (_Tab.recordings, l.twitchArchiveRecordings),
+                  (_Tab.downloads, l.twitchArchiveDownloads),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-archive-tab-${tab.name}'),
+                    label: label,
+                    selected: _tab == tab,
+                    onTap: () => setState(() => _tab = tab),
                   ),
-                ),
               ],
             ),
-          ),
-          Padding(
-            padding: pad,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: LiquidTabs(
-                wrap: true,
-                children: [
-                  LiquidTab(
-                    key: const ValueKey('twitch-archive-tab-library'),
-                    label: l.twitchArchiveLibrary,
-                    selected: _tab == _Tab.library,
-                    onTap: () => setState(() => _tab = _Tab.library),
-                  ),
-                  LiquidTab(
-                    key: const ValueKey('twitch-archive-tab-recordings'),
-                    label: l.twitchArchiveRecordings,
-                    selected: _tab == _Tab.recordings,
-                    onTap: () => setState(() => _tab = _Tab.recordings),
-                  ),
-                  LiquidTab(
-                    key: const ValueKey('twitch-archive-tab-downloads'),
-                    label: l.twitchArchiveDownloads,
-                    selected: _tab == _Tab.downloads,
-                    onTap: () => setState(() => _tab = _Tab.downloads),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // TWI-026: streamer → game → parts.
-          if (_tab == _Tab.library)
-            TwitchArchiveLibraryView(files: saved, loaded: loaded)
-          else if (_tab == _Tab.recordings) ...[
-            if (jobs.isNotEmpty) ...[
-              _Heading(l.twitchArchiveNow),
+          ],
+        ),
+        // TWI-026: streamer → game → parts.
+        if (_tab == _Tab.library)
+          TwitchArchiveLibraryView(files: saved, loaded: loaded)
+        else if (!loaded)
+          const RowShapes()
+        else if (_tab == _Tab.recordings) ...[
+          if (jobs.isNotEmpty)
+            rows([
+              RowsHeading(l.twitchArchiveNow),
               for (final j in jobs)
                 _RecordingTile(item: j, onAction: (a) => _control(j, a)),
-              const SizedBox(height: 8),
-            ],
-            if (loaded && recordings.isEmpty && jobs.isEmpty)
-              _Empty(l.twitchArchiveNoRecordings),
-            if (recordings.isNotEmpty) _Heading(l.twitchArchiveSaved),
-            for (final f in recordings) _SavedTile(file: f),
-          ] else ...[
-            if (loaded && downloads.isEmpty) _Empty(l.twitchArchiveNoDownloads),
-            for (final f in downloads) _SavedTile(file: f),
-          ],
-        ],
-      ),
+            ]),
+          if (recordings.isEmpty && jobs.isEmpty)
+            _Empty(l.twitchArchiveNoRecordings),
+          if (recordings.isNotEmpty)
+            rows([
+              RowsHeading(l.twitchArchiveSaved),
+              for (final f in recordings) _SavedTile(file: f),
+            ]),
+        ] else if (downloads.isEmpty)
+          _Empty(l.twitchArchiveNoDownloads)
+        else
+          rows([for (final f in downloads) _SavedTile(file: f)]),
+      ],
     );
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 4),
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-    );
-  }
-}
-
+/// Nothing is kept yet: the moon and what will stand here.
 class _Empty extends StatelessWidget {
   const _Empty(this.text);
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        d.pageInsets.left,
-        24,
-        d.pageInsets.right,
-        24,
-      ),
-      child: Text(text),
-    );
-  }
-}
-
-/// A small coloured label: "Recording", "Paused", "2 gaps".
-class _Badge extends StatelessWidget {
-  const _Badge({required this.text, required this.color, this.icon, super.key});
-
-  final String text;
-  final Color color;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .16),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-        ],
-        Text(
-          text,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => EmptyState(
+    icon: Icons.video_library_outlined,
+    picture: PaCrescent(size: KDensity.of(context).isTv ? 96 : 120),
+    title: text,
   );
 }
 
@@ -321,6 +265,8 @@ class _Badge extends StatelessWidget {
   ),
 };
 
+/// A recording on its way: the frame of the stream with the red dot that
+/// breathes while it records; what it holds so far in words.
 class _RecordingTile extends StatelessWidget {
   const _RecordingTile({required this.item, required this.onAction});
 
@@ -329,100 +275,109 @@ class _RecordingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final (badge, color, icon) = switch (item.activity) {
-      RecordingActivity.active => (
-        l.twitchRecordingActive,
-        KColors.live,
-        Icons.fiber_manual_record,
-      ),
-      RecordingActivity.paused => (
+    final twitch = Services.of(context).twitch;
+    final state = switch (item.activity) {
+      RecordingActivity.active => l.twitchRecordingActive,
+      RecordingActivity.paused =>
         item.state == TwitchDownloadState.waiting
             ? l.twitchRecordingWaiting
             : l.twitchRecordingPaused,
-        _amber,
-        Icons.pause_circle_outline,
-      ),
-      RecordingActivity.done => (
-        l.twitchDownloadDone,
-        KColors.textSecondary,
-        Icons.check_circle_outline,
-      ),
-      RecordingActivity.failed => (
-        l.twitchDownloadFailed,
-        KColors.statusProblem,
-        Icons.error_outline,
-      ),
+      RecordingActivity.done => l.twitchDownloadDone,
+      RecordingActivity.failed => l.twitchDownloadFailed,
     };
-    final details = [
-      archiveDuration(item.media),
-      if (item.bytesDone > 0) archiveSize(item.bytesDone),
-      ?item.waitingFor,
-    ].join(' · ');
-    return Padding(
+    final active = item.activity == RecordingActivity.active;
+    final login = item.login;
+    final channel = login == null ? null : twitch.channelOf(login);
+    final frame = channel == null
+        ? null
+        : twitch.liveOf(channel)?.preview(320, 180);
+    final sign = switch (item.activity) {
+      RecordingActivity.paused => Icons.pause_rounded,
+      RecordingActivity.failed => Icons.priority_high_rounded,
+      _ => Icons.radio_button_checked_rounded,
+    };
+    return ThingRow(
       key: ValueKey('twitch-recording-${item.jobId}'),
-      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
-      child: Row(
+      picture: active
+          ? _Recorded(frame: frame, seed: 'live-$login')
+          : ThingPicture(
+              icon: sign,
+              url: frame,
+              aspect: 16 / 9,
+              seed: 'live-$login',
+              waiting: true,
+              tone: item.activity == RecordingActivity.failed
+                  ? KColors.statusWarning
+                  : null,
+            ),
+      title: channel?.displayName ?? login ?? item.userId,
+      detailKey: ValueKey(
+        'twitch-recording-${item.jobId}-${item.activity.name}',
+      ),
+      detail: [
+        state,
+        archiveDuration(item.media),
+        if (item.bytesDone > 0) archiveSize(item.bytesDone),
+        if (item.gaps > 0) l.twitchRecordingGaps(item.gaps),
+        ?item.waitingFor,
+        ?item.error,
+      ].join(' · '),
+      detailLines: 3,
+      actions: [
+        for (final a in item.actions)
+          RowButton(
+            key: ValueKey('twitch-recording-${item.jobId}-${a.name}'),
+            icon: _actionOf(l, a).$1,
+            label: _actionOf(l, a).$2,
+            onPressed: () => onAction(a),
+          ),
+      ],
+    );
+  }
+}
+
+/// What is being recorded now, in small.
+class _Recorded extends StatelessWidget {
+  const _Recorded({required this.frame, required this.seed});
+
+  final String? frame;
+  final String seed;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = ThingPicture.heightOf(context);
+    return SizedBox(
+      width: h * 16 / 9,
+      height: h,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.login ?? item.userId,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _Badge(
-                      key: ValueKey(
-                        'twitch-recording-${item.jobId}-${item.activity.name}',
-                      ),
-                      text: badge,
-                      color: color,
-                      icon: icon,
-                    ),
-                    if (item.gaps > 0)
-                      _Badge(
-                        key: ValueKey('twitch-recording-${item.jobId}-gaps'),
-                        text: l.twitchRecordingGaps(item.gaps),
-                        color: _amber,
-                        icon: Icons.content_cut_rounded,
-                      ),
-                    Text(details, style: theme.textTheme.bodySmall),
-                  ],
-                ),
-                if (item.error case final e?)
-                  CalmErrorText(
-                    e,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-              ],
+          ClipRRect(
+            borderRadius: BorderRadius.circular(
+              KDensity.of(context).cardRadius * .5,
+            ),
+            child: Artwork(url: frame, seed: seed, style: ArtStyle.backdrop),
+          ),
+          Center(
+            child: Container(
+              width: h * .56,
+              height: h * .56,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: KColors.lens.withValues(alpha: .78),
+              ),
+              child: LiveDot(size: h * .24, breathing: true),
             ),
           ),
-          for (final a in item.actions)
-            IconButton(
-              key: ValueKey('twitch-recording-${item.jobId}-${a.name}'),
-              tooltip: _actionOf(l, a).$2,
-              icon: Icon(_actionOf(l, a).$1),
-              onPressed: () => onAction(a),
-            ),
         ],
       ),
     );
   }
 }
 
+/// A saved stream: its cover, what it is and what is kept with it.
 class _SavedTile extends StatelessWidget {
   const _SavedTile({required this.file});
 
@@ -430,109 +385,53 @@ class _SavedTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
     final origin = switch (file.origin) {
       'import' => l.twitchArchiveOriginImport,
       'recording' => l.twitchArchiveOriginRecording,
       _ => l.twitchArchiveOriginDownload,
     };
-    final details = [
-      file.channel,
-      if (file.recordedAt case final t?) _date(t),
-      if (file.duration case final du?) archiveDuration(du),
-      if (file.sizeBytes > 0) archiveSize(file.sizeBytes),
-      origin,
-    ].join(' · ');
     void play() => unawaited(playArchiveFile(context, file));
     void menu(Offset at) =>
         unawaited(showSavedFileMenu(context, file, position: at, onPlay: play));
-    return InkWell(
+    return ThingRow(
       key: ValueKey('twitch-saved-${file.assetId}'),
+      picture: ThingPicture(
+        icon: file.kind == TwitchSavedKind.recording
+            ? Icons.radio_button_checked_rounded
+            : file.kind == TwitchSavedKind.clip
+            ? Icons.movie_creation_outlined
+            : Icons.play_arrow_rounded,
+        url: file.thumbnailPath,
+        aspect: 16 / 9,
+        seed: 'stream-${file.assetId}',
+      ),
+      title: file.title,
+      detail: [
+        file.channel,
+        if (file.recordedAt case final t?)
+          MaterialLocalizations.of(context).formatMediumDate(t.toLocal()),
+        if (file.duration case final du?) archiveDuration(du),
+        if (file.sizeBytes > 0) archiveSize(file.sizeBytes),
+        origin,
+        if (file.chapters > 0) l.twitchArchiveChapters(file.chapters),
+        if (file.hasChat) l.twitchArchiveChat,
+        if (file.hasAdsMarked) l.twitchArchiveAds,
+      ].join(' · '),
       // TWI-028: plays offline with its chat, chapters and cover.
       onTap: play,
       // UI-063: the menu of the file.
-      onLongPress: () => menu(_centreOf(context)),
-      onSecondaryTapUp: (e) => menu(e.globalPosition),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left,
-          8,
-          d.pageInsets.right,
-          8,
+      onMenu: menu,
+      actions: [
+        Builder(
+          builder: (context) => RowButton(
+            key: ValueKey('twitch-saved-menu-${file.assetId}'),
+            label: l.commonMore,
+            icon: Icons.more_horiz_rounded,
+            onPressed: () => menu(_centreOf(context)),
+          ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              file.kind == TwitchSavedKind.recording
-                  ? Icons.radio_button_checked
-                  : file.kind == TwitchSavedKind.clip
-                  ? Icons.content_cut
-                  : Icons.video_file_outlined,
-              color: KColors.textSecondary,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    file.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    details,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      if (file.chapters > 0)
-                        _Badge(
-                          text: l.twitchArchiveChapters(file.chapters),
-                          color: KColors.textSecondary,
-                          icon: Icons.segment_rounded,
-                        ),
-                      if (file.hasChat)
-                        _Badge(
-                          text: l.twitchArchiveChat,
-                          color: KColors.textSecondary,
-                          icon: Icons.chat_bubble_outline,
-                        ),
-                      if (file.hasAdsMarked)
-                        _Badge(
-                          text: l.twitchArchiveAds,
-                          color: KColors.textSecondary,
-                          icon: Icons.campaign_outlined,
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            PopupMenuButton<String>(
-              key: ValueKey('twitch-saved-menu-${file.assetId}'),
-              tooltip: l.commonMore,
-              onSelected: (_) =>
-                  unawaited(exportForTwitchDownloader(context, file)),
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  key: const ValueKey('twitch-saved-export'),
-                  value: 'export',
-                  child: Text(l.twitchArchiveExport),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
@@ -637,19 +536,21 @@ Future<bool> confirmRecordWarning(BuildContext context) async {
   final l = context.l10n;
   final ok = await showKDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => KWindow(
       key: const ValueKey('twitch-record-warning'),
-      title: Text(l.twitchRecordWarningTitle),
-      content: Text(l.twitchRecordWarningBody),
+      title: l.twitchRecordWarningTitle,
+      message: l.twitchRecordWarningBody,
       actions: [
-        TextButton(
+        KButton(
+          autofocus: KDensity.of(context).isTv,
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l.commonCancel),
+          label: l.commonCancel,
         ),
-        FilledButton(
+        KButton(
           key: const ValueKey('twitch-record-warning-accept'),
+          primary: true,
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l.twitchRecordWarningAccept),
+          label: l.twitchRecordWarningAccept,
         ),
       ],
     ),
@@ -740,12 +641,154 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
     }
   }
 
-  Future<int?> _askNumber(String title, int? current) async {
-    final result = await showKDialog<(int?,)>(
-      context: context,
-      builder: (context) => _NumberDialog(title: title, current: current),
+  /// Another number than those of the menu; null: closed.
+  Future<int?> _askNumber(String title, int? current) => showKDialog<int>(
+    context: context,
+    builder: (context) => _NumberDialog(title: title, current: current),
+  );
+
+  /// «the last 10», «for 14 days»: a few numbers, «all» and any other.
+  Widget _number({
+    required Key key,
+    required String name,
+    required int? value,
+    required List<int> common,
+    required String all,
+    required String Function(int) label,
+    required ValueChanged<int?> onPicked,
+  }) {
+    final l = context.l10n;
+    // 0: all of them, -1: asks for a number.
+    final numbers = {...common, ?value}.toList()..sort();
+    return ChoicePill<int>(
+      key: key,
+      name: name,
+      value: value ?? 0,
+      choices: [
+        for (final n in numbers) (value: n, label: label(n), key: null),
+        (value: 0, label: all, key: null),
+        (
+          value: -1,
+          label: l.twitchRuleOtherNumber,
+          key: const ValueKey('twitch-rule-number-other'),
+        ),
+      ],
+      onPicked: (n) async {
+        if (n >= 0) return onPicked(n == 0 ? null : n);
+        final asked = await _askNumber(name, value);
+        if (asked != null) onPicked(asked == 0 ? null : asked);
+      },
     );
-    return result == null ? current : result.$1;
+  }
+
+  /// The rule as one sentence; what can be changed in it is a chip.
+  Widget _sentence(BuildContext context, TwitchRecordRule rule) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final style = Theme.of(context).textTheme.titleLarge
+        ?.copyWith(fontWeight: FontWeight.w500, height: 1.3);
+    const cut = '\u0001';
+    final words = l
+        .twitchRuleSentence(
+          '$cut 0$cut',
+          '$cut 1$cut',
+          '$cut 2$cut',
+          '$cut 3$cut',
+        )
+        .split(cut);
+    final chips = <Widget>[
+      ChoicePill<String>(
+        key: const ValueKey('twitch-rule-quality'),
+        name: l.twitchRuleQuality,
+        value: rule.quality,
+        choices: [
+          for (final (i, q) in TwitchRecordRule.qualities.indexed)
+            (
+              value: q,
+              label: _inside(_quality(l, q)),
+              key: ValueKey('twitch-rule-quality-$i'),
+            ),
+        ],
+        onPicked: (q) => _update(rule.copyWith(quality: q)),
+      ),
+      ChoicePill<bool>(
+        key: const ValueKey('twitch-rule-chat'),
+        name: l.twitchRuleChat,
+        value: rule.withChat,
+        choices: [
+          (
+            value: true,
+            label: l.twitchRuleWithChat,
+            key: const ValueKey('twitch-rule-chat-on'),
+          ),
+          (
+            value: false,
+            label: l.twitchRuleWithoutChat,
+            key: const ValueKey('twitch-rule-chat-off'),
+          ),
+        ],
+        onPicked: (v) => _update(rule.copyWith(withChat: v)),
+      ),
+      _number(
+        key: const ValueKey('twitch-rule-keep-last'),
+        name: l.twitchRuleKeepLast,
+        value: rule.keepLast,
+        common: const [1, 3, 5, 10, 25],
+        all: l.twitchRuleKeepEvery,
+        label: (n) => _inside(l.twitchRuleKeepLastValue(n)),
+        onPicked: (n) => _update(rule.copyWith(keepLast: () => n)),
+      ),
+      _number(
+        key: const ValueKey('twitch-rule-keep-days'),
+        name: l.twitchRuleKeepDays,
+        value: rule.keepDays,
+        common: const [3, 7, 14, 30, 90],
+        all: l.twitchRuleKeepForever,
+        label: (n) => l.twitchRuleKeepDaysValue(n),
+        onPicked: (n) => _update(rule.copyWith(keepDays: () => n)),
+      ),
+    ];
+    Widget text(String word) => Text(word, style: style);
+    final parts = <Widget>[];
+    // A short word («for», «на») goes to the next line with its chip.
+    String? before;
+    for (final w in words) {
+      if (int.tryParse(w) case final i? when w.startsWith(' ')) {
+        final chip = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: chips[i],
+        );
+        parts.add(
+          before == null
+              ? chip
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    text(before),
+                    Flexible(child: chip),
+                  ],
+                ),
+        );
+        before = null;
+        continue;
+      }
+      final said = [
+        for (final word in w.trim().split(' '))
+          if (word.isNotEmpty) word,
+      ];
+      if (said.isNotEmpty && said.last.length <= 4) before = said.removeLast();
+      parts.addAll(said.map(text));
+    }
+    if (before != null) parts.add(text(before));
+    return FocusTraversalGroup(
+      child: Wrap(
+        spacing: 6,
+        runSpacing: d.isTv ? 8 : 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: parts,
+      ),
+    );
   }
 
   String _quality(AppLocalizations l, String q) => switch (q) {
@@ -759,162 +802,121 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final rule = _rule;
-    return Scaffold(
+    final channel = Services.of(context).twitch.favorites
+        .where((f) => f.userId == widget.userId)
+        .firstOrNull;
+    final twitch = Services.of(context).twitch;
+    Widget pad(Widget child, {double bottom = 0}) => Padding(
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left,
+        0,
+        d.pageInsets.right,
+        bottom,
+      ),
+      child: child,
+    );
+    return StreamPage(
       key: ValueKey('twitch-rule-page-${widget.userId}'),
-      body: ListView(
-        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
-        children: [
-          PageTitle(l.twitchRuleTitle(widget.displayName)),
-          if (rule != null) ...[
-            Padding(
-              padding: d.pageSides,
-              child: SettingsSection(
-                icon: Icons.radio_button_checked,
-                title: l.twitchRuleAuto,
-                subtitle: l.twitchRuleAutoSubtitle,
-                children: [
-                  SettingsSwitchTile(
-                    key: const ValueKey('twitch-rule-enabled'),
-                    icon: Icons.fiber_manual_record_outlined,
-                    title: l.twitchRuleAuto,
-                    subtitle: rule.enabled
-                        ? l.twitchRuleOnHint
-                        : l.twitchRuleOffHint,
-                    value: rule.enabled,
-                    onChanged: (v) => _update(rule.copyWith(enabled: v)),
-                  ),
-                  SettingsChoiceTile<String>(
-                    key: const ValueKey('twitch-rule-quality'),
-                    icon: Icons.high_quality_outlined,
-                    title: l.twitchRuleQuality,
-                    value: rule.quality,
-                    options: TwitchRecordRule.qualities,
-                    label: (q) => _quality(l, q),
-                    onChanged: (q) => _update(rule.copyWith(quality: q)),
-                  ),
-                  SettingsSwitchTile(
-                    key: const ValueKey('twitch-rule-chat'),
-                    icon: Icons.chat_bubble_outline,
-                    title: l.twitchRuleChat,
-                    subtitle: l.twitchRuleChatSubtitle,
-                    value: rule.withChat,
-                    onChanged: (v) => _update(rule.copyWith(withChat: v)),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: d.pageSides,
-              child: SettingsSection(
-                icon: Icons.auto_delete_outlined,
-                title: l.twitchRuleRetention,
-                subtitle: l.twitchRuleRetentionSubtitle,
-                children: [
-                  SettingsTile(
-                    key: const ValueKey('twitch-rule-keep-last'),
-                    icon: Icons.filter_9_plus_outlined,
-                    title: l.twitchRuleKeepLast,
-                    subtitle: rule.keepLast == null
-                        ? l.twitchRuleKeepAll
-                        : l.twitchRuleKeepLastValue(rule.keepLast!),
-                    onTap: () async {
-                      final n = await _askNumber(
-                        l.twitchRuleKeepLast,
-                        rule.keepLast,
-                      );
-                      await _update(rule.copyWith(keepLast: () => n));
-                    },
-                  ),
-                  SettingsTile(
-                    key: const ValueKey('twitch-rule-keep-days'),
-                    icon: Icons.calendar_month_outlined,
-                    title: l.twitchRuleKeepDays,
-                    subtitle: rule.keepDays == null
-                        ? l.twitchRuleKeepAll
-                        : l.twitchRuleKeepDaysValue(rule.keepDays!),
-                    onTap: () async {
-                      final n = await _askNumber(
-                        l.twitchRuleKeepDays,
-                        rule.keepDays,
-                      );
-                      await _update(rule.copyWith(keepDays: () => n));
-                    },
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: d.pageSides,
-              child: SettingsSection(
-                icon: Icons.category_outlined,
-                title: l.twitchRuleCategories,
-                subtitle: rule.categories == null
-                    ? l.twitchRuleCategoriesAll
-                    : l.twitchRuleCategoriesSome(rule.categories!.length),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilterPill(
-                          key: const ValueKey('twitch-rule-category-all'),
-                          label: l.twitchRuleCategoriesAll,
-                          selected: rule.categories == null,
-                          onTap: () =>
-                              _update(rule.copyWith(categories: () => null)),
-                        ),
-                        for (final (id, name) in widget.categories)
-                          FilterPill(
-                            key: ValueKey('twitch-rule-category-$id'),
-                            label: name,
-                            selected: rule.categories?.contains(id) ?? false,
-                            onTap: () {
-                              final next = {...?rule.categories};
-                              if (!next.remove(id)) next.add(id);
-                              _update(
-                                rule.copyWith(
-                                  categories: () => next.isEmpty ? null : next,
-                                ),
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (widget.categories.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      child: Text(
-                        l.twitchRuleCategoriesNone,
-                        style: Theme.of(context).textTheme.bodySmall,
+      title: l.twitchRuleTitle(widget.displayName),
+      measure: 760,
+      children: [
+        if (rule == null)
+          const RowShapes(rows: 2)
+        else ...[
+          pad(
+            bottom: d.isTv ? 18 : 26,
+            KPanel(
+              borderRadius: BorderRadius.circular(d.panelRadius),
+              padding: const EdgeInsets.all(6),
+              child: SettingsSwitchTile(
+                key: const ValueKey('twitch-rule-enabled'),
+                icon: Icons.radio_button_checked_rounded,
+                leading: channel == null
+                    ? null
+                    : TwitchAvatar(
+                        channel: twitch.channelOf(channel.login),
+                        size: 40,
+                        dim: !rule.enabled,
                       ),
-                    ),
-                ],
+                title: l.twitchRuleAuto,
+                subtitle: rule.enabled
+                    ? l.twitchRuleOnHint
+                    : l.twitchRuleOffHint,
+                value: rule.enabled,
+                onChanged: (v) => _update(rule.copyWith(enabled: v)),
               ),
             ),
-            if (_saved)
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  d.pageInsets.left,
-                  8,
-                  d.pageInsets.right,
-                  8,
+          ),
+          // Off: the words step back, they can still be changed.
+          AnimatedOpacity(
+            opacity: rule.enabled ? 1 : .5,
+            duration: PaMotion.of(context).normal,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                pad(bottom: d.isTv ? 18 : 28, _sentence(context, rule)),
+                TwitchRowTitle(l.twitchRuleCategories),
+                pad(
+                  bottom: 10,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilterPill(
+                        key: const ValueKey('twitch-rule-category-all'),
+                        label: l.twitchRuleCategoriesAll,
+                        selected: rule.categories == null,
+                        onTap: () =>
+                            _update(rule.copyWith(categories: () => null)),
+                      ),
+                      for (final (id, name) in widget.categories)
+                        FilterPill(
+                          key: ValueKey('twitch-rule-category-$id'),
+                          label: name,
+                          selected: rule.categories?.contains(id) ?? false,
+                          onTap: () {
+                            final next = {...?rule.categories};
+                            if (!next.remove(id)) next.add(id);
+                            _update(
+                              rule.copyWith(
+                                categories: () => next.isEmpty ? null : next,
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
                 ),
+                if (widget.categories.isEmpty)
+                  pad(
+                    bottom: 10,
+                    Text(
+                      l.twitchRuleCategoriesNone,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: KColors.textSecondary),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (_saved)
+            pad(
+              Padding(
+                padding: const EdgeInsets.only(top: 22),
                 child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: KButton(
                     key: const ValueKey('twitch-rule-delete'),
-                    icon: const Icon(Icons.delete_outline),
-                    label: Text(l.twitchRuleDelete),
+                    destructive: true,
+                    icon: Icons.delete_outline_rounded,
+                    label: l.twitchRuleDelete,
                     onPressed: _delete,
                   ),
                 ),
               ),
-          ],
+            ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -1023,37 +1025,51 @@ class _TwitchArchiveSettingsScreenState
     );
   }
 
-  Future<void> _pickQuota(bool recordings) async {
-    final s = _s;
-    if (s == null) return;
-    final l = context.l10n;
-    const gb = 1024 * 1024 * 1024;
+  static const _gb = 1024 * 1024 * 1024;
+
+  /// «Not more than …»: how much of the disk these files may take.
+  Widget _quota(AppLocalizations l, TwitchArchiveSettings s, bool recordings) {
     final current = recordings ? s.recordingsQuotaBytes : s.downloadsQuotaBytes;
-    const options = [0, 50, 100, 250, 500, 1000, 2000];
-    final picked = await showKDialog<int>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(l.twitchArchiveQuota),
-        children: [
-          for (final o in options)
-            DialogOption(
-              key: ValueKey('twitch-archive-quota-$o'),
-              onPressed: () => Navigator.of(context).pop(o),
-              child: Text(
-                o == 0 ? l.twitchArchiveQuotaNone : archiveSize(o * gb),
-              ),
-            ),
-        ],
-      ),
+    return ChoicePill<int>(
+      key: ValueKey('twitch-archive-quota-${recordings ? 'rec' : 'vod'}'),
+      name: l.twitchArchiveQuota,
+      value: (current ?? 0) ~/ _gb,
+      choices: [
+        for (final o in {
+          0,
+          50,
+          100,
+          250,
+          500,
+          1000,
+          2000,
+          (current ?? 0) ~/ _gb,
+        }.toList()..sort())
+          (
+            value: o,
+            label: o == 0 ? l.twitchArchiveQuotaNone : archiveSize(o * _gb),
+            key: ValueKey('twitch-archive-quota-$o'),
+          ),
+      ],
+      onPicked: (o) {
+        final q = o == 0 ? null : o * _gb;
+        unawaited(
+          _save(
+            recordings
+                ? s.copyWith(recordingsQuotaBytes: () => q)
+                : s.copyWith(downloadsQuotaBytes: () => q),
+          ),
+        );
+      },
     );
-    if (picked == null) return;
-    final q = picked == 0 ? null : picked * gb;
-    if (q == current) return;
-    await _save(
-      recordings
-          ? s.copyWith(recordingsQuotaBytes: () => q)
-          : s.copyWith(downloadsQuotaBytes: () => q),
-    );
+  }
+
+  /// How full the room for these files is; null: no limit is known.
+  double? _full(bool recordings) {
+    final u = _usage.where((u) => u.recordings == recordings).firstOrNull;
+    final q = u?.quota;
+    if (u == null || q == null || q <= 0) return null;
+    return (u.used / q).clamp(0.0, 1.0);
   }
 
   String _usageText(AppLocalizations l, bool recordings) {
@@ -1071,12 +1087,29 @@ class _TwitchArchiveSettingsScreenState
 
   Widget _templateField(String key, String label, TextEditingController c) =>
       Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-        child: TextField(
-          key: ValueKey(key),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+        child: NamedField(
+          name: label,
           controller: c,
-          decoration: InputDecoration(labelText: label),
-          onChanged: (_) => _check(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: KColors.textSecondary),
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: ValueKey(key),
+                controller: c,
+                decoration: matteField(context),
+                onChanged: (_) => _check(),
+              ),
+            ],
+          ),
         ),
       );
 
@@ -1087,157 +1120,152 @@ class _TwitchArchiveSettingsScreenState
     final s = _s;
     final theme = Theme.of(context);
     final pad = d.pageSides;
-    return Scaffold(
+    return StreamPage(
       key: const ValueKey('twitch-archive-settings-page'),
-      body: ListView(
-        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
-        children: [
-          PageTitle(l.twitchArchiveSettings),
-          if (s != null) ...[
+      title: l.twitchArchiveStorage,
+      measure: 860,
+      children: [
+        if (s == null)
+          const RowShapes(rows: 3)
+        else ...[
+          for (final rec in [false, true])
             Padding(
-              padding: pad,
-              child: SettingsSection(
-                icon: Icons.folder_outlined,
-                title: l.twitchArchiveStorage,
-                subtitle: l.twitchArchiveStorageSubtitle,
-                children: [
-                  for (final rec in [false, true]) ...[
-                    SettingsTile(
-                      key: ValueKey(
-                        'twitch-archive-dir-${rec ? 'rec' : 'vod'}',
-                      ),
-                      icon: rec
-                          ? Icons.radio_button_checked
-                          : Icons.download_outlined,
-                      title: rec
-                          ? l.twitchArchiveRecordingsFolder
-                          : l.twitchArchiveDownloadsFolder,
-                      subtitle: displayLocalPath(
-                        rec ? s.recordingsDir : s.downloadsDir,
-                      ),
-                      subtitleLines: 2,
-                      onTap: () => _pickDir(rec),
-                    ),
-                    SettingsTile(
-                      key: ValueKey(
-                        'twitch-archive-quota-${rec ? 'rec' : 'vod'}',
-                      ),
-                      icon: Icons.data_usage_outlined,
-                      title: l.twitchArchiveQuota,
-                      subtitle: _usageText(l, rec),
-                      subtitleLines: 2,
-                      onTap: () => _pickQuota(rec),
-                    ),
-                  ],
-                ],
+              padding: EdgeInsets.only(
+                left: d.pageInsets.left - 12,
+                // The chip at the end has a body: it ends where the panel
+                // below does.
+                right: d.pageInsets.right,
+              ),
+              child: ThingRow(
+                key: ValueKey('twitch-archive-dir-${rec ? 'rec' : 'vod'}'),
+                // The ring is as full as the room for these files.
+                picture: ThingPicture(
+                  icon: rec
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.arrow_downward_rounded,
+                  progress: _full(rec),
+                  size: d.isTv ? 56 : 54,
+                ),
+                title: rec
+                    ? l.twitchArchiveRecordingsFolder
+                    : l.twitchArchiveDownloadsFolder,
+                detail:
+                    '${displayLocalPath(rec ? s.recordingsDir : s.downloadsDir)}\n'
+                    '${_usageText(l, rec)}',
+                detailLines: 3,
+                onTap: () => _pickDir(rec),
+                actions: [_quota(l, s, rec)],
               ),
             ),
-            Padding(
-              padding: pad,
-              child: SettingsSection(
-                icon: Icons.drive_file_rename_outline,
-                title: l.twitchArchiveNames,
-                subtitle: l.twitchArchiveNamesSubtitle,
-                children: [
-                  _templateField(
-                    'twitch-archive-template-folder',
-                    l.twitchArchiveTemplateFolder,
-                    _folder,
-                  ),
-                  _templateField(
-                    'twitch-archive-template-vod',
-                    l.twitchArchiveTemplateVod,
-                    _vod,
-                  ),
-                  _templateField(
-                    'twitch-archive-template-live',
-                    l.twitchArchiveTemplateLive,
-                    _live,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-                    child: _error != null
-                        ? CalmErrorText(
-                            _error!,
-                            textKey: const ValueKey(
-                              'twitch-archive-template-error',
-                            ),
-                            style: theme.textTheme.bodySmall,
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l.twitchArchiveTemplateHelp,
-                                style: theme.textTheme.labelSmall,
-                              ),
-                              if (_preview case final p?) ...[
-                                const SizedBox(height: 6),
-                                Text(
-                                  p.$1,
-                                  key: const ValueKey(
-                                    'twitch-archive-preview-vod',
-                                  ),
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                                Text(p.$2, style: theme.textTheme.bodySmall),
-                              ],
-                            ],
+          SizedBox(height: d.isTv ? 16 : 24),
+          Padding(
+            padding: pad,
+            child: SettingsSection(
+              icon: Icons.drive_file_rename_outline,
+              title: l.twitchArchiveNames,
+              subtitle: l.twitchArchiveNamesSubtitle,
+              children: [
+                _templateField(
+                  'twitch-archive-template-folder',
+                  l.twitchArchiveTemplateFolder,
+                  _folder,
+                ),
+                _templateField(
+                  'twitch-archive-template-vod',
+                  l.twitchArchiveTemplateVod,
+                  _vod,
+                ),
+                _templateField(
+                  'twitch-archive-template-live',
+                  l.twitchArchiveTemplateLive,
+                  _live,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: _error != null
+                      ? CalmErrorText(
+                          _error!,
+                          textKey: const ValueKey(
+                            'twitch-archive-template-error',
                           ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Wrap(
-                      spacing: 12,
-                      children: [
-                        FilledButton(
-                          key: const ValueKey('twitch-archive-template-save'),
-                          onPressed: _error != null
-                              ? null
-                              : () => _save(
-                                  s.copyWith(
-                                    folderTemplate: _folder.text,
-                                    vodTemplate: _vod.text,
-                                    liveTemplate: _live.text,
-                                  ),
+                          style: theme.textTheme.bodySmall,
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l.twitchArchiveTemplateHelp,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: KColors.textSecondary,
+                              ),
+                            ),
+                            if (_preview case final p?) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                p.$1,
+                                key: const ValueKey(
+                                  'twitch-archive-preview-vod',
                                 ),
-                          child: Text(l.commonSave),
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              Text(p.$2, style: theme.textTheme.bodySmall),
+                            ],
+                          ],
                         ),
-                        TextButton(
-                          key: const ValueKey('twitch-archive-template-reset'),
-                          onPressed: () {
-                            _folder.text = TwitchArchiveSettings.defaultFolder;
-                            _vod.text = TwitchArchiveSettings.defaultVod;
-                            _live.text = TwitchArchiveSettings.defaultLive;
-                            _check();
-                          },
-                          child: Text(l.twitchArchiveTemplateReset),
-                        ),
-                      ],
-                    ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 12,
+                    children: [
+                      KButton(
+                        key: const ValueKey('twitch-archive-template-save'),
+                        primary: _error == null,
+                        onPressed: _error != null
+                            ? null
+                            : () => _save(
+                                s.copyWith(
+                                  folderTemplate: _folder.text,
+                                  vodTemplate: _vod.text,
+                                  liveTemplate: _live.text,
+                                ),
+                              ),
+                        label: l.commonSave,
+                      ),
+                      KButton(
+                        key: const ValueKey('twitch-archive-template-reset'),
+                        onPressed: () {
+                          _folder.text = TwitchArchiveSettings.defaultFolder;
+                          _vod.text = TwitchArchiveSettings.defaultVod;
+                          _live.text = TwitchArchiveSettings.defaultLive;
+                          _check();
+                        },
+                        label: l.twitchArchiveTemplateReset,
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Padding(
-              padding: pad,
-              child: SettingsSection(
-                icon: Icons.drive_folder_upload_outlined,
-                title: l.twitchArchiveImport,
-                subtitle: l.twitchArchiveImportSubtitle,
-                children: [
-                  SettingsTile(
-                    key: const ValueKey('twitch-archive-settings-import'),
-                    icon: Icons.folder_open_outlined,
-                    title: l.twitchArchiveImportPick,
-                    onTap: () => importTwitchFolder(context),
-                  ),
-                ],
-              ),
+          ),
+          Padding(
+            padding: pad,
+            child: SettingsSection(
+              icon: Icons.drive_folder_upload_outlined,
+              title: l.twitchArchiveImport,
+              subtitle: l.twitchArchiveImportSubtitle,
+              children: [
+                SettingsTile(
+                  key: const ValueKey('twitch-archive-settings-import'),
+                  icon: Icons.folder_open_outlined,
+                  title: l.twitchArchiveImportPick,
+                  onTap: () => importTwitchFolder(context),
+                ),
+              ],
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -1289,29 +1317,31 @@ class _NumberDialogState extends State<_NumberDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
+    return KWindow(
+      title: widget.title,
+      maxWidth: 380,
+      actions: [
+        KButton(
+          onPressed: () => Navigator.of(context).pop(),
+          label: l.commonCancel,
+        ),
+        KButton(
+          key: const ValueKey('twitch-rule-number-ok'),
+          primary: true,
+          // 0: all of them.
+          onPressed: () =>
+              Navigator.of(context)
+                  .pop(math.max(0, int.tryParse(_controller.text.trim()) ?? 0)),
+          label: l.commonSave,
+        ),
+      ],
+      child: TextField(
         key: const ValueKey('twitch-rule-number'),
         controller: _controller,
         autofocus: true,
         keyboardType: TextInputType.number,
-        decoration: InputDecoration(hintText: l.twitchRuleKeepAllHint),
+        decoration: matteField(context, hint: l.twitchRuleKeepAllHint),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('twitch-rule-number-ok'),
-          onPressed: () {
-            final n = int.tryParse(_controller.text.trim());
-            Navigator.of(context).pop((n != null && n > 0 ? n : null,));
-          },
-          child: Text(l.commonSave),
-        ),
-      ],
     );
   }
 }

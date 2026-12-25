@@ -47,11 +47,14 @@ pub enum Feature {
     Cosmetics,
     /// Achievements in full: names, the unlock window, rarity (SUB-023).
     Achievements,
+    /// The remote for devices away from home (SUB-039). At home it is free
+    /// and never asks.
+    RemoteControl,
 }
 
 impl Feature {
     /// Every candidate, in the order of ADR-0136 §2.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::RemoteRelay,
         Self::CloudSync,
         Self::Push,
@@ -60,6 +63,7 @@ impl Feature {
         Self::BetaChannel,
         Self::Cosmetics,
         Self::Achievements,
+        Self::RemoteControl,
     ];
 
     /// Stable name (`remote_relay`, `push`…), as in ADR-0136.
@@ -73,6 +77,7 @@ impl Feature {
             Self::BetaChannel => "beta_channel",
             Self::Cosmetics => "cosmetics",
             Self::Achievements => "achievements",
+            Self::RemoteControl => "remote_control",
         }
     }
 
@@ -397,7 +402,8 @@ mod tests {
                 "ai",
                 "beta_channel",
                 "cosmetics",
-                "achievements"
+                "achievements",
+                "remote_control"
             ]
         );
     }

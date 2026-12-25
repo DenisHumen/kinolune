@@ -4,8 +4,11 @@
 // page, the strip of a title, and what is left of them without Kinolune+.
 // With KINOLUNE_SCREENSHOTS_DIR set the frames go there.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/achievements/achievement_window.dart';
+import 'package:kinolune/achievements/achievements_controller.dart';
 import 'package:kinolune/achievements/achievements_ui.dart';
 import 'package:kinolune/achievements/foreign_player.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -87,6 +90,26 @@ void plus(bool on) {
           features: kPlusFeatures.toSet(),
         )
       : PlusGrant.none;
+}
+
+/// A library whose checks end when the test says so.
+class SlowChecks implements Library, LibraryAchievements {
+  final checks = <Completer<List<Achievement>>>[];
+
+  @override
+  Stream<void> get achievementsDue => const Stream.empty();
+
+  @override
+  Future<List<Achievement>> checkAchievements(String language) {
+    checks.add(Completer());
+    return checks.last.future;
+  }
+
+  @override
+  void updateTimeZone(Duration offset) {}
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
 void main() {
@@ -240,8 +263,13 @@ void main() {
       await push(t, const AchievementsScreen());
       expect(find.text(ru.achievementsSummary(2, 7, 28)), findsOneWidget);
       // Unlocked first, the newest on top.
-      final newest = t.getTopLeft(find.text('Ночной сеанс')).dy;
-      expect(newest, lessThan(t.getTopLeft(find.text('Гаснет свет')).dy));
+      // Two in a line on a computer (DSN-054): before it in reading order.
+      final newest = t.getTopLeft(find.text('Ночной сеанс'));
+      final older = t.getTopLeft(find.text('Гаснет свет'));
+      expect(
+        newest.dy < older.dy || (newest.dy == older.dy && newest.dx < older.dx),
+        isTrue,
+      );
       await capture(t, 'sub-023-page-$name');
       // Then the closest to the end; a secret keeps its name.
       await t.scrollUntilVisible(
@@ -373,5 +401,55 @@ void main() {
     await push(t, const Scaffold(body: AchievementsSettingsTile()));
     expect(tile, findsNothing);
     await end(t);
+  });
+
+  group('BUG-395: the profile changes while a check runs', () {
+    Future<(AchievementsController, SlowChecks)> start({
+      required bool on,
+    }) async {
+      plus(true);
+      final prefs = MemoryPreferences();
+      if (on) prefs.values[Preferences.experimentalAchievements] = 'true';
+      final slow = SlowChecks();
+      final c = AchievementsController(
+        library: slow,
+        preferences: prefs,
+        language: () => 'ru',
+        kid: () => false,
+      );
+      await c.start();
+      return (c, slow);
+    }
+
+    testWidgets('the new profile does not see what the previous one earned, '
+        'and gets its own', (t) async {
+      final (c, slow) = await start(on: true);
+      expect(slow.checks, hasLength(1));
+      c.profileChanged();
+      slow.checks[0].complete([sample()[3]]);
+      await t.pump();
+      expect(c.current, isNull);
+      await t.pump(c.gap);
+      expect(slow.checks, hasLength(2));
+      slow.checks[1].complete([sample()[0]]);
+      await t.pump();
+      expect(c.current?.id, 'a');
+      c.dispose();
+    });
+
+    testWidgets('just turned on, the new profile starts quietly too', (
+      t,
+    ) async {
+      final (c, slow) = await start(on: false);
+      await c.setEnabled(true);
+      c.profileChanged();
+      slow.checks[0].complete([sample()[3]]);
+      await t.pump();
+      await t.pump(c.gap);
+      slow.checks[1].complete([sample()[0]]);
+      await t.pump();
+      expect(c.current, isNull, reason: 'old news');
+      c.dispose();
+    });
   });
 }

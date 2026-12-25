@@ -10,6 +10,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' show CoreChatOptions;
 
+import '../../../widgets/focusable.dart';
+import '../../../widgets/k_window.dart';
 import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
 import '../../../screens/twitch/twitch_play.dart' show showTwitchSignIn;
@@ -60,6 +62,8 @@ class TwitchAppChatPanel extends StatefulWidget {
     this.showInput = true,
     this.missedMentions,
     this.onAddressed,
+    this.links,
+    this.linkCount = 0,
   });
 
   final ChatFeed feed;
@@ -74,6 +78,10 @@ class TwitchAppChatPanel extends StatefulWidget {
   /// Passed to [TwitchChatPanel]: mentions while the chat is hidden.
   final ValueNotifier<int>? missedMentions;
   final ValueChanged<ChatLine>? onAddressed;
+
+  /// The links of the channel as a list beside the chat (TWI-037).
+  final Widget? links;
+  final int linkCount;
 
   @override
   State<TwitchAppChatPanel> createState() => _TwitchAppChatPanelState();
@@ -136,20 +144,21 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
     final l = context.l10n;
     final allow = await showKDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => KWindow(
         key: const ValueKey('twitch-chat-upgrade-dialog'),
-        title: Text(l.twitchChatUpgradeTitle),
-        content: Text(l.twitchChatUpgradeBody),
+        title: l.twitchChatUpgradeTitle,
+        message: l.twitchChatUpgradeBody,
         actions: [
-          TextButton(
+          KButton(
             key: const ValueKey('twitch-chat-upgrade-later'),
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.twitchChatUpgradeLater),
+            label: l.twitchChatUpgradeLater,
           ),
-          FilledButton(
+          KButton(
             key: const ValueKey('twitch-chat-upgrade-allow'),
+            primary: true,
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.twitchChatUpgradeAllow),
+            label: l.twitchChatUpgradeAllow,
           ),
         ],
       ),
@@ -225,6 +234,8 @@ class _TwitchAppChatPanelState extends State<TwitchAppChatPanel> {
         actions: widget.actions,
         missedMentions: widget.missedMentions,
         onAddressed: widget.onAddressed,
+        links: widget.links,
+        linkCount: widget.linkCount,
         notice: noted ? const HistoryNote() : null,
         accountLogin: account?.login,
         hasHistory: history ? (who) => _hasTalk(services, who) : null,

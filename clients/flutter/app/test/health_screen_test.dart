@@ -36,6 +36,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/theme/kinolune_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -355,7 +356,13 @@ void main() {
     expect(_key('health-storage-ok'), findsOneWidget);
     expect(_key('health-sync-ok'), findsOneWidget);
     expect(_key('health-updates-ok'), findsOneWidget);
-    expect(find.text(en.healthLevelOk), findsNWidgets(4));
+    // A word for a screen reader, not only a sign.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == en.healthLevelOk,
+      ),
+      findsNWidgets(4),
+    );
     expect(_key('health-sources-fix'), findsNothing);
     await _close(t);
   });
@@ -437,7 +444,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('TV: focus starts on «Проверить снова» and reaches «Исправить»', (
+  testWidgets('TV: the remote waits at the one «Исправить», the rest is near', (
     t,
   ) async {
     setSurface(t, const Size(960, 540), dpr: 2);
@@ -448,13 +455,35 @@ void main() {
       'authentication failed',
     );
     await _open(t, s, formFactor: FormFactor.tv);
-    expect(_focusedIn('health-check'), isTrue);
-    // Down from the summary reaches the red line's «Исправить».
-    for (var i = 0; i < 4 && !_focusedIn('health-sources-fix'); i++) {
-      await pressKey(t, LogicalKeyboardKey.arrowDown);
-    }
+    // One main action: what is wrong most.
     expect(_focusedIn('health-sources-fix'), isTrue);
+    // One press to the lines beside it.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    expect(_focusedIn('health-details'), isTrue);
     expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  testWidgets('TV: little space alone, the remote waits at «Исправить» too', (
+    t,
+  ) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final (s, _, _) = await _services(free: 3 * _gb);
+    s.locale.value = const Locale('ru');
+    await _open(t, s, formFactor: FormFactor.tv);
+    expect(_focusedIn('health-storage-fix'), isTrue);
+    // And it is seen: the button is white, not only in focus.
+    final body = t.widget<AnimatedContainer>(
+      find
+          .descendant(
+            of: _key('health-storage-fix'),
+            matching: find.byWidgetPredicate(
+              (w) => w is AnimatedContainer && w.constraints != null,
+            ),
+          )
+          .first,
+    );
+    expect((body.decoration! as BoxDecoration).color, KColors.focusFill);
     await _close(t);
   });
 

@@ -18,10 +18,15 @@
 // On Windows and Linux the window opens with the first frame, which is this
 // screen or the app.
 //
+// In TV mode of Kinolune OS the app goes on with the start of the computer
+// (DIST-043): the same moon in the same place on the same black as on the
+// boot screen (distro/branding/plymouth/kinolune), from the first frame.
+//
 // Pictures: assets/brand/start.png and line.png, made by
 // design/scripts/brand-build-v3.mjs.
 
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' show PlatformDispatcher;
 
@@ -36,6 +41,10 @@ abstract final class StartScreen {
   /// How long the mark melts into the first screen.
   static const melt = Duration(milliseconds: 260);
 
+  /// Whether the start screen of Kinolune OS was on the screen just before.
+  /// kinolune-session of the OS says so.
+  static bool afterBoot = Platform.environment['KINOLUNE_OS_SESSION'] == 'tv';
+
   static Timer? _timer;
   static bool _shown = false;
 
@@ -46,7 +55,7 @@ abstract final class StartScreen {
   /// Call first in `main`: from here [patience] is counted.
   static void arm({void Function(Widget app) run = runApp}) {
     dismiss();
-    _timer = Timer(patience, () async {
+    _timer = Timer(afterBoot ? Duration.zero : patience, () async {
       final armed = _timer;
       // The first frame already carries the mark: on a desktop it is the
       // frame that opens the window.
@@ -75,8 +84,13 @@ abstract final class StartScreen {
     return wasShown ? _Melt(ready: ready, child: app) : app;
   }
 
-  static const _mark = AssetImage('assets/brand/start.png');
-  static const _line = AssetImage('assets/brand/line.png');
+  // The moon of the boot screen is larger than the 1x picture on any screen.
+  static ImageProvider get _mark => afterBoot
+      ? const ExactAssetImage('assets/brand/3.0x/start.png')
+      : const AssetImage('assets/brand/start.png');
+  static ImageProvider get _line => afterBoot
+      ? const ExactAssetImage('assets/brand/3.0x/line.png')
+      : const AssetImage('assets/brand/line.png');
 
   static Future<void> _load(ImageProvider image) {
     final done = Completer<void>();
@@ -112,6 +126,11 @@ class StartMark extends StatefulWidget {
   /// The picture; the mark in it is 128 wide, the rest is room for its glow.
   static const side = 160.0;
 
+  /// The same after the boot screen of Kinolune OS, whose moon is 200 pixels
+  /// of the screen wide, twice that from 1800 lines on.
+  static double sideAfterBoot(Size window, double ratio) =>
+      (window.shortestSide * ratio >= 1800 ? 2 : 1) * 247.5 / ratio;
+
   /// One run of the light.
   static const run = Duration(milliseconds: 1500);
 
@@ -141,35 +160,68 @@ class _StartMarkState extends State<StartMark>
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: ColoredBox(
-      color: StartMark.background,
-      child: Center(
-        child: SizedBox.square(
-          dimension: StartMark.side,
-          child: Stack(
-            alignment: Alignment.center,
-            textDirection: TextDirection.ltr,
-            fit: StackFit.expand,
-            children: [
-              const Image(image: StartScreen._mark, gaplessPlayback: true),
-              AnimatedBuilder(
-                animation: _light,
-                builder: (context, line) => _light.isAnimating
-                    ? ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (box) => _beam(_light.value, box),
-                        child: line,
-                      )
-                    : const SizedBox.shrink(),
-                child: const Image(
-                  image: StartScreen._line,
-                  gaplessPlayback: true,
-                ),
+      color: StartScreen.afterBoot
+          ? const Color(
+              0xFF000000,
+            ) // color-ignore: the black of the boot screen
+          : StartMark.background,
+      child: StartScreen.afterBoot
+          ? LayoutBuilder(
+              builder: (context, box) {
+                final window = box.biggest;
+                final side = StartMark.sideAfterBoot(
+                  window,
+                  View.of(context).devicePixelRatio,
+                );
+                return Stack(
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    Positioned(
+                      left: (window.width - side) / 2,
+                      top: window.height * 500 / 1080 - side / 2,
+                      width: side,
+                      height: side,
+                      child: _picture(),
+                    ),
+                  ],
+                );
+              },
+            )
+          : Center(
+              child: SizedBox.square(
+                dimension: StartMark.side,
+                child: _picture(),
               ),
-            ],
-          ),
+            ),
+    ),
+  );
+
+  Widget _picture() => Stack(
+    alignment: Alignment.center,
+    textDirection: TextDirection.ltr,
+    fit: StackFit.expand,
+    children: [
+      Image(
+        image: StartScreen._mark,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+      ),
+      AnimatedBuilder(
+        animation: _light,
+        builder: (context, line) => _light.isAnimating
+            ? ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (box) => _beam(_light.value, box),
+                child: line,
+              )
+            : const SizedBox.shrink(),
+        child: Image(
+          image: StartScreen._line,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
         ),
       ),
-    ),
+    ],
   );
 
   /// The part of the edge that is lit at [t]: a soft wedge that starts at the

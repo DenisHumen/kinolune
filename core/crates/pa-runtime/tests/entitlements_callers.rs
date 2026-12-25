@@ -17,7 +17,11 @@ const ALLOWED: &[(&str, &str)] = &[
     ("pa-runtime", "Entitlements itself, Notifier"),
     ("pa-ffi", "facade: exposes Entitlements to the UI"),
     ("pa-frb", "facade: exposes Entitlements to the UI"),
-    ("pa-sync", "SyncBackend (cloud_sync)"),
+    (
+        "pa-sync",
+        "SyncBackend (cloud_sync), the remote away from home (remote_control, SUB-039): \
+         lan/service/away.rs only, the remote at home never asks",
+    ),
     ("pa-remote", "RemoteAccess (remote_relay, SUB-006)"),
     ("pa-metadata", "ApiKeySource (provider_quota)"),
     ("pa-update", "beta_channel"),

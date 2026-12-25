@@ -14,6 +14,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -344,7 +345,7 @@ void main() {
         Section.settings,
         (t, l) async {
           await openSetting(t, l.addSourceTitle);
-          await _tap(t, find.text(l.sourcesTypeSmb));
+          await pickSourceKind(t, SourceType.smb);
         },
       ),
       'devices': (

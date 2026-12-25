@@ -374,8 +374,13 @@ class FamilyJoinOffer extends StatefulWidget {
     this.gapAfter = 0,
     this.onJoined,
     this.onLater,
+    this.main = false,
     this.poll = const Duration(seconds: 3),
   });
+
+  /// The main action of its page: white. On Home and on the first page the
+  /// white one is the film's or «Start» (DSN-054).
+  final bool main;
 
   /// Space under the card while it shows.
   final double gapAfter;
@@ -593,7 +598,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     key: ValueKey('family-join-${f.familyId}'),
     label: context.l10n.familyJoinOfferAction,
     icon: Icons.group_add,
-    primary: _families.length == 1,
+    primary: widget.main && _families.length == 1,
     onPressed: () => unawaited(_join(f)),
   );
 

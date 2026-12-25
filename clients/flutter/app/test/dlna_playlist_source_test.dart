@@ -161,15 +161,11 @@ void main() {
   ) async {
     final manager = await _open(tester);
     expect(find.text('Living-room NAS'), findsOneWidget);
-    expect(find.text('${en.sourcesTypeDlna} · 192.168.1.20'), findsOneWidget);
+    expect(find.text('DLNA · 192.168.1.20'), findsOneWidget);
     await tester.tap(find.text('Living-room NAS'));
-    await settle(tester, 4);
-    // No login fields: DLNA is open to the home network.
-    expect(find.byKey(const ValueKey('source-user')), findsNothing);
-    expect(find.byKey(const ValueKey('source-password')), findsNothing);
-    expect(find.byKey(const ValueKey('source-sync')), findsNothing);
-    expect(find.text(en.sourcesDlnaNote), findsOneWidget);
-    await _submit(tester);
+    await settle(tester, 8);
+    // Open to the home network: one press adds it, nothing is asked
+    // (DSN-054).
     final d = manager.drafts.single;
     expect(d.type, SourceType.dlna);
     expect(d.name, 'Living-room NAS');
@@ -181,8 +177,7 @@ void main() {
 
   testWidgets('an M3U playlist is added by link', (tester) async {
     final manager = await _open(tester);
-    await showClear(tester, find.text(en.sourcesTypePlaylist));
-    await tester.tap(find.text(en.sourcesTypePlaylist));
+    await pickSourceKind(tester, SourceType.playlist);
     await settle(tester, 4);
     expect(find.text(en.sourcesPlaylistAddress), findsOneWidget);
     expect(find.byKey(const ValueKey('source-playlist-pick')), findsOneWidget);

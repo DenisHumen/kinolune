@@ -19,6 +19,7 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
+import '../widgets/form_window.dart';
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
 class KinoluneSourceForm extends StatefulWidget {
@@ -178,150 +179,96 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final server = _server;
     final blocked = server != null && _plainHttp(server) && !_plainHttpOk;
-    const gap = SizedBox(height: 12);
-    final title = _editing
-        ? l.sourcesEditTitle
-        : '${l.addSourceTitle}: ${sourceTypeLabel(l, SourceType.kinolune)}';
-
-    final fields = <Widget>[
-      TextField(
-        key: const ValueKey('kinolune-address'),
-        controller: _address,
-        enabled: !_busy,
-        keyboardType: TextInputType.url,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: l.sourcesFormUrl,
-          hintText: l.sourcesKinoluneAddressHint,
-        ),
-        onChanged: (_) {
-          if (_server != null) setState(() => _server = null);
-        },
-        onSubmitted: (_) => _busy ? null : _connect(),
+    return FormWindow(
+      title: _editing
+          ? l.sourcesEditTitle
+          : widget.found?.name ?? sourceTypeLabel(l, SourceType.kinolune),
+      place: server == null,
+      // From the sign-in back to the address.
+      onBack: server != null && widget.found == null
+          ? () => setState(() {
+              _server = null;
+              _error = null;
+            })
+          : widget.onBack,
+      locked: _busy,
+      main: FormAction(
+        key: const ValueKey('kinolune-submit'),
+        icon: server == null
+            ? Icons.arrow_forward_rounded
+            : Icons.login_rounded,
+        busy: _busy,
+        onPressed: blocked ? null : (server == null ? _connect : _signIn),
+        label: server == null
+            ? l.sourcesKinoluneConnect
+            : l.sourcesJellyfinSignIn,
       ),
-      if (server != null) ...[
-        gap,
-        Text(
-          l.sourcesKinoluneFound(server.version),
-          key: const ValueKey('kinolune-found'),
-          style: theme.textTheme.titleSmall,
-        ),
-        const SizedBox(height: 8),
-        if (server.fingerprint case final fp?) ...[
-          Text(l.sourcesKinoluneFingerprint, style: theme.textTheme.labelLarge),
-          SelectableText(
-            fp,
-            key: const ValueKey('kinolune-fingerprint'),
-            style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l.sourcesKinoluneFingerprintHow,
-            style: theme.textTheme.bodySmall,
-          ),
-        ] else
-          PlainHttpWarning(
-            key: const ValueKey('kinolune-plain-http'),
-            acknowledged: _plainHttpOk,
-            enabled: !_busy,
-            onChanged: (v) => setState(() => _plainHttpOk = v),
-          ),
-        gap,
-        TextField(
-          key: const ValueKey('kinolune-user'),
-          controller: _user,
-          enabled: !_busy,
-          autocorrect: false,
-          decoration: InputDecoration(labelText: l.addSourceUsername),
-        ),
-        gap,
-        TextField(
-          key: const ValueKey('kinolune-password'),
-          controller: _password,
-          enabled: !_busy,
-          obscureText: true,
-          decoration: InputDecoration(labelText: l.addSourcePassword),
-          onSubmitted: (_) => _busy || blocked ? null : _signIn(),
-        ),
-        const SizedBox(height: 8),
-        Text(l.sourcesKinoluneTokenNote, style: theme.textTheme.bodySmall),
-        gap,
-        TextField(
-          key: const ValueKey('kinolune-name'),
-          controller: _name,
-          enabled: !_busy,
-          decoration: InputDecoration(labelText: l.addSourceDisplayName),
-        ),
-      ],
-      if (_error case final e?) ...[
-        gap,
-        SourceErrorView(code: e.code, detail: e.detail),
-      ],
-    ];
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            widget.onBack == null ? 24 : 8,
-            20,
-            24,
-            8,
-          ),
-          child: Row(
-            children: [
-              if (widget.onBack != null)
-                IconButton(
-                  tooltip: l.commonBack,
-                  onPressed: _busy ? null : widget.onBack,
-                  icon: const BackButtonIcon(),
-                ),
-              Expanded(
-                child: Text(title, style: theme.textTheme.headlineSmall),
-              ),
-            ],
-          ),
+        KField(
+          fieldKey: const ValueKey('kinolune-address'),
+          label: l.sourcesFormUrl,
+          controller: _address,
+          enabled: !_busy,
+          keyboardType: TextInputType.url,
+          hint: l.sourcesKinoluneAddressHint,
+          onChanged: (_) {
+            if (_server != null) setState(() => _server = null);
+          },
+          onSubmitted: (_) => _busy ? null : _connect(),
         ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: fields,
+        if (server != null) ...[
+          FormNote(
+            l.sourcesKinoluneFound(server.version),
+            key: const ValueKey('kinolune-found'),
+            icon: Icons.check_circle_outline_rounded,
+            gap: 10,
+          ),
+          if (server.fingerprint case final fp?)
+            Fingerprint(
+              fp,
+              textKey: const ValueKey('kinolune-fingerprint'),
+              title: l.sourcesKinoluneFingerprint,
+              how: l.sourcesKinoluneFingerprintHow,
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: PlainHttpWarning(
+                key: const ValueKey('kinolune-plain-http'),
+                acknowledged: _plainHttpOk,
+                enabled: !_busy,
+                onChanged: (v) => setState(() => _plainHttpOk = v),
+              ),
             ),
+          KField(
+            fieldKey: const ValueKey('kinolune-user'),
+            label: l.addSourceUsername,
+            controller: _user,
+            enabled: !_busy,
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(l.commonCancel),
-              ),
-              FilledButton(
-                key: const ValueKey('kinolune-submit'),
-                onPressed: _busy || blocked
-                    ? null
-                    : (server == null ? _connect : _signIn),
-                child: Text(
-                  server == null
-                      ? l.sourcesKinoluneConnect
-                      : l.sourcesJellyfinSignIn,
-                ),
-              ),
-            ],
+          KField(
+            fieldKey: const ValueKey('kinolune-password'),
+            label: l.addSourcePassword,
+            controller: _password,
+            enabled: !_busy,
+            secret: true,
+            help: l.sourcesKinoluneTokenNote,
+            onSubmitted: (_) => _busy || blocked ? null : _signIn(),
           ),
-        ),
+        ],
+        if (_error case final e?)
+          FormTrouble(
+            child: SourceErrorView(code: e.code, detail: e.detail),
+          ),
+        if (server != null)
+          KField(
+            fieldKey: const ValueKey('kinolune-name'),
+            label: l.addSourceDisplayName,
+            controller: _name,
+            enabled: !_busy,
+          ),
       ],
     );
   }

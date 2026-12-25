@@ -12,11 +12,10 @@ import 'package:pa_design/pa_design.dart'
         PaDrop,
         PaFoldPane,
         PaFoldSide,
-        PaGlass,
         PaGlassDrops,
-        PaGlassLevel,
         PaGlassSettings,
         PaMoonRing,
+        PaMotion,
         PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
@@ -37,6 +36,7 @@ import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
 import '../ui/focus_button.dart';
+import '../ui/focus_look.dart';
 import '../ui/player_glyphs.dart';
 import '../ui/scrubber.dart';
 import '../ui/tokens.dart';
@@ -47,6 +47,7 @@ import 'osd_panels.dart';
 import 'player_bar.dart';
 import 'player_bar_strings.dart';
 import 'player_light.dart';
+import 'player_prompts.dart';
 import 'player_unavailable.dart';
 import 'progress_reporter.dart';
 import 'screen_brightness.dart';
@@ -481,7 +482,19 @@ class PlayerScreenState extends State<PlayerScreen>
   SkipSegment? _autoSegment;
   Duration _autoEntry = Duration.zero;
   final Set<SkipSegment> _autoSkipped = {};
+
   final FocusNode _skipFocus = FocusNode(debugLabel: 'player-skip');
+
+  /// Round the buttons of the Up Next card and of «Вы ещё смотрите?»: a
+  /// remote moves inside them.
+  final FocusNode _upNextFocus = _promptGroup('player-up-next');
+  final FocusNode _askFocus = _promptGroup('player-still-watching');
+
+  static FocusNode _promptGroup(String label) =>
+      FocusNode(debugLabel: label, canRequestFocus: false, skipTraversal: true);
+
+  /// The words of an error are on the screen.
+  bool _failed = false;
 
   bool get _isDesktop =>
       !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
@@ -564,6 +577,8 @@ class PlayerScreenState extends State<PlayerScreen>
     engine.state.addListener(_onEngine);
     _startFilmHaptics();
     osd.addListener(_onOsd);
+    upNext.addListener(_onUpNext);
+    sleepTimer.addListener(_onAsking);
     widget.subtitleSettings?.addListener(_onSubtitleSettings);
     _applySubtitleRendering();
     widget.audioProcessing?.addListener(_applyAudioProcessing);
@@ -1003,7 +1018,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Where panels open on this screen (UI-014).
   OsdPanelPlacement panelPlacement(Size size) {
-    if (widget.tvLayout) return OsdPanelPlacement.top;
+    if (widget.tvLayout) return OsdPanelPlacement.corner;
     return size.shortestSide < 600
         ? OsdPanelPlacement.bottom
         : OsdPanelPlacement.side;
@@ -1236,7 +1251,12 @@ class PlayerScreenState extends State<PlayerScreen>
 
   void _onEngine() {
     final s = engine.state.value;
-    osd.playing = s.playing;
+    // An error does not go away with the controls: their timer stands still,
+    // whatever the engine says about playing.
+    final failed = playbackError != null;
+    osd.playing = s.playing && !failed;
+    if (_failed && !failed) _focusAfterFrame();
+    _failed = failed;
     _syncFilmHaptics();
     _syncSystem(s);
     if (!_subtitlesLoaded && s.duration > Duration.zero) {
@@ -1257,7 +1277,7 @@ class PlayerScreenState extends State<PlayerScreen>
       widget.onFinished?.call();
     }
     _sleepProgress(s, ended);
-    if (_brokeOff(s)) {
+    if (failed && !ended) {
       upNext.hide();
       return;
     }
@@ -1479,13 +1499,94 @@ class PlayerScreenState extends State<PlayerScreen>
     // Focus elsewhere on the screen (the Twitch chat input beside the video)
     // stays where the user put it.
     if (!_focusIsOurs(primary)) return;
+    // The buttons of an error and of a question do not go with the controls.
+    if (playbackError != null || _upNextFocus.hasFocus || _askFocus.hasFocus) {
+      return;
+    }
     if (!osd.visible) {
       // Never keep focus on invisible buttons.
+      if (_focusCard()) return;
       if (primary != _rootFocus) _rootFocus.requestFocus();
     } else if (osd.panel == OsdPanel.none &&
         (primary == _rootFocus || primary == null)) {
-      _scrubberFocus.requestFocus();
+      if (!_focusCard()) _scrubberFocus.requestFocus();
     }
+  }
+
+  /// A remote stands on the Up Next card while it is there.
+  bool _focusCard() {
+    if (!widget.tvLayout || !upNext.visible || osd.panel != OsdPanel.none) {
+      return false;
+    }
+    final first = _upNextFocus.traversalDescendants.firstOrNull;
+    first?.requestFocus();
+    return first != null;
+  }
+
+  void _onUpNext() {
+    if (!upNext.visible && _upNextFocus.hasFocus) _focusAfterFrame();
+  }
+
+  void _onAsking() {
+    if (!sleepTimer.asking && _askFocus.hasFocus) _focusAfterFrame();
+  }
+
+  /// The button that had the focus is going: the player gets it back.
+  void _focusAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _closing || playbackError != null) return;
+      if (!_focusIsOurs(FocusManager.instance.primaryFocus)) return;
+      if (_focusCard()) return;
+      (osd.visible ? _scrubberFocus : _rootFocus).requestFocus();
+    });
+  }
+
+  /// A key while the focus is on a button of [group] (the Up Next card, «Вы
+  /// ещё смотрите?»): the arrows move among its buttons, OK presses the one
+  /// that is lit. Null: not a key of these. [below] goes on from the lowest
+  /// button down.
+  KeyEventResult? _promptKey(
+    FocusNode group,
+    KeyEvent e, {
+    VoidCallback? below,
+  }) {
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.gameButtonA) {
+      // Ignored here: the button itself answers. A held key says it once.
+      return e is KeyRepeatEvent
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+    final buttons = group.traversalDescendants.toList();
+    final at = buttons.indexWhere((n) => n.hasFocus);
+    if (at < 0) return null;
+    if (k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight) {
+      final to = at + (k == LogicalKeyboardKey.arrowLeft ? -1 : 1);
+      if (to >= 0 && to < buttons.length) buttons[to].requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+      final here = buttons[at].rect;
+      final up = k == LogicalKeyboardKey.arrowUp;
+      final line = [
+        for (final b in buttons)
+          if (up
+              ? b.rect.bottom <= here.top + 1
+              : b.rect.top >= here.bottom - 1)
+            b,
+      ];
+      if (line.isNotEmpty) {
+        (up ? line.last : line.first).requestFocus();
+      } else if (!up) {
+        below?.call();
+      }
+      return KeyEventResult.handled;
+    }
+    return null;
   }
 
   /// [primary] is the player's or nobody's: the player itself, a node
@@ -1508,7 +1609,6 @@ class PlayerScreenState extends State<PlayerScreen>
   /// field beside it (the Twitch chat input), so the player's keys work
   /// again (BUG-066).
   void _onPointerDown(PointerDownEvent _) {
-    _byKeys.value = false;
     sleepTimer.userInput();
     if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
   }
@@ -1524,10 +1624,11 @@ class PlayerScreenState extends State<PlayerScreen>
     barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
+    _upNextFocus.dispose();
+    _askFocus.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
-    _byKeys.dispose();
     _playFocus.dispose();
     super.dispose();
   }
@@ -1542,6 +1643,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_counted) PlayerScreen._countOpen(-1);
     WidgetsBinding.instance.removeObserver(this);
     engine.state.removeListener(_onEngine);
+    sleepTimer.removeListener(_onAsking);
     sleepTimer.detach(this);
     if (_ownSleepTimer) sleepTimer.dispose();
     _sessionClaim.release();
@@ -1556,6 +1658,7 @@ class PlayerScreenState extends State<PlayerScreen>
     final large = pip.leave();
     unawaited(pip.fullscreen(false));
     osd.removeListener(_onOsd);
+    upNext.removeListener(_onUpNext);
     widget.subtitleSettings?.removeListener(_onSubtitleSettings);
     widget.audioProcessing?.removeListener(_applyAudioProcessing);
     _autoSelectTimer?.cancel();
@@ -1577,13 +1680,14 @@ class PlayerScreenState extends State<PlayerScreen>
     barHeight.dispose();
     now.dispose();
     _skipFocus.dispose();
+    _upNextFocus.dispose();
+    _askFocus.dispose();
     _progress?.close();
     request.trickplay?.dispose();
     upNext.dispose();
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
-    _byKeys.dispose();
     _playFocus.dispose();
     unawaited(_hdr.dispose());
     engine.dispose();
@@ -2096,12 +2200,7 @@ class PlayerScreenState extends State<PlayerScreen>
     return !osd.visible || p == _rootFocus || p == _scrubberFocus;
   }
 
-  /// Whether a key was the last to lead, or a remote: the focus is drawn
-  /// then (DSN-053). The controls the mouse brought up show no frame.
-  late final ValueNotifier<bool> _byKeys = ValueNotifier(widget.tvLayout);
-
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is KeyDownEvent) _byKeys.value = true;
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     // BUG-066: a text field's keys are text; Esc still closes and goes back.
     if (_typing() && e.logicalKey != LogicalKeyboardKey.escape) {
@@ -2113,7 +2212,12 @@ class PlayerScreenState extends State<PlayerScreen>
 
     // PLAY-022: any key answers «Вы ещё смотрите?» (and does nothing
     // else); with the OSD hidden, Select takes «Продлить».
+    // On a TV its two buttons are lit and pressed like all others.
     if (sleepTimer.asking) {
+      if (widget.tvLayout && _askFocus.hasFocus) {
+        final done = _promptKey(_askFocus, e);
+        if (done != null) return done;
+      }
       sleepTimer.stillWatching();
       return KeyEventResult.handled;
     }
@@ -2141,10 +2245,25 @@ class PlayerScreenState extends State<PlayerScreen>
         if (!repeat) upNext.hide();
         return KeyEventResult.handled;
       }
-      if (k == LogicalKeyboardKey.select ||
-          k == LogicalKeyboardKey.enter ||
-          k == LogicalKeyboardKey.numpadEnter ||
-          k == LogicalKeyboardKey.gameButtonA ||
+      if (_upNextFocus.hasFocus) {
+        final done = _promptKey(
+          _upNextFocus,
+          e,
+          below: () {
+            osd.show();
+            (wasVisible ? _playFocus : _scrubberFocus).requestFocus();
+          },
+        );
+        if (done != null) return done;
+      }
+      // A remote that went to the controls presses what is lit there; a
+      // keyboard says «next» from wherever it is.
+      final lit = widget.tvLayout && wasVisible && !_rootFocus.hasPrimaryFocus;
+      if (!lit &&
+              (k == LogicalKeyboardKey.select ||
+                  k == LogicalKeyboardKey.enter ||
+                  k == LogicalKeyboardKey.numpadEnter ||
+                  k == LogicalKeyboardKey.gameButtonA) ||
           k == LogicalKeyboardKey.mediaPlay ||
           k == LogicalKeyboardKey.mediaPlayPause ||
           // BUG-353: as in the media panel of the system.
@@ -2306,6 +2425,13 @@ class PlayerScreenState extends State<PlayerScreen>
         _scrubberFocus.requestFocus();
         return KeyEventResult.handled;
       }
+      // The Up Next card stands above the buttons.
+      if (k == LogicalKeyboardKey.arrowUp &&
+          p != _scrubberFocus &&
+          p != _rootFocus &&
+          _focusCard()) {
+        return KeyEventResult.handled;
+      }
       // DSN-047: the buttons stand above the timeline.
       if (k == LogicalKeyboardKey.arrowUp &&
           (p == _scrubberFocus || p == _rootFocus)) {
@@ -2432,140 +2558,146 @@ class PlayerScreenState extends State<PlayerScreen>
         reduceTransparency: glass?.reduceTransparency ?? false,
         child: Theme(
           data: PaTokens.theme,
-          child: Focus(
-            focusNode: _rootFocus,
-            autofocus: true,
-            onKeyEvent: _onKey,
-            child: Scaffold(
-              backgroundColor: const Color(0xFF000000),
-              body: Listener(
-                // PLAY-022: a click or a tap counts as someone watching.
-                // BUG-066: and takes focus back to the player.
-                onPointerDown: _onPointerDown,
-                // BUG-085: the mouse cursor hides with the OSD and comes back
-                // with it when the mouse moves.
-                child: ListenableBuilder(
-                  listenable: osd,
-                  builder: (context, child) => MouseRegion(
-                    key: const ValueKey('player-cursor'),
-                    onHover: (_) {
-                      _byKeys.value = false;
-                      osd.show();
-                    },
-                    cursor: osd.visible
-                        ? SystemMouseCursors.basic
-                        : SystemMouseCursors.none,
-                    child: child,
-                  ),
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: pip.active,
-                    builder: (context, inPip, _) => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Semantics(
-                          // A mini window has no bar to show (BUG-356).
-                          label: inPip && pip.window
-                              ? null
-                              : PaPlayerStrings.of(context).toggleControls,
-                          onTap: inPip && pip.window ? null : osd.toggle,
-                          child: GestureDetector(
-                            key: const ValueKey('osd-video'),
-                            excludeFromSemantics: true,
-                            behavior: HitTestBehavior.opaque,
-                            onTap: osd.toggle,
-                            onDoubleTapDown: (d) {
-                              _doubleTapAt = d.localPosition;
-                              _doubleTapKind = d.kind;
-                            },
-                            onDoubleTap: _onDoubleTap,
-                            onLongPressStart: (_) => startHold(),
-                            onLongPressEnd: (_) => endHold(),
-                            onLongPressCancel: endHold,
-                            onScaleStart: _onScaleStart,
-                            onScaleUpdate: _onScaleUpdate,
-                            onScaleEnd: _onScaleEnd,
-                            // UI-080: on a half-open iPhone Duo the
-                            // picture is above the fold (left of it), the
-                            // controls are below (right).
-                            child: PaFoldPane(
-                              side: PaFoldSide.first,
-                              child: _ZoomedVideo(state: this),
+          child: PlayerFocusLook(
+            always: widget.tvLayout,
+            child: Focus(
+              focusNode: _rootFocus,
+              autofocus: true,
+              onKeyEvent: _onKey,
+              child: Scaffold(
+                backgroundColor: const Color(0xFF000000),
+                body: Listener(
+                  // PLAY-022: a click or a tap counts as someone watching.
+                  // BUG-066: and takes focus back to the player.
+                  onPointerDown: _onPointerDown,
+                  // BUG-085: the mouse cursor hides with the OSD and comes back
+                  // with it when the mouse moves.
+                  child: ListenableBuilder(
+                    listenable: osd,
+                    builder: (context, child) => MouseRegion(
+                      key: const ValueKey('player-cursor'),
+                      onHover: (_) => osd.show(),
+                      cursor: osd.visible
+                          ? SystemMouseCursors.basic
+                          : SystemMouseCursors.none,
+                      child: child,
+                    ),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: pip.active,
+                      builder: (context, inPip, _) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Semantics(
+                            // A mini window has no bar to show (BUG-356).
+                            label: inPip && pip.window
+                                ? null
+                                : PaPlayerStrings.of(context).toggleControls,
+                            onTap: inPip && pip.window ? null : osd.toggle,
+                            child: GestureDetector(
+                              key: const ValueKey('osd-video'),
+                              excludeFromSemantics: true,
+                              behavior: HitTestBehavior.opaque,
+                              onTap: osd.toggle,
+                              onDoubleTapDown: (d) {
+                                _doubleTapAt = d.localPosition;
+                                _doubleTapKind = d.kind;
+                              },
+                              onDoubleTap: _onDoubleTap,
+                              onLongPressStart: (_) => startHold(),
+                              onLongPressEnd: (_) => endHold(),
+                              onLongPressCancel: endHold,
+                              onScaleStart: _onScaleStart,
+                              onScaleUpdate: _onScaleUpdate,
+                              onScaleEnd: _onScaleEnd,
+                              // UI-080: on a half-open iPhone Duo the
+                              // picture is above the fold (left of it), the
+                              // controls are below (right).
+                              child: PaFoldPane(
+                                side: PaFoldSide.first,
+                                child: _ZoomedVideo(state: this),
+                              ),
                             ),
                           ),
-                        ),
-                        _DimLayer(state: this),
-                        PaFoldPane(
-                          side: PaFoldSide.first,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ValueListenableBuilder<EngineState>(
-                                valueListenable: engine.state,
-                                builder: (context, s, _) => _AboveBar(
-                                  state: this,
-                                  window: window,
-                                  enabled: !inPip,
-                                  builder: (clear) => SubtitleOverlay(
-                                    // Styled ASS and bitmaps are in the video
-                                    // (PLAY-006).
-                                    lines:
-                                        s.subtitleTrack?.isOff == true ||
-                                            s.subtitleRenderer ==
-                                                SubtitleRenderer.engine
-                                        ? const []
-                                        : s.subtitleLines,
-                                    appearance: subtitleAppearance,
-                                    clearBottom: clear,
-                                  ),
-                                ),
-                              ),
-                              _BufferingIndicator(engine: engine),
-                              // In a PiP window: the picture and subtitles only.
-                              if (!inPip || pip.overApp) ...[
-                                ValueListenableBuilder<bool>(
-                                  valueListenable: statsVisible,
-                                  builder: (context, on, _) => on
-                                      ? StatsOverlay(engine: engine, zoom: zoom)
-                                      : const SizedBox.shrink(),
-                                ),
-                                OsdFeedbackPill(feedback: feedback),
-                                HoldSpeedBadge(holding: holding),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (!inPip || pip.overApp)
+                          _DimLayer(state: this),
                           PaFoldPane(
-                            side: PaFoldSide.second,
+                            side: PaFoldSide.first,
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                ListenableBuilder(
-                                  listenable: osd,
-                                  builder: (context, _) => _Osd(
+                                ValueListenableBuilder<EngineState>(
+                                  valueListenable: engine.state,
+                                  builder: (context, s, _) => _AboveBar(
                                     state: this,
-                                    visible: osd.visible,
-                                    panel: osd.panel,
+                                    window: window,
+                                    enabled: !inPip,
+                                    builder: (clear) => SubtitleOverlay(
+                                      // Styled ASS and bitmaps are in the video
+                                      // (PLAY-006).
+                                      lines:
+                                          s.subtitleTrack?.isOff == true ||
+                                              s.subtitleRenderer ==
+                                                  SubtitleRenderer.engine
+                                          ? const []
+                                          : s.subtitleLines,
+                                      appearance: subtitleAppearance,
+                                      clearBottom: clear,
+                                    ),
                                   ),
                                 ),
-                                _SkipButtonLayer(state: this),
-                                ListenableBuilder(
-                                  listenable: Listenable.merge([
-                                    upNext,
-                                    barHeight,
-                                  ]),
-                                  builder: (context, _) => upNext.visible
-                                      ? _UpNextCard(state: this)
-                                      : const SizedBox.shrink(),
-                                ),
-                                _SleepTimerLayer(state: this),
-                                _PlaybackErrorLayer(state: this),
+                                _BufferingIndicator(engine: engine),
+                                // In a PiP window: the picture and subtitles only.
+                                if (!inPip || pip.overApp) ...[
+                                  OsdFeedbackPill(feedback: feedback),
+                                  HoldSpeedBadge(holding: holding),
+                                ],
                               ],
                             ),
-                          )
-                        else if (pip.window)
-                          _MiniWindowControls(state: this),
-                      ],
+                          ),
+                          if (!inPip || pip.overApp)
+                            PaFoldPane(
+                              side: PaFoldSide.second,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  // DSN-054: nothing of the controls stands under
+                                  // the words about a file that does not play.
+                                  _WhenFailed(
+                                    state: this,
+                                    builder: (context, failed) =>
+                                        ListenableBuilder(
+                                          listenable: Listenable.merge([
+                                            osd,
+                                            statsVisible,
+                                          ]),
+                                          builder: (context, _) => _Osd(
+                                            state: this,
+                                            visible: osd.visible && !failed,
+                                            panel: failed
+                                                ? OsdPanel.none
+                                                : osd.panel,
+                                            statsOn: statsVisible.value,
+                                          ),
+                                        ),
+                                  ),
+                                  _SkipButtonLayer(state: this),
+                                  ListenableBuilder(
+                                    listenable: Listenable.merge([
+                                      upNext,
+                                      barHeight,
+                                    ]),
+                                    builder: (context, _) => upNext.visible
+                                        ? _UpNextCard(state: this)
+                                        : const SizedBox.shrink(),
+                                  ),
+                                  _SleepTimerLayer(state: this),
+                                  _PlaybackErrorLayer(state: this),
+                                ],
+                              ),
+                            )
+                          else if (pip.window)
+                            _MiniWindowControls(state: this),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2797,30 +2929,116 @@ class _SkipButtonLayer extends StatelessWidget {
         state.osd,
         state.upNext,
         state.barHeight,
+        state.sleepTimer,
       ]),
       builder: (context, _) {
         final seg = state.skipSegmentOf(state.engine.state.value);
-        // The Up Next card replaces "Skip Credits".
-        if (seg == null || state.upNext.visible) {
+        // The Up Next card replaces "Skip Credits"; one question at a time,
+        // and none beside an error.
+        if (seg == null ||
+            state.upNext.visible ||
+            state.sleepTimer.asking ||
+            state.playbackError != null) {
           return const SizedBox.shrink();
         }
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            SkipSegmentButton(
-              segment: seg,
-              countdown: state.autoSkipCountdown(seg, state.engine.state.value),
-              onSkip: state.skipSegment,
-              compact: _isCompactOsd(MediaQuery.sizeOf(context).width),
-              osdVisible: state.osd.visible,
-              barHeight: state.barHeight.value,
-              focusNode: state._skipFocus,
+        return _PromptPlace(
+          state: state,
+          child: SkipPrompt(
+            key: const ValueKey('osd-skip-segment'),
+            label: skipLabel(
+              seg.kind,
+              PaPlayerStrings.of(context),
+              anime: seg.anime,
             ),
-          ],
+            countdown: state.autoSkipCountdown(seg, state.engine.state.value),
+            total: state.widget.autoSkipDelay.inSeconds,
+            onSkip: state.skipSegment,
+            focusNode: state._skipFocus,
+          ),
         );
       },
     );
   }
+}
+
+/// Where the prompts stand: at the end of the screen, above the controls
+/// while these are shown, low in the corner otherwise.
+class _PromptPlace extends StatelessWidget {
+  const _PromptPlace({
+    required this.state,
+    this.stays = false,
+    required this.child,
+  });
+
+  final PlayerScreenState state;
+
+  /// Above the bar also while the bar is hidden: the mouse on its way to the
+  /// prompt brings the bar, and the prompt must not jump from under it.
+  final bool stays;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = _isCompactOsd(MediaQuery.sizeOf(context).width);
+    return ListenableBuilder(
+      listenable: Listenable.merge([state.osd, state.barHeight]),
+      builder: (context, _) {
+        final up = state.osd.visible || stays;
+        final bar = state.barHeight.value ?? (compact ? 168.0 : 132.0);
+        return SafeArea(
+          child: AnimatedPadding(
+            duration: PaMotion.of(context).duration(PaTokens.osdFade),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              // The title of the film stays free.
+              up ? 84 : 16,
+              compact ? 16 : 40,
+              up ? bar + 14 : 36,
+            ),
+            child: Align(alignment: Alignment.bottomRight, child: child),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Rebuilds when a file stops playing for good, or plays after all; not with
+/// every step of the time.
+class _WhenFailed extends StatefulWidget {
+  const _WhenFailed({required this.state, required this.builder});
+
+  final PlayerScreenState state;
+  final Widget Function(BuildContext context, bool failed) builder;
+
+  @override
+  State<_WhenFailed> createState() => _WhenFailedState();
+}
+
+class _WhenFailedState extends State<_WhenFailed> {
+  late final _engine = widget.state.engine.state;
+  late bool _failed = widget.state.playbackError != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _engine.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _engine.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final failed = widget.state.playbackError != null;
+    if (failed != _failed && mounted) setState(() => _failed = failed);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _failed);
 }
 
 /// Phones upright: the skip button and the Up Next card stand closer to the
@@ -2846,103 +3064,65 @@ class _UpNextCard extends StatelessWidget {
         duration > Duration.zero &&
         duration - credits.end > const Duration(seconds: 5);
     if (item == null) return const SizedBox.shrink();
-    final width = MediaQuery.sizeOf(context).width;
-    final compact = _isCompactOsd(width);
+    final size = MediaQuery.sizeOf(context);
+    final counts = controller.phase == UpNextPhase.countdown;
     final seconds = (controller.remaining.inMilliseconds / 1000).ceil();
-    return Positioned(
-      right: compact ? 16 : 48,
-      // Above the bar also while the bar is hidden: the mouse on its way to
-      // the card brings the bar, and the card must not jump from under it.
-      bottom: switch (state.barHeight.value) {
-        final h? => h + 12,
-        null => compact ? 168 : 132,
-      },
-      child: SafeArea(
-        child: SizedBox(
-          key: const ValueKey('up-next'),
-          width: (width - 32).clamp(0.0, 360.0),
-          // DSN-030: on glass, like the other OSD panels.
-          child: PaGlass(
-            level: PaGlassLevel.regular,
-            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.franchise ? l.upNextFranchise : l.upNext,
-                  style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  item.franchiseTitle ?? item.request.title,
-                  key: const ValueKey('up-next-title'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: PaTokens.text,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (item.franchise &&
-                    item.franchiseTitle != item.request.title) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    item.request.title,
-                    key: const ValueKey('up-next-episode'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: PaTokens.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-                if (controller.phase == UpNextPhase.countdown) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l.upNextIn(seconds),
-                    key: const ValueKey('up-next-countdown'),
-                    style: TextStyle(
-                      color: PaTokens.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      key: const ValueKey('up-next-play'),
-                      onPressed: controller.playNow,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(
-                        credits == null || item.franchise
-                            ? l.playNow
-                            : l.nextEpisode,
-                      ),
-                    ),
-                    if (afterCredits)
-                      TextButton(
-                        key: const ValueKey('up-next-skip-credits'),
-                        onPressed: state.skipOfferedCredits,
-                        child: Text(
-                          skipLabel(SkipKind.credits, l, anime: credits.anime),
-                        ),
-                      ),
-                    TextButton(
-                      key: const ValueKey('up-next-cancel'),
-                      onPressed: controller.hide,
-                      child: Text(l.cancel),
-                    ),
-                  ],
-                ),
-              ],
+    // A phone on its side and a TV have width, not height.
+    final wide = size.height < 640 && size.width >= 600;
+    final picture = item.picture;
+    return _PromptPlace(
+      state: state,
+      // A TV has no pointer on its way to it.
+      stays: !state.widget.tvLayout,
+      child: SizedBox(
+        key: const ValueKey('up-next'),
+        width: math.min(
+          size.width - 32,
+          wide && picture != null ? 560.0 : 360.0,
+        ),
+        child: Focus(
+          focusNode: state._upNextFocus,
+          child: NextPrompt(
+            heading: item.franchise ? l.upNextFranchise : l.upNext,
+            title: item.franchiseTitle ?? item.request.title,
+            // Another title of the franchise: which part of it starts.
+            episode: item.franchise && item.franchiseTitle != item.request.title
+                ? item.request.title
+                : null,
+            countdown: counts ? l.upNextIn(seconds) : null,
+            picture: picture == null ? null : Builder(builder: picture),
+            wide: wide,
+            play: PromptButton(
+              key: const ValueKey('up-next-play'),
+              primary: true,
+              // A remote sees where it is; an open panel keeps it.
+              takesFocus:
+                  state.widget.tvLayout && state.osd.panel == OsdPanel.none,
+              icon: Icons.play_arrow_rounded,
+              label: credits == null || item.franchise
+                  ? l.playNow
+                  : l.nextEpisode,
+              // The ring runs full while the seconds run out.
+              progress: counts && controller.countdown > Duration.zero
+                  ? 1 -
+                        controller.remaining.inMilliseconds /
+                            controller.countdown.inMilliseconds
+                  : null,
+              onPressed: controller.playNow,
             ),
+            others: [
+              if (afterCredits)
+                PromptButton(
+                  key: const ValueKey('up-next-skip-credits'),
+                  label: skipLabel(SkipKind.credits, l, anime: credits.anime),
+                  onPressed: state.skipOfferedCredits,
+                ),
+              PromptButton(
+                key: const ValueKey('up-next-cancel'),
+                label: l.cancel,
+                onPressed: controller.hide,
+              ),
+            ],
           ),
         ),
       ),
@@ -2972,9 +3152,13 @@ class _SleepTimerLayer extends StatelessWidget {
           ),
         ),
         Center(
-          child: StillWatchingPrompt(
-            controller: sleep,
-            onPause: state.stillWatchingPause,
+          child: Focus(
+            focusNode: state._askFocus,
+            child: StillWatchingPrompt(
+              controller: sleep,
+              takesFocus: state.widget.tvLayout,
+              onPause: state.stillWatchingPause,
+            ),
           ),
         ),
       ],
@@ -2997,80 +3181,41 @@ class _PlaybackErrorLayer extends StatelessWidget {
         final error = state.playbackError;
         if (error == null) return const SizedBox.shrink();
         final l = PaPlayerStrings.of(context);
-        final theme = Theme.of(context);
         return ColoredBox(
           key: const ValueKey('player-error'),
-          color: const Color(0xE6000000),
+          color: PaTokens.videoBlack.withValues(alpha: .86),
           child: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          size: 48,
-                          color: PaTokens.text,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          l.playbackErrorTitle(error.code),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: PaTokens.text,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          error.code == PlaybackErrorCode.openFailed &&
-                                  serverHidesName(state.request.uri)
-                              ? l.errorHiddenNameHint
-                              : l.playbackErrorHint(error.code),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: PaTokens.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: [
-                            FilledButton.icon(
-                              key: const ValueKey('player-error-retry'),
-                              autofocus: true,
-                              onPressed: state.retry,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: Text(l.retry),
-                            ),
-                            OutlinedButton.icon(
-                              key: const ValueKey('player-error-back'),
-                              onPressed: state.exit,
-                              icon: const Icon(Icons.arrow_back_rounded),
-                              label: Text(l.back),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        // UI-044: the code and mpv's message only under
-                        // «Подробнее» (and in the report).
-                        _ErrorDetails(
-                          label: l.errorDetails,
-                          details: [
-                            '${l.errorCode}: ${error.code.code}',
-                            if (error.detail.isNotEmpty) error.detail,
-                          ].join('\n'),
-                        ),
-                      ],
-                    ),
-                  ),
+            child: PlayerMessage(
+              icon: Icons.priority_high_rounded,
+              title: l.playbackErrorTitle(error.code),
+              hint:
+                  error.code == PlaybackErrorCode.openFailed &&
+                      serverHidesName(state.request.uri)
+                  ? l.errorHiddenNameHint
+                  : l.playbackErrorHint(error.code),
+              actions: [
+                PromptButton(
+                  key: const ValueKey('player-error-retry'),
+                  primary: true,
+                  icon: Icons.refresh_rounded,
+                  takesFocus: true,
+                  label: l.retry,
+                  onPressed: state.retry,
                 ),
+                PromptButton(
+                  key: const ValueKey('player-error-back'),
+                  label: l.back,
+                  onPressed: state.exit,
+                ),
+              ],
+              // UI-044: the code and mpv's message only under
+              // «Подробнее» (and in the report).
+              below: _ErrorDetails(
+                label: l.errorDetails,
+                details: [
+                  '${l.errorCode}: ${error.code.code}',
+                  if (error.detail.isNotEmpty) error.detail,
+                ].join('\n'),
               ),
             ),
           ),
@@ -3149,11 +3294,19 @@ class _BufferingIndicator extends StatelessWidget {
 }
 
 class _Osd extends StatelessWidget {
-  const _Osd({required this.state, required this.visible, required this.panel});
+  const _Osd({
+    required this.state,
+    required this.visible,
+    required this.panel,
+    required this.statsOn,
+  });
 
   final PlayerScreenState state;
   final bool visible;
   final OsdPanel panel;
+
+  /// The live statistics are shown.
+  final bool statsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -3231,8 +3384,13 @@ class _Osd extends StatelessWidget {
             ),
           ),
         ),
-        // A TV panel across the top covers the title bar.
-        if (placement != OsdPanelPlacement.top || panel == OsdPanel.none)
+        // Over the shade, under the controls: their first lines were dimmed
+        // together with the picture. A panel of a TV stands in their place.
+        if (statsOn &&
+            (placement != OsdPanelPlacement.corner || panel == OsdPanel.none))
+          StatsOverlay(engine: engine, zoom: state.zoom),
+        // A tall TV panel reaches the title bar.
+        if (placement != OsdPanelPlacement.corner || panel == OsdPanel.none)
           Positioned(
             left: compact ? 12 : 24,
             right: compact ? 12 : 24,
@@ -3286,10 +3444,18 @@ class _Osd extends StatelessWidget {
                             ),
                           ),
                         ),
-                        for (final w
-                            in state.widget.osdActions?.call(context) ??
-                                const <Widget>[])
-                          _FadeWith(visible: visible, duration: fade, child: w),
+                        // The app's own buttons on one drop; a phone has
+                        // them in a row of their own, under the title.
+                        if (!compact)
+                          if (state.widget.osdActions case final own?)
+                            _OnDrop(
+                              visible: visible,
+                              duration: fade,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: own(context),
+                              ),
+                            ),
                         if (compact && state.widget.osdActions == null)
                           _OnDrop(
                             visible: visible,
@@ -3298,14 +3464,19 @@ class _Osd extends StatelessWidget {
                           ),
                       ],
                     ),
-                    // The app's own buttons fill the title row.
                     if (compact && state.widget.osdActions != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: _OnDrop(
                           visible: visible,
                           duration: fade,
-                          child: _MoreButtons(state: state, layout: layout),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ...?state.widget.osdActions?.call(context),
+                              _MoreButtons(state: state, layout: layout),
+                            ],
+                          ),
                         ),
                       ),
                   ],
@@ -3353,7 +3524,7 @@ class _Osd extends StatelessWidget {
                 alignment: switch (placement) {
                   OsdPanelPlacement.side => Alignment.bottomRight,
                   OsdPanelPlacement.bottom => Alignment.bottomCenter,
-                  OsdPanelPlacement.top => Alignment.topCenter,
+                  OsdPanelPlacement.corner => Alignment.bottomLeft,
                 },
                 child: OsdSidePanel(
                   panel: panel,
@@ -3674,10 +3845,7 @@ class _BottomBar extends StatelessWidget {
                           horizontal: phone ? 8 : 4,
                         ),
                         child: ListenableBuilder(
-                          listenable: Listenable.merge([
-                            state.barHeight,
-                            state._byKeys,
-                          ]),
+                          listenable: state.barHeight,
                           builder: (context, _) => Scrubber(
                             key: const ValueKey('osd-scrubber'),
                             inline: true,
@@ -3691,7 +3859,7 @@ class _BottomBar extends StatelessWidget {
                                           .bottom +
                                       8,
                             focusNode: state._scrubberFocus,
-                            showFocus: state._byKeys.value,
+                            showFocus: PlayerFocusLook.of(context),
                             position: s.position,
                             duration: s.duration,
                             buffer: s.buffer,

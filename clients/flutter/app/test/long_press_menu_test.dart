@@ -241,11 +241,9 @@ void main() {
           'play',
           'favorite',
           'details',
-          'copyLink',
           'markWatched',
           'playlist',
-          'download',
-          'editMetadata',
+          'more',
         ]) {
           expect(_key('item-menu-$a'), findsOneWidget, reason: a);
         }
@@ -256,7 +254,10 @@ void main() {
           ),
           findsOneWidget,
         );
+        // DSN-054: the rare ones a level below.
+        await openMenuMore(t);
         expect(find.text(l.commonFixMatch), findsOneWidget);
+        expect(_key('item-menu-copyLink'), findsOneWidget);
         // No removal while the library cannot delete.
         expect(_key('item-menu-deleteDownload'), findsNothing);
         expect(
@@ -607,7 +608,7 @@ void main() {
     expect(_menuOpen(), isTrue);
     final preview = _key('long-press-menu-preview');
     expect(
-      find.descendant(of: preview, matching: find.byType(LiveBadge)),
+      find.descendant(of: preview, matching: find.byType(LiveMark)),
       findsOneWidget,
     );
     expect(

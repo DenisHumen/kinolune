@@ -14,13 +14,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
+import 'package:kinolune/screens/music/music_pages.dart'
+    show AlbumScreen, ArtistScreen;
 import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/screens/show_detail_screen.dart';
+import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen;
 
 import 'test_app.dart';
 
@@ -57,6 +63,19 @@ Future<bool> _openOptions(WidgetTester t) async {
   return true;
 }
 
+/// Taps the control with [key], scrolled into sight first: a tap beside the
+/// screen is only a warning, and the page behind it would never be checked.
+Future<void> _tapKey(WidgetTester t, String key) async {
+  final f = find.byKey(ValueKey(key));
+  await bringIntoView(t, f);
+  await settle(t, 3);
+  await t.tap(f);
+  await settle(t, 10);
+}
+
+/// The flow has reached the page it is about.
+void _on(Type page) => expect(find.byType(page), findsOneWidget);
+
 final _flows = <String, (Section, _Step?)>{
   'home': (Section.home, null),
   'movies': (Section.movies, null),
@@ -92,7 +111,13 @@ final _flows = <String, (Section, _Step?)>{
       await settle(t, 6);
     },
   ),
-  'movie-detail': (Section.movies, (t, _) => _tap(t, 'The Quiet Orbit')),
+  'movie-detail': (
+    Section.movies,
+    (t, _) async {
+      await _tap(t, 'The Quiet Orbit');
+      _on(MovieDetailScreen);
+    },
+  ),
   // UI-009: cast, extras, collection and technical info below the hero.
   'movie-detail-sections': (
     Section.movies,
@@ -112,7 +137,13 @@ final _flows = <String, (Section, _Step?)>{
     },
   ),
   'shows': (Section.shows, null),
-  'show-detail': (Section.shows, (t, _) => _tap(t, 'Moonlit Bureau')),
+  'show-detail': (
+    Section.shows,
+    (t, _) async {
+      await _tap(t, 'Moonlit Bureau');
+      _on(ShowDetailScreen);
+    },
+  ),
   // UI-010: the episode order menu and the AniDB order of a show.
   'show-detail-order': (
     Section.shows,
@@ -143,34 +174,36 @@ final _flows = <String, (Section, _Step?)>{
     },
   ),
   'music': (Section.music, null),
-  'album': (Section.music, (t, _) => _tap(t, 'Nocturne Avenue')),
+  'album': (
+    Section.music,
+    (t, _) async {
+      await _tap(t, 'Nocturne Avenue');
+      _on(AlbumScreen);
+    },
+  ),
   // MUS-004: the Library with the chips, a track list and an artist page.
   'music-library': (
     Section.music,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
-      await settle(t, 6);
-      await t.tap(find.byKey(const ValueKey('music-chip-hiRes')));
-      await settle(t, 6);
+      await _tapKey(t, 'music-section-albums');
+      await _tapKey(t, 'music-filters');
+      await _tapKey(t, 'music-chip-hiRes');
     },
   ),
   'music-tracks': (
     Section.music,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
-      await settle(t, 6);
-      await t.tap(find.byKey(const ValueKey('music-section-tracks')));
-      await settle(t, 6);
+      await _tapKey(t, 'music-section-albums');
+      await _tapKey(t, 'music-section-tracks');
     },
   ),
   'music-artist': (
     Section.music,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('music-tab-library')));
-      await settle(t, 6);
-      await t.tap(find.byKey(const ValueKey('music-section-artists')));
-      await settle(t, 6);
+      await _tapKey(t, 'music-section-albums');
+      await _tapKey(t, 'music-section-artists');
       await _tap(t, 'Mara Quill');
+      _on(ArtistScreen);
     },
   ),
   'search': (
@@ -205,6 +238,7 @@ final _flows = <String, (Section, _Step?)>{
       await _tap(t, 'The Quiet Orbit');
       await t.tap(find.byIcon(Icons.play_arrow_rounded).first);
       await settle(t, 10);
+      _on(PlayerScreen);
     },
   ),
   // TWI-013: the Streams section (fake Helix, made-up channels).
@@ -212,32 +246,29 @@ final _flows = <String, (Section, _Step?)>{
   'twitch-channels': (
     Section.twitch,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('twitch-tab-channels')));
-      await settle(t, 6);
+      await _tapKey(t, 'twitch-tab-channels');
     },
   ),
   'twitch-channel': (
     Section.twitch,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('twitch-favorite-pixelheron')));
-      await settle(t, 10);
+      await _tapKey(t, 'twitch-favorite-pixelheron');
+      _on(TwitchChannelScreen);
     },
   ),
   // TWI-034: Browse and a category page.
   'twitch-browse': (
     Section.twitch,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('twitch-tab-browse')));
-      await settle(t, 6);
+      await _tapKey(t, 'twitch-tab-browse');
     },
   ),
   'twitch-category': (
     Section.twitch,
     (t, _) async {
-      await t.tap(find.byKey(const ValueKey('twitch-tab-browse')));
-      await settle(t, 6);
-      await t.tap(find.byKey(const ValueKey('twitch-top-category-501')));
-      await settle(t, 10);
+      await _tapKey(t, 'twitch-tab-browse');
+      await _tapKey(t, 'twitch-top-category-501');
+      _on(TwitchCategoryScreen);
     },
   ),
   'twitch-search': (
@@ -246,8 +277,7 @@ final _flows = <String, (Section, _Step?)>{
       // The tab pills scroll sideways: longer labels push it off a phone.
       await bringIntoView(t, find.byKey(const ValueKey('twitch-tab-search')));
       await settle(t, 2);
-      await t.tap(find.byKey(const ValueKey('twitch-tab-search')));
-      await settle(t, 6);
+      await _tapKey(t, 'twitch-tab-search');
       await t.enterText(
         find.byKey(const ValueKey('twitch-search-field')),
         'nova',
@@ -269,7 +299,7 @@ final _flows = <String, (Section, _Step?)>{
     (t, l) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, l.addSourceTitle);
-      await _tap(t, l.sourcesTypeSmb);
+      await pickSourceKind(t, SourceType.smb);
     },
   ),
   'sources': (
@@ -303,6 +333,8 @@ final _flows = <String, (Section, _Step?)>{
       await _openFileBrowser(t, l);
       await t.tap(find.byKey(const ValueKey('browser-entry-Home Videos')));
       await settle(t, 6);
+      await t.tap(find.byKey(const ValueKey('browser-sort')));
+      await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('browser-file-names')));
       await settle(t, 6);
     },
@@ -319,7 +351,8 @@ final _flows = <String, (Section, _Step?)>{
       await _tap(t, l.devicesShowCode);
     },
   ),
-  // PLAY-007: Settings → Subtitle style with the custom controls shown.
+  // PLAY-007: Settings → Subtitle style with a look of its own chosen, so
+  // every row below the ready looks is there (DSN-054).
   'subtitles': (
     Section.settings,
     (t, l) async {
@@ -328,9 +361,11 @@ final _flows = <String, (Section, _Step?)>{
       await settle(t, 4);
       await t.tap(find.text(l.subtitlesStyleTitle).last);
       await settle(t, 10);
-      await showClear(t, find.text(l.subtitlesSystemStyle).last);
+      final look = find.byKey(const ValueKey('subtitles-look-1'));
+      await showClear(t, look);
       await settle(t, 4);
-      await _tap(t, l.subtitlesSystemStyle);
+      await t.tap(look);
+      await settle(t, 6);
     },
   ),
   'about': (
@@ -342,8 +377,8 @@ final _flows = <String, (Section, _Step?)>{
       await _tap(t, l.settingsAboutApp('Kinolune'));
     },
   ),
-  // UI-016: the lower Settings sections (Storage, Privacy) and About's
-  // licences, LGPL libraries and attributions.
+  // UI-016: the lower Settings sections (Storage, Privacy) and the
+  // licences page of About with the LGPL libraries (DSN-054).
   'settings-storage': (
     Section.settings,
     (t, l) async {
@@ -360,8 +395,12 @@ final _flows = <String, (Section, _Step?)>{
       await showClear(t, find.text(l.settingsAboutApp('Kinolune')));
       await settle(t, 4);
       await _tap(t, l.settingsAboutApp('Kinolune'));
-      await showClear(t, find.text(l.aboutNativeTitle));
+      final row = find.byKey(const ValueKey('about-licences'));
+      await showClear(t, row);
       await settle(t, 4);
+      await t.tap(row);
+      await settle(t, 10);
+      expect(find.text(l.aboutNativeTitle), findsOneWidget);
     },
   ),
 };

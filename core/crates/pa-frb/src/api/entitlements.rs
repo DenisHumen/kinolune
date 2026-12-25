@@ -12,12 +12,22 @@
 use std::sync::{Arc, OnceLock};
 
 use flutter_rust_bridge::frb;
-use pa_runtime::{EntitlementService, Feature, Granted, LocalFree};
+use pa_runtime::{EntitlementService, Entitlements, Feature, Granted, LocalFree};
 
 /// The app's one decision point.
 pub(crate) fn service() -> &'static EntitlementService {
     static SERVICE: OnceLock<EntitlementService> = OnceLock::new();
     SERVICE.get_or_init(EntitlementService::local_free)
+}
+
+/// The app's answer for the parts of the core that ask it themselves.
+#[frb(ignore)]
+pub(crate) struct AppEntitlements;
+
+impl Entitlements for AppEntitlements {
+    fn allows(&self, feature: Feature) -> bool {
+        service().allows(feature)
+    }
 }
 
 fn names(features: &[Feature]) -> Vec<String> {

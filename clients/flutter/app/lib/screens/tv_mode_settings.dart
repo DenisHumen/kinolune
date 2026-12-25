@@ -22,7 +22,6 @@ class TvModeSettingsSection extends StatelessWidget {
         key: const ValueKey('settings-section-tv-mode'),
         icon: Icons.tv_rounded,
         title: l.tvModeTitle,
-        subtitle: l.tvModeSubtitle,
         children: [
           SettingsTile(
             key: const ValueKey('settings-tv-mode'),

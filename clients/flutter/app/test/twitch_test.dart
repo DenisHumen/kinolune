@@ -341,11 +341,9 @@ void main() {
       await services.setShowTwitch(true);
       await t.pumpWidget(testApp(services, section: Section.twitch));
       await settle(t);
-      expect(
-        find.byKey(const ValueKey('twitch-favorites-empty')),
-        findsOneWidget,
-      );
+      // One page of the moon: what works without an account, and «Search».
       expect(find.byKey(const ValueKey('twitch-sign-in-hint')), findsOneWidget);
+      expect(find.byKey(const ValueKey('twitch-home-sign-in')), findsNothing);
       expect(find.byKey(const ValueKey('twitch-sign-in-button')), findsNothing);
 
       await _tap(t, find.byKey(const ValueKey('twitch-tab-search')));
@@ -506,6 +504,7 @@ void main() {
       expect(y['bytelantern']! < y['lunaforge']!, isTrue);
       expect(y['novamarsh']! < y['pixelheron']!, isTrue);
       // Filter: live only hides the offline QuietKettle.
+      await _tap(t, find.byKey(const ValueKey('twitch-filter')));
       await _tap(t, find.byKey(const ValueKey('twitch-filter-live')));
       expect(
         find.byKey(const ValueKey('twitch-channel-quietkettle')),
@@ -516,6 +515,7 @@ void main() {
         findsOneWidget,
       );
       // Pinning moves a channel to the top.
+      await _tap(t, find.byKey(const ValueKey('twitch-filter')));
       await _tap(t, find.byKey(const ValueKey('twitch-filter-all')));
       await _tap(t, find.byKey(const ValueKey('twitch-pin-pixelheron')));
       expect(
@@ -566,6 +566,7 @@ void main() {
       await t.pumpWidget(testApp(services, section: Section.twitch));
       await settle(t);
       await _tap(t, find.byKey(const ValueKey('twitch-tab-channels')));
+      await _tap(t, find.byKey(const ValueKey('twitch-channels-list')));
       await _tap(t, find.byKey(const ValueKey('twitch-channels-following')));
       expect(
         find.byKey(const ValueKey('twitch-channel-embertide')),

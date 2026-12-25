@@ -664,23 +664,40 @@ class _SnapPhysics extends ScrollPhysics {
 }
 
 /// The season tabs of the show page (DSN-030): one matte capsule with a
-/// tab per season; many seasons wrap onto more lines of the same panel.
+/// tab per season; many seasons wrap onto more lines of the same panel, on a
+/// phone they are one line that slides under the finger (DSN-054).
 /// DSN-039: the selected season is the liquid bubble of [LiquidTabs].
 class SeasonTabs extends StatelessWidget {
-  const SeasonTabs({super.key, required this.children});
+  const SeasonTabs({super.key, required this.children, this.scroll = false});
   final List<LiquidTab> children;
 
+  /// One line that scrolls; [LiquidTabs] keeps the chosen season in sight.
+  final bool scroll;
+
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: LiquidTabs(
+  Widget build(BuildContext context) {
+    final tabs = LiquidTabs(
       glassKey: const ValueKey('season-tabs'),
       tone: LiquidTone.art,
-      wrap: true,
+      wrap: !scroll,
       matte: true,
       children: children,
-    ),
-  );
+    );
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      // As wide as its tabs where it may be: the count and «Все серии» stand
+      // on the same line.
+      widthFactor: 1,
+      heightFactor: 1,
+      child: scroll
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: tabs,
+            )
+          : tabs,
+    );
+  }
 }
 
 /// A pill: the range chips of the show page.

@@ -200,6 +200,10 @@ targets:
         # kill-switches of the signed config: CFBundleShortVersionString
         # cannot say «alpha».
         KinoluneReleaseVersion: $(KINOLUNE_RELEASE_VERSION)
+        # BUG-393: until the first frame the screen is the app's own dark
+        # background. Without this key tvOS shows a grey blur for seconds.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         # TV-010: links of the Top Shelf cards (TopShelfLink).
         CFBundleURLTypes:
           - CFBundleURLName: app.kinolune.tv.top-shelf

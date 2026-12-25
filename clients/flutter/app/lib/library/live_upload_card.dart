@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../files/file_size.dart';
 import '../l10n/l10n.dart';
@@ -15,7 +16,10 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
 import 'live_uploads.dart';
-import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/long_press_menu.dart';
 
 /// «Копируется с …» and the line below it of a card in [p].
 (String, String?) liveUploadStatus(
@@ -103,28 +107,40 @@ class LiveUploadCard extends StatelessWidget {
 
   void _tap(BuildContext context) {
     final l = context.l10n;
+    // Not yet; and how much there is of it, how long it will take.
+    final (_, detail) = liveUploadStatus(
+      l,
+      Localizations.localeOf(context),
+      upload,
+      upload.progress.value,
+    );
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l.liveUploadUnavailable)));
+      ..showSnackBar(
+        SnackBar(content: Text([l.liveUploadUnavailable, ?detail].join('\n'))),
+      );
   }
 
   Future<void> _menu(BuildContext context, Offset at) async {
     if (!canCancelLiveUpload(context, upload)) return;
     final l = context.l10n;
     final live = Services.read(context).liveUploads;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final pick = await showMenu<bool>(
-      context: context,
-      position: RelativeRect.fromRect(
-        at & const Size(1, 1),
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem(
-          key: ValueKey('live-upload-cancel-${upload.id}'),
-          value: true,
-          child: Text(l.liveUploadCancel),
-        ),
+    final pick = await showLongPressMenu<bool>(
+      context,
+      label: liveUploadTitle(upload.info.value),
+      sectionTitles: [liveUploadTitle(upload.info.value)],
+      origin: at,
+      anchor: at & Size.zero,
+      sections: [
+        [
+          LongPressMenuAction(
+            key: ValueKey('live-upload-cancel-${upload.id}'),
+            value: true,
+            icon: Icons.close_rounded,
+            label: l.liveUploadCancel,
+            destructive: true,
+          ),
+        ],
       ],
     );
     if (pick == true) await live.cancel(upload);
@@ -163,31 +179,41 @@ class LiveUploadCard extends StatelessWidget {
                         upload,
                         p,
                       );
+                      final stands =
+                          p.state == LiveUploadState.offline ||
+                          p.state == LiveUploadState.paused;
+                      final failed =
+                          p.state == LiveUploadState.failed ||
+                          p.state == LiveUploadState.cancelled;
+                      final art = Artwork(
+                        url: info.guess.posterUrl,
+                        seed: upload.id,
+                        style: ArtStyle.poster,
+                        // The caption below names it.
+                        title: info.guess.posterUrl == null ? null : title,
+                      );
                       return Stack(
                         fit: StackFit.expand,
                         children: [
-                          _GreyArt(
-                            grey: !done,
-                            child: Artwork(
-                              url: info.guess.posterUrl,
-                              seed: upload.id,
-                              style: ArtStyle.poster,
-                              // The caption below names it; the status
-                              // takes the bottom of the art.
-                              title: info.guess.posterUrl == null
-                                  ? null
-                                  : title,
-                            ),
+                          _FillingArt(
+                            share: done ? 1 : p.fraction ?? 0,
+                            art: art,
                           ),
                           if (!done)
-                            Center(
-                              child: Icon(
-                                p.state == LiveUploadState.offline ||
-                                        p.state == LiveUploadState.paused
-                                    ? Icons.pause_circle_outline
-                                    : Icons.cloud_upload_outlined,
-                                size: d.isTv ? 44 : 32,
-                                color: KColors.onArt.withValues(alpha: .7),
+                            // Clear of the words at the foot.
+                            Align(
+                              alignment: const Alignment(0, -.4),
+                              child: ThingPicture(
+                                key: ValueKey('live-upload-ring-${upload.id}'),
+                                size: 48,
+                                icon: failed
+                                    ? Icons.priority_high_rounded
+                                    : stands
+                                    ? Icons.pause_rounded
+                                    : Icons.arrow_upward_rounded,
+                                tone: failed ? KColors.statusProblem : null,
+                                busy: !stands && !failed && p.fraction == null,
+                                progress: p.fraction ?? (stands ? 0 : null),
                               ),
                             ),
                           Positioned(
@@ -195,7 +221,12 @@ class LiveUploadCard extends StatelessWidget {
                             right: 0,
                             bottom: 0,
                             child: Container(
-                              padding: EdgeInsets.fromLTRB(8, 18, 8, 8),
+                              padding: const EdgeInsets.fromLTRB(
+                                10,
+                                26,
+                                10,
+                                10,
+                              ),
                               decoration: const BoxDecoration(
                                 gradient: LinearGradient(
                                   begin: Alignment.topCenter,
@@ -206,44 +237,23 @@ class LiveUploadCard extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    status,
-                                    key: ValueKey(
-                                      'live-upload-status-${upload.id}',
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: KColors.onArt,
-                                    ),
-                                  ),
-                                  if (detail != null)
-                                    Text(
-                                      detail,
-                                      key: ValueKey(
-                                        'live-upload-detail-${upload.id}',
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: KColors.textSecondaryOnArt,
-                                            fontSize:
-                                                (theme
-                                                        .textTheme
-                                                        .labelSmall
-                                                        ?.fontSize ??
-                                                    11) -
-                                                1,
-                                          ),
-                                    ),
-                                  const SizedBox(height: 6),
-                                  LiveUploadBar(progress: p),
-                                ],
+                              // How far and from where: nothing else is read
+                              // at this size. The bytes and the time left are
+                              // for screen readers and the window of a tap.
+                              child: Text(
+                                status,
+                                key: ValueKey(
+                                  'live-upload-status-${upload.id}',
+                                ),
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                semanticsLabel: detail == null
+                                    ? status
+                                    : '$status. $detail',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: KColors.onArt,
+                                  height: 1.25,
+                                ),
                               ),
                             ),
                           ),
@@ -275,61 +285,36 @@ class LiveUploadCard extends StatelessWidget {
   }
 }
 
-/// Grey and see-through while it is copied; as is once it is done.
-class _GreyArt extends StatelessWidget {
-  const _GreyArt({required this.grey, required this.child});
+/// The poster comes in with the copy (DSN-054): what is here already is in
+/// its own light, from the bottom up, what is not is a shade of it.
+class _FillingArt extends StatelessWidget {
+  const _FillingArt({required this.share, required this.art});
 
-  final bool grey;
-  final Widget child;
-
-  static const _greyscale = ColorFilter.matrix([
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
+  /// 0..1.
+  final double share;
+  final Widget art;
 
   @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-    opacity: grey ? .45 : 1,
-    duration: KMotion.crossfadeArt,
-    child: grey ? ColorFiltered(colorFilter: _greyscale, child: child) : child,
-  );
-}
-
-/// The bar: moves smoothly between ticks (they come every 100 ms while
-/// watched, every second otherwise).
-class LiveUploadBar extends StatelessWidget {
-  const LiveUploadBar({super.key, required this.progress});
-
-  final LiveUploadProgress progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final f = progress.fraction;
-    final color = switch (progress.state) {
-      LiveUploadState.offline ||
-      LiveUploadState.paused => KColors.statusWarning,
-      LiveUploadState.failed => KColors.statusProblem,
-      LiveUploadState.done => KColors.statusOk,
-      _ => KColors.accent,
-    };
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: f == null
-          ? LinearProgressIndicator(minHeight: 4, color: color)
-          : TweenAnimationBuilder<double>(
-              tween: Tween(end: f),
-              duration: const Duration(milliseconds: 300),
-              builder: (context, v, _) => LinearProgressIndicator(
-                value: v,
-                minHeight: 4,
-                color: color,
-                backgroundColor: KColors.overlay(.24),
-              ),
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: share.clamp(0.0, 1.0)),
+    duration: PaMotion.of(context).duration(const Duration(milliseconds: 300)),
+    builder: (context, v, child) => Stack(
+      fit: StackFit.expand,
+      children: [
+        child!,
+        if (v < 1)
+          Align(
+            alignment: Alignment.topCenter,
+            child: FractionallySizedBox(
+              heightFactor: 1 - v,
+              widthFactor: 1,
+              child: ColoredBox(color: KColors.bgBase.withValues(alpha: .72)),
             ),
-    );
-  }
+          ),
+      ],
+    ),
+    child: art,
+  );
 }
 
 /// The grey cards of one library page, in the page's grid (before its
@@ -506,7 +491,7 @@ class _GuessContent extends StatelessWidget {
 /// «Не то»: search by title and year and pick what it is.
 Future<void> showLiveUploadPicker(BuildContext context, LiveUpload u) async {
   final live = Services.read(context).liveUploads;
-  final picked = await showKDialog<LiveUploadCandidate>(
+  final picked = await showKForm<LiveUploadCandidate>(
     context: context,
     builder: (_) => _PickerDialog(upload: u, live: live),
   );
@@ -569,103 +554,74 @@ class _PickerDialogState extends State<_PickerDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final d = KDensity.of(context);
     final found = _found;
-    return AlertDialog(
+    return FormWindow(
       key: const ValueKey('live-upload-picker'),
-      title: Text(l.liveUploadPickTitle),
-      content: SizedBox(
-        width: 460,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      title: l.liveUploadPickTitle,
+      lead: widget.upload.info.value.name,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              widget.upload.info.value.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
+            Expanded(
+              child: KField(
+                fieldKey: const ValueKey('live-upload-picker-title'),
+                label: l.liveUploadSearchLabel,
+                controller: _title,
+                autofocus: true,
+                onSubmitted: (_) => unawaited(_search()),
+              ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('live-upload-picker-title'),
-                    controller: _title,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: l.liveUploadSearchLabel,
-                    ),
-                    onSubmitted: (_) => unawaited(_search()),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 88,
-                  child: TextField(
-                    controller: _year,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: l.liveUploadSearchYear,
-                    ),
-                    onSubmitted: (_) => unawaited(_search()),
-                  ),
-                ),
-                IconButton(
-                  key: const ValueKey('live-upload-picker-search'),
-                  tooltip: l.liveUploadSearch,
-                  icon: const Icon(Icons.search),
-                  onPressed: _busy ? null : () => unawaited(_search()),
-                ),
-              ],
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 84,
+              child: KField(
+                label: l.liveUploadSearchYear,
+                controller: _year,
+                keyboardType: TextInputType.number,
+                onSubmitted: (_) => unawaited(_search()),
+              ),
             ),
-            const SizedBox(height: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
-              child: switch (found) {
-                null => const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(),
-                  ),
-                ),
-                [] => Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(l.liveUploadNoResults),
-                ),
-                _ => ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final (i, c) in found.indexed)
-                      ListTile(
-                        key: ValueKey('live-upload-candidate-$i'),
-                        autofocus: i == 0,
-                        leading: SizedBox(
-                          width: 32,
-                          height: 48,
-                          child: Artwork(
-                            url: c.posterUrl,
-                            seed: c.tmdbId ?? c.title,
-                            style: ArtStyle.poster,
-                            title: c.title,
-                          ),
-                        ),
-                        title: Text(c.title),
-                        subtitle: Text(c.year?.toString() ?? ''),
-                        onTap: () => Navigator.of(context).pop(c),
-                      ),
-                  ],
-                ),
-              },
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 27),
+              child: RowButton(
+                key: const ValueKey('live-upload-picker-search'),
+                label: l.liveUploadSearch,
+                icon: Icons.search_rounded,
+                filled: true,
+                onPressed: _busy ? null : () => unawaited(_search()),
+              ),
             ),
           ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
-        ),
+        if (found == null)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(child: KWaiting(size: 40)),
+          )
+        else if (found.isEmpty)
+          FormNote(l.liveUploadNoResults, icon: Icons.search_off_rounded)
+        else
+          for (final (i, c) in found.indexed)
+            FormOutset(
+              child: ThingRow(
+                key: ValueKey('live-upload-candidate-$i'),
+                autofocus: i == 0 && d.isTv,
+                picture: ThingPicture(
+                  icon: Icons.movie_outlined,
+                  url: c.posterUrl,
+                  seed: c.tmdbId?.toString() ?? c.title,
+                  aspect: 2 / 3,
+                  size: 66,
+                ),
+                title: c.title,
+                detail: c.year?.toString(),
+                trailing: const RowChevron(),
+                onTap: () => Navigator.of(context).pop(c),
+              ),
+            ),
       ],
     );
   }

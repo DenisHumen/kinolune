@@ -1,80 +1,298 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Boot picture of Kinolune OS (DSN-058): the mark, a line of light that runs once along its
-# edge, the bar. Geometry of docs/design/os-v3/DECISION.md on a canvas of 1080 lines: mark
-# 128 px (the picture is 160, the glow needs room), centre at y = 500; bar 240x4 at y = 628;
-# twice as large on 4K. After the run of light nothing moves but the bar.
-# Not in the image yet: texts, the update screen and the wiring are DIST-037.
+# Start, shutdown, update and disk password of Kinolune OS (DIST-043, look: DSN-058).
+#
+# The moon is a loop of LOOP seconds. The pictures are not frames: between two of them the
+# script cross-fades, so 54 pictures look like an even motion and the initramfs stays small. Pictures
+# are read one by one when their time comes, never all at the start: that would hold up the boot
+# and take 80 MB of memory. Their times are written here by design/scripts/boot-moon-build.mjs.
+#
+# Places on a screen of any size: the middle of the moon at 500/1080 of the height, the rest
+# hangs below it in pixels (twice as many from 1800 lines on).
 
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
+RATE = 30;
+Plymouth.SetRefreshRate(RATE);
 
-scale = 1;
-if (Window.GetHeight() >= 2000) scale = 2;
-line = Window.GetHeight() / 1080;
-middle = Window.GetX() + Window.GetWidth() / 2;
-top = Window.GetY();
-dir = scale + "x/";
+# <keys> written by boot-moon-build.mjs
+LOOP = 8;
+KEYS = 54;
+rest = 16;
+at[0] = 0; at[1] = 0.24; at[2] = 0.4; at[3] = 0.52; at[4] = 0.64; at[5] = 0.76; at[6] = 0.84; at[7] = 0.92;
+at[8] = 1.04; at[9] = 1.16; at[10] = 1.32; at[11] = 1.48; at[12] = 1.68; at[13] = 1.92; at[14] = 2.16; at[15] = 2.4;
+at[16] = 2.6; at[17] = 2.8; at[18] = 3; at[19] = 3.16; at[20] = 3.32; at[21] = 3.48; at[22] = 3.6; at[23] = 3.72;
+at[24] = 3.84; at[25] = 3.96; at[26] = 4.08; at[27] = 4.16; at[28] = 4.24; at[29] = 4.36; at[30] = 4.48; at[31] = 4.6;
+at[32] = 4.72; at[33] = 4.84; at[34] = 4.92; at[35] = 5; at[36] = 5.08; at[37] = 5.2; at[38] = 5.32; at[39] = 5.48;
+at[40] = 5.64; at[41] = 5.8; at[42] = 6; at[43] = 6.16; at[44] = 6.28; at[45] = 6.44; at[46] = 6.56; at[47] = 6.68;
+at[48] = 6.8; at[49] = 6.92; at[50] = 7.04; at[51] = 7.2; at[52] = 7.4; at[53] = 7.76;
+# </keys>
 
-mark.image = Image(dir + "mark.png");
-left = Math.Int(middle - mark.image.GetWidth() / 2);
-high = Math.Int(top + 500 * line - mark.image.GetHeight() / 2);
-mark.sprite = Sprite(mark.image);
-mark.sprite.SetPosition(left, high, 1);
-
-# Shutdown and reboot: the still mark, no light and no bar.
 mode = Plymouth.GetMode();
-leaving = 0;
-if (mode == "shutdown" || mode == "reboot") leaving = 1;
+leaving = mode == "shutdown" || mode == "reboot";
+updating = mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade";
+if (updating) leaving = 0;
+asking = 0;    # a password or a question is on the screen
+still = 0;     # the computer is too slow for the motion
+now = 0;       # seconds on the screen
+ticks = 0;
+bright = 0;    # brightness of the moon, 0..1
+key = -1;      # the picture below, the next one is above it
+target = 0;    # how far the start is, never less than before
+shown = 0;     # where the end of the light stands
+seen = 0;      # opacity of the bar
 
-FRAMES = 24;
-light.sprite = Sprite();
-light.sprite.SetPosition(left, high, 2);
-if (!leaving) {
-  for (i = 0; i < FRAMES; i++) {
-    name = i;
-    if (i < 10) name = "0" + i;
-    light.image[i] = Image(dir + "light-" + name + ".png");
+below = Sprite();
+above = Sprite();
+bar.groove = Sprite();
+bar.light = Sprite();
+bar.end = Sprite();
+note.sprite = Sprite();
+field.sprite = Sprite();
+
+fun soft(v) {
+  v = Math.Clamp(v, 0, 1);
+  return v * v * (3 - 2 * v);
+}
+
+fun moon(i) {
+  name = i;
+  if (i < 10) name = "0" + i;
+  return Image(global.dir + "moon-" + name + ".png");
+}
+
+# Everything that depends on the size of the screen. Also after a change of screens: the driver
+# of the graphics card takes over from the firmware in the middle of the start.
+fun layout() {
+  w = Window.GetWidth();
+  h = Window.GetHeight();
+  s = 1;
+  if (Math.Min(w, h) >= 1800) s = 2;
+  if (s != global.scale) {
+    global.scale = s;
+    global.dir = s + "x/";
+    global.key = -1;
+    global.bar.pic.groove = Image(global.dir + "groove.png");
+    global.bar.pic.light = Image(global.dir + "light.png");
+    global.bar.pic.end = Image(global.dir + "end.png");
+    global.bar.groove.SetImage(global.bar.pic.groove);
+    global.bar.end.SetImage(global.bar.pic.end);
+    global.field.pic = Image(global.dir + "field.png");
+    global.field.dot = Image(global.dir + "dot.png");
+    global.field.sprite.SetImage(global.field.pic);
+    global.drawn = -1;
+  }
+  global.middle = Math.Int(Window.GetX() + w / 2);
+  global.high = Math.Int(Window.GetY() + h * 500 / 1080);
+  global.below.SetPosition(global.middle - 128 * s, global.high - 128 * s, 1);
+  global.above.SetPosition(global.middle - 128 * s, global.high - 128 * s, 2);
+  global.bar.x = global.middle - 120 * s; # the groove is 240 x 6, its picture has 16 around it
+  global.bar.y = global.high + 172 * s;
+  global.bar.groove.SetPosition(global.bar.x - 16 * s, global.bar.y - 13 * s, 3);
+  global.bar.light.SetPosition(global.bar.x - 16 * s, global.bar.y - 13 * s, 4);
+  global.bar.end.SetY(global.bar.y - 13 * s);
+  global.bar.end.SetZ(5);
+  global.field.x = global.middle - 160 * s; # 320 x 48
+  global.field.y = global.high + 151 * s;
+  global.field.sprite.SetPosition(global.field.x, global.field.y, 3);
+  # At once, not with the next refresh: for a moment the end of the light would stand alone where
+  # it was on the other screen.
+  global.drawn = -1;
+  if (global.asking) {
+    words = global.asked;
+    global.asked = "";
+    ask(words, global.dots.count);
+  } else {
+    draw_bar(global.shown, global.seen);
+    place(global.note, global.high + 208 * s);
   }
 }
 
-track.image = Image(dir + "track.png");
-fill.image = Image(dir + "fill.png");
-bar.x = Math.Int(middle - track.image.GetWidth() / 2);
-bar.y = Math.Int(top + 628 * line);
-track.sprite = Sprite(track.image);
-track.sprite.SetPosition(bar.x, bar.y, 1);
-track.sprite.SetOpacity(0);
-fill.sprite = Sprite();
-fill.sprite.SetPosition(bar.x, bar.y, 2);
-fill.sprite.SetOpacity(0);
+fun place(line, y) {
+  picture = line.sprite.GetImage();
+  if (picture) line.sprite.SetPosition(Math.Int(global.middle - picture.GetWidth() / 2), y, 6);
+}
 
-# 50 refreshes a second: light from 0.4 s for 1.2 s, the bar comes after 0.8 s in 0.2 s.
-tick = 0;
+# The picture of the moment `t` of the loop with brightness `a`.
+fun show(t, a) {
+  k = global.key;
+  if (k < 0) k = 0;
+  if (t < global.at[k]) k = 0;
+  while (k + 1 < KEYS && global.at[k + 1] <= t) k++;
+  if (k != global.key) {
+    first = global.next;
+    if (k != global.key + 1 || global.key < 0 || !first) first = moon(k);
+    if (first) global.below.SetImage(first);
+    global.next = moon((k + 1) % KEYS);
+    if (global.next) global.above.SetImage(global.next);
+    global.key = k;
+  }
+  to = LOOP;
+  if (k + 1 < KEYS) to = global.at[k + 1];
+  f = Math.Clamp((t - global.at[k]) / (to - global.at[k]), 0, 1) * a;
+  # Two pictures over each other that together are exactly as bright as one.
+  global.above.SetOpacity(f);
+  if (f < 1) global.below.SetOpacity((a - f) / (1 - f));
+}
+
+fun draw_bar(done, opacity) {
+  bar.groove.SetOpacity(opacity);
+  bar.light.SetOpacity(opacity);
+  bar.end.SetOpacity(opacity);
+  if (opacity <= 0) return;
+  s = global.scale;
+  # From a point of light (3 px) to the whole groove: the left half of a light with a beginning,
+  # the right half of one with an end.
+  long = Math.Int((3 + 235 * done) * s);
+  if (long == global.drawn) return;
+  global.drawn = long;
+  left = Math.Int(long / 2);
+  width = bar.pic.end.GetWidth();
+  bar.light.SetImage(bar.pic.light.Crop(0, 0, 17 * s + left, 32 * s));
+  right = 17 * s + long - left;
+  bar.end.SetImage(bar.pic.end.Crop(width - right, 0, right, 32 * s));
+  bar.end.SetX(bar.x + s + left);
+}
+
 fun refresh() {
-  if (global.leaving) return;
-  global.tick++;
-  if (tick > 200) return;
-  frame = Math.Int((tick - 20) * FRAMES / 60);
-  if (frame >= 0 && frame < FRAMES) light.sprite.SetImage(light.image[frame]);
-  else light.sprite.SetOpacity(tick < 20);
-  seen = Math.Clamp((tick - 40) / 10, 0, 1);
-  track.sprite.SetOpacity(seen);
-  fill.sprite.SetOpacity(seen);
-}
-Plymouth.SetRefreshFunction(refresh);
+  global.ticks++;
+  global.now += 1 / RATE;
+  if (global.asking) return;
 
-done = 0;
+  if (leaving && !updating) {
+    # Goes quiet and stays so: a black screen would look like a computer that is off.
+    show(global.at[rest], 1 - 0.72 * soft(now / 1.6));
+    return;
+  }
+  global.bright = soft(now / 1.4);
+  if (!still) {
+    t = now;
+    while (t >= LOOP) t -= LOOP;
+    show(t, bright);
+  }
+  global.shown += (target - shown) * 0.12;
+  global.seen = soft((now - 1) / 0.5);
+  draw_bar(shown, seen);
+}
+
+# The bar is the measure of Plymouth: which services are ready, by their times at the last start.
+# Its clock is the real one; the count of refreshes only fills in between.
 fun progress(time, part) {
-  if (part > global.done) global.done = part; # the bar never goes back
-  width = Math.Int(track.image.GetWidth() * Math.Clamp(global.done, 0, 1));
-  if (width < 1) return;
-  fill.sprite.SetImage(fill.image.Scale(width, fill.image.GetHeight()));
+  if (global.first == NULL) global.first = time - now;
+  real = time - global.first;
+  if (real > now) {
+    if (real > now + 0.5 && ticks > 60) global.late++;
+    if (global.late > 4) global.still = 1;
+    global.now = real;
+  }
+  if (!updating && part > target) global.target = Math.Clamp(part, 0, 1);
 }
-Plymouth.SetBootProgressFunction(progress);
 
-# The last frame stays until the next picture: nothing blinks between boot and session.
-fun quit() {
-  light.sprite.SetOpacity(0);
+fun update(percent) {
+  if (!updating) {
+    global.updating = 1;
+    global.first = NULL;
+    global.now = 0;
+    global.target = 0;
+    global.shown = 0;
+  }
+  if (percent / 100 > target) global.target = Math.Clamp(percent / 100, 0, 1);
 }
+
+# ---- Words ----
+# Only when there is something to say: the usual start has no words. Without a font in the
+# initramfs Image.Text gives nothing, and everything here still works without a picture of it.
+
+fun write(line, words, y, light) {
+  picture = NULL;
+  if (words != "") picture = Image.Text(words, light, light, light + 0.02, 1, "Inter Variable " + 13 * global.scale, "center");
+  if (picture) {
+    line.sprite.SetImage(picture);
+    line.sprite.SetOpacity(1);
+    place(line, y);
+  } else line.sprite.SetOpacity(0);
+}
+
+fun message(words) {
+  global.said = words;
+  write(note, words, high + 208 * scale, 0.72);
+}
+
+fun unsay(words) {
+  if (words == global.said) message("");
+}
+
+# ---- Password of the disk ----
+# The glass field stands where the bar was; the moon rests above it.
+
+dots.count = 0;
+
+fun ask(words, count) {
+  if (!global.asking) {
+    global.asking = 1;
+    show(global.at[rest], 1);
+    draw_bar(shown, 0);
+    global.field.sprite.SetOpacity(1);
+  }
+  if (words != global.asked) {
+    global.asked = words;
+    write(note, words, high + 218 * scale, 0.72);
+  }
+  most = 22; # more do not fit; the field stays full
+  if (count > most) count = most;
+  step = 13 * scale;
+  from = middle - (count * step - 3 * scale) / 2;
+  for (i = 0; i < count || i < dots.count; i++) {
+    if (!dots[i]) dots[i] = Sprite();
+    dots[i].SetImage(field.dot);
+    dots[i].SetPosition(Math.Int(from + i * step), field.y + 19 * scale, 5);
+    dots[i].SetOpacity(i < count);
+  }
+  global.dots.count = count;
+}
+
+fun question(words, typed) {
+  ask(words, 0);
+  write(field_text, typed, field.y + 14 * scale, 0.96);
+}
+
+# Back to the start: the clock goes on from here, so nothing jumps.
+fun normal() {
+  if (!global.asking) return;
+  global.asking = 0;
+  global.asked = "";
+  ask_off();
+  message("");
+}
+
+fun ask_off() {
+  for (i = 0; i < dots.count; i++) dots[i].SetOpacity(0);
+  global.dots.count = 0;
+  global.field.sprite.SetOpacity(0);
+  global.field_text.sprite.SetOpacity(0);
+}
+
+# The last picture stays until the first one of the session (plymouth quit --retain-splash).
+fun quit() {
+  if (leaving || asking) return;
+  draw_bar(1, seen);
+}
+
+field_text.sprite = Sprite();
+scale = 0;
+layout();
+field.sprite.SetOpacity(0);
+below.SetOpacity(0);
+above.SetOpacity(0);
+draw_bar(0, 0);
+
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetBootProgressFunction(progress);
+Plymouth.SetSystemUpdateFunction(update);
+Plymouth.SetDisplayHotplugFunction(layout);
+Plymouth.SetDisplayMessageFunction(message);
+Plymouth.SetHideMessageFunction(unsay);
+Plymouth.SetDisplayPasswordFunction(ask);
+Plymouth.SetDisplayQuestionFunction(question);
+Plymouth.SetDisplayNormalFunction(normal);
 Plymouth.SetQuitFunction(quit);

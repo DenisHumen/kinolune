@@ -8,16 +8,16 @@ Music from your sources appears in Music by itself. Albums, artists and covers c
 
 Music from Plex, Jellyfin, Emby and Subsonic media servers (Navidrome, for example) lands there too. The server's playlists show up in Playlists, but you change them on the server itself.
 
-- **Home** — Recently played, Frequently played, Mixes ("From your favorites", "Mix: <genre>"), Recently added albums, Artists.
-- **Library** — Playlists, Artists, Albums, Tracks, Genres, Composers, Folders. The Downloaded, Hi-Res and Lossless chips filter the list.
-- **Shuffle all** — all your music in random order.
+- **Home** — the album you played last stands large on top with a Play button; below it Recently played, Frequently played, Mixes ("From your favorites", "Mix: <genre>"), Recently added albums, Artists.
+- Further in the same row — Playlists, Artists, Albums, Tracks, Genres, Composers, Folders. The filter sign at the top right keeps only Downloaded, Hi-Res or Lossless in the list; tap a filter that is on to take it off.
+- **Shuffle all** (the shuffle sign beside the title) — all your music in random order.
 
 Tapping a track plays the whole list from that track. The track menu (long-press, right-click, Shift+F10): Play next, Add to queue, Add to playlist.
 
 ### Playlists
 
 - **New playlist** — an empty playlist; add tracks from the track menu.
-- **Import M3U** and **Export M3U** — exchange playlists with other players.
+- **Import M3U** and **Export M3U** (in the playlist's ••• menu) — exchange playlists with other players.
 - **New smart playlist** — a playlist built from rules: genre, year, play count, format (for example "Genre contains jazz" and "Format is Lossless"). Choose "All rules" or "Any rule", a sort order and a track limit. New tracks join it by themselves.
 - **Download playlist** and **Download album** — copies on the device for network sources and media servers. They play without a connection.
 
@@ -25,13 +25,13 @@ Tapping a track plays the whole list from that track. The track menu (long-press
 
 While music plays, the mini-player is visible in every section. It hides only while a video plays.
 
-- On a phone — a capsule above the bottom tabs.
+- On a phone — a capsule above the bottom tabs. Swipe it up to open the player, down or aside to close it.
 - On a computer or tablet — a bar at the bottom: Previous, pause, Next, a seek bar with the time and the file format.
 - On a TV — a strip at the bottom: move to it with the remote, OK opens the player, the Play/Pause button pauses.
 
 ### Now Playing
 
-Tap the mini-player for Now Playing: cover, seek bar, shuffle, repeat (all / one), and the **Queue** and **History** tabs. Queue items can be dragged, swiped away or removed with the cross; "Save as playlist" keeps the queue.
+Tap the mini-player for Now Playing: cover, seek bar, shuffle, repeat (all / one). The queue sign opens the **Queue** and **History** tabs beside the cover. On a phone, pull the page down to go back. Queue items can be dragged, swiped away or removed with the cross; "Save as playlist" keeps the queue.
 
 Under the title you see the file format, for example "FLAC · 24/96".
 
@@ -101,8 +101,8 @@ Folders named `Author - Title (Narrator)` and series books `Series/02 - Title` a
 
 ![Book player](../../screenshots/progress/mus-018/03-book-player-desktop.png)
 
-- **Continue listening** — books you started, with the time left.
+- **Continue listening** — the last book stands large on top and its button goes straight on. The other books you started are below.
 - Book page: author, narrator, series, chapters. "Play", "Continue from 40:00" or "Listen again".
-- Book player: chapter navigation, "Back 30 seconds" and "Forward 30 seconds", **Speed** (0.5×–3×, remembered), **Sleep timer** (5–60 minutes or "End of chapter"), and the Chapters list.
+- Book player: chapter navigation, "Back 30 seconds" and "Forward 30 seconds", **Speed** (0.5×–3×: drag the line and listen; remembered), **Sleep timer** (5–60 minutes or "End of chapter"), and the Chapters list.
 
 Your place in a book is saved by itself. A book and music never play at the same time, and audiobooks do not appear in Music.

@@ -8,10 +8,12 @@ import 'package:kinolune/fakes/fake_smb_server.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
+import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/form_window.dart';
 import 'package:kinolune/widgets/logo.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,7 +80,7 @@ void main() {
       await tester.tap(find.text('Fix match'));
       await settle(tester, 4);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Title'),
+        find.widgetWithText(KField, 'Title'),
         'The Midnight Cartographer',
       );
       await tester.tap(find.text('Save'));
@@ -145,7 +147,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('onboarding-local')));
       await settle(tester, 4);
       await tester.enterText(
-        find.widgetWithText(TextField, 'Folder'),
+        find.byKey(const ValueKey('source-folder')),
         '/srv/media',
       );
       await tester.tap(find.text('Add and scan'));
@@ -172,7 +174,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Add source'));
       await settle(tester, 4);
-      await tester.tap(find.text('SMB share (Windows, NAS)'));
+      await pickSourceKind(tester, SourceType.smb);
       await settle(tester, 3);
       // UI-028: server, sign in, pick the folder.
       final fake = services.sourceManager as FakeSourceManager;
@@ -210,17 +212,10 @@ void main() {
       final services = await demoServices(advancedSettings: true);
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
-      final field = find.widgetWithText(
-        TextField,
-        'TMDB API key (v3) or read access token',
-      );
-      // Below the fold of the Settings list: scroll it to the middle.
-      await Scrollable.ensureVisible(tester.element(field), alignment: .5);
-      await tester.pump();
+      await openSettingsKeys(tester);
+      final field = find.byKey(const ValueKey('settings-tmdb-key'));
       await tester.enterText(field, 'abc123');
-      // The first «Save» is TMDB's; the second saves the META-012 keys.
-      await tester.tap(find.text('Save').first);
-      await settle(tester, 3);
+      await leaveField(tester);
       expect(await services.tmdbKey(), 'abc123');
       expect(await services.library.tmdbApiKey(), 'abc123');
     });
@@ -232,6 +227,7 @@ void main() {
       final services = await demoServices(advancedSettings: true);
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
+      await openSettingsKeys(tester);
       final tvdb = find.byKey(const ValueKey('settings-tvdb-key'));
       await Scrollable.ensureVisible(tester.element(tvdb), alignment: .5);
       await tester.pump();
@@ -240,13 +236,12 @@ void main() {
         find.byKey(const ValueKey('settings-fanart-key')),
         'fanart-key',
       );
-      await tester.tap(find.byKey(const ValueKey('settings-extra-keys-save')));
-      await settle(tester, 3);
+      await leaveField(tester);
       final keys = await services.extraProviderKeys();
       expect(keys.tvdb, 'tvdb-key');
       expect(keys.tvdbPin, isNull);
       expect(keys.fanart, 'fanart-key');
-      expect(find.text('Keys saved'), findsOneWidget);
+      expect(find.text('Saved'), findsWidgets);
     });
 
     testWidgets('saves the AniDB account in the secure store (META-011)', (
@@ -256,6 +251,7 @@ void main() {
       final services = await demoServices(advancedSettings: true);
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
+      await openSettingsKeys(tester);
       final user = find.byKey(const ValueKey('settings-anidb-user'));
       await Scrollable.ensureVisible(tester.element(user), alignment: .5);
       await tester.pump();
@@ -264,12 +260,11 @@ void main() {
         find.byKey(const ValueKey('settings-anidb-password')),
         'p&ss word',
       );
-      await tester.tap(find.byKey(const ValueKey('settings-anidb-save')));
-      await settle(tester, 3);
+      await leaveField(tester);
       final account = await services.anidbAccount();
       expect(account.user, 'viewer');
       expect(account.password, 'p&ss word');
-      expect(find.text('AniDB account saved'), findsOneWidget);
+      expect(find.text('Saved'), findsOneWidget);
     });
 
     testWidgets('a locked keychain keeps the AniDB account (BUG-259)', (
@@ -287,19 +282,39 @@ void main() {
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
       expect(tester.takeException(), isNull);
-      final save = find.byKey(const ValueKey('settings-anidb-save'));
-      await Scrollable.ensureVisible(tester.element(save), alignment: .5);
+      // DSN-054: the keys have a page of their own, a field is kept when it
+      // is left.
+      final open = find.byKey(const ValueKey('settings-keys-open'));
+      await Scrollable.ensureVisible(tester.element(open), alignment: .5);
       await tester.pump();
-      await tester.tap(save);
-      await settle(tester, 3);
-      expect(find.text('AniDB account removed'), findsNothing);
+      await tester.tap(open);
+      await settle(tester, 8);
+      final user = find.byKey(const ValueKey('settings-anidb-user'));
+      final password = find.byKey(const ValueKey('settings-anidb-password'));
+      await Scrollable.ensureVisible(tester.element(user), alignment: .5);
+      await settle(tester, 2);
+      expect(tester.widget<TextField>(user).controller!.text, isEmpty);
 
-      // The empty fields were never filled: saving reads the account first.
-      store.locked = false;
-      await tester.tap(save);
-      await settle(tester, 3);
+      // Typed while the keychain is locked: said, and nothing is lost.
+      await tester.enterText(user, 'other');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(tester, 4);
+      expect(
+        find.textContaining('the system keychain is unavailable'),
+        findsOneWidget,
+      );
       expect(store.values[SecureStore.anidbUser], 'viewer');
       expect(store.values[SecureStore.anidbPassword], 'kept');
+
+      // The empty password was never filled: saving reads the account first.
+      store.locked = false;
+      await tester.showKeyboard(user);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(tester, 4);
+      expect(store.values[SecureStore.anidbUser], 'other');
+      expect(store.values[SecureStore.anidbPassword], 'kept');
+      expect(tester.widget<TextField>(password).controller!.text, 'kept');
     }, skip: !AppServices.anidbAvailable);
   });
 

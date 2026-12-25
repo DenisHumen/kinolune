@@ -6,7 +6,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../theme/kinolune_theme.dart';
+import 'focusable.dart';
 import 'k_overlays.dart';
+import 'k_window.dart';
 
 enum _Leave { save, discard }
 
@@ -67,20 +70,22 @@ class _UnsavedChangesScopeState extends State<UnsavedChangesScope> {
     final l = context.l10n;
     final answer = await showKDialog<_Leave>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => KWindow(
         key: const ValueKey('unsaved-dialog'),
-        title: Text(l.commonUnsavedTitle),
-        content: Text(l.commonUnsavedBody),
+        title: l.commonUnsavedTitle,
+        message: l.commonUnsavedBody,
         actions: [
-          TextButton(
+          KButton(
             key: const ValueKey('unsaved-discard'),
+            label: l.commonUnsavedDiscard,
             onPressed: () => Navigator.pop(c, _Leave.discard),
-            child: Text(l.commonUnsavedDiscard),
           ),
-          FilledButton(
+          KButton(
             key: const ValueKey('unsaved-save'),
+            primary: true,
+            autofocus: KDensity.of(c).isTv,
+            label: l.commonSave,
             onPressed: () => Navigator.pop(c, _Leave.save),
-            child: Text(l.commonSave),
           ),
         ],
       ),
