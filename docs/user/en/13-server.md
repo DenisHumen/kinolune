@@ -27,7 +27,9 @@ Not sure which one? Take the first. If Docker is missing, it installs that too, 
 3. On the page: create your name and password, choose the folders with films, point your phone at the QR code.
 4. On a TV or computer open Kinolune: it finds the server by itself. Sign in with the same name and password.
 
-The server only reads your films, and only your home network can connect to it.
+The server only reads your films, and only your home network can connect to it (on a Mac with Docker Desktop see [below](#windows-and-macos)). On a computer with an address on the internet, such as a rented server, the script tells you how to open the page.
+
+Run the command in a script, with nobody to answer? End it with ` --yes`, otherwise a first install stops at the question.
 
 | I want to | Command or place |
 |---|---|
@@ -59,13 +61,14 @@ The script installs what it needs and creates the system user `kinolune-server`,
 - **Setup code.** While the server has no owner, the script prints a one-time code like `ABCD-EFGH-JKLM-NPQR`. The app asks for it when you add the server; the first account becomes the owner. To show it again: `sudo cat /var/lib/kinolune-server/setup-code.txt`.
 - **Access to your films.** The server needs to read your media folders, for example: `sudo setfacl -R -m u:kinolune-server:rX /srv/media`.
 - **Home network only.** The server accepts connections only from your home network (addresses like 192.168.x.x or 10.x.x.x). If firewalld or ufw is on, the script opens port 8487 and mDNS for the home network only. The server cannot be reached from the internet.
-- **Update:** run the same command again. Your library and settings are kept.
-- **Remove:** the same command, ending with ` --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, add `--purge --yes`.
+- **Update:** run the same command again. Your library and settings are kept. If the power went out during an update, run the command once more: it keeps what the server has saved since then.
+- **After a failed update** the files of the version that did not start stay in the data folder, in `.failed-update-<date>`: the last two or three. You can delete them.
+- **Remove:** the same command, ending with ` --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, end the command with ` --uninstall --purge`. If a disk or another folder is connected inside these folders, nothing is deleted: the script names it.
 - **Intel/AMD hardware video:** add `--with-vaapi` and the script installs the VA-API drivers.
 - **Log:** `journalctl -u kinolune-server -f`. **Settings:** `/etc/kinolune-server/env`. After you edit it, run `sudo systemctl restart kinolune-server`.
 - **Secrets key.** The server's keys (sign-in signing, device family keys) are encrypted with `/etc/kinolune-server/secrets.key`, which only root and the server service can read. It is kept apart from the data: a copy of `/var/lib/kinolune-server` without it opens nothing. Keep a copy of the key apart from your data backups: without it, devices have to be connected to the server again.
 
-Authenticity: the script checks the download against the release's `SHA256SUMS`. If [cosign](https://docs.sigstore.dev/) is installed, it also checks the signature of `SHA256SUMS`.
+Authenticity: the script checks the download against the release's `SHA256SUMS`. If [cosign](https://docs.sigstore.dev/) is installed, it also checks the signature of `SHA256SUMS` and installs nothing without it. Without cosign the script says that the signature was not checked.
 
 ## Docker Compose
 
