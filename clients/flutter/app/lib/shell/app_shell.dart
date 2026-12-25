@@ -78,6 +78,7 @@ import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import '../widgets/unsaved_changes.dart';
 import 'breakpoints.dart';
+import 'film_route.dart' show FilmRoute;
 import 'glass_nav_bar.dart';
 import 'inline_title.dart';
 import 'liquid_span.dart';
@@ -183,8 +184,24 @@ class AppShellState extends State<AppShell> {
 
   /// [barsOver] of the page that is on screen now.
   void _syncScrolled() {
+    final top = _observers[_section]!.top;
+    // A film still growing out of its poster leaves the words of the list in
+    // sight beside it: their shade stays until the page covers them.
+    if (barsOver.value && top is FilmRoute && top.isActive) {
+      final a = top.animation;
+      if (a != null && a.status == AnimationStatus.forward) {
+        void grown(AnimationStatus status) {
+          if (status == AnimationStatus.forward) return;
+          a.removeStatusListener(grown);
+          if (mounted) _syncScrolled();
+        }
+
+        a.addStatusListener(grown);
+        return;
+      }
+    }
     // The page on top, not the one still leaving under it.
-    final root = switch (_observers[_section]!.top) {
+    final root = switch (top) {
       final ModalRoute<Object?> r when r.isActive => r.subtreeContext,
       _ => null,
     };

@@ -111,6 +111,26 @@ void main() {
     });
   }
 
+  testWidgets('the shade over a scrolled list stays while a film grows', (
+    t,
+  ) async {
+    const size = Size(1440, 900);
+    await _show(t, await demoServices(), size, section: Section.movies);
+    await t.dragFrom(size.center(Offset.zero), const Offset(0, -200));
+    await settle(t, 10);
+    final shell = _shell(t);
+    expect(shell.barsOver.value, isTrue);
+    await t.tap(find.byType(PosterCard).hitTestable().at(3));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 60));
+    await t.pump(const Duration(milliseconds: 60));
+    expect(find.byType(MovieDetailScreen), findsOneWidget);
+    expect(shell.barsOver.value, isTrue, reason: 'words of the list in sight');
+    await settle(t, 14);
+    expect(shell.barsOver.value, isFalse, reason: 'the page is at its top');
+    await _close(t);
+  });
+
   testWidgets('a section switched off leaves an open bar behind', (t) async {
     final services = await demoServices();
     await services.setShowTwitch(true);
