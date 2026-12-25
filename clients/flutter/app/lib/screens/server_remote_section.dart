@@ -46,6 +46,11 @@ String remoteAccessStatusText(AppLocalizations l, RemoteAccessState s) {
     RemoteProblem.noServerRelay => l.serverRemoteProblemNoServerRelay,
     RemoteProblem.plusInactive => l.serverRemoteProblemPlus,
     RemoteProblem.noTunnel => l.serverRemoteProblemNoTunnel,
+    RemoteProblem.relayLimitReached => relayReasonText(
+      l,
+      RelayRefusalReason.limitReached,
+    ),
+    RemoteProblem.relayFull => relayReasonText(l, RelayRefusalReason.full),
     RemoteProblem.unreachable => l.serverRemoteProblemUnreachable,
   };
 }
@@ -198,6 +203,10 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
             label: (r) => remoteRelayLabel(l, r),
             onChanged: (r) => _save(relay: r),
           ),
+          // Not twice: the status below may say the same.
+          if (s.relay == RemoteRelay.plus &&
+              (s.route != null || !_relayRefused.contains(s.problem)))
+            const _RelayRefusalLine(),
           if (s.relay == RemoteRelay.custom) ...[
             const SizedBox(height: 8),
             TextField(
@@ -245,11 +254,15 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
           ),
         ],
         const SizedBox(height: 8),
-        Text(
-          remoteAccessStatusText(l, s),
-          key: const ValueKey('server-remote-status'),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: KColors.textSecondary,
+        // The refusal of our relay may come after the check.
+        ValueListenableBuilder(
+          valueListenable: relayRefusal,
+          builder: (context, _, _) => Text(
+            remoteAccessStatusText(l, s),
+            key: const ValueKey('server-remote-status'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: KColors.textSecondary,
+            ),
           ),
         ),
         if (_error case final e?)
@@ -264,4 +277,30 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
       ],
     );
   }
+}
+
+const _relayRefused = {
+  RemoteProblem.relayLimitReached,
+  RemoteProblem.relayFull,
+};
+
+/// Under the choice of our relay while it is used up (BUG-349): also at
+/// home, before the person leaves.
+class _RelayRefusalLine extends StatelessWidget {
+  const _RelayRefusalLine();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: relayRefusal,
+    builder: (context, refusal, _) => refusal == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: CalmErrorText(
+              relayRefusalText(context.l10n, refusal),
+              textKey: const ValueKey('server-remote-relay-refused'),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+  );
 }

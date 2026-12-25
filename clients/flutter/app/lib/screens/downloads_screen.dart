@@ -55,6 +55,12 @@ class DownloadsScreen extends StatefulWidget {
 }
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
+  /// The core tells when a download starts, not that its reason to wait or
+  /// the free space changed (another program took it): while something
+  /// waits, the page asks (BUG-357).
+  static const _askEvery = Duration(seconds: 10);
+  Timer? _ask;
+
   /// Entries removed from the list while «Отменить» is offered (QA-015).
   final _removing = <String>{};
 
@@ -79,6 +85,19 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
       final offline = Services.read(context).offline;
       if (offline != null) unawaited(offline.cleanup());
     });
+    _ask = Timer.periodic(_askEvery, (_) {
+      final offline = Services.read(context).offline;
+      if (offline != null &&
+          offline.queue.any((d) => d.state == OfflineState.waiting)) {
+        unawaited(offline.refresh());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ask?.cancel();
+    super.dispose();
   }
 
   @override
@@ -286,7 +305,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
     Widget tile(OfflineDownload item) => _DownloadTile(
       item: item,
-      wifiOnly: offline.settings.wifiOnly,
+      settings: offline.settings,
       autofocus: takeFocus(),
       onAction: (a) => act(item, a),
     );
@@ -369,9 +388,10 @@ class DownloadsSpaceCard extends StatelessWidget {
 
   final OfflineController offline;
 
-  /// Little space: less than 2 GiB or 5 % of the volume is free.
-  static bool lowSpace(int free, int total) =>
-      free < (2 << 30) || free * 20 < total;
+  /// Little space: less than 2 GiB is free, or less than downloads keep
+  /// free ([OfflineSettings.reserveBytes]).
+  static bool lowSpace(int free, int? reserve) =>
+      free < (2 << 30) || free < (reserve ?? 0);
 
   @override
   Widget build(BuildContext context) {
@@ -438,7 +458,17 @@ class DownloadsSpaceCard extends StatelessWidget {
                   _Legend(KColors.stroke, l.downloadsSpaceFree(size(free))),
                 ],
               ),
-              if (lowSpace(free, total)) ...[
+              if (s.reserveBytes case final kept?) ...[
+                const SizedBox(height: 10),
+                Text(
+                  l.downloadsSpaceKept(size(kept)),
+                  key: const ValueKey('downloads-space-kept'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+              ],
+              if (lowSpace(free, s.reserveBytes)) ...[
                 const SizedBox(height: 10),
                 Row(
                   key: const ValueKey('downloads-space-low'),
@@ -696,13 +726,13 @@ class OfflineSettingsSection extends StatelessWidget {
 class _DownloadTile extends StatelessWidget {
   const _DownloadTile({
     required this.item,
-    required this.wifiOnly,
+    required this.settings,
     required this.onAction,
     this.autofocus = false,
   });
 
   final OfflineDownload item;
-  final bool wifiOnly;
+  final OfflineSettings settings;
   final void Function(OfflineAction) onAction;
   final bool autofocus;
 
@@ -716,7 +746,7 @@ class _DownloadTile extends StatelessWidget {
     final total = item.bytesTotal;
     final progress = item.progress;
     final details = [
-      offlineStateText(l, item, wifiOnly: wifiOnly),
+      offlineStateText(l, locale, item, settings),
       ?item.version,
       if (item.optimizeKbps case final kbps?)
         l.offlineOptimizedLabel((kbps / 1000).toStringAsFixed(0)),

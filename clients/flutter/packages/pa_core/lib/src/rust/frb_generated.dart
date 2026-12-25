@@ -31263,6 +31263,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CorePlusRelayRefusal dco_decode_box_autoadd_core_plus_relay_refusal(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_core_plus_relay_refusal(raw);
+  }
+
+  @protected
   CoreProfile dco_decode_box_autoadd_core_profile(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_core_profile(raw);
@@ -33677,8 +33685,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreOfflineSettings dco_decode_core_offline_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return CoreOfflineSettings(
       folder: dco_decode_opt_String(arr[0]),
       wifiOnly: dco_decode_bool(arr[1]),
@@ -33686,6 +33694,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       usedBytes: dco_decode_i_64(arr[3]),
       availableBytes: dco_decode_opt_box_autoadd_i_64(arr[4]),
       totalBytes: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      reserveBytes: dco_decode_opt_box_autoadd_i_64(arr[6]),
     );
   }
 
@@ -34024,13 +34033,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CorePlusRelayGrant dco_decode_core_plus_relay_grant(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return CorePlusRelayGrant(
       device: dco_decode_String(arr[0]),
       servers: dco_decode_u_32(arr[1]),
       url: dco_decode_opt_String(arr[2]),
       expiresMs: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      refused: dco_decode_opt_box_autoadd_core_plus_relay_refusal(arr[4]),
+    );
+  }
+
+  @protected
+  CorePlusRelayRefusal dco_decode_core_plus_relay_refusal(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return CorePlusRelayRefusal(
+      reason: dco_decode_String(arr[0]),
+      usedBytes: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      limitBytes: dco_decode_opt_box_autoadd_i_64(arr[2]),
+      resetsMs: dco_decode_opt_box_autoadd_i_64(arr[3]),
     );
   }
 
@@ -37682,6 +37706,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CorePlusRelayRefusal? dco_decode_opt_box_autoadd_core_plus_relay_refusal(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_core_plus_relay_refusal(raw);
+  }
+
+  @protected
   CoreProfile? dco_decode_opt_box_autoadd_core_profile(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_core_profile(raw);
@@ -39920,6 +39954,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_core_playback_event(deserializer));
+  }
+
+  @protected
+  CorePlusRelayRefusal sse_decode_box_autoadd_core_plus_relay_refusal(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_core_plus_relay_refusal(deserializer));
   }
 
   @protected
@@ -42789,6 +42831,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_usedBytes = sse_decode_i_64(deserializer);
     var var_availableBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_totalBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_reserveBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CoreOfflineSettings(
       folder: var_folder,
       wifiOnly: var_wifiOnly,
@@ -42796,6 +42839,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       usedBytes: var_usedBytes,
       availableBytes: var_availableBytes,
       totalBytes: var_totalBytes,
+      reserveBytes: var_reserveBytes,
     );
   }
 
@@ -43201,11 +43245,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_servers = sse_decode_u_32(deserializer);
     var var_url = sse_decode_opt_String(deserializer);
     var var_expiresMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_refused = sse_decode_opt_box_autoadd_core_plus_relay_refusal(
+      deserializer,
+    );
     return CorePlusRelayGrant(
       device: var_device,
       servers: var_servers,
       url: var_url,
       expiresMs: var_expiresMs,
+      refused: var_refused,
+    );
+  }
+
+  @protected
+  CorePlusRelayRefusal sse_decode_core_plus_relay_refusal(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_reason = sse_decode_String(deserializer);
+    var var_usedBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_limitBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_resetsMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return CorePlusRelayRefusal(
+      reason: var_reason,
+      usedBytes: var_usedBytes,
+      limitBytes: var_limitBytes,
+      resetsMs: var_resetsMs,
     );
   }
 
@@ -48568,6 +48633,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CorePlusRelayRefusal? sse_decode_opt_box_autoadd_core_plus_relay_refusal(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_core_plus_relay_refusal(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   CoreProfile? sse_decode_opt_box_autoadd_core_profile(
     SseDeserializer deserializer,
   ) {
@@ -51344,6 +51422,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_core_plus_relay_refusal(
+    CorePlusRelayRefusal self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_core_plus_relay_refusal(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_core_profile(
     CoreProfile self,
     SseSerializer serializer,
@@ -53642,6 +53729,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.usedBytes, serializer);
     sse_encode_opt_box_autoadd_i_64(self.availableBytes, serializer);
     sse_encode_opt_box_autoadd_i_64(self.totalBytes, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.reserveBytes, serializer);
   }
 
   @protected
@@ -53934,6 +54022,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.servers, serializer);
     sse_encode_opt_String(self.url, serializer);
     sse_encode_opt_box_autoadd_i_64(self.expiresMs, serializer);
+    sse_encode_opt_box_autoadd_core_plus_relay_refusal(
+      self.refused,
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_core_plus_relay_refusal(
+    CorePlusRelayRefusal self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.reason, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.usedBytes, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.limitBytes, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.resetsMs, serializer);
   }
 
   @protected
@@ -58308,6 +58412,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_core_plus_relay_refusal(
+    CorePlusRelayRefusal? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_core_plus_relay_refusal(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_core_profile(
     CoreProfile? self,
     SseSerializer serializer,
@@ -62659,6 +62776,10 @@ class CoreSourcesImpl extends RustOpaque implements CoreSources {
   /// server nothing is sent. The app calls it at start, on coming to the
   /// front at most twice a day and after a server was checked; the
   /// server gets online at our relay within a minute of the grant.
+  ///
+  /// A relay that is used up is an answer ([`CorePlusRelayGrant::refused`],
+  /// BUG-349): it is left alone until the date the backend gave, only
+  /// direct ways are tried, and the next call asks again.
   Future<CorePlusRelayGrant> kinolunePlusRelayGrant({
     required String baseUrl,
     required String accountId,

@@ -158,7 +158,8 @@ class CoreStorageTarget {
   final double? quotaPercent;
   final BigInt reserveBytes;
 
-  /// Share of the volume [0–100); with `reserve_bytes` the larger wins.
+  /// Share of the volume [0–100), at most 10 GB (BUG-357); with
+  /// `reserve_bytes` the larger wins.
   final double reservePercent;
 
   const CoreStorageTarget({

@@ -112,7 +112,11 @@ void followOwnServer(AppServices services, {bool? account}) {
   // for a link.
   if (services.remoteAccess case final CoreRemoteAccessLink link
       when link.onPlusServer == null) {
-    watchPlusRelay(link, sharedAccountController(services.secureStore));
+    watchPlusRelay(
+      link,
+      sharedAccountController(services.secureStore),
+      availability: services.availability,
+    );
   }
 }
 

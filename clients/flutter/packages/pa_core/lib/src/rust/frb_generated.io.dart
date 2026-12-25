@@ -989,6 +989,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CorePlaybackEvent dco_decode_box_autoadd_core_playback_event(dynamic raw);
 
   @protected
+  CorePlusRelayRefusal dco_decode_box_autoadd_core_plus_relay_refusal(
+    dynamic raw,
+  );
+
+  @protected
   CoreProfile dco_decode_box_autoadd_core_profile(dynamic raw);
 
   @protected
@@ -1657,6 +1662,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CorePlusRelayGrant dco_decode_core_plus_relay_grant(dynamic raw);
+
+  @protected
+  CorePlusRelayRefusal dco_decode_core_plus_relay_refusal(dynamic raw);
 
   @protected
   CoreProfile dco_decode_core_profile(dynamic raw);
@@ -2778,6 +2786,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CorePlusRelayRefusal? dco_decode_opt_box_autoadd_core_plus_relay_refusal(
+    dynamic raw,
+  );
+
+  @protected
   CoreProfile? dco_decode_opt_box_autoadd_core_profile(dynamic raw);
 
   @protected
@@ -3877,6 +3890,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CorePlusRelayRefusal sse_decode_box_autoadd_core_plus_relay_refusal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreProfile sse_decode_box_autoadd_core_profile(SseDeserializer deserializer);
 
   @protected
@@ -4721,6 +4739,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CorePlusRelayGrant sse_decode_core_plus_relay_grant(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CorePlusRelayRefusal sse_decode_core_plus_relay_refusal(
     SseDeserializer deserializer,
   );
 
@@ -6270,6 +6293,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CorePlusRelayRefusal? sse_decode_opt_box_autoadd_core_plus_relay_refusal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreProfile? sse_decode_opt_box_autoadd_core_profile(
     SseDeserializer deserializer,
   );
@@ -7596,6 +7624,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_plus_relay_refusal(
+    CorePlusRelayRefusal self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_profile(
     CoreProfile self,
     SseSerializer serializer,
@@ -8747,6 +8781,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_plus_relay_grant(
     CorePlusRelayGrant self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_plus_relay_refusal(
+    CorePlusRelayRefusal self,
     SseSerializer serializer,
   );
 
@@ -10766,6 +10806,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_playback_event(
     CorePlaybackEvent? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_plus_relay_refusal(
+    CorePlusRelayRefusal? self,
     SseSerializer serializer,
   );
 
