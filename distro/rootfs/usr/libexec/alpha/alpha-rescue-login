@@ -11,11 +11,18 @@
 # Whoever set a password for root is asked for that one, as on any system.
 set -uo pipefail
 mode="${1:?rescue or emergency}"
-stock=/usr/lib/systemd/systemd-sulogin-shell
+
+# Ctrl+C, Ctrl+\ and Ctrl+Z would end this login, and with it the only way in:
+# the unit is over, nothing is started again. The shell gets them back.
+trap '' INT QUIT TSTP
+stock_shell() {
+    trap - INT QUIT TSTP
+    exec /usr/lib/systemd/systemd-sulogin-shell "${mode}"
+}
 
 hash_of() { getent shadow "$1" | cut -d: -f2; }
 if [[ "$(hash_of root)" == \$* ]]; then
-    exec "${stock}" "${mode}"
+    stock_shell
 fi
 
 declare -A T
@@ -77,11 +84,12 @@ right_password() { # NAME, the password on stdin
 list="$(admins)"
 if [[ -z "${list}" ]]; then
     printf '\n%s\n\n' "$(t nobody)"
-    exec "${stock}" "${mode}"
+    stock_shell
 fi
 
 go_on() { # what the stock shell does on Ctrl+D
     echo
+    trap - INT QUIT TSTP
     exec systemctl default
 }
 printf '\n%s\n' "$(t intro)"
@@ -104,4 +112,4 @@ unset password
 logger -t kinolune-rescue -p auth.notice "${name} opened the ${mode} shell" 2>/dev/null
 printf '\n%s\n\n' "$(t welcome)"
 export SYSTEMD_SULOGIN_FORCE=1
-exec "${stock}" "${mode}"
+stock_shell
