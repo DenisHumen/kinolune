@@ -16,6 +16,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/cast/cast_controller.dart';
 import 'package:kinolune/cast/cast_platform.dart';
 import 'package:kinolune/cast/cast_plan.dart';
@@ -564,6 +565,7 @@ void main() {
     bool quiet = false,
     bool still = false,
     bool opaque = false,
+    bool skip = false,
   }) {
     for (final (device, factor, size, dpr) in targets) {
       testWidgets('$name $device', (t) async {
@@ -606,7 +608,7 @@ void main() {
         } finally {
           debugDisableShadows = true;
         }
-      });
+      }, skip: skip);
     }
   }
 
@@ -1401,6 +1403,8 @@ void main() {
       await _tap(t, 'update-whats-new-notes');
       await _frame(t, 'whats-new-open-$d');
     },
+    // A store updates its app itself: no capsule there.
+    skip: !AppFlavor.selfUpdate,
   );
   scene(
     'os update',
