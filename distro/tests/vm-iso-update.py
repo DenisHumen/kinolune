@@ -13,6 +13,7 @@ through alpha-updated:
   cut      power cut in the middle of the download and at several moments of applying
   net      the network goes away during the download
   full     the system disk is nearly full
+  loop     is a version that failed installed again by itself?
   broken   an update whose media server does not start goes back by itself
   manual   rollback by hand
   repeat   six updates in a row, counting the lost ones (BUG-310)
@@ -598,6 +599,25 @@ def broken():
     update_to(publish(), "a good update after the broken one")
 
 
+def loop():
+    """A broken version came back by itself. With automatic updates on, is it tried again?"""
+    old, bad = version(), publish("broken")
+    api("PUT", "/v1/settings", {"auto": "install", "window": "00:00-23:59"})
+    agent("/v1/update/check")
+    boots, last, seen, end = 0, "", [], time.time() + 3000
+    while time.time() < end and boots < 2:
+        try:
+            v = version()
+        except (RuntimeError, subprocess.TimeoutExpired):
+            v = ""
+        if v and v != last:
+            seen.append((int(time.time() - T0), v))
+            boots += v == bad
+            last = v
+        time.sleep(4)
+    record("a version that failed is not installed again by itself", old in [v for _, v in seen] and boots < 2, f"seen {seen}")
+
+
 def manual():
     old, want = version(), publish()
     update_to(want, "an update to roll back from")
@@ -627,7 +647,7 @@ def data_disk():
 
 
 STEPS = [("real", real), ("local", to_local), ("normal", normal), ("cut", cut), ("net", net), ("full", full),
-         ("broken", broken), ("manual", manual), ("repeat", repeat)]
+         ("broken", broken), ("loop", loop), ("manual", manual), ("repeat", repeat)]
 
 
 def main():
