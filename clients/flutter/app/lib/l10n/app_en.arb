@@ -1520,6 +1520,10 @@
   "@commonLess": {
     "description": "Button under an expanded overview: cut it back."
   },
+  "commonLoading": "Loading",
+  "@commonLoading": {
+    "description": "Screen readers: the rows of a working page are being read."
+  },
   "commonMore": "More",
   "@commonMore": {
     "description": "Button under a cut-off overview: show the whole text."
@@ -8865,6 +8869,10 @@
   "sourcesCloudWaiting": "Waiting for the browser…",
   "@sourcesCloudWaiting": {
     "description": "While the user signs in in the browser."
+  },
+  "sourcesCodeCopied": "Code copied",
+  "@sourcesCodeCopied": {
+    "description": "A press on the code of a sign-in copied it."
   },
   "sourcesDlnaNote": "DLNA servers usually show up by themselves under “On this network”. By hand, enter the address of the device description (often rootDesc.xml or description.xml). No sign-in: DLNA is open to the whole home network.",
   "sourcesDlnaUrlHint": "http://192.168.1.10:8200/rootDesc.xml",

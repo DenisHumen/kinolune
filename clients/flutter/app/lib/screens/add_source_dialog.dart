@@ -276,9 +276,7 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
           : type == SourceType.smb &&
                 Services.read(context).sourceManager.canBrowseSmb
           // It focuses the server found on the network itself (BUG-063).
-          ? TvFormFocusOptOut(
-              child: SmbSetupFlow(discovered: _found, onBack: back),
-            )
+          ? SmbSetupFlow(discovered: _found, onBack: back)
           : SourceForm(type: type, discovered: _found, onBack: back),
     );
   }
