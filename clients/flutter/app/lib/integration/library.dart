@@ -150,6 +150,15 @@ export 'package:pa_library/pa_library.dart'
         LibraryAiring,
         NextAiring,
         ShowAiring,
+        // DSN-018 «Для вас сейчас»
+        ForYouDayPart,
+        ForYouDays,
+        ForYouItem,
+        ForYouReason,
+        ForYouReasonKind,
+        ForYouRow,
+        LibraryForYou,
+        RecommendationsState,
         // META-044 the next title of a franchise
         FranchiseNext,
         LibraryFranchises,

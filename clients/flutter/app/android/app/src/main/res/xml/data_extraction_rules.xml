@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-<!-- Android 12+: keep Keystore-encrypted secrets out of cloud backup and device transfer (ADR-0037). -->
+<!-- Android 12+: keep Keystore-encrypted secrets out of cloud backup and device transfer (ADR-0037), and what a person watches (taste/, DSN-018). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="kinolune_secrets.xml" />
+        <exclude domain="file" path="taste" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="kinolune_secrets.xml" />
+        <exclude domain="file" path="taste" />
     </device-transfer>
 </data-extraction-rules>

@@ -23,6 +23,7 @@ import 'api/episodes.dart';
 import 'api/events.dart';
 import 'api/files.dart';
 import 'api/folder_rules.dart';
+import 'api/for_you.dart';
 import 'api/franchise.dart';
 import 'api/hash_dataset.dart';
 import 'api/images.dart';
@@ -932,6 +933,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFileRef dco_decode_box_autoadd_core_file_ref(dynamic raw);
 
   @protected
+  CoreForYouReason dco_decode_box_autoadd_core_for_you_reason(dynamic raw);
+
+  @protected
   CoreFranchiseNext dco_decode_box_autoadd_core_franchise_next(dynamic raw);
 
   @protected
@@ -986,6 +990,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreMetadataSettings dco_decode_box_autoadd_core_metadata_settings(
     dynamic raw,
   );
+
+  @protected
+  CoreMoment dco_decode_box_autoadd_core_moment(dynamic raw);
 
   @protected
   CoreNextcloudAccount dco_decode_box_autoadd_core_nextcloud_account(
@@ -1418,6 +1425,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFolderSync dco_decode_core_folder_sync(dynamic raw);
 
   @protected
+  CoreForYou dco_decode_core_for_you(dynamic raw);
+
+  @protected
+  CoreForYouItem dco_decode_core_for_you_item(dynamic raw);
+
+  @protected
+  CoreForYouReason dco_decode_core_for_you_reason(dynamic raw);
+
+  @protected
+  CoreForYouReasonKind dco_decode_core_for_you_reason_kind(dynamic raw);
+
+  @protected
   CoreForgetScope dco_decode_core_forget_scope(dynamic raw);
 
   @protected
@@ -1597,6 +1616,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreMetadataUpdate dco_decode_core_metadata_update(dynamic raw);
 
   @protected
+  CoreMoment dco_decode_core_moment(dynamic raw);
+
+  @protected
   CoreMusicArtistInfo dco_decode_core_music_artist_info(dynamic raw);
 
   @protected
@@ -1736,6 +1758,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRatingFacet dco_decode_core_rating_facet(dynamic raw);
+
+  @protected
+  CoreRecommendationsState dco_decode_core_recommendations_state(dynamic raw);
 
   @protected
   CoreRecordRule dco_decode_core_record_rule(dynamic raw);
@@ -2372,6 +2397,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreFolderRule> dco_decode_list_core_folder_rule(dynamic raw);
 
   @protected
+  List<CoreForYouItem> dco_decode_list_core_for_you_item(dynamic raw);
+
+  @protected
   List<CoreHdrFacet> dco_decode_list_core_hdr_facet(dynamic raw);
 
   @protected
@@ -2775,6 +2803,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFileRef? dco_decode_opt_box_autoadd_core_file_ref(dynamic raw);
+
+  @protected
+  CoreForYouReason? dco_decode_opt_box_autoadd_core_for_you_reason(dynamic raw);
 
   @protected
   CoreFranchiseNext? dco_decode_opt_box_autoadd_core_franchise_next(
@@ -3852,6 +3883,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreForYouReason sse_decode_box_autoadd_core_for_you_reason(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreFranchiseNext sse_decode_box_autoadd_core_franchise_next(
     SseDeserializer deserializer,
   );
@@ -3934,6 +3970,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreMetadataSettings sse_decode_box_autoadd_core_metadata_settings(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreMoment sse_decode_box_autoadd_core_moment(SseDeserializer deserializer);
 
   @protected
   CoreNextcloudAccount sse_decode_box_autoadd_core_nextcloud_account(
@@ -4482,6 +4521,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFolderSync sse_decode_core_folder_sync(SseDeserializer deserializer);
 
   @protected
+  CoreForYou sse_decode_core_for_you(SseDeserializer deserializer);
+
+  @protected
+  CoreForYouItem sse_decode_core_for_you_item(SseDeserializer deserializer);
+
+  @protected
+  CoreForYouReason sse_decode_core_for_you_reason(SseDeserializer deserializer);
+
+  @protected
+  CoreForYouReasonKind sse_decode_core_for_you_reason_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreForgetScope sse_decode_core_forget_scope(SseDeserializer deserializer);
 
   @protected
@@ -4703,6 +4756,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreMoment sse_decode_core_moment(SseDeserializer deserializer);
+
+  @protected
   CoreMusicArtistInfo sse_decode_core_music_artist_info(
     SseDeserializer deserializer,
   );
@@ -4882,6 +4938,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRatingFacet sse_decode_core_rating_facet(SseDeserializer deserializer);
+
+  @protected
+  CoreRecommendationsState sse_decode_core_recommendations_state(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreRecordRule sse_decode_core_record_rule(SseDeserializer deserializer);
@@ -5714,6 +5775,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreForYouItem> sse_decode_list_core_for_you_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreHdrFacet> sse_decode_list_core_hdr_facet(
     SseDeserializer deserializer,
   );
@@ -6331,6 +6397,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreFileRef? sse_decode_opt_box_autoadd_core_file_ref(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreForYouReason? sse_decode_opt_box_autoadd_core_for_you_reason(
     SseDeserializer deserializer,
   );
 
@@ -7632,6 +7703,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_for_you_reason(
+    CoreForYouReason self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_franchise_next(
     CoreFranchiseNext self,
     SseSerializer serializer,
@@ -7730,6 +7807,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_metadata_settings(
     CoreMetadataSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_moment(
+    CoreMoment self,
     SseSerializer serializer,
   );
 
@@ -8481,6 +8564,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_for_you(CoreForYou self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_core_for_you_item(
+    CoreForYouItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_for_you_reason(
+    CoreForYouReason self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_for_you_reason_kind(
+    CoreForYouReasonKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_forget_scope(
     CoreForgetScope self,
     SseSerializer serializer,
@@ -8784,6 +8888,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_moment(CoreMoment self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_music_artist_info(
     CoreMusicArtistInfo self,
     SseSerializer serializer,
@@ -9017,6 +9124,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_rating_facet(
     CoreRatingFacet self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_recommendations_state(
+    CoreRecommendationsState self,
     SseSerializer serializer,
   );
 
@@ -10158,6 +10271,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_for_you_item(
+    List<CoreForYouItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_hdr_facet(
     List<CoreHdrFacet> self,
     SseSerializer serializer,
@@ -10916,6 +11035,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_file_ref(
     CoreFileRef? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_for_you_reason(
+    CoreForYouReason? self,
     SseSerializer serializer,
   );
 

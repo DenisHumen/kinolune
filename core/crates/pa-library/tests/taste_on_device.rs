@@ -270,3 +270,21 @@ fn no_code_that_leaves_the_device_reads_the_journal() {
     }
     assert!(checked > 100, "scanned only {checked} files");
 }
+
+/// Android copies the files of an app to Google and to a new phone; the
+/// folder of the recommendations is taken out of every such copy.
+#[test]
+fn system_backups_of_android_leave_the_folder_out() {
+    let res = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../clients/flutter/app/android/app/src/main/res/xml");
+    let folder = TasteStore::path_of(Path::new("/files/library.db"));
+    let folder = folder.parent().unwrap().file_name().unwrap();
+    let rule = format!(
+        "<exclude domain=\"file\" path=\"{}\" />",
+        folder.to_str().unwrap()
+    );
+    for (file, copies) in [("backup_rules.xml", 1), ("data_extraction_rules.xml", 2)] {
+        let text = fs::read_to_string(res.join(file)).unwrap();
+        assert_eq!(text.matches(&rule).count(), copies, "{file}");
+    }
+}

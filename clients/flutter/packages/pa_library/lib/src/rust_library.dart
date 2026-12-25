@@ -19,6 +19,7 @@ import 'auto_recognition.dart';
 import 'content_kinds.dart';
 import 'disc.dart';
 import 'episode_order.dart';
+import 'for_you.dart';
 import 'franchise.dart';
 import 'hash_dataset.dart';
 import 'item_details.dart';
@@ -101,6 +102,7 @@ class RustLibrary
         LibraryLyrics,
         LibraryAiring,
         LibraryLocalPictures,
+        LibraryForYou,
         LibraryFranchises,
         LibraryTwitchSources {
   final CoreLibrary _core;
@@ -3389,6 +3391,122 @@ class RustLibrary
         ? null
         : FranchiseNext(title: _item(n.title), play: _item(n.play));
   }
+
+  // --- «Для вас сейчас» (DSN-018) ------------------------------------------
+
+  static int _msOf(DateTime? at) =>
+      at?.millisecondsSinceEpoch ?? DateTime.now().millisecondsSinceEpoch;
+
+  /// The clock on the wall at [at]: its offset, not that of today.
+  static CoreMoment _momentOf(DateTime? at, [String language = '']) {
+    final local = (at ?? DateTime.now()).toLocal();
+    return CoreMoment(
+      atMs: local.millisecondsSinceEpoch,
+      utcOffsetMin: local.timeZoneOffset.inMinutes,
+      language: language,
+    );
+  }
+
+  @override
+  Future<void> setRecommendations({required bool enabled}) =>
+      _core.setRecommendations(enabled: enabled);
+
+  @override
+  Future<int?> watchBegin(String itemId, Duration position, {DateTime? at}) =>
+      _core.watchBegin(
+        itemId: itemId,
+        positionMs: position.inMilliseconds,
+        moment: _momentOf(at),
+      );
+
+  @override
+  Future<bool> watchReport(
+    int id,
+    Duration position,
+    Duration duration, {
+    DateTime? at,
+  }) => _core.watchReport(
+    id: id,
+    positionMs: position.inMilliseconds,
+    durationMs: duration.inMilliseconds,
+    atMs: _msOf(at),
+  );
+
+  @override
+  Future<void> watchEnd(
+    int id,
+    Duration position,
+    Duration duration, {
+    DateTime? at,
+  }) => _core.watchEnd(
+    id: id,
+    positionMs: position.inMilliseconds,
+    durationMs: duration.inMilliseconds,
+    atMs: _msOf(at),
+  );
+
+  @override
+  Future<bool> watchRecover(
+    String itemId,
+    Duration position,
+    Duration duration, {
+    DateTime? at,
+  }) => _core.watchRecover(
+    itemId: itemId,
+    positionMs: position.inMilliseconds,
+    durationMs: duration.inMilliseconds,
+    atMs: _msOf(at),
+  );
+
+  @override
+  Future<ForYouRow> forYou({
+    required String language,
+    int limit = 12,
+    DateTime? at,
+  }) async {
+    final row = await _core.forYou(
+      moment: _momentOf(at, language),
+      limit: limit,
+    );
+    return ForYouRow(
+      reason: forYouReasonOf(row.reason),
+      items: [
+        for (final i in row.items)
+          ForYouItem(_item(i.item), forYouReasonOf(i.reason)),
+      ],
+    );
+  }
+
+  @override
+  Future<void> forYouShown(List<String> itemIds, {DateTime? at}) =>
+      _core.forYouShown(itemIds: itemIds, moment: _momentOf(at));
+
+  @override
+  Future<bool> notInterested(String itemId, {bool similar = false}) =>
+      _core.notInterested(itemId: itemId, similar: similar, atMs: _msOf(null));
+
+  @override
+  Future<bool> interestedAgain(String itemId) =>
+      _core.interestedAgain(itemId: itemId);
+
+  @override
+  Future<int> interestedAgainAll({String? parentToken}) =>
+      _core.interestedAgainAll(parentToken: parentToken);
+
+  @override
+  Future<RecommendationsState> recommendationsState() async {
+    final s = await _core.recommendationsState(nowMs: _msOf(null));
+    final since = s.sinceMs;
+    return RecommendationsState(
+      viewings: s.viewings,
+      since: since == null ? null : DateTime.fromMillisecondsSinceEpoch(since),
+      hidden: s.hidden,
+    );
+  }
+
+  @override
+  Future<void> clearRecommendations({String? parentToken}) =>
+      _core.clearRecommendations(atMs: _msOf(null), parentToken: parentToken);
 
   @override
   Future<ShowAiring?> showAiring(String showId) async {
