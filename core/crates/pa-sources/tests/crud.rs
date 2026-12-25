@@ -317,3 +317,54 @@ fn sftp_host_key_is_kept_and_reset_with_the_address() {
         .unwrap();
     assert_eq!(moved.options.ssh_host_key, None);
 }
+
+/// BUG-363: the scan of a source leaves out a source inside its folder, so it
+/// is owed a new one when the inner source goes, moves or is turned off.
+#[test]
+fn a_change_of_a_nested_source_owes_the_outer_one_a_scan() {
+    let (m, _) = manager();
+    let add = |path: &str| {
+        let id = m
+            .create(NewSource::new(SourceKind::Local, path, path))
+            .unwrap()
+            .id;
+        m.record_scan_started(id).unwrap();
+        m.record_scan_finished(id, None).unwrap();
+        id
+    };
+    let outer = add("/mnt/app");
+    let other = add("/mnt/ap");
+    let inner = add("/mnt/app/My Films");
+    let owed = |id: i64| {
+        let status = m.get(id).unwrap().status;
+        let owed = status.last_scan_finished_at_ms.is_none();
+        m.record_scan_finished(id, None).unwrap();
+        owed
+    };
+    let rename = SourceUpdate {
+        name: Some("Films".into()),
+        ..Default::default()
+    };
+    m.update(inner, rename).unwrap();
+    assert!(!owed(outer), "a new name changes nothing");
+
+    let browse = SourceUpdate {
+        scan_into_library: Some(false),
+        ..Default::default()
+    };
+    m.update(inner, browse).unwrap();
+    assert!(owed(outer) && !owed(other));
+
+    let away = SourceUpdate {
+        address: Some("/mnt/else".into()),
+        ..Default::default()
+    };
+    m.update(inner, away).unwrap();
+    assert!(owed(outer) && !owed(other));
+
+    m.delete(inner).unwrap();
+    assert!(!owed(outer), "it was not in the folder any more");
+    let inner = add("/mnt/app/Films");
+    m.delete(inner).unwrap();
+    assert!(owed(outer) && !owed(other));
+}
