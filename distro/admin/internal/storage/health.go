@@ -156,7 +156,7 @@ func BtrfsHealth(show, stats, replace string, exists func(string) bool) Health {
 	for _, m := range devidRE.FindAllStringSubmatch(show, -1) {
 		id, _ := strconv.Atoi(m[1])
 		mem := Member{Device: m[2], Devid: id, State: MemberOK, Errors: errs[m[2]]}
-		gone := strings.Contains(m[3], "MISSING") || strings.HasPrefix(m[2], "<") || !exists(m[2])
+		gone := strings.Contains(m[2]+m[3], "MISSING") || strings.HasPrefix(m[2], "<") || !exists(m[2])
 		if id == 0 {
 			if running != nil && !gone {
 				mem.State = MemberRebuilding
