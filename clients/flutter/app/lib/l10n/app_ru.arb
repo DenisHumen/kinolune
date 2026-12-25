@@ -1389,7 +1389,7 @@
   "personalTags": "Теги",
   "personalTagsHint": "Через запятую",
   "personalTitle": "Личные медиа",
-  "personalUnavailable": "Личным медиа нужна медиатека на ядре Kinolune.",
+  "personalUnavailable": "Личные медиа появятся здесь, когда откроется медиатека.",
   "personalUnlock": "Открыть",
   "personalUnlockTitle": "Открыть «{name}»",
   "personalUnrated": "Без оценки",

@@ -33,7 +33,11 @@ class WorkPage extends StatelessWidget {
     this.measure = kWorkMeasure,
     this.scrollKey,
     this.floating,
+    this.root = false,
   });
+
+  /// The first page of a section: there is nowhere to go back to.
+  final bool root;
 
   final String title;
 
@@ -110,7 +114,7 @@ class WorkPage extends StatelessWidget {
   Widget _head(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
-    final back = d.isTv
+    final back = d.isTv || root
         ? null
         : RowButton(
             key: backKey,
@@ -139,7 +143,8 @@ class WorkPage extends StatelessWidget {
         children: [
           Row(
             children: [
-              Transform.translate(offset: const Offset(-10, 0), child: back),
+              if (back != null)
+                Transform.translate(offset: const Offset(-10, 0), child: back),
               Expanded(
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,

@@ -5524,7 +5524,7 @@
   "personalTags": "Tags",
   "personalTagsHint": "Separated by commas",
   "personalTitle": "Personal media",
-  "personalUnavailable": "Personal media needs the Kinolune core library.",
+  "personalUnavailable": "Personal media will be here once the library is open.",
   "personalUnlock": "Open",
   "personalUnlockTitle": "Open “{name}”",
   "@personalUnlockTitle": {

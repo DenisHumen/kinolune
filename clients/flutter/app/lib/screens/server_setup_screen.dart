@@ -23,7 +23,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlassSettings;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';

@@ -24,7 +24,10 @@ import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
 import '../personal/personal_screen.dart' show moveFolderToPersonal;
 import 'playback.dart' show offerMusicResume;
-import '../widgets/k_overlays.dart';
+import '../widgets/form_window.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart';
 
 /// The content kinds of the app's library, if it has them (the Rust core).
 LibraryContentKinds? contentKindsOf(BuildContext context) =>
@@ -163,16 +166,21 @@ Future<void> _ownVideoMenu(BuildContext context, OwnVideo video) async {
   final folder = _folderOf(video);
   if (folder.isEmpty || Services.read(context).personal == null) return;
   final l = context.l10n;
-  final hide = await showKSheet<bool>(
+  final hide = await showKForm<bool>(
     context: context,
-    builder: (context) => SafeArea(
-      child: ListTile(
-        key: const ValueKey('own-video-to-personal'),
-        leading: const Icon(Icons.lock_outline),
-        title: Text(l.homeOwnVideosToPersonal),
-        subtitle: Text(folder),
-        onTap: () => Navigator.of(context).pop(true),
-      ),
+    maxWidth: 440,
+    builder: (context) => FormWindow(
+      title: video.title,
+      padded: false,
+      children: [
+        ThingRow(
+          key: const ValueKey('own-video-to-personal'),
+          picture: const ThingPicture(icon: Icons.lock_outline_rounded),
+          title: l.homeOwnVideosToPersonal,
+          detail: folder,
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
     ),
   );
   if (hide == true && context.mounted) {
@@ -268,79 +276,114 @@ class OwnVideosScreen extends StatelessWidget {
     final kinds = contentKindsOf(context);
     final d = KDensity.of(context);
     final l = context.l10n;
-    return Scaffold(
+    return KeyedSubtree(
       key: const ValueKey('own-videos-page'),
-      appBar: AppBar(
-        title: Text(
-          l.homeOwnVideosTitle,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-      ),
-      body: kinds == null
-          ? const SizedBox.shrink()
+      child: kinds == null
+          ? WorkPage(title: l.homeOwnVideosTitle, slivers: const [])
           : _OwnVideosLoader(
               kinds: kinds,
-              builder: (context, videos) {
-                if (videos == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (videos.isEmpty) {
-                  return EmptyState(
-                    icon: Icons.videocam_outlined,
-                    art: EmptyArt.library,
-                    title: l.homeOwnVideosEmptyTitle,
-                    message: l.homeOwnVideosEmptyMessage,
-                    // DSN-028 №4: the one button that fixes it.
-                    action: KButton(
-                      key: const ValueKey('own-videos-empty-sources'),
-                      primary: true,
-                      icon: Icons.folder_open_outlined,
-                      label: l.sourcesManage,
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SourcesScreen(),
+              builder: (context, videos) => WorkPage(
+                title: l.homeOwnVideosTitle,
+                measure: double.infinity,
+                scrollKey: const ValueKey('own-videos-grid'),
+                slivers: videos == null
+                    ? const [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 96),
+                            child: Center(child: KWaiting(size: 48)),
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                }
-                return GridView.builder(
-                  key: const ValueKey('own-videos-grid'),
-                  padding: EdgeInsets.fromLTRB(
-                    d.pageInsets.left,
-                    12,
-                    d.pageInsets.right,
-                    d.bottomOf(context) + 24,
-                  ),
-                  gridDelegate: CardGridDelegate(
-                    minItemWidth: d.landscapeWidth,
-                    mainSpacing: 18,
-                    crossSpacing: d.gap,
-                    artAspect: 9 / 16,
-                    extraHeight:
-                        cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
-                        (d.isTv ? 12 : 6),
-                  ),
-                  itemCount: videos.length,
-                  itemBuilder: (context, i) {
-                    final v = videos[i];
-                    return LayoutBuilder(
-                      builder: (context, c) => LandscapeCard(
-                        key: ValueKey('own-video-${v.fileId}'),
-                        width: c.maxWidth,
-                        seed: 'own:${v.fileId}',
-                        art: ownVideoArt(kinds, v),
-                        title: v.title,
-                        subtitle: ownVideoSubtitle(context, v),
-                        autofocus: i == 0 && d.isTv,
-                        onTap: () => playOwnVideo(context, kinds, v),
-                        onContextMenu: (_) => _ownVideoMenu(context, v),
-                      ),
-                    );
-                  },
-                );
-              },
+                      ]
+                    : videos.isEmpty
+                    ? [
+                        SliverToBoxAdapter(
+                          child: WorkEmpty(
+                            icon: Icons.videocam_outlined,
+                            title: l.homeOwnVideosEmptyTitle,
+                            message: l.homeOwnVideosEmptyMessage,
+                            // DSN-028 №4: the one button that fixes it.
+                            action: KButton(
+                              key: const ValueKey('own-videos-empty-sources'),
+                              lens: true,
+                              autofocus: d.isTv,
+                              icon: Icons.folder_open_outlined,
+                              label: l.sourcesManage,
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const SourcesScreen(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ]
+                    : [
+                        for (final (i, (month, clips)) in _byMonth(
+                          context,
+                          videos,
+                        ).indexed) ...[
+                          SliverToBoxAdapter(child: RowsHeading(month)),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                            sliver: _grid(context, kinds, clips, first: i == 0),
+                          ),
+                        ],
+                      ],
+              ),
             ),
+    );
+  }
+
+  /// The clips as a line of time: a heading for each month.
+  static List<(String, List<OwnVideo>)> _byMonth(
+    BuildContext context,
+    List<OwnVideo> videos,
+  ) {
+    final months = <(int, int), List<OwnVideo>>{};
+    for (final v in videos) {
+      (months[(v.takenAt.year, v.takenAt.month)] ??= []).add(v);
+    }
+    return [
+      for (final clips in months.values)
+        (monthName(context, clips.first.takenAt), clips),
+    ];
+  }
+
+  Widget _grid(
+    BuildContext context,
+    LibraryContentKinds kinds,
+    List<OwnVideo> videos, {
+    required bool first,
+  }) {
+    final d = KDensity.of(context);
+    return SliverGrid.builder(
+      gridDelegate: CardGridDelegate(
+        minItemWidth: d.landscapeWidth,
+        mainSpacing: 18,
+        crossSpacing: d.gap,
+        artAspect: 9 / 16,
+        extraHeight:
+            cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+            (d.isTv ? 12 : 6),
+      ),
+      itemCount: videos.length,
+      itemBuilder: (context, i) {
+        final v = videos[i];
+        return LayoutBuilder(
+          builder: (context, c) => LandscapeCard(
+            key: ValueKey('own-video-${v.fileId}'),
+            width: c.maxWidth,
+            seed: 'own:${v.fileId}',
+            art: ownVideoArt(kinds, v),
+            title: v.title,
+            subtitle: ownVideoSubtitle(context, v),
+            autofocus: first && i == 0 && d.isTv,
+            onTap: () => playOwnVideo(context, kinds, v),
+            onContextMenu: (_) => _ownVideoMenu(context, v),
+          ),
+        );
+      },
     );
   }
 }
