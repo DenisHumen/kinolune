@@ -519,7 +519,6 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   /// Which folders the profile sees. Never folded away: a child's profile is
   /// made with this limit on, and without a folder its library is empty.
   List<Widget> _folderChoice(AppLocalizations l, bool fromRestricted) {
-    final d = KDensity.of(context);
     final theme = Theme.of(context).textTheme;
     final none = _foldersKnown && _folders.isEmpty;
     return [
@@ -549,12 +548,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
             ),
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(
-            d.isCompact(context) ? 12 : 50,
-            6,
-            12,
-            8,
-          ),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
