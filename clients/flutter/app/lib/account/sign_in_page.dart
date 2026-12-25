@@ -43,6 +43,7 @@ class _MoonAndWords extends StatelessWidget {
     required this.words,
     this.aside,
     this.small = false,
+    this.needs = 450,
   });
 
   final Widget Function(double size) moon;
@@ -53,6 +54,10 @@ class _MoonAndWords extends StatelessWidget {
 
   /// The words are more important here.
   final bool small;
+
+  /// What the words and their buttons take under each other: the moon has
+  /// the rest, so the ways in are in sight without scrolling.
+  final double needs;
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +97,10 @@ class _MoonAndWords extends StatelessWidget {
         } else {
           final side = math
               .min(
-                height * (large ? .16 : (small ? .2 : .36)),
+                math.min(
+                  height * (large ? .16 : (small ? .2 : .36)),
+                  height - needs,
+                ),
                 box.maxWidth * .68,
               )
               .clamp(84.0, 340.0);
@@ -196,6 +204,7 @@ class SignInChoice extends StatelessWidget {
     final first = ways.where((w) => w.ready).firstOrNull;
     return _MoonAndWords(
       moon: moon,
+      needs: errorText == null ? 450 : 520,
       words: (context, centred) => Column(
         key: const ValueKey('account-signed-out'),
         mainAxisSize: MainAxisSize.min,
@@ -204,7 +213,7 @@ class SignInChoice extends StatelessWidget {
             : CrossAxisAlignment.start,
         children: [
           _Title(l.signInPageTitle, l.signInPageFor, centred: centred),
-          SizedBox(height: d.isTv ? 18 : 26),
+          SizedBox(height: d.isTv ? 24 : 26),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: Column(
@@ -215,7 +224,8 @@ class SignInChoice extends StatelessWidget {
                   const SizedBox(height: 14),
                 ],
                 for (final (i, w) in ways.indexed) ...[
-                  if (i > 0) const SizedBox(height: 12),
+                  // The line of the focus stands clear of its neighbour.
+                  if (i > 0) SizedBox(height: d.isTv ? 18 : 12),
                   SignInButton(
                     key: ValueKey('account-sign-in-${w.provider.wire}'),
                     way: w,
@@ -227,7 +237,7 @@ class SignInChoice extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(height: d.isTv ? 14 : 18),
+          SizedBox(height: d.isTv ? 20 : 18),
           Wrap(
             alignment: centred ? WrapAlignment.center : WrapAlignment.start,
             spacing: 8,
@@ -263,14 +273,25 @@ class _Legal extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (final (key, label, url) in [
-          ('account-terms', l.plusPaywallTerms, kPlusTermsUrl),
-          ('account-privacy', l.plusPaywallPrivacy, kPrivacyPolicyUrl),
+        for (final (key, label, spoken, url) in [
+          (
+            'account-terms',
+            l.signInPageTerms,
+            l.plusPaywallTerms,
+            kPlusTermsUrl,
+          ),
+          (
+            'account-privacy',
+            l.signInPagePrivacy,
+            l.plusPaywallPrivacy,
+            kPrivacyPolicyUrl,
+          ),
         ])
           FilterPill(
             key: ValueKey(key),
             selected: false,
             label: label,
+            semanticLabel: spoken,
             onTap: () => unawaited(openExternalLink(Uri.parse(url))),
           ),
       ],
@@ -360,7 +381,9 @@ class SignInWaiting extends StatelessWidget {
     return _MoonAndWords(
       moon: moon,
       small: true,
-      aside: url == null || (phone && MediaQuery.sizeOf(context).width < 600)
+      aside:
+          url == null ||
+              (phone && MediaQuery.sizeOf(context).shortestSide < 600)
           ? null
           : _Qr(url: url),
       words: (context, centred) => Column(
@@ -383,8 +406,11 @@ class SignInWaiting extends StatelessWidget {
             SizedBox(height: d.isTv ? 16 : 24),
             _Code(code: code, onCopied: onCopied),
           ],
-          SizedBox(height: d.isTv ? 14 : 18),
-          _Status(controller: controller, centred: centred),
+          // Nothing is waited for before the page was opened.
+          if (!copyFirst || controller.reconnecting) ...[
+            SizedBox(height: d.isTv ? 14 : 18),
+            _Status(controller: controller, centred: centred),
+          ],
           SizedBox(height: d.isTv ? 16 : 22),
           Wrap(
             alignment: centred ? WrapAlignment.center : WrapAlignment.start,
@@ -418,8 +444,9 @@ class SignInWaiting extends StatelessWidget {
                 ),
             ],
           ),
-          if (code != null) ...[
-            SizedBox(height: d.isTv ? 14 : 22),
+          // On a TV it stands under the QR code ([_Qr]).
+          if (code != null && !d.isTv) ...[
+            const SizedBox(height: 22),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Text(
@@ -535,19 +562,24 @@ class _Qr extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        QrCodeView(data: url.toString(), size: d.isTv ? 250 : 240),
-        if (!d.isTv) ...[
-          const SizedBox(height: 14),
-          SizedBox(
-            width: 240,
-            child: Text(
-              context.l10n.signInPageQrHint,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: KColors.textSecondary),
-            ),
+        QrCodeView(
+          data: url.toString(),
+          size: d.isTv ? (_large(context) ? 190 : 230) : 240,
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          width: d.isTv ? 300 : 240,
+          child: Text(
+            // The remote does not scroll a page of words: on a TV the note
+            // is here, where there is room for it.
+            d.isTv
+                ? context.l10n.signInPageCodeSafety
+                : context.l10n.signInPageQrHint,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: KColors.textSecondary),
           ),
-        ],
+        ),
       ],
     );
   }

@@ -97,72 +97,80 @@ class SignInButton extends StatelessWidget {
       fontWeight: FontWeight.w600,
       letterSpacing: -.1,
     );
+    final face = Container(
+      constraints: BoxConstraints(minHeight: height),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      decoration: BoxDecoration(
+        color: ready ? _brandFill : KColors.onArt.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: ready ? _brandLine : KColors.onArt.withValues(alpha: .14),
+        ),
+      ),
+      child: ExcludeSemantics(
+        child: Row(
+          children: [
+            FutureBuilder<Set<AccountProvider>>(
+              future: SignInMarks._found,
+              builder: (context, found) =>
+                  found.data?.contains(way.provider) != true
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 10),
+                      child: Opacity(
+                        opacity: ready ? 1 : .6,
+                        child: SvgPicture.asset(
+                          SignInMarks._files[way.provider]!,
+                          height: height * .42,
+                        ),
+                      ),
+                    ),
+            ),
+            Expanded(child: Text(signInWayTitle(l, way), style: style)),
+            if (busy)
+              SizedBox.square(
+                dimension: 26,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: KColors.lens,
+                  ),
+                  child: const PaMoonRing(busy: true, inset: 2),
+                ),
+              )
+            else if (note != null)
+              Text(
+                note,
+                style: style?.copyWith(
+                  fontSize: height * .27,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    final spoken = signInWaySemantics(l, way);
+    // Not a button yet: nothing to press, the remote and Tab pass by it.
+    if (!ready) {
+      return Semantics(
+        container: true,
+        button: true,
+        enabled: false,
+        label: spoken,
+        child: face,
+      );
+    }
     return KFocusable(
-      onActivate: ready ? onTap : null,
-      // The remote and Tab pass by what cannot be pressed.
-      focusable: ready,
-      disabled: !ready || onTap == null,
-      autofocus: autofocus && ready,
+      onActivate: onTap,
+      disabled: onTap == null,
+      autofocus: autofocus,
       radius: 999,
       light: false,
       ownNode: true,
       focusScale: d.focusScaleButton,
-      semanticLabel: signInWaySemantics(l, way),
-      builder: (context, active) => Container(
-        constraints: BoxConstraints(minHeight: height),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        decoration: BoxDecoration(
-          color: ready ? _brandFill : KColors.onArt.withValues(alpha: .07),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: ready ? _brandLine : KColors.onArt.withValues(alpha: .14),
-          ),
-        ),
-        child: ExcludeSemantics(
-          child: Row(
-            children: [
-              FutureBuilder<Set<AccountProvider>>(
-                future: SignInMarks._found,
-                builder: (context, found) =>
-                    found.data?.contains(way.provider) != true
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 10),
-                        child: Opacity(
-                          opacity: ready ? 1 : .6,
-                          child: SvgPicture.asset(
-                            SignInMarks._files[way.provider]!,
-                            height: height * .42,
-                          ),
-                        ),
-                      ),
-              ),
-              Expanded(child: Text(signInWayTitle(l, way), style: style)),
-              if (busy)
-                SizedBox.square(
-                  dimension: 26,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: KColors.lens,
-                    ),
-                    child: const PaMoonRing(busy: true, inset: 2),
-                  ),
-                )
-              else if (ready)
-                Icon(Icons.arrow_forward_rounded, size: 20, color: words)
-              else if (note != null)
-                Text(
-                  note,
-                  style: style?.copyWith(
-                    fontSize: height * .27,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+      semanticLabel: spoken,
+      builder: (context, active) => face,
     );
   }
 }

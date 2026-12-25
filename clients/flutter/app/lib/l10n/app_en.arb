@@ -447,7 +447,7 @@
   "@accountSubscribe": {
     "description": "Button that starts the purchase of the subscription."
   },
-  "accountTitle": "Kinolune+ account",
+  "accountTitle": "Kinolune account",
   "@accountTitle": {
     "description": "Title of the cloud account screen (SUB-010)."
   },
@@ -9387,21 +9387,23 @@
   "@showSpoilerHidden": {
     "description": "Read by screen readers instead of a blurred episode overview (Hide Spoilers)."
   },
-  "signInPageAccount": "Account",
   "signInPageByPhone": "Point your phone camera at the QR code, enter this code on the phone and sign in.",
   "signInPageCodeSafety": "Only enter the code from this screen. If someone else sent you a link or a code, do not use it.",
-  "signInPageCodeTitle": "Enter this code on the sign-in page",
+  "signInPageCodeTitle": "Enter the code in the browser",
   "signInPageCopied": "Code copied",
   "signInPageCopy": "Copy the code",
   "signInPageCopyFirst": "We copy the code and open the page in the browser. Then paste it and sign in.",
-  "signInPageFor": "A free account for the cloud features of Kinolune+. Your library, the player and your own server work without it.",
+  "signInPageFor": "Only the cloud features of Kinolune+ need an account. Everything else works without it.",
   "signInPageOffer": "Sign in to an account",
   "signInPageOpenHere": "Open the browser here",
   "signInPageOpened": "The page is already open in the browser. Enter the code, then sign in.",
   "signInPageOptional": "Optional: everything on your devices works without it",
+  "signInPageOptionalShort": "Signing in is optional",
+  "signInPagePrivacy": "Privacy",
   "signInPageQrHint": "Or sign in on your phone: point its camera here",
   "signInPageReconnecting": "No connection. Trying again…",
   "signInPageSkip": "Continue without an account",
+  "signInPageTerms": "Terms",
   "signInPageTitle": "Sign in to Kinolune",
   "signInPageWaiting": "Waiting for you to sign in…",
   "sourceContentMusic": "Music",

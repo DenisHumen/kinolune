@@ -104,8 +104,13 @@ void main() {
           );
           await settle(t, 40);
           await body(c);
+          TvIdle.reset();
+          await settle(t, 3);
           c.cancelSignIn();
-          await t.pump(const Duration(seconds: 6));
+          for (var i = 0; i < 6; i++) {
+            TvIdle.reset();
+            await t.pump(const Duration(seconds: 1));
+          }
           nav.pop();
           await settle(t, 10);
         }

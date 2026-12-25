@@ -296,7 +296,7 @@ class _AccountScreenState extends State<AccountScreen> {
         // Before there is a person the moon and one sentence are the title.
         appBar: kLargeTitleBar(
           context,
-          _c.phase == AccountPhase.signedIn ? l.signInPageAccount : '',
+          _c.phase == AccountPhase.signedIn ? l.accountTitle : '',
           centerTitle: true,
         ),
         body: switch (_c.phase) {

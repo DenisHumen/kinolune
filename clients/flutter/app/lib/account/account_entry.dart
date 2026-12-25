@@ -31,9 +31,7 @@ void openAccount(BuildContext context) {
 }
 
 class AccountEntry extends StatelessWidget {
-  const AccountEntry({super.key, this.trailing, this.firstRun = false});
-
-  final Widget? trailing;
+  const AccountEntry({super.key, this.firstRun = false});
 
   /// On the last page of the first run: an offer, said to be optional.
   final bool firstRun;
@@ -49,14 +47,13 @@ class AccountEntry extends StatelessWidget {
         final signedIn = c?.phase == AccountPhase.signedIn;
         return SettingsTile(
           icon: Icons.account_circle_outlined,
-          title: firstRun && !signedIn
-              ? l.signInPageOffer
-              : l.signInPageAccount,
+          title: firstRun && !signedIn ? l.signInPageOffer : l.accountTitle,
           subtitle: signedIn
               ? c?.account?.label ?? l.accountSignedIn
-              : l.signInPageOptional,
+              : firstRun
+              ? l.signInPageOptional
+              : l.signInPageOptionalShort,
           subtitleLines: 2,
-          trailing: trailing,
           onTap: () => openAccount(context),
         );
       },

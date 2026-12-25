@@ -210,7 +210,7 @@ void main() {
       find.byKey(const ValueKey('account-sign-in-google')),
       findsOneWidget,
     );
-    expect(find.textContaining('Everything free works'), findsWidgets);
+    expect(find.textContaining('works without it'), findsWidgets);
   });
 
   testWidgets('while waiting, the screen shows the code for the sign-in page', (
@@ -231,9 +231,9 @@ void main() {
       find.descendant(of: code, matching: find.text('BCDF-GHJK')),
       findsOneWidget,
     );
-    expect(find.text('Code for the sign-in page'), findsOneWidget);
+    expect(find.text('Enter the code in the browser'), findsOneWidget);
     expect(
-      find.textContaining('if someone sends you a sign-in link or code'),
+      find.textContaining('If someone else sent you a link or a code'),
       findsOneWidget,
     );
     // Screen readers spell it out.
@@ -288,7 +288,7 @@ void main() {
   ) async {
     backend.pending = true;
     await t.pumpWidget(screen());
-    await _press(t, 'account-sign-in-apple');
+    await _press(t, 'account-sign-in-google');
     await t.pump();
     await t.pump();
     expect(find.byKey(const ValueKey('account-waiting')), findsOneWidget);
@@ -319,7 +319,7 @@ void main() {
       willRenew: true,
     );
     await t.pumpWidget(screen(subscribe: () {}));
-    await _press(t, 'account-sign-in-apple');
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     expect(opened.single.host, 'accounts.example.org');
     expect(
@@ -428,7 +428,7 @@ void main() {
     await t.pumpWidget(_app(const Scaffold(body: KinolunePlusAccountSlot())));
     await t.pump();
     expect(find.byKey(const ValueKey('kinolune-plus-account')), findsOneWidget);
-    expect(find.text('Kinolune+ account'), findsOneWidget);
+    expect(find.text('Kinolune account'), findsOneWidget);
   });
 
   testWidgets('a gift code turns Kinolune+ on; wrong codes say why', (t) async {
@@ -439,7 +439,7 @@ void main() {
     ).millisecondsSinceEpoch;
     backend.gifts['USED-USED-USED-USED'] = 'gift_code_used';
     await t.pumpWidget(screen());
-    await _press(t, 'account-sign-in-apple');
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     Future<void> redeem(String code) async {
       await _press(t, 'account-gift');
@@ -466,7 +466,7 @@ void main() {
       ban: AccountBan(reason: 'chargeback fraud', cancelInStore: ['app_store']),
     );
     await t.pumpWidget(screen());
-    await _press(t, 'account-sign-in-apple');
+    await _press(t, 'account-sign-in-google');
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('account-ban')), findsOneWidget);
     expect(find.text('Account blocked'), findsOneWidget);

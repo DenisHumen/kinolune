@@ -140,9 +140,8 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     final selling = _launched;
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
-    final account = AccountEntry(
-      trailing: invite ? null : const KinolunePlusBadge(),
-    );
+    // The account itself is free: no badge on its row (DSN-054).
+    const account = AccountEntry();
     final side = invite ? Alignment.center : Alignment.centerLeft;
     final buttons = Align(
       alignment: side,

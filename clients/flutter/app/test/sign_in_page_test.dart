@@ -86,6 +86,12 @@ bool _focusIn(String key) {
 }
 
 void main() {
+  // Real letters: the widths of the buttons are part of what is checked.
+  setUpAll(loadAppFonts);
+  setUp(
+    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (_) async => null),
+  );
   tearDown(() {
     debugSignInProviders = null;
     debugSignInReconnecting = false;
@@ -279,7 +285,7 @@ void main() {
       code,
       greaterThan(
         t
-                .widget<Text>(find.text('Enter this code on the sign-in page'))
+                .widget<Text>(find.text('Enter the code in the browser'))
                 .style!
                 .fontSize! *
             1.2,
@@ -292,6 +298,8 @@ void main() {
     final c = signInController(SignInBackend());
     await _open(t, c);
     await _press(t, 'account-sign-in-google');
+    expect(find.text('Waiting for you to sign in…'), findsNothing);
+    await _press(t, 'account-open-browser');
     expect(find.text('Waiting for you to sign in…'), findsOne);
     debugSignInReconnecting = true;
     // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
