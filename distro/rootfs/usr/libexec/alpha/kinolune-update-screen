@@ -8,7 +8,7 @@ PLYMOUTH="${KL_PLYMOUTH:-/usr/bin/plymouth}"
 SYSTEMCTL="${KL_SYSTEMCTL:-/usr/bin/systemctl}"
 PAST="${KL_PAST:-/var/lib/kinolune-os/update-seconds}" # one number a line, the newest last
 UNIT=ostree-finalize-staged.service
-FIRST=20 # no update on this computer yet
+FIRST=10 # no update on this computer yet (3 s in a virtual machine, more on a slow disk)
 
 case "${LANG:-}" in
     ru*) title="Устанавливаем обновление" left="осталось ~%s с" soon="почти готово" ;;
