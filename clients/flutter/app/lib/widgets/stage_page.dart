@@ -4,7 +4,7 @@
 // setup of a server, the settings going over to a new TV. A thing stands on
 // the stage (a device, two of them and the way between), under it the
 // question of this step, and one white action. In a narrow window all of it
-// is one column; a wide one and a TV have the stage and the words on one
+// is one column, the action of a phone stays in sight over the keyboard; a wide one and a TV have the stage and the words on one
 // side and the answers on the other, in the middle of the height.
 
 import 'dart:math' as math;
@@ -67,6 +67,8 @@ class StagePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    // Read over the Scaffold, which keeps it from its body.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 80;
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -82,7 +84,7 @@ class StagePage extends StatelessWidget {
                   key: ValueKey(place),
                   child: wide
                       ? _wide(context, d, box)
-                      : _narrow(context, d, box),
+                      : _narrow(context, d, box, large, typing),
                 ),
               );
             },
@@ -124,7 +126,11 @@ class StagePage extends StatelessWidget {
     );
   }
 
-  Widget _words(BuildContext context, {required bool centred}) {
+  Widget _words(
+    BuildContext context, {
+    required bool centred,
+    bool small = false,
+  }) {
     final theme = Theme.of(context).textTheme;
     final align = centred ? TextAlign.center : TextAlign.start;
     return Column(
@@ -156,7 +162,9 @@ class StagePage extends StatelessWidget {
           Text(
             words,
             textAlign: align,
-            style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
+            style: (small ? theme.bodyMedium : theme.bodyLarge)?.copyWith(
+              color: KColors.textSecondary,
+            ),
           ),
         ],
       ],
@@ -195,8 +203,24 @@ class StagePage extends StatelessWidget {
 
   bool get _acts => main != null || other != null;
 
-  Widget _narrow(BuildContext context, KDensity d, BoxConstraints box) {
+  Widget _narrow(
+    BuildContext context,
+    KDensity d,
+    BoxConstraints box,
+    double large,
+    bool typing,
+  ) {
     final side = math.max(d.pageInsets.left, (box.maxWidth - 480) / 2);
+    final foot = d.bottomOf(context);
+    final asks = children.isNotEmpty;
+    // Answers on a phone: the action stays in sight under them, also over
+    // the keyboard, as long as a field and its name have room above it.
+    final fixed =
+        asks &&
+        _acts &&
+        d.isCompact(context) &&
+        box.maxHeight - 56 - foot - (other == null ? 84 : 150) * large > 130;
+    final motion = PaMotion.of(context);
     return Column(
       children: [
         Padding(
@@ -213,25 +237,37 @@ class StagePage extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(
                     side,
                     // Room for the light of the devices.
-                    28,
+                    typing || (fixed && !d.isTv) ? 12 : 28,
                     side,
-                    d.bottomOf(context) + 20,
+                    fixed ? 16 : foot + 20,
                   ),
                   child: Column(
                     // Little to say: it stands in the middle of the height.
-                    mainAxisAlignment: children.isEmpty
-                        ? MainAxisAlignment.center
-                        : MainAxisAlignment.start,
+                    mainAxisAlignment: asks
+                        ? MainAxisAlignment.start
+                        : MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(child: art),
-                      const SizedBox(height: 22),
-                      _words(context, centred: true),
-                      if (children.isNotEmpty) ...[
-                        const SizedBox(height: 24),
+                      // While something is typed the page is the question.
+                      AnimatedSize(
+                        duration: motion.normal,
+                        curve: motion.emphasized,
+                        alignment: Alignment.topCenter,
+                        child: typing && asks
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: fixed ? 14 : 22,
+                                ),
+                                child: Center(child: art),
+                              ),
+                      ),
+                      _words(context, centred: true, small: fixed),
+                      if (asks) ...[
+                        SizedBox(height: fixed ? 16 : 24),
                         ...children,
                       ],
-                      if (_acts) ...[
+                      if (_acts && !fixed) ...[
                         const SizedBox(height: 26),
                         _actions(context, sheet: true),
                       ],
@@ -242,6 +278,11 @@ class StagePage extends StatelessWidget {
             ),
           ),
         ),
+        if (fixed)
+          Padding(
+            padding: EdgeInsets.fromLTRB(side, 10, side, foot + 12),
+            child: _actions(context, sheet: true),
+          ),
       ],
     );
   }

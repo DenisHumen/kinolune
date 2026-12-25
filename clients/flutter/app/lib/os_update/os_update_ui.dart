@@ -338,6 +338,7 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
     final notes = os == null ? '' : _notes(os.notes);
     final failure = _failure(l);
 
+    final tv = KDensity.of(context).isTv;
     final quietly = !working && !ready && state != ServerOsState.available;
     final previous = !working && state != ServerOsState.rollbackQueued
         ? os?.previousVersion
@@ -346,6 +347,8 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
       key: const ValueKey('os-update-menu'),
       title: l.osUpdateTitle,
       cancelLabel: l.networkClose,
+      // «Later» is the way out then.
+      closes: working || !ready || os!.installLater,
       // One thing to do now, the quieter one beside it.
       main: working
           ? null
@@ -368,22 +371,14 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
           : null,
       other: working
           ? null
-          : ready
-          ? os!.installLater
-                ? KButton(
-                    key: const ValueKey('os-update-cancel'),
-                    tall: true,
-                    icon: Icons.event_busy_rounded,
-                    label: l.serverOsCancel,
-                    onPressed: () => c.act(ServerOsAction.cancel),
-                  )
-                : KButton(
-                    key: const ValueKey('os-update-later'),
-                    tall: true,
-                    icon: Icons.schedule_rounded,
-                    label: l.osUpdateRebootLater,
-                    onPressed: () => c.act(ServerOsAction.installLater),
-                  )
+          : ready && !os!.installLater
+          ? KButton(
+              key: const ValueKey('os-update-later'),
+              tall: true,
+              icon: Icons.schedule_rounded,
+              label: l.osUpdateRebootLater,
+              onPressed: () => c.act(ServerOsAction.installLater),
+            )
           : state == ServerOsState.upToDate
           ? KButton(
               key: const ValueKey('os-update-check'),
@@ -394,12 +389,12 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
             )
           : null,
       children: [
-        const SizedBox(height: 4),
+        if (!tv) const SizedBox(height: 4),
         Center(
           child: DeviceArt(
             key: working ? const ValueKey('os-update-progress') : null,
             kind: SyncDeviceKind.server,
-            height: 132,
+            height: tv ? 92 : 132,
             lit: !c.restarting,
             busy: working,
             icon: quietly && state == ServerOsState.upToDate
@@ -407,7 +402,7 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
                 : null,
           ),
         ),
-        const SizedBox(height: 18),
+        SizedBox(height: tv ? 12 : 18),
         Semantics(
           liveRegion: true,
           child: Text(
@@ -459,7 +454,7 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
           ),
         ],
         if (notes.isNotEmpty && os?.state != ServerOsState.upToDate) ...[
-          const SizedBox(height: 24),
+          SizedBox(height: tv ? 14 : 24),
           Text(l.osUpdateNotes, style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
           Text(
@@ -470,8 +465,22 @@ class _OsUpdateMenuState extends State<OsUpdateMenu> {
             ),
           ),
         ],
+        if (ready && !working && os!.installLater) ...[
+          const SizedBox(height: 14),
+          FormOutset(
+            child: ThingRow(
+              key: const ValueKey('os-update-cancel'),
+              picture: const ThingPicture(
+                icon: Icons.event_busy_rounded,
+                size: 36,
+              ),
+              title: l.serverOsCancel,
+              onTap: () => c.act(ServerOsAction.cancel),
+            ),
+          ),
+        ],
         if (previous case final prev?) ...[
-          const SizedBox(height: 18),
+          SizedBox(height: tv ? 8 : 18),
           FormOutset(
             child: ThingRow(
               key: const ValueKey('os-update-rollback'),

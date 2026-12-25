@@ -154,6 +154,44 @@ String serverErrorText(
   };
 }
 
+/// Why the server could not read a folder: its own words (of its system) in
+/// the words of a person, with what to do.
+String serverFolderProblem(AppLocalizations l, String raw) {
+  final s = raw.toLowerCase();
+  bool any(List<String> words) => words.any(s.contains);
+  if (any(const [
+    'permission denied', // l10n-ignore
+    'access is denied',
+    'access denied',
+    'os error 13',
+    'os error 5)',
+    'not permitted',
+  ])) {
+    return l.serverFolderDenied;
+  }
+  if (any(const [
+    'no such file',
+    'not found',
+    'cannot find',
+    'os error 2)',
+    'os error 3)',
+    'does not exist',
+  ])) {
+    return l.serverFolderMissing;
+  }
+  if (any(const [
+    'timed out',
+    'timeout',
+    'host is down',
+    'unreachable',
+    'stale file handle',
+    'connection reset',
+  ])) {
+    return l.serverFolderSlow;
+  }
+  return l.serverFolderUnread(raw);
+}
+
 /// The label of a folder type.
 String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
     switch (k) {
@@ -374,9 +412,12 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     bool busy = false,
     IconData? icon,
   }) {
-    final height = KDensity.of(context).isTv ? 100.0 : 112.0;
+    final d = KDensity.of(context);
+    // A phone needs its height for the answers.
+    final small = d.isCompact(context);
+    final height = d.isTv ? 100.0 : (small ? 80.0 : 112.0);
     return DevicePath(
-      maxWidth: 420,
+      maxWidth: small ? 280 : 420,
       from: DeviceArt(kind: thisDeviceKind(context), height: height),
       to: DeviceArt(
         kind: SyncDeviceKind.server,
@@ -474,11 +515,15 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
       ),
       ServerSetupStep.scan => _ScanStep(
         session: _session!,
-        art: (done) => _art(
+        art: (done, failed) => _art(
           context,
           PathState.open,
           busy: !done,
-          icon: done ? Icons.check_rounded : null,
+          icon: failed
+              ? Icons.priority_high_rounded
+              : done
+              ? Icons.check_rounded
+              : null,
         ),
         step: _stepOf(l, 4),
         chosen: _chosen,
@@ -631,14 +676,11 @@ class _OwnerStepState extends State<_OwnerStep> {
         ),
       ),
       children: [
-        WorkNotice(
-          icon: Icons.dns_rounded,
-          text: widget.server.name,
-          textKey: const ValueKey('server-setup-name'),
+        _ServerLine(
+          name: widget.server.name,
           detail:
               '${l.sourcesKinoluneFound(widget.probe.version)} · '
               '${widget.server.address}',
-          margin: const EdgeInsets.only(bottom: 20),
         ),
         KField(
           fieldKey: const ValueKey('server-owner-name'),
@@ -715,6 +757,46 @@ class _OwnerStepState extends State<_OwnerStep> {
             help: _plainHttp ? null : l.sourcesFirstConnectCodeProves,
             gap: 4,
             onSubmitted: (_) => _busy ? null : _submit(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Which server is being set up: a card, on a phone one quiet line.
+class _ServerLine extends StatelessWidget {
+  const _ServerLine({required this.name, required this.detail});
+
+  final String name;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    const key = ValueKey('server-setup-name');
+    if (!KDensity.of(context).isCompact(context)) {
+      return WorkNotice(
+        icon: Icons.dns_rounded,
+        text: name,
+        textKey: key,
+        detail: detail,
+        margin: const EdgeInsets.only(bottom: 20),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        children: [
+          Text(
+            name,
+            key: key,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          Text(
+            detail,
+            textAlign: TextAlign.center,
+            style: rowDetailStyle(context),
           ),
         ],
       ),
@@ -1032,7 +1114,7 @@ class _ScanStep extends StatefulWidget {
   });
 
   final ServerSession session;
-  final Widget Function(bool done) art;
+  final Widget Function(bool done, bool failed) art;
   final String step;
   final List<ChosenFolder> chosen;
   final Future<void> Function() onScanned;
@@ -1085,7 +1167,9 @@ class _ScanStepState extends State<_ScanStep> {
           s.running = true;
           s.files = e.filesFound > s.files ? e.filesFound : s.files;
           s.progress = e.progress;
-          if (e.error != null) s.error = e.error;
+          if (e.error case final raw?) {
+            s.error = serverFolderProblem(context.l10n, raw);
+          }
         });
       case ServerEventKind.updated:
         final s = _of(e.libraryId);
@@ -1150,7 +1234,9 @@ class _ScanStepState extends State<_ScanStep> {
         if (lib.lastScanMs != null && !scanning) {
           s.done = true;
           s.running = false;
-          if (lib.lastError != null) s.error = lib.lastError;
+          if (lib.lastError case final raw?) {
+            s.error = serverFolderProblem(context.l10n, raw);
+          }
         }
       }
     });
@@ -1171,14 +1257,29 @@ class _ScanStepState extends State<_ScanStep> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final bad = _scans.where((s) => s.error != null).length;
+    final files = _scans.fold(0, (n, s) => n + s.files);
+    // The end has words of its own: what is there now, or that it is not.
+    final failed = _finished && bad == _scans.length;
     return StagePage(
-      place: 'scan',
+      place: _finished ? 'ready' : 'scan',
       name: l.serverSetupTitle,
-      art: widget.art(_finished),
+      art: widget.art(_finished, failed),
       step: widget.step,
       stepKey: const ValueKey('server-setup-step'),
-      title: l.serverSetupScanTitle,
-      lead: l.serverSetupScanBody,
+      title: failed
+          ? l.serverSetupFailedTitle
+          : _finished
+          ? l.serverSetupReadyTitle
+          : l.serverSetupScanTitle,
+      lead: failed
+          ? l.serverSetupFailedBody
+          : _finished
+          ? [
+              l.serverSetupScanFiles(files),
+              if (bad > 0) l.serverManageStatusFolders(bad),
+            ].join('. ')
+          : l.serverSetupScanBody,
       main: FormAction(
         key: const ValueKey('server-setup-open-library'),
         focusNode: _open,
@@ -1213,7 +1314,7 @@ class _ScanStepState extends State<_ScanStep> {
                       l.serverSetupScanWaiting,
                   ].join(' · '),
               detailKey: ValueKey('server-scan-files-${s.chosen.folder.path}'),
-              detailLines: 3,
+              detailLines: 5,
             ),
           ),
       ],

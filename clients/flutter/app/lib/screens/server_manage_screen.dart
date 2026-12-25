@@ -160,6 +160,9 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
   String? _error;
   bool _busy = false;
 
+  /// The last question about its state got no answer.
+  bool _away = false;
+
   /// Bumped on every reload: «Аккаунт AniDB» asks again (UI-064).
   int _revision = 0;
 
@@ -200,14 +203,16 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
           setState(() => _scan = e);
         case ServerEventKind.updated ||
             ServerEventKind.lagged ||
-            ServerEventKind.connected:
+            ServerEventKind.connected ||
+            // Off, or only the stream broke: it is asked.
+            ServerEventKind.disconnected:
           unawaited(_reload());
         case ServerEventKind.serverFound:
           final id = e.serverId;
           if (id != null) {
             setState(() => _newServers[id] = e.serverName ?? id);
           }
-        case ServerEventKind.disconnected || ServerEventKind.other:
+        case ServerEventKind.other:
           break;
       }
     }, onError: (Object _) {});
@@ -222,12 +227,66 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       if (!mounted) return;
       setState(() {
         _status = status;
+        _away = false;
         _revision++;
         if (!status.scanRunning) _scan = null;
       });
-    } catch (e) {
-      if (mounted) setState(() => _error = serverErrorText(context.l10n, e));
+    } on ServerAdminException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.code == ServerErrorCode.network) {
+          // The phrase of the page says it.
+          _away = true;
+        } else {
+          _error = serverErrorText(context.l10n, e);
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _away = true);
     }
+  }
+
+  /// How the server is, in one phrase, and a line under it. The worst first:
+  /// nobody is told that all is well while a folder is not.
+  ({String phrase, String detail, bool failed}) _state(BuildContext context) {
+    final l = context.l10n;
+    final status = _status;
+    final address = widget.source.address;
+    if (_away) {
+      return (
+        phrase: l.serverManageStatusAway,
+        detail: l.serverManageStatusAwayHint,
+        failed: true,
+      );
+    }
+    if (status == null) {
+      return (
+        phrase: _error == null
+            ? l.serverSetupChecking
+            : l.serverManageStatusAway,
+        detail: address,
+        failed: _error != null,
+      );
+    }
+    if (status.scanRunning) {
+      return (
+        phrase: l.serverManageStatusScanning,
+        detail: l.serverSetupScanFiles(_scan?.filesFound ?? status.filesFound),
+        failed: false,
+      );
+    }
+    final bad = [
+      for (final lib in status.libraries)
+        if (lib.lastError != null) lib.name,
+    ];
+    if (bad.isNotEmpty) {
+      return (
+        phrase: l.serverManageStatusFolders(bad.length),
+        detail: bad.join(', '),
+        failed: true,
+      );
+    }
+    return (phrase: l.serverManageStatusIdle, detail: address, failed: false);
   }
 
   Future<void> _signIn() async {
@@ -431,7 +490,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     final theme = Theme.of(context).textTheme;
     final session = _session!;
     final status = _status;
-    final scan = _scan;
+    final how = _state(context);
     final running = status?.scanRunning ?? false;
     final services = Services.of(context);
     final sections = <Widget>[
@@ -450,9 +509,12 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
         child: _trouble(context),
       ),
-      RowsHeading(l.serverManageLibraries),
+      if (status != null || !_away) RowsHeading(l.serverManageLibraries),
       if (status == null)
-        const WorkWaiting(rows: 3)
+        // Nothing is on its way while it does not answer.
+        _away || _error != null
+            ? const SizedBox.shrink()
+            : const WorkWaiting(rows: 3)
       else if (status.libraries.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -494,8 +556,8 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
                 final art = DeviceArt(
                   kind: SyncDeviceKind.server,
                   height: narrow ? 104 : 124,
-                  lit: status != null,
-                  busy: running,
+                  lit: status != null && !_away,
+                  busy: running && !_away,
                 );
                 final words = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -504,20 +566,17 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
                     Semantics(
                       liveRegion: true,
                       child: Text(
-                        running
-                            ? l.serverManageStatusScanning
-                            : l.serverManageStatusIdle,
+                        how.phrase,
                         key: const ValueKey('server-manage-status'),
                         style: theme.headlineSmall,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      running
-                          ? l.serverSetupScanFiles(
-                              scan?.filesFound ?? status!.filesFound,
-                            )
-                          : widget.source.address,
+                      how.detail,
+                      key: const ValueKey('server-manage-detail'),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                       style: rowDetailStyle(context),
                     ),
                   ],
@@ -526,21 +585,33 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    KButton(
-                      key: const ValueKey('server-manage-add'),
-                      autofocus: true,
-                      lens: true,
-                      icon: Icons.create_new_folder_outlined,
-                      label: l.serverManageAddFolder,
-                      onPressed: _addFolder,
-                    ),
-                    KButton(
-                      key: const ValueKey('server-manage-rescan-all'),
-                      tall: true,
-                      icon: Icons.refresh_rounded,
-                      label: l.serverManageRescanAll,
-                      onPressed: () => _act((s) => s.rescan()),
-                    ),
+                    // One white action: what helps now.
+                    if (_away)
+                      KButton(
+                        key: const ValueKey('server-manage-retry'),
+                        autofocus: true,
+                        lens: true,
+                        icon: Icons.refresh_rounded,
+                        label: l.commonScreenErrorRetry,
+                        onPressed: () => unawaited(_reload()),
+                      )
+                    else ...[
+                      KButton(
+                        key: const ValueKey('server-manage-add'),
+                        autofocus: true,
+                        lens: true,
+                        icon: Icons.create_new_folder_outlined,
+                        label: l.serverManageAddFolder,
+                        onPressed: _addFolder,
+                      ),
+                      KButton(
+                        key: const ValueKey('server-manage-rescan-all'),
+                        tall: true,
+                        icon: Icons.refresh_rounded,
+                        label: l.serverManageRescanAll,
+                        onPressed: () => _act((s) => s.rescan()),
+                      ),
+                    ],
                   ],
                 );
                 return narrow
@@ -652,8 +723,8 @@ class _LibraryRow extends StatelessWidget {
           : Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Text(
-                l.serverSetupErrorOther(failed),
-                maxLines: 3,
+                serverFolderProblem(l, failed),
+                maxLines: 5,
                 overflow: TextOverflow.ellipsis,
                 style: rowDetailStyle(context)
                     ?.copyWith(color: KColors.textPrimary),

@@ -10,7 +10,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -25,13 +24,13 @@ import '../twitch/twitch_auth_sync.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/calm_error.dart';
 import '../widgets/device_art.dart';
+import '../widgets/device_tile.dart';
 import '../widgets/focusable.dart';
 import '../widgets/form_window.dart';
 import '../widgets/k_overlays.dart';
 import '../widgets/long_press_menu.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/thing_row.dart';
-import '../widgets/whole_words.dart';
 import '../widgets/work_page.dart';
 import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
@@ -387,7 +386,6 @@ class _DeviceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    final theme = Theme.of(context).textTheme;
     final base = device.thisDevice
         ? l.devicesThisDeviceTag
         : (device.online ? l.devicesOnline : l.devicesOffline);
@@ -396,49 +394,18 @@ class _DeviceTile extends StatelessWidget {
         ? '$base · ${l.devicesClockDiverged}'
         : base;
     final open = onOpen;
-    return KFocusable(
+    return DeviceTile(
       key: ValueKey('devices-device-${device.id}'),
-      onActivate: open == null ? null : () => open(device, context),
-      onContextMenu: open == null ? null : (_) => open(device, context),
-      focusScale: 1.03,
-      radius: d.cardRadius,
-      light: false,
-      shadow: false,
-      semanticLabel: '${device.name}, $status',
-      builder: (context, active) => AnimatedContainer(
-        duration: PaMotion.of(context).duration(KMotion.focus),
-        padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
-        decoration: BoxDecoration(
-          color: KColors.overlay(active ? .07 : 0),
-          borderRadius: BorderRadius.circular(d.cardRadius),
-        ),
-        child: ExcludeSemantics(
-          child: Column(
-            children: [
-              DeviceArt(
-                kind: device.kind,
-                height: d.isTv ? 84 : (d.isCompact(context) ? 76 : 100),
-                lit: device.online || device.thisDevice,
-              ),
-              const SizedBox(height: 14),
-              WholeWords(
-                device.name,
-                textAlign: TextAlign.center,
-                style: theme.titleMedium,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                status,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: rowDetailStyle(context)?.copyWith(
-                  color: device.clockDiverged ? KColors.statusWarning : null,
-                ),
-              ),
-            ],
-          ),
-        ),
+      name: device.name,
+      status: status,
+      statusColor: device.clockDiverged ? KColors.statusWarning : null,
+      menu: true,
+      onPress: open == null ? null : (at) => open(device, at),
+      art: (context, focus) => DeviceArt(
+        kind: device.kind,
+        height: d.isTv ? 84 : (d.isCompact(context) ? 76 : 100),
+        lit: device.online || device.thisDevice,
+        focus: focus,
       ),
     );
   }
@@ -706,14 +673,10 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
               onPressed: () => unawaited(_showCode()),
             )
           : null,
-      other: invite == null
-          ? null
-          : KButton(
-              key: const ValueKey('devices-hide-code'),
-              icon: Icons.close_rounded,
-              label: l.devicesHideCode,
-              onPressed: () => unawaited(_hideCode()),
-            ),
+      // One way out: the code is good only while the window is open. The
+      // arrow beside the title hides it and goes to the other ways.
+      cancelKey: const ValueKey('devices-hide-code'),
+      cancelLabel: invite == null ? null : l.commonDismiss,
       children: [
         _trouble(context),
         if (invite != null)
@@ -784,8 +747,8 @@ class _AddDeviceWindowState extends State<AddDeviceWindow> {
       place: _step,
       title: l.devicesLinkedTitle(_linked ?? ''),
       lead: l.devicesLinkedBody,
-      onCancel: () => Navigator.of(context).pop(),
-      cancelLabel: l.commonDismiss,
+      // «Done» is the one way out.
+      closes: false,
       main: FormAction(
         key: const ValueKey('devices-linked-done'),
         focusNode: _finish,

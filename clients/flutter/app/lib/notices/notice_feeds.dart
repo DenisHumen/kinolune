@@ -549,6 +549,15 @@ class NoticeFeeds {
     } catch (_) {}
     if (item == null || _disposed) return;
     final it = item;
+    // Where the film is there, when that device has told it already.
+    int? at;
+    try {
+      at = (await services.sync.playingElsewhere())
+          .where((p) => p.deviceId == deviceId && p.itemId == itemId)
+          .firstOrNull
+          ?.positionMs;
+    } catch (_) {}
+    if (_disposed) return;
     String? device = name;
     if (device == null) {
       for (final d in services.sync.devices()) {
@@ -563,8 +572,13 @@ class NoticeFeeds {
         title: (l) => it.kind == ItemKind.episode
             ? '${episodeCode(l, it)} ${it.title}'
             : it.title,
-        body: (l) =>
-            l.noticeHandoffBody(device ?? l.devicesHandoffAnotherDevice),
+        // The film first, then where it plays and how far it is.
+        body: (l) {
+          final there = device ?? l.devicesHandoffAnotherDevice;
+          return at == null || at <= 0
+              ? l.noticeHandoffBody(there)
+              : '$there · ${formatClock(at)}';
+        },
         actionLabel: (l) => l.noticeResumeHere,
         onAction: (ctx) => playVideo(ctx, it),
       ),

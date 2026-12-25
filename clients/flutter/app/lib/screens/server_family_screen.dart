@@ -15,7 +15,6 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
@@ -24,9 +23,10 @@ import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../sync/device_sync.dart' show SyncDeviceKind;
 import '../widgets/device_art.dart';
-import '../widgets/focusable.dart';
+import '../widgets/device_tile.dart';
 import '../widgets/form_window.dart';
-import '../widgets/long_press_menu.dart' show confirmDestructive;
+import '../widgets/k_overlays.dart' show globalBoxOf;
+import '../widgets/long_press_menu.dart';
 import '../widgets/thing_row.dart';
 import '../widgets/work_page.dart';
 
@@ -140,7 +140,9 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
 
   Future<void> _merge() async {
     final l = context.l10n;
-    final rows = [for (final id in _picked) _rows[id]!];
+    // Servers that are one family already bring it along: the picked ones
+    // join them.
+    final rows = {..._joined, for (final id in _picked) _rows[id]!}.toList();
     setState(() => _busy = true);
     _Row? failed;
     try {
@@ -196,6 +198,12 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
   List<_Row> get _members => [
     for (final r in _rows.values)
       if (_familyId != null && r.status?.familyId == _familyId) r,
+  ];
+
+  /// The members the app may give a key to.
+  List<_Row> get _joined => [
+    for (final r in _members)
+      if (r.status?.managed == FamilyManaged.api) r,
   ];
 
   /// Whether another member reports [r] as linked.
@@ -371,6 +379,14 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
     final d = KDensity.of(context);
     final rows = _rows.values.toList();
     final members = _members;
+    final joined = _joined;
+    final rest = [
+      for (final r in rows)
+        if (!members.contains(r)) r,
+    ];
+    // Some of the family do not hear each other: they can be linked again.
+    final lost =
+        joined.length > 1 && joined.any((r) => _answers(r) && !_connected(r));
     Widget inset(Widget child) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: child,
@@ -400,213 +416,276 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
                 action: workWayOut(context),
               )
             else ...[
-              inset(
-                Text(
-                  l.familyPickHint,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              SizedBox(height: d.isTv ? 6 : 14),
-              // The picked ones move together, a line of light between them
-              // while they are being merged.
-              FocusTraversalGroup(
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  runSpacing: 8,
-                  children: [
-                    for (final (i, r) in rows.indexed)
-                      _ServerPick(
-                        key: ValueKey('family-pick-${r.server.sourceId}'),
-                        autofocus: i == 0,
-                        name: r.server.name,
-                        state: _stateOf(l, r),
-                        stateKey: ValueKey('family-state-${r.server.sourceId}'),
-                        lit:
-                            !r.unreachable &&
-                            r.server.state != FamilyServerState.offline,
-                        busy: _busy && _picked.contains(r.server.sourceId),
-                        picked: _picked.contains(r.server.sourceId),
-                        onChanged:
-                            _busy || r.status?.managed == FamilyManaged.config
-                            ? null
-                            : (on) => setState(
-                                () => on
-                                    ? _picked.add(r.server.sourceId)
-                                    : _picked.remove(r.server.sourceId),
-                              ),
-                      ),
-                  ],
-                ),
-              ),
-              SizedBox(height: d.isTv ? 12 : 22),
-              Center(
-                child: FormAction(
-                  key: const ValueKey('family-merge'),
-                  icon: Icons.merge_type_rounded,
-                  label: _busy ? l.familyMerging : l.familyMerge,
-                  busy: _busy,
-                  onPressed: _picked.length < 2 ? null : _merge,
-                ),
-              ),
-            ],
-            if (members.isNotEmpty) ...[
-              RowsHeading(l.familyMembers),
-              for (final r in members)
-                ThingRow(
-                  key: ValueKey('family-member-${r.server.sourceId}'),
-                  picture: ThingPicture(
-                    icon: _connected(r)
-                        ? Icons.link_rounded
-                        : Icons.link_off_rounded,
-                    tone: _connected(r) ? null : KColors.textTertiary,
+              if (members.isNotEmpty) ...[
+                inset(
+                  Text(
+                    l.familyJoinedTitle,
+                    key: const ValueKey('family-joined'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  title: r.server.name,
-                  detail: [
-                    _stateOf(l, r),
-                    ?(_outdated(r)
-                        ? l.familyNeedsUpdate
-                        : _trouble(l, _heard(r.status?.serverId))),
-                  ].join(' · '),
-                  actions: [
-                    if (r.status?.managed == FamilyManaged.api)
-                      RowButton(
-                        key: ValueKey('family-remove-${r.server.sourceId}'),
-                        icon: Icons.link_off_rounded,
-                        label: l.familyRemove,
-                        destructive: true,
-                        onPressed: _busy ? null : () => _remove(r),
-                      ),
+                ),
+                SizedBox(height: d.isTv ? 4 : 10),
+                _Joined(
+                  tiles: [
+                    for (final (i, r) in members.indexed)
+                      (_memberTile(r, autofocus: i == 0), _connected(r)),
+                    for (final m in _strangers)
+                      (_strangerTile(m), _strangerConnected(m.serverId!)),
                   ],
                 ),
-              for (final m in _strangers)
-                ThingRow(
-                  key: ValueKey('family-other-${m.serverId}'),
-                  picture: ThingPicture(
-                    icon: _strangerConnected(m.serverId!)
-                        ? Icons.link_rounded
-                        : Icons.link_off_rounded,
-                    tone: _strangerConnected(m.serverId!)
+                if (rest.isNotEmpty) SizedBox(height: d.isTv ? 18 : 30),
+              ],
+              if (rest.isNotEmpty) ...[
+                inset(
+                  Text(
+                    joined.isEmpty ? l.familyPickHint : l.familyAddHint,
+                    key: const ValueKey('family-pick-hint'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                SizedBox(height: d.isTv ? 4 : 10),
+                FocusTraversalGroup(
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    runSpacing: 8,
+                    children: [
+                      for (final (i, r) in rest.indexed)
+                        _pickTile(r, autofocus: i == 0 && members.isEmpty),
+                    ],
+                  ),
+                ),
+              ],
+              // Nothing to add and all of them linked: nothing to press.
+              if (rest.isNotEmpty || lost) ...[
+                SizedBox(height: d.isTv ? 14 : 22),
+                Center(
+                  child: FormAction(
+                    key: const ValueKey('family-merge'),
+                    icon: Icons.merge_type_rounded,
+                    label: _busy
+                        ? l.familyMerging
+                        : joined.isEmpty
+                        ? l.familyMerge
+                        : _picked.isEmpty && lost
+                        ? l.familyAgain
+                        : l.familyAdd,
+                    busy: _busy,
+                    onPressed:
+                        _picked.length + joined.length < 2 ||
+                            (_picked.isEmpty && !lost)
                         ? null
-                        : KColors.textTertiary,
+                        : _merge,
                   ),
-                  title: m.name ?? m.address ?? l.familyServerUnnamed,
-                  detail: [
-                    _strangerConnected(m.serverId!)
-                        ? l.familyConnected
-                        : l.familyNotConnected,
-                    ?_trouble(l, m),
-                  ].join(' · '),
-                  actions: [
-                    if (!_strangerConnected(m.serverId!))
-                      RowButton(
-                        key: ValueKey('family-forget-${m.serverId}'),
-                        icon: Icons.delete_outline_rounded,
-                        label: l.familyForget,
-                        destructive: true,
-                        onPressed: _busy ? null : () => _forget(m),
-                      ),
-                  ],
                 ),
+              ],
             ],
           ],
         ),
       ],
     );
   }
-}
 
-/// A server to pick for the family.
-class _ServerPick extends StatelessWidget {
-  const _ServerPick({
-    super.key,
-    required this.name,
-    required this.state,
-    required this.stateKey,
-    required this.lit,
-    required this.picked,
-    required this.busy,
-    required this.onChanged,
-    this.autofocus = false,
-  });
+  static double _tileWidth(BuildContext context) =>
+      (KDensity.of(context).isCompact(context) ? 132.0 : 156.0) *
+      MediaQuery.textScalerOf(context).scale(10) /
+      10;
 
-  final String name;
-  final String state;
-  final Key stateKey;
-  final bool lit;
-  final bool picked;
-  final bool busy;
-  final bool autofocus;
-  final ValueChanged<bool>? onChanged;
+  bool _answers(_Row r) =>
+      !r.unreachable && r.server.state != FamilyServerState.offline;
 
-  @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    final theme = Theme.of(context).textTheme;
-    final large = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final motion = PaMotion.of(context);
-    final change = onChanged;
-    return AnimatedContainer(
-      duration: motion.normal,
-      curve: motion.emphasized,
-      width: (picked ? 136 : 166) * large,
-      child: Semantics(
-        enabled: change != null,
-        child: KFocusable(
-          autofocus: autofocus,
-          focusable: change != null,
-          onActivate: change == null ? null : () => change(!picked),
-          toggled: picked,
-          radius: d.cardRadius,
-          focusScale: 1.03,
-          light: false,
-          shadow: false,
-          semanticLabel: '$name, $state',
-          builder: (context, active) => AnimatedContainer(
-            duration: motion.duration(KMotion.focus),
-            padding: const EdgeInsets.fromLTRB(6, 14, 6, 12),
-            decoration: BoxDecoration(
-              color: KColors.overlay(active ? .08 : 0),
-              borderRadius: BorderRadius.circular(d.cardRadius),
-            ),
-            child: ExcludeSemantics(
-              child: Opacity(
-                opacity: change == null && !busy ? .5 : 1,
-                child: Column(
-                  children: [
-                    DeviceArt(
-                      kind: SyncDeviceKind.server,
-                      height: 104,
-                      lit: lit,
-                      busy: busy,
-                      icon: picked ? Icons.check_rounded : null,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      name,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.titleMedium,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      state,
-                      key: stateKey,
-                      textAlign: TextAlign.center,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: rowDetailStyle(context),
-                    ),
-                  ],
+  /// A server of the family: what can be done with it is in its menu.
+  Widget _memberTile(_Row r, {bool autofocus = false}) {
+    final l = context.l10n;
+    final trouble = _outdated(r)
+        ? l.familyNeedsUpdate
+        : _trouble(l, _heard(r.status?.serverId));
+    final id = r.server.sourceId;
+    return SizedBox(
+      width: _tileWidth(context),
+      child: DeviceTile(
+        key: ValueKey('family-member-$id'),
+        autofocus: autofocus,
+        name: r.server.name,
+        status: [_stateOf(l, r), ?trouble].join(' · '),
+        statusKey: ValueKey('family-state-$id'),
+        statusColor: trouble == null ? null : KColors.statusWarning,
+        menu: true,
+        onPress: _busy || r.status?.managed != FamilyManaged.api
+            ? null
+            : (at) => unawaited(
+                _menu(
+                  at,
+                  name: r.server.name,
+                  key: ValueKey('family-remove-$id'),
+                  icon: Icons.link_off_rounded,
+                  label: l.familyRemove,
+                  act: () => _remove(r),
                 ),
               ),
-            ),
+        art: (context, focus) => DeviceArt(
+          kind: SyncDeviceKind.server,
+          height: KDensity.of(context).isTv ? 92 : 104,
+          lit: _answers(r),
+          busy: _busy,
+          focus: focus,
+        ),
+      ),
+    );
+  }
+
+  /// A member that is not among the servers of the app.
+  Widget _strangerTile(FamilyMemberState m) {
+    final l = context.l10n;
+    final linked = _strangerConnected(m.serverId!);
+    final trouble = _trouble(l, m);
+    final name = m.name ?? m.address ?? l.familyServerUnnamed;
+    return SizedBox(
+      width: _tileWidth(context),
+      child: DeviceTile(
+        key: ValueKey('family-other-${m.serverId}'),
+        name: name,
+        status: [
+          linked ? l.familyConnected : l.familyNotConnected,
+          ?trouble,
+        ].join(' · '),
+        menu: true,
+        // One that is connected would come back at once.
+        onPress: _busy || linked
+            ? null
+            : (at) => unawaited(
+                _menu(
+                  at,
+                  name: name,
+                  key: ValueKey('family-forget-${m.serverId}'),
+                  icon: Icons.delete_outline_rounded,
+                  label: l.familyForget,
+                  act: () => _forget(m),
+                ),
+              ),
+        art: (context, focus) => DeviceArt(
+          kind: SyncDeviceKind.server,
+          height: KDensity.of(context).isTv ? 92 : 104,
+          lit: linked,
+          focus: focus,
+        ),
+      ),
+    );
+  }
+
+  /// A server to choose: a tick on it when it is.
+  Widget _pickTile(_Row r, {required bool autofocus}) {
+    final l = context.l10n;
+    final id = r.server.sourceId;
+    final picked = _picked.contains(id);
+    final can = !_busy && r.status?.managed != FamilyManaged.config;
+    return SizedBox(
+      width: _tileWidth(context),
+      child: Semantics(
+        enabled: can,
+        child: DeviceTile(
+          key: ValueKey('family-pick-$id'),
+          autofocus: autofocus,
+          name: r.server.name,
+          status: _stateOf(l, r),
+          statusKey: ValueKey('family-state-$id'),
+          toggled: picked,
+          dim: !can && !_busy,
+          onPress: !can
+              ? null
+              : (_) => setState(
+                  () => picked ? _picked.remove(id) : _picked.add(id),
+                ),
+          art: (context, focus) => DeviceArt(
+            kind: SyncDeviceKind.server,
+            height: KDensity.of(context).isTv ? 92 : 104,
+            lit: _answers(r),
+            busy: _busy && picked,
+            icon: picked ? Icons.check_rounded : null,
+            focus: focus,
           ),
         ),
       ),
     );
   }
+
+  Future<void> _menu(
+    BuildContext at, {
+    required String name,
+    required Key key,
+    required IconData icon,
+    required String label,
+    required Future<void> Function() act,
+  }) async {
+    final go = await showLongPressMenu<bool>(
+      context,
+      label: name,
+      anchor: globalBoxOf(at),
+      sectionTitles: [name],
+      sections: [
+        [
+          LongPressMenuAction(
+            value: true,
+            key: key,
+            icon: icon,
+            label: label,
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (go == true && mounted) await act();
+  }
+}
+
+/// The servers of a family side by side, a line of light from one to the
+/// next: whole while they hear each other, broken where one is lost. As
+/// many in a row as fit.
+class _Joined extends StatelessWidget {
+  const _Joined({required this.tiles});
+
+  /// The server and whether the others hear it.
+  final List<(Widget, bool)> tiles;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wide = _ServerFamilyScreenState._tileWidth(context);
+      const line = 40.0;
+      final fit = ((box.maxWidth + line) / (wide + line)).floor().clamp(1, 5);
+      final art = KDensity.of(context).isTv ? 92.0 : 104.0;
+      return FocusTraversalGroup(
+        child: Column(
+          children: [
+            for (var at = 0; at < tiles.length; at += fit)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = at; i < tiles.length && i < at + fit; i++) ...[
+                    if (i > at)
+                      Padding(
+                        // At the middle of the drawn boxes.
+                        padding: EdgeInsets.only(top: 16 + art * .67 - 14),
+                        child: SizedBox(
+                          width: line,
+                          child: PathLine(
+                            state: tiles[i].$2 && tiles[i - 1].$2
+                                ? PathState.open
+                                : PathState.broken,
+                          ),
+                        ),
+                      ),
+                    tiles[i].$1,
+                  ],
+                ],
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _OwnerDialog extends StatefulWidget {

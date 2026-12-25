@@ -54,7 +54,12 @@ class DeviceArt extends StatelessWidget {
     this.artUrl,
     this.artSeed,
     this.icon,
+    this.focus = false,
   });
+
+  /// The remote or the keyboard is on it: the line of light of the focus
+  /// goes round the thing itself.
+  final bool focus;
 
   final SyncDeviceKind kind;
 
@@ -140,6 +145,7 @@ class DeviceArt extends StatelessWidget {
     final motion = PaMotion.of(context);
     return _Glowing(
       on: lit,
+      focus: focus,
       radius: r,
       width: w,
       height: h,
@@ -200,6 +206,7 @@ class DeviceArt extends StatelessWidget {
     final r = h * .24;
     return _Glowing(
       on: lit,
+      focus: focus,
       radius: r,
       width: w,
       height: h,
@@ -256,6 +263,7 @@ class DeviceArt extends StatelessWidget {
 class _Glowing extends StatelessWidget {
   const _Glowing({
     required this.on,
+    required this.focus,
     required this.radius,
     required this.width,
     required this.height,
@@ -263,6 +271,7 @@ class _Glowing extends StatelessWidget {
   });
 
   final bool on;
+  final bool focus;
   final double radius;
   final double width;
   final double height;
@@ -277,12 +286,25 @@ class _Glowing extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       boxShadow: [
         BoxShadow(
-          color: KColors.onArt.withValues(alpha: on ? .1 : 0),
-          blurRadius: height * .42,
+          color: KColors.onArt.withValues(
+            alpha: focus
+                ? .2
+                : on
+                ? .1
+                : 0,
+          ),
+          blurRadius: height * (focus ? .6 : .42),
         ),
       ],
     ),
-    child: child,
+    child: PaSpectralEdge(
+      radius: radius,
+      light: PaEdgeLight.focus,
+      gap: 5,
+      scale: KDensity.of(context).isTv ? 1.25 : 1,
+      visible: focus,
+      child: child,
+    ),
   );
 }
 
@@ -490,15 +512,18 @@ class _PathLineState extends State<PathLine>
     tween: Tween(end: widget.state == PathState.open ? 1 : 0),
     duration: PaMotion.of(context).duration(const Duration(milliseconds: 520)),
     curve: Curves.easeOutCubic,
-    builder: (context, open, _) => CustomPaint(
-      size: const Size(double.infinity, 28),
-      painter: _PathPainter(
-        run: _run,
-        state: widget.state,
-        open: open,
-        still: PaMotion.of(context).reduceMotion,
-        light: KColors.onArt,
-        problem: KColors.statusProblem,
+    // The wave runs alone: the devices beside it are not painted again.
+    builder: (context, open, _) => RepaintBoundary(
+      child: CustomPaint(
+        size: const Size(double.infinity, 28),
+        painter: _PathPainter(
+          run: _run,
+          state: widget.state,
+          open: open,
+          still: PaMotion.of(context).reduceMotion,
+          light: KColors.onArt,
+          problem: KColors.statusProblem,
+        ),
       ),
     ),
   );
