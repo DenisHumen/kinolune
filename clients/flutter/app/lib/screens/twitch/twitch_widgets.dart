@@ -114,16 +114,18 @@ class TwitchAvatar extends StatelessWidget {
               categoryColor(channel.login).withValues(alpha: .28),
               KColors.bgElevated2,
             ),
-            child: Center(
-              child: Text(
-                channel.displayName.isEmpty
-                    ? '?'
-                    : channel.displayName.characters.first.toUpperCase(),
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  fontSize: size * .4,
-                  fontWeight: FontWeight.w600,
-                  color: KColors.onArt,
+            child: ExcludeSemantics(
+              child: Center(
+                child: Text(
+                  channel.displayName.isEmpty
+                      ? '?'
+                      : channel.displayName.characters.first.toUpperCase(),
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    fontSize: size * .4,
+                    fontWeight: FontWeight.w600,
+                    color: KColors.onArt,
+                  ),
                 ),
               ),
             ),

@@ -81,16 +81,16 @@ void main() {
             FocusHighlightStrategy.automatic,
       );
       await _open(t);
+      // Not the letter under the round picture.
       String lead() => t
-          .widget<Text>(
-            find
-                .descendant(
-                  of: _key('twitch-lead'),
-                  matching: find.byType(Text),
-                )
-                .first,
+          .widgetList<Text>(
+            find.descendant(
+              of: _key('twitch-lead'),
+              matching: find.byType(Text),
+            ),
           )
-          .data!;
+          .map((w) => w.data!)
+          .firstWhere((s) => s.length > 1);
       expect(lead(), 'PixelHeron');
       final mouse = await t.createGesture(kind: .mouse);
       await mouse.addPointer(location: Offset.zero);

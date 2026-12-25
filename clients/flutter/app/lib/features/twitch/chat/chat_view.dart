@@ -69,8 +69,9 @@ class ChatOverPicture extends InheritedWidget {
     for (var a = .84; a < .96; a += .01) {
       final shade = c.bgBase.withValues(alpha: a);
       final ground = Color.alphaBlend(shade, _white);
+      // A little over, for the rounding of the screen.
       if (contrastRatio(Color.alphaBlend(c.textSecondary, ground), ground) >=
-          kNameMinContrast) {
+          kNameMinContrast + .2) {
         return shade;
       }
     }
