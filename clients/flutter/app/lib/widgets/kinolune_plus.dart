@@ -170,7 +170,9 @@ class KinolunePlusAccountSlot extends StatelessWidget {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                PlusStoreButton(lens: invite), // store builds: IAP (SUB-016)
+                // store builds: IAP (SUB-016)
+                if (plusStoreBillingForPaywall() != null)
+                  PlusStoreButton(lens: invite),
                 if (plusWebCheckoutAllowed && issuer != null)
                   // full builds: site checkout
                   _GetPlusButton(issuer: issuer, lens: invite),
