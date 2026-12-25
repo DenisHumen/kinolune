@@ -274,7 +274,12 @@ class _AccountScreenState extends State<AccountScreen> {
           enabled: way.ready,
           excludeSemantics: !way.ready,
           child: SettingsTile(
-            key: ValueKey('account-sign-in-${way.provider.wire}'),
+            key: switch (way.provider) {
+              AccountProvider.apple => const ValueKey('account-sign-in-apple'),
+              AccountProvider.google => const ValueKey(
+                'account-sign-in-google',
+              ),
+            },
             icon: switch (way.provider) {
               AccountProvider.apple => Icons.apple,
               AccountProvider.google => Icons.g_mobiledata,
