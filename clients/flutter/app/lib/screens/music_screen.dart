@@ -150,14 +150,19 @@ class _MusicScreenState extends State<MusicScreen> {
           slivers: [
             SliverToBoxAdapter(child: _title(context, index)),
             if (snap.hasError && !snap.hasData)
+              // Its own scroll: the view measures its width (LayoutBuilder).
               SliverFillRemaining(
-                hasScrollBody: false,
-                child: FriendlyErrorView(
-                  text: context.l10n.errorIo,
-                  fix: ErrorFix.retry,
-                  details: '${snap.error}',
-                  fixKey: const ValueKey('music-retry'),
-                  onFix: () => setState(() => _tracks = _music!.musicTracks()),
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: FriendlyErrorView(
+                      text: context.l10n.errorIo,
+                      fix: ErrorFix.retry,
+                      details: '${snap.error}',
+                      fixKey: const ValueKey('music-retry'),
+                      onFix: () =>
+                          setState(() => _tracks = _music!.musicTracks()),
+                    ),
+                  ),
                 ),
               )
             else if (!snap.hasData)
