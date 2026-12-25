@@ -656,6 +656,7 @@ if (( HDDS >= 7 )); then
         wait_pool mirror degraded 120
         if ! vm "mountpoint -q /var/srv/media/mirror && mountpoint -q /var/srv/pools/mirror"; then
             log "NOTE round ${round}: systemd took the pool down with its disk (BUG-398)"
+            vm "journalctl -b --since=-40s --no-pager -o short-precise" > "${W}/bug398-round${round}.log" || true
         else
             vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
         fi
