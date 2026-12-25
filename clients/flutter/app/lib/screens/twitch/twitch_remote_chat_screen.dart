@@ -13,7 +13,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/twitch/chat/chat_host.dart';
-import '../../features/twitch/chat/chat_model.dart';
 import '../../features/twitch/chat/delayed_feed.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';

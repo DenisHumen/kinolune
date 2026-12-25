@@ -50,6 +50,7 @@ import 'twitch_embed_screen.dart'
     show TwitchEmbedSurfaceFactory, WebViewTwitchSurface, TwitchEmbedSurface;
 import '../../features/twitch/chat/chat_view.dart' show ChatOnPage;
 import '../../theme/room.dart' show KRoomBackdrop;
+import '../../widgets/art_room.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/k_overlays.dart';
 import '../../widgets/k_waiting.dart';
@@ -999,8 +1000,24 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
     final tiles = controller.slotTiles;
     final logins = controller.logins;
     final audio = controller.audio;
+    final heard = controller.audioLogin;
+    final twitch = Services.read(context).twitch;
     return Stack(
       children: [
+        // Who is heard lights the page.
+        if (heard != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ArtRoomSource(
+                backdropUrl: twitch
+                    .liveOf(twitch.channelOf(heard))
+                    ?.preview(640, 360),
+                posterUrl: null,
+                seed: 'live-$heard',
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
         for (final (slot, rect) in slots.indexed)
           AnimatedPositioned.fromRect(
             // A web view is not resized frame by frame.

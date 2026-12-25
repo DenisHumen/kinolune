@@ -26,12 +26,17 @@ import '../../flavor.dart';
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
+import '../../features/twitch/chat/chat_view.dart' show ChatOnPage;
 import '../../theme/kinolune_theme.dart' show KColors;
+import '../../theme/room.dart' show KRoomBackdrop;
+import '../../widgets/art_room.dart';
+import '../detail_actions.dart';
 import '../../twitch/core_chat_replay.dart' show openSavedChatReplay;
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_native.dart' show playbackChapters;
 import 'twitch_player_screen.dart'
     show
+        ChatShade,
         TwitchChatLayout,
         TwitchChatResizeHandle,
         kTwitchChatMaxWidth,
