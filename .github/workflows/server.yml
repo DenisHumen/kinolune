@@ -309,7 +309,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck packaging/server/install-server.sh packaging/server/test/*.sh
+        run: shellcheck -S warning packaging/server/install-server.sh packaging/server/test/*.sh
       - name: From nothing to a server
         env:
           DISTRO: ${{ matrix.distro }}

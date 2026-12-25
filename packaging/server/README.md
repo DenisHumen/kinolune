@@ -14,18 +14,22 @@
 | launchd (macOS) | `launchd/org.kinolune.server.plist` |
 | Служба Windows | `windows/kinolune-server.xml` (WinSW) |
 
-## Одной командой (SRV-026)
+## Одной командой (SRV-026, SRV-027)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sh
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --docker
 ```
 
-Без `sudo`: есть Docker — контейнер `kinolune-server`, нет — служба systemd через `sudo`. Контейнер работает без root и capabilities, папки с медиа подключены только для чтения по тем же путям; данные — в томах `kinolune-server-data` и `kinolune-server-keys`, порт и папки — в метках контейнера (`app.kinolune.port`, `app.kinolune.media`). Образ — `:latest`, а если в этом выпуске ещё нет веб-страницы (метка `app.kinolune.web-setup`) — `:edge`; свой — `KINOLUNE_IMAGE`. Проверки: `test/docker-install-smoke.sh` (чистая Ubuntu с Docker), `test/install-smoke.sh` (служба), `tools/qa/web-setup/run.sh` (мастер в браузере).
+`https://kinolune.com/install.sh` — этот самый `install-server.sh`: репозиторий сайта закрепляет коммит и SHA-256 и сверяет их при сборке. `--docker` — контейнер `kinolune-server`; если Docker нет, скрипт ставит Docker Engine из репозитория Docker (Debian, Ubuntu, Fedora, RHEL и родственные) или из пакетов Arch и проверяет его настоящим контейнером. В группу `docker` пользователя не добавляет: это права root. Без параметра: есть Docker — контейнер, нет — служба systemd через `sudo`. Последняя строка скрипта запускает всё остальное, поэтому оборванная загрузка ничего не делает.
+
+**Обновление не ломает сервер (обоими способами).** До замены файлы каталога данных (базы, ключи, настройки, без кэша) копируются в `.before-update`: новая версия меняет базы, и старая их потом не откроет. Новая не запустилась или обновление прервали — возвращаются прежняя программа и прежние данные, а то, что оставила неудачная версия, лежит в `.failed-update` до следующего обновления. После выключения питания то же делает следующий запуск команды.
+
+ Контейнер работает без root и capabilities, папки с медиа подключены только для чтения по тем же путям; данные — в томах `kinolune-server-data` и `kinolune-server-keys`, порт и папки — в метках контейнера (`app.kinolune.port`, `app.kinolune.media`). Образ — `:latest`, а если в этом выпуске ещё нет веб-страницы (метка `app.kinolune.web-setup`) — `:edge`; свой — `KINOLUNE_IMAGE`. Проверки: `test/one-command-smoke.sh` (Docker с нуля: Debian, Ubuntu, Fedora), `test/docker-install-smoke.sh` (чистая Ubuntu с Docker), `test/install-smoke.sh` (служба), `tools/qa/web-setup/run.sh` (мастер в браузере).
 
 ## Linux: служба (SRV-020)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 ```
 
 Ставит программу последнего выпуска вместе с нашим LGPL FFmpeg и нужными библиотеками (`/usr/local/lib/kinolune-server`; без FFmpeg у файлов нет длительности, дорожек и HDR) `server-v*` (проверка `SHA256SUMS`, а при наличии `cosign` — и его keyless-подписи), пользователя `kinolune-server`, `/var/lib/kinolune-server`, службу systemd из `systemd/`; если активен firewalld или ufw — открывает 8487/tcp и 5353/udp только для частных сетей. Повторный запуск — обновление, `--uninstall` — удаление с сохранением данных, `--uninstall --purge --yes` — вместе с данными. Пока выпуска нет: `--from-file kinolune-server-*.tar.gz` (артефакт CI) или `--from-image ghcr.io/denishumen/kinolune-server:edge`. Все параметры — `--help`.

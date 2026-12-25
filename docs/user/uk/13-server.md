@@ -8,11 +8,19 @@
 
 ## Встановлення однією командою
 
-Підходить для Linux і для Mac із [Docker Desktop](https://www.docker.com/products/docker-desktop/). Відкрийте термінал на комп'ютері, де лежать фільми, і вставте:
+Підходить для Linux (Debian 12+, Ubuntu 22.04+, Fedora, Arch і споріднені) і для Mac із [Docker Desktop](https://www.docker.com/products/docker-desktop/). Відкрийте термінал на комп'ютері, де лежать фільми, і вставте:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sh
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --docker
 ```
+
+Без Docker, системною службою Linux:
+
+```bash
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
+```
+
+Не знаєте, що вибрати, — беріть першу. Якщо Docker не встановлено, вона встановить і його: з офіційного репозиторію Docker, за вашою згодою.
 
 1. Скрипт напише, що зробить, і запитає. Натисніть Enter.
 2. Він надрукує адресу, QR-код і код налаштування. Відкрийте `http://localhost:8487` на цьому ж комп'ютері або другу адресу на іншому пристрої. На іншому пристрої браузер один раз покаже попередження, сторінка підкаже, що натиснути.
@@ -24,21 +32,26 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 | Що зробити | Команда або місце |
 |---|---|
 | змінити теки, додати людину | знову відкрийте сторінку сервера |
-| показати серверу лише одну теку | допишіть ` -s -- --media /шлях/до/фільмів` після `sh` |
-| оновити | та сама команда ще раз |
-| видалити, залишивши медіатеку | `curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh \| sh -s -- --uninstall` |
-| видалити все | те саме з `--uninstall --purge` |
+| показати серверу лише одну теку | допишіть у кінець команди ` --media /шлях/до/фільмів` |
+| оновити | та сама команда ще раз; якщо нова версія не запуститься, повернеться попередня разом із даними |
+| видалити, залишивши медіатеку | та сама команда, і в кінці ` --uninstall` |
+| видалити все | та сама команда, і в кінці ` --uninstall --purge` |
 
 Якщо щось не так, скрипт скаже, що саме: Docker не запущено, порт зайнятий, теки немає. Якщо серверу не можна читати теку, сторінка покаже команду, яка це дозволить.
 
 Далі — подробиці для тих, кому вони потрібні.
+
+## Docker
+
+- **Docker, який встановив скрипт,** запускається разом із комп'ютером і працює через `sudo`. Скрипт не додає вас до групи `docker`: вона дає всі права root. Якщо хочете працювати без `sudo`: `sudo usermod -aG docker $USER` і увійдіть у систему знову. Коли видаляєте сервер, Docker лишається.
+- **Де не вийде:** у WSL (Linux усередині Windows), у rootless Docker і в Docker зі snap. На Synology, QNAP та Unraid спершу ввімкніть Docker у самій системі. Скрипт сам скаже, що робити.
 
 ## Linux: системна служба
 
 Для Debian, Ubuntu, Fedora, Arch і споріднених систем із systemd, процесори x86_64 та ARM64 (Raspberry Pi 4/5).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
+curl -fsSL https://kinolune.com/install.sh | sh -s -- --service
 ```
 
 Скрипт сам установить усе потрібне, створить системного користувача `kinolune-server`, папку даних `/var/lib/kinolune-server` і службу, яка запускається під час увімкнення комп'ютера. Наприкінці він напише адресу сервера, код налаштування і «Відкрийте Kinolune на телефоні або ТБ — сервер знайдеться сам».
@@ -47,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 - **Доступ до фільмів.** Серверу потрібне право читати ваші папки з медіа, наприклад: `sudo setfacl -R -m u:kinolune-server:rX /srv/media`.
 - **Лише домашня мережа.** Сервер приймає підключення тільки з домашньої мережі (адреси на кшталт 192.168.x.x, 10.x.x.x). Якщо увімкнено firewalld або ufw, скрипт відкриє порт 8487 і mDNS лише для домашньої мережі. З інтернету сервер недоступний.
 - **Оновити** — запустіть ту саму команду ще раз. Медіатека й налаштування збережуться.
-- **Видалити** — `curl -fsSL …/install-server.sh | sudo sh -s -- --uninstall`. Медіатека й налаштування лишаться в `/var/lib/kinolune-server` і `/etc/kinolune-server`. Якщо ви встановите сервер знову, вони повернуться. Щоб видалити й їх, додайте `--purge --yes`.
+- **Видалити** — та сама команда, і в кінці ` --uninstall`. Медіатека й налаштування лишаться в `/var/lib/kinolune-server` і `/etc/kinolune-server`. Якщо ви встановите сервер знову, вони повернуться. Щоб видалити й їх, додайте `--purge --yes`.
 - **Апаратне відео Intel/AMD:** додайте `--with-vaapi`, і скрипт установить драйвери VA-API.
 - **Журнал:** `journalctl -u kinolune-server -f`. **Налаштування:** `/etc/kinolune-server/env`, після зміни виконайте `sudo systemctl restart kinolune-server`.
 - **Ключ секретів.** Ключі сервера (підпис входу, ключі родини пристроїв) зашифровані ключем `/etc/kinolune-server/secrets.key`, його читає лише root і сама служба сервера. Він лежить окремо від даних: копія `/var/lib/kinolune-server` без нього нічого не відкриває. Зберігайте копію ключа окремо від резервної копії даних: без ключа пристрої доведеться підключати до сервера заново.
