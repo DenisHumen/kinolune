@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MPL-2.0
+# Is the finished installer ISO fit to be given away (DIST-044)? Takes the ISO that distro-iso
+# built from main and the published :nightly image, builds nothing of the system itself, and
+# runs distro/tests/vm-iso-update.py: install, updates, power cuts, a broken update, rollback.
+# Publishes nothing, read-only token, no secrets.
+name: os-readiness
+
+on:
+  workflow_dispatch:
+    inputs:
+      iso_run:
+        description: "distro-iso run to take the ISO from (empty: the last green one on main)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: os-readiness-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  iso:
+    name: ISO, ${{ matrix.only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        only: ["real", "normal,net,full", "cut", "broken,manual,repeat", "loop"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo docker image prune -af >/dev/null
+          df -h /
+
+      - name: KVM for this user
+        run: tools/ci/enable-kvm.sh
+
+      - name: QEMU and OVMF
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf >/dev/null
+
+      - name: The ISO built from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.iso_run }}
+        run: |
+          [[ -n "$RUN" ]] || RUN="$(gh run list -R "$GITHUB_REPOSITORY" -w distro-iso -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')"
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -p 'kinolune-os-iso-*' -D iso
+          cd iso/*/ && sha256sum -c ./*.sha256 && ls -l
+
+      - name: Install, update, break
+        env:
+          ONLY: ${{ matrix.only }}
+        run: python3 distro/tests/vm-iso-update.py --iso "$(ls iso/*/*.iso)" --only "$ONLY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: os-readiness-${{ strategy.job-index }}
+          path: |
+            distro/.work/iso-update/results.json
+            distro/.work/iso-update/serial.log
+            distro/.work/iso-update/qemu.log
+          retention-days: 14

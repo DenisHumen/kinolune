@@ -92,6 +92,15 @@ type ImageStatus struct {
 	Architecture string         `json:"architecture,omitempty"`
 }
 
+// Built is when the image was built; false when it does not say.
+func (s *ImageStatus) Built() (time.Time, bool) {
+	if s == nil {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339, s.Timestamp)
+	return t, err == nil && t.Unix() > 0
+}
+
 // BootEntry is one deployment (booted, staged or rollback).
 type BootEntry struct {
 	Image        *ImageStatus `json:"image"`
@@ -221,12 +230,6 @@ func (c Client) Download(ctx context.Context) error {
 // applied on the next reboot. No reboot here; the agent reboots itself.
 func (c Client) Unlock(ctx context.Context) error {
 	_, err := c.R.Run(ctx, "upgrade", "--from-downloaded")
-	return err
-}
-
-// Upgrade runs `bootc upgrade` (pull and stage, applied on the next reboot).
-func (c Client) Upgrade(ctx context.Context) error {
-	_, err := c.R.Run(ctx, "upgrade")
 	return err
 }
 

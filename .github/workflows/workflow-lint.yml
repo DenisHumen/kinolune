@@ -30,6 +30,9 @@ on:
       - "tools/release/test_apple_signing.py"
       - "tools/release/homebrew_cask.py"
       - "tools/release/test_homebrew_cask.py"
+      - "tools/release/r2-key.py"
+      - "tools/release/test_publish_iso.py"
+      - "distro/scripts/publish-iso.py"
       - "packaging/app/apple/**"
       - "packaging/app/macos/sign-release.sh"
       - "packaging/app/macos/entitlements/**"
@@ -69,6 +72,9 @@ on:
       - "tools/release/test_apple_signing.py"
       - "tools/release/homebrew_cask.py"
       - "tools/release/test_homebrew_cask.py"
+      - "tools/release/r2-key.py"
+      - "tools/release/test_publish_iso.py"
+      - "distro/scripts/publish-iso.py"
       - "packaging/app/apple/**"
       - "packaging/app/macos/sign-release.sh"
       - "packaging/app/macos/entitlements/**"
@@ -143,7 +149,7 @@ jobs:
       - name: Apple signing scripts and the Homebrew cask (PKG-008, PKG-012)
         # No Apple account and no Mac: stand-ins for codesign and the rest.
         if: ${{ !cancelled() }}
-        run: python3 -B -m unittest tools/release/test_apple_signing.py tools/release/test_homebrew_cask.py
+        run: python3 -B -m unittest tools/release/test_apple_signing.py tools/release/test_homebrew_cask.py tools/release/test_publish_iso.py
       # The script that files the nightly Twitch canary issue (TWI-020) runs
       # only on a schedule: test it on the PRs that change it.
       - name: Twitch canary issue script (tools/ci/test_twitch_canary_issue.py)

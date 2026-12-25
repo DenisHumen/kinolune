@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: MPL-2.0
+# Puts a finished, tested Kinolune OS ISO into the downloads bucket on Cloudflare R2
+# (DIST-044, docs/dev/os-iso-publishing.md). By hand only, on main only; a dry run unless
+# asked otherwise. The ISO comes from a green distro-iso run, the proof from a green
+# os-readiness run about the very same file: distro/scripts/publish-iso.py compares them.
+#
+# The key of the bucket and the signing key live in the environment `os-release`, which must
+# have the owner as a required reviewer and allow only main. Only the last job sees them.
+name: publish-iso
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version people see, e.g. 0.1.0-alpha.1"
+        type: string
+        required: true
+      iso_run:
+        description: "distro-iso run with the ISO"
+        type: string
+        required: true
+      readiness_run:
+        description: "os-readiness run about that ISO"
+        type: string
+        required: true
+      first:
+        description: "The first release: there is no index yet"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Only show what would be written"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-iso
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: sign, upload, download again
+    if: github.repository == 'DenisHumen/kinolune' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: os-release
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: minisign
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign >/dev/null
+
+      - name: The ISO and its proof, both from green runs on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISO_RUN: ${{ inputs.iso_run }}
+          READINESS_RUN: ${{ inputs.readiness_run }}
+        run: |
+          check() { # RUN WORKFLOW
+            [[ "$1" =~ ^[0-9]+$ ]] || { echo "::error::bad run id"; exit 1; }
+            gh run view "$1" -R "$GITHUB_REPOSITORY" --json workflowName,headBranch,conclusion \
+              --jq '"\(.workflowName) \(.headBranch) \(.conclusion)"' | grep -qx "$2 main success" ||
+              { echo "::error::run $1 is not a green $2 run on main"; exit 1; }
+          }
+          check "$ISO_RUN" distro-iso
+          check "$READINESS_RUN" os-readiness
+          gh run download "$ISO_RUN" -R "$GITHUB_REPOSITORY" -p 'kinolune-os-iso-*' -D iso
+          gh run download "$READINESS_RUN" -R "$GITHUB_REPOSITORY" -p 'os-readiness-*' -D proof
+          (cd iso/*/ && sha256sum -c ./*.sha256)
+
+      - name: Names, checksum, torrent, index
+        env:
+          VERSION: ${{ inputs.version }}
+          FIRST: ${{ inputs.first }}
+        run: |
+          args=()
+          while read -r f; do args+=(--results "$f"); done < <(find proof -name results.json)
+          [[ "$FIRST" != true ]] || args+=(--first)
+          python3 distro/scripts/publish-iso.py prepare --iso "$(ls iso/*/*.iso)" --edition server \
+            --version "$VERSION" --out out "${args[@]}"
+
+      - name: Sign
+        env:
+          OS_ISO_MINISIGN_KEY: ${{ secrets.OS_ISO_MINISIGN_KEY }}
+        run: |
+          [[ -n "$OS_ISO_MINISIGN_KEY" ]] || { echo "::error::no OS_ISO_MINISIGN_KEY in the environment os-release"; exit 1; }
+          key="$RUNNER_TEMP/iso.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$OS_ISO_MINISIGN_KEY" > "$key")
+          python3 distro/scripts/publish-iso.py sign --out out --secret-key "$key"
+
+      - name: The key of the bucket ends soon?
+        env:
+          EXPIRES: ${{ vars.R2_KEY_EXPIRES }}
+        run: |
+          [[ -n "$EXPIRES" ]] || exit 0
+          days=$(( ($(date -d "$EXPIRES" +%s) - $(date +%s)) / 86400 ))
+          [[ $days -ge 30 ]] || echo "::warning::the R2 key ends in $days days: make a new one with tools/release/r2-key.py"
+
+      - name: Upload, compare, index
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          args=(); [[ "$DRY" != true ]] || args+=(--dry-run)
+          python3 distro/scripts/publish-iso.py upload --out out "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
