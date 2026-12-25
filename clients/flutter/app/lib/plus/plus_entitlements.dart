@@ -7,7 +7,12 @@
 // (`allows('beta_channel')`). When the FRB call exists, [apply] forwards
 // the same grant to the core, and nothing else changes for the callers.
 //
-// Two sources, the stronger wins:
+// BUG-345: whether the person has Kinolune+ is asked here only ([allows]):
+// the grant of this device (below) or the subscription of the signed-in
+// account ([followAccount]), which also knows gifts, purchases on the web
+// and on other devices.
+//
+// Two sources of this device's grant, the stronger wins:
 //  - the store (RevenueCat) — works without an account; unlocks what the
 //    app itself gates;
 //  - our backend's signed token (SUB-024) — with an account; our services
@@ -67,8 +72,37 @@ class PlusEntitlements extends ValueNotifier<PlusGrant> {
 
   final DateTime Function() _clock;
 
-  /// Whether [feature] (a name from [kPlusFeatures]) may be used now.
-  bool allows(String feature) {
+  Listenable? _account;
+  bool Function(String feature)? _accountAllows;
+
+  /// Counts the signed-in account's Kinolune+ too: [allows] of the account
+  /// is asked every time, so its end, a ban and a sign-out show at once.
+  /// Listeners hear every change of [account]. Replaces the account followed
+  /// before.
+  void followAccount(Listenable account, bool Function(String) allows) {
+    unfollowAccount();
+    _account = account..addListener(notifyListeners);
+    _accountAllows = allows;
+  }
+
+  void unfollowAccount() {
+    _account?.removeListener(notifyListeners);
+    _account = null;
+    _accountAllows = null;
+  }
+
+  @override
+  void dispose() {
+    unfollowAccount();
+    super.dispose();
+  }
+
+  /// Whether [feature] (a name from [kPlusFeatures]) may be used now: with
+  /// this device's grant or the account's.
+  bool allows(String feature) =>
+      _deviceAllows(feature) || (_accountAllows?.call(feature) ?? false);
+
+  bool _deviceAllows(String feature) {
     final g = value;
     if (!g.features.contains(feature)) return false;
     final until = g.until;
@@ -123,6 +157,6 @@ class PlusEntitlements extends ValueNotifier<PlusGrant> {
     return true;
   }
 
-  /// Sign-out or an account without a subscription.
+  /// Forgets this device's grant; a followed account answers for itself.
   void clear() => value = PlusGrant.none;
 }

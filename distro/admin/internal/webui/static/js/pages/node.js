@@ -474,6 +474,32 @@ function noticeWords(n, s) {
       return { title: [t('notice.raid_degraded.title', { array: p.array || '—' })], body: t('notice.raid_degraded.text') };
     case 'raid_rebuilt':
       return { title: [t('notice.raid_rebuilt.title', { array: p.array || '—' })], body: t('notice.raid_rebuilt.text') };
+    case 'snapshot_failed':
+      return { title: [t('notice.snapshot_failed.title', { pool: p.pool || '—' })], body: t('notice.snapshot_failed.text'), details: p.error, link: '#/backups' };
+    case 'snapshots_pruned':
+      return { title: [t('notice.snapshots_pruned.title', { pool: p.pool || '—' })], body: t('notice.snapshots_pruned.text', { count: p.count || '—' }), link: '#/backups' };
+    case 'snapshots_floor':
+      return { title: [t('notice.snapshots_floor.title', { pool: p.pool || '—', percent: p.percent || '—' })], body: t('notice.snapshots_floor.text'), link: '#/backups' };
+    case 'mass_change':
+      return { title: [t('notice.mass_change.title', { pool: p.pool || '—' })], body: t('notice.mass_change.text', { percent: p.percent || '—', files: p.files || '—' }), link: `#/backups/versions/${encodeURIComponent(p.pool)}/${encodeURIComponent(p.subvolume)}` };
+    case 'pool_full_of_files':
+      return { title: [t('notice.pool_full_of_files.title', { pool: p.pool || '—', percent: p.percent || '—' })], body: t('notice.pool_full_of_files.text'), link: '#/backups' };
+    case 'clock_wrong':
+      return { title: [t('notice.clock_wrong.title', { now: p.now || '—' })], body: t('notice.clock_wrong.text', { last: p.last || '—' }), link: '#/backups' };
+    case 'backup_key_waits':
+      return { title: [t('notice.backup_key_waits.title', { name: p.name || '—' })], body: t('notice.backup_key_waits.text'), link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_failed':
+      return { title: [t('notice.backup_failed.title', { name: p.name || '—' })], body: t('notice.backup_failed.text'), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_stale':
+      return { title: [t('notice.backup_stale.title', { name: p.name || '—' })], body: t('notice.backup_stale.text', { last: p.last || '—' }), link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_check_failed':
+      return { title: [t('notice.backup_check_failed.title', { name: p.name || '—' })], body: t('notice.backup_check_failed.text'), details: p.error, link: `#/backups/to/${encodeURIComponent(p.id)}` };
+    case 'backup_disk_done':
+      return { title: [t('notice.backup_disk_done.title', { name: p.name || '—' })], body: t('notice.backup_disk_done.text') };
+    case 'restore_done':
+      return { title: [t('notice.restore_done.title', { name: p.name || '—' })], body: t('notice.restore_done.text', { files: p.files || '—', where: p.where || '—' }) };
+    case 'restore_failed':
+      return { title: [t('notice.restore_failed.title', { name: p.name || '—' })], body: t('notice.restore_failed.text'), details: p.error, link: '#/backups' };
     default:
       return { title: [t('node.n_other')], body: '' };
   }
@@ -536,7 +562,7 @@ function noticesPanel(ctx) {
           h('div.notice-title', w.title),
           w.body ? h('div.caption', w.body) : null,
           disclosure,
-          w.link ? h('a.caption', { href: w.link, 'data-testid': `notice-log-${n.id}` }, t('node.open_log')) : null),
+          w.link ? h('a.caption', { href: w.link, 'data-testid': `notice-log-${n.id}` }, w.link.startsWith('#/backups') ? t('notice.open') : t('node.open_log')) : null),
         h('span.spacer'),
         h('span.muted.tabular', { title: dateTime(n.last) }, when(n.last), n.count > 1 ? ` · ${t('notice.count', { n: num(n.count) })}` : null),
         menuButton({

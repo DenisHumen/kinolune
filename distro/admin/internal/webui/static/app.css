@@ -437,6 +437,7 @@ input[type=checkbox]:not([role=switch]), input[type=radio] { width: 16px; height
 .field.check { flex-direction: row; align-items: center; flex-wrap: wrap; gap: var(--s2); }
 .field.check > label { color: var(--ink); font-weight: 400; }
 .field.check > .field-hint { flex-basis: 100%; padding-left: 24px; }
+.recovery-key { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: 20px; line-height: 28px; user-select: all; }
 .form-row { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-end; }
 .form-row > .field { flex: 1 1 180px; }
 
@@ -778,6 +779,13 @@ dialog.dialog > h2 { font-size: var(--t-lg); margin-bottom: var(--s4); }
 .dialog-body p { color: var(--ink-2); }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: var(--s2); flex-wrap: wrap; }
 .dialog-buttons .btn.danger { margin-left: var(--s2); }
+/* A long form scrolls between its title and its buttons, not with them. */
+@media (min-width: 768px) {
+  dialog.dialog[open] { display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 32px); }
+  dialog.dialog > .dialog-content { min-height: 0; }
+  dialog.dialog .dialog-body { overflow-y: auto; margin: 0 -8px; padding: 4px 8px; }
+  dialog.dialog .dialog-body > * { flex: none; }
+}
 .form { gap: var(--s3); }
 
 /* Action sheet (bottom, phone). */

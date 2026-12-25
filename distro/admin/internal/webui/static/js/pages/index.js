@@ -9,6 +9,7 @@ import * as storage from './storage.js';
 import * as shares from './shares.js';
 import * as services from './services.js';
 import * as network from './network.js';
+import * as backups from './backups.js';
 
 export const ROUTES = [
   { path: 'node/:tab?', page: 'node', view: node.view },
@@ -18,6 +19,10 @@ export const ROUTES = [
   { path: 'storage', page: 'storage', view: storage.group },
   { path: 'shares/:name/:tab?', page: 'shares', feature: 'sharing', view: shares.share },
   { path: 'shares', page: 'shares', feature: 'sharing', view: shares.group },
+  { path: 'backups/to/:id', page: 'backups', feature: 'backups', view: backups.target },
+  { path: 'backups/versions/:pool/:subvolume/:snapshot', page: 'backups', feature: 'backups', view: backups.files },
+  { path: 'backups/versions/:pool/:subvolume', page: 'backups', feature: 'backups', view: backups.versions },
+  { path: 'backups', page: 'backups', feature: 'backups', view: backups.group },
   { path: 'services/:unit/:tab?', page: 'services', view: services.service },
   { path: 'services', page: 'services', view: services.group },
   { path: 'network/:iface/:tab?', page: 'network', view: network.iface },

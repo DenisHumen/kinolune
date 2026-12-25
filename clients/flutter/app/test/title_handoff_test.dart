@@ -523,7 +523,8 @@ void main() {
       await settle(t, 30);
       expect(find.byType(PlayerScreen, skipOffstage: false), findsOneWidget);
       expect(a.services.handoff.playingItemId, 'e1');
-      expect(a.engines.first.disposed, isTrue);
+      // The first one may not have got as far as an engine.
+      expect(a.engines.where((e) => !e.disposed), hasLength(1));
       expect(a.engines.last.calls.first, 'open:1:0:1800000:true');
       await close(t);
     });

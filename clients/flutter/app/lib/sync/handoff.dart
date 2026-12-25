@@ -206,17 +206,21 @@ class HandoffController extends ChangeNotifier {
   }
 
   /// Wraps the player's engine factory to reach the engine (pause on a
-  /// takeover, jump on an accepted offer).
-  PlayerEngineFactory engineFactory(PlayerEngineFactory? base) =>
-      ({bool video = true}) {
-        final engine = (base ?? MediaKitEngine.create)(video: video);
-        _engine = engine;
-        _wasPlaying = engine.state.value.playing;
-        engine.state.addListener(() => _onEngine(engine));
-        // The player makes its engine while it is being built.
-        scheduleMicrotask(_sessionChanged);
-        return engine;
-      };
+  /// takeover, jump on an accepted offer). [player]: whose it is, when no
+  /// session of it began yet (a file outside the library plays first).
+  PlayerEngineFactory engineFactory(
+    PlayerEngineFactory? base, {
+    Object? player,
+  }) => ({bool video = true}) {
+    final engine = (base ?? MediaKitEngine.create)(video: video);
+    _engine = engine;
+    if (player != null) _player = player;
+    _wasPlaying = engine.state.value.playing;
+    engine.state.addListener(() => _onEngine(engine));
+    // The player makes its engine while it is being built.
+    scheduleMicrotask(_sessionChanged);
+    return engine;
+  };
 
   bool _wasPlaying = false;
 
@@ -242,12 +246,18 @@ class HandoffController extends ChangeNotifier {
   /// [itemId] starts here at [startMs]: other devices of the profile pause
   /// it (takeover) and see it playing. Returns the player for [report] and
   /// [end]: one that closes late must not touch the session of the next.
-  Object begin(String itemId, int startMs, {int durationMs = 0}) {
+  /// [player]: the one that goes on after [leave].
+  Object begin(
+    String itemId,
+    int startMs, {
+    int durationMs = 0,
+    Object? player,
+  }) {
     // The player before it is still closing: its engine is not the new one.
     if (_itemId != null) _engine = null;
-    final player = _player = Object();
+    final owner = _player = player ?? Object();
     _begin(itemId, startMs, durationMs);
-    return player;
+    return owner;
   }
 
   void _begin(String itemId, int startMs, int durationMs) {
@@ -294,10 +304,17 @@ class HandoffController extends ChangeNotifier {
 
   /// The [player] closed.
   void end({Object? player}) {
-    if (_itemId == null || !_owns(player)) return;
-    _stop();
+    if (_itemId == null && _engine == null || !_owns(player)) return;
+    leave(player: player);
     _engine = null;
     _player = null;
+  }
+
+  /// The [player] goes on with a file outside the library: the session ends,
+  /// and [begin] with the same [player] starts the next one on its engine.
+  void leave({Object? player}) {
+    if (_itemId == null || !_owns(player)) return;
+    _stop();
     _baseline = null;
     offer.value = null;
     pausedFor.value = null;

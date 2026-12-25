@@ -362,6 +362,12 @@ void main() {
       ]);
       expect(d.linux!.icon, isA<FilePathLinuxIcon>());
       expect(d.macOS!.attachments, hasLength(1));
+      // EXT-003: the button of iOS and of the watch is in the category; in
+      // front the app shows its own banner.
+      expect(d.iOS!.categoryIdentifier, kLiveCategory);
+      expect(d.iOS!.attachments, hasLength(1));
+      expect(d.iOS!.presentBanner, isFalse);
+      expect(d.iOS!.presentSound, isTrue);
 
       final group = liveNoticeOf(
         en,
@@ -375,6 +381,9 @@ void main() {
       expect(g.android!.styleInformation, isA<InboxStyleInformation>());
       expect(g.android!.actions!.map((a) => a.id), [kLiveActionWatch]);
       expect(g.linux!.suppressSound, isTrue);
+      expect(g.iOS!.categoryIdentifier, isNull, reason: 'not one channel');
+      expect(g.iOS!.presentSound, isFalse);
+      expect(g.iOS!.interruptionLevel, InterruptionLevel.passive);
     });
 
     testWidgets('"Watch" opens that stream; "Mute" turns the bell off', (

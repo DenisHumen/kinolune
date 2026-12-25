@@ -169,7 +169,7 @@
 
 Канал `app.kinolune/watch_remote`.
 
-**Dart → Swift.** `ready` — без аргументов, один раз, сразу после `_loaded = true`, до семьи. `show` — словарь состояния §1.5 без `v` и `at` (их ставит Swift).
+**Dart → Swift.** `ready {fallback:String}` (EXT-003: строка «Откройте Kinolune на iPhone» для уведомления, если Dart не ответит) — один раз, сразу после `_loaded = true`, до семьи. `show` — словарь состояния §1.5 без `v` и `at` (их ставит Swift).
 
 **Swift → Dart.** Имя метода — `request.name`, аргументы — `request.arguments` плюс `leftMs:Int`: сколько осталось до 22 с в момент вызова. Dart всегда отвечает раньше `leftMs`.
 
@@ -179,6 +179,15 @@
 | остальные | `{ok:bool, no?, why?, page?}` по §1.2 |
 
 У `art` страница Dart другая: `{files:{<key>:<источник>}, none:[key], stale:[key]}`. Источник — путь к файлу, `http://127.0.0.1…` (или `localhost`) либо `asset:<путь ассета>`. Swift заменяет `files` на `art`; источник наружу не выходит. Не прочиталось или не декодируется — в `none`; не хватило `max` или времени — ни в одном списке.
+
+**Кнопки уведомлений (EXT-003).** Часы их не присылают: iOS отдаёт нажатие iPhone, `NoticeActions.swift` спрашивает Dart тем же каналом.
+
+| `notice` | Ответ Dart |
+|---|---|
+| `{do:"tv", id, scope, try, leftMs}` | `{ok:true}` или `{ok:false, no, why?, say, bare?}` |
+| `{do:"mute", login, leftMs}` | `{ok:true}` или `{ok:false, no:"starting"}` |
+
+`say` — готовая строка для уведомления. `bare:true` — без названия, кнопок и ссылки. `no` и `why` — слова §1.2.
 
 **Обязанности WatchBridge:**
 
@@ -554,6 +563,13 @@ public enum WatchStart: Equatable, Sendable {
 Опрос: `refreshHome()` и `remote.refresh()` при выходе на экран, дальше `remote.refresh()` каждые 10 с. Пока показано «Откройте Kinolune на iPhone» из-за молчания, так же повторяется и `refreshHome()`. Возврат к корню перечитывает его.
 
 Список, который перечитывают (`staleArt`, пропавший тайтл, возврат к сериям), остаётся на экране, пока не придёт столько же строк, сколько в нём было: длина и место не меняются.
+
+### Циферблат (EXT-003)
+
+- `show`, который меняет видимое на циферблате (`WatchState.wakes`), iPhone шлёт и через `transferCurrentComplicationUserInfo`: тот же словарь §1.5. Последние пять передач дня — только чтобы скрыть название.
+- Приложение часов пишет `WatchNowRecord` в `now.json` в App Group `group.app.kinolune.watch`; виджет `now` только читает. Порядок — по `at`, свежесть — по `seen`.
+- `keep:false`, `locked:true`, состояние без приватности и `unknown` другого `scope` пишут запись без названия. Нет `scope` — нет новости о профиле.
+- `kinolune://remote` открывает пульт.
 
 ## 9. Проверки на стыках
 

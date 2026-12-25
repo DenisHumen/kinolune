@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MPL-2.0
+# One backup (DIST-027): snapshots of the chosen folders, restic, thinning
+# out, checking. Started by alpha-backups.timer or from the admin page.
+[Unit]
+Description=Kinolune OS backup %i
+After=network-online.target
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/alpha/alpha-admin-priv backup %i
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=1G
+# The helper asks restic to stop itself: it removes its lock.
+KillMode=mixed
+TimeoutStopSec=60
+TimeoutStartSec=infinity
+NoNewPrivileges=yes
+ProtectSystem=yes
+ProtectHome=read-only
+PrivateTmp=yes
+# The bind mounts of the sources stay in here.
+PrivateMounts=yes
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @mount
+SystemCallErrorNumber=EPERM

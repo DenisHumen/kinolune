@@ -41,7 +41,13 @@ import '../../widgets/k_overlays.dart';
 /// registrations (BUG-061); then the route is decided with what is there.
 const twitchPlayersWait = Duration(seconds: 5);
 
-Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
+/// [clear] is asked just before a player opens (BUG-272): it closes what
+/// plays now. False: the stream is not wanted any more.
+Future<void> playTwitch(
+  BuildContext context,
+  TwitchPlayTarget asked, {
+  Future<bool> Function()? clear,
+}) async {
   var target = asked;
   final services = Services.read(context);
   final twitch = services.twitch;
@@ -61,6 +67,7 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
         plan,
         title: target.title ?? '',
         exact: target.exact,
+        clear: clear,
       );
     }
     if (plan != null && plan.resumed) {
@@ -84,7 +91,11 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
     if (!context.mounted) return;
   }
   final l = context.l10n;
-  switch (twitch.playRoute) {
+  final route = twitch.playRoute;
+  if (route != TwitchPlayRoute.openOnTwitch) {
+    if (clear != null && !await clear() || !context.mounted) return;
+  }
+  switch (route) {
     case TwitchPlayRoute.native:
       await twitch.nativePlayer!(context, target);
     case TwitchPlayRoute.embed:
@@ -109,11 +120,13 @@ String twitchVodKey(String videoId) => 'twitch:vod:$videoId'; // l10n-ignore
 /// chapters), any other file — a VOD downloaded on the server, a share in
 /// the home network — in the player, with its position saved under
 /// [TwitchPlaySource.playKey]. [exact]: not from where the file was left.
+/// [clear]: as in [playTwitch].
 Future<void> playTwitchFile(
   BuildContext context,
   TwitchPlayPlan plan, {
   required String title,
   bool exact = false,
+  Future<bool> Function()? clear,
 }) async {
   final services = Services.read(context);
   final source = plan.source;
@@ -139,8 +152,10 @@ Future<void> playTwitchFile(
         durationMs: saved.duration?.inMilliseconds ?? 0,
         updatedAt: services.clock(),
       ),
+      clear: clear,
     );
   }
+  if (clear != null && !await clear() || !context.mounted) return;
   final writer = ProgressWriter(services.library.saveProgress);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(

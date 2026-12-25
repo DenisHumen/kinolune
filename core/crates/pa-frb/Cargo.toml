@@ -23,6 +23,8 @@ full = ["pa-flavor/full"]
 [dependencies]
 base64.workspace = true
 flutter_rust_bridge.workspace = true
+# MUS-011: the own music engine on Apple systems (src/music_engine.rs).
+pa-audio = { path = "../pa-audio" }
 pa-catalog = { path = "../pa-catalog" }
 pa-discovery = { path = "../pa-discovery" }
 pa-ffi = { path = "../pa-ffi" }

@@ -44,6 +44,8 @@ public final class PaMediaSessionPlugin: NSObject, FlutterPlugin {
         )
         let plugin = PaMediaSessionPlugin(channel: channel)
         registrar.addMethodCallDelegate(plugin, channel: channel)
+        // MUS-011: the sound of the own music engine.
+        AudioOutputChannel.register(with: registrar)
     }
 
     init(channel: FlutterMethodChannel) {

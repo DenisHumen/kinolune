@@ -139,6 +139,7 @@ flowchart LR
   pa_ffi --> pa_twitch_chat
   pa_ffi --> pa_vfs
   pa_ffi --> pa_vfs_smb
+  pa_frb --> pa_audio
   pa_frb --> pa_catalog
   pa_frb --> pa_discovery
   pa_frb --> pa_ffi

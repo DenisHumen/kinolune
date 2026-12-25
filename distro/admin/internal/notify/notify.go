@@ -40,6 +40,21 @@ const (
 	CodeSpaceLow     = "space_low"
 	CodeSpaceFull    = "space_full"
 	CodeScrubErrors  = "scrub_errors"
+
+	// Snapshots and backups (DIST-027).
+	CodeSnapshotFailed    = "snapshot_failed"
+	CodeSnapshotsPruned   = "snapshots_pruned"
+	CodeSnapshotsFloor    = "snapshots_floor"
+	CodeMassChange        = "mass_change"
+	CodePoolFullOfFiles   = "pool_full_of_files"
+	CodeClockWrong        = "clock_wrong"
+	CodeBackupKeyWaits    = "backup_key_waits"
+	CodeBackupFailed      = "backup_failed"
+	CodeBackupStale       = "backup_stale"
+	CodeBackupCheckFailed = "backup_check_failed"
+	CodeBackupDiskDone    = "backup_disk_done"
+	CodeRestoreDone       = "restore_done"
+	CodeRestoreFailed     = "restore_failed"
 )
 
 // Notice is one problem.

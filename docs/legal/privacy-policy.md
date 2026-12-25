@@ -1,6 +1,6 @@
 # Политика конфиденциальности / Privacy Policy
 
-> Черновик для LEGAL-007 · версия 3 · 2026-12-23 (счётчик установок приложения и медиасервера, §5.1). Вступает в силу с первой публичной сборки.
+> Черновик для LEGAL-007 · версия 4 · 2026-12-25 (у проекта есть сервер Kinolune+, §5 и §10; счётчик установок — §5.1). Вступает в силу с первой публичной сборки.
 > «project_alpha» — рабочее название. После DEC-004 его заменят на итоговое имя приложения и NAS-ОС.
 > Ответы для анкет App Store и Google Play: [store-privacy.md](store-privacy.md).
 > **Это не юридическая консультация.** Перед публикацией в сторах текст стоит показать юристу.
@@ -36,6 +36,7 @@
 | **Пароли, токены и API-ключи** (сетевые папки, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, ваши ключи TMDB, TVDB, LLM и др.) | **Системное защищённое хранилище:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). Если на Linux его нет — зашифрованный файл, и приложение предупредит об этом | Вход в ваши сервисы. В логи и отчёты секреты не попадают: они маскируются |
 | Чат Twitch: ваша переписка (ваши сообщения, ответы и упоминания вас) — без срока; остальные увиденные сообщения — не дольше суток | Локальная база и отдельные файлы на этом устройстве. Переписка попадает на другие ваши устройства, в вашу папку синхронизации или в облако Kinolune+, только если вы это включили, и только зашифрованной общим ключом устройств вашей семьи: мы её прочитать не можем | Поиск по переписке; сохранение выключается, а удалить можно одно сообщение, переписку с человеком или всю историю |
 | Копия для Apple Watch: последний главный экран (названия, прогресс до шести недосмотренных) и показанные картинки, до 20 МБ и не дольше 30 дней | Кэш приложения на ваших часах. **Не хранится**, если включён App Lock или у профиля свой PIN; стирается, когда часы узнают от iPhone о блокировке или смене профиля | Показ медиатеки на часах. Данные идут с iPhone на часы средствами Apple и не попадают к нам |
+| Что играет сейчас, для циферблата Apple Watch: название, устройство, место в фильме | Один файл на ваших часах, всегда только последнее состояние. **Без названия**, если включён App Lock или у профиля свой PIN | Виджет «Пульт». К нам не попадает |
 | Логи | Папка приложения, с ротацией | Диагностика; пути и токены из логов вырезаются |
 | Отчёты о сбоях | Папка приложения, **только при включённой настройке** | Диагностика (§6) |
 
@@ -82,8 +83,10 @@
 
 - Не встраиваем SDK аналитики, рекламы, атрибуции и трекинга.
 - Не используем рекламные идентификаторы (IDFA, рекламный ID Android) и не отслеживаем вас в других приложениях и на сайтах.
-- Не продаём и не передаём данные: у нас их нет.
-- Не просим создавать учётную запись проекта.
+- Не продаём и не передаём ваши данные.
+- Не требуем учётную запись: всё, что работает на ваших устройствах и вашем сервере, работает без неё.
+
+**Kinolune+.** У проекта есть свой сервер для будущей подписки Kinolune+. Сегодняшние сборки к нему не обращаются, войти в аккаунт в них нельзя. Когда подписка появится, на сервере будут данные тех, кто сам вошёл в аккаунт. До этого в политике появится раздел о том, что именно хранится, зачем, сколько и как это удалить.
 
 ### 5.1. Счётчик установок
 
@@ -118,7 +121,7 @@
 
 ### 8. Дети
 
-Приложение не предназначено специально для детей и ни у кого не собирает персональные данные, в том числе у детей до 13 лет (до 16 — в ЕС). Детские профили и родительский контроль работают локально.
+Приложение не предназначено специально для детей, и в сегодняшних сборках ни у кого не собирает персональные данные, в том числе у детей до 13 лет (до 16 — в ЕС). Детские профили и родительский контроль работают локально.
 
 ### 9. Безопасность
 
@@ -126,7 +129,7 @@
 
 ### 10. Ваши права
 
-Мы не обрабатываем ваши персональные данные, поэтому запросы на доступ, исправление или удаление к проекту обычно неприменимы: все данные у вас, и вы управляете ими сами (§3). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису.
+В сегодняшних сборках мы не обрабатываем ваши персональные данные, поэтому запросы на доступ, исправление или удаление к проекту обычно неприменимы: все данные у вас, и вы управляете ими сами (§3). Чтобы воспользоваться правами (GDPR и др.) у стороннего сервиса из §4, обратитесь к этому сервису. С появлением аккаунтов Kinolune+ (§5) этот раздел изменится.
 
 ### 11. Изменения
 
@@ -169,6 +172,7 @@ It does not cover the third-party services the app contacts (§4), app stores (A
 | **Passwords, tokens and API keys** (shares, Plex/Jellyfin/Emby, Twitch, Trakt, OpenSubtitles, AniDB, your own TMDB/TVDB/LLM keys, …) | **OS secure storage:** Keychain (iOS, iPadOS, tvOS, macOS), Android Keystore, Windows Credential Manager/DPAPI, Secret Service (Linux). If unavailable on Linux, an encrypted file is used and the app warns you | Signing in to your services. Secrets are masked in logs and reports |
 | Twitch chat: your conversations (your messages, replies and mentions of you), with no time limit; other messages you saw, for a day at most | Local database and separate files on this device. Conversations reach your other devices, your sync folder or the Kinolune+ cloud only if you turn that on, and only encrypted with the key your family's devices share: we cannot read them | Searching your conversations; saving can be turned off, and you can delete one message, a conversation with a person or the whole history |
 | Copy for Apple Watch: the last home screen (titles, progress of up to six unfinished ones) and the pictures shown, up to 20 MB and no longer than 30 days | Cache of the app on your watch. **Not kept** when App Lock is on or the profile has its own PIN; erased once the watch hears from the iPhone about a lock or another profile | Showing your library on the watch. The data goes from the iPhone to the watch by Apple's means and never reaches us |
+| What plays now, for the Apple Watch face: title, device, position | One file on your watch, only the latest state. **Without the title** when App Lock is on or the profile has its own PIN | The «Remote» widget. Never reaches us |
 | Logs | App folder, rotated | Diagnostics; paths and tokens are stripped |
 | Crash reports | App folder, **only if enabled** | Diagnostics (§6) |
 
@@ -215,8 +219,10 @@ Sync between **your own** devices goes directly over your local network (mDNS di
 
 - No analytics, advertising, attribution or tracking SDKs.
 - No advertising identifiers (IDFA, Android Advertising ID); no tracking across other apps or websites.
-- No selling or sharing of data; we have none.
-- No project account is required.
+- No selling or sharing of your data.
+- No account is required: everything that runs on your devices and your own server works without one.
+
+**Kinolune+.** The project has its own server for the future Kinolune+ subscription. Today's builds do not contact it, and you cannot sign in to an account in them. Once the subscription is available, the server will hold data of people who chose to sign in. Before that, this policy will get a section on what is stored, why, for how long and how to delete it.
 
 ### 5.1. Install count
 
@@ -251,7 +257,7 @@ The project is funded by voluntary donations. Non-store builds link to donation 
 
 ### 8. Children
 
-The app is not directed specifically at children and collects no personal data from anyone, including children under 13 (under 16 in the EU). Kids profiles and parental controls work locally.
+The app is not directed specifically at children, and today's builds collect no personal data from anyone, including children under 13 (under 16 in the EU). Kids profiles and parental controls work locally.
 
 ### 9. Security
 
@@ -259,7 +265,7 @@ Secrets are kept in OS secure storage (§3). Requests to external services use H
 
 ### 10. Your rights
 
-We do not process your personal data, so access, correction or deletion requests to the project generally do not apply: all data is with you, and you control it (§3). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service.
+In today's builds we do not process your personal data, so access, correction or deletion requests to the project generally do not apply: all data is with you, and you control it (§3). To exercise your rights (GDPR, etc.) with a third-party service from §4, contact that service. This section will change once Kinolune+ accounts (§5) are available.
 
 ### 11. Changes
 
