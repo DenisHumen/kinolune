@@ -2,7 +2,15 @@
 
 # Privacy and external services
 
-Kinolune has no accounts, no servers and no telemetry. Your library, progress, passwords and settings stay on your devices. The full text is the [privacy policy](../../legal/privacy-policy.md).
+Your library, progress, passwords and settings stay on your devices. There are no ads and no tracking. The full text is the [privacy policy](../../legal/privacy-policy.md).
+
+## The account and the install count
+
+A Kinolune account is free and optional: everything on your devices works without one. Sign in under Settings → Kinolune account, with Google in your browser; Apple comes later. Kinolune+ gift codes are added to the account. The server keeps your email, an account number and the list of your devices, and nothing about your library. You can export your data and delete the account in the same place.
+
+Once a day the app tells the project that it is installed: the platform, the version and a random number for one day. A card on Home says so before the first time. To turn it off: Settings → Privacy → Count this install.
+
+F-Droid builds and builds you made yourself have neither the account nor the count.
 
 ## Your own Kinolune media server
 
