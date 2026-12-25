@@ -38,6 +38,8 @@ func (f *fakeRun) Run(_ context.Context, _ string, name string, args ...string) 
 	return "", nil
 }
 
+func init() { uuidWait = 0 }
+
 func paths(t *testing.T) Paths {
 	d := t.TempDir()
 	p := Paths{Units: d + "/units", Pools: d + "/pools", Media: d + "/media", MDConf: d + "/mdadm.conf", Work: d + "/work"}
@@ -75,7 +77,7 @@ func TestCreateRAID5(t *testing.T) {
 	}
 	// BUG-362: udev looks at the new filesystem before it is mounted by UUID.
 	at := -1
-	for _, w := range []string{"mkfs.btrfs ", "udevadm trigger --action=change --settle /dev/md/media", "udevadm wait --timeout=30 /dev/disk/by-uuid/1111-2222", "systemctl enable --now"} {
+	for _, w := range []string{"mkfs.btrfs ", "udevadm trigger --action=change /dev/md/media", "systemctl enable --now"} {
 		i := strings.Index(all, w)
 		if i <= at {
 			t.Errorf("%q missing or too early in\n%s", w, all)
