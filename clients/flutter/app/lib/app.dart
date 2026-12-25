@@ -616,8 +616,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       final libmpvWarning = banners && _showLibmpvWarning;
                       final secretBanner = banners && secretNotice;
                       // UI-076: known only once the secret store is open,
-                      // after the first screen: like the updates it takes
-                      // no room from the page, which would jump.
+                      // after the first screen. It takes a strip under the
+                      // page on every screen, as on TV: above, the page
+                      // would jump; over the page, it would hide the title
+                      // and the Back button until it is dismissed.
                       final secrets = secretBanner
                           ? _TopBanner(
                               key: const ValueKey('secret-fallback-notice'),
@@ -627,7 +629,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 _services.secretStorage,
                               ),
                               action: l.secretsNoticeOk,
-                              safeTop: !tv && !libmpvWarning,
+                              below: true,
                               onAction: () =>
                                   unawaited(_services.dismissSecretNotice()),
                             )
@@ -679,36 +681,42 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                   // it and the page does not jump when it
                                   // shows or grows; centred on the content
                                   // beside the sidebar or the rail.
-                                  : Stack(
+                                  : Column(
                                       children: [
-                                        Positioned.fill(child: child!),
-                                        if (secrets != null ||
-                                            (banners && updates != null))
-                                          ValueListenableBuilder<double>(
-                                            valueListenable:
-                                                AppShell.chromeLeft,
-                                            builder: (_, left, strip) =>
-                                                Positioned(
-                                                  top: 0,
-                                                  left: left,
-                                                  right: 0,
-                                                  child: strip!,
-                                                ),
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
+                                        Expanded(
+                                          child: MediaQuery.removePadding(
+                                            context: context,
+                                            // The strip below pads for the
+                                            // edge of the screen.
+                                            removeBottom: secrets != null,
+                                            child: Stack(
                                               children: [
-                                                ?secrets,
+                                                Positioned.fill(child: child!),
                                                 if (banners && updates != null)
-                                                  _updateBanner(
-                                                    updates,
-                                                    tv: false,
-                                                    safeTop:
-                                                        !libmpvWarning &&
-                                                        !secretBanner,
+                                                  ValueListenableBuilder<
+                                                    double
+                                                  >(
+                                                    valueListenable:
+                                                        AppShell.chromeLeft,
+                                                    builder:
+                                                        (_, left, banner) =>
+                                                            Positioned(
+                                                              top: 0,
+                                                              left: left,
+                                                              right: 0,
+                                                              child: banner!,
+                                                            ),
+                                                    child: _updateBanner(
+                                                      updates,
+                                                      tv: false,
+                                                      safeTop: !libmpvWarning,
+                                                    ),
                                                   ),
                                               ],
                                             ),
                                           ),
+                                        ),
+                                        ?secrets,
                                       ],
                                     ),
                             ),
@@ -777,7 +785,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   );
 }
 
-/// A notice across the top of the app with one action.
+/// A notice across the app with one action, above the pages or [below] them.
 class _TopBanner extends StatelessWidget {
   const _TopBanner({
     super.key,
@@ -785,7 +793,7 @@ class _TopBanner extends StatelessWidget {
     required this.text,
     required this.action,
     required this.onAction,
-    this.safeTop = true,
+    this.below = false,
   });
 
   final IconData icon;
@@ -793,15 +801,15 @@ class _TopBanner extends StatelessWidget {
   final String action;
   final VoidCallback onAction;
 
-  /// Pads for the status bar; only the topmost banner does.
-  final bool safeTop;
+  /// Under the pages: pads for the bottom edge, not for the status bar.
+  final bool below;
 
   @override
   Widget build(BuildContext context) => Material(
     color: KColors.bgElevated2,
     child: SafeArea(
-      top: safeTop,
-      bottom: false,
+      top: !below,
+      bottom: below,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
         child: Row(

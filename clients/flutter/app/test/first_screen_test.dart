@@ -18,6 +18,7 @@ import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart' show ItemKind;
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/server_setup_screen.dart' show openNewServer;
 import 'package:kinolune/services/app_services.dart';
@@ -101,6 +102,16 @@ class _HungNetwork extends HttpOverrides {
 
 const _desktop = Size(1280, 800);
 final _hero = find.byKey(const ValueKey('home-hero'));
+
+/// The texts of Home and where they are.
+List<(String?, Rect)> _texts() => [
+  for (final e
+      in find
+          .descendant(of: find.byType(HomeScreen), matching: find.byType(Text))
+          .evaluate())
+    if (e.renderObject case final RenderBox box)
+      ((e.widget as Text).data, box.localToGlobal(Offset.zero) & box.size),
+];
 
 AppStart _start({
   FormFactor formFactor = FormFactor.desktop,
@@ -189,9 +200,7 @@ void main() {
       final events = <SyncEventKind>[];
       final sub = s.sync.events.listen((e) => events.add(e.kind));
       final hero = t.getRect(_hero);
-      final titles = [
-        for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
-      ];
+      final before = _texts();
       final shell = t.state(find.byType(AppShell));
 
       expect(s.joined, isFalse);
@@ -201,7 +210,8 @@ void main() {
       start.availability.attach(FakeAvailability());
       start.servers.attach(const NoServerFamilyLink());
       start.twitch.attach(const LocalTwitchBackend());
-      // No keychain here: said over the page, which stays where it is.
+      // No keychain here: said in a strip under the page, which stays where
+      // it is; only its lowest part is not seen.
       s.join(
         (s) => s.secretStorage = const SecretStorageInfo(
           backend: 'encrypted-file',
@@ -220,16 +230,15 @@ void main() {
 
       expect(s.joined, isTrue);
       expect(s.managedSources, isNotEmpty);
-      expect(
+      final strip = t.getRect(
         find.byKey(const ValueKey('secret-fallback-notice')),
-        findsOneWidget,
       );
       expect(events, contains(SyncEventKind.devicesChanged));
       expect(t.getRect(_hero), hero);
       expect(t.state(find.byType(AppShell)), same(shell));
-      expect([
-        for (final e in find.byType(Text).evaluate()) (e.widget as Text).data,
-      ], containsAll(titles));
+      final seen = before.where((e) => e.$2.bottom <= strip.top).toList();
+      expect(seen.length, greaterThan(5));
+      expect(_texts(), containsAll(seen));
       unawaited(sub.cancel());
       await _end(t);
     });
