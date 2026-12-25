@@ -289,10 +289,11 @@ class _KFocusableState extends State<KFocusable>
         ? 1 + ((widget.focusScale ?? d.focusScaleCard) - 1) * .5
         : 1.0;
     // TV-003: idle on a TV — the focused element grows 2 % more, the rest
-    // fades (below).
+    // fades (below). A row that does not grow under focus fills its panel
+    // and would leave it (DSN-054).
     final idle = d.isTv && TvIdle.idle.value;
     final scale = motion.scale(
-      idle && focused ? rawScale * tvIdleFocusBoost : rawScale,
+      idle && focused && rawScale > 1 ? rawScale * tvIdleFocusBoost : rawScale,
     );
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
@@ -971,7 +972,12 @@ class KButton extends StatefulWidget {
     this.tall = false,
     this.progress,
     this.detail,
+    this.busy = false,
+    this.destructive = false,
   });
+
+  /// Takes something away for good (DSN-054): its words are red.
+  final bool destructive;
 
   /// The one main action of a page (DSN-053): the sign sits in a disc of
   /// black glass with the ring of dispersed light round it.
@@ -982,6 +988,9 @@ class KButton extends StatefulWidget {
 
   /// How far the film was watched, 0..1: the ring runs that far.
   final double? progress;
+
+  /// What a [lens] button started is on its way: its ring runs (DSN-054).
+  final bool busy;
 
   /// A quiet second line («8 min left») under the label of a [lens] button.
   final String? detail;
@@ -1036,7 +1045,7 @@ class _KButtonState extends State<KButton> {
           fg = KColors.onAccent;
         } else {
           bg = KColors.onArt.withValues(alpha: .12);
-          fg = KColors.onArt;
+          fg = widget.destructive ? KColors.statusProblem : KColors.onArt;
         }
         final vPad = d.isTv ? 10.0 : 11.0;
         return AnimatedContainer(
@@ -1066,11 +1075,14 @@ class _KButtonState extends State<KButton> {
                   const SizedBox(width: 8),
                 ],
                 // A long label on a phone (ru/uk) ends with «…» instead of
-                // overflowing the pill (UI-056).
+                // overflowing the pill (UI-056); large text goes on to a
+                // second line first, as in a [lens] button.
                 Flexible(
                   child: Text(
                     widget.label,
-                    maxLines: 1,
+                    maxLines: MediaQuery.textScalerOf(context).scale(10) > 10.5
+                        ? 2
+                        : 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelLarge?.copyWith(color: fg),
                   ),
@@ -1166,6 +1178,7 @@ extension on _KButtonState {
                 child: PaMoonRing(
                   greet: true,
                   progress: widget.progress,
+                  busy: widget.busy,
                   active: active,
                   inset: 3.4 * disc / 44,
                   scale: disc / 40,
