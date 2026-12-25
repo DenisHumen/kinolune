@@ -359,6 +359,22 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 			return err
 		}
 		h = Status(ctx, c.Run, c.Paths, pool, c.Exists)
+		// udev called the disks of the incomplete pool not ready, and systemd
+		// would wait for them and then give up on the media folder. Now that
+		// the pool is mounted they are: let udev look again. By systemd: this
+		// helper does not hear udev.
+		look := []string{"--wait", "--collect", "--quiet", "--description=Kinolune OS: the disks of the pool " + pool + " are ready",
+			"udevadm", "trigger", "--settle", "--action=change"}
+		disks := 0
+		for _, m := range h.Members {
+			if m.Device != "" && m.State != MemberMissing {
+				look = append(look, m.Device)
+				disks++
+			}
+		}
+		if disks > 0 {
+			_, _ = run("systemd-run", look...)
+		}
 	}
 	if h.State == HealthRebuilding {
 		// Also one that btrfs took up again when the pool was mounted.
@@ -380,9 +396,12 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	if err := c.startReplace(ctx, pool, devid, disk.Path, mnt); err != nil {
 		return err
 	}
-	// The media subvolume too, if it went down with the pool.
+	// The media subvolume too, if it went down with the pool. The replacement
+	// goes on without it, but it must not stay away unnoticed.
 	media := c.unitName(filepath.Join(c.Paths.Media, pool))
-	_, _ = run("systemctl", "start", media)
+	if _, err := run("systemctl", "start", media); err != nil {
+		return fmt.Errorf("the disk is being replaced, but the media folder of the pool is not mounted: %w", err)
+	}
 	return nil
 }
 

@@ -329,7 +329,9 @@ func TestReplaceMountsThePoolDegradedFirst(t *testing.T) {
 	all := strings.Join(f.calls, "\n")
 	mount := strings.Index(all, "mount -o degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no UUID=1a2b "+mnt)
 	replace := strings.Index(all, " kinolune-pool "+mnt+" 1a2b raid1 raid1 1 /dev/sdg")
-	if mount < 0 || replace < mount {
+	look := strings.Index(all, "udevadm trigger --settle --action=change /dev/sdf\n")
+	media := strings.Index(all, "systemctl start "+c.unitName(filepath.Join(c.Paths.Media, "mirror")))
+	if mount < 0 || look < mount || replace < look || media < replace {
 		t.Fatalf("%s", all)
 	}
 }

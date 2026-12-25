@@ -701,7 +701,8 @@ if (( HDDS >= 7 )); then
     wait_pool mirror ok 600
     check "started without a disk: the system disk was not touched" test "${system_disk}" = \
         "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
-    check "started without a disk: the pool is mounted for everybody" vm "mountpoint -q /var/srv/pools/mirror && mountpoint -q /var/srv/media/mirror"
+    check "started without a disk: the pool is mounted for everybody, with the media folder and its versions" \
+        vm "mountpoint -q /var/srv/pools/mirror && mountpoint -q /var/srv/media/mirror && mountpoint -q /var/srv/media/mirror/.snapshots"
     check "started without a disk: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
     check "started without a disk: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
 fi
