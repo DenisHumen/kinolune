@@ -1476,6 +1476,9 @@ service_install() {
     # The program knows only its number, the release also «alpha.2».
     [ -z "$version" ] || [ -n "$from_file$from_image" ] || new_version=$version
 
+    same=
+    cmp -s "$work/pkg/alpha-media" "$BIN" && same=1
+
     undo=service_undo
     if [ -n "$old_version" ]; then
         step "Updating" "Обновляю" "Оновлюю"
@@ -1496,7 +1499,7 @@ service_install() {
         command -v restorecon >/dev/null 2>&1 && restorecon -R "$BUNDLE" 2>/dev/null || true
     fi
 
-    step "Creating the user $SVC_USER and $DATA_DIR" "Создаю пользователя $SVC_USER и $DATA_DIR" "Створюю користувача $SVC_USER і $DATA_DIR"
+    [ -n "$old_version" ] || step "Creating the user $SVC_USER and $DATA_DIR" "Создаю пользователя $SVC_USER и $DATA_DIR" "Створюю користувача $SVC_USER і $DATA_DIR"
     install -D -m 0644 "$work/pkg/kinolune-server.sysusers" "$SYSUSERS"
     if command -v systemd-sysusers >/dev/null 2>&1; then
         systemd-sysusers "$SYSUSERS" >/dev/null 2>&1
@@ -1599,6 +1602,8 @@ DROPIN
     echo
     if [ -n "$old_version" ] && [ "$old_version" != "$new_version" ]; then
         say "Kinolune server updated: $old_version -> $new_version." "Сервер Kinolune обновлён: $old_version -> $new_version." "Сервер Kinolune оновлено: $old_version -> $new_version."
+    elif [ -n "$old_version" ] && [ -z "$same" ]; then
+        say "Kinolune server updated ($new_version)." "Сервер Kinolune обновлён ($new_version)." "Сервер Kinolune оновлено ($new_version)."
     elif [ -n "$old_version" ]; then
         say "Kinolune server $new_version reinstalled (already up to date)." "Сервер Kinolune $new_version переустановлен (уже последняя версия)." "Сервер Kinolune $new_version перевстановлено (вже остання версія)."
     else
