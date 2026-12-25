@@ -291,6 +291,19 @@ impl Job {
             None
         }
     }
+
+    /// Why the job does not run now, for the user. A paused job keeps the
+    /// `wait_reason` it had before the pause; what counts then is who
+    /// paused it (BUG-357: a queued download paused by the user is paused,
+    /// not queued).
+    pub fn waiting_for(&self) -> Option<&str> {
+        let paused = self.pause_reason.map(PauseReason::as_str);
+        if self.state == JobState::Paused {
+            paused
+        } else {
+            self.wait_reason.as_deref().or(paused)
+        }
+    }
 }
 
 /// Answer of a [`ResourceGate`].

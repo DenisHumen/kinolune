@@ -39874,6 +39874,7 @@ impl SseDecode for crate::api::offline::CoreOfflineSettings {
         let mut var_usedBytes = <i64>::sse_decode(deserializer);
         let mut var_availableBytes = <Option<i64>>::sse_decode(deserializer);
         let mut var_totalBytes = <Option<i64>>::sse_decode(deserializer);
+        let mut var_reserveBytes = <Option<i64>>::sse_decode(deserializer);
         return crate::api::offline::CoreOfflineSettings {
             folder: var_folder,
             wifi_only: var_wifiOnly,
@@ -39881,6 +39882,7 @@ impl SseDecode for crate::api::offline::CoreOfflineSettings {
             used_bytes: var_usedBytes,
             available_bytes: var_availableBytes,
             total_bytes: var_totalBytes,
+            reserve_bytes: var_reserveBytes,
         };
     }
 }
@@ -54325,6 +54327,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::offline::CoreOfflineSettings 
             self.used_bytes.into_into_dart().into_dart(),
             self.available_bytes.into_into_dart().into_dart(),
             self.total_bytes.into_into_dart().into_dart(),
+            self.reserve_bytes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -62372,6 +62375,7 @@ impl SseEncode for crate::api::offline::CoreOfflineSettings {
         <i64>::sse_encode(self.used_bytes, serializer);
         <Option<i64>>::sse_encode(self.available_bytes, serializer);
         <Option<i64>>::sse_encode(self.total_bytes, serializer);
+        <Option<i64>>::sse_encode(self.reserve_bytes, serializer);
     }
 }
 

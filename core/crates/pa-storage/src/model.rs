@@ -63,7 +63,7 @@ pub struct Target {
     /// Keep at least this many bytes of the volume free.
     pub reserve_bytes: u64,
     /// Keep at least this share of the volume free [0–100). With both the
-    /// larger wins.
+    /// larger wins. `StorageConfig::reserve_share_max` bounds the share.
     pub reserve_percent: f64,
 }
 
@@ -111,8 +111,11 @@ impl Target {
     }
 
     /// The free-space reserve on a volume of `total` bytes.
-    pub fn reserve(&self, total: u64) -> u64 {
-        self.reserve_bytes.max(share(total, self.reserve_percent))
+    /// The share of the volume counts up to `share_max` bytes
+    /// ([`StorageConfig::reserve_share_max`](crate::StorageConfig)).
+    pub fn reserve(&self, total: u64, share_max: Option<u64>) -> u64 {
+        let share = share(total, self.reserve_percent).min(share_max.unwrap_or(u64::MAX));
+        self.reserve_bytes.max(share)
     }
 }
 

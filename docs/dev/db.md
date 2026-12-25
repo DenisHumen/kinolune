@@ -506,7 +506,7 @@ AniDB-часть аниме-произведения: `anidb_aid`, франши�
 
 ### `storage_targets`
 
-Места хранения `pa-storage` (`CORE-012`, 04 §1.10): `id` (`[a-z0-9_-]+`, его пишут в `jobs.target_storage`), вид (`library`, `downloads`, `recordings`, `transcode_cache`), путь к папке или смонтированной шаре, квота (`quota_bytes` и/или `quota_percent` от объёма тома — действует меньшая) и резерв свободного места (`reserve_bytes` и/или `reserve_percent` — действует больший). Внутри папки ядро держит `.tmp/` (незавершённые файлы задач, `job-<id>/`) и `.trash/` (корзина).
+Места хранения `pa-storage` (`CORE-012`, 04 §1.10): `id` (`[a-z0-9_-]+`, его пишут в `jobs.target_storage`), вид (`library`, `downloads`, `recordings`, `transcode_cache`), путь к папке или смонтированной шаре, квота (`quota_bytes` и/или `quota_percent` от объёма тома — действует меньшая) и резерв свободного места (`reserve_bytes` и/или `reserve_percent` — действует больший; приложение ограничивает долю 10 ГБ при расчёте, в таблице её нет — BUG-357). Внутри папки ядро держит `.tmp/` (незавершённые файлы задач, `job-<id>/`) и `.trash/` (корзина).
 
 ### `storage_items`
 

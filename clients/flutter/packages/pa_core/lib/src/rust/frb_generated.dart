@@ -34683,8 +34683,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreOfflineSettings dco_decode_core_offline_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return CoreOfflineSettings(
       folder: dco_decode_opt_String(arr[0]),
       wifiOnly: dco_decode_bool(arr[1]),
@@ -34692,6 +34692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       usedBytes: dco_decode_i_64(arr[3]),
       availableBytes: dco_decode_opt_box_autoadd_i_64(arr[4]),
       totalBytes: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      reserveBytes: dco_decode_opt_box_autoadd_i_64(arr[6]),
     );
   }
 
@@ -44010,6 +44011,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_usedBytes = sse_decode_i_64(deserializer);
     var var_availableBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_totalBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_reserveBytes = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CoreOfflineSettings(
       folder: var_folder,
       wifiOnly: var_wifiOnly,
@@ -44017,6 +44019,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       usedBytes: var_usedBytes,
       availableBytes: var_availableBytes,
       totalBytes: var_totalBytes,
+      reserveBytes: var_reserveBytes,
     );
   }
 
@@ -55059,6 +55062,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.usedBytes, serializer);
     sse_encode_opt_box_autoadd_i_64(self.availableBytes, serializer);
     sse_encode_opt_box_autoadd_i_64(self.totalBytes, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.reserveBytes, serializer);
   }
 
   @protected
