@@ -190,7 +190,8 @@ func TestMirrorRunsInItsOwnUnit(t *testing.T) {
 	}
 	all := strings.Join(f.calls, "\n")
 	if !strings.Contains(all, "systemd-run --unit=kinolune-mirror-mirror.service") ||
-		!strings.Contains(all, "btrfs balance start --force -dconvert=raid1,soft -mconvert=raid1,soft -sconvert=raid1,soft "+filepath.Join(p.Pools, "mirror")) {
+		!strings.Contains(all, "--expand-environment=no") ||
+		!strings.HasSuffix(all, poolScript+" kinolune-pool "+filepath.Join(p.Pools, "mirror")+" 1a2b raid1 raid1") {
 		t.Fatal(all)
 	}
 }
@@ -215,7 +216,7 @@ func (r *replaceRun) Run(ctx context.Context, stdin, name string, args ...string
 		return s, nil
 	case strings.HasPrefix(cmd, "systemctl show"):
 		return r.unit + "\n", nil
-	case name == "systemd-run":
+	case strings.HasPrefix(cmd, "systemd-run --unit=kinolune-replace-"):
 		return "", r.noUnit
 	}
 	return out, err
@@ -249,7 +250,7 @@ func TestReplaceSaysYesOnlyWhenItBegan(t *testing.T) {
 		}
 		// In a unit of its own, in the foreground there: not a child of this helper.
 		if all := strings.Join(f.calls, "\n"); !strings.Contains(all, "systemd-run --unit=kinolune-replace-mirror.service --service-type=exec") ||
-			strings.Contains(all, "\nbtrfs replace start") || !strings.Contains(all, "btrfs balance start --force -dconvert=raid1,soft") {
+			!strings.Contains(all, "--expand-environment=no") || strings.Contains(all, "\nbtrfs replace start") {
 			t.Errorf("%s: %s", name, all)
 		}
 	}
@@ -267,7 +268,7 @@ func TestReplaceBtrfsUsesTheMissingDevid(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := strings.Join(f.calls, "\n")
-	if !strings.Contains(all, "wipefs -a /dev/sdf") || !strings.Contains(all, "btrfs replace start -B -f 2 /dev/sdf "+filepath.Join(c.Paths.Pools, "mirror")) {
+	if !strings.Contains(all, "wipefs -a /dev/sdf") || !strings.Contains(all, " kinolune-pool "+filepath.Join(c.Paths.Pools, "mirror")+" 1a2b raid1 raid1 2 /dev/sdf") {
 		t.Fatalf("%s", all)
 	}
 	f2 := &fakeRun{out: map[string]string{"btrfs filesystem show": showTwo}}
@@ -297,6 +298,9 @@ type lostDisk struct {
 
 func (l *lostDisk) Run(ctx context.Context, stdin, name string, args ...string) (string, error) {
 	if name == "mount" {
+		return "", errors.New("mounted where only this helper sees it") // BUG-396
+	}
+	if name == "systemd-run" && strings.Contains(strings.Join(args, " "), " mount -o degraded") {
 		l.mounted = true
 	}
 	if name == "btrfs" && args[0] == "filesystem" {
@@ -323,8 +327,8 @@ func TestReplaceMountsThePoolDegradedFirst(t *testing.T) {
 	}
 	mnt := filepath.Join(c.Paths.Pools, "mirror")
 	all := strings.Join(f.calls, "\n")
-	mount := strings.Index(all, "mount -o degraded,subvolid=5,compress=zstd:1,noatime UUID=1a2b "+mnt)
-	replace := strings.Index(all, "btrfs replace start -B -f 1 /dev/sdg "+mnt)
+	mount := strings.Index(all, "mount -o degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no UUID=1a2b "+mnt)
+	replace := strings.Index(all, " kinolune-pool "+mnt+" 1a2b raid1 raid1 1 /dev/sdg")
 	if mount < 0 || replace < mount {
 		t.Fatalf("%s", all)
 	}

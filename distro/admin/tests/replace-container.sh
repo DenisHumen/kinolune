@@ -32,7 +32,7 @@ timeout 60 systemctl is-system-running --wait >/dev/null || true
 for i in $(seq 0 63); do [[ -e "/dev/loop$i" ]] || mknod "/dev/loop$i" b 7 "$i"; done
 cd /var/lab && mkdir -p pools/mirror media units
 loops=()
-trap 'umount /var/lab/pools/mirror 2>/dev/null || true; for l in "${loops[@]}"; do losetup -d "$l" 2>/dev/null || true; done' EXIT
+trap 'umount /var/lab/pools/mirror /var/lab/pools 2>/dev/null || true; for l in "${loops[@]}"; do losetup -d "$l" 2>/dev/null || true; done' EXIT
 for i in 1 2 3; do truncate -s 1500M "d$i"; loops+=("$(losetup -f --show "d$i")"); done
 mkfs.btrfs -q -f -d raid1 -m raid1 "${loops[0]}" "${loops[1]}"
 uuid="$(blkid -s UUID -o value "${loops[0]}")"
@@ -84,5 +84,26 @@ systemctl daemon-reload; systemctl start --wait helper.service || { journalctl -
 for _ in $(seq 1 60); do s="$(state)"; [[ "$s" == STATE=rebuilding* ]] || break; sleep 1; done
 [[ "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" && "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: second time: $s"; exit 1; }
 echo "OK started again, the pool is whole"
+
+# BUG-398: the pool is not mounted, as after a disk that vanished or a start without it. Its
+# folder lies on another btrfs then, the system disk of a real machine, smaller than the new
+# disk, so that btrfs itself would not refuse. That one must stay as it is.
+# The disk that is gone is number 1: the system disk has that number, too.
+one="$(btrfs filesystem show pools/mirror | awk '$2 == 1 {print $NF}')"
+umount pools/mirror; losetup -d "${one}"; btrfs device scan --forget
+truncate -s 600M sys; sys="$(losetup -f --show sys)"; loops+=("${sys}")
+mkfs.btrfs -q -f "${sys}"; mount "${sys}" pools; mkdir -p pools/mirror
+head -c 20M /dev/urandom > pools/system && sync; system="$(sha256sum < pools/system)"
+before="$(btrfs filesystem show pools | grep devid)"
+truncate -s 1500M d4; new="$(losetup -f --show d4)"; loops+=("${new}")
+sed -i "s|${loops[0]}\"|${new}\"|" /run/systemd/system/helper.service
+systemctl daemon-reload; systemctl start --wait helper.service || { journalctl -u helper.service -u kinolune-replace-mirror.service --no-pager | tail -20; bad=1; }
+for _ in $(seq 1 60); do s="$(state)"; [[ "$s" == STATE=rebuilding* ]] || break; sleep 1; done
+[[ "$(btrfs filesystem show pools | grep devid)" == "${before}" && "$(sha256sum < pools/system)" == "${system}" ]] \
+    || { echo "FAIL: the disk of the system was replaced:"; echo "${before}"; btrfs filesystem show pools; exit 1; }
+[[ -z "${bad:-}" && "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" ]] || { echo "FAIL: a pool that was not mounted: $s"; exit 1; }
+mountpoint -q pools/mirror || { echo "FAIL: the pool is mounted for the helper only"; exit 1; }
+[[ "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: the file after the third time"; exit 1; }
+echo "OK a pool that was not mounted: mounted for everybody and whole, the system disk untouched"
 EOS
 log "ALL CHECKS PASSED"

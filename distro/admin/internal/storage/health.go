@@ -351,7 +351,11 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 		if uuid == "" {
 			return errors.New("the pool's filesystem is unknown")
 		}
-		if _, err := run("mount", "-o", "degraded,subvolid=5,compress=zstd:1,noatime", "UUID="+uuid, mnt); err != nil {
+		// By systemd, not here: this helper has mounts of its own, and what it
+		// mounts itself nobody else sees, not the unit that replaces either.
+		// systemd must not take it down again because a disk of it is missing.
+		if _, err := run("systemd-run", "--wait", "--collect", "--quiet", "--description=Kinolune OS: mount the pool "+pool,
+			"mount", "-o", "degraded,subvolid=5,compress=zstd:1,noatime,x-systemd.device-bound=no", "UUID="+uuid, mnt); err != nil {
 			return err
 		}
 		h = Status(ctx, c.Run, c.Paths, pool, c.Exists)
@@ -407,15 +411,8 @@ func (c *Creator) startReplace(ctx context.Context, pool string, devid int, disk
 	before := status()
 	// Left over from a replacement that failed; systemd-run refuses its name.
 	_, _ = c.Run.Run(ctx, "", "systemctl", "reset-failed", unit)
-	args := []string{"--unit=" + unit, "--service-type=exec", "--description=Kinolune OS: a new disk for the pool " + pool}
-	replace := []string{"btrfs", "replace", "start", "-B", "-f", strconv.Itoa(devid), disk, mnt}
-	if mirror := mirrorCommand(info(c.Paths, pool).Layout, mnt); mirror != nil {
-		// The eight words of the replacement, then the second copy.
-		args = append(args, "sh", "-c", `"$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" && shift 8 && exec "$@"`, "sh")
-		args = append(append(args, replace...), mirror...)
-	} else {
-		args = append(args, replace...)
-	}
+	args := append([]string{"--unit=" + unit, "--service-type=exec", "--expand-environment=no", "--description=Kinolune OS: a new disk for the pool " + pool},
+		poolCommand(info(c.Paths, pool), mnt, strconv.Itoa(devid), disk)...)
 	if out, err := c.Run.Run(ctx, "", "systemd-run", args...); err != nil {
 		return fmt.Errorf("the replacement was not started: %w: %s", err, strings.TrimSpace(out))
 	}
@@ -441,29 +438,59 @@ func (c *Creator) startReplace(ctx context.Context, pool string, devid int, disk
 	}
 }
 
-// mirrorCommand brings everything that is not stored as layout says into it;
-// what is right already is left alone ("soft"). Nil: not a btrfs layout.
-func mirrorCommand(layout, mnt string) []string {
-	m := layoutRE.FindStringSubmatch(layout)
-	if m == nil {
-		return nil
+// poolScript is the only place that starts a replacement or a balance. It runs
+// in a unit of its own and trusts nobody: when the pool is not mounted, its
+// folder is a plain one on the disk of the system, and btrfs would take that
+// disk for the pool (BUG-396). It stands inside the pool all the time, so
+// nobody can unmount it between the check and the work, and names it ".".
+//
+// systemd must not expand the variables in it: --expand-environment=no.
+//
+// Arguments: folder, UUID, data and metadata profile ("" keeps them), and for
+// a replacement the devid and the new disk.
+const poolScript = `set -u
+mnt=$1 uuid=$2 data=$3 meta=$4 devid=${5:-} disk=${6:-}
+refuse() { echo "refused, nothing was changed: $1" >&2; exit 1; }
+fsid() { btrfs filesystem show "$1" 2>/dev/null | sed -n 's/.* uuid: //p'; }
+[ -n "$uuid" ] || refuse "the filesystem of the pool is unknown"
+cd -- "$mnt" || refuse "no folder $mnt"
+mountpoint -q -- "$mnt" || refuse "$mnt is not mounted"
+[ "$(stat -c %d:%i .)" = "$(stat -c %d:%i -- "$mnt")" ] || refuse "$mnt was mounted anew"
+[ "$(fsid .)" = "$uuid" ] || refuse "$mnt is not the pool $uuid"
+for system in / /var /sysroot; do
+  [ "$(fsid "$system")" != "$uuid" ] || refuse "$uuid is the filesystem of $system"
+done
+if [ -n "$devid" ]; then
+  btrfs filesystem show . | grep -Eq "^[[:space:]]*devid[[:space:]]+$devid[[:space:]]" || refuse "the pool has no disk $devid"
+  btrfs replace start -B -f "$devid" "$disk" . || exit
+fi
+[ -n "$data" ] || exit 0
+exec btrfs balance start --force "-dconvert=$data,soft" "-mconvert=$meta,soft" "-sconvert=$meta,soft" .`
+
+// poolCommand is poolScript for pool x: with a devid it replaces that disk
+// first. Then everything that is not stored as the layout says is brought into
+// it; what is right already is left alone ("soft"). Without --force btrfs
+// refuses to touch the copies of its own system area.
+func poolCommand(x Pool, mnt string, replace ...string) []string {
+	data, meta := "", ""
+	if m := layoutRE.FindStringSubmatch(x.Layout); m != nil {
+		data, meta = m[1], m[2]
 	}
-	// Without --force btrfs refuses to touch the copies of its own system area.
-	return []string{"btrfs", "balance", "start", "--force", "-dconvert=" + m[1] + ",soft", "-mconvert=" + m[2] + ",soft",
-		"-sconvert=" + m[2] + ",soft", mnt}
+	return append([]string{"sh", "-c", poolScript, "kinolune-pool", mnt, x.UUID, data, meta}, replace...)
 }
 
 // Mirror finishes what a replacement leaves when it is cut off, and heals
 // pools repaired before BUG-396 was fixed. In a unit of its own, like the
 // replacement. A second one while the first runs is refused by systemd.
 func Mirror(ctx context.Context, run Runner, p Paths, pool string) error {
-	cmd := mirrorCommand(info(p, pool).Layout, filepath.Join(p.Pools, pool))
-	if cmd == nil {
+	x := info(p, pool)
+	if !layoutRE.MatchString(x.Layout) {
 		return nil
 	}
+	cmd := poolCommand(x, filepath.Join(p.Pools, pool))
 	unit := "kinolune-mirror-" + pool + ".service"
 	_, _ = run.Run(ctx, "", "systemctl", "reset-failed", unit)
-	if out, err := run.Run(ctx, "", "systemd-run", append([]string{"--unit=" + unit, "--service-type=exec",
+	if out, err := run.Run(ctx, "", "systemd-run", append([]string{"--unit=" + unit, "--service-type=exec", "--expand-environment=no",
 		"--description=Kinolune OS: a second copy in the pool " + pool}, cmd...)...); err != nil {
 		return fmt.Errorf("the second copy was not started: %w: %s", err, strings.TrimSpace(out))
 	}
