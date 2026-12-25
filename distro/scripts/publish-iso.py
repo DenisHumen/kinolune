@@ -36,6 +36,7 @@ MUST = ["install from the ISO to an empty 32 GB disk, no network needed",
         "the automatic update goes forward, not back", "normal update",
         "power cut in the middle of the download: the old version starts",
         "a broken update goes back by itself, files kept", "rollback by hand",
+        "a version that failed is not installed again by itself",
         "six updates in a row, none lost (BUG-310)"]
 
 

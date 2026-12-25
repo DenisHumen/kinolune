@@ -12,11 +12,6 @@ on:
         description: "distro-iso run to take the ISO from (empty: the last green one on main)"
         type: string
         default: ""
-  push:
-    branches: ["feat/DIST-044-*"]
-    paths:
-      - "distro/tests/vm-iso-update.py"
-      - ".github/workflows/os-readiness.yml"
 
 permissions:
   contents: read
@@ -36,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        only: ["cut"]
+        only: ["real", "normal,net,full", "cut", "broken,manual,repeat", "loop"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

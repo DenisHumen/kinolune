@@ -33,6 +33,7 @@ distro/tests/vm-install.sh                             # ~25 мин: устан�
 VM_SECURE_BOOT=1 VM_TPM=1 VM_HDDS=3 distro/tests/vm-install.sh  # как в CI (DIST-008): Secure Boot, swtpm, 3 HDD
 distro/scripts/build-iso.sh                            # ~30 мин: ISO установщика (DIST-007), размер < 1.9 GiB
 distro/tests/iso-boot.sh distro/.work/iso/kinolune-os-*.iso  # ~7 мин: ISO в QEMU/OVMF: TUI, текстовое меню, пробная установка через TUI
+distro/tests/vm-iso-update.py --iso X.iso            # ~2 ч: готовый ISO: установка, обновления, обрывы питания и сети, полный диск, откаты (DIST-044); в CI — os-readiness
 distro/tests/wifi-hwsim-vm.sh FEDORA_CLOUD.qcow2 nm_probe  # ~10 мин: Wi-Fi приложения в VM с mac80211_hwsim (DIST-032)
 shellcheck distro/scripts/*.sh distro/tests/*.sh       # если установлен
 just distro::installer-test                            # Go: установщик и TUI (DIST-004…006; эталоны экранов: go test ./internal/tui -update)
