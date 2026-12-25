@@ -23,6 +23,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
 
+import 'package:pa_player/pa_player.dart' show MinTapTarget;
+
 import '../cast/cast_controller.dart';
 import '../cast/cast_platform.dart' show CastDevice;
 import '../cast/cast_ui.dart';
@@ -202,7 +204,11 @@ class DetailRoundButton extends StatelessWidget {
     this.picture,
     this.focusNode,
     this.autofocus = false,
+    this.size,
   });
+
+  /// Smaller than usual (beside tabs); the finger still has its 48 points.
+  final double? size;
 
   final FocusNode? focusNode;
   final bool autofocus;
@@ -229,9 +235,11 @@ class DetailRoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final size = d.isTv ? 42.0 : 44.0;
+    final size = this.size ?? (d.isTv ? 42.0 : 44.0);
     final on = selected ?? false;
-    return Tooltip(
+    // One that is chosen but has no filled sign lies under the lens.
+    final lens = on && selectedIcon == null && picture == null;
+    final button = Tooltip(
       message: label,
       excludeFromSemantics: true,
       child: KFocusable(
@@ -246,6 +254,8 @@ class DetailRoundButton extends StatelessWidget {
         builder: (context, focused) {
           final bg = focused
               ? KColors.focusFill
+              : lens
+              ? KColors.onArt.withValues(alpha: .2)
               : GlassGroup.of(context)
               ? Colors.transparent
               : KColors.onArt.withValues(alpha: .12);
@@ -296,6 +306,9 @@ class DetailRoundButton extends StatelessWidget {
         },
       ),
     );
+    return this.size == null
+        ? button
+        : MinTapTarget(enabled: d.isPhone, child: button);
   }
 }
 
@@ -550,7 +563,10 @@ class DetailActionRow extends StatelessWidget {
 /// over the picture instead of three or four. It is a background, not a
 /// wrapper: a focused button grows past its edge.
 class GlassGroup extends StatelessWidget {
-  const GlassGroup({super.key, required this.children});
+  const GlassGroup({super.key, required this.children, this.inset = 4});
+
+  /// Between the edge of the glass and the buttons.
+  final double inset;
 
   final List<Widget> children;
 
@@ -572,7 +588,7 @@ class GlassGroup extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(4),
+          padding: EdgeInsets.all(inset),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 4,

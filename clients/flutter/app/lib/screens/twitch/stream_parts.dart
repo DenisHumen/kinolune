@@ -126,7 +126,8 @@ class LiveMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final style = Theme.of(context).textTheme.labelSmall!.copyWith(
+    final theme = Theme.of(context).textTheme;
+    final style = (bare ? theme.labelMedium! : theme.labelSmall!).copyWith(
       color: bare ? KColors.textPrimary : KColors.onArt,
       fontWeight: FontWeight.w600,
       letterSpacing: .2,
@@ -799,26 +800,29 @@ class StreamPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final top =
-        d.safeTop(context) +
-        // The round button of a phone floats over the page.
-        (!d.isTv &&
-                BarBack.maybeOf(context) == null &&
-                Navigator.of(context).canPop()
-            ? 58
-            : 0);
+    // The round button of a phone floats over the page.
+    final corner =
+        !d.isTv &&
+        BarBack.maybeOf(context) == null &&
+        Navigator.of(context).canPop();
+    final top = d.safeTop(context) + (corner ? 58 : 0);
+    final buttons = actions.isEmpty
+        ? null
+        : Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: actions);
+    // On a phone they stand in the row of «Back», over the title.
+    final beside = corner && buttons != null;
     final head =
         header ??
-        PageTitle(
-          title,
-          top: top,
-          trailing: actions.isEmpty
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: actions,
-                ),
+        Stack(
+          children: [
+            PageTitle(title, top: top, trailing: beside ? null : buttons),
+            if (beside)
+              Positioned(
+                right: d.pageInsets.right,
+                top: MediaQuery.paddingOf(context).top + 10,
+                child: buttons,
+              ),
+          ],
         );
     final list = ListView(
       padding: EdgeInsets.only(bottom: d.bottomOf(context) + 32),
@@ -919,4 +923,42 @@ InputDecoration matteField(BuildContext context, {String? hint}) {
     focusedBorder: line(KColors.overlay(.5)),
     errorMaxLines: 3,
   );
+}
+
+/// Rows of a page whose words stand on its edge; a wide window does not pull
+/// a row and its buttons apart. [filled]: buttons at the end have a body, it
+/// ends at the edge of the page.
+class PageRows extends StatelessWidget {
+  const PageRows({
+    super.key,
+    required this.children,
+    this.filled = false,
+    this.maxWidth = 820,
+  });
+
+  final List<Widget> children;
+  final bool filled;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: d.pageInsets.left - 12,
+        right: d.pageInsets.right - (filled ? 0 : 12),
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ),
+    );
+  }
 }

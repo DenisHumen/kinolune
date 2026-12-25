@@ -1123,7 +1123,9 @@ class StreamWords extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final now = Services.of(context).clock();
     final started = stream.startedAt;
-    final quiet = theme.bodyMedium?.copyWith(color: textOnHero);
+    final quiet = (d.isPhone ? theme.bodySmall : theme.bodyMedium)?.copyWith(
+      color: textOnHero,
+    );
     final centred = page && d.isCompact(context);
     final facts = Wrap(
       spacing: 12,
@@ -1172,11 +1174,16 @@ class StreamWords extends StatelessWidget {
           ],
         ),
         SizedBox(height: d.isTv ? 8 : 10),
-        Text(
-          stream.title.isEmpty ? channel.displayName : stream.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: heroTitleStyle(context, scale: .8),
+        // Large already: it grows with the text of the system only a part of
+        // the way, so that two lines of it stay whole.
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Text(
+            stream.title.isEmpty ? channel.displayName : stream.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: heroTitleStyle(context, scale: d.isPhone ? .7 : .8),
+          ),
         ),
         SizedBox(height: d.isTv ? 8 : 10),
         facts,
@@ -1206,14 +1213,17 @@ class ChannelWords extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final centred = d.isCompact(context);
     final align = centred ? TextAlign.center : TextAlign.start;
+    // A name is one word: it becomes smaller rather than break.
     final name = Semantics(
       header: true,
-      child: Text(
-        channel.displayName,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: align,
-        style: heroTitleStyle(context),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: centred ? Alignment.center : Alignment.centerLeft,
+        child: Text(
+          channel.displayName,
+          maxLines: 1,
+          style: heroTitleStyle(context),
+        ),
       ),
     );
     final avatar = TwitchAvatar(

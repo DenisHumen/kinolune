@@ -77,7 +77,8 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
   var _liveSeen = false;
 
   void _onData() {
-    if (_liveSeen || _data?.live == null) return;
+    // The main action is there: «Смотреть», or the last broadcast.
+    if (_liveSeen || (_data?.live ?? _data?.lastBroadcast) == null) return;
     _liveSeen = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _favoriteFocus.hasPrimaryFocus) {

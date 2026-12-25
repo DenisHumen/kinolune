@@ -110,27 +110,24 @@ class ChannelHomeTab extends StatelessWidget {
     final children = <Widget>[
       if (next != null)
         gap(
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left - 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    l.twitchChannelNextStream,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+          PageRows(
+            filled: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  l.twitchChannelNextStream,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: 4),
-                ScheduleTile(
-                  key: const ValueKey('twitch-channel-home-next'),
-                  channel: data.channel,
-                  segment: next,
-                  reminders: reminders,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 4),
+              ScheduleTile(
+                key: const ValueKey('twitch-channel-home-next'),
+                channel: data.channel,
+                segment: next,
+                reminders: reminders,
+              ),
+            ],
           ),
         ),
       if (clips != null && clips.isNotEmpty)
@@ -479,26 +476,20 @@ class ChannelScheduleTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
     final schedule = data.page.schedule;
     if (schedule.isEmpty) {
       return _empty(context, loading: !data.loaded, text: l.twitchNoSchedule);
     }
     return FocusTraversalGroup(
-      child: Column(
+      child: PageRows(
+        filled: true,
         children: [
           for (final s in schedule)
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: d.pageInsets.left - 12,
-                vertical: 2,
-              ),
-              child: ScheduleTile(
-                channel: data.channel,
-                segment: s,
-                reminders: reminders,
-              ),
+            ScheduleTile(
+              channel: data.channel,
+              segment: s,
+              reminders: reminders,
             ),
         ],
       ),

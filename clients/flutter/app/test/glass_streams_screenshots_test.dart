@@ -88,6 +88,10 @@ const _films = [
   'caminandes',
 ];
 
+/// The cover of a demo game (`501` …).
+String _cover(String gameId) =>
+    _art(_films[(int.parse(gameId) - 501) % _films.length], 'poster');
+
 /// The made-up channels of the demo with real pictures for their frames.
 FakeTwitchBackend _backend({
   bool signedIn = true,
@@ -150,7 +154,17 @@ FakeTwitchBackend _backend({
           thumbnailUrl: _art(_films[(i + 1) % _films.length]),
           subOnly: v.subOnly,
           expiresAt: v.expiresAt,
-          chapters: v.chapters,
+          chapters: [
+            for (final c in v.chapters)
+              TwitchChapter(
+                gameId: c.gameId,
+                gameName: c.gameName,
+                boxArtUrl: _cover(c.gameId),
+                start: c.start,
+                end: c.end,
+                approximate: c.approximate,
+              ),
+          ],
         ),
     ],
     clips: [

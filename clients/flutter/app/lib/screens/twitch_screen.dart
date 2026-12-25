@@ -128,6 +128,7 @@ class _TwitchScreenState extends State<TwitchScreen> {
     _lifecycle.dispose();
     _twitch?.removeListener(_onChange);
     _scrollEnd.dispose();
+    _tabFocus.dispose();
     super.dispose();
   }
 
@@ -296,50 +297,76 @@ class _TwitchScreenState extends State<TwitchScreen> {
     TwitchService twitch,
   ) {
     void search() => _select(TwitchTab.search);
-    final header = _Header(tab: _tab, twitch: twitch, onTab: _select);
-    return CustomScrollView(
-      clipBehavior: Clip.none,
-      slivers: [
-        SliverToBoxAdapter(
-          child: _tab != TwitchTab.home
-              ? header
-              : FutureBuilder<TwitchHome>(
-                  future: _home,
-                  builder: (context, snap) {
-                    final home = snap.data ?? _lastHome;
-                    if (home == null) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [header, const StreamShapes(lead: true)],
-                      );
-                    }
-                    return _HomePage(
-                      home: home,
-                      header: header,
-                      onSearch: search,
-                    );
-                  },
-                ),
-        ),
-        SliverToBoxAdapter(
-          child: switch (_tab) {
-            TwitchTab.home => const SizedBox.shrink(),
-            TwitchTab.browse => TwitchBrowseTab(
-              key: ValueKey<int>(_visit),
-              twitch: twitch,
-              scrollEnd: _scrollEnd,
-            ),
-            TwitchTab.channels => _ChannelsTab(
-              twitch: twitch,
-              onSearch: search,
-            ),
-            TwitchTab.search => _SearchTab(twitch: twitch),
-          },
-        ),
-        const SliverToBoxAdapter(child: TwitchAttribution()),
-        SliverToBoxAdapter(child: SizedBox(height: d.bottomOf(context) + 90)),
-      ],
+    final header = _Header(
+      tab: _tab,
+      twitch: twitch,
+      onTab: _select,
+      focus: _tabFocus,
     );
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: d.isTv ? _entered : null,
+      child: CustomScrollView(
+        clipBehavior: Clip.none,
+        slivers: [
+          SliverToBoxAdapter(
+            child: _tab != TwitchTab.home
+                ? header
+                : FutureBuilder<TwitchHome>(
+                    future: _home,
+                    builder: (context, snap) {
+                      final home = snap.data ?? _lastHome;
+                      if (home == null) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [header, const StreamShapes(lead: true)],
+                        );
+                      }
+                      return _HomePage(
+                        home: home,
+                        header: header,
+                        onSearch: search,
+                      );
+                    },
+                  ),
+          ),
+          SliverToBoxAdapter(
+            child: switch (_tab) {
+              TwitchTab.home => const SizedBox.shrink(),
+              TwitchTab.browse => TwitchBrowseTab(
+                key: ValueKey<int>(_visit),
+                twitch: twitch,
+                scrollEnd: _scrollEnd,
+              ),
+              TwitchTab.channels => _ChannelsTab(
+                twitch: twitch,
+                onSearch: search,
+              ),
+              TwitchTab.search => _SearchTab(twitch: twitch),
+            },
+          ),
+          const SliverToBoxAdapter(child: TwitchAttribution()),
+          SliverToBoxAdapter(child: SizedBox(height: d.bottomOf(context) + 90)),
+        ],
+      ),
+    );
+  }
+
+  final _tabFocus = FocusNode(debugLabel: 'twitch-tab');
+
+  /// The remote comes down from the bar to what lies nearest under it, the
+  /// tools at the far end: it begins at the chosen tab instead.
+  void _entered(bool has) {
+    if (!has) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final now = FocusManager.instance.primaryFocus;
+      if (!mounted || now == null || _tabFocus.context == null) return;
+      if (now.rect.center.dy < _tabFocus.rect.bottom &&
+          now.rect.left > _tabFocus.rect.right) {
+        _tabFocus.requestFocus();
+      }
+    });
   }
 }
 
@@ -347,7 +374,18 @@ class _TwitchScreenState extends State<TwitchScreen> {
 /// saved, the account. The bar above says «Streams» already, so the page has
 /// no title of its own; screen readers hear it here.
 class _Header extends StatelessWidget {
-  const _Header({required this.tab, required this.twitch, required this.onTab});
+  const _Header({
+    required this.tab,
+    required this.twitch,
+    required this.onTab,
+    required this.focus,
+  });
+
+  /// The chosen tab: the remote comes here from the bar above.
+  final FocusNode focus;
+
+  /// As tall as the tabs beside them.
+  static double toolOf(KDensity d) => d.isTv ? 32 : (d.isPhone ? 36 : 32);
 
   final TwitchTab tab;
   final TwitchService twitch;
@@ -358,8 +396,12 @@ class _Header extends StatelessWidget {
     final d = KDensity.of(context);
     final l = context.l10n;
     final services = Services.of(context);
+    final size = toolOf(d);
+    // Large text on a narrow phone: the tabs scroll and end at the tools.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
     final tools = <Widget>[
       DetailRoundButton(
+        size: size,
         key: const ValueKey('twitch-tab-search'),
         icon: Icons.search_rounded,
         label: l.twitchTabSearch,
@@ -370,6 +412,7 @@ class _Header extends StatelessWidget {
           services.twitchDownloads != null &&
           !d.isCompact(context)) ...[
         DetailRoundButton(
+          size: size,
           key: const ValueKey('twitch-downloads'),
           icon: Icons.download_rounded,
           label: l.twitchDownloads,
@@ -378,6 +421,7 @@ class _Header extends StatelessWidget {
         // TWI-019: recordings and saved files.
         if (services.visibleArchive != null)
           DetailRoundButton(
+            size: size,
             key: const ValueKey('twitch-archive'),
             icon: Icons.video_library_outlined,
             label: l.twitchArchiveTitle,
@@ -400,12 +444,10 @@ class _Header extends StatelessWidget {
         child: FocusTraversalGroup(
           child: Row(
             children: [
-              // Large text on a narrow phone: the tabs scroll, the tools
-              // stay.
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
+                  clipBehavior: large && !d.isTv ? Clip.hardEdge : Clip.none,
                   padding: EdgeInsets.only(left: d.pageInsets.left),
                   child: LiquidTabs(
                     children: [
@@ -418,14 +460,15 @@ class _Header extends StatelessWidget {
                           key: ValueKey('twitch-tab-${t.name}'),
                           label: label,
                           selected: tab == t,
+                          focusNode: tab == t ? focus : null,
                           onTap: () => onTab(t),
                         ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              GlassGroup(children: tools),
+              SizedBox(width: d.isPhone ? 8 : 12),
+              GlassGroup(inset: d.isPhone ? 2 : 3, children: tools),
             ],
           ),
         ),
@@ -508,6 +551,7 @@ class _AccountButton extends StatelessWidget {
     final account = twitch.account;
     if (account == null && !_saved(context)) {
       return DetailRoundButton(
+        size: _Header.toolOf(KDensity.of(context)),
         key: const ValueKey('twitch-sign-in-button'),
         icon: Icons.login_rounded,
         label: l.twitchSignIn,
@@ -517,6 +561,7 @@ class _AccountButton extends StatelessWidget {
     final name = twitch.accountName ?? account?.login;
     return Builder(
       builder: (context) => DetailRoundButton(
+        size: _Header.toolOf(KDensity.of(context)),
         key: const ValueKey('twitch-account'),
         icon: Icons.person_outline_rounded,
         label: account == null
@@ -528,7 +573,7 @@ class _AccountButton extends StatelessWidget {
                 login: account.login,
                 name: name!,
                 url: twitch.accountProfile?.avatarUrl,
-                size: KDensity.of(context).isTv ? 30 : 32,
+                size: _Header.toolOf(KDensity.of(context)) - 6,
               ),
         onPressed: () => unawaited(_menu(context)),
       ),
@@ -862,7 +907,7 @@ class _NobodyLive extends StatelessWidget {
     final String message;
     final Widget? action;
     if (!home.liveKnown) {
-      title = l.twitchLiveNow;
+      title = l.navTwitch;
       message = twitch.canSignIn
           ? l.twitchSignInNeeded
           : l.twitchSignInUnavailable;
@@ -1373,7 +1418,8 @@ class ChannelTile extends StatelessWidget {
         ? [
             compactCount(context, s.viewers),
             ?s.gameName,
-            if (s.title.isNotEmpty) s.title,
+            // A phone has no width for it beside three buttons.
+            if (s.title.isNotEmpty && !d.isCompact(context)) s.title,
           ].join(' · ')
         : channel.userId == null
         ? l.twitchNotResolved
@@ -1389,7 +1435,7 @@ class ChannelTile extends StatelessWidget {
       ),
       title: channel.displayName,
       detail: status,
-      detailLines: 1,
+      detailLines: d.isCompact(context) ? 2 : 1,
       semanticLabel: s == null
           ? channel.displayName
           : '${channel.displayName}, ${l.twitchFilterLive}',

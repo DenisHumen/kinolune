@@ -563,7 +563,10 @@ class AppShellState extends State<AppShell> {
         onGenerateRoute: (_) => MaterialPageRoute<void>(
           builder: (_) => switch (s) {
             // Their pictures run on under the bar.
-            Section.home || Section.movies || Section.shows => _rootFor(s),
+            Section.home ||
+            Section.movies ||
+            Section.shows ||
+            Section.twitch => _rootFor(s),
             _ => BelowBar(child: _rootFor(s)),
           },
         ),

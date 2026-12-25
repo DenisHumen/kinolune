@@ -487,15 +487,18 @@ class ChannelLinkButtons extends StatelessWidget {
   final List<ChannelLink> links;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final link in links)
-        ChannelLinkButton(
-          key: ValueKey('twitch-channel-link-$link'),
-          link: link,
-        ),
-    ],
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 760),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final link in links)
+          ChannelLinkButton(
+            key: ValueKey('twitch-channel-link-$link'),
+            link: link,
+          ),
+      ],
+    ),
   );
 }
 

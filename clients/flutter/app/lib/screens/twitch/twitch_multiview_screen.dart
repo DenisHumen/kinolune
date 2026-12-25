@@ -224,15 +224,15 @@ PlayerEngine _defaultEngine(AppServices services, LiveLatencyMode? live) {
 
 Future<void> _explain(BuildContext context, String text) => showKDialog<void>(
   context: context,
-  builder: (context) => AlertDialog(
+  builder: (context) => KWindow(
     key: const ValueKey('twitch-multiview-unavailable'),
-    title: Text(context.l10n.twitchMultiviewTitle),
-    content: Text(text),
+    title: context.l10n.twitchMultiviewTitle,
+    message: text,
     actions: [
-      TextButton(
+      KButton(
         autofocus: true,
         onPressed: () => Navigator.of(context).pop(),
-        child: Text(context.l10n.twitchClose),
+        label: context.l10n.twitchClose,
       ),
     ],
   ),

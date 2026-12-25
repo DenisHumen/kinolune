@@ -28,6 +28,7 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/k_window.dart';
+import '../../widgets/thing_row.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
 import 'channel/clip_player.dart' show playTwitchClip;
 import 'twitch_embed_desktop.dart' show twitchEmbedCovered;
@@ -217,10 +218,70 @@ class TwitchClipReadyCard extends StatelessWidget {
         thumbnailUrl: clip.thumbnailUrl,
       ),
     );
+    Future<void> edit() async {
+      if (tv || !await openExternalLink(Uri.parse(clip.editUrl))) {
+        if (context.mounted) {
+          await showOpenOnTwitch(
+            context,
+            clip.editUrl,
+            message: l.twitchClipEditHint,
+          );
+        }
+      }
+    }
+
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: KColors.textSecondary,
+    );
+    // What was cut out, with «Play» on it.
+    final picture = KFocusable(
+      key: const ValueKey('twitch-clip-watch'),
+      autofocus: tv,
+      onActivate: watch,
+      semanticLabel: l.twitchClipWatch,
+      builder: (context, _) => AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Artwork(
+              url: clip.thumbnailUrl,
+              seed: 'clip-${clip.slug}',
+              style: ArtStyle.backdrop,
+            ),
+            Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: KColors.lens,
+                ),
+                child: const SizedBox.square(
+                  dimension: 56,
+                  child: PaMoonRing(
+                    greet: true,
+                    inset: 4,
+                    scale: 56 / 44,
+                    child: Icon(
+                      Icons.play_arrow_rounded,
+                      color: KColors.onArt,
+                      size: 30,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return KWindow(
       key: const ValueKey('twitch-clip-ready'),
+      maxWidth: tv ? 600 : 440,
       title: l.twitchClipReady,
-      message: details,
+      message: [
+        if (clip.title.isNotEmpty) clip.title,
+        if (details.isNotEmpty) details,
+      ].join('\n'),
 
       actions: [
         KButton(
@@ -228,30 +289,11 @@ class TwitchClipReadyCard extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(),
           label: l.twitchClose,
         ),
-        KButton(
-          key: const ValueKey('twitch-clip-edit'),
-          onPressed: () async {
-            if (tv || !await openExternalLink(Uri.parse(clip.editUrl))) {
-              if (context.mounted) {
-                await showOpenOnTwitch(
-                  context,
-                  clip.editUrl,
-                  message: l.twitchClipEditHint,
-                );
-              }
-            }
-          },
-          label: l.twitchOpenOnTwitch,
-        ),
-        if (phone)
+        if (tv)
           KButton(
-            key: const ValueKey('twitch-clip-share'),
-            onPressed: () async {
-              if (!await shareTwitchLink(clip.url) && context.mounted) {
-                await copyLink(context, clip.url);
-              }
-            },
-            label: l.twitchClipShare,
+            key: const ValueKey('twitch-clip-edit'),
+            onPressed: edit,
+            label: l.twitchOpenOnTwitch,
           ),
         KButton(
           key: const ValueKey('twitch-clip-copy'),
@@ -260,75 +302,49 @@ class TwitchClipReadyCard extends StatelessWidget {
           label: l.twitchCopyLink,
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // What was cut out, with «Play» on it.
-          KFocusable(
-            key: const ValueKey('twitch-clip-watch'),
-            autofocus: tv,
-            onActivate: watch,
-            semanticLabel: l.twitchClipWatch,
-            builder: (context, _) => AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Artwork(
-                    url: clip.thumbnailUrl,
-                    seed: 'clip-${clip.slug}',
-                    style: ArtStyle.backdrop,
+      child: tv
+          // Lying down: a TV has the width, not the height.
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: picture),
+                const SizedBox(width: 24),
+                // Nothing to open or share with here: the QR code.
+                SizedBox(width: 190, child: LinkCode(url: clip.url, size: 132)),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                picture,
+                const SizedBox(height: 12),
+                SelectableText(
+                  clip.url,
+                  key: const ValueKey('twitch-clip-url'),
+                  style: quiet,
+                ),
+                const SizedBox(height: 10),
+                if (phone)
+                  ThingRow(
+                    key: const ValueKey('twitch-clip-share'),
+                    picture: const Icon(Icons.ios_share_rounded),
+                    title: l.twitchClipShare,
+                    onTap: () async {
+                      if (!await shareTwitchLink(clip.url) && context.mounted) {
+                        await copyLink(context, clip.url);
+                      }
+                    },
                   ),
-                  Center(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: KColors.lens,
-                      ),
-                      child: const SizedBox.square(
-                        dimension: 56,
-                        child: PaMoonRing(
-                          greet: true,
-                          inset: 4,
-                          scale: 56 / 44,
-                          child: Icon(
-                            Icons.play_arrow_rounded,
-                            color: KColors.onArt,
-                            size: 30,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ThingRow(
+                  key: const ValueKey('twitch-clip-edit'),
+                  picture: const Icon(Icons.content_cut_rounded),
+                  title: l.twitchOpenOnTwitch,
+                  detail: l.twitchClipEditHint,
+                  trailing: const RowChevron(),
+                  onTap: edit,
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 14),
-          if (clip.title.isNotEmpty) ...[
-            Text(clip.title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-          ],
-          // A TV has nothing to open or share with: the QR code.
-          if (tv)
-            LinkCode(url: clip.url, size: 140)
-          else
-            SelectableText(
-              clip.url,
-              key: const ValueKey('twitch-clip-url'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: KColors.textSecondary,
-              ),
-            ),
-          const SizedBox(height: 8),
-          Text(
-            l.twitchClipEditHint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: KColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
