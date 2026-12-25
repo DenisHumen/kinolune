@@ -9,7 +9,8 @@ import '../widgets/settings_tiles.dart';
 import 'provider_proxy.dart';
 
 /// «Метаданные через Kinolune+» (SUB-014): the switch and one sentence on
-/// how it does now. Nothing for who has no Kinolune+.
+/// how it does now. Nothing for who has no Kinolune+, and nothing to turn on
+/// while our service does not give it.
 class ProviderProxyTile extends StatefulWidget {
   const ProviderProxyTile({super.key, this.controller});
 
@@ -50,6 +51,7 @@ class _ProviderProxyTileState extends State<ProviderProxyTile> {
   String _sentence(BuildContext context, ProviderProxyController c) {
     final l = context.l10n;
     if (!c.enabled) return l.settingsProviderProxyOff;
+    if (c.withdrawn) return l.settingsProviderProxyNone;
     final s = _shown = c.status;
     return switch (s.trouble) {
       null => l.settingsProviderProxyOn,
@@ -68,7 +70,7 @@ class _ProviderProxyTileState extends State<ProviderProxyTile> {
     if (c == null) return const SizedBox.shrink();
     return ListenableBuilder(
       listenable: c,
-      builder: (context, _) => c.offered
+      builder: (context, _) => c.offered || c.withdrawn
           ? SettingsSwitchTile(
               key: const ValueKey('settings-provider-proxy'),
               icon: Icons.cloud_sync_outlined,

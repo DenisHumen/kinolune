@@ -109,6 +109,7 @@ class ProviderProxyController extends ChangeNotifier {
     required this.dropToken,
     required this.baseUrl,
     required this.allowed,
+    required this.plus,
     this.account,
   });
 
@@ -128,6 +129,7 @@ class ProviderProxyController extends ChangeNotifier {
     // knows gifts, purchases on the web and on other devices, and whether
     // the backend has a provider to ask at all.
     allowed: () => account.allowedFeatures.contains('provider_quota'),
+    plus: () => account.allowedFeatures.isNotEmpty,
     account: account,
   );
 
@@ -150,6 +152,9 @@ class ProviderProxyController extends ChangeNotifier {
   /// service itself checks every request).
   final bool Function() allowed;
 
+  /// The account has Kinolune+, whatever its services give now.
+  final bool Function() plus;
+
   /// Tells that the account changed.
   final Listenable? account;
 
@@ -158,8 +163,14 @@ class ProviderProxyController extends ChangeNotifier {
   /// The user's switch.
   bool get enabled => _enabled;
 
-  /// Settings show the switch: signed in, and Kinolune+ gives it.
-  bool get offered => accountId() != null && baseUrl() != null && allowed();
+  /// Signed in, and Kinolune+ gives it.
+  bool get offered => _signedIn && allowed();
+
+  /// The user turned it on, and our service stopped giving it: Settings say
+  /// so instead of losing the switch without a word.
+  bool get withdrawn => _enabled && _signedIn && plus() && !allowed();
+
+  bool get _signedIn => accountId() != null && baseUrl() != null;
 
   ProviderProxyStatus get status => link.status();
 

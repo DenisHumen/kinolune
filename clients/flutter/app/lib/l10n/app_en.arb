@@ -8497,7 +8497,7 @@
     }
   },
   "settingsPrivacyTitle": "Privacy",
-  "settingsProviderProxyDown": "Kinolune+ is not answering now: your own key or the usual way is used meanwhile.",
+  "settingsProviderProxyDown": "Kinolune+ is not answering now, or there is no internet: your own key or the usual way is used meanwhile.",
   "@settingsProviderProxyDown": {
     "description": "Under the switch when the service does not answer."
   },
@@ -8510,6 +8510,10 @@
         "example": "3:00 AM"
       }
     }
+  },
+  "settingsProviderProxyNone": "Kinolune+ does not give metadata now: your own key or the usual way is used.",
+  "@settingsProviderProxyNone": {
+    "description": "SUB-014: under the switch the user turned on, when our service has stopped giving metadata to anyone"
   },
   "settingsProviderProxyOff": "Posters, descriptions and subtitles without your own keys. Titles pass through our server; we do not record who looked for what.",
   "@settingsProviderProxyOff": {

@@ -44,6 +44,7 @@ void main() {
   late _Account account;
   String? id;
   late bool plus;
+  late bool given;
   late int dropped;
   Object? fail;
 
@@ -53,6 +54,7 @@ void main() {
     account = _Account();
     id = 'acc';
     plus = true;
+    given = true;
     dropped = 0;
     fail = null;
   });
@@ -67,7 +69,8 @@ void main() {
     },
     dropToken: () => dropped++,
     baseUrl: () => Uri.parse('https://api.example.test/'),
-    allowed: () => plus,
+    allowed: () => plus && given,
+    plus: () => plus,
     account: account,
   );
 
@@ -129,6 +132,15 @@ void main() {
     expect(dropped, 1);
     fail = const AccountException('plus_required');
     expect(await core.access!(false), isNull);
+  });
+
+  // UI-076 opens the services after the first screen: ours must be there
+  // before the scan that asks for the metadata of new titles.
+  test('it starts before the first scan', () {
+    final source = File('lib/start/join_services.dart').readAsStringSync();
+    final start = source.indexOf('startProviderProxy(services)');
+    expect(start, isNonNegative);
+    expect(source.indexOf('services.initRest)'), greaterThan(start));
   });
 
   // The app's own wiring, with nothing bought in a store of this device: a
@@ -216,6 +228,7 @@ void main() {
       server.entitlement = {'plan': 'plus', 'services': null};
       await a.refresh();
       expect(c.offered, isFalse);
+      expect(c.withdrawn, isTrue);
       expect(a.allowedFeatures, contains('cloud_sync'));
 
       // The owner turns a provider on: the app learns with the account.
@@ -299,6 +312,36 @@ void main() {
         expect(find.textContaining(text), findsOneWidget);
       }
     }
+  });
+
+  testWidgets('a service that stopped giving it says so', (t) async {
+    given = false;
+    final c = controller();
+    await c.start();
+    await show(t, c);
+    final tile = find.byKey(const ValueKey('settings-provider-proxy'));
+    expect(tile, findsNothing, reason: 'nothing to turn on');
+
+    given = true;
+    account.changed();
+    await c.setEnabled(true);
+    given = false;
+    account.changed();
+    expect(core.sets.last, isFalse);
+    for (final (locale, text) in [
+      ('en', 'does not give metadata now'),
+      ('ru', 'сейчас не даёт метаданные'),
+      ('uk', 'зараз не дає метадані'),
+    ]) {
+      await show(t, c, Locale(locale));
+      await t.pump();
+      expect(find.textContaining(text), findsOneWidget);
+    }
+    // Turned off there, it is gone.
+    await t.tap(tile);
+    await t.pump();
+    expect(c.enabled, isFalse);
+    expect(tile, findsNothing);
   });
 
   testWidgets('nothing is shown without Kinolune+', (t) async {

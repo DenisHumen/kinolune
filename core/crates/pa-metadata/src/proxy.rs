@@ -562,6 +562,63 @@ mod tests {
         assert_eq!(route.status(), None);
     }
 
+    /// Collects what a log at its most detailed level would get.
+    struct Log(Mutex<String>);
+
+    impl tracing::field::Visit for &Log {
+        fn record_debug(&mut self, field: &tracing::field::Field, v: &dyn std::fmt::Debug) {
+            self.0.lock().unwrap().push_str(&format!("{field}={v:?} "));
+        }
+    }
+
+    impl tracing::Subscriber for Log {
+        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, attrs: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            attrs.record(&mut &*self);
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, values: &tracing::span::Record<'_>) {
+            values.record(&mut &*self);
+        }
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, event: &tracing::Event<'_>) {
+            event.record(&mut &*self);
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    #[test]
+    fn the_log_never_names_the_title() {
+        let log = Arc::new(Log(Mutex::default()));
+        tracing::subscriber::with_default(log.clone(), || {
+            for answer in [
+                says(200, r#"{"title":"Дюна"}"#, None),
+                says(404, r#"{"error":"provider_not_found"}"#, None),
+                says(400, r#"{"error":"not_allowed"}"#, None),
+                says(429, r#"{"error":"provider_quota"}"#, Some("60")),
+                says(500, "", None),
+                Err(TransportError("no network".into())),
+            ] {
+                let (_, _, route) = route(vec![answer]);
+                let mut search = film();
+                search.path = "/search/movie".into();
+                search.query.push(("query".into(), "Дюна".into()));
+                route.ask(Provider::Tmdb, &search, false);
+            }
+        });
+        let log = log.0.lock().unwrap();
+        // It does say what went wrong.
+        for said in ["provider_quota", "no network", "tmdb"] {
+            assert!(log.contains(said), "{said}: {log}");
+        }
+        for private in ["Дюна", "query", "s3cret"] {
+            assert!(!log.contains(private), "{private}: {log}");
+        }
+    }
+
     #[test]
     fn what_does_not_exist_is_an_answer() {
         let (_, _, route) = route(vec![says(404, r#"{"error":"provider_not_found"}"#, None)]);

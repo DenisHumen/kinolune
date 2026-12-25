@@ -155,17 +155,19 @@ fn build() -> Keys {
     Keys::none().with_project_key(Some("build"))
 }
 
-const FILM: &str =
-    "/movie/1?append_to_response=images&include_image_language=null&language=ru-RU";
+const FILM: &str = "/movie/1?append_to_response=images&include_image_language=null&language=ru-RU";
 
 #[test]
 fn a_subscriber_without_a_key_gets_the_film() {
     let s = stand();
-    s.service
-        .says(200, &[("age", "3600")], json!({"id": 1, "title": "Фильм",
+    s.service.says(
+        200,
+        &[("age", "3600")],
+        json!({"id": 1, "title": "Фильм",
             "images": {"backdrops": [
                 {"file_path": "/plain.jpg", "width": 1920, "iso_639_1": null},
-                {"file_path": "/titled.jpg", "iso_639_1": "en"}]}}));
+                {"file_path": "/titled.jpg", "iso_639_1": "en"}]}}),
+    );
     let c = s.tmdb(Keys::none());
     assert!(c.usable() && c.key_source().is_none());
     let film = c.details(MediaKind::Movie, 1).unwrap();
