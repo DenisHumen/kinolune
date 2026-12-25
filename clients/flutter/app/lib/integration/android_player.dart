@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pa_player_android/pa_player_android.dart';
@@ -40,19 +42,27 @@ Media3Result media3Position(
 
 int? _int(Object? v) => v is num ? v.toInt() : null;
 
+/// Stands in for [PaPlayerAndroid.takeLastPlayback] in tests of the start.
+@visibleForTesting
+Future<({String tag, Map<String, Object?> state})?> Function()?
+debugTakeLastPlayback;
+
 /// On start (Android): a Media3 playback whose answer was lost — the system
 /// destroyed the app's screen or process while the player was in front —
 /// gets its position saved now, so «Продолжить» shows it. [take] is
-/// replaceable in tests.
+/// replaceable in tests. [stillWanted] is asked before the write (the
+/// profile that watched is active); a place kept since [since] is newer.
 Future<void> restoreMedia3Progress(
   Library library, {
+  bool Function()? stillWanted,
+  DateTime? since,
   Future<({String tag, Map<String, Object?> state})?> Function()? take,
   DateTime Function() clock = DateTime.now,
 }) async {
-  if (take == null &&
-      (kIsWeb || defaultTargetPlatform != TargetPlatform.android)) {
-    return;
-  }
+  // The system itself, not [defaultTargetPlatform]: a widget test is
+  // «Android», but nobody answers there, and a profile switch waits for this.
+  take ??= debugTakeLastPlayback;
+  if (take == null && !Platform.isAndroid) return;
   final ({String tag, Map<String, Object?> state})? last;
   try {
     last = await (take ?? PaPlayerAndroid.takeLastPlayback)();
@@ -66,6 +76,9 @@ Future<void> restoreMedia3Progress(
   final p = media3Position(last.state, startMs: 0);
   if (p.positionMs <= 0 || p.durationMs <= 0) return;
   try {
+    final kept = since == null ? null : await library.progress(last.tag);
+    if (kept != null && !kept.updatedAt.isBefore(since!)) return;
+    if (!(stillWanted?.call() ?? true)) return;
     await library.saveProgress(
       Progress(
         itemId: last.tag,

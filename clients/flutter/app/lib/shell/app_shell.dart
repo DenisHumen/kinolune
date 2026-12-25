@@ -61,6 +61,7 @@ import '../remote/remote_controller.dart';
 import '../remote/remote_ui.dart';
 import '../services/app_services.dart';
 import '../screens/twitch_screen.dart';
+import '../screens/video_opening.dart';
 import '../platform/android_tv.dart';
 import '../platform/app_links.dart';
 import '../platform/app_menu.dart';
@@ -68,6 +69,7 @@ import '../platform/form_factor.dart';
 import '../platform/open_recent.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_locks.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
@@ -135,7 +137,7 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => AppShellState();
 }
 
-class AppShellState extends State<AppShell> {
+class AppShellState extends State<AppShell> with FirstFramePart {
   late Section _section = widget.initialSection;
   final _navKeys = {
     for (final s in Section.values) s: GlobalKey<NavigatorState>(),
@@ -155,6 +157,9 @@ class AppShellState extends State<AppShell> {
   };
   // DSN-034: sheets and menus of a section count as open popups too.
   final _popupWatch = {for (final s in Section.values) s: PopupRouteWatch()};
+  final _videoOpening = {
+    for (final s in Section.values) s: VideoOpeningWatch(),
+  };
   final _menuFocus = {
     for (final s in Section.values) s: FocusNode(debugLabel: 'menu-${s.name}'),
   };
@@ -287,7 +292,10 @@ class AppShellState extends State<AppShell> {
     if (s != _section) _closeDownloads();
     // UI-065: another section is a page change (the TV menu selects on
     // focus, so this one replaces the focus tick).
-    if (s != _section) UiSounds.play(UiSound.page);
+    if (s != _section) {
+      UiSounds.play(UiSound.page);
+      VideoOpening.drop();
+    }
     if (s == Section.movies || s == Section.shows) _lastLibrary = s;
     setState(() => _section = s);
     _openBars();
@@ -473,6 +481,8 @@ class AppShellState extends State<AppShell> {
       _services?.audiobooks.shown.removeListener(_onShowBooks);
       services.audiobooks.shown.addListener(_onShowBooks);
       _showBooks = services.audiobooks.shown.value;
+      // UI-076: «Аудиокниги» is in the menu from the first frame.
+      unawaited(services.audiobooks.known.then((_) => partRead()));
       _services = services..twitchShown.addListener(_onShowTwitch);
       services.profileControl.addListener(_onShowTwitch);
       services.profileControl.addListener(_onLock);
@@ -657,7 +667,7 @@ class AppShellState extends State<AppShell> {
     final nav = HeroControllerScope.none(
       child: Navigator(
         key: _navKeys[s],
-        observers: [_observers[s]!, _popupWatch[s]!],
+        observers: [_observers[s]!, _popupWatch[s]!, _videoOpening[s]!],
         routeDirectionalTraversalEdgeBehavior:
             TraversalEdgeBehavior.parentScope,
         onGenerateRoute: (_) => MaterialPageRoute<void>(
@@ -838,6 +848,8 @@ class AppShellState extends State<AppShell> {
   void _handleBack() {
     // UI-065: every step back of the shell (a row, a page, the menu).
     UiSounds.play(UiSound.back);
+    // UI-076: Back takes back a press on «Смотреть» that still waits.
+    if (VideoOpening.drop()) return;
     final d = KDensity.of(context);
     // TV-002: in a row away from its start, Back first goes to the start
     // (not in the top menu, whose sections are a row too).
@@ -939,11 +951,15 @@ class AppShellState extends State<AppShell> {
         };
       },
     );
-    return PopScope(
-      canPop: canExit,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _handleBack();
-      },
+    return ValueListenableBuilder<bool>(
+      valueListenable: VideoOpening.waits,
+      builder: (context, waits, page) => PopScope(
+        canPop: canExit && !waits,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _handleBack();
+        },
+        child: page!,
+      ),
       child: Shortcuts(
         shortcuts: const {
           // One step a press, however long it is held (BUG-257).

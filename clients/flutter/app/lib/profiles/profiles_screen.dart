@@ -18,6 +18,7 @@ import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart' show SourceTypeIcon;
 import '../theme/kinolune_theme.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/k_panel.dart';
@@ -1018,7 +1019,14 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
     final List<Widget> rows;
     if (source == null) {
       rows = [
-        if (services.managedSources.isEmpty) say(l.settingsNoSources),
+        // UI-076: on the first screen they may not be read yet.
+        if (services.managedSources.isEmpty && !services.managedSourcesKnown)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: KWaiting(size: 24)),
+          )
+        else if (services.managedSources.isEmpty)
+          say(l.settingsNoSources),
         for (final (i, s) in services.managedSources.indexed)
           SettingsTile(
             key: ValueKey('profile-folder-source-${s.id}'),

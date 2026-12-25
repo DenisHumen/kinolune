@@ -13,11 +13,13 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../start/first_frame.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/undo_snack.dart';
 import 'detail_actions.dart'
     show DetailMenuEntry, DetailMenuSection, DetailMoreButton;
@@ -102,10 +104,16 @@ class VideoPlaylistsRow extends StatefulWidget {
 }
 
 class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
-    with _PlaylistReload {
+    with _PlaylistReload, FirstFramePart {
   /// With the video whose still the card shows.
   List<(VideoPlaylist, LibraryItem?)> _playlists = const [];
   int _load = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_lists == null) partRead();
+  }
 
   @override
   Future<void> load(LibraryLists lists) async {
@@ -120,6 +128,7 @@ class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
     } catch (_) {
       // The library closed meanwhile: keep what is shown.
     }
+    partRead();
   }
 
   @override
@@ -143,7 +152,7 @@ class _VideoPlaylistsRowState extends State<VideoPlaylistsRow>
             key: ValueKey('video-playlist-${p.id}'),
             width: d.landscapeWidth,
             seed: first?.id ?? 'playlist:${p.id}',
-            imageUrl: first?.backdropUrl ?? first?.posterUrl,
+            imageUrl: first?.backdropUrl ?? posterOf(context, first),
             title: p.name,
             subtitle: [
               l.libraryPlaylistCount(p.itemCount),
@@ -319,7 +328,7 @@ class _VideoPlaylistScreenState extends State<VideoPlaylistScreen>
     ].fold(0, (a, b) => a + b);
     final started =
         !none && resumePositionMs(entries[_next].progress) > 0 || _nextIsLater;
-    final artUrl = first?.posterUrl ?? first?.backdropUrl;
+    final artUrl = posterOf(context, first) ?? first?.backdropUrl;
     final artSeed = first?.id ?? 'playlist:${_playlist.id}';
     return MusicPage(
       key: const ValueKey('video-playlist-page'),
@@ -453,8 +462,8 @@ class _PlaylistTile extends StatelessWidget {
       url:
           item.backdropUrl ??
           show?.backdropUrl ??
-          item.posterUrl ??
-          show?.posterUrl,
+          posterOf(context, item) ??
+          posterOf(context, show),
       seed: item.id,
       style: ArtStyle.backdrop,
     );

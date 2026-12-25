@@ -33,6 +33,7 @@ import '../../twitch/twitch_watch_host.dart' show twitchSignInLinkKind;
 import '../../widgets/qr_code.dart';
 import '../playback.dart' show ProgressWriter;
 import 'channel/channel_links.dart' show channelLinkToPhone;
+import '../video_opening.dart';
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
 import '../../theme/kinolune_theme.dart';
@@ -56,6 +57,9 @@ Future<void> playTwitch(
   var target = asked;
   final services = Services.read(context);
   final twitch = services.twitch;
+  // UI-076: the stream may wait for its player: a film pressed before it
+  // must not open meanwhile.
+  VideoOpening.drop(forVideo: true);
   if (target.videoId case final id?) {
     final plan = await planTwitchPlayback(
       library: services.library,
@@ -136,6 +140,7 @@ Future<void> playTwitchFile(
   final services = Services.read(context);
   final source = plan.source;
   final uri = source.uri!;
+  VideoOpening.drop(forVideo: true);
   final archive = services.visibleArchive;
   TwitchSavedFile? saved;
   if (archive != null && source.route == TwitchSourceRoute.device) {

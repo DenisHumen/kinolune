@@ -28,6 +28,7 @@ import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
 import '../detail_actions.dart' show DetailActionRow;
 import '../detail_sections.dart' show DetailPageBody, heroTitleStyle;
+import '../../widgets/local_pictures.dart';
 
 /// Album title, or "Unknown album".
 String albumTitle(AppLocalizations l, MusicAlbum a) =>
@@ -74,6 +75,7 @@ class TrackTile extends StatelessWidget {
       listenable: music,
       builder: (context, _) {
         final current = music.current?.uri == track.playbackUri;
+        final artUrl = posterOf(context, track);
         return TrackRow(
           title: track.title,
           subtitle:
@@ -85,12 +87,12 @@ class TrackTile extends StatelessWidget {
           number: '${number ?? track.trackNumber ?? ''}',
           art: showArt
               ? Artwork(
-                  url: track.posterUrl,
+                  url: artUrl,
                   seed: albumSeedFor(track),
                   style: ArtStyle.album,
                 )
               : null,
-          artUrl: track.posterUrl,
+          artUrl: artUrl,
           artSeed: albumSeedFor(track),
           badge: badge,
           mark: OfflineBadge(
@@ -415,7 +417,7 @@ class ArtistCard extends StatelessWidget {
     BuildContext? picture;
     Widget art() => ClipOval(
       child: Artwork(
-        url: artist.artUrl,
+        url: coverOf(context, artist.artItem, artist.artUrl),
         seed: artist.artSeed,
         style: ArtStyle.album,
       ),
@@ -482,11 +484,15 @@ typedef CoverArt = ({String url, String seed});
 
 /// The covers a playlist of [items] shows: the first four different ones,
 /// or the first one while there are fewer; empty: nothing has a picture.
-List<CoverArt> playlistCovers(Iterable<LibraryItem> items) {
+/// With [context] it is built again when a picture next to a file is found.
+List<CoverArt> playlistCovers(
+  Iterable<LibraryItem> items, [
+  BuildContext? context,
+]) {
   final seen = <String>{};
   final covers = <CoverArt>[];
   for (final t in items) {
-    final url = t.posterUrl ?? '';
+    final url = (context == null ? t.posterUrl : posterOf(context, t)) ?? '';
     final seed = albumSeedFor(t);
     if (url.isEmpty || !seen.add(url.startsWith(kDemoArtScheme) ? seed : url)) {
       continue;
@@ -549,7 +555,7 @@ class PlaylistCovers extends StatefulWidget {
 }
 
 class _PlaylistCoversState extends State<PlaylistCovers> {
-  List<CoverArt>? _covers;
+  List<LibraryItem>? _items;
   int _asked = 0;
 
   @override
@@ -570,20 +576,21 @@ class _PlaylistCoversState extends State<PlaylistCovers> {
 
   Future<void> _read() async {
     final asked = ++_asked;
-    var covers = const <CoverArt>[];
+    var items = const <LibraryItem>[];
     try {
-      covers = playlistCovers(
-        await widget.music.musicPlaylistItems(widget.playlist.id),
-      );
+      items = await widget.music.musicPlaylistItems(widget.playlist.id);
     } catch (e) {
       // The drawn cover does as well.
       debugPrint('Covers of a playlist not read: ${e.runtimeType}');
     }
-    if (mounted && asked == _asked) setState(() => _covers = covers);
+    if (mounted && asked == _asked) setState(() => _items = items);
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_covers);
+  Widget build(BuildContext context) => widget.builder(switch (_items) {
+    final items? => playlistCovers(items, context),
+    null => null,
+  });
 }
 
 /// Marks of the pictures pages open out of ([FilmOrigin]).
@@ -629,7 +636,7 @@ class AlbumRow extends StatelessWidget {
       itemBuilder: (context, i) => AlbumCard(
         width: d.albumWidth,
         seed: albums[i].artSeed,
-        artUrl: albums[i].artUrl,
+        artUrl: coverOf(context, albums[i].artItem, albums[i].artUrl),
         title: albumTitle(l, albums[i]),
         subtitle: albumArtist(l, albums[i]),
         onTap: () => onOpen(albums[i]),
@@ -677,7 +684,7 @@ class AlbumGrid extends StatelessWidget {
           builder: (context, c) => AlbumCard(
             width: c.maxWidth,
             seed: albums[i].artSeed,
-            artUrl: albums[i].artUrl,
+            artUrl: coverOf(context, albums[i].artItem, albums[i].artUrl),
             title: albumTitle(l, albums[i]),
             subtitle: [
               albumArtist(l, albums[i]),

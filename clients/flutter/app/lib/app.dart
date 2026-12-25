@@ -55,6 +55,7 @@ import 'screens/music/player_covers.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
+import 'screens/video_opening.dart';
 import 'remote/remote_target_host.dart';
 import 'services/app_services.dart';
 import 'services/notification_taps.dart';
@@ -64,7 +65,9 @@ import 'sources/server_notice.dart' show serverIdOfSetupLink;
 import 'sync/family_join.dart';
 import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
+import 'start/start_trace.dart';
 import 'theme/kinolune_theme.dart';
+import 'widgets/local_pictures.dart';
 import 'widgets/tv_focus.dart';
 import 'widgets/tv_idle.dart';
 import 'twitch/live_notifications.dart';
@@ -129,6 +132,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   // DSN-034: dialogs and menus on the root navigator hide the banner.
   final _popupWatch = PopupRouteWatch();
+  final _videoOpening = VideoOpeningWatch();
   final _rootRoutes = RootRoutes();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
@@ -487,10 +491,14 @@ class _KinoluneAppState extends State<KinoluneApp> {
               // BUG-134: iOS «Reduce Motion» for every screen and route.
               builder: (context, locale, _) => SemanticsRestart(
                 tag: _services.tvMode.on,
-                child: SystemReduceMotion(
-                  // UI-080: the fold of a half-open iPhone Duo.
-                  child: FoldMedia(
-                    child: WindowControlsPadding(child: _app(tv, locale)),
+                child: LocalPictures(
+                  library: _services.library,
+                  onFound: _services.music.artworkFound,
+                  child: SystemReduceMotion(
+                    // UI-080: the fold of a half-open iPhone Duo.
+                    child: FoldMedia(
+                      child: WindowControlsPadding(child: _app(tv, locale)),
+                    ),
                   ),
                 ),
               ),
@@ -590,7 +598,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   Widget _app(bool tv, Locale? locale) => MaterialApp(
     title: kAppName,
     navigatorKey: _navigatorKey,
-    navigatorObservers: [_popupWatch, _rootRoutes],
+    navigatorObservers: [_popupWatch, _videoOpening, _rootRoutes],
     // null = system locale; unsupported system locales fall back to
     // English (the first supported locale).
     locale: locale,
@@ -698,6 +706,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
                           _services.secretNoticePending;
                       // PKG-018: always in the tree of full builds, empty until the
                       // daily check finds a release.
+                      // UI-076: the place of the banners is always there, so
+                      // the page under them is not moved in the tree.
                       final updates = AppFlavor.selfUpdate
                           ? _services.updates
                           : null;
@@ -711,6 +721,25 @@ class _KinoluneAppState extends State<KinoluneApp> {
                       final libmpvWarning = banners && _showLibmpvWarning;
                       final demoBanner = banners && _inDemo;
                       final secretBanner = banners && secretNotice;
+                      // UI-076: known only once the secret store is open,
+                      // after the first screen. It takes a strip under the
+                      // page on every screen, as on TV: above, the page
+                      // would jump; over the page, it would hide the title
+                      // and the Back button until it is dismissed.
+                      final secrets = secretBanner
+                          ? _TopBanner(
+                              key: const ValueKey('secret-fallback-notice'),
+                              icon: Icons.lock_open_outlined,
+                              text: secretFallbackNotice(
+                                l,
+                                _services.secretStorage,
+                              ),
+                              action: l.secretsNoticeOk,
+                              below: true,
+                              onAction: () =>
+                                  unawaited(_services.dismissSecretNotice()),
+                            )
+                          : null;
                       return _notices(
                         Column(
                           children: [
@@ -736,88 +765,100 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 safeTop: !libmpvWarning,
                                 onAction: _leaveDemo,
                               ),
-                            if (secretBanner)
-                              _TopBanner(
-                                key: const ValueKey('secret-fallback-notice'),
-                                icon: Icons.lock_open_outlined,
-                                text: secretFallbackNotice(
-                                  l,
-                                  _services.secretStorage,
-                                ),
-                                action: l.secretsNoticeOk,
-                                safeTop: !libmpvWarning && !demoBanner,
-                                onAction: () =>
-                                    unawaited(_services.dismissSecretNotice()),
-                              ),
                             Expanded(
                               key: const ValueKey('app-pages'),
-                              // The banner has taken the status bar's
-                              // space: the page does not pad for it again.
-                              child: MediaQuery.removePadding(
-                                context: context,
-                                removeTop:
-                                    libmpvWarning || demoBanner || secretBanner,
-                                // DSN-034: on TV the banner takes a slot
-                                // under the pages, so they end above it:
-                                // rows scroll into view and focus never
-                                // goes under the glass. The sections
-                                // capsule at the top stays reachable.
-                                child: tv
-                                    ? Column(
-                                        children: [
-                                          Expanded(child: child!),
-                                          // The slot is page, not a strip.
-                                          if (banners && updates != null)
-                                            ColoredBox(
-                                              color: KColors.bgBase,
-                                              child: _updateBanner(
-                                                updates,
-                                                tv: true,
-                                              ),
-                                            ),
-                                        ],
-                                      )
-                                    // PKG-022: the strip announces a new
-                                    // release too (with its changelog), not a
-                                    // notice card. DSN-034: it floats over the
-                                    // page, so its glass blurs the page under
-                                    // it and the page does not jump when it
-                                    // shows or grows; centred on the content
-                                    // beside the sidebar or the rail.
-                                    : Stack(
-                                        children: [
-                                          Positioned.fill(child: child!),
-                                          if (banners && updates != null)
-                                            ListenableBuilder(
-                                              listenable: Listenable.merge([
-                                                AppShell.chromeLeft,
-                                                AppShell.chromeTop,
-                                              ]),
-                                              // DSN-053: under the floating
-                                              // bar, not on its buttons.
-                                              builder: (_, banner) =>
-                                                  Positioned(
-                                                    top: AppShell
-                                                        .chromeTop
-                                                        .value,
-                                                    left: AppShell
-                                                        .chromeLeft
-                                                        .value,
-                                                    right: 0,
-                                                    child: banner!,
+                              // DSN-034: on TV the banner takes a slot
+                              // under the pages, so they end above it:
+                              // rows scroll into view and focus never
+                              // goes under the glass. The sections
+                              // capsule at the top stays reachable.
+                              child: tv
+                                  ? Column(
+                                      children: [
+                                        Expanded(
+                                          child: MediaQuery.removePadding(
+                                            context: context,
+                                            removeTop:
+                                                libmpvWarning || demoBanner,
+                                            child: child!,
+                                          ),
+                                        ),
+                                        // The slot is page, not a strip.
+                                        if (secrets != null ||
+                                            (banners && updates != null))
+                                          ColoredBox(
+                                            color: KColors.bgBase,
+                                            child: Column(
+                                              children: [
+                                                ?secrets,
+                                                if (banners && updates != null)
+                                                  _updateBanner(
+                                                    updates,
+                                                    tv: true,
                                                   ),
-                                              child: _updateBanner(
-                                                updates,
-                                                tv: false,
-                                                safeTop:
-                                                    !libmpvWarning &&
-                                                    !demoBanner &&
-                                                    !secretBanner,
-                                              ),
+                                              ],
                                             ),
-                                        ],
-                                      ),
-                              ),
+                                          ),
+                                      ],
+                                    )
+                                  // PKG-022: the strip announces a new
+                                  // release too (with its changelog), not a
+                                  // notice card. DSN-034: it floats over the
+                                  // page, so its glass blurs the page under
+                                  // it and the page does not jump when it
+                                  // shows or grows; centred on the content
+                                  // beside the sidebar or the rail.
+                                  : Column(
+                                      children: [
+                                        Expanded(
+                                          child: MediaQuery.removePadding(
+                                            context: context,
+                                            // The banner above has taken the
+                                            // status bar's space.
+                                            removeTop:
+                                                libmpvWarning || demoBanner,
+                                            // The strip below pads for the
+                                            // edge of the screen.
+                                            removeBottom: secrets != null,
+                                            child: Stack(
+                                              children: [
+                                                Positioned.fill(child: child!),
+                                                if (banners && updates != null)
+                                                  ListenableBuilder(
+                                                    listenable:
+                                                        Listenable.merge([
+                                                          AppShell.chromeLeft,
+                                                          AppShell.chromeTop,
+                                                        ]),
+                                                    // DSN-053: under the
+                                                    // floating bar, not on
+                                                    // its buttons.
+                                                    builder: (_, banner) =>
+                                                        Positioned(
+                                                          top: AppShell
+                                                              .chromeTop
+                                                              .value,
+                                                          left: AppShell
+                                                              .chromeLeft
+                                                              .value,
+                                                          right: 0,
+                                                          child: banner!,
+                                                        ),
+                                                    child: _updateBanner(
+                                                      updates,
+                                                      tv: false,
+                                                      safeTop:
+                                                          !libmpvWarning &&
+                                                          !demoBanner,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        ?secrets,
+                                      ],
+                                    ),
                             ),
                           ],
                         ),
@@ -848,6 +889,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
         if (!_services.loaded) {
           return const Scaffold(body: SizedBox.shrink());
         }
+        // UI-076: the first screen of the trace; Home marks itself when its
+        // rows are read.
+        if (_services.onboardingPending ||
+            _services.profileControl.pickerPending ||
+            _services.profileControl.justWatchActive) {
+          StartTrace.instance.mark('home');
+        }
         if (_services.onboardingPending) {
           return OnboardingScreen(
             onTryDemo: _useDemo,
@@ -877,7 +925,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   );
 }
 
-/// A notice across the top of the app with one action.
+/// A notice across the app with one action, above the pages or [below] them.
 class _TopBanner extends StatelessWidget {
   const _TopBanner({
     super.key,
@@ -889,6 +937,7 @@ class _TopBanner extends StatelessWidget {
     this.actionKey,
     this.actionFocus,
     this.safeTop = true,
+    this.below = false,
   });
 
   final IconData icon;
@@ -904,12 +953,15 @@ class _TopBanner extends StatelessWidget {
   /// Pads for the status bar; only the topmost banner does.
   final bool safeTop;
 
+  /// Under the pages: pads for the bottom edge, not for the status bar.
+  final bool below;
+
   @override
   Widget build(BuildContext context) => Material(
     color: KColors.bgElevated2,
     child: SafeArea(
-      top: safeTop,
-      bottom: false,
+      top: safeTop && !below,
+      bottom: below,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
         child: Row(

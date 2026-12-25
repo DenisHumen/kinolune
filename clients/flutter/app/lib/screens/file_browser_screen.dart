@@ -37,6 +37,7 @@ import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/local_pictures.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'detail_sections.dart' show formatSize;
@@ -557,7 +558,7 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
     final liveError = listing?.liveError;
     final error = _error;
     // Stills where the folder has any: the names stand under each other.
-    final wide = entries.any((e) => _pictureOf(_itemOf(e)) != null);
+    final wide = entries.any((e) => _pictureOf(context, _itemOf(e)) != null);
     // A column nobody fills is not there.
     final lengths = entries.any((e) => !e.isFolder && (e.durationMs ?? 0) > 0);
     final sizes = entries.any(
@@ -730,14 +731,15 @@ class _FileBrowserScreenState extends State<FileBrowserScreen>
   }
 
   /// A still of the episode, a frame of the film.
-  static String? _pictureOf(LibraryItem? i) => switch (i?.kind) {
-    ItemKind.movie || ItemKind.episode => switch (i!.backdropUrl ??
-        i.posterUrl) {
-      final u? when u.isNotEmpty => u,
-      _ => null,
-    },
-    _ => null,
-  };
+  static String? _pictureOf(BuildContext context, LibraryItem? i) =>
+      switch (i?.kind) {
+        ItemKind.movie || ItemKind.episode => switch (i!.backdropUrl ??
+            posterOf(context, i)) {
+          final u? when u.isNotEmpty => u,
+          _ => null,
+        },
+        _ => null,
+      };
 }
 
 /// The name of a content kind in the browser and its snackbars.
@@ -842,7 +844,7 @@ class _EntryRow extends StatelessWidget {
       autofocus: autofocus,
       picture: EntryPicture(
         icon: _icon,
-        url: _FileBrowserScreenState._pictureOf(i),
+        url: _FileBrowserScreenState._pictureOf(context, i),
         seed: i?.id ?? e.relPath,
         wide: wide,
         folder: e.isFolder,

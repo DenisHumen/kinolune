@@ -349,13 +349,15 @@ class _SmartPlaylistScreenState extends State<SmartPlaylistScreen> {
         if (p == null) return const SizedBox.shrink();
         _last = p;
         final tracks = p.evaluate(index.tracks);
-        final covers = playlistCovers([for (final t in tracks) t.item]);
+        final covers = playlistCovers([
+          for (final t in tracks) t.item,
+        ], context);
         return TrackListScreen(
           overline: l.musicSmartLabel,
           title: p.name,
           tracks: tracks,
           art: PlaylistArt(name: p.name, covers: covers),
-          artUrl: covers.firstOrNull?.url ?? kDemoArtScheme,
+          coverUrl: covers.firstOrNull?.url ?? kDemoArtScheme,
           artSeed: covers.firstOrNull?.seed ?? p.name,
           empty: l.musicSmartNoMatches,
           more: [

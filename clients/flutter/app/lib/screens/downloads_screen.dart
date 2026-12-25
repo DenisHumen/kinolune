@@ -610,16 +610,17 @@ class _DownloadTileState extends State<_DownloadTile> {
     if (_asked == id) return;
     _asked = id;
     final library = Services.read(context).library;
-    String? of(LibraryItem? i) => [
+    // A picture next to the file is looked for first (UI-076).
+    Future<String?> of(LibraryItem? i) async => [
       i?.backdropUrl,
-      i?.posterUrl,
+      await i?.findPoster(),
     ].where((u) => u != null && u.isNotEmpty).firstOrNull;
     String? url;
     try {
       final item = await library.item(id);
-      url = of(item);
+      url = await of(item);
       if (item?.showId case final show? when url == null) {
-        url = of(await library.item(show));
+        url = await of(await library.item(show));
       }
     } catch (e) {
       debugPrint('Picture of a download not read: $e');

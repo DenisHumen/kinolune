@@ -5,6 +5,8 @@
 // of what lies in it, the ring while it is looked through. A press opens its
 // files; rescan, check, speed test, details, edit and remove are in its menu.
 
+import '../widgets/local_pictures.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -53,10 +55,14 @@ class SourcesScreen extends StatefulWidget {
 class _SourcesScreenState extends State<SourcesScreen> {
   final Set<String> _checking = {};
 
+  late bool _toCheck = widget.checkOnOpen;
+
   @override
-  void initState() {
-    super.initState();
-    if (widget.checkOnOpen) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // UI-076: opened on the first screen: once the sources are known.
+    if (_toCheck && Services.of(context).managedSourcesKnown) {
+      _toCheck = false;
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkAll());
     }
   }
@@ -169,7 +175,14 @@ class _SourcesScreenState extends State<SourcesScreen> {
               padding: EdgeInsets.symmetric(horizontal: 12),
               child: SyncPausedPlate(),
             ),
-            if (sources.isEmpty)
+            if (sources.isEmpty && !services.managedSourcesKnown)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: KWaiting(key: ValueKey('sources-waits'), size: 28),
+                ),
+              )
+            else if (sources.isEmpty)
               WorkEmpty(
                 picture: const PaCrescent(size: 132),
                 title: l.sourcesPlaceWhere,
@@ -238,7 +251,11 @@ class SourceShare {
           continue;
         }
         _count[id] = (_count[id] ?? 0) + 1;
-        if (i.posterUrl?.isNotEmpty ?? false) _keep(_newest[id] ??= [], i);
+        // A picture next to the file is looked for when the row is drawn, not
+        // for the whole library (UI-076).
+        if (i.posterFolder != null || (i.storedPosterUrl ?? '').isNotEmpty) {
+          _keep(_newest[id] ??= [], i);
+        }
       }
     }
   }
@@ -827,7 +844,7 @@ class _PosterStrip extends StatelessWidget {
                 opacity: 1 - .16 * i,
                 duration: PaMotion.of(context).duration(KMotion.crossfadeArt),
                 child: ThingPicture(
-                  url: item.posterUrl,
+                  url: posterOf(context, item),
                   seed: item.id,
                   aspect: 2 / 3,
                   size: height,

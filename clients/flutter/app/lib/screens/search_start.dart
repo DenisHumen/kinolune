@@ -6,6 +6,8 @@
 // as the banner of the page, whose picture lights it, as in the lists of
 // titles. When nothing is found: the titles that are spelled nearly so.
 
+import '../widgets/local_pictures.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -356,7 +358,7 @@ class _GenreTile extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Artwork(
-              url: lamp.backdropUrl ?? lamp.posterUrl,
+              url: lamp.backdropUrl ?? posterOf(context, lamp),
               seed: lamp.id,
               style: ArtStyle.backdrop,
             ),

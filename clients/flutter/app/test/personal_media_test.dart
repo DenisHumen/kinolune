@@ -8,11 +8,14 @@
 //   KINOLUNE_SCREENSHOTS_DIR=$PWD/../../../docs/screenshots/progress/ui-025 \
 //     flutter test test/personal_media_test.dart
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_personal_media.dart';
-import 'package:kinolune/integration/player.dart' show PlayerScreen;
+import 'package:kinolune/integration/player.dart'
+    show PlayRequest, PlayerScreen;
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -287,6 +290,42 @@ void main() {
     await personal.lockAll();
     await settle(t, 6);
     expect(find.byType(PlayerScreen), findsOneWidget);
+  });
+
+  testWidgets('a video that cannot be played says why, then offers the '
+      'music a film paused (UI-076)', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final personal = FakePersonalMedia.demo()..playable = false;
+    final s = await demoServices(personal: personal);
+    await t.pumpWidget(testApp(s, section: Section.personal));
+    await settle(t);
+    await t.tap(_key('personal-library-2'));
+    await settle(t, 4);
+    unawaited(
+      s.music.play([
+        const PlayRequest(uri: 'file:///a.flac', itemId: 'a', title: 'a'),
+      ]),
+    );
+    await settle(t, 2);
+    expect(s.music.pauseForVideo(), isTrue);
+    final video = (await personal.videos(2)).first;
+    await t.ensureVisible(_key('personal-video-${video.fileId}'));
+    await t.tap(_key('personal-video-${video.fileId}'));
+    await settle(t, 6);
+    final l = AppLocalizations.of(t.element(find.byType(AppShell)));
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(find.text(l.personalCannotPlay), findsOneWidget);
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    await settle(t, 4);
+    expect(_key('music-resume-offer'), findsOneWidget);
+    await t.tap(_key('music-resume'));
+    await settle(t, 4);
+    expect(s.music.playing, isTrue);
+    s.music.pause();
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 
   testWidgets('a movie moves into personal media and back', (t) async {

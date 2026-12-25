@@ -64,6 +64,7 @@ import '../../twitch/twitch_service.dart';
 import '../../twitch/webkit_codecs.dart';
 import '../../widgets/error_boundary.dart';
 import 'channel/clip_player.dart' show TwitchClipCodecNotice;
+import '../video_opening.dart';
 import 'twitch_clip.dart';
 import 'twitch_embed_desktop.dart';
 import 'twitch_follow.dart';
@@ -136,6 +137,8 @@ Future<void> openTwitchEmbed(
   TwitchChatFactory? chat,
   TwitchEmbedWatchdog? watchdog,
 }) async {
+  // UI-076: before anything is waited for.
+  VideoOpening.drop(forVideo: true);
   final navigator = Navigator.of(context, rootNavigator: true);
   // BUG-278: WebKitGTK without an H.264 decoder plays the stream as a black
   // box; say what to install instead (as the clips do, BUG-065).

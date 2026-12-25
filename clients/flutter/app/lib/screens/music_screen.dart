@@ -37,6 +37,7 @@ import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import '../widgets/liquid_tabs.dart';
 import 'detail_actions.dart';
+import '../widgets/local_pictures.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
 import 'music/album_menu.dart';
 import 'music/music_pages.dart';
@@ -286,7 +287,7 @@ class _MusicScreenState extends State<MusicScreen> {
           if (hero != null)
             CoverHero(
               key: const ValueKey('music-hero'),
-              url: hero.artUrl,
+              url: coverOf(context, hero.artItem, hero.artUrl),
               seed: hero.artSeed,
               // Only the first of its row is the last one.
               overline: hero.lastPlayedAt != null
@@ -379,7 +380,7 @@ class _MusicScreenState extends State<MusicScreen> {
                     return AlbumCard(
                       width: d.albumWidth,
                       seed: 'mix:${m.key}',
-                      artUrl: m.artUrl,
+                      artUrl: coverOf(context, m.artItem, m.artUrl),
                       title: name,
                       subtitle: l.musicTrackCount(m.tracks.length),
                       onTap: () => openTrackList(
@@ -387,7 +388,8 @@ class _MusicScreenState extends State<MusicScreen> {
                         overline: l.musicMixLabel,
                         title: name,
                         tracks: m.tracks,
-                        artUrl: m.artUrl,
+                        artItem: m.artItem,
+                        coverUrl: m.tracks.firstOrNull?.coverUrl,
                         artSeed: 'mix:${m.key}',
                       ),
                     );
@@ -578,7 +580,7 @@ class _MusicScreenState extends State<MusicScreen> {
         return _ListRow(
           key: ValueKey('music-group-${g.key}'),
           icon: icon,
-          url: g.artUrl,
+          url: coverOf(context, g.artItem, g.artUrl),
           seed: g.artSeed,
           title: name,
           subtitle: l.musicTrackCount(g.tracks.length),
@@ -587,7 +589,8 @@ class _MusicScreenState extends State<MusicScreen> {
             overline: overline,
             title: name,
             tracks: g.tracks,
-            artUrl: g.artUrl,
+            artItem: g.artItem,
+            coverUrl: g.tracks.firstOrNull?.coverUrl,
             artSeed: g.artSeed,
           ),
         );
@@ -654,7 +657,7 @@ class _MusicScreenState extends State<MusicScreen> {
                   name: p.name,
                   covers: playlistCovers([
                     for (final t in p.evaluate(index.tracks)) t.item,
-                  ]),
+                  ], context),
                   mark: Icons.auto_awesome_rounded,
                   subtitle: l.musicPlaylistTrackCount(
                     p.evaluate(index.tracks).length,

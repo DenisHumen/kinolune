@@ -57,6 +57,39 @@ void main() {
     ),
   );
 
+  test('a list of films looks for no pictures until one is asked for '
+      '(UI-076)', () async {
+    final lib = await RustLibrary.open(p.join(tmp.path, 'db', 'core.db'));
+    addTearDown(lib.close);
+    await addMedia(lib);
+    await lib.scan().drain<void>();
+    File(p.join(root, 'Movies/Inception (2010)/poster.jpg')).deleteSync();
+
+    // The folders are not read for the list: a picture put there after it
+    // is still found.
+    final movies = await lib.movies().first;
+    final late = File(
+      p.join(root, 'Movies/The.Matrix.1999.1080p.BluRay.x264-GRP-poster.jpg'),
+    )..writeAsBytesSync([1]);
+    final matrix = movies.last;
+    // Comparing asks for nothing either.
+    expect(matrix, (await lib.movies().first).last);
+    expect(matrix.hashCode, (await lib.movies().first).last.hashCode);
+    final told = lib.picturesFound.first;
+    expect(matrix.posterUrl, isNull, reason: 'nobody waits for the drive');
+    expect(await told, matrix.posterFolder);
+    expect(matrix.posterUrl, endsWith('-poster.jpg'));
+    expect(await movies.first.findPoster(), isNull);
+
+    // Read once: the picture stays though the file is gone.
+    late.deleteSync();
+    expect(await matrix.findPoster(), endsWith('-poster.jpg'));
+    final version = matrix.withFile(matrix.filePath);
+    expect(version.posterUrl, matrix.posterUrl);
+    expect(version, matrix);
+    expect(matrix.renumbered(1, 2).posterUrl, matrix.posterUrl);
+  });
+
   test(
     'scan, views, progress and search through the Library interface',
     () async {
@@ -76,7 +109,7 @@ void main() {
         ('Inception', 2010),
         ('The Matrix', 1999),
       ]);
-      expect(movies.first.posterUrl, endsWith('poster.jpg'));
+      expect(await movies.first.findPoster(), endsWith('poster.jpg'));
       expect(
         movies.last.filePath,
         p.join(root, 'Movies/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv'),

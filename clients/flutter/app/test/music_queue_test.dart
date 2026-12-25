@@ -292,6 +292,7 @@ void main() {
         s,
         ScaffoldMessenger.of(context),
         lookupAppLocalizations(const Locale('en')),
+        video: claimPausedMusic(),
       );
       await settle(t, 4);
       expect(find.text('Music paused for the video'), findsOneWidget);

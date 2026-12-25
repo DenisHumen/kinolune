@@ -28,6 +28,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/local_pictures.dart';
 import 'in_app_notices.dart';
 
 /// At most this many titles in one banner.
@@ -396,7 +397,7 @@ class _MediaPage extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 Artwork(
-                  url: item.backdropUrl ?? item.posterUrl,
+                  url: item.backdropUrl ?? posterOf(context, item),
                   seed: item.id,
                   style: ArtStyle.backdrop,
                 ),

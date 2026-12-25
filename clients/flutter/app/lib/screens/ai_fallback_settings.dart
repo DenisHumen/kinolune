@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_field.dart';
 import '../widgets/settings_tiles.dart';
@@ -39,7 +40,12 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_services != null) return;
-    final s = (_services = Services.read(context)).aiFallback.value;
+    // UI-076: on the first screen it may not be read yet; an empty form
+    // saved then would erase it.
+    final services = Services.of(context);
+    if (!services.aiFallbackKnown) return;
+    _services = services;
+    final s = services.aiFallback.value;
     _mode = s.mode;
     _endpoint.text = s.endpoint;
     _model.text = s.model;
@@ -96,18 +102,26 @@ class _AiFallbackSettingsFormState extends State<AiFallbackSettingsForm> {
       title: l.settingsAiTitle,
       subtitle: l.settingsAiHint,
       children: [
-        SettingsChoiceTile<AiFallbackMode>(
-          key: const ValueKey('settings-ai-mode'),
-          icon: Icons.auto_awesome_outlined,
-          title: l.settingsAiMode,
-          value: _mode,
-          options: AiFallbackMode.values,
-          label: (m) => _modeLabel(l, m),
-          onChanged: (m) {
-            setState(() => _mode = m);
-            unawaited(saveSecret(context, _keep));
-          },
-        ),
+        if (_services == null)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(
+              child: KWaiting(key: ValueKey('settings-ai-waits'), size: 24),
+            ),
+          )
+        else
+          SettingsChoiceTile<AiFallbackMode>(
+            key: const ValueKey('settings-ai-mode'),
+            icon: Icons.auto_awesome_outlined,
+            title: l.settingsAiMode,
+            value: _mode,
+            options: AiFallbackMode.values,
+            label: (m) => _modeLabel(l, m),
+            onChanged: (m) {
+              setState(() => _mode = m);
+              unawaited(saveSecret(context, _keep));
+            },
+          ),
         if (on) ...[
           SettingsField(
             fieldKey: const ValueKey('settings-ai-endpoint'),

@@ -28,6 +28,7 @@ import '../achievements/foreign_player.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
+import '../screens/video_opening.dart';
 import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart' show JellyfinTrailers;
 import 'trailer_platform.dart';
@@ -451,6 +452,7 @@ Future<void> openTrailerFullScreen(
   final services = Services.read(context);
   final uri = t.playbackUri;
   if (uri != null) {
+    VideoOpening.drop(forVideo: true);
     services.music.pause();
     final player = GlobalKey<PlayerScreenState>();
     await Navigator.of(context, rootNavigator: true).push(
@@ -467,7 +469,8 @@ Future<void> openTrailerFullScreen(
             title: t.name.isEmpty
                 ? item.title
                 : '${item.title}  ${t.name}', // l10n-ignore
-            artworkUri: item.backdropUrl ?? item.posterUrl,
+            artworkUri: item.backdropUrl,
+            artworkLater: () => item.posterUrl,
             durationMs: t.extra?.durationMs,
           ),
           engineFactory: services.playerEngineFactory,
@@ -482,6 +485,7 @@ Future<void> openTrailerFullScreen(
   }
   // UI-054: never the browser or the site's app instead.
   if (!trailerPlayableHere(t, p)) return;
+  VideoOpening.drop(forVideo: true);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(

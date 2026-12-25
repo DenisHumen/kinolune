@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart' show Progress;
 import '../screens/home_feed.dart' show ContinueEntry, ContinueKind;
 import '../services/preferences.dart';
+import '../start/late_twitch_backend.dart';
 import 'twitch_backend.dart';
 import 'twitch_clip_native.dart' show TwitchClipSource;
 import 'twitch_models.dart';
@@ -299,7 +300,7 @@ TwitchPlayRoute decideTwitchRoute({
 
 class TwitchService extends ChangeNotifier {
   TwitchService({
-    required this.backend,
+    required this._backend,
     required this.preferences,
     DateTime Function()? clock,
     this.fullBuild = false,
@@ -308,7 +309,21 @@ class TwitchService extends ChangeNotifier {
     this._nativeKilledByConfig = false,
   }) : clock = clock ?? DateTime.now;
 
-  final TwitchBackend backend;
+  final TwitchBackend _backend;
+
+  /// UI-076: once the section of the library is open, that one itself (the
+  /// chat and the downloads need the core's).
+  TwitchBackend get backend => switch (_backend) {
+    LateTwitchBackend(:final opened?) => opened,
+    final b => b,
+  };
+
+  /// UI-076: false when the section could not be opened in time: then
+  /// [account] says nothing about a sign-in.
+  bool get accountKnown => switch (_backend) {
+    LateTwitchBackend(givenUp: true) => false,
+    _ => true,
+  };
   final Preferences preferences;
   final DateTime Function() clock;
 
@@ -529,6 +544,12 @@ class TwitchService extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    await initLocal();
+    await initAccount();
+  }
+
+  /// What is kept on this device: the favourites, the lists' settings.
+  Future<void> initLocal() async {
     final cached = await preferences.read(Preferences.twitchAccountProfile);
     if (cached != null) {
       try {
@@ -537,7 +558,6 @@ class TwitchService extends ChangeNotifier {
         _profile = null;
       }
     }
-    if (_profile != null && account == null) await _forgetProfile();
     final raw = await preferences.read(Preferences.twitchFavorites);
     if (raw != null) {
       try {
@@ -571,6 +591,15 @@ class TwitchService extends ChangeNotifier {
       } catch (_) {
         _recentSearches = const [];
       }
+    }
+    notifyListeners();
+  }
+
+  /// The signed-in account, once the backend is open: before that there is
+  /// none to see, and its cached profile must stay.
+  Future<void> initAccount() async {
+    if (_profile != null && account == null && accountKnown) {
+      await _forgetProfile();
     }
     notifyListeners();
     // At start: at most once a day (refreshAccount checks the age).

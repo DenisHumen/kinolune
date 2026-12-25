@@ -53,6 +53,12 @@ class FolderAccess {
     }
   }
 
+  /// UI-076: the first screen waits for the folders of [restored] only this
+  /// long: a poster kept next to a film there is drawn at once, and a drive
+  /// that is not connected does not hold the start.
+  static Future<void> soon(Future<Map<String, String>> restored) => restored
+      .timeout(const Duration(milliseconds: 250), onTimeout: () => const {});
+
   /// The app uses the new paths of [restore] now; until then every start
   /// brings them again.
   Future<void> followed(Map<String, String> moved) => _tell('followed', moved);

@@ -106,6 +106,10 @@ class ProfileController extends ChangeNotifier {
   /// Called after the active profile changed (AppServices reloads).
   Future<void> Function(LibraryProfile active)? onSwitched;
 
+  /// What must still be written with the active profile before another one
+  /// is (UI-076: the place of a film cut off with the app).
+  Future<void> Function()? beforeSwitch;
+
   bool get available => store != null;
 
   List<LibraryProfile> _all = const [];
@@ -222,7 +226,9 @@ class ProfileController extends ChangeNotifier {
     _appLock = await _prefs.read(Preferences.profilesAppLock) == 'true';
     _searchLock = await _prefs.read(Preferences.profilesSearchLock) == 'true';
     // The backoff lives in the core now; an older app kept it here.
-    await _prefs.write(Preferences.profilesPinAttempts, null);
+    if (await _prefs.read(Preferences.profilesPinAttempts) != null) {
+      await _prefs.write(Preferences.profilesPinAttempts, null);
+    }
     await _syncAttempts();
     await _reload();
     _locked = _appLock && _canLock;
@@ -423,6 +429,9 @@ class ProfileController extends ChangeNotifier {
     return SwitchNeeds(parentPin: parent, profilePin: own);
   }
 
+  /// How long the screen waits for everything of the new profile.
+  static const switchWaitsAtMost = Duration(seconds: 1);
+
   /// Makes [target] active. [pin] is the target's own PIN when it has one;
   /// the parent PIN (if [needsFor] says so) must be checked before with
   /// [verifyParent].
@@ -432,6 +441,7 @@ class ProfileController extends ChangeNotifier {
     final own = asksOwnPin(target);
     if (own && limiter.locked) return PinCheck.locked;
     final failures = limiter.failures;
+    await beforeSwitch?.call().timeout(switchWaitsAtMost, onTimeout: () {});
     final LibraryProfile? p;
     try {
       p = await s.switchProfile(target.id, pin: own ? pin : null);
@@ -453,7 +463,13 @@ class ProfileController extends ChangeNotifier {
     _searchUnlocked = false;
     _pickerPending = false;
     await _reload();
-    await onSwitched?.call(_active ?? p);
+    // UI-076: the core has switched and shows the new profile's library
+    // already. What follows (settings, music) is normally there in a moment;
+    // a service that is still opening or a silent keychain does not hold the
+    // screen.
+    await onSwitched
+        ?.call(_active ?? p)
+        .timeout(switchWaitsAtMost, onTimeout: () {});
     notifyListeners();
     return PinCheck.ok;
   }

@@ -293,11 +293,19 @@ class MusicScrobbleController extends ChangeNotifier {
   final DateTime Function() _clock;
 
   ScrobbleAccounts _accounts = const ScrobbleAccounts();
-
-  /// [_accounts] are those of the keychain, not blanks it refused to fill.
-  bool _read = false;
   ScrobbleStatus _status = const ScrobbleStatus();
-  String _profile = 'default';
+
+  /// Whose [_accounts] are; null until they have been read.
+  String? _profile;
+
+  /// The running or the last [load] of the active profile.
+  Future<void>? _loading;
+  bool _loadEnded = false;
+
+  /// Counts the people: an account connected by one of them is not saved
+  /// for the next.
+  int _person = 0;
+  bool _disposed = false;
   bool _listening = false;
   Timer? _flushTimer;
 
@@ -324,51 +332,89 @@ class MusicScrobbleController extends ChangeNotifier {
     });
   }
 
+  /// The saved accounts are not read yet: nothing is known about them.
+  bool get waits => available && _profile == null && !_loadEnded;
+
   /// Loads the accounts of the active profile and starts following the
   /// player. Throws [SecureStoreException] when the keychain refuses: the
   /// profile has no accounts until the next [load].
-  Future<void> load() async {
-    final b = backend;
-    if (b == null) return;
-    try {
-      _profile = await profileId() ?? 'default';
-    } catch (_) {
-      _profile = 'default';
-    }
-    try {
-      await _readAccounts();
-    } on SecureStoreException {
-      // Not the accounts of the profile before.
-      await _apply();
-      rethrow;
-    }
-    await _apply();
+  Future<void> load() {
+    if (backend == null || _disposed) return Future.value();
+    // Whatever becomes of the reading: without an account they do nothing.
     if (!_listening) {
       _listening = true;
       player.addListener(_onPlayer);
     }
     _flushTimer ??= Timer.periodic(flushEvery, (_) => unawaited(flush()));
+    final reading = ++_reading;
+    _loadEnded = false;
+    return _loading = _load(reading);
   }
 
-  Future<void> _readAccounts() async {
-    _read = false;
-    _accounts = const ScrobbleAccounts();
-    final raw = await secureStore.read(scrobbleAccountsKey(_profile));
+  Future<void> _load(int reading) async {
     try {
-      _accounts = ScrobbleAccounts.fromJson(
-        raw == null ? null : jsonDecode(raw),
-      );
-    } catch (_) {
-      // Damaged: as if there were none.
+      String profile;
+      try {
+        profile = await profileId() ?? 'default';
+      } catch (_) {
+        profile = 'default';
+      }
+      final raw = await secureStore.read(scrobbleAccountsKey(profile));
+      // Another profile was picked while the keychain was silent.
+      if (reading != _reading) return;
+      try {
+        _accounts = ScrobbleAccounts.fromJson(
+          raw == null ? null : jsonDecode(raw),
+        );
+      } catch (_) {
+        _accounts = const ScrobbleAccounts();
+      }
+      _profile = profile;
+    } finally {
+      if (reading == _reading) {
+        _loadEnded = true;
+        // Read again by the next one who needs them.
+        if (_profile == null) _loading = null;
+        notifyListeners();
+      }
     }
-    _read = true;
+    await _apply();
   }
 
-  /// Another profile became active.
+  /// Waits until the accounts of [person] are read: what is saved must not
+  /// be written over by what is not known yet.
+  Future<void> _read(int person) async {
+    // Without the core or after [dispose] nothing is read any more: waiting
+    // for it would never end.
+    bool wanted() => backend != null && !_disposed && person == _person;
+    while (wanted() && _profile == null) {
+      await (_loading ?? load());
+    }
+    // Somebody else is there by now.
+    if (!wanted()) throw const ScrobbleException('unavailable');
+  }
+
+  /// Counts [load] and what makes a running one out of date.
+  int _reading = 0;
+
+  /// Another profile became active: nothing goes to the old one's accounts
+  /// from here on, however long the new ones take to read.
   Future<void> switchProfile() async {
+    detach();
+    await load();
+  }
+
+  /// The first half of [switchProfile]: no accounts until [load].
+  void detach() {
+    _reading++;
+    _person++;
+    _profile = null;
+    _loading = null;
+    _loadEnded = false;
     _currentId = null;
     _enqueue(() => backend?.stopped() ?? Future.value());
-    await load();
+    _accounts = const ScrobbleAccounts();
+    unawaited(_apply());
   }
 
   Future<void> _apply() async {
@@ -392,17 +438,26 @@ class MusicScrobbleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Saves the accounts with [change]. Throws [SecureStoreException], and
-  /// changes nothing, when the keychain refuses.
-  Future<void> _save(ScrobbleAccounts Function(ScrobbleAccounts) change) async {
-    // One entry holds both services: the other one must not be lost.
-    if (!_read) await _readAccounts();
-    final a = change(_accounts);
-    await secureStore.write(
-      scrobbleAccountsKey(_profile),
-      a.toJson().isEmpty ? null : jsonEncode(a.toJson()),
-    );
-    _accounts = a;
+  /// Saves [change] of the accounts of [person], who asked for it. Throws
+  /// [SecureStoreException], and changes nothing, when the keychain refuses.
+  Future<void> _save(
+    int person,
+    ScrobbleAccounts Function(ScrobbleAccounts saved) change,
+  ) async {
+    await _read(person);
+    _reading++;
+    // At once: a change of the other service may be saved meanwhile.
+    final before = _accounts;
+    final a = _accounts = change(before);
+    try {
+      await secureStore.write(
+        scrobbleAccountsKey(_profile!),
+        a.toJson().isEmpty ? null : jsonEncode(a.toJson()),
+      );
+    } catch (_) {
+      if (identical(_accounts, a)) _accounts = before;
+      rethrow;
+    }
     await _apply();
   }
 
@@ -480,6 +535,7 @@ class MusicScrobbleController extends ChangeNotifier {
   Future<void> setLastfmKey(String? apiKey, String? secret) {
     String? v(String? s) => s == null || s.trim().isEmpty ? null : s.trim();
     return _save(
+      _person,
       (a) => a.copyWith(
         lastfmApiKey: () => v(apiKey),
         lastfmSecret: () => v(secret),
@@ -488,9 +544,10 @@ class MusicScrobbleController extends ChangeNotifier {
   }
 
   /// Step 1: the page where the user allows Kinolune.
-  Future<LastFmAuthStart> beginLastfm() {
+  Future<LastFmAuthStart> beginLastfm() async {
     final b = backend;
     if (b == null) throw const ScrobbleException('unavailable');
+    await _read(_person);
     return b.lastfmBegin(
       apiKey: _accounts.lastfmApiKey,
       secret: _accounts.lastfmSecret,
@@ -501,12 +558,15 @@ class MusicScrobbleController extends ChangeNotifier {
   Future<void> finishLastfm(String token) async {
     final b = backend;
     if (b == null) throw const ScrobbleException('unavailable');
+    final person = _person;
+    await _read(person);
     final s = await b.lastfmFinish(
       token,
       apiKey: _accounts.lastfmApiKey,
       secret: _accounts.lastfmSecret,
     );
     await _save(
+      person,
       (a) => a.copyWith(
         lastfmName: () => s.name,
         lastfmSession: () => s.sessionKey,
@@ -515,6 +575,7 @@ class MusicScrobbleController extends ChangeNotifier {
   }
 
   Future<void> disconnectLastfm() => _save(
+    _person,
     (a) => a.copyWith(lastfmName: () => null, lastfmSession: () => null),
   );
 
@@ -524,21 +585,26 @@ class MusicScrobbleController extends ChangeNotifier {
   Future<void> connectListenbrainz(String token) async {
     final b = backend;
     if (b == null) throw const ScrobbleException('unavailable');
+    final person = _person;
     final t = token.trim();
     final user = await b.listenbrainzUser(t);
     await _save(
+      person,
       (a) =>
           a.copyWith(listenbrainzUser: () => user, listenbrainzToken: () => t),
     );
   }
 
   Future<void> disconnectListenbrainz() => _save(
+    _person,
     (a) =>
         a.copyWith(listenbrainzUser: () => null, listenbrainzToken: () => null),
   );
 
   @override
   void dispose() {
+    _disposed = true;
+    _reading++;
     _flushTimer?.cancel();
     if (_listening) player.removeListener(_onPlayer);
     _listening = false;

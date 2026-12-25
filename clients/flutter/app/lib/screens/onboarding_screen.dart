@@ -19,6 +19,8 @@
 // sources; the library (empty home and grids, Sources) and Settings →
 // About open it again.
 
+import '../widgets/local_pictures.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -1626,9 +1628,11 @@ class _FilmsRoundState extends State<_FilmsRound> {
           stream: _shows,
           builder: (context, shows) {
             final all = [...?movies.data, ...?shows.data];
+            bool pictured(LibraryItem i) =>
+                i.storedPosterUrl != null || i.posterFolder != null;
             final items = [
-              ...all.where((i) => i.posterUrl != null),
-              ...all.where((i) => i.posterUrl == null),
+              ...all.where(pictured),
+              ...all.where((i) => !pictured(i)),
             ].take(_most).toList();
             // From the middle outwards: 0, -1, 1, -2, 2. The outer ones lie
             // under the inner ones.
@@ -1732,7 +1736,7 @@ class _RoundFilm extends StatelessWidget {
                 BlendMode.srcATop,
               ),
               child: Artwork(
-                url: item.posterUrl,
+                url: posterOf(context, item),
                 seed: item.id,
                 style: ArtStyle.poster,
               ),

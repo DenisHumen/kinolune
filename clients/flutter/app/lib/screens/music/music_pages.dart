@@ -28,6 +28,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
 import '../detail_actions.dart';
+import '../../widgets/local_pictures.dart';
 import 'album_menu.dart';
 import 'music_dialog.dart';
 import 'music_play.dart';
@@ -60,7 +61,8 @@ void openTrackList(
   required String overline,
   required String title,
   required List<MusicTrack> tracks,
-  String? artUrl,
+  LibraryItem? artItem,
+  String? coverUrl,
   String? artSeed,
 }) => Navigator.of(context).push(
   filmRoute(
@@ -70,7 +72,8 @@ void openTrackList(
       overline: overline,
       title: title,
       tracks: tracks,
-      artUrl: artUrl,
+      artItem: artItem,
+      coverUrl: coverUrl,
       artSeed: artSeed ?? title,
     ),
   ),
@@ -153,10 +156,12 @@ Future<void> showTrackMenu(
     origin: position ?? centreOfScreen(context),
     preview: LongPressMenuPreview(
       aspectRatio: 1,
-      art: Artwork(
-        url: track.item.posterUrl ?? track.coverUrl,
-        seed: track.albumId ?? track.id,
-        style: ArtStyle.album,
+      art: Builder(
+        builder: (context) => Artwork(
+          url: posterOf(context, track.item) ?? track.coverUrl,
+          seed: track.albumId ?? track.id,
+          style: ArtStyle.album,
+        ),
       ),
       title: track.title,
       subtitle: [
@@ -394,16 +399,17 @@ class AlbumScreen extends StatelessWidget {
     ];
     final discs = album.isMultiDisc ? album.discs : const [1];
     final title = albumTitle(l, album);
+    final artUrl = coverOf(context, album.artItem, album.artUrl);
     return MusicPage(
       slivers: [
         SliverToBoxAdapter(
           child: CoverPageHeader(
             art: Artwork(
-              url: album.artUrl,
+              url: artUrl,
               seed: album.artSeed,
               style: ArtStyle.album,
             ),
-            artUrl: album.artUrl,
+            artUrl: artUrl,
             artSeed: album.artSeed,
             // «Album» goes without saying.
             overline: switch (album.albumType) {
@@ -526,17 +532,18 @@ class ArtistScreen extends StatelessWidget {
     final info = artist.info;
     final begin = info?.beginYear;
     final end = info?.endYear;
+    final artUrl = coverOf(context, artist.artItem, artist.artUrl);
     return MusicPage(
       slivers: [
         SliverToBoxAdapter(
           child: CoverPageHeader(
             circle: true,
             art: Artwork(
-              url: artist.artUrl,
+              url: artUrl,
               seed: artist.artSeed,
               style: ArtStyle.album,
             ),
-            artUrl: artist.artUrl,
+            artUrl: artUrl,
             artSeed: artist.artSeed,
             title: artist.name,
             facts: [
@@ -624,7 +631,8 @@ class TrackListScreen extends StatelessWidget {
     required this.title,
     required this.tracks,
     required this.artSeed,
-    this.artUrl,
+    this.artItem,
+    this.coverUrl,
     this.art,
     this.round = const [],
     this.more = const [],
@@ -635,10 +643,13 @@ class TrackListScreen extends StatelessWidget {
   final String overline;
   final String title;
   final List<MusicTrack> tracks;
-  final String? artUrl;
+
+  /// The track whose local picture stands on the page, else [coverUrl].
+  final LibraryItem? artItem;
+  final String? coverUrl;
   final String artSeed;
 
-  /// Instead of the cover at [artUrl], which still lights the page.
+  /// Instead of that cover, which still lights the page.
   final Widget? art;
 
   /// More round buttons after Shuffle (a playlist's download).
@@ -658,6 +669,7 @@ class TrackListScreen extends StatelessWidget {
     final d = KDensity.of(context);
     final l = context.l10n;
     final total = tracks.fold<int>(0, (s, t) => s + (t.item.durationMs ?? 0));
+    final artUrl = posterOf(context, artItem) ?? coverUrl;
     return MusicPage(
       slivers: [
         SliverToBoxAdapter(
@@ -737,7 +749,7 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
   late final _byId = {for (final t in widget.index.tracks) t.id: t};
   late MusicPlaylist _playlist = widget.playlist;
   List<MusicTrack> _tracks = const [];
-  late List<CoverArt>? _covers = widget.covers;
+  List<LibraryItem>? _items;
   StreamSubscription<List<MusicPlaylist>>? _changes;
   int _load = 0;
   bool _loaded = false;
@@ -767,7 +779,7 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
     if (!mounted || load != _load) return;
     setState(() {
       _loaded = true;
-      _covers = playlistCovers(items);
+      _items = items;
       _tracks = [for (final i in items) _byId[i.id] ?? MusicTrack.fromItem(i)];
     });
   }
@@ -832,7 +844,10 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final tracks = _tracks;
-    final covers = _covers;
+    final covers = switch (_items) {
+      final items? => playlistCovers(items, context),
+      null => widget.covers,
+    };
     final own = !_playlist.fromServer;
     return TrackListScreen(
       overline: switch (_playlist.server) {
@@ -842,7 +857,7 @@ class _MusicPlaylistScreenState extends State<MusicPlaylistScreen> {
       title: _playlist.name,
       tracks: tracks,
       art: PlaylistArt(name: _playlist.name, covers: covers),
-      artUrl: covers?.firstOrNull?.url ?? kDemoArtScheme,
+      coverUrl: covers?.firstOrNull?.url ?? kDemoArtScheme,
       artSeed: covers?.firstOrNull?.seed ?? _playlist.name,
       onRemove: own ? _removeTrack : null,
       empty: !_loaded

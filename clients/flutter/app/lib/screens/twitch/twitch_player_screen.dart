@@ -104,6 +104,7 @@ import '../detail_sections.dart' show GlassBackButton;
 import 'channel/channel_links.dart'
     show ChannelLinksData, channelLinkToPhone, loadChannelPanels;
 import 'twitch_browse.dart' show openTwitchChannel;
+import '../video_opening.dart';
 import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
@@ -205,6 +206,7 @@ Future<void> openTwitchNative(
   TwitchReplayFactory? replay,
 }) {
   Services.read(context).music.pause();
+  VideoOpening.drop(forVideo: true);
   // TWI-051: a live stream can go into the shell's mini window.
   final mini = TwitchMiniPlayerController.maybeOf(context);
   if (target.isLive &&

@@ -119,7 +119,7 @@ network-wired  # cable status text of the network panel
 notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
-onboarding-film-*  # dynamic prefix; decorative poster round the moon (DSN-054), cited as ONB-41
+onboarding-film-*  # dynamic prefix; decorative poster round the moon (DSN-054), cited as ONB-49
 os-update-failure  # DIST-036: refusal text of the update menu (HOME-645)
 os-update-headline  # DIST-036: what goes on, in the update menu
 os-update-last-error  # DIST-036: last failed operation text
@@ -220,6 +220,7 @@ smb-location  # status text: current server path in the SMB browser
 smb-note  # info box (found / not found notes)
 smb-step  # status text "Step N of 3"
 source-card-*  # per-source card container; its buttons are cited separately
+source-form-waits  # spinner until the source's client is open (UI-076), cited as ONB-42
 source-poster-*  # DSN-054: posters of what a source holds (decoration), cited as SRC-04
 source-smb-folder  # status text: chosen SMB share/folder in the edit form
 stage-scroll  # DSN-054: scroll view of Now Playing with large text
@@ -287,5 +288,6 @@ twitch-talk-page  # conversation page scaffold
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
+video-opening  # spinner after «Смотреть» until the services joined (UI-076), cited as ONB-40
 waiting  # DSN-054: ring of a health line that is being checked
 work-way-out  # DSN-054: «Back» of an empty page on a TV, the common way back

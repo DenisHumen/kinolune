@@ -25,6 +25,7 @@ import '../integration/library.dart' show ItemKind;
 import '../screens/home_feed.dart';
 import '../services/app_services.dart';
 import '../widgets/artwork.dart';
+import '../widgets/local_pictures.dart';
 import 'app_links.dart';
 
 const _tvChannel = MethodChannel('app.kinolune/tv');
@@ -393,6 +394,15 @@ class AndroidTvLauncher {
 
   Future<void> _publish() async {
     if (_disposed) return;
+    if (!_hidden) {
+      await findPosters([
+        for (final e in _continue)
+          if (e.imageUrl == null) e.item,
+        for (final u in _upNext)
+          if ((u.episode.backdropUrl ?? u.show.backdropUrl) == null) u.show,
+      ]);
+      if (_disposed) return;
+    }
     final cards = _hidden
         ? const <WatchNextCard>[]
         : watchNextCards(_continue, _upNext);

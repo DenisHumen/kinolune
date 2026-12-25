@@ -32,6 +32,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
 import '../widgets/hero_scrim.dart';
+import '../widgets/local_pictures.dart';
 import 'detail_sections.dart' show DetailTitle, heroTitleStyle;
 import 'title_facts.dart';
 
@@ -226,7 +227,7 @@ class _TitleBannerState extends State<TitleBanner> {
       child: HeroArt(
         key: ValueKey('banner-art-${item.id}'),
         backdropUrl: item.backdropUrl,
-        posterUrl: item.posterUrl,
+        posterUrl: posterOf(context, item),
         seed: item.id,
       ),
     );
@@ -263,7 +264,7 @@ class _TitleBannerState extends State<TitleBanner> {
             child: ArtRoomSource(
               // DSN-053: the picture is the lamp of the page.
               backdropUrl: item.backdropUrl,
-              posterUrl: item.posterUrl,
+              posterUrl: posterOf(context, item),
               seed: item.id,
               child: ShellBleedArt(
                 under: video == null ? null : picture(null),

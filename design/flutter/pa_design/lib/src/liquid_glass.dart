@@ -82,6 +82,28 @@ class PaLiquidOptics {
   /// Reflection over the whole face.
   final double topBase;
 
+  /// The same lens at [k] of its power: near 0 it neither bends nor lights
+  /// nor holds anything back.
+  PaLiquidOptics scaled(double k) => PaLiquidOptics(
+        frost: frost,
+        bevel: bevel,
+        refract: refract * k,
+        magnify: magnify * k,
+        dispersion: dispersion * k,
+        bendCurve: bendCurve,
+        edgeBand: edgeBand,
+        rim: rim * k,
+        rimWidth: rimWidth,
+        fresnel: fresnel * k,
+        inner: inner * k,
+        caustic: caustic * k,
+        topReflection: topReflection * k,
+        topBase: topBase * k,
+        spectral: spectral * k,
+        // The higher the limit, the less it holds back.
+        ceiling: ceiling / math.max(k, 1e-3),
+      );
+
   /// Strength of the spectral edge (DSN-053), see spectral.dart.
   final double spectral;
 
@@ -184,6 +206,12 @@ abstract final class PaLiquidGlass {
   /// Turns refraction off everywhere (a setting, tests, a misbehaving GPU).
   static bool enabled = true;
 
+  /// How much of the lens is drawn, 0 to 1. At 0 a panel shows its veil
+  /// alone and no shader runs: for the first frame of an app where compiling
+  /// it is slow (UI-076). The place and the content of a panel do not depend
+  /// on it.
+  static final strength = ValueNotifier<double>(1);
+
   /// Loads the shader; safe to call more than once. The app awaits it
   /// before its first frame so the glass does not change under the eye.
   /// The tests of this package name the shader by its own path in [asset].
@@ -203,7 +231,13 @@ abstract final class PaLiquidGlass {
   static bool get available =>
       enabled &&
       (debugFilter != null ||
+          debugAvailable ||
           _program != null && ui.ImageFilter.isShaderFilterSupported);
+
+  /// For tests, where no shader runs: draw the panels as [available] glass
+  /// does. Only with [strength] at 0.
+  @visibleForTesting
+  static bool debugAvailable = false;
 
   /// For tests on a renderer without shader filters: drawn in place of the
   /// lens, so where the lens lies can be checked anywhere.
@@ -213,9 +247,11 @@ abstract final class PaLiquidGlass {
   /// For tests: forget the loaded shader.
   @visibleForTesting
   static void reset() {
+    debugAvailable = false;
     _program = null;
     _loading = null;
     enabled = true;
+    strength.value = 1;
     debugFilter = null;
   }
 }
@@ -231,11 +267,12 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
     required this.blurSigma,
     required this.saturation,
     required this.tint,
+    Color? plain,
     this.drops = const [],
     this.blend = 0,
     this.bleed = EdgeInsets.zero,
     super.child,
-  });
+  }) : plain = plain ?? tint;
 
   /// Shapes of the glass inside the box (DSN-053); empty: the whole box.
   final List<PaDrop> drops;
@@ -263,6 +300,11 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
   /// Veil over the glass (the `glass.<level>.tint` token).
   final Color tint;
 
+  /// The veil while there is no lens ([PaLiquidGlass.strength] is 0): nothing
+  /// is blurred under it then, so text on the panel may need more of it. It
+  /// turns into [tint] as the lens grows in.
+  final Color plain;
+
   @override
   RenderPaLiquidBackdrop createRenderObject(BuildContext context) =>
       RenderPaLiquidBackdrop(
@@ -271,6 +313,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
         blurSigma: blurSigma,
         saturation: saturation,
         tint: tint,
+        plain: plain,
         devicePixelRatio: _pixelRatio(context),
       )
         ..drops = drops
@@ -286,6 +329,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       ..blurSigma = blurSigma
       ..saturation = saturation
       ..tint = tint
+      ..plain = plain
       ..drops = drops
       ..blend = blend
       ..bleed = bleed
@@ -318,12 +362,14 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     required double blurSigma,
     required double saturation,
     required Color tint,
+    required Color plain,
     required double devicePixelRatio,
   })  : _radius = radius,
         _optics = optics,
         _blurSigma = blurSigma,
         _saturation = saturation,
         _tint = tint,
+        _plain = plain,
         _dpr = devicePixelRatio;
 
   double _radius;
@@ -340,6 +386,9 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   Color _tint;
   set tint(Color v) => _set(_tint != v, () => _tint = v);
+
+  Color _plain;
+  set plain(Color v) => _set(_plain != v, () => _plain = v);
 
   List<PaDrop> _drops = const [];
   set drops(List<PaDrop> v) => _set(!listEquals(_drops, v), () => _drops = v);
@@ -409,12 +458,26 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    final local = Offset.zero & size;
+    if (PaLiquidGlass.strength.value <= 0) {
+      _clip.layer = null;
+      _clipDrops.layer = null;
+      _filter.layer = null;
+      final paint = Paint()..color = _plain;
+      if (_drops.isEmpty) {
+        context.canvas.drawRRect(_corners(local).shift(offset), paint);
+      } else {
+        context.canvas
+            .drawPath(PaDrop.outline(_drops, _blend).shift(offset), paint);
+      }
+      super.paint(context, offset);
+      return;
+    }
     if (!PaLiquidGlass.available || size.isEmpty) {
       super.paint(context, offset);
       return;
     }
     _lens = null; // Something of the lens itself may have changed.
-    final local = Offset.zero & size;
     void body(PaintingContext context, Offset offset) => context.pushLayer(
         _filter.layer ??= _LensLayer(this), super.paint, offset);
     if (_drops.isNotEmpty) {
@@ -471,7 +534,9 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
 
   ui.ImageFilter _imageFilter(
       ui.FragmentProgram program, Rect g, double radiusPx, double scale) {
-    final o = _optics;
+    final k = PaLiquidGlass.strength.value.clamp(0.0, 1.0);
+    final o = k == 1 ? _optics : _optics.scaled(k);
+    final tint = k == 1 ? _tint : Color.lerp(_plain, _tint, k)!;
     // The filter takes a copy of the values: one shader serves every frame.
     final shader = _shader ??= program.fragmentShader();
     // The engine shades a lens 120 units tall. A control is one lens; a
@@ -500,15 +565,15 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     f(o.caustic);
     f(o.topReflection);
     f(o.topBase);
-    f(_saturation);
+    f(1 + (_saturation - 1) * k);
     // The light comes from the upper left, as on Apple's glass.
     f(-0.6);
     f(-0.8);
     f(0);
-    f(_tint.r);
-    f(_tint.g);
-    f(_tint.b);
-    f(_tint.a);
+    f(tint.r);
+    f(tint.g);
+    f(tint.b);
+    f(tint.a);
     f(_dpr * scale);
     f(o.spectral);
     f(o.ceiling);
@@ -536,7 +601,7 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
     f(view.width);
     f(view.height);
     final lens = ui.ImageFilter.shader(shader);
-    final sigma = _blurSigma * _dpr * scale;
+    final sigma = _blurSigma * _dpr * scale * k;
     if (sigma <= 0.3) return lens;
     return ui.ImageFilter.compose(
       outer: lens,
@@ -549,11 +614,13 @@ class RenderPaLiquidBackdrop extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _light?.addListener(_lightMoved);
+    PaLiquidGlass.strength.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _light?.removeListener(_lightMoved);
+    PaLiquidGlass.strength.removeListener(markNeedsPaint);
     super.detach();
   }
 

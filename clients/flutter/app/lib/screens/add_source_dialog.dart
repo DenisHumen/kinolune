@@ -285,25 +285,37 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
             _found = null;
           })
         : null;
-    return type.mediaServer
-        ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
-        : type.plexServer
-        ? PlexSourceForm(discovered: _found, onBack: back)
-        // NET-025: Nextcloud signs in in the browser.
-        : type.nextcloudServer
-        ? NextcloudSourceForm(onBack: back)
-        // SRV-006: the own server signs in with its certificate.
-        : type.ownServer
-        ? KinoluneSourceForm(onBack: back)
-        // NET-017: clouds sign in (browser or MEGA), no address form.
-        : type.cloud
-        ? CloudSourceForm(type: type, onBack: back)
-        // UI-028: SMB step by step (server, sign in, pick the folder).
-        : type == SourceType.smb &&
-              Services.read(context).sourceManager.canBrowseSmb
-        ? SmbSetupFlow(discovered: _found, onBack: back)
-        : SourceForm(type: type, discovered: _found, onBack: back);
+    return _waits
+        ? _WhenJoined(
+            type: type,
+            form: (context) => _form(context, type, back),
+            onBack: back,
+          )
+        : _form(context, type, back);
   }
+
+  /// Opened while the services were still joining (UI-076).
+  late final bool _waits = !Services.read(context).joined;
+
+  Widget _form(BuildContext context, SourceType type, VoidCallback? back) =>
+      type.mediaServer
+      ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
+      : type.plexServer
+      ? PlexSourceForm(discovered: _found, onBack: back)
+      // NET-025: Nextcloud signs in in the browser.
+      : type.nextcloudServer
+      ? NextcloudSourceForm(onBack: back)
+      // SRV-006: the own server signs in with its certificate.
+      : type.ownServer
+      ? KinoluneSourceForm(onBack: back)
+      // NET-017: clouds sign in (browser or MEGA), no address form.
+      : type.cloud
+      ? CloudSourceForm(type: type, onBack: back)
+      // UI-028: SMB step by step (server, sign in, pick the folder).
+      : type == SourceType.smb &&
+            Services.read(context).sourceManager.canBrowseSmb
+      ? SmbSetupFlow(discovered: _found, onBack: back)
+      : SourceForm(type: type, discovered: _found, onBack: back);
 }
 
 /// Where files can lie, in the words of people and not of protocols
@@ -391,6 +403,39 @@ String? sourceKindHint(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.playlist => l.sourcesKindPlaylistHint,
   _ => null,
 };
+
+/// The form of a source whose client opens after the first screen (UI-076):
+/// waits for it, and says so when this build has none after all.
+class _WhenJoined extends StatelessWidget {
+  const _WhenJoined({required this.type, required this.form, this.onBack});
+
+  final SourceType type;
+  final WidgetBuilder form;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final services = Services.of(context);
+    final badge = sourceKindBadge(l, services, type);
+    if (services.joined && badge == null) return form(context);
+    return FormWindow(
+      title: sourceTypeLabel(l, type),
+      onBack: onBack,
+      onCancel: () => Navigator.of(context).pop(),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Center(
+            child: badge == null
+                ? const KWaiting(key: ValueKey('source-form-waits'), size: 28)
+                : Text(badge),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 /// The first question: what was found on the network, one tap each, then
 /// the places files can lie in. What this build cannot add is not offered.
@@ -484,7 +529,7 @@ class _PlaceChooserState extends State<_PlaceChooser> {
   }) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    final services = Services.read(context);
+    final services = Services.of(context);
     final local = sourceKindBadge(l, services, SourceType.local) == null;
     final playlist = sourceKindBadge(l, services, SourceType.playlist) == null;
     final any = found?.isNotEmpty ?? false;
@@ -635,7 +680,7 @@ class _KindChooser extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    final kinds = place.open(l, Services.read(context));
+    final kinds = place.open(l, Services.of(context));
     return FormWindow(
       title: place.label(l),
       onBack: onBack,
@@ -666,6 +711,8 @@ String? sourceKindBadge(
   SourceType t,
 ) {
   if (!SourceType.available.contains(t)) return l.sourcesSoon;
+  // UI-076: not known yet; the form waits for its service.
+  if (!services.joined) return null;
   // SMB everywhere through the core (libsmb2 in the APK, LIB-019); the v0
   // fallback manager cannot create it and says so.
   if (!services.sourceManager.creatableTypes.contains(t)) {
