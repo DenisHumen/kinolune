@@ -365,6 +365,8 @@ func (c *Creator) Create(ctx context.Context, name, goal string, disks []Disk) (
 	if _, err := run("systemctl", "enable", "--now", c.unitName(poolDir), c.unitName(mediaDir)); err != nil {
 		return Plan{}, err
 	}
+	// A pool that is not mounted is no reason to undo it: the timer comes back.
+	_, _ = run("systemd-run", "--wait", "--collect", "--quiet", "/usr/libexec/alpha/alpha-notify", "mounts")
 	if monitor {
 		// It reads /etc/mdadm.conf at start: the new array, the program.
 		if _, err := run("systemctl", "enable", "mdmonitor.service"); err != nil {

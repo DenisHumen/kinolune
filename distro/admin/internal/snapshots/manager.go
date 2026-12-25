@@ -314,7 +314,7 @@ After=%s
 What=%s
 Where=%s
 Type=none
-Options=bind,ro
+Options=bind,ro,x-systemd.device-bound=false
 TimeoutSec=30
 
 [Install]

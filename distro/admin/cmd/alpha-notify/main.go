@@ -16,7 +16,8 @@
 //	                                       (alpha-space-check.timer, hourly)
 //	alpha-notify scrub                     btrfs scrub of every pool, errors noticed
 //	                                       (alpha-scrub.timer, monthly)
-//	alpha-notify health                    pools without their full set of disks
+//	alpha-notify mounts                    pools stay mounted when a disk dies (BUG-398)
+//	alpha-notify health                    the same, and pools without their full set of disks
 //	                                       (alpha-pool-health.timer, every 5 minutes;
 //	                                       btrfs pools: mdadm --monitor tells about arrays)
 //
@@ -78,7 +79,12 @@ func main() {
 	case "scrub":
 		err = scrub(ctx, store)
 	case "health":
+		if e := storage.KeepMounted(ctx, privhelper.ExecRunner{}, storage.DefaultPaths); e != nil {
+			log.Error("mounts of the pools", "err", e)
+		}
 		err = health(ctx, store)
+	case "mounts":
+		err = storage.KeepMounted(ctx, privhelper.ExecRunner{}, storage.DefaultPaths)
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}

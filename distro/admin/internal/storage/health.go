@@ -52,8 +52,10 @@ type Health struct {
 	// OneCopy: all disks are there, but part of the pool lies on one of them
 	// only. btrfs writes so while a disk is missing, and a replacement does
 	// not change it; Mirror does (BUG-396).
-	OneCopy bool     `json:"one_copy,omitempty"`
-	Members []Member `json:"members"`
+	OneCopy bool `json:"one_copy,omitempty"`
+	// FolderAway: the pool is mounted, its folder with the media is not.
+	FolderAway bool     `json:"folder_away,omitempty"`
+	Members    []Member `json:"members"`
 }
 
 // MDHealth reads the array md (md127) from sysfs (sysBlock: /sys/block).
@@ -254,6 +256,14 @@ func deviceExists(dev string) bool {
 // Status of the pool (root: btrfs reads its devices through ioctls).
 // exists tells whether a device node is there (nil: look in /dev).
 func Status(ctx context.Context, run Runner, p Paths, pool string, exists func(string) bool) Health {
+	h := status(ctx, run, p, pool, exists)
+	_, _, mounted := Usage(filepath.Join(p.Pools, pool))
+	_, _, media := Usage(filepath.Join(p.Media, pool))
+	h.FolderAway = mounted && !media
+	return h
+}
+
+func status(ctx context.Context, run Runner, p Paths, pool string, exists func(string) bool) Health {
 	if exists == nil {
 		exists = deviceExists
 	}
@@ -396,12 +406,10 @@ func (c *Creator) Replace(ctx context.Context, pool string, disk Disk) error {
 	if err := c.startReplace(ctx, pool, devid, disk.Path, mnt); err != nil {
 		return err
 	}
-	// The media subvolume too, if it went down with the pool. The replacement
-	// goes on without it, but it must not stay away unnoticed.
+	// The media subvolume too, if it went down with the pool. When it does not
+	// come back the replacement goes on, and the state says so (FolderAway).
 	media := c.unitName(filepath.Join(c.Paths.Media, pool))
-	if _, err := run("systemctl", "start", media); err != nil {
-		return fmt.Errorf("the disk is being replaced, but the media folder of the pool is not mounted: %w", err)
-	}
+	_, _ = run("systemctl", "start", media)
 	return nil
 }
 
@@ -482,6 +490,8 @@ done
 if [ -n "$devid" ]; then
   btrfs filesystem show . | grep -Eq "^[[:space:]]*devid[[:space:]]+$devid[[:space:]]" || refuse "the pool has no disk $devid"
   btrfs replace start -B -f "$devid" "$disk" . || exit
+  # The pool goes by the name of another disk now (BUG-398).
+  [ ! -x /usr/libexec/alpha/alpha-notify ] || /usr/libexec/alpha/alpha-notify mounts || true
 fi
 [ -n "$data" ] || exit 0
 exec btrfs balance start --force "-dconvert=$data,soft" "-mconvert=$meta,soft" "-sconvert=$meta,soft" .`

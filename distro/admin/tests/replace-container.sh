@@ -121,5 +121,40 @@ ALPHA_REFUSE_TEST="/var/lab/pools/mirror ${uuid} /var/lab/pools $(blkid -s UUID 
 [[ "$(all | grep devid)" == "${before}" && -z "$(blkid "${free}")" ]] || { echo "FAIL: a refusal changed something"; exit 1; }
 umount /sysroot
 echo "OK refused: a plain folder, another filesystem, that of the system, a disk the pool has not"
+
+# BUG-398: a pool as earlier versions made it, its previous versions without the option. After a
+# replacement btrfs shows it under another disk, and systemd ties the mounts to that one.
+umount pools/mirror pools
+a="$(losetup -f --show d1)"; b="$(losetup -f --show d2)"; c="$(losetup -f --show d3)"; loops+=("$a" "$b" "$c")
+wipefs -aq "$a" "$b" "$c"; mkfs.btrfs -q -f -d raid1 -m raid1 "$a" "$b"
+mkdir -p pools/mirror media/mirror
+opt=x-systemd.device-bound=false top=/var/lab/pools/mirror med=/var/lab/media/mirror
+mount "$a" pools/mirror; btrfs -q subvolume create pools/mirror/media; mkdir -p pools/mirror/media/.snapshots pools/mirror/snapshots/media; umount pools/mirror
+unit() { printf '[Unit]\nDescription=%s\n[Mount]\nWhat=%s\nWhere=%s\nOptions=%s\n' "$4" "$2" "$1" "$3" > "/run/systemd/system/$(systemd-escape -p --suffix=mount "$1")"; }
+unit "$top" "$a" "subvolid=5,noatime,$opt" "Kinolune pool mirror (btrfs raid1/raid1)"
+unit "$med" "$a" "subvol=media,noatime,$opt" "Kinolune pool mirror: media"
+unit "$med/.snapshots" "$top/snapshots/media" bind,ro "Kinolune pool mirror: previous versions"
+systemctl daemon-reload
+start() { for m in "$top" "$med" "$med/.snapshots"; do systemctl start "$(systemd-escape -p --suffix=mount "$m")"; done; }
+tied() { sleep 1; for m in "$top" "$med" "$med/.snapshots"; do systemctl show -p BindsTo -p StopPropagatedFrom --value "$(systemd-escape -p --suffix=mount "$m")"; done | grep -c device || true; }
+keep() { ALPHA_MOUNTS_TEST=/var/lab ./storage.test -test.run '^TestKeepMountedOnRealSystemd$' >/tmp/keep 2>&1 || { cat /tmp/keep; echo "FAIL: KeepMounted"; exit 1; }; }
+start
+id="$(btrfs filesystem show "$top" | awk -v d="$(findmnt -no SOURCE "$top" | sed 's/\[.*//')" '$NF == d {print $2}')"
+btrfs replace start -B -f "$id" "$c" "$top" 2>/dev/null
+mount -t tmpfs x /mnt 2>/dev/null || { mkdir -p /var/lab/other; mount -t tmpfs x /var/lab/other; } # systemd reads the table anew
+n="$(tied)"; [[ "$n" -ge 1 ]] || { echo "FAIL: nothing is tied, the test proves nothing"; exit 1; }
+keep; [[ "$(tied)" == 0 ]] || { echo "FAIL: still tied to a disk"; cat /run/mount/utab; exit 1; }
+echo "OK after a replacement ${n} mounts were tied to a disk, now none"
+touch "$med/written" || { echo "FAIL: the pool itself is not writable"; exit 1; }
+systemctl stop "$(systemd-escape -p --suffix=mount "$med/.snapshots")" "$(systemd-escape -p --suffix=mount "$med")" "$(systemd-escape -p --suffix=mount "$top")"
+! mountpoint -q "$med" && ! mountpoint -q "$top" || { echo "FAIL: still mounted"; exit 1; }
+for d in "$med" "$top"; do
+    if touch "$d/past-the-pool" 2>/dev/null || mkdir "$d/x" 2>/dev/null; then echo "FAIL: written past the pool into $d"; exit 1; fi
+done
+# Real units have the UUID; without udev here, name a disk that is still in the pool.
+sed -i "s|^What=${a}\$|What=${c}|" /run/systemd/system/var-lab-*.mount; systemctl daemon-reload
+start; [[ -e "$med/written" ]] || { echo "FAIL: not mounted again"; exit 1; }
+echo "OK nothing can be written past a pool that is not mounted, and it mounts again"
+umount "$med/.snapshots" "$med" "$top"
 EOS
 log "ALL CHECKS PASSED"

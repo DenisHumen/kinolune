@@ -26,6 +26,7 @@ import (
 var absent = map[string]string{
 	"storage: pools.health.members.errors": "sent only when there are some",
 	"storage: pools.health.interrupted":    "sent only after a replacement that was cut off (BUG-396)",
+	"storage: pools.health.folder_away":    "sent only while the media folder is not mounted (BUG-396)",
 	"storage: pools.health.one_copy":       "sent only while a second copy is missing (BUG-396)",
 	"update: staged":                       "",
 	"update: last_apply":                   "",

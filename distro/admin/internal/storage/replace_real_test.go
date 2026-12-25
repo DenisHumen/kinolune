@@ -87,3 +87,15 @@ func TestPoolScriptRefuses(t *testing.T) {
 		}
 	}
 }
+
+// TestKeepMountedOnRealSystemd runs KeepMounted for the script.
+func TestKeepMountedOnRealSystemd(t *testing.T) {
+	env := os.Getenv("ALPHA_MOUNTS_TEST")
+	if env == "" {
+		t.Skip("ALPHA_MOUNTS_TEST is not set")
+	}
+	p := Paths{Pools: env + "/pools", Media: env + "/media", Units: "/run/systemd/system"}
+	if err := KeepMounted(context.Background(), realRun{}, p); err != nil {
+		t.Fatal(err)
+	}
+}

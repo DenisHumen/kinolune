@@ -216,6 +216,9 @@ func (m *Model) poolPage(name string) *page {
 		}
 		lv, lost := poolLevel(x), lostMembers(x)
 		rows := []row{m.state(lv, m.word(lv))}
+		if x.Health != nil && x.Health.FolderAway {
+			rows = append(rows, m.indented(m.t("pool.folder_away"))...)
+		}
 		switch {
 		case len(lost) > 0:
 			if x.Health.Interrupted {

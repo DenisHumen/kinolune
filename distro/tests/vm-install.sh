@@ -36,6 +36,9 @@
 #      VM_TPM=1              a TPM 2.0 from swtpm (run through QEMU_EXEC like QEMU);
 #      VM_HDDS=N             N empty SATA disks beside the NVMe (DIST-008: 3), which the
 #                            installer must leave alone;
+#      ONLY_MIRROR=1         after the installation only step 11, without 6-10 (to repeat it often);
+#      MIRROR_ROUNDS=N       replacements in a row in step 11 (5);
+#      LOST_STARTS=N         starts without a disk of the mirror in step 11 (1);
 #      VM_SMB_PORT, SMB_EXEC also log in to the installed system's Samba share
 #                            with the installer's password from outside the VM
 #                            (smbclient, e.g. SMB_EXEC="docker exec <c> smbclient").
@@ -444,6 +447,7 @@ POOL
     check "no failed units with the pool" test -z "$(vm systemctl --failed --no-legend --plain | grep -v '^$' || true)"
 fi
 
+if [[ "${ONLY_MIRROR:-0}" != 1 ]]; then # steps 6-10, not indented
 # --- 6. the installed system follows the registry -----------------------------------------
 vm "printf '[[registry]]\nlocation = \"10.0.2.2:${REGISTRY_PORT}\"\ninsecure = true\n' \
     > /etc/containers/registries.conf.d/50-alpha-local.conf"
@@ -633,6 +637,10 @@ if (( HDDS >= 7 )); then
     done
     check "the rebuild noticed, the failure notice gone" noticed
 
+fi
+fi # ONLY_MIRROR
+
+if (( HDDS >= 7 )); then
     log "Step 11: RAID 1 (btrfs) — a mirror loses a disk, the seventh takes its place"
     admin POST /api/v1/storage/pools \
         '{"name":"mirror","goal":"mirror","disks":["QEMU-HARDDISK-kinolunehdd5","QEMU-HARDDISK-kinolunehdd6"],"admin_password":"kinolune-test-pw"}' \
@@ -648,20 +656,28 @@ if (( HDDS >= 7 )); then
     # start without the other one. The system disk stays what it is in every round.
     system_disk="$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
     present=(5 6) spare=7
-    for round in 1 2 3 4 5; do
+    # BUG-398: systemd must not have tied a mount of the pool to one of its disks.
+    tied() {
+        vm "for u in var-srv-pools-mirror var-srv-media-mirror var-srv-media-mirror-.snapshots; do
+            systemctl show -p BindsTo -p StopPropagatedFrom --value \$u.mount; done | grep '\.device' || true"
+    }
+    in_place() { vm "for d in pools/mirror media/mirror media/mirror/.snapshots; do mountpoint -q /var/srv/\$d || exit 1; done"; }
+    for round in $(seq 1 "${MIRROR_ROUNDS:-5}"); do
         out="${present[0]}"
         victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'")"
         # What systemd does with the mounts then, and why, goes into the journal (BUG-398).
         vm "systemctl log-level debug; echo 1 > /sys/block/${victim}/device/delete; udevadm settle; sleep 3; systemctl log-level info"
         wait_pool mirror degraded 120
-        if ! vm "mountpoint -q /var/srv/media/mirror && mountpoint -q /var/srv/pools/mirror"; then
-            log "NOTE round ${round}: systemd took the pool down with its disk (BUG-398)"
+        if ! in_place; then
             vm "journalctl -b --since=-40s --no-pager -o short-precise" > "${W}/bug398-round${round}.log" || true
-        else
-            vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
+            die "FAILED: round ${round}: systemd took the pool down with its disk (see ${W}/bug398-round${round}.log)"
         fi
+        check "round ${round}: not tied to a disk after one was lost" test -z "$(tied)"
+        vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
         if ((round == 2 || round == 3)); then
             vm "systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount && ! mountpoint -q /var/srv/pools/mirror"
+            check "round ${round}: nothing can be written past the pool" \
+                vm "! touch /var/srv/media/mirror/past 2>/dev/null && ! touch /var/srv/pools/mirror/past 2>/dev/null"
             ((round == 2)) || vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block; ! mountpoint -q /var/srv/pools/mirror"
         fi
         admin POST /api/v1/storage/pools/mirror/replace \
@@ -670,7 +686,8 @@ if (( HDDS >= 7 )); then
         wait_pool mirror ok 600
         check "round ${round}: the system disk was not touched" test "${system_disk}" = \
             "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
-        check "round ${round}: the pool is mounted for everybody" vm "mountpoint -q /var/srv/pools/mirror && mountpoint -q /var/srv/media/mirror"
+        check "round ${round}: the pool is mounted for everybody, with the media folder and its versions" in_place
+        check "round ${round}: not tied to a disk after the replacement" test -z "$(tied)"
         check "round ${round}: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
         check "round ${round}: everything has its second copy" test -z \
             "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', RAID1: ' | grep -v 'total=0.00B' || true")"
@@ -681,11 +698,14 @@ if (( HDDS >= 7 )); then
         present=("${present[1]}" "${spare}") spare="${out}"
     done
 
-    log "Step 11: the machine is switched off, starts without one disk of the mirror, gets a new one"
+    for start in $(seq 1 "${LOST_STARTS:-1}"); do
+    log "Step 11, start ${start} of ${LOST_STARTS:-1}: the machine is switched off, starts without one disk of the mirror, gets a new one"
     out="${present[0]}"
     vm systemctl poweroff || true
     for _ in $(seq 1 60); do "${QEMU_EXEC_ARR[@]}" sh -c "kill -0 \$(cat '${W}/qemu.pid') 2>/dev/null" || break; sleep 2; done
     vm_stop
+    # The disk taken out the last time comes back empty.
+    [[ -z "${WITHOUT_HDD:-}" ]] || "${QEMU_EXEC_ARR[@]}" sh -c "truncate -s 0 '${W}/hdd${WITHOUT_HDD}.raw' && truncate -s 30G '${W}/hdd${WITHOUT_HDD}.raw'"
     WITHOUT_HDD="${out}"
     vm_start without-a-disk \
         -drive "file=${W}/target.raw,format=raw,if=none,id=nvm,cache=unsafe" \
@@ -693,6 +713,7 @@ if (( HDDS >= 7 )); then
     wait_ssh
     vm systemctl is-system-running --wait >/dev/null || true
     check "the disk is really not there" vm "! lsblk -dno SERIAL | grep -q kinolunehdd${out}"
+    check "started without a disk: nothing can be written past the pool" vm "mountpoint -q /var/srv/media/mirror || ! touch /var/srv/media/mirror/past 2>/dev/null"
     log "NOTE after the start without the disk: pool $(vm "mountpoint -q /var/srv/pools/mirror && echo mounted || echo not mounted"), system $(vm systemctl is-system-running || true)"
     wait_pool mirror degraded 180
     admin POST /api/v1/storage/pools/mirror/replace \
@@ -701,10 +722,12 @@ if (( HDDS >= 7 )); then
     wait_pool mirror ok 600
     check "started without a disk: the system disk was not touched" test "${system_disk}" = \
         "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
-    check "started without a disk: the pool is mounted for everybody, with the media folder and its versions" \
-        vm "mountpoint -q /var/srv/pools/mirror && mountpoint -q /var/srv/media/mirror && mountpoint -q /var/srv/media/mirror/.snapshots"
+    check "started without a disk: the pool is mounted for everybody, with the media folder and its versions" in_place
+    check "started without a disk: not tied to a disk" test -z "$(tied)"
     check "started without a disk: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
     check "started without a disk: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+    present=("${present[1]}" "${spare}") spare="${out}"
+    done
 fi
 
 log "ALL CHECKS PASSED"

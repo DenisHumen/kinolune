@@ -80,6 +80,8 @@ type PoolHealth struct {
 	Interrupted bool `json:"interrupted"`
 	// OneCopy: part of the pool lies on one disk only (BUG-396).
 	OneCopy bool `json:"one_copy"`
+	// FolderAway: the pool is mounted, its media folder is not (BUG-396).
+	FolderAway bool `json:"folder_away"`
 }
 
 // Member is a disk of a pool.

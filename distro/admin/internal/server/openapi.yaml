@@ -1096,6 +1096,7 @@ paths:
                             rebuild: {type: number, description: 0–1 of a running rebuild, -1 none}
                             interrupted: {type: boolean, description: the last replacement of a disk was cut off, nothing fills the new disk (BUG-396)}
                             one_copy: {type: boolean, description: "all disks are there, but part of the pool lies on one of them only; the system makes the second copy by itself (BUG-396)"}
+                            folder_away: {type: boolean, description: "the pool is mounted, its media folder is not; a restart brings it back (BUG-396)"}
                             members:
                               type: array
                               items:
