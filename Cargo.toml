@@ -131,7 +131,7 @@ unicode-normalization = { version = "0.1.26", default-features = false, features
 uniffi = { version = "0.32.2", default-features = false }
 # Below 3.6: there the `rustls` feature means aws-lc-rs, whose C code does not
 # link on iOS (BUG-127); TLS stays on ring (ADR "TLS: ring until aws-lc-rs").
-ureq = { version = ">=3.5, <3.6", default-features = false, features = ["rustls", "gzip"] }
+ureq = { version = ">=3.5, <3.7", default-features = false, features = ["rustls", "gzip"] }
 # URLs of playlists, .strm files and UPnP servers (pa-vfs-http, pa-dlna,
 # NET-018); already in the lock through reqwest.
 url = "2.5"
