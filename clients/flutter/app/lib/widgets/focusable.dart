@@ -932,18 +932,37 @@ void clearOfBar(FocusNode node) {
     if (ctx == null || !ctx.mounted || !node.hasPrimaryFocus) return;
     final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
     if (page == null || !page.position.hasContentDimensions) return;
-    final view = page.context.findRenderObject();
-    if (view is! RenderBox || !view.hasSize) return;
-    final top = view.localToGlobal(Offset.zero).dy;
+    final view = _onCanvas(page.context, page);
+    final own = _onCanvas(ctx, page);
+    if (view == null || own == null) return;
     final bar = MediaQuery.paddingOf(page.context).top;
     // Only a list that runs under the bar.
-    if (top >= bar) return;
-    final under = bar + 8 - node.rect.top;
+    if (view.top >= bar) return;
+    final under = bar + 8 - own.top;
     final p = page.position;
     if (under <= 0 || p.pixels <= p.minScrollExtent) return;
     p.jumpTo(math.max(p.minScrollExtent, p.pixels - under));
   });
   WidgetsBinding.instance.scheduleFrame();
+}
+
+/// Where [c] is in the navigator [page] is in, in its own points: the ones of
+/// the scroll offsets, the paddings and the sizes of the density. On the
+/// screen they are other ones: «TV mode» of a computer enlarges the canvas
+/// (`TvModeScale`), and the strip of the demo stands above the navigator,
+/// which the height of the bar does not count.
+Rect? _onCanvas(BuildContext c, ScrollableState page) {
+  final box = c.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+  return MatrixUtils.transformRect(
+    box.getTransformTo(_canvasOf(page)),
+    Offset.zero & box.size,
+  );
+}
+
+RenderBox? _canvasOf(ScrollableState page) {
+  final box = Navigator.maybeOf(page.context)?.context.findRenderObject();
+  return box is RenderBox && box.hasSize ? box : null;
 }
 
 /// Marks what its page scrolls to by itself on a TV: [wholeOnTv] stays away,
@@ -971,26 +990,19 @@ void wholeOnTv(FocusNode node, {bool up = false}) {
     final d = KDensity.of(ctx);
     final page = Scrollable.maybeOf(ctx, axis: Axis.vertical);
     if (!d.isTv || page == null || !page.position.hasContentDimensions) return;
-    Rect? rectOf(BuildContext c) {
-      final box = c.findRenderObject();
-      if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-      return MatrixUtils.transformRect(
-        box.getTransformTo(null),
-        Offset.zero & box.size,
-      );
-    }
-
-    final view = rectOf(page.context);
-    if (view == null) return;
+    final view = _onCanvas(page.context, page);
+    final focused = _onCanvas(ctx, page);
+    if (view == null || focused == null) return;
     final row = Scrollable.maybeOf(ctx, axis: Axis.horizontal);
     // The row holds the cards with their captions.
-    final own = node.rect.inflate(_ringReach);
-    final rowRect = row == null ? null : rectOf(row.context);
+    final own = focused.inflate(_ringReach);
+    final rowRect = row == null ? null : _onCanvas(row.context, page);
     final bottom = math.max(own.bottom, rowRect?.bottom ?? own.bottom);
     final p = page.position;
     final floor = math.min(
       view.bottom,
-      MediaQuery.sizeOf(ctx).height - d.pageInsets.bottom,
+      (_canvasOf(page)?.size.height ?? MediaQuery.sizeOf(ctx).height) -
+          d.pageInsets.bottom,
     );
     final ceiling = math.max(
       view.top,
