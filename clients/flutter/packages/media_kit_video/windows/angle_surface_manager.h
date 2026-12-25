@@ -40,6 +40,11 @@ class ANGLESurfaceManager {
   const int32_t width() const { return width_; }
   const int32_t height() const { return height_; }
   const HANDLE handle() const { return handle_; }
+  // Kinolune (BUG-351): the texture behind |handle|. Whoever shows it after the
+  // next |SetSize| must hold it.
+  Microsoft::WRL::ComPtr<ID3D11Texture2D> texture() const {
+    return d3d_11_texture_2D_;
+  }
 
   ANGLESurfaceManager(int32_t width, int32_t height);
 
@@ -50,6 +55,16 @@ class ANGLESurfaceManager {
   void Draw(std::function<void()> callback);
 
   void Read();
+
+  // Kinolune (BUG-351): |Read| & wait until the video card has done it. |Read|
+  // alone only queues the copy, and Flutter looks at the texture from a device
+  // of its own: a new texture could be shown still empty.
+  void ReadAndWait();
+
+  // Kinolune (BUG-351): gives back the memory of deleted textures. Whoever
+  // draws makes textures for every size; the graphics driver keeps their memory
+  // long after they are deleted. For after the first |Draw| of a new size.
+  void Trim();
 
   void MakeCurrent(bool value);
 
@@ -71,7 +86,7 @@ class ANGLESurfaceManager {
   HANDLE internal_handle_ = nullptr;
   HANDLE handle_ = nullptr;
 
-  // Sync |Draw| & |Read| calls.
+  // Sync |Draw|, |Read| & |SetSize| calls.
   HANDLE mutex_ = nullptr;
   // D3D 11
   ID3D11Device* d3d_11_device_ = nullptr;

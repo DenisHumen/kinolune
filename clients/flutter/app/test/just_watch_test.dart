@@ -11,24 +11,29 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/shell/phone_tab_bar.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/just_watch_pick_screen.dart';
 import 'package:kinolune/profiles/just_watch_screen.dart';
 import 'package:kinolune/profiles/profile_controller.dart';
 import 'package:kinolune/profiles/profiles_screen.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/notification_taps.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerScreen, PlayerScreenState;
 
 import 'support/test_app.dart';
 
@@ -102,6 +107,10 @@ void _expectNoChrome() {
 
 void main() {
   setUpAll(loadAppFonts);
+  tearDown(() {
+    AppLinkQueue.instance.reset();
+    LaunchLinks.reset();
+  });
 
   group('ProfileController', () {
     Future<ProfileController> ctl({bool samMode = false}) async {
@@ -405,5 +414,141 @@ void main() {
         expect(await library.isFavorite('m2'), isFalse);
       });
     }
+  });
+
+  // BUG-272: the mode plays what its cards may play; the rest is gone.
+  group('links from outside', () {
+    final players = find.byType(PlayerScreen, skipOffstage: false);
+
+    Future<void> send(WidgetTester t, AppLink link) async {
+      AppLinkQueue.instance.add(link);
+      await settle(t, 30);
+    }
+
+    /// A film with no card here.
+    Future<LibraryItem> hidden(AppServices s) async {
+      final feed = await s.library.continueWatching().first;
+      final favorite = (await s.library.movies().first).first.id;
+      final started = {for (final (item, _) in feed) item.id};
+      return (await s.library.movies().first).firstWhere(
+        (m) =>
+            m.kind == ItemKind.movie &&
+            m.id != favorite &&
+            !started.contains(m.id),
+      );
+    }
+
+    Future<void> close(WidgetTester t) async {
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    }
+
+    testWidgets('a favourite plays, the rest never reaches the parent', (
+      t,
+    ) async {
+      final s = await _services();
+      final favorite = (await s.library.movies().first).first;
+      final other = await hidden(s);
+      await _open(t, s);
+      for (final link in [
+        PlayLink(other.id),
+        ItemLink(favorite.id),
+        const SearchLink('orbit'),
+        const FileLink('/elsewhere/holiday.mkv'),
+        const TwitchLiveLink('somechannel'),
+        const DownloadsLink(),
+      ]) {
+        await send(t, link);
+        expect(players, findsNothing, reason: '$link');
+        expect(AppLinkQueue.instance.pending, isEmpty, reason: '$link');
+        _expectNoChrome();
+      }
+
+      // From the system, as a second start of the app.
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'app.kinolune/links',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('open', [AppLink.play(favorite.id)]),
+        ),
+        (_) {},
+      );
+      await settle(t, 30);
+      expect(players, findsOneWidget);
+      final player = t.state<PlayerScreenState>(players);
+      expect(player.request.title, favorite.title);
+      // Again: the film goes on.
+      await send(t, PlayLink(favorite.id));
+      expect(t.state<PlayerScreenState>(players), same(player));
+      Navigator.of(t.element(players)).pop();
+      await settle(t);
+
+      final c = s.profileControl;
+      expect(await c.switchTo(_named(c, 'Alex'), pin: '1234'), PinCheck.ok);
+      await settle(t, 30);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(players, findsNothing);
+      expect(find.byType(MovieDetailScreen), findsNothing);
+      await close(t);
+    });
+
+    testWidgets('continue plays the first card of Continue', (t) async {
+      final s = await _services();
+      final film = await hidden(s);
+      await s.library.saveProgress(
+        Progress(
+          itemId: film.id,
+          positionMs: 1800000,
+          durationMs: 6000000,
+          updatedAt: DateTime(2100),
+        ),
+      );
+      await _open(t, s);
+      await send(t, const ContinueLink());
+      expect(players, findsOneWidget);
+      expect(t.state<PlayerScreenState>(players).request.title, film.title);
+      // Paused: it goes on.
+      final engine = s.handoff.engine!;
+      for (final link in [const ContinueLink(), PlayLink(film.id)]) {
+        await engine.pause();
+        await send(t, link);
+        expect(engine.state.value.playing, isTrue, reason: '$link');
+      }
+      expect(players, findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('under App Lock it waits, but not for another profile', (
+      t,
+    ) async {
+      final s = await _services();
+      final favorite = (await s.library.movies().first).first;
+      final c = s.profileControl;
+      await c.setAppLock(true);
+      await _open(t, s);
+      c.onBackground();
+      await settle(t);
+      expect(c.locked, isTrue);
+      await send(t, PlayLink(favorite.id));
+      expect(players, findsNothing);
+      // Nothing is left for a shell that comes next.
+      expect(AppLinkQueue.instance.pending, isEmpty);
+      expect(await c.unlockApp('1234'), PinCheck.ok);
+      await settle(t, 30);
+      expect(players, findsOneWidget);
+      await close(t);
+    });
+
+    testWidgets('a tap on a notification opens nothing', (t) async {
+      final s = await _services();
+      await _open(t, s);
+      NotificationTaps.instance.handle('twitch/channel/somechannel');
+      await settle(t, 6);
+      _expectNoChrome();
+      expect(
+        ModalRoute.of(t.element(find.byType(JustWatchScreen)))!.isCurrent,
+        isTrue,
+      );
+      await close(t);
+    });
   });
 }

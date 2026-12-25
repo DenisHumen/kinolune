@@ -69,6 +69,9 @@ func TestMdadmEvents(t *testing.T) {
 	if _, _, ok := FromMdadm("NewArray", "/dev/md/media", ""); ok {
 		t.Fatal("NewArray is not news")
 	}
+	if n, _, ok := FromMdadm("SparesMissing", "/dev/md/media", ""); ok {
+		t.Fatalf("pools have no spares: %+v", n)
+	}
 }
 
 func TestSmartd(t *testing.T) {

@@ -66,11 +66,27 @@ void playMusic(
   bool shuffle = false,
   String? source,
 }) {
+  playTracks(
+    Services.read(context),
+    tracks,
+    index: index,
+    shuffle: shuffle,
+    source: source,
+  );
+}
+
+/// [playMusic] without a screen: the car plays this way (MUS-014).
+Future<void> playTracks(
+  AppServices services,
+  List<MusicTrack> tracks, {
+  int index = 0,
+  bool shuffle = false,
+  String? source,
+}) async {
   if (tracks.isEmpty) return;
-  final services = Services.read(context);
   final list = shuffle ? ([...tracks]..shuffle()) : tracks;
   MusicPlayRecorder.of(services).register(list);
-  services.music.play(
+  await services.music.play(
     [for (final t in list) musicRequest(t)],
     index: shuffle ? 0 : index,
     source: source == null || source.isEmpty ? null : QueueSource(source),

@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../integration/library.dart';
+import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
 import '../profiles/profile_controller.dart';
 import '../screens/home_feed.dart';
@@ -58,6 +59,14 @@ class WatchLibrary {
 
   ProfileController get _profiles => services.profileControl;
   Library get _library => services.library;
+
+  /// In the language of the app: a notification has no context.
+  AppLocalizations get l10n =>
+      lookupAppLocalizations(services.locale.value ?? services.systemLocale());
+
+  /// «Mute channel» of a notification (EXT-003).
+  Future<void> muteChannel(String login) =>
+      services.liveNotifications.muteChannel(login);
 
   /// What [gate] and [privacy] depend on.
   late final Listenable changes = Listenable.merge([services, _profiles]);
@@ -116,11 +125,14 @@ class WatchLibrary {
     }
   }
 
-  /// The film or episode [id] when this mode lets the watch start it.
-  Future<LibraryItem?> startable(String id) async {
+  /// The film or episode [id] when this mode lets the watch start it; with
+  /// [shows] a show, too (a link on this device, BUG-272).
+  Future<LibraryItem?> startable(String id, {bool shows = false}) async {
     final item = await _library.item(id);
     final plays =
-        item?.kind == ItemKind.movie || item?.kind == ItemKind.episode;
+        item?.kind == ItemKind.movie ||
+        item?.kind == ItemKind.episode ||
+        shows && item?.kind == ItemKind.show;
     return plays && await _allowed(id) ? item : null;
   }
 
@@ -223,7 +235,7 @@ class WatchLibrary {
     if (!await _allowed(id)) return null;
     final library = await _libraryId();
     if (item.kind == ItemKind.show) {
-      final episodes = await _showEpisodes(id);
+      final episodes = await showEpisodes(id);
       final next = showContinueTarget(episodes.episodes)?.episode;
       return {
         'card': _card(library, item),
@@ -253,7 +265,7 @@ class WatchLibrary {
     return {
       'card': _card(library, show),
       'play': play,
-      'seasons': _seasons(await _showEpisodes(show.id)),
+      'seasons': _seasons(await showEpisodes(show.id)),
     };
   }
 
@@ -268,7 +280,7 @@ class WatchLibrary {
     if (_profiles.justWatchActive) return null;
     final show = await _library.item(id);
     if (show?.kind != ItemKind.show) return null;
-    final all = (await _showEpisodes(id)).inSeason(season);
+    final all = (await showEpisodes(id)).inSeason(season);
     if (all.isEmpty) return null;
     final library = await _libraryId();
     return {
@@ -392,7 +404,8 @@ class WatchLibrary {
     _ => const [],
   };
 
-  Future<ShowEpisodes> _showEpisodes(String show) async {
+  /// The episodes of [show] in its order, with progress.
+  Future<ShowEpisodes> showEpisodes(String show) async {
     final library = _library;
     if (library is LibraryEpisodes) {
       return (library as LibraryEpisodes).showEpisodes(show).first;
@@ -421,7 +434,7 @@ class WatchLibrary {
     // The episode a favourite show starts with.
     final show = (await _library.item(id))?.showId;
     if (show == null || !favorites.any((f) => f.id == show)) return false;
-    final next = showContinueTarget((await _showEpisodes(show)).episodes);
+    final next = showContinueTarget((await showEpisodes(show)).episodes);
     return next?.episode.item.id == id;
   }
 

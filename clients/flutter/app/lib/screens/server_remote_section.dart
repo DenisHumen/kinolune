@@ -13,6 +13,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../plus/plus_availability.dart';
+import '../plus/plus_store.dart';
 import '../sources/remote_access.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
@@ -150,7 +152,12 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([plusAvailability, plusEntitlements]),
+    builder: (context, _) => _build(context),
+  );
+
+  Widget _build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
     final s = _state;
@@ -160,7 +167,7 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
       RemoteRelay.builtin,
       RemoteRelay.custom,
       // Kinolune+ is hidden until it is on sale; a stored choice stays
-      // shown, and so does the relay of a user who has paid for it while
+      // shown, and so does the relay of a user who has Kinolune+ while
       // sales are stopped (SUB-035).
       if (kinolunePlusLaunched ||
           kinolunePlusAllows('remote_relay') ||
