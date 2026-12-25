@@ -10316,6 +10316,10 @@
   },
   "twitchChannelWatch": "Watch",
   "twitchChannelWeekClips": "Top clips this week",
+  "twitchChannelsNone": "No channels here with this filter",
+  "@twitchChannelsNone": {
+    "description": "The chosen filter leaves no channels in the list."
+  },
   "twitchChapterAt": "{game} from {time}",
   "@twitchChapterAt": {
     "description": "A chapter on the player's chapter strip (TWI-027): the category and its start; tapping seeks there.",
@@ -11025,6 +11029,10 @@
   "twitchFavoritesEmptyTitle": "No favorite channels yet",
   "twitchFilterAll": "All",
   "twitchFilterLive": "Live",
+  "twitchFilterName": "Show",
+  "@twitchFilterName": {
+    "description": "Name of the choice «All / Live / Offline» over the list of channels, for screen readers and as the title of its menu."
+  },
   "twitchFilterOffline": "Offline",
   "twitchFollow": "Follow",
   "twitchFollowOpened": "{name} is in your Kinolune favorites. Press «Follow» on Twitch and come back — the button will update.",
@@ -11060,6 +11068,10 @@
   "twitchLanguageAll": "All languages",
   "@twitchLanguageAll": {
     "description": "TWI-034: the broadcast language filter off."
+  },
+  "twitchLanguageName": "Broadcast language",
+  "@twitchLanguageName": {
+    "description": "Name of the choice of the broadcast language on a category page, for screen readers and as the title of its menu."
   },
   "twitchLanguageOther": "Other language",
   "@twitchLanguageOther": {
@@ -11353,6 +11365,14 @@
   "twitchNoClips": "No clips",
   "twitchNoSchedule": "No schedule",
   "twitchNoVods": "No videos",
+  "twitchNobodyLive": "Nobody is live right now",
+  "@twitchNobodyLive": {
+    "description": "Streams home, title: nobody the user follows is on air."
+  },
+  "twitchNobodyLiveHint": "When one of your channels goes live, it lights up here.",
+  "@twitchNobodyLiveHint": {
+    "description": "Streams home, under «Nobody is live right now»."
+  },
   "twitchNotResolved": "Waiting for Twitch",
   "@twitchNotResolved": {
     "description": "Status of a channel added by name that Twitch has not confirmed yet (no sign-in)."
@@ -11471,6 +11491,10 @@
         "example": "some_streamer"
       }
     }
+  },
+  "twitchPlayerOptions": "Quality and options",
+  "@twitchPlayerOptions": {
+    "description": "The button of the stream player that opens quality, latency, clip and recording in one menu."
   },
   "twitchPlayerQuality": "Quality",
   "@twitchPlayerQuality": {
@@ -12081,6 +12105,10 @@
         "type": "String"
       }
     }
+  },
+  "twitchWaiting": "Loading streams",
+  "@twitchWaiting": {
+    "description": "Screen readers: streams, categories or videos are being loaded."
   },
   "twitchWatchLive": "Watch live",
   "twitchWatchOnTwitch": "Watch on Twitch",

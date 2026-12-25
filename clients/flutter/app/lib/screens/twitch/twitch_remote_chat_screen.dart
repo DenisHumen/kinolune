@@ -18,6 +18,15 @@ import '../../features/twitch/chat/delayed_feed.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../twitch/twitch_watch_remote.dart';
+import '../../features/twitch/chat/chat_view.dart' show ChatOnPage;
+import '../../shell/glass_nav_bar.dart' show BarBack;
+import '../../theme/kinolune_theme.dart';
+import '../../widgets/art_room.dart';
+import '../../widgets/hero_scrim.dart' show textOnHero;
+import '../../widgets/thing_row.dart' show RowButton;
+import '../detail_actions.dart';
+import '../detail_sections.dart' show DetailPageBody;
+import 'stream_parts.dart';
 import 'channel/channel_links.dart';
 import 'twitch_chat_links.dart';
 import 'twitch_player_screen.dart' show TwitchChatFactory, defaultTwitchChat;
@@ -144,7 +153,7 @@ class _TwitchRemoteChatScreenState extends State<TwitchRemoteChatScreen> {
     final panels = await loadChannelPanels(s.userId);
     if (!mounted || _login != s.login) return;
     final data = ChannelLinksData.of(description, panels);
-    if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
+    if (twitchHasLinks(data)) setState(() => _links = data);
   }
 
   /// Another device's stream (several TVs play at once).
@@ -171,86 +180,158 @@ class _TwitchRemoteChatScreenState extends State<TwitchRemoteChatScreen> {
     super.dispose();
   }
 
+  /// The stream that is on the TV, for its light.
+  String? _frame(BuildContext context) {
+    final login = _login;
+    if (login == null) return null;
+    final twitch = Services.of(context).twitch;
+    final channel = twitch.channelOf(login);
+    return twitch.liveOf(channel)?.preview(640, 360) ?? channel.bannerUrl;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final theme = Theme.of(context).textTheme;
     final w = _watch;
     final device = _deviceName(l);
     final feed = _feed;
-    final ChatFeed? chatFeed = feed;
+    final streams = widget.controller.streams;
+    // «Back» floats in the corner of a phone, in the bar elsewhere.
+    final corner =
+        !d.isTv &&
+        BarBack.maybeOf(context) == null &&
+        Navigator.of(context).canPop();
+    final head = Padding(
+      padding: EdgeInsets.fromLTRB(
+        corner ? 72 : 16,
+        MediaQuery.paddingOf(context).top + 8,
+        12,
+        4,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Icon(Icons.tv_rounded, size: 20, color: textOnHero),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l.twitchRemoteChatOnDevice(device),
+                key: const ValueKey('twitch-remote-chat-device-name'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.titleSmall?.copyWith(color: textOnHero),
+              ),
+            ),
+            if (streams.length > 1)
+              Builder(
+                builder: (context) => RowButton(
+                  key: const ValueKey('twitch-remote-chat-device'),
+                  label: l.twitchRemoteChatPickDevice,
+                  icon: Icons.unfold_more_rounded,
+                  onPressed: () => unawaited(
+                    showDetailMenu(
+                      context,
+                      label: l.twitchRemoteChatPickDevice,
+                      anchor: boxOf(context),
+                      sections: [
+                        DetailMenuSection([
+                          for (final s in streams)
+                            DetailMenuEntry(
+                              key: ValueKey(
+                                'twitch-remote-chat-device-${s.deviceId}',
+                              ),
+                              icon: Icons.check_rounded,
+                              selected: s.deviceId == _deviceId,
+                              label:
+                                  '${s.deviceName ?? l.twitchRemoteChatSomeDevice} · '
+                                  '${s.state.name}',
+                              onPick: () => _pick(s.deviceId),
+                            ),
+                        ]),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            RowButton(
+              key: const ValueKey('twitch-remote-chat-in-step'),
+              label: _inStep
+                  ? l.twitchRemoteChatInStepOn(device)
+                  : l.twitchRemoteChatInStepOff,
+              icon: _inStep ? Icons.sync_rounded : Icons.sync_disabled_rounded,
+              onPressed: _toggleStep,
+            ),
+          ],
+        ),
+      ),
+    );
+    final page = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        head,
+        if (_ended)
+          Padding(
+            key: const ValueKey('twitch-remote-chat-ended'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Text(
+              l.twitchRemoteChatEnded(device),
+              style: theme.bodyMedium?.copyWith(color: KColors.textSecondary),
+            ),
+          ),
+        Expanded(
+          child: feed == null
+              ? const StreamWaiting()
+              : TwitchAppChatPanel(
+                  key: ObjectKey(feed),
+                  feed: feed,
+                  // The channel and its stream title head the chat; the line
+                  // above says where it plays.
+                  title: w?.state.name,
+                  subtitle: w?.state.title,
+                  links: twitchChatLinks(
+                    _links,
+                    'https://www.twitch.tv/${_login ?? ''}', // l10n-ignore
+                  ),
+                  linkCount: _links?.links.length ?? 0,
+                ),
+        ),
+        SizedBox(height: MediaQuery.paddingOf(context).bottom),
+      ],
+    );
     return Scaffold(
       key: const ValueKey('twitch-remote-chat'),
-      appBar: AppBar(
-        title: Text(
-          l.twitchRemoteChatOnDevice(device),
-          key: const ValueKey('twitch-remote-chat-device-name'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleMedium,
+      body: DetailPageBody(
+        child: ChatOnPage(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // The stream on the TV lights the chat in the hand.
+              if (!_ended)
+                if (_frame(context) case final frame?)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: -MediaQuery.sizeOf(context).height * .3,
+                    height: MediaQuery.sizeOf(context).height * .45,
+                    child: ArtRoomSource(
+                      backdropUrl: frame,
+                      posterUrl: null,
+                      seed: 'live-$_login',
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: page,
+                ),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          if (widget.controller.streams.length > 1)
-            PopupMenuButton<String>(
-              key: const ValueKey('twitch-remote-chat-device'),
-              tooltip: l.twitchRemoteChatPickDevice,
-              icon: const Icon(Icons.tv),
-              onSelected: _pick,
-              itemBuilder: (context) => [
-                for (final s in widget.controller.streams)
-                  CheckedPopupMenuItem<String>(
-                    key: ValueKey('twitch-remote-chat-device-${s.deviceId}'),
-                    value: s.deviceId,
-                    checked: s.deviceId == _deviceId,
-                    child: Text(
-                      '${s.deviceName ?? l.twitchRemoteChatSomeDevice} · '
-                      '${s.state.name}',
-                    ),
-                  ),
-              ],
-            ),
-          IconButton(
-            key: const ValueKey('twitch-remote-chat-in-step'),
-            tooltip: _inStep
-                ? l.twitchRemoteChatInStepOn(device)
-                : l.twitchRemoteChatInStepOff,
-            isSelected: _inStep,
-            icon: const Icon(Icons.sync_disabled),
-            selectedIcon: const Icon(Icons.sync),
-            onPressed: _toggleStep,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_ended)
-            Container(
-              key: const ValueKey('twitch-remote-chat-ended'),
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              color: theme.colorScheme.surfaceContainerHighest,
-              child: Text(l.twitchRemoteChatEnded(device)),
-            ),
-          Expanded(
-            child: chatFeed == null
-                ? const Center(child: CircularProgressIndicator())
-                : TwitchChatWithLinks(
-                    chat: KeyedSubtree(
-                      key: ObjectKey(chatFeed),
-                      child: TwitchAppChatPanel(
-                        feed: chatFeed,
-                        // The channel and its stream title head the chat;
-                        // the bar above says where it plays.
-                        title: w?.state.name,
-                        subtitle: w?.state.title,
-                      ),
-                    ),
-                    links: _links,
-                    channelUrl:
-                        'https://www.twitch.tv/${_login ?? ''}', // l10n-ignore
-                  ),
-          ),
-        ],
       ),
     );
   }

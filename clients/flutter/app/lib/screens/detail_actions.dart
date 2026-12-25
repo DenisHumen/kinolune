@@ -18,9 +18,10 @@
 
 import 'dart:async';
 
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaGlass, PaGlassLevel, PaMoonRing;
+    show PaGlass, PaGlassLevel, PaMoonRing, PaMotion;
 
 import '../cast/cast_controller.dart';
 import '../cast/cast_platform.dart' show CastDevice;
@@ -65,7 +66,12 @@ class DetailMenuEntry {
     this.note,
     this.enabled = true,
     this.destructive = false,
+    this.selected,
   });
+
+  /// One of several to choose from: the chosen one has the tick. Null: an
+  /// action.
+  final bool? selected;
 
   final Key key;
   final IconData icon;
@@ -168,6 +174,7 @@ Future<void> showDetailMenu(
               note: e.note,
               enabled: e.enabled,
               destructive: e.destructive,
+              selected: e.selected,
             ),
         ],
     ],
@@ -192,7 +199,16 @@ class DetailRoundButton extends StatelessWidget {
     this.progress,
     this.busy = false,
     this.onPressed,
+    this.picture,
+    this.focusNode,
+    this.autofocus = false,
   });
+
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// Stands instead of [icon] (the picture of an account).
+  final Widget? picture;
 
   /// A share done, drawn as a ring.
   final double? progress;
@@ -220,6 +236,8 @@ class DetailRoundButton extends StatelessWidget {
       excludeFromSemantics: true,
       child: KFocusable(
         onActivate: onPressed,
+        focusNode: focusNode,
+        autofocus: autofocus,
         focusScale: d.focusScaleButton,
         radius: 999,
         light: false,
@@ -228,7 +246,7 @@ class DetailRoundButton extends StatelessWidget {
         builder: (context, focused) {
           final bg = focused
               ? KColors.focusFill
-              : _GlassGroup.of(context)
+              : GlassGroup.of(context)
               ? Colors.transparent
               : KColors.onArt.withValues(alpha: .12);
           final fg = focused ? KColors.focusLabel : KColors.onArt;
@@ -258,13 +276,19 @@ class DetailRoundButton extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Icon(
-                    on ? (selectedIcon ?? icon) : icon,
-                    color: fg,
-                    size: (progress != null || busy)
-                        ? d.type.callout + 2
-                        : d.type.callout + 8,
-                  ),
+                  if (picture case final p?)
+                    p
+                  else
+                    _Turn(
+                      on: on,
+                      child: Icon(
+                        on ? (selectedIcon ?? icon) : icon,
+                        color: fg,
+                        size: (progress != null || busy)
+                            ? d.type.callout + 2
+                            : d.type.callout + 8,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -273,6 +297,46 @@ class DetailRoundButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A sign that is turned on or off answers on a spring: it swells past its
+/// size and settles (DSN-054). Still with «Reduce motion».
+class _Turn extends StatefulWidget {
+  const _Turn({required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  State<_Turn> createState() => _TurnState();
+}
+
+class _TurnState extends State<_Turn> with SingleTickerProviderStateMixin {
+  late final _scale = AnimationController.unbounded(vsync: this, value: 1);
+
+  @override
+  void didUpdateWidget(_Turn old) {
+    super.didUpdateWidget(old);
+    if (old.on == widget.on || PaMotion.of(context).reduceMotion) return;
+    _scale.animateWith(
+      SpringSimulation(
+        SpringDescription.withDampingRatio(mass: 1, stiffness: 520, ratio: .42),
+        widget.on ? .62 : .84,
+        1,
+        0,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _scale.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ScaleTransition(scale: _scale, child: widget.child);
 }
 
 /// The «•••» button: opens [sections] as the glass menu under itself.
@@ -462,7 +526,7 @@ class DetailActionRow extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ...secondary,
-              if (round.isNotEmpty) _GlassGroup(children: round),
+              if (round.isNotEmpty) GlassGroup(children: round),
             ],
           ),
         ],
@@ -476,7 +540,7 @@ class DetailActionRow extends StatelessWidget {
       children: [
         ?primary,
         ...secondary,
-        if (round.isNotEmpty) _GlassGroup(children: round),
+        if (round.isNotEmpty) GlassGroup(children: round),
       ],
     );
   }
@@ -485,17 +549,17 @@ class DetailActionRow extends StatelessWidget {
 /// The round buttons of a page on one piece of glass (DSN-053): one lens
 /// over the picture instead of three or four. It is a background, not a
 /// wrapper: a focused button grows past its edge.
-class _GlassGroup extends StatelessWidget {
-  const _GlassGroup({required this.children});
+class GlassGroup extends StatelessWidget {
+  const GlassGroup({super.key, required this.children});
 
   final List<Widget> children;
 
   /// Whether a button lies on the glass of a group.
   static bool of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_OnGlass>() != null;
+      context.getInheritedWidgetOfExactType<OnGlass>() != null;
 
   @override
-  Widget build(BuildContext context) => _OnGlass(
+  Widget build(BuildContext context) => OnGlass(
     child: Stack(
       clipBehavior: Clip.none,
       children: [
@@ -520,9 +584,11 @@ class _GlassGroup extends StatelessWidget {
   );
 }
 
-class _OnGlass extends InheritedWidget {
-  const _OnGlass({required super.child});
+/// Marks round buttons that lie on glass already: they have no disc of
+/// their own at rest.
+class OnGlass extends InheritedWidget {
+  const OnGlass({super.key, required super.child});
 
   @override
-  bool updateShouldNotify(_OnGlass old) => false;
+  bool updateShouldNotify(OnGlass old) => false;
 }

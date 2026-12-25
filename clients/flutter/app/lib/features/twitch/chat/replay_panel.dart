@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
+import '../../../widgets/k_waiting.dart';
+import '../../../widgets/thing_row.dart' show RowButton;
 import 'chat_host.dart';
 import 'replay_feed.dart';
 
@@ -39,24 +41,24 @@ class TwitchReplayChatPanel extends StatelessWidget {
                   ? l.twitchReplayChatLater(s)
                   : l.twitchReplayChatSooner(-s),
               actions: [
-                IconButton(
+                RowButton(
                   key: const ValueKey('twitch-replay-sooner'),
-                  tooltip: l.twitchReplayChatShowSooner,
-                  icon: const Icon(Icons.remove_rounded),
+                  label: l.twitchReplayChatShowSooner,
+                  icon: Icons.remove_rounded,
                   onPressed: () =>
                       feed.setDelay(feed.delay.value - kChatReplayDelayStep),
                 ),
                 if (s != 0)
-                  IconButton(
+                  RowButton(
                     key: const ValueKey('twitch-replay-sync'),
-                    tooltip: l.twitchReplayChatResetDelay,
-                    icon: const Icon(Icons.sync_rounded),
+                    label: l.twitchReplayChatResetDelay,
+                    icon: Icons.sync_rounded,
                     onPressed: () => feed.setDelay(Duration.zero),
                   ),
-                IconButton(
+                RowButton(
                   key: const ValueKey('twitch-replay-later'),
-                  tooltip: l.twitchReplayChatShowLater,
-                  icon: const Icon(Icons.add_rounded),
+                  label: l.twitchReplayChatShowLater,
+                  icon: Icons.add_rounded,
                   onPressed: () =>
                       feed.setDelay(feed.delay.value + kChatReplayDelayStep),
                 ),
@@ -72,7 +74,7 @@ class TwitchReplayChatPanel extends StatelessWidget {
               key: const ValueKey('twitch-replay-loading'),
               child: Semantics(
                 label: l.twitchReplayChatLoading,
-                child: const CircularProgressIndicator(),
+                child: const KWaiting(size: 40),
               ),
             ),
             ChatReplayStatus.unavailable => _Unavailable(),
@@ -88,41 +90,27 @@ class _Unavailable extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    return ColoredBox(
+    // Under the header of the panel, which stays.
+    return Center(
       key: const ValueKey('twitch-replay-unavailable'),
-      color: KColors.bgElevated,
-      child: Center(
-        child: Padding(
-          padding: EdgeInsets.all(d.gap),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.speaker_notes_off_outlined,
-                color: KColors.textSecondary,
-                size: d.type.headline * 2,
-              ),
-              SizedBox(height: d.gap / 2),
-              Text(
-                l.twitchReplayChatUnavailable,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: d.type.headline,
-                  fontWeight: FontWeight.w600,
-                  color: KColors.textPrimary,
-                ),
-              ),
-              SizedBox(height: d.gap / 4),
-              Text(
-                l.twitchReplayChatUnavailableHint,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: d.type.caption,
-                  color: KColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
+      child: Padding(
+        padding: EdgeInsets.all(d.gap * 1.5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l.twitchReplayChatUnavailable,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l.twitchReplayChatUnavailableHint,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: KColors.textSecondary),
+            ),
+          ],
         ),
       ),
     );

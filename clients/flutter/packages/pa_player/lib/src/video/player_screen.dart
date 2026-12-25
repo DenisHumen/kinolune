@@ -2960,10 +2960,18 @@ class _Osd extends StatelessWidget {
                             ),
                           ),
                         ),
-                        for (final w
-                            in state.widget.osdActions?.call(context) ??
-                                const <Widget>[])
-                          _FadeWith(visible: visible, duration: fade, child: w),
+                        // The app's own buttons on one drop; a phone has
+                        // them in a row of their own, under the title.
+                        if (!compact)
+                          if (state.widget.osdActions case final own?)
+                            _OnDrop(
+                              visible: visible,
+                              duration: fade,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: own(context),
+                              ),
+                            ),
                         if (compact && state.widget.osdActions == null)
                           _OnDrop(
                             visible: visible,
@@ -2972,14 +2980,19 @@ class _Osd extends StatelessWidget {
                           ),
                       ],
                     ),
-                    // The app's own buttons fill the title row.
                     if (compact && state.widget.osdActions != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: _OnDrop(
                           visible: visible,
                           duration: fade,
-                          child: _MoreButtons(state: state, layout: layout),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ...?state.widget.osdActions?.call(context),
+                              _MoreButtons(state: state, layout: layout),
+                            ],
+                          ),
                         ),
                       ),
                   ],

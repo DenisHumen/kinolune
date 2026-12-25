@@ -7,13 +7,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCrescent;
 
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_downloads.dart';
 import '../../widgets/cards.dart';
+import '../../widgets/thing_row.dart';
 import '../../widgets/undo_snack.dart';
+import 'stream_parts.dart';
 
 class TwitchDownloadsScreen extends StatefulWidget {
   const TwitchDownloadsScreen({
@@ -79,32 +82,34 @@ class _TwitchDownloadsScreenState extends State<TwitchDownloadsScreen> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final items = _items;
-    return Scaffold(
+    return StreamPage(
       key: const ValueKey('twitch-downloads-page'),
-      body: ListView(
-        padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
-        children: [
-          PageTitle(l.twitchDownloads),
-          if (items != null && items.isEmpty)
+      title: l.twitchDownloads,
+      measure: 920,
+      children: [
+        if (items == null)
+          const RowShapes()
+        else if (items.isEmpty)
+          EmptyState(
+            icon: Icons.download_for_offline_outlined,
+            picture: PaCrescent(size: d.isTv ? 96 : 120),
+            title: l.twitchDownloadsEmpty,
+          ),
+        for (final item in items ?? const <TwitchDownloadItem>[])
+          if (!_removing.contains(item.jobId))
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: d.pageInsets.left,
-                vertical: 24,
-              ),
-              child: EmptyState(
-                icon: Icons.download_for_offline_outlined,
-                art: EmptyArt.offline,
-                title: l.twitchDownloadsEmpty,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left - 12),
+              child: _DownloadTile(item: item, onAction: (a) => _act(item, a)),
             ),
-          for (final item in items ?? const <TwitchDownloadItem>[])
-            if (!_removing.contains(item.jobId))
-              _DownloadTile(item: item, onAction: (a) => _act(item, a)),
-        ],
-      ),
+      ],
     );
   }
 }
+
+/// Opens the queue of downloads.
+Future<void> openTwitchDownloads(BuildContext context) => Navigator.of(
+  context,
+).push(MaterialPageRoute<void>(builder: (_) => const TwitchDownloadsScreen()));
 
 String _stateLabel(AppLocalizations l, TwitchDownloadState s) => switch (s) {
   TwitchDownloadState.queued => l.twitchDownloadQueued,
@@ -146,6 +151,8 @@ String _size(int bytes) {
   return '${v.toStringAsFixed(u == 0 ? 0 : 1)} ${units[u]}';
 }
 
+/// The same row as in Downloads: the ring on its sign runs as far as the
+/// download, the state in words, what can be done at the end.
 class _DownloadTile extends StatelessWidget {
   const _DownloadTile({required this.item, required this.onAction});
 
@@ -154,73 +161,45 @@ class _DownloadTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final title = item.file ?? 'v${item.videoId}'; // l10n-ignore
-    final details = [
-      _stateLabel(l, item.state),
-      ?item.partLabel,
-      if (item.bytesDone > 0) _size(item.bytesDone),
-      ?item.waitingFor,
-    ].join(' · ');
-    return Padding(
+    final failed = item.state == TwitchDownloadState.failed;
+    final moving =
+        item.state.isActive || item.state == TwitchDownloadState.paused;
+    return ThingRow(
       key: ValueKey('twitch-download-${item.jobId}'),
-      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 2),
-                Text(details, style: theme.textTheme.bodySmall),
-                // Calm error line (v2): a muted icon and text, not red.
-                if (item.error case final error?)
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 14,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          error,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (item.state.isActive ||
-                    item.state == TwitchDownloadState.paused)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: KProgressBar(value: item.progress ?? 0),
-                  ),
-              ],
-            ),
-          ),
-          for (final a in item.actions)
-            IconButton(
-              key: ValueKey('twitch-download-${item.jobId}-${a.name}'),
-              tooltip: _action(l, a).$2,
-              icon: Icon(_action(l, a).$1),
-              onPressed: () => onAction(a),
-            ),
-        ],
+      picture: ThingPicture(
+        icon: switch (item.state) {
+          TwitchDownloadState.done => Icons.check_rounded,
+          TwitchDownloadState.paused => Icons.pause_rounded,
+          TwitchDownloadState.failed => Icons.priority_high_rounded,
+          TwitchDownloadState.cancelled => Icons.close_rounded,
+          TwitchDownloadState.queued ||
+          TwitchDownloadState.waiting => Icons.schedule_rounded,
+          TwitchDownloadState.running ||
+          TwitchDownloadState.retrying => Icons.arrow_downward_rounded,
+        },
+        progress: moving ? item.progress : null,
+        busy: item.state == TwitchDownloadState.running,
+        tone: failed ? KColors.statusWarning : null,
       ),
+      title: item.file ?? 'v${item.videoId}', // l10n-ignore
+      detail: [
+        _stateLabel(l, item.state),
+        ?item.partLabel,
+        if (item.bytesDone > 0) _size(item.bytesDone),
+        ?item.waitingFor,
+        ?item.error,
+      ].join(' · '),
+      detailLines: failed ? 3 : 2,
+      actions: [
+        for (final a in item.actions)
+          RowButton(
+            key: ValueKey('twitch-download-${item.jobId}-${a.name}'),
+            icon: _action(l, a).$1,
+            label: _action(l, a).$2,
+            onPressed: () => onAction(a),
+          ),
+      ],
     );
   }
 }

@@ -26,7 +26,6 @@ import '../../l10n/l10n.dart';
 import '../../offline/offline_ui.dart' show formatOfflineSize;
 import '../../services/app_services.dart';
 import '../../sources/source_manager.dart';
-import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_downloads.dart';
 import '../../twitch/twitch_live_recordings.dart';
@@ -34,7 +33,11 @@ import '../server_owner_session.dart';
 import '../server_twitch_section.dart';
 import 'twitch_archive_screens.dart' show confirmRecordWarning;
 import 'twitch_widgets.dart' show formatLength;
+import '../../widgets/focusable.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/k_window.dart';
+import '../detail_actions.dart';
+import 'stream_parts.dart';
 
 /// Time recorded so far: since the job was queued, else the media length.
 Duration recordingElapsed(TwitchRecordingItem r, DateTime now) {
@@ -110,33 +113,36 @@ mixin _RecordingWatch<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// «● Записать» / «Идёт запись 1:23:45 · 2,1 ГБ · Остановить».
+/// Recording as a round button of a row (DSN-054): «● Записать»; while it
+/// records the red dot breathes in the running ring, the name of the button
+/// says «Идёт запись 1:23:45 · 2,1 ГБ», and a press offers «Остановить».
 class TwitchRecordLiveButton extends StatefulWidget {
   const TwitchRecordLiveButton({
     super.key,
     required this.login,
     this.userId,
-    this.compact = false,
-    this.onDark = true,
+    this.onlyRecording = false,
   });
 
   /// The channel; [userId] when known (else the core looks it up).
   final String login;
   final String? userId;
 
-  /// An icon instead of the label (a phone's top bar).
-  final bool compact;
-
-  /// White on the video or the black bar of the embed.
-  final bool onDark;
+  /// Nothing is drawn until a recording runs: it is started from a menu
+  /// ([TwitchRecordLiveButtonState.start]).
+  final bool onlyRecording;
 
   @override
-  State<TwitchRecordLiveButton> createState() => _TwitchRecordLiveButtonState();
+  State<TwitchRecordLiveButton> createState() => TwitchRecordLiveButtonState();
 }
 
-class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
+/// Public for the menu of the player.
+class TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
     with _RecordingWatch {
   bool _busy = false;
+
+  /// The channel is being recorded (or a recording is being prepared).
+  bool get isRecording => _busy || recording != null;
 
   @override
   String get login => widget.login;
@@ -148,7 +154,7 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _start() async {
+  Future<void> start() async {
     final m = model;
     if (m == null || _busy) return;
     final services = Services.read(context);
@@ -193,61 +199,27 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
   /// Null: closed; `(null,)`: this device.
   Future<(ManagedSource?,)?> _askWhere(List<ManagedSource> servers) {
     final l = context.l10n;
-    Widget option(
-      BuildContext context,
-      Key key,
-      IconData icon,
-      String title,
-      String hint,
-      ManagedSource? server,
-    ) => SimpleDialogOption(
-      key: key,
-      onPressed: () => Navigator.of(context).pop((server,)),
-      child: Row(
-        children: [
-          Icon(icon),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Theme.of(context).textTheme.bodyLarge),
-                Text(
-                  hint,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: KColors.textSecondary),
-                ),
-              ],
-            ),
+    return pickInWindow<(ManagedSource?,)>(
+      context,
+      key: const ValueKey('twitch-record-where'),
+      title: l.twitchRecordWhereTitle,
+      choices: [
+        (
+          value: (null,),
+          key: const ValueKey('twitch-record-here'),
+          icon: Icons.devices_rounded,
+          title: l.twitchRecordHere,
+          detail: l.twitchRecordHereHint,
+        ),
+        for (final s in servers)
+          (
+            value: (s,),
+            key: ValueKey('twitch-record-server-${s.id}'),
+            icon: Icons.dns_outlined,
+            title: l.twitchRecordOnServer(s.name),
+            detail: l.twitchRecordOnServerHint,
           ),
-        ],
-      ),
-    );
-    return showKDialog<(ManagedSource?,)>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        key: const ValueKey('twitch-record-where'),
-        title: Text(l.twitchRecordWhereTitle),
-        children: [
-          option(
-            context,
-            const ValueKey('twitch-record-here'),
-            Icons.devices_outlined,
-            l.twitchRecordHere,
-            l.twitchRecordHereHint,
-            null,
-          ),
-          for (final s in servers)
-            option(
-              context,
-              ValueKey('twitch-record-server-${s.id}'),
-              Icons.dns_outlined,
-              l.twitchRecordOnServer(s.name),
-              l.twitchRecordOnServerHint,
-              s,
-            ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -293,19 +265,21 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
     final l = context.l10n;
     final ok = await showKDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => KWindow(
         key: const ValueKey('twitch-record-live-stop-dialog'),
-        title: Text(l.twitchRecordLiveStopTitle),
-        content: Text(l.twitchRecordLiveStopBody),
+        title: l.twitchRecordLiveStopTitle,
+        message: l.twitchRecordLiveStopBody,
         actions: [
-          TextButton(
+          KButton(
+            autofocus: true,
             onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
+            label: l.commonCancel,
           ),
-          FilledButton(
+          KButton(
             key: const ValueKey('twitch-record-live-stop-confirm'),
+            primary: true,
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.twitchRecordingStop),
+            label: l.twitchRecordingStop,
           ),
         ],
       ),
@@ -325,87 +299,45 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
       return const SizedBox.shrink();
     }
     final l = context.l10n;
-    final fg = widget.onDark
-        ? KColors.onArt
-        : Theme.of(context).colorScheme.onSurface;
     final r = recording;
     if (r == null) {
-      if (_busy) {
-        return Padding(
-          key: const ValueKey('twitch-record-live-busy'),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-          ),
-        );
-      }
-      const dot = Icon(Icons.fiber_manual_record, color: KColors.live);
-      if (widget.compact) {
-        return IconButton(
-          key: const ValueKey('twitch-record-live'),
-          tooltip: l.twitchRecordLiveTooltip,
-          onPressed: () => unawaited(_start()),
-          icon: dot,
-        );
-      }
-      return Tooltip(
-        message: l.twitchRecordLiveTooltip,
-        child: TextButton.icon(
-          key: const ValueKey('twitch-record-live'),
-          style: TextButton.styleFrom(foregroundColor: fg),
-          onPressed: () => unawaited(_start()),
-          icon: dot,
-          label: Text(l.twitchRecordLive),
-        ),
+      if (!_busy && widget.onlyRecording) return const SizedBox.shrink();
+      return DetailRoundButton(
+        key: ValueKey(_busy ? 'twitch-record-live-busy' : 'twitch-record-live'),
+        icon: Icons.fiber_manual_record_rounded,
+        label: l.twitchRecordLiveTooltip,
+        busy: _busy,
+        onPressed: _busy ? null : () => unawaited(start()),
       );
     }
-    final text = status(context, r);
     final paused = r.activity == RecordingActivity.paused;
-    return Row(
-      key: const ValueKey('twitch-record-live-recording'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Tooltip(
-          message: l.twitchRecordLiveKeepsGoing,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                paused ? Icons.pause_circle_outline : Icons.fiber_manual_record,
-                size: 14,
-                color: paused ? fg : KColors.live,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                widget.compact && !paused ? _short(text) : text,
-                key: const ValueKey('twitch-record-live-status'),
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: fg,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+    final text = status(context, r);
+    return Builder(
+      builder: (context) => DetailRoundButton(
+        key: const ValueKey('twitch-record-live-recording'),
+        icon: Icons.pause_rounded,
+        picture: paused ? null : const LiveDot(size: 14, breathing: true),
+        busy: !paused,
+        label: text,
+        onPressed: () => unawaited(
+          showDetailMenu(
+            context,
+            label: text,
+            anchor: boxOf(context),
+            sections: [
+              DetailMenuSection(title: text, [
+                DetailMenuEntry(
+                  key: const ValueKey('twitch-record-live-stop'),
+                  icon: Icons.stop_rounded,
+                  label: l.twitchRecordingStop,
+                  onPick: () => _stop(r),
                 ),
-              ),
+              ]),
             ],
           ),
         ),
-        IconButton(
-          key: const ValueKey('twitch-record-live-stop'),
-          tooltip: l.twitchRecordingStop,
-          color: fg,
-          onPressed: () => unawaited(_stop(r)),
-          icon: const Icon(Icons.stop_rounded),
-        ),
-      ],
+      ),
     );
-  }
-
-  /// On a phone only the numbers: «1:23:45 · 2,1 ГБ».
-  String _short(String status) {
-    final r = recording;
-    if (r == null) return status;
-    final l = context.l10n;
-    return '${formatLength(recordingElapsed(r, DateTime.now()))} · '
-        '${formatOfflineSize(l, Localizations.localeOf(context), r.bytesDone)}';
   }
 }
 
@@ -440,37 +372,22 @@ class _TwitchRecordingBadgeState extends State<TwitchRecordingBadge>
       child: SafeArea(
         child: Align(
           alignment: Alignment.topRight,
-          child: Container(
+          child: Padding(
             key: const ValueKey('twitch-recording-badge'),
-            margin: const EdgeInsets.fromLTRB(16, 72, 16, 16),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: KColors.sunken.withValues(alpha: .6),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  paused
-                      ? Icons.pause_circle_outline
-                      : Icons.fiber_manual_record,
-                  size: 12,
-                  color: paused ? KColors.onArt : KColors.live,
-                ),
-                const SizedBox(width: 4),
-                // The universal recording mark, like the dot.
-                Text(
-                  'REC ${formatLength(recordingElapsed(r, DateTime.now()))}', // l10n-ignore
-                  style: const TextStyle(
-                    color: KColors.onArt,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
+            padding: const EdgeInsets.fromLTRB(16, 72, 16, 16),
+            // The universal recording mark, like the dot.
+            child: paused
+                ? ArtMark(
+                    urgent: true,
+                    child: Text(
+                      'REC ${formatLength(recordingElapsed(r, DateTime.now()))}', // l10n-ignore
+                    ),
+                  )
+                : LiveMark(
+                    breathing: true,
+                    label:
+                        'REC ${formatLength(recordingElapsed(r, DateTime.now()))}', // l10n-ignore
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

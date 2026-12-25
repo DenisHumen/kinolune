@@ -34,10 +34,24 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../widgets/focusable.dart';
+import '../../../widgets/k_waiting.dart';
 import 'chat_controller.dart';
 import 'chat_model.dart';
 import 'name_color.dart';
 import 'sent_bubble.dart' show SentPiece, sentPieces;
+
+/// Where a chat lies on a page that is lit already (the page of the player,
+/// a page of its own): it has no ground of its own there, the light of the
+/// stream falls through it (DSN-054). Elsewhere it is an even dark plate.
+class ChatOnPage extends InheritedWidget {
+  const ChatOnPage({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ChatOnPage>() != null;
+
+  @override
+  bool updateShouldNotify(ChatOnPage old) => false;
+}
 
 /// Sizes and colours of the chat for one density.
 @immutable
@@ -49,6 +63,7 @@ class ChatStyle {
     required this.secondary,
     required this.lineGap,
     required this.padding,
+    required this.fill,
   });
 
   factory ChatStyle.of(BuildContext context) {
@@ -58,6 +73,9 @@ class ChatStyle {
     return ChatStyle(
       fontSize: font,
       background: c.bgElevated,
+      fill: ChatOnPage.of(context)
+          ? c.bgElevated.withValues(alpha: 0)
+          : c.bgElevated,
       text: c.textPrimary,
       secondary: c.textSecondary,
       lineGap: d.isTv ? font * .35 : font * .25,
@@ -66,7 +84,13 @@ class ChatStyle {
   }
 
   final double fontSize;
+
+  /// What the colours of names are corrected against: the lightest the ground
+  /// gets.
   final Color background;
+
+  /// The ground the chat draws itself.
+  final Color fill;
   final Color text;
   final Color secondary;
   final double lineGap;
@@ -245,20 +269,33 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     final count = _count;
     Widget list;
     if (count == 0) {
+      final waits =
+          !_picks &&
+          (_c.connection == ChatConnection.connecting ||
+              _c.connection == ChatConnection.reconnecting);
       list = Center(
         child: Padding(
-          padding: style.padding,
-          child: Text(
-            widget.mentionsOnly
-                ? l.twitchChatUxNoMentions
-                : switch (_c.connection) {
-                    ChatConnection.connecting => l.twitchChatConnecting,
-                    ChatConnection.connected => l.twitchChatWaiting,
-                    ChatConnection.reconnecting => l.twitchChatReconnecting,
-                    ChatConnection.stopped => l.twitchChatDisconnected,
-                  },
-            textAlign: TextAlign.center,
-            style: style.body.copyWith(color: style.secondary),
+          padding: style.padding * 2,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (waits) ...[
+                KWaiting(size: style.fontSize * 2.4),
+                SizedBox(height: style.fontSize),
+              ],
+              Text(
+                widget.mentionsOnly
+                    ? l.twitchChatUxNoMentions
+                    : switch (_c.connection) {
+                        ChatConnection.connecting => l.twitchChatConnecting,
+                        ChatConnection.connected => l.twitchChatWaiting,
+                        ChatConnection.reconnecting => l.twitchChatReconnecting,
+                        ChatConnection.stopped => l.twitchChatDisconnected,
+                      },
+                textAlign: TextAlign.center,
+                style: style.body.copyWith(color: style.secondary),
+              ),
+            ],
           ),
         ),
       );
@@ -295,7 +332,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       _ => null,
     };
     return ColoredBox(
-      color: style.background,
+      color: style.fill,
       child: TickerMode(
         enabled: !widget.pauseAnimations,
         child: Stack(
@@ -511,9 +548,9 @@ class _TwitchChatViewState extends State<TwitchChatView> {
                 l.twitchChatUxFirstMessage,
                 key: const ValueKey('twitch-chat-first-message'),
                 style: style.body.copyWith(
-                  color: KColors.accentSoft,
+                  color: style.secondary,
                   fontSize: style.fontSize * .8,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -527,26 +564,39 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         ],
       );
       if (notice != null || line.highlighted || mention || first) {
-        // A mention of the user stands out from announcements and first
-        // messages.
-        final tint = mention ? KColors.live : KColors.accent;
+        // A lighter place of the chat with a bar at its start: bright for a
+        // mention of the user, quiet for announcements and first messages.
+        // No colour: the names have theirs (DSN-054).
         body = DecoratedBox(
           key: mention ? const ValueKey('twitch-chat-mention') : null,
           decoration: BoxDecoration(
-            color: tint.withValues(alpha: first && !mention ? .10 : .18),
-            border: BorderDirectional(
-              start: BorderSide(
-                color: mention ? KColors.live : KColors.accentSoft,
-                width: 3,
-              ),
-            ),
+            color: KColors.overlay(mention ? .13 : .06),
+            borderRadius: BorderRadius.circular(style.fontSize * .5),
           ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: style.fontSize * .5,
-              vertical: style.lineGap,
-            ),
-            child: body,
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                start: style.fontSize * .28,
+                top: style.fontSize * .45,
+                bottom: style.fontSize * .45,
+                width: 3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: KColors.overlay(mention ? .92 : .34),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  style.fontSize * .75,
+                  style.lineGap,
+                  style.fontSize * .5,
+                  style.lineGap,
+                ),
+                child: body,
+              ),
+            ],
           ),
         );
       }
@@ -594,7 +644,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     ];
     Widget quote(bool focused) => DecoratedBox(
       decoration: BoxDecoration(
-        color: focused ? KColors.accent.withValues(alpha: .35) : null,
+        color: focused ? KColors.overlay(.16) : null,
         borderRadius: BorderRadius.circular(style.fontSize * .3),
       ),
       child: Row(
@@ -742,7 +792,7 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: KColors.bgElevated2,
+      color: KColors.overlay(.14),
       borderRadius: BorderRadius.circular(style.fontSize),
     ),
     child: Padding(
@@ -777,34 +827,50 @@ class _NewMessages extends StatelessWidget {
   final bool paused;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: KColors.accent,
-    shape: const StadiumBorder(),
-    child: InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: onPressed,
+  Widget build(BuildContext context) => KFocusable(
+    onActivate: onPressed,
+    radius: 999,
+    light: false,
+    semanticLabel: text,
+    builder: (context, active) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: KColors.focusFill,
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: [
+          BoxShadow(
+            color: KColors.sunken.withValues(alpha: .4),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: style.fontSize,
-          vertical: style.fontSize * .45,
+          vertical: style.fontSize * .5,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              paused ? Icons.pause_rounded : Icons.arrow_downward_rounded,
-              size: style.fontSize * 1.1,
-              color: KColors.onAccent,
-            ),
-            SizedBox(width: style.fontSize * .4),
-            Text(
-              text,
-              style: style.body.copyWith(
-                color: KColors.onAccent,
-                fontWeight: FontWeight.w600,
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                paused ? Icons.pause_rounded : Icons.arrow_downward_rounded,
+                size: style.fontSize * 1.15,
+                color: KColors.focusLabel,
               ),
-            ),
-          ],
+              SizedBox(width: style.fontSize * .4),
+              Flexible(
+                child: Text(
+                  text,
+                  style: style.body.copyWith(
+                    height: 1.2,
+                    color: KColors.focusLabel,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),

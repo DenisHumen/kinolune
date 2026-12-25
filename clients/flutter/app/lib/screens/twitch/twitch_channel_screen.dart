@@ -1,34 +1,40 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Channel page of the "Streams" section (TWI-013, TWI-036, research 06
-// §6.3): like the Twitch app. The header has the banner, the avatar with
-// the LIVE ring, the status with viewers, «Смотреть», the Kinolune
-// favourite, «Фолловить» (TWI-033), the bell (TWI-009), the record rule and
-// «Записать» (TWI-019, TWI-035, full), «Чат» and «Открыть на Twitch». Below
-// are the tabs «Главная», «Записи», «Клипы», «Расписание», «Категории» and
-// «О канале» (channel/channel_tabs.dart; data in channel/channel_data.dart).
-// The page opens on «Главная». Also the category page: live streams of the
+// §6.3). DSN-054: the page opens with one large picture, its lamp — the
+// frame of the stream while the channel is on air, its banner otherwise —
+// with the name, what is on, one main action («Смотреть», or the last
+// broadcast with «Продолжить») and the toggles on one piece of glass: the
+// Kinolune favourite, «Фолловить» (TWI-033), the bell (TWI-009), the chat;
+// recording (TWI-019, TWI-035, full) and Twitch itself are in «•••». Below is
+// one row of tabs: «Главная», «Записи», «Клипы», «Расписание», «Категории»
+// and «О канале» (channel/channel_tabs.dart; data in
+// channel/channel_data.dart). Also the category page: live streams of the
 // category (TWI-034) and VODs of the favourites where the category was on
 // air (TWI-008 chapters, not the channel's current one).
 
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../../flavor.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
+import '../../shell/glass_nav_bar.dart' show BarBack;
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
 import '../../widgets/artwork.dart';
-import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
+import '../../widgets/hero_scrim.dart' show textOnHero;
 import '../../widgets/liquid_tabs.dart';
+import '../../widgets/settings_tiles.dart' show copyLink;
+import '../detail_actions.dart';
+import '../detail_sections.dart' show DetailPageBody, heroTitleStyle;
 import 'channel/channel_data.dart';
 import 'channel/channel_reminders.dart';
 import 'channel/channel_tabs.dart';
+import 'stream_parts.dart';
 import 'twitch_archive_screens.dart';
 import 'twitch_browse.dart';
 import 'twitch_follow.dart';
@@ -116,9 +122,11 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
       // A scope of its own: the remote's arrows stay on this page and do
       // not wander to the section under it at the page's edges.
       body: FocusScope(
-        child: ListenableBuilder(
-          listenable: Listenable.merge([data, Services.of(context).twitch]),
-          builder: (context, _) => _content(context, data),
+        child: DetailPageBody(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([data, Services.of(context).twitch]),
+            builder: (context, _) => _content(context, data),
+          ),
         ),
       ),
     );
@@ -127,7 +135,7 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
   Widget _content(BuildContext context, TwitchChannelData data) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final theme = Theme.of(context).textTheme;
     final services = Services.of(context);
     final twitch = services.twitch;
     final now = services.clock();
@@ -135,214 +143,167 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
     final c = data.channel;
     final live = data.live;
     final fav = twitch.isFavorite(c.login);
-    final width = MediaQuery.sizeOf(context).width;
-    final bannerH = data.noBanner
-        // Room for «Back» only.
-        ? d.safeTop(context) + (d.isTv ? 24 : 64)
-        : (width * (d.isPhone ? .42 : .22)).clamp(120.0, 320.0);
-    final avatar = d.isPhone ? 76.0 : (d.isTv ? 84.0 : 104.0);
-    final last = c.lastLiveAt;
-    final status = live != null
-        ? [
-            l.twitchChannelViewers(
-              live.viewers,
-              exactCount(context, live.viewers),
+    final screen = MediaQuery.sizeOf(context);
+    final compact = d.isCompact(context);
+    final last = live == null ? data.lastBroadcast : null;
+    final progress = last?.progress;
+    final started =
+        progress != null && !progress.watched && progress.positionMs > 0;
+    final notify = twitch.notifyOf(c.login);
+    final archive = AppFlavor.twitchArchive && services.visibleArchive != null;
+
+    // Without a picture the name stands near the top.
+    final picture = live?.preview(1920, 1080) ?? data.bannerUrl;
+    final height = picture == null
+        ? d.safeTop(context) + (d.isTv ? 210 : 260)
+        : d.isTv
+        ? screen.height * .72
+        : compact
+        ? (screen.height * .62).clamp(420.0, 600.0)
+        : (screen.height * (live != null ? .66 : .52)).clamp(380.0, 760.0);
+
+    final words = live != null
+        ? StreamWords(channel: c, stream: live, page: true)
+        : ChannelWords(
+            channel: c,
+            line: Text(
+              c.lastLiveAt != null
+                  ? l.twitchLastLive(timeAgo(l, now, c.lastLiveAt!))
+                  : l.twitchOffline,
+              style: theme.bodyMedium?.copyWith(color: textOnHero),
             ),
-            live.title,
-            ?live.gameName,
-          ].join(' · ')
-        : last != null
-        ? l.twitchLastLive(timeAgo(l, now, last))
-        : l.twitchOffline;
+          );
+
+    final actions = DetailActionRow(
+      primary: live != null
+          ? KButton(
+              key: const ValueKey('twitch-watch-live'),
+              focusNode: _watchFocus,
+              primary: true,
+              lens: true,
+              expand: compact,
+              autofocus: true,
+              icon: Icons.play_arrow_rounded,
+              label: l.twitchWatchLive,
+              onPressed: () =>
+                  playTwitch(context, TwitchPlayTarget.live(c.login)),
+            )
+          : last != null
+          ? KButton(
+              key: const ValueKey('twitch-channel-home-continue'),
+              focusNode: _watchFocus,
+              primary: true,
+              lens: true,
+              expand: compact,
+              progress: started ? progress.fraction : null,
+              icon: last.subOnly
+                  ? Icons.lock_outline_rounded
+                  : Icons.play_arrow_rounded,
+              label: started ? l.twitchChannelContinue : l.twitchChannelWatch,
+              detail: last.title.isEmpty
+                  ? l.twitchChannelLastStream
+                  : last.title,
+              onPressed: () => playTwitchVideo(context, last),
+            )
+          : null,
+      round: [
+        DetailRoundButton(
+          key: const ValueKey('twitch-channel-favorite'),
+          focusNode: _favoriteFocus,
+          autofocus: live == null,
+          icon: Icons.star_outline_rounded,
+          selectedIcon: Icons.star_rounded,
+          selected: fav,
+          // TWI-033: the label says it is Kinolune's, not Twitch's.
+          label: fav ? l.twitchInKinoluneFavorites : l.twitchAddFavorite,
+          onPressed: () => twitch.toggleFavorite(c),
+        ),
+        // TWI-033: follow on Twitch (signed in only, ADR-0177).
+        if (twitch.account != null) TwitchFollowButton(channel: c),
+        // TWI-009: the favourite's "X is live" bell.
+        if (fav)
+          DetailRoundButton(
+            key: const ValueKey('twitch-channel-notify'),
+            icon: Icons.notifications_none_rounded,
+            selectedIcon: Icons.notifications_active_rounded,
+            selected: notify,
+            label: notify ? l.twitchLiveNotifyOn : l.twitchLiveNotifyOff,
+            onPressed: () => twitch.setNotify(c.login, !notify),
+          ),
+        // TWI-012: the read-only chat works without a login.
+        DetailRoundButton(
+          key: const ValueKey('twitch-open-chat'),
+          icon: Icons.chat_bubble_outline_rounded,
+          label: l.twitchChatOpen,
+          onPressed: () => openTwitchChat(context, c.login),
+        ),
+        // TWI-035: record the broadcast on air (full builds).
+        if (archive && live != null)
+          TwitchRecordLiveButton(login: c.login, userId: c.userId),
+        DetailMoreButton(
+          key: const ValueKey('twitch-channel-more'),
+          title: c.displayName,
+          sections: () => [
+            // TWI-019: the favourite's record rule (full builds).
+            DetailMenuSection([
+              if (archive && fav && c.userId != null)
+                DetailMenuEntry(
+                  key: const ValueKey('twitch-channel-record'),
+                  icon: Icons.radio_button_checked_rounded,
+                  label: l.twitchRuleButton,
+                  onPick: () => openTwitchRecordRule(
+                    context,
+                    userId: c.userId!,
+                    displayName: c.displayName,
+                    categories: [
+                      for (final g in data.categories) (g.id, g.name),
+                    ],
+                  ),
+                ),
+            ]),
+            DetailMenuSection([
+              DetailMenuEntry(
+                key: const ValueKey('twitch-open-on-twitch'),
+                icon: Icons.open_in_new_rounded,
+                label: l.twitchOpenOnTwitch,
+                onPick: () => showOpenOnTwitch(context, c.url),
+              ),
+              DetailMenuEntry(
+                key: const ValueKey('twitch-channel-copy-link'),
+                icon: Icons.link_rounded,
+                label: l.twitchCopyLink,
+                onPick: () => copyLink(context, c.url),
+              ),
+            ]),
+          ],
+        ),
+      ],
+    );
 
     final header = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AnimatedContainer(
+        StreamHero(
           key: const ValueKey('twitch-channel-banner'),
-          duration: PaMotion.of(context).normal,
-          height: bannerH,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // DSN-030: the banner fades into the page light, no seam.
-              if (data.bannerUrl case final banner?)
-                ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (r) => LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0, .45, 1],
-                    colors: [
-                      KColors.onArt,
-                      KColors.onArt.withValues(alpha: .9),
-                      KColors.onArt.withValues(alpha: 0),
-                    ],
-                  ).createShader(r),
-                  child: Artwork(
-                    url: banner,
-                    seed: 'banner-${c.login}',
-                    style: ArtStyle.backdrop,
-                  ),
-                ),
-              if (Navigator.of(context).canPop() && !d.isTv)
-                SafeArea(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: IconButton(
-                        tooltip: l.commonBack,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const BackButtonIcon(),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          picture: picture,
+          seed: live != null ? 'live-${c.login}' : 'banner-${c.login}',
+          bare: picture == null,
+          height: height,
+          top:
+              d.safeTop(context) +
+              (d.isTv || BarBack.maybeOf(context) != null ? 0 : 56),
+          centred: compact,
+          words: words,
+          actions: actions,
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            d.pageInsets.left,
-            0,
-            d.pageInsets.right,
-            12,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              TwitchAvatar(channel: c, size: avatar, live: live != null),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            c.displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.headlineMedium,
-                          ),
-                        ),
-                        if (live != null) ...[
-                          const SizedBox(width: 8),
-                          const LiveBadge(),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      status,
-                      key: const ValueKey('twitch-channel-status'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-          child: FocusTraversalGroup(
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                if (live != null)
-                  KButton(
-                    key: const ValueKey('twitch-watch-live'),
-                    focusNode: _watchFocus,
-                    primary: true,
-                    autofocus: true,
-                    icon: Icons.play_arrow_rounded,
-                    label: l.twitchWatchLive,
-                    onPressed: () =>
-                        playTwitch(context, TwitchPlayTarget.live(c.login)),
-                  ),
-                KButton(
-                  key: const ValueKey('twitch-channel-favorite'),
-                  focusNode: _favoriteFocus,
-                  autofocus: live == null,
-                  icon: fav ? Icons.star_rounded : Icons.star_outline_rounded,
-                  // TWI-033: the label says it is Kinolune's, not Twitch's.
-                  label: fav
-                      ? l.twitchInKinoluneFavorites
-                      : l.twitchAddFavorite,
-                  onPressed: () => twitch.toggleFavorite(c),
-                ),
-                // TWI-033: follow on Twitch (signed in only, ADR-0177).
-                if (twitch.account != null) TwitchFollowButton(channel: c),
-                // TWI-009: the favourite's "X is live" bell.
-                if (fav)
-                  KButton(
-                    key: const ValueKey('twitch-channel-notify'),
-                    icon: twitch.notifyOf(c.login)
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_off_outlined,
-                    label: twitch.notifyOf(c.login)
-                        ? l.twitchLiveNotifyOn
-                        : l.twitchLiveNotifyOff,
-                    onPressed: () =>
-                        twitch.setNotify(c.login, !twitch.notifyOf(c.login)),
-                  ),
-                // TWI-019: the favourite's record rule (full builds).
-                if (AppFlavor.twitchArchive &&
-                    fav &&
-                    c.userId != null &&
-                    services.visibleArchive != null)
-                  KButton(
-                    key: const ValueKey('twitch-channel-record'),
-                    icon: Icons.radio_button_checked,
-                    label: l.twitchRuleButton,
-                    onPressed: () => openTwitchRecordRule(
-                      context,
-                      userId: c.userId!,
-                      displayName: c.displayName,
-                      categories: [
-                        for (final g in data.categories) (g.id, g.name),
-                      ],
-                    ),
-                  ),
-                // TWI-035: record the broadcast on air (full builds).
-                if (AppFlavor.twitchArchive &&
-                    live != null &&
-                    services.visibleArchive != null)
-                  TwitchRecordLiveButton(
-                    login: c.login,
-                    userId: c.userId,
-                    onDark: false,
-                  ),
-                // TWI-012: the read-only chat works without a login.
-                KButton(
-                  key: const ValueKey('twitch-open-chat'),
-                  icon: Icons.chat_bubble_outline,
-                  label: l.twitchChatOpen,
-                  onPressed: () => openTwitchChat(context, c.login),
-                ),
-                KButton(
-                  key: const ValueKey('twitch-open-on-twitch'),
-                  icon: Icons.open_in_new,
-                  label: l.twitchOpenOnTwitch,
-                  onPressed: () => showOpenOnTwitch(context, c.url),
-                ),
-              ],
-            ),
-          ),
-        ),
-        SizedBox(height: d.isTv ? 14 : 18),
+        SizedBox(height: d.isTv ? 10 : 14),
         if (data.loaded && !page.online)
-          TwitchInfoCard(
-            icon: Icons.cloud_off_outlined,
+          StreamNote(
+            icon: Icons.cloud_off_rounded,
             text: l.twitchCachedData,
+            bottom: 16,
           ),
-        ChannelPills(
+        ChipRow(
           children: [
             LiquidTabs(
               children: [
@@ -432,83 +393,144 @@ class _TwitchCategoryScreenState extends State<TwitchCategoryScreen> {
     final l = context.l10n;
     final services = Services.of(context);
     final now = services.clock();
-    return Scaffold(
-      key: ValueKey('twitch-category-page-${widget.category.id}'),
-      body: NotificationListener<ScrollNotification>(
-        onNotification: _scrollEnd.onScroll,
-        child: FutureBuilder<List<TwitchVideo>>(
-          future: _vods,
-          builder: (context, snap) {
-            final vods = snap.data ?? const <TwitchVideo>[];
-            return ListView(
-              padding: EdgeInsets.only(bottom: d.bottomOf(context) + 24),
-              children: [
-                PageTitle(
-                  widget.category.name,
-                  trailing: KButton(
-                    icon: Icons.open_in_new,
-                    label: l.twitchOpenOnTwitch,
-                    onPressed: () =>
-                        showOpenOnTwitch(context, widget.category.url),
+    final c = widget.category;
+    return NotificationListener<ScrollNotification>(
+      key: ValueKey('twitch-category-page-${c.id}'),
+      onNotification: _scrollEnd.onScroll,
+      child: FutureBuilder<List<TwitchVideo>>(
+        future: _vods,
+        builder: (context, snap) {
+          final vods = snap.data ?? const <TwitchVideo>[];
+          return StreamPage(
+            title: c.name,
+            // The cover is the lamp of the page.
+            poster: twitchCover(c),
+            header: _CategoryHead(category: c),
+            children: [
+              TwitchCategoryStreams(category: c, scrollEnd: _scrollEnd),
+              // The favourites' VODs with this game (TWI-008), after the
+              // live streams and only when there are some.
+              if (vods.isNotEmpty) ...[
+                SizedBox(height: d.rowGap),
+                TwitchRowTitle(l.twitchCategoryVodsTitle),
+                channelGrid(
+                  context,
+                  vods.length,
+                  extra: 8,
+                  (i) => TwitchVodCard(
+                    key: ValueKey('twitch-category-vod-${vods[i].id}'),
+                    video: vods[i],
+                    width: double.infinity,
+                    now: now,
+                    // TWI-027: the part of the playthrough of this game.
+                    onTap: () =>
+                        playTwitchVideo(context, vods[i], gameId: c.id),
                   ),
                 ),
-                if (Navigator.of(context).canPop() && !d.isTv)
-                  Padding(
-                    padding: EdgeInsets.only(left: d.pageInsets.left - 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const BackButtonIcon(),
-                        label: Text(l.commonBack),
-                      ),
-                    ),
-                  ),
-                TwitchCategoryStreams(
-                  category: widget.category,
-                  scrollEnd: _scrollEnd,
-                ),
-                // The favourites' VODs with this game (TWI-008), after the
-                // live streams and only when there are some.
-                if (vods.isNotEmpty) ...[
-                  SizedBox(height: d.rowGap),
-                  TwitchRowTitle(l.twitchCategoryVodsTitle),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      d.pageInsets.left,
-                      0,
-                      d.pageInsets.right,
-                      12,
-                    ),
-                    child: Text(
-                      l.twitchCategoryVodsHint,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                  channelGrid(
-                    context,
-                    vods.length,
-                    extra: 8,
-                    (i) => TwitchVodCard(
-                      key: ValueKey('twitch-category-vod-${vods[i].id}'),
-                      video: vods[i],
-                      width: double.infinity,
-                      now: now,
-                      // TWI-027: the part of the playthrough of this game.
-                      onTap: () => playTwitchVideo(
-                        context,
-                        vods[i],
-                        gameId: widget.category.id,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                const TwitchAttribution(),
               ],
-            );
-          },
-        ),
+              const SizedBox(height: 16),
+              const TwitchAttribution(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The cover of the category, its name and «•••».
+class _CategoryHead extends StatelessWidget {
+  const _CategoryHead({required this.category});
+
+  final TwitchCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    final width = d.isTv ? 92.0 : (d.isPhone ? 96.0 : 128.0);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        d.pageInsets.left,
+        d.safeTop(context) +
+            (d.isTv || BarBack.maybeOf(context) != null ? 8 : 64),
+        d.pageInsets.right,
+        d.isTv ? 16 : 22,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(d.cardRadius),
+              boxShadow: [
+                BoxShadow(
+                  color: KColors.sunken.withValues(alpha: .4),
+                  blurRadius: 30,
+                  offset: const Offset(0, 12),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(d.cardRadius),
+              child: SizedBox(
+                width: width,
+                height: width * 4 / 3,
+                child: ExcludeSemantics(
+                  child: Artwork(
+                    url: twitchCover(category),
+                    seed: 'category-${category.id}',
+                    style: ArtStyle.poster,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: d.isPhone ? 16 : 24),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.twitchCategoryKind,
+                  style: theme.bodyMedium?.copyWith(color: textOnHero),
+                ),
+                const SizedBox(height: 4),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    category.name,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: heroTitleStyle(context, scale: .78),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          DetailMoreButton(
+            key: const ValueKey('twitch-category-more'),
+            title: category.name,
+            sections: () => [
+              DetailMenuSection([
+                DetailMenuEntry(
+                  key: const ValueKey('twitch-open-on-twitch'),
+                  icon: Icons.open_in_new_rounded,
+                  label: l.twitchOpenOnTwitch,
+                  onPick: () => showOpenOnTwitch(context, category.url),
+                ),
+                DetailMenuEntry(
+                  key: const ValueKey('twitch-category-copy-link'),
+                  icon: Icons.link_rounded,
+                  label: l.twitchCopyLink,
+                  onPick: () => copyLink(context, category.url),
+                ),
+              ]),
+            ],
+          ),
+        ],
       ),
     );
   }

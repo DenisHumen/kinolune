@@ -14,15 +14,20 @@
 //   <name>".
 // The section is called "Streams", never after Twitch; Twitch is credited
 // in text at the bottom (brand guidelines, research 06 §1.5).
-// On a computer and a tablet the followed channels sit in a side rail on
-// the left (TWI-047, twitch/twitch_followed_rail.dart); on a phone they
-// are a fifth tab, "Followed".
+// On a computer and a tablet the followed channels float on the left as a
+// piece of glass with their pictures (TWI-047, twitch_followed_rail.dart);
+// on a phone they are one of the lists of «Channels».
+//
+// DSN-054: Home opens with the frame of one stream across the page, its
+// lamp; the card under the pointer or the remote takes its place there. The
+// tabs and the tools of the section stand on glass over it, in the same place
+// on every tab.
 
 import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_player/pa_player.dart' show MinTapTarget;
+import 'package:pa_design/pa_design.dart' show PaCrescent, PaMotion;
 
 import '../flavor.dart';
 import '../l10n/l10n.dart';
@@ -35,27 +40,21 @@ import '../twitch/twitch_service.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
+import '../widgets/k_panel.dart';
 import '../widgets/liquid_tabs.dart';
 import '../widgets/named_field.dart';
-import '../widgets/k_panel.dart';
+import '../widgets/thing_row.dart';
+import 'detail_actions.dart';
+import 'twitch/stream_parts.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
-import 'twitch/twitch_channel_screen.dart';
 import 'twitch/twitch_downloads_screen.dart';
 import 'twitch/twitch_followed_rail.dart';
 import 'twitch/twitch_multiview_screen.dart';
 import 'twitch/twitch_play.dart';
 import 'twitch/twitch_widgets.dart';
 
-enum TwitchTab {
-  home,
-  browse,
-  channels,
-  search,
-
-  /// The followed rail as a tab: phones only (TWI-047).
-  followed,
-}
+enum TwitchTab { home, browse, channels, search }
 
 class TwitchScreen extends StatefulWidget {
   const TwitchScreen({
@@ -200,36 +199,43 @@ class _TwitchScreenState extends State<TwitchScreen> {
 
   /// The rail of follows (or favourites without a sign-in): the list Home
   /// already loaded, live data seeded from Home and kept by LiveStats.
-  Widget _rail(
-    TwitchService twitch,
-    TwitchRailMode mode, {
-    bool forceCollapsed = false,
-  }) => FutureBuilder<TwitchHome>(
-    future: _home,
-    builder: (context, snap) {
-      final home = snap.data ?? _lastHome;
-      final followed = twitch.followedChannels;
-      final following = followed != null && followed.isNotEmpty;
-      final channels = following
-          ? followed
-          : [for (final f in twitch.favorites) twitch.channelOf(f.login)];
-      if (channels.isEmpty && mode == TwitchRailMode.side) {
-        return const SizedBox.shrink();
-      }
-      return TwitchFollowedRail(
-        channels: channels,
-        following: following,
-        mode: mode,
-        forceCollapsed: forceCollapsed,
-        liveKnown: home?.liveKnown ?? false,
-        seeds: {
-          for (final e in home?.favorites ?? const <TwitchFavoriteEntry>[])
-            e.channel.login: ?e.live,
-          for (final s in home?.live ?? const <TwitchStream>[]) s.login: s,
+  Widget _rail(TwitchService twitch, {bool forceCollapsed = false}) =>
+      FutureBuilder<TwitchHome>(
+        future: _home,
+        builder: (context, snap) {
+          final home = snap.data ?? _lastHome;
+          final followed = twitch.followedChannels;
+          final following = followed != null && followed.isNotEmpty;
+          return TwitchFollowedRail(
+            channels: _people(twitch),
+            following: following,
+            forceCollapsed: forceCollapsed,
+            liveKnown: home?.liveKnown ?? false,
+            onWidth: (w) {
+              if (mounted && w != _dock) setState(() => _dock = w);
+            },
+            seeds: {
+              for (final e in home?.favorites ?? const <TwitchFavoriteEntry>[])
+                e.channel.login: ?e.live,
+              for (final s in home?.live ?? const <TwitchStream>[]) s.login: s,
+            },
+          );
         },
       );
-    },
-  );
+
+  /// Who is on the rail: the followed channels, else the favourites.
+  static List<TwitchChannel> _people(TwitchService twitch) {
+    final followed = twitch.followedChannels;
+    return followed != null && followed.isNotEmpty
+        ? followed
+        : [for (final f in twitch.favorites) twitch.channelOf(f.login)];
+  }
+
+  /// How wide the rail is now.
+  double _dock = twitchRailCollapsedWidth;
+
+  /// Between the rail and the page.
+  static const _dockGap = 16.0;
 
   @override
   Widget build(BuildContext context) {
@@ -237,31 +243,45 @@ class _TwitchScreenState extends State<TwitchScreen> {
     final l = context.l10n;
     final twitch = _twitch!;
     final screen = MediaQuery.sizeOf(context);
-    final beside = railBeside(d, screen);
+    final beside = railBeside(d, screen) && _people(twitch).isNotEmpty;
     final content = NotificationListener<ScrollNotification>(
       onNotification: _scrollEnd.onScroll,
-      child: _slivers(context, d, l, twitch, railTab: !beside && !d.isTv),
+      child: _slivers(context, d, l, twitch),
     );
     if (!beside) return content;
+    final room = _dock + _dockGap;
     // Tab goes through the rail, then the section: a tall rail beside a
     // short title row would otherwise fall out of the reading order.
     return FocusTraversalGroup(
       policy: OrderedTraversalPolicy(),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          FocusTraversalOrder(
-            order: const NumericFocusOrder(1),
-            child: _rail(
-              twitch,
-              TwitchRailMode.side,
-              forceCollapsed: screen.width < railCollapseBelow,
-            ),
-          ),
-          Expanded(
+          AnimatedPadding(
+            duration: PaMotion.of(context).duration(twitchRailMove),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsetsDirectional.only(start: room),
             child: FocusTraversalOrder(
               order: const NumericFocusOrder(2),
-              child: FocusTraversalGroup(child: content),
+              child: FocusTraversalGroup(
+                child: DockInset(start: room, child: content),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            start: d.pageInsets.left,
+            top: d.safeTop(context),
+            bottom: d.bottomOf(context) + 20,
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              widthFactor: 1,
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: _rail(
+                  twitch,
+                  forceCollapsed: screen.width < railCollapseBelow,
+                ),
+              ),
             ),
           ),
         ],
@@ -273,118 +293,49 @@ class _TwitchScreenState extends State<TwitchScreen> {
     BuildContext context,
     KDensity d,
     AppLocalizations l,
-    TwitchService twitch, {
-    required bool railTab,
-  }) {
-    // A phone turned into a tablet: the rail is beside, not a tab.
-    final shown = !railTab && _tab == TwitchTab.followed
-        ? TwitchTab.home
-        : _tab;
+    TwitchService twitch,
+  ) {
+    void search() => _select(TwitchTab.search);
+    final header = _Header(tab: _tab, twitch: twitch, onTab: _select);
     return CustomScrollView(
       clipBehavior: Clip.none,
       slivers: [
         SliverToBoxAdapter(
-          child: PageTitle(
-            l.navTwitch,
-            trailing:
-                AppFlavor.twitchArchive &&
-                    Services.of(context).twitchDownloads != null
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        key: const ValueKey('twitch-downloads'),
-                        tooltip: l.twitchDownloads,
-                        icon: const Icon(Icons.download_rounded),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const TwitchDownloadsScreen(),
-                          ),
-                        ),
-                      ),
-                      // TWI-019: recordings and saved files.
-                      if (Services.of(context).visibleArchive != null)
-                        IconButton(
-                          key: const ValueKey('twitch-archive'),
-                          tooltip: l.twitchArchiveTitle,
-                          icon: const Icon(Icons.video_library_outlined),
-                          onPressed: () => openTwitchArchive(context),
-                        ),
-                      _AccountButton(twitch),
-                    ],
-                  )
-                : _AccountButton(twitch),
-          ),
+          child: _tab != TwitchTab.home
+              ? header
+              : FutureBuilder<TwitchHome>(
+                  future: _home,
+                  builder: (context, snap) {
+                    final home = snap.data ?? _lastHome;
+                    if (home == null) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [header, const StreamShapes(lead: true)],
+                      );
+                    }
+                    return _HomePage(
+                      home: home,
+                      header: header,
+                      onSearch: search,
+                    );
+                  },
+                ),
         ),
         SliverToBoxAdapter(
-          child: _Pills(
-            children: [
-              LiquidTabs(
-                children: [
-                  for (final (tab, label) in [
-                    (TwitchTab.home, l.twitchTabHome),
-                    if (railTab)
-                      (
-                        TwitchTab.followed,
-                        twitch.followedChannels?.isNotEmpty ?? false
-                            ? l.twitchFollowing
-                            : l.twitchFavorites,
-                      ),
-                    (TwitchTab.browse, l.twitchTabBrowse),
-                    (TwitchTab.channels, l.twitchTabChannels),
-                    (TwitchTab.search, l.twitchTabSearch),
-                  ])
-                    LiquidTab(
-                      key: ValueKey('twitch-tab-${tab.name}'),
-                      label: label,
-                      selected: shown == tab,
-                      onTap: () => _select(tab),
-                    ),
-                ],
-              ),
-            ],
-          ),
+          child: switch (_tab) {
+            TwitchTab.home => const SizedBox.shrink(),
+            TwitchTab.browse => TwitchBrowseTab(
+              key: ValueKey<int>(_visit),
+              twitch: twitch,
+              scrollEnd: _scrollEnd,
+            ),
+            TwitchTab.channels => _ChannelsTab(
+              twitch: twitch,
+              onSearch: search,
+            ),
+            TwitchTab.search => _SearchTab(twitch: twitch),
+          },
         ),
-        ...switch (shown) {
-          TwitchTab.home => [
-            SliverToBoxAdapter(
-              child: FutureBuilder<TwitchHome>(
-                future: _home,
-                builder: (context, snap) {
-                  final home = snap.data ?? _lastHome;
-                  if (home == null) {
-                    return const Padding(
-                      padding: EdgeInsets.all(48),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  return _HomeRows(
-                    home: home,
-                    onSearch: () => setState(() => _tab = TwitchTab.search),
-                  );
-                },
-              ),
-            ),
-          ],
-          TwitchTab.browse => [
-            SliverToBoxAdapter(
-              child: TwitchBrowseTab(
-                key: ValueKey<int>(_visit),
-                twitch: twitch,
-                scrollEnd: _scrollEnd,
-              ),
-            ),
-          ],
-          TwitchTab.channels => [
-            SliverToBoxAdapter(child: _ChannelsTab(twitch: twitch)),
-          ],
-          TwitchTab.search => [
-            SliverToBoxAdapter(child: _SearchTab(twitch: twitch)),
-          ],
-          TwitchTab.followed => [
-            SliverToBoxAdapter(child: _rail(twitch, TwitchRailMode.tab)),
-          ],
-        },
         const SliverToBoxAdapter(child: TwitchAttribution()),
         SliverToBoxAdapter(child: SizedBox(height: d.bottomOf(context) + 90)),
       ],
@@ -392,30 +343,89 @@ class _TwitchScreenState extends State<TwitchScreen> {
   }
 }
 
-class _Pills extends StatelessWidget {
-  const _Pills({required this.children});
+/// The tabs of the section and, at the end, its tools: search, what was
+/// saved, the account. The bar above says «Streams» already, so the page has
+/// no title of its own; screen readers hear it here.
+class _Header extends StatelessWidget {
+  const _Header({required this.tab, required this.twitch, required this.onTab});
 
-  final List<Widget> children;
+  final TwitchTab tab;
+  final TwitchService twitch;
+  final ValueChanged<TwitchTab> onTab;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      child: FocusTraversalGroup(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsets.only(
-            left: d.pageInsets.left,
-            right: d.pageInsets.right,
+    final l = context.l10n;
+    final services = Services.of(context);
+    final tools = <Widget>[
+      DetailRoundButton(
+        key: const ValueKey('twitch-tab-search'),
+        icon: Icons.search_rounded,
+        label: l.twitchTabSearch,
+        selected: tab == TwitchTab.search,
+        onPressed: () => onTab(TwitchTab.search),
+      ),
+      if (AppFlavor.twitchArchive &&
+          services.twitchDownloads != null &&
+          !d.isCompact(context)) ...[
+        DetailRoundButton(
+          key: const ValueKey('twitch-downloads'),
+          icon: Icons.download_rounded,
+          label: l.twitchDownloads,
+          onPressed: () => openTwitchDownloads(context),
+        ),
+        // TWI-019: recordings and saved files.
+        if (services.visibleArchive != null)
+          DetailRoundButton(
+            key: const ValueKey('twitch-archive'),
+            icon: Icons.video_library_outlined,
+            label: l.twitchArchiveTitle,
+            onPressed: () => openTwitchArchive(context),
           ),
+      ],
+      if (_AccountButton.shown(context, twitch)) _AccountButton(twitch),
+    ];
+    return Semantics(
+      header: true,
+      label: l.navTwitch,
+      explicitChildNodes: true,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          0,
+          d.safeTop(context),
+          d.pageInsets.right,
+          d.isTv ? 14 : 18,
+        ),
+        child: FocusTraversalGroup(
           child: Row(
             children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                children[i],
-              ],
+              // Large text on a narrow phone: the tabs scroll, the tools
+              // stay.
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  padding: EdgeInsets.only(left: d.pageInsets.left),
+                  child: LiquidTabs(
+                    children: [
+                      for (final (t, label) in [
+                        (TwitchTab.home, l.twitchTabHome),
+                        (TwitchTab.browse, l.twitchTabBrowse),
+                        (TwitchTab.channels, l.twitchTabChannels),
+                      ])
+                        LiquidTab(
+                          key: ValueKey('twitch-tab-${t.name}'),
+                          label: label,
+                          selected: tab == t,
+                          onTap: () => onTab(t),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              GlassGroup(children: tools),
             ],
           ),
         ),
@@ -424,133 +434,207 @@ class _Pills extends StatelessWidget {
   }
 }
 
-/// Sign-in button, or the account with "Sign out".
+/// The account of the section: the picture of who is signed in, or a plain
+/// sign. Its menu has the account, and on a phone what the header has no room
+/// for (what was saved).
 class _AccountButton extends StatelessWidget {
   const _AccountButton(this.twitch);
 
   final TwitchService twitch;
 
+  static bool shown(BuildContext context, TwitchService twitch) =>
+      twitch.account != null || twitch.canSignIn || _saved(context);
+
+  /// The saved streams are in this menu.
+  static bool _saved(BuildContext context) =>
+      AppFlavor.twitchArchive &&
+      KDensity.of(context).isCompact(context) &&
+      Services.of(context).twitchDownloads != null;
+
+  Future<void> _menu(BuildContext context) {
+    final l = context.l10n;
+    final account = twitch.account;
+    return showDetailMenu(
+      context,
+      label: account == null ? l.navTwitch : l.twitchSignedInAs(account.login),
+      anchor: boxOf(context),
+      sections: [
+        if (_saved(context))
+          DetailMenuSection([
+            DetailMenuEntry(
+              key: const ValueKey('twitch-downloads'),
+              icon: Icons.download_rounded,
+              label: l.twitchDownloads,
+              onPick: () => openTwitchDownloads(context),
+            ),
+            if (Services.of(context).visibleArchive != null)
+              DetailMenuEntry(
+                key: const ValueKey('twitch-archive'),
+                icon: Icons.video_library_outlined,
+                label: l.twitchArchiveTitle,
+                onPick: () => openTwitchArchive(context),
+              ),
+          ]),
+        DetailMenuSection(title: account == null ? null : twitch.accountName, [
+          if (account != null) ...[
+            // TWI-032: a new avatar or name on Twitch shows up now.
+            DetailMenuEntry(
+              key: const ValueKey('twitch-account-refresh'),
+              icon: Icons.refresh_rounded,
+              label: l.twitchAccountRefresh,
+              onPick: () => unawaited(twitch.refreshAccount(force: true)),
+            ),
+            DetailMenuEntry(
+              key: const ValueKey('twitch-sign-out'),
+              icon: Icons.logout_rounded,
+              label: l.twitchSignOut,
+              onPick: () => unawaited(twitch.signOut()),
+            ),
+          ] else if (twitch.canSignIn)
+            DetailMenuEntry(
+              key: const ValueKey('twitch-menu-sign-in'),
+              icon: Icons.login_rounded,
+              label: l.twitchSignIn,
+              onPick: () => showTwitchSignIn(context),
+            ),
+        ]),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final account = twitch.account;
-    if (account != null) {
-      // UI-021: 48×48 to touch although the row is drawn smaller.
-      return MinTapTarget(
-        enabled: KDensity.of(context).isPhone,
-        child: PopupMenuButton<void>(
-          key: const ValueKey('twitch-account'),
-          tooltip: l.twitchSignedInAs(account.login),
-          itemBuilder: (_) => [
-            // TWI-032: a new avatar or name on Twitch shows up now.
-            PopupMenuItem(
-              onTap: () => unawaited(twitch.refreshAccount(force: true)),
-              child: Text(l.twitchAccountRefresh),
-            ),
-            PopupMenuItem(
-              onTap: () => unawaited(twitch.signOut()),
-              child: Text(l.twitchSignOut),
-            ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TwitchAccountAvatar(
-                  login: account.login,
-                  name: twitch.accountName ?? account.login,
-                  url: twitch.accountProfile?.avatarUrl,
-                ),
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(
-                    twitch.accountName ?? account.login,
-                    key: const ValueKey('twitch-account-name'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    if (account == null && !_saved(context)) {
+      return DetailRoundButton(
+        key: const ValueKey('twitch-sign-in-button'),
+        icon: Icons.login_rounded,
+        label: l.twitchSignIn,
+        onPressed: () => showTwitchSignIn(context),
       );
     }
-    if (!twitch.canSignIn) return const SizedBox.shrink();
-    return KButton(
-      key: const ValueKey('twitch-sign-in-button'),
-      label: l.twitchSignIn,
-      icon: Icons.login,
-      onPressed: () => showTwitchSignIn(context),
+    final name = twitch.accountName ?? account?.login;
+    return Builder(
+      builder: (context) => DetailRoundButton(
+        key: const ValueKey('twitch-account'),
+        icon: Icons.person_outline_rounded,
+        label: account == null
+            ? l.detailMenuMore
+            : l.twitchSignedInAs(account.login),
+        picture: account == null
+            ? null
+            : TwitchAccountAvatar(
+                login: account.login,
+                name: name!,
+                url: twitch.accountProfile?.avatarUrl,
+                size: KDensity.of(context).isTv ? 30 : 32,
+              ),
+        onPressed: () => unawaited(_menu(context)),
+      ),
     );
   }
 }
 
 void _openChannel(BuildContext context, TwitchChannel channel) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TwitchChannelScreen(channel: channel),
-      ),
-    );
+    openTwitchChannel(context, channel);
 
 void _openCategory(BuildContext context, TwitchCategory category) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TwitchCategoryScreen(category: category),
-      ),
-    );
+    openTwitchCategory(context, category);
 
-class _HomeRows extends StatelessWidget {
-  const _HomeRows({required this.home, required this.onSearch});
+/// Home: the lead stream across the page, then the rows.
+class _HomePage extends StatefulWidget {
+  const _HomePage({
+    required this.home,
+    required this.header,
+    required this.onSearch,
+  });
 
   final TwitchHome home;
+  final Widget header;
   final VoidCallback onSearch;
+
+  @override
+  State<_HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<_HomePage> {
+  /// The stream whose card was looked at last; null: the most watched.
+  String? _lead;
+  final _debounce = Debouncer(const Duration(milliseconds: 200));
+
+  @override
+  void dispose() {
+    _debounce.dispose();
+    super.dispose();
+  }
+
+  TwitchStream? get _stream {
+    final live = widget.home.live;
+    return live.where((s) => s.login == _lead).firstOrNull ?? live.firstOrNull;
+  }
+
+  void _look(TwitchStream s, bool on) {
+    if (!on) return;
+    _debounce(() {
+      if (mounted && s.login != _lead) setState(() => _lead = s.login);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
+    final home = widget.home;
     final services = Services.of(context);
     final twitch = services.twitch;
     final now = services.clock();
+    final onSearch = widget.onSearch;
+    final lead = _stream;
     Widget gap(Widget child) => Padding(
       padding: EdgeInsets.only(bottom: d.rowGap),
       child: child,
     );
+    // The lead has its frame above already where nothing changes it.
+    final cards = [
+      for (final s in home.live)
+        if (!d.isCompact(context) ||
+            home.live.length == 1 ||
+            s.login != lead?.login)
+          s,
+    ];
+    final people = home.favorites.isEmpty
+        ? null
+        : gap(_FavoritesRow(entries: home.favorites, onAdd: onSearch));
+    // On a wide page the same people stand on the rail beside it.
+    final peopleFirst = !_TwitchScreenState.railBeside(
+      d,
+      MediaQuery.sizeOf(context),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!home.liveKnown)
-          TwitchInfoCard(
-            key: const ValueKey('twitch-sign-in-hint'),
-            icon: Icons.sensors_off_outlined,
-            text: twitch.canSignIn
-                ? l.twitchSignInNeeded
-                : l.twitchSignInUnavailable,
-            action: twitch.canSignIn
-                ? KButton(
-                    label: l.twitchSignIn,
-                    icon: Icons.login,
-                    onPressed: () => showTwitchSignIn(context),
-                  )
-                : null,
-          ),
-        if (home.live.isNotEmpty)
+        if (lead != null)
+          _LeadStream(stream: lead, live: home.live, header: widget.header)
+        else ...[
+          widget.header,
+          _NobodyLive(home: home, onSearch: onSearch),
+        ],
+        if (cards.isNotEmpty)
           gap(
             MediaRow(
               key: const ValueKey('twitch-row-live'),
               title: l.twitchLiveNow,
-              itemCount: home.live.length,
+              itemCount: cards.length,
               height: twitchRowHeight(d, MediaQuery.textScalerOf(context)),
               itemBuilder: (context, i) {
-                final s = home.live[i];
+                final s = cards[i];
                 return TwitchLiveCard(
                   key: ValueKey('twitch-live-${s.login}'),
                   stream: s,
                   channel: twitch.channelOf(s.login),
                   width: d.landscapeWidth,
+                  onHighlight: (on) => _look(s, on),
                   onTap: () =>
                       playTwitch(context, TwitchPlayTarget.live(s.login)),
                   // TWI-033: watch, channel, favourite, follow.
@@ -560,37 +644,18 @@ class _HomeRows extends StatelessWidget {
               },
             ),
           ),
-        // TWI-022: 2–4 of them at once on a desktop, a TV or a tablet.
-        if (home.live.length >= 2 &&
-            !multiviewIsPhone(
-              FormFactorScope.of(context),
-              MediaQuery.sizeOf(context),
-            ))
-          TwitchInfoCard(
-            key: const ValueKey('twitch-multiview-card'),
-            icon: Icons.grid_view,
-            text: l.twitchMultiviewCard,
-            action: KButton(
-              key: const ValueKey('twitch-multiview-open'),
-              label: l.twitchMultiviewOpen,
-              icon: Icons.grid_view,
-              onPressed: () => openTwitchMultiview(context, live: home.live),
-            ),
-          ),
-        if (home.favorites.isEmpty)
-          TwitchInfoCard(
+        if (peopleFirst) ?people,
+        if (home.favorites.isEmpty && lead != null)
+          StreamNote(
             key: const ValueKey('twitch-favorites-empty'),
-            icon: Icons.star_outline,
             text:
                 '${l.twitchFavoritesEmptyTitle}. ${l.twitchFavoritesEmptyMessage}',
             action: KButton(
               label: l.twitchTabSearch,
-              icon: Icons.search,
+              icon: Icons.search_rounded,
               onPressed: onSearch,
             ),
-          )
-        else
-          gap(_FavoritesRow(entries: home.favorites, onAdd: onSearch)),
+          ),
         if (home.continueVods.isNotEmpty)
           gap(
             _VodRow(
@@ -600,6 +665,7 @@ class _HomeRows extends StatelessWidget {
               now: now,
             ),
           ),
+        if (!peopleFirst) ?people,
         if (home.newVods.isNotEmpty)
           gap(
             _VodRow(
@@ -609,34 +675,6 @@ class _HomeRows extends StatelessWidget {
               now: now,
             ),
           ),
-        // Downloads and recordings: full builds only (ADR-0011 §5).
-        // ADR-0071: not at all for a kid profile (the recordings exist,
-        // they are only hidden).
-        if (AppFlavor.twitchArchive &&
-            (Services.of(context).twitchArchive == null ||
-                Services.of(context).visibleArchive != null)) ...[
-          TwitchRowTitle(l.twitchDownloaded),
-          // TWI-019: the library of recordings and downloads once the
-          // queue is open (signed in, the remote config allows it).
-          if (Services.of(context).visibleArchive != null)
-            TwitchInfoCard(
-              key: const ValueKey('twitch-archive-card'),
-              icon: Icons.video_library_outlined,
-              text: l.twitchArchiveCard,
-              action: KButton(
-                key: const ValueKey('twitch-archive-open'),
-                icon: Icons.video_library_outlined,
-                label: l.twitchArchiveOpen,
-                onPressed: () => openTwitchArchive(context),
-              ),
-            )
-          else
-            TwitchInfoCard(
-              key: const ValueKey('twitch-downloads-later'),
-              icon: Icons.download_outlined,
-              text: l.twitchDownloadedLater,
-            ),
-        ],
         if (home.soon.isNotEmpty)
           gap(
             MediaRow(
@@ -653,6 +691,38 @@ class _HomeRows extends StatelessWidget {
               ),
             ),
           ),
+        // Downloads and recordings: full builds only (ADR-0011 §5).
+        // ADR-0071: not at all for a kid profile (the recordings exist,
+        // they are only hidden).
+        if (AppFlavor.twitchArchive &&
+            (services.twitchArchive == null ||
+                services.visibleArchive != null)) ...[
+          TwitchRowTitle(l.twitchDownloaded),
+          // TWI-019: the library of recordings and downloads once the
+          // queue is open (signed in, the remote config allows it).
+          if (services.visibleArchive != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left - 12,
+                0,
+                d.pageInsets.right - 12,
+                d.rowGap,
+              ),
+              child: ThingRow(
+                key: const ValueKey('twitch-archive-open'),
+                picture: const ThingPicture(icon: Icons.video_library_outlined),
+                title: l.twitchArchiveTitle,
+                detail: l.twitchArchiveCard,
+                trailing: const RowChevron(),
+                onTap: () => openTwitchArchive(context),
+              ),
+            )
+          else
+            StreamNote(
+              key: const ValueKey('twitch-downloads-later'),
+              text: l.twitchDownloadedLater,
+            ),
+        ],
         if (home.categories.isNotEmpty) ...[
           TwitchRowTitle(l.twitchCategories),
           gap(
@@ -667,7 +737,6 @@ class _HomeRows extends StatelessWidget {
                       FilterPill(
                         key: ValueKey('twitch-category-${c.category.id}'),
                         label: '${c.category.name} · ${c.count}',
-                        icon: Icons.sports_esports_outlined,
                         selected: false,
                         onTap: () => _openCategory(context, c.category),
                       ),
@@ -678,6 +747,164 @@ class _HomeRows extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// The stream that lights Home: its frame, who and what, «Watch».
+class _LeadStream extends StatelessWidget {
+  const _LeadStream({
+    required this.stream,
+    required this.live,
+    required this.header,
+  });
+
+  final TwitchStream stream;
+  final List<TwitchStream> live;
+  final Widget header;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final twitch = Services.of(context).twitch;
+    final screen = MediaQuery.sizeOf(context);
+    final compact = d.isCompact(context);
+    final fav = twitch.isFavorite(stream.login);
+    final channel = twitchChannelOfStream(twitch, stream);
+    void watch() => playTwitch(context, TwitchPlayTarget.live(stream.login));
+    // TWI-022: 2–4 of them at once on a desktop, a TV or a tablet.
+    final several =
+        live.length >= 2 &&
+        !multiviewIsPhone(FormFactorScope.of(context), screen);
+    final height = d.isTv
+        ? screen.height * .74
+        : compact
+        ? (screen.height * .62).clamp(400.0, 580.0)
+        : (screen.height * .68).clamp(420.0, 860.0);
+    return Stack(
+      children: [
+        StreamHero(
+          key: const ValueKey('twitch-lead'),
+          picture: stream.preview(1920, 1080),
+          seed: 'live-${stream.login}',
+          height: height,
+          top: d.safeTop(context) + 72,
+          onTap: watch,
+          words: AnimatedSwitcher(
+            duration: PaMotion.of(context).fast,
+            layoutBuilder: (now, before) => Stack(
+              alignment: AlignmentDirectional.bottomStart,
+              children: [...before, ?now],
+            ),
+            child: StreamWords(
+              key: ValueKey(stream.login),
+              channel: channel,
+              stream: stream,
+            ),
+          ),
+          actions: DetailActionRow(
+            primary: KButton(
+              key: const ValueKey('twitch-lead-watch'),
+              primary: true,
+              lens: true,
+              expand: compact,
+              icon: Icons.play_arrow_rounded,
+              label: l.twitchWatchLive,
+              onPressed: watch,
+            ),
+            round: [
+              DetailRoundButton(
+                key: const ValueKey('twitch-lead-channel'),
+                icon: Icons.person_outline_rounded,
+                label: l.twitchStreamOpenChannel,
+                onPressed: () => _openChannel(context, channel),
+              ),
+              DetailRoundButton(
+                key: const ValueKey('twitch-lead-favorite'),
+                icon: Icons.star_outline_rounded,
+                selectedIcon: Icons.star_rounded,
+                selected: fav,
+                label: fav ? l.twitchRemoveFavorite : l.twitchAddFavorite,
+                onPressed: () => twitch.toggleFavorite(channel),
+              ),
+              if (several)
+                DetailRoundButton(
+                  key: const ValueKey('twitch-multiview-open'),
+                  icon: Icons.grid_view_rounded,
+                  label: l.twitchMultiviewOpen,
+                  onPressed: () => openTwitchMultiview(context, live: live),
+                ),
+            ],
+          ),
+        ),
+        header,
+      ],
+    );
+  }
+}
+
+/// Nobody is on air, or nobody can be asked: the moon waits, one sentence
+/// and one thing to do.
+class _NobodyLive extends StatelessWidget {
+  const _NobodyLive({required this.home, required this.onSearch});
+
+  final TwitchHome home;
+  final VoidCallback onSearch;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final twitch = Services.of(context).twitch;
+    final nobody = home.favorites.isEmpty;
+    final String title;
+    final String message;
+    final Widget? action;
+    if (!home.liveKnown) {
+      title = l.twitchLiveNow;
+      message = twitch.canSignIn
+          ? l.twitchSignInNeeded
+          : l.twitchSignInUnavailable;
+      action = twitch.canSignIn
+          ? KButton(
+              key: const ValueKey('twitch-home-sign-in'),
+              label: l.twitchSignIn,
+              icon: Icons.login_rounded,
+              primary: true,
+              onPressed: () => showTwitchSignIn(context),
+            )
+          : null;
+    } else if (nobody) {
+      title = l.twitchFavoritesEmptyTitle;
+      message = l.twitchFavoritesEmptyMessage;
+      action = KButton(
+        label: l.twitchTabSearch,
+        icon: Icons.search_rounded,
+        primary: true,
+        onPressed: onSearch,
+      );
+    } else {
+      title = l.twitchNobodyLive;
+      message = l.twitchNobodyLiveHint;
+      action = null;
+    }
+    return Padding(
+      key: ValueKey(
+        !home.liveKnown
+            ? 'twitch-sign-in-hint'
+            : nobody
+            ? 'twitch-favorites-empty'
+            : 'twitch-nobody-live',
+      ),
+      padding: EdgeInsets.only(bottom: d.rowGap),
+      child: EmptyState(
+        icon: Icons.sensors_off_outlined,
+        picture: PaCrescent(size: d.isTv ? 96 : 120),
+        title: title,
+        message: message,
+        action: action,
+      ),
     );
   }
 }
@@ -714,7 +941,8 @@ class _VodRow extends StatelessWidget {
   }
 }
 
-/// Favourites as round avatars with the LIVE ring ("stories"), then "+".
+/// Favourites as round pictures: who is on air is bright and has the red
+/// dot, the others step back; then "+".
 class _FavoritesRow extends StatelessWidget {
   const _FavoritesRow({required this.entries, required this.onAdd});
 
@@ -727,6 +955,8 @@ class _FavoritesRow extends StatelessWidget {
     final l = context.l10n;
     final size = d.isTv ? 64.0 : (d.isPhone ? 64.0 : 76.0);
     final theme = Theme.of(context);
+    // Without anybody on air nobody steps back.
+    final someLive = entries.any((e) => e.isLive);
     Widget tile({
       required Key key,
       required Widget avatar,
@@ -778,9 +1008,13 @@ class _FavoritesRow extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: KColors.stroke, width: 2),
+                  color: KColors.overlay(.08),
                 ),
-                child: Icon(Icons.add, color: KColors.textSecondary),
+                child: Icon(
+                  Icons.add_rounded,
+                  size: size * .4,
+                  color: KColors.textPrimary,
+                ),
               ),
             ),
             label: l.twitchAddFavorite,
@@ -794,9 +1028,12 @@ class _FavoritesRow extends StatelessWidget {
             clipBehavior: Clip.none,
             alignment: Alignment.bottomCenter,
             children: [
-              TwitchAvatar(channel: e.channel, size: size, live: e.isLive),
-              if (e.isLive)
-                const Positioned(bottom: -4, child: LiveBadge(small: true)),
+              TwitchAvatar(
+                channel: e.channel,
+                size: size,
+                live: e.isLive,
+                dim: !e.isLive && someLive,
+              ),
               if (e.favorite.pinned)
                 Positioned(
                   top: 0,
@@ -890,22 +1127,44 @@ String _sortLabel(AppLocalizations l, TwitchFavoriteSort s) => switch (s) {
 };
 
 class _ChannelsTab extends StatefulWidget {
-  const _ChannelsTab({required this.twitch});
+  const _ChannelsTab({required this.twitch, required this.onSearch});
 
   final TwitchService twitch;
+  final VoidCallback onSearch;
 
   @override
   State<_ChannelsTab> createState() => _ChannelsTabState();
 }
 
 class _ChannelsTabState extends State<_ChannelsTab> {
-  bool _following = false;
+  /// Null until the user picked a list: the followed channels when there are
+  /// no favourites.
+  bool? _picked;
   Future<List<TwitchFavoriteEntry>>? _followed;
+  List<TwitchFavoriteEntry>? _last;
+
+  bool get _signedIn => widget.twitch.account != null;
+  bool get _following =>
+      _signedIn && (_picked ?? widget.twitch.favorites.isEmpty);
 
   void _loadFollowing() {
-    _followed = widget.twitch.following().catchError(
+    final list = widget.twitch.following().catchError(
       (_) => <TwitchFavoriteEntry>[],
     );
+    list.then((v) => _last = v);
+    _followed = list;
+  }
+
+  Future<void> _pickList(bool following) async {
+    if (following && !_signedIn) {
+      await showTwitchSignIn(context);
+      if (!_signedIn) return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _picked = following;
+      if (following) _loadFollowing();
+    });
   }
 
   @override
@@ -913,102 +1172,96 @@ class _ChannelsTabState extends State<_ChannelsTab> {
     final d = KDensity.of(context);
     final l = context.l10n;
     final twitch = widget.twitch;
-    final signedIn = twitch.account != null;
-    final following = _following && signedIn;
+    final following = _following;
+    if (following && _followed == null) _loadFollowing();
+    Future<void> reload(Future<void> change) async {
+      await change;
+      if (following && mounted) setState(_loadFollowing);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Pills(
+        ChipRow(
           children: [
-            LiquidTabs(
-              children: [
-                LiquidTab(
-                  key: const ValueKey('twitch-channels-favorites'),
+            ChoicePill<bool>(
+              key: const ValueKey('twitch-channels-list'),
+              name: l.twitchTabChannels,
+              value: following,
+              choices: [
+                (
+                  value: false,
                   label: l.twitchFavorites,
-                  icon: Icons.star_outline,
-                  selected: !following,
-                  onTap: () => setState(() => _following = false),
+                  key: const ValueKey('twitch-channels-favorites'),
                 ),
-                if (signedIn || twitch.canSignIn)
-                  LiquidTab(
-                    key: const ValueKey('twitch-channels-following'),
+                if (_signedIn || twitch.canSignIn)
+                  (
+                    value: true,
                     label: l.twitchFollowing,
-                    icon: Icons.people_outline,
-                    selected: following,
-                    onTap: () async {
-                      if (!signedIn) {
-                        await showTwitchSignIn(context);
-                        if (twitch.account == null) return;
-                      }
-                      setState(() {
-                        _following = true;
-                        _loadFollowing();
-                      });
-                    },
+                    key: const ValueKey('twitch-channels-following'),
                   ),
               ],
+              onPicked: _pickList,
             ),
-            LiquidTabs(
-              children: [
+            ChoicePill<TwitchFavoriteFilter>(
+              key: const ValueKey('twitch-filter'),
+              name: l.twitchFilterName,
+              value: twitch.filter,
+              choices: [
                 for (final (f, label) in [
                   (TwitchFavoriteFilter.all, l.twitchFilterAll),
                   (TwitchFavoriteFilter.live, l.twitchFilterLive),
                   (TwitchFavoriteFilter.offline, l.twitchFilterOffline),
                 ])
-                  LiquidTab(
-                    key: ValueKey('twitch-filter-${f.name}'),
+                  (
+                    value: f,
                     label: label,
-                    selected: twitch.filter == f,
-                    onTap: () async {
-                      await twitch.setFilter(f);
-                      if (following) setState(_loadFollowing);
-                    },
+                    key: ValueKey('twitch-filter-${f.name}'),
                   ),
               ],
+              onPicked: (f) => reload(twitch.setFilter(f)),
             ),
-            PopupMenuButton<TwitchFavoriteSort>(
+            ChoicePill<TwitchFavoriteSort>(
               key: const ValueKey('twitch-sort'),
-              tooltip: l.twitchSort,
-              initialValue: twitch.sort,
-              onSelected: (s) async {
-                await twitch.setSort(s);
-                if (following) setState(_loadFollowing);
-              },
-              itemBuilder: (_) => [
+              name: l.twitchSort,
+              icon: Icons.swap_vert_rounded,
+              value: twitch.sort,
+              choices: [
                 for (final s in TwitchFavoriteSort.values)
-                  PopupMenuItem(
-                    key: ValueKey('twitch-sort-${s.name}'),
+                  (
                     value: s,
-                    child: Text(_sortLabel(l, s)),
+                    label: _sortLabel(l, s),
+                    key: ValueKey('twitch-sort-${s.name}'),
                   ),
               ],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.sort, size: 18),
-                    const SizedBox(width: 4),
-                    Text(_sortLabel(l, twitch.sort)),
-                  ],
-                ),
-              ),
+              onPicked: (s) => reload(twitch.setSort(s)),
             ),
           ],
         ),
         if (following)
           FutureBuilder<List<TwitchFavoriteEntry>>(
             future: _followed,
-            builder: (context, snap) =>
-                _ChannelList(entries: snap.data ?? const [], favorites: false),
+            builder: (context, snap) {
+              final list = snap.data ?? _last;
+              return list == null
+                  ? const RowShapes()
+                  : _ChannelList(entries: list, favorites: false);
+            },
           )
         else if (twitch.favorites.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(vertical: d.rowGap),
             child: EmptyState(
-              icon: Icons.star_outline,
+              icon: Icons.star_outline_rounded,
+              picture: PaCrescent(size: d.isTv ? 96 : 120),
               title: l.twitchFavoritesEmptyTitle,
               message: l.twitchFavoritesEmptyMessage,
+              action: KButton(
+                label: l.twitchTabSearch,
+                icon: Icons.search_rounded,
+                primary: true,
+                onPressed: widget.onSearch,
+              ),
             ),
           )
         else
@@ -1025,23 +1278,61 @@ class _ChannelList extends StatelessWidget {
   final bool favorites;
 
   @override
-  Widget build(BuildContext context) => FocusTraversalGroup(
-    child: Column(
-      children: [
-        for (final e in entries)
-          ChannelTile(
-            key: ValueKey('twitch-channel-${e.channel.login}'),
-            channel: e.channel,
-            live: e.live,
-            pinned: favorites ? e.favorite.pinned : null,
-          ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (entries.isEmpty) {
+      return StreamNote(text: context.l10n.twitchChannelsNone);
+    }
+    final some = entries.any((e) => e.isLive);
+    return FocusTraversalGroup(
+      child: ChannelColumns(
+        children: [
+          for (final e in entries)
+            ChannelTile(
+              key: ValueKey('twitch-channel-${e.channel.login}'),
+              channel: e.channel,
+              live: e.live,
+              dim: some && !e.isLive,
+              showWatch: true,
+              pinned: favorites ? e.favorite.pinned : null,
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-/// A channel in a list: avatar with the LIVE ring, name, status, and the
-/// favourite (and pin) toggles.
+/// Rows of channels: one column, two where the page is wide.
+class ChannelColumns extends StatelessWidget {
+  const ChannelColumns({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final side = d.pageInsets.left - 12;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth < 980) return Column(children: children);
+          const gap = 28.0;
+          final width = (box.maxWidth - gap) / 2;
+          return Wrap(
+            spacing: gap,
+            children: [
+              for (final c in children) SizedBox(width: width, child: c),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A channel in a list: its picture (bright with the red dot on air), the
+/// name, what is on or when it was last; «Watch», the pin and the star stand
+/// beside the row.
 class ChannelTile extends StatelessWidget {
   const ChannelTile({
     super.key,
@@ -1050,6 +1341,7 @@ class ChannelTile extends StatelessWidget {
     this.pinned,
     this.onOpened,
     this.showWatch = false,
+    this.dim = false,
   });
 
   final TwitchChannel channel;
@@ -1062,14 +1354,16 @@ class ChannelTile extends StatelessWidget {
   /// query goes to the recent searches).
   final VoidCallback? onOpened;
 
-  /// A "Watch live" button while the channel is live (search, TWI-034).
+  /// A "Watch live" button while the channel is live (TWI-034).
   final bool showWatch;
+
+  /// Off air among others who are on.
+  final bool dim;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
-    final theme = Theme.of(context);
     final services = Services.of(context);
     final twitch = services.twitch;
     final fav = twitch.isFavorite(channel.login);
@@ -1077,94 +1371,58 @@ class ChannelTile extends StatelessWidget {
     final last = channel.lastLiveAt;
     final status = s != null
         ? [
-            l.twitchFilterLive,
-            ?s.gameName,
             compactCount(context, s.viewers),
+            ?s.gameName,
+            if (s.title.isNotEmpty) s.title,
           ].join(' · ')
         : channel.userId == null
         ? l.twitchNotResolved
         : last != null
         ? l.twitchLastLive(timeAgo(l, services.clock(), last))
         : l.twitchOffline;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: d.pageInsets.left - 8,
-        vertical: 2,
+    return ThingRow(
+      picture: TwitchAvatar(
+        channel: channel,
+        size: d.isTv ? 44 : 46,
+        live: s != null,
+        dim: dim,
       ),
-      child: KFocusable(
-        onActivate: () {
-          onOpened?.call();
-          _openChannel(context, channel);
-        },
-        light: false,
-        radius: 12,
-        semanticLabel: channel.displayName,
-        builder: (context, focused) => Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(
-            children: [
-              TwitchAvatar(
-                channel: channel,
-                size: d.isTv ? 44 : 48,
-                live: s != null,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Text(
-                        channel.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                    Text(
-                      status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: s != null ? KColors.live : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (showWatch && s != null)
-                IconButton(
-                  key: ValueKey('twitch-search-watch-${channel.login}'),
-                  tooltip: l.twitchWatchLive,
-                  onPressed: () {
-                    onOpened?.call();
-                    playTwitch(context, TwitchPlayTarget.live(channel.login));
-                  },
-                  icon: Icon(Icons.play_circle_fill, color: KColors.live),
-                ),
-              if (pinned != null)
-                IconButton(
-                  key: ValueKey('twitch-pin-${channel.login}'),
-                  tooltip: pinned! ? l.twitchUnpin : l.twitchPin,
-                  onPressed: () => twitch.setPinned(channel.login, !pinned!),
-                  icon: Icon(
-                    pinned! ? Icons.push_pin : Icons.push_pin_outlined,
-                    color: pinned! ? KColors.textPrimary : KColors.textTertiary,
-                  ),
-                ),
-              IconButton(
-                key: ValueKey('twitch-star-${channel.login}'),
-                tooltip: fav ? l.twitchRemoveFavorite : l.twitchAddFavorite,
-                onPressed: () => twitch.toggleFavorite(channel),
-                icon: Icon(
-                  fav ? Icons.star_rounded : Icons.star_outline_rounded,
-                  color: fav ? KColors.accent : KColors.textTertiary,
-                ),
-              ),
-            ],
+      title: channel.displayName,
+      detail: status,
+      detailLines: 1,
+      semanticLabel: s == null
+          ? channel.displayName
+          : '${channel.displayName}, ${l.twitchFilterLive}',
+      onTap: () {
+        onOpened?.call();
+        _openChannel(context, channel);
+      },
+      actions: [
+        if (showWatch && s != null)
+          RowButton(
+            key: ValueKey('twitch-search-watch-${channel.login}'),
+            icon: Icons.play_arrow_rounded,
+            label: l.twitchWatchLive,
+            filled: true,
+            onPressed: () {
+              onOpened?.call();
+              playTwitch(context, TwitchPlayTarget.live(channel.login));
+            },
           ),
+        if (pinned case final on?)
+          RowButton(
+            key: ValueKey('twitch-pin-${channel.login}'),
+            icon: on ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+            label: on ? l.twitchUnpin : l.twitchPin,
+            onPressed: () => twitch.setPinned(channel.login, !on),
+          ),
+        RowButton(
+          key: ValueKey('twitch-star-${channel.login}'),
+          icon: fav ? Icons.star_rounded : Icons.star_outline_rounded,
+          label: fav ? l.twitchRemoveFavorite : l.twitchAddFavorite,
+          onPressed: () => twitch.toggleFavorite(channel),
         ),
-      ),
+      ],
     );
   }
 }
@@ -1228,10 +1486,11 @@ class _SearchTabState extends State<_SearchTab> {
           child: Row(
             children: [
               Expanded(child: TwitchRowTitle(l.twitchSearchRecent)),
-              TextButton(
+              RowButton(
                 key: const ValueKey('twitch-search-recent-clear'),
+                icon: Icons.close_rounded,
+                label: l.commonClear,
                 onPressed: widget.twitch.clearRecentSearches,
-                child: Text(l.commonClear),
               ),
             ],
           ),
@@ -1269,23 +1528,29 @@ class _SearchTabState extends State<_SearchTab> {
       children: [
         Padding(
           padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-          child: NamedField(
-            name: l.twitchSearchHint,
-            controller: _controller,
-            child: TextField(
-              key: const ValueKey('twitch-search-field'),
-              controller: _controller,
-              autofocus: !d.isPhone,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: l.twitchSearchHint,
-                prefixIcon: const Icon(Icons.search),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: NamedField(
+                name: l.twitchSearchHint,
+                controller: _controller,
+                child: TextField(
+                  key: const ValueKey('twitch-search-field'),
+                  controller: _controller,
+                  autofocus: !d.isPhone,
+                  textInputAction: TextInputAction.search,
+                  decoration: searchDecoration(
+                    hintText: l.twitchSearchHint,
+                    prefixIcon: const Icon(Icons.search_rounded),
+                  ),
+                  onChanged: (q) => _debounce(() => _search(q)),
+                  onSubmitted: (q) {
+                    _search(q);
+                    _remember();
+                  },
+                ),
               ),
-              onChanged: (q) => _debounce(() => _search(q)),
-              onSubmitted: (q) {
-                _search(q);
-                _remember();
-              },
             ),
           ),
         ),
@@ -1300,7 +1565,9 @@ class _SearchTabState extends State<_SearchTab> {
             ),
             child: Text(
               l.twitchSearchOffline,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: KColors.textSecondary,
+              ),
             ),
           ),
         if (_results == null) _recent(context),
@@ -1311,10 +1578,7 @@ class _SearchTabState extends State<_SearchTab> {
             if (r == null) return const SizedBox.shrink();
             final add = r.addByName;
             if (r.channels.isEmpty && r.categories.isEmpty && add == null) {
-              return Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(child: Text(l.twitchSearchEmpty)),
-              );
+              return StreamNote(text: l.twitchSearchEmpty);
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1332,7 +1596,7 @@ class _SearchTabState extends State<_SearchTab> {
                         KButton(
                           key: const ValueKey('twitch-add-by-name'),
                           label: l.twitchAddChannel(add),
-                          icon: Icons.star_outline,
+                          icon: Icons.star_outline_rounded,
                           onPressed: () async {
                             await widget.twitch.addFavoriteByName(add);
                             _search(_controller.text);
@@ -1342,7 +1606,7 @@ class _SearchTabState extends State<_SearchTab> {
                         KButton(
                           key: const ValueKey('twitch-search-chat'),
                           label: l.twitchChatOpen,
-                          icon: Icons.chat_bubble_outline,
+                          icon: Icons.chat_bubble_outline_rounded,
                           onPressed: () => openTwitchChat(context, add),
                         ),
                       ],
@@ -1353,7 +1617,7 @@ class _SearchTabState extends State<_SearchTab> {
                   TwitchRowTitle(l.twitchSearchChannels),
                   // On air first, most viewers first (TWI-034).
                   FocusTraversalGroup(
-                    child: Column(
+                    child: ChannelColumns(
                       children: [
                         for (final c in r.channels)
                           ChannelTile(

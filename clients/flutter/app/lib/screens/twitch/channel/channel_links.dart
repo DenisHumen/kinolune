@@ -31,10 +31,11 @@ import '../../../services/external_links.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../widgets/artwork_image.dart';
 import '../../../widgets/focusable.dart';
-import '../../../widgets/qr_code.dart';
 import '../../../widgets/settings_tiles.dart' show copyLink;
-import '../twitch_widgets.dart' show showOpenOnTwitch;
+import '../twitch_widgets.dart' show LinkCode, showOpenOnTwitch;
 import '../../../widgets/k_overlays.dart';
+import '../../../widgets/k_window.dart';
+import '../../../widgets/thing_row.dart';
 
 /// A link the app may open: http(s), a host with a dot, no user info.
 @immutable
@@ -333,33 +334,25 @@ Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
   return showKDialog<void>(
     context: context,
     builder: (context) {
-      final theme = Theme.of(context);
       final url = link.url.toString();
-      return AlertDialog(
+      return KWindow(
         key: const ValueKey('twitch-link-qr'),
-        title: Text(l.twitchLinksOpenOnPhone),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              QrCodeView(data: url, size: 180),
-              const SizedBox(height: 12),
-              Text(
-                link.domain,
-                key: const ValueKey('twitch-link-qr-domain'),
-                style: theme.textTheme.titleSmall,
-              ),
-              const SizedBox(height: 4),
-              SelectableText(url, style: theme.textTheme.bodySmall),
-              const SizedBox(height: 4),
-              Text(l.twitchLinksQrHint, style: theme.textTheme.bodySmall),
-            ],
+        title: l.twitchLinksOpenOnPhone,
+        child: LinkCode(
+          url: url,
+          hint: l.twitchLinksQrHint,
+          name: Text(
+            link.domain,
+            key: const ValueKey('twitch-link-qr-domain'),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
         actions: [
           if (channelLinkToPhone case final send?)
-            TextButton(
+            KButton(
               key: const ValueKey('twitch-link-to-phone'),
+              icon: Icons.phone_iphone_rounded,
+              label: l.twitchLinkSendToPhone,
               onPressed: () async {
                 final sent = await send(url);
                 if (!context.mounted) return;
@@ -372,16 +365,15 @@ Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
                 );
                 if (sent) Navigator.of(context).pop();
               },
-              child: Text(l.twitchLinkSendToPhone),
             ),
-          TextButton(
+          KButton(
+            label: l.twitchCopyLink,
             onPressed: () => copyLink(context, url),
-            child: Text(l.twitchCopyLink),
           ),
-          TextButton(
+          KButton(
             autofocus: true,
+            label: l.twitchClose,
             onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.twitchClose),
           ),
         ],
       );
@@ -428,9 +420,9 @@ class ChannelLinksView extends StatelessWidget {
                 ConstrainedBox(
                   // A line of text stays readable on a wide window.
                   constraints: const BoxConstraints(maxWidth: 760),
-                  child: PanelBlockText(block: b),
+                  child: PanelBlockText(block: b, large: true),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
               ]
             else
               Text(
@@ -462,14 +454,14 @@ class ChannelLinksView extends StatelessWidget {
               if (panels == null)
                 KButton(
                   key: const ValueKey('twitch-channel-panels'),
-                  icon: Icons.dashboard_outlined,
+                  icon: Icons.open_in_new_rounded,
                   label: l.twitchChannelPanelsOnTwitch,
                   onPressed: () => _openOnTwitch(context),
                 ),
               if (data.extensionsHidden > 0)
                 KButton(
                   key: const ValueKey('twitch-channel-extensions'),
-                  icon: Icons.extension_outlined,
+                  icon: Icons.open_in_new_rounded,
                   label: l.twitchLinksExtensionsOnTwitch,
                   onPressed: () => _openOnTwitch(context),
                 ),
@@ -486,7 +478,7 @@ class ChannelLinksView extends StatelessWidget {
       unawaited(showOpenOnTwitch(context, '$channelUrl/about')); // l10n-ignore
 }
 
-/// A focusable button per link: its label and «откроется в браузере ·
+/// A plain row per link: its label and «откроется в браузере ·
 /// example.com».
 class ChannelLinkButtons extends StatelessWidget {
   const ChannelLinkButtons({super.key, required this.links});
@@ -494,9 +486,8 @@ class ChannelLinkButtons extends StatelessWidget {
   final List<ChannelLink> links;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final link in links)
         ChannelLinkButton(
@@ -507,19 +498,11 @@ class ChannelLinkButtons extends StatelessWidget {
   );
 }
 
-/// One link: the address (host and path) and where it opens.
+/// One link as a row: the address (host and path) and where it opens.
 class ChannelLinkButton extends StatelessWidget {
-  const ChannelLinkButton({
-    super.key,
-    required this.link,
-    this.label,
-    this.wide = false,
-  });
+  const ChannelLinkButton({super.key, required this.link, this.label});
 
   final ChannelLink link;
-
-  /// As wide as the card it stands in.
-  final bool wide;
 
   /// What the streamer called it; null: the address.
   final String? label;
@@ -527,69 +510,20 @@ class ChannelLinkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    final d = KDensity.of(context);
     final u = link.url;
     final title =
         label ??
         '${link.domain}${u.path == '/' || u.path.isEmpty ? '' : u.path}';
     final where = l.twitchLinksOpensInBrowser(link.domain);
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: wide ? double.infinity : (d.isTv ? 420 : 320),
-      ),
-      child: KFocusable(
-        onActivate: () => unawaited(openChannelLink(context, link)),
-        radius: 14,
-        light: false,
-        semanticLabel: '$title, $where',
-        builder: (context, focused) {
-          final fg = focused ? KColors.focusLabel : theme.colorScheme.onSurface;
-          return AnimatedContainer(
-            duration: KMotion.focus,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: focused
-                  ? KColors.focusFill
-                  : theme.colorScheme.onSurface.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(wide ? 14 : 999),
-            ),
-            child: ExcludeSemantics(
-              child: Row(
-                mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
-                children: [
-                  Icon(Icons.link, color: fg, size: d.type.callout + 6),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: fg,
-                          ),
-                        ),
-                        Text(
-                          where,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: fg.withValues(alpha: .72),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    return ThingRow(
+      picture: const Icon(Icons.link_rounded),
+      title: title,
+      titleStyle: Theme.of(context).textTheme.titleSmall,
+      detail: where,
+      detailLines: 1,
+      semanticLabel: '$title, $where',
+      trailing: const RowChevron(),
+      onTap: () => unawaited(openChannelLink(context, link)),
     );
   }
 }
@@ -677,7 +611,6 @@ class ChannelPanelCard extends StatelessWidget {
     final banner = panel.link;
     final links = panel.links;
     final words = panel.title != null || panel.body.isNotEmpty;
-    final hasMore = words || links.isNotEmpty;
     final picture = image == null
         ? null
         : Image(
@@ -687,57 +620,53 @@ class ChannelPanelCard extends StatelessWidget {
             semanticLabel: panel.title,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           );
-    return Container(
+    // The banner is the panel: a second frame round it would be a card in a
+    // card (DSN-054).
+    return Column(
       key: ValueKey('twitch-panel-${panel.id}'),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface.withValues(alpha: .05),
-        borderRadius: BorderRadius.circular(KDensity.of(context).cardRadius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (picture != null)
-            banner == null
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (picture != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(
+              KDensity.of(context).cardRadius,
+            ),
+            child: banner == null
                 ? picture
                 : MouseRegion(
                     cursor: SystemMouseCursors.click,
                     child: GestureDetector(
-                      // The button below says the same to a screen reader.
+                      // The row below says the same to a screen reader.
                       excludeFromSemantics: true,
                       onTap: () => unawaited(openChannelLink(context, banner)),
                       child: picture,
                     ),
                   ),
-          if (hasMore)
-            Padding(
-              padding: EdgeInsets.all(words ? 14 : 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (panel.title case final title?) ...[
-                    Text(title, style: theme.textTheme.titleSmall),
-                    if (panel.body.isNotEmpty) const SizedBox(height: 6),
-                  ],
-                  for (final (i, b) in panel.body.indexed) ...[
-                    if (i > 0) const SizedBox(height: 6),
-                    PanelBlockText(block: b),
-                  ],
-                  if (words && links.isNotEmpty) const SizedBox(height: 12),
-                  for (final (i, link) in links.indexed) ...[
-                    if (i > 0) const SizedBox(height: 6),
-                    ChannelLinkButton(
-                      key: ValueKey('twitch-panel-${panel.id}-link-$link'),
-                      link: link,
-                      label: link == banner ? panel.title : null,
-                      wide: true,
-                    ),
-                  ],
+          ),
+        if (words)
+          Padding(
+            padding: EdgeInsets.only(top: picture == null ? 0 : 12, bottom: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (panel.title case final title?) ...[
+                  Text(title, style: theme.textTheme.titleMedium),
+                  if (panel.body.isNotEmpty) const SizedBox(height: 6),
                 ],
-              ),
+                for (final (i, b) in panel.body.indexed) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  PanelBlockText(block: b),
+                ],
+              ],
             ),
-        ],
-      ),
+          ),
+        for (final link in links)
+          ChannelLinkButton(
+            key: ValueKey('twitch-panel-${panel.id}-link-$link'),
+            link: link,
+            label: link == banner ? panel.title : null,
+          ),
+      ],
     );
   }
 }
@@ -745,7 +674,10 @@ class ChannelPanelCard extends StatelessWidget {
 /// A paragraph or a list with its links tappable in the text (the buttons
 /// next to it are what a remote focuses).
 class PanelBlockText extends StatefulWidget {
-  const PanelBlockText({super.key, required this.block});
+  const PanelBlockText({super.key, required this.block, this.large = false});
+
+  /// The description of the channel: text to be read.
+  final bool large;
 
   final PanelBlock block;
 
@@ -805,7 +737,8 @@ class _PanelBlockTextState extends State<PanelBlockText> {
   @override
   Widget build(BuildContext context) {
     _clear();
-    final style = Theme.of(context).textTheme.bodyMedium;
+    final theme = Theme.of(context).textTheme;
+    final style = widget.large ? theme.bodyLarge : theme.bodyMedium;
     final b = widget.block;
     if (!b.isList) return Text.rich(_span(context, b.paragraph), style: style);
     return Column(
@@ -847,7 +780,7 @@ class ChannelLinksTabLabel extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.link, size: 18),
+          const Icon(Icons.link_rounded, size: 18),
           const SizedBox(width: 6),
           Text(l.twitchLinksTab),
           if (count > 0) ...[
@@ -855,13 +788,13 @@ class ChannelLinksTabLabel extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
-                color: theme.colorScheme.primary,
+                color: KColors.overlay(.16),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
                 '$count',
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onPrimary,
+                  color: KColors.textPrimary,
                 ),
               ),
             ),

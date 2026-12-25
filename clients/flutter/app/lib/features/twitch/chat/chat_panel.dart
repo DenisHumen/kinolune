@@ -33,7 +33,13 @@ import 'chat_view.dart';
 import 'chat_viewer_card.dart';
 import 'core_chat_feed.dart';
 import 'sent_bubble.dart';
-import '../../../widgets/k_overlays.dart';
+import '../../../screens/detail_sections.dart' show DetailPageBody;
+import '../../../shell/glass_nav_bar.dart' show BarBack;
+import '../../../widgets/art_room.dart';
+import '../../../widgets/glass_pill.dart' show FilterPill;
+import '../../../widgets/k_waiting.dart';
+import '../../../widgets/long_press_menu.dart';
+import '../../../widgets/thing_row.dart' show RowButton;
 
 /// Lines kept per form factor (research 06 §3.3: 500–1000; TV shows
 /// fewer and thins the flow).
@@ -89,9 +95,16 @@ class TwitchChatPanel extends StatefulWidget {
     this.avatarLookup,
     this.missedMentions,
     this.onAddressed,
+    this.links,
+    this.linkCount = 0,
   });
 
   final ChatFeed feed;
+
+  /// «Ссылки канала» (TWI-037) as the last of the lists over the chat; null:
+  /// none. The chat stays alive under it.
+  final Widget? links;
+  final int linkCount;
 
   /// Avatar url of a viewer for the viewer card (TWI-049); null: the
   /// app's Twitch service when signed in, else the initial letter.
@@ -170,7 +183,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
   ChatController? _controller;
   final _input = GlobalKey<TwitchChatInputState>();
 
-  /// 0: the chat, 1: the mentions (TWI-049).
+  /// 0: the chat, 1: the mentions (TWI-049), 2: the channel's links.
   var _tab = 0;
   final _avatars = <String, Future<String?>>{};
 
@@ -375,41 +388,45 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     final hasThread = _controller!.threadOf(line).length > 1;
     if (!canBlock && !canMention && !hasThread) return;
     final name = line.displayName.isEmpty ? line.login : line.displayName;
-    final picked = await showKSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (canMention)
-              ListTile(
-                key: const ValueKey('twitch-chat-action-reply'),
-                leading: const Icon(Icons.reply_rounded),
-                title: Text(l.twitchChatUxReplyTo(name)),
-                onTap: () => Navigator.of(context).pop('reply'),
-              ),
-            if (canMention)
-              ListTile(
-                leading: const Icon(Icons.alternate_email_rounded),
-                title: Text(l.twitchChatMentionUser(name)),
-                onTap: () => Navigator.of(context).pop('mention'),
-              ),
-            if (hasThread)
-              ListTile(
-                key: const ValueKey('twitch-chat-action-thread'),
-                leading: const Icon(Icons.forum_outlined),
-                title: Text(l.twitchChatThreadOpen),
-                onTap: () => Navigator.of(context).pop('thread'),
-              ),
-            if (canBlock)
-              ListTile(
-                leading: const Icon(Icons.block_rounded),
-                title: Text(l.twitchChatBlockUser(name)),
-                onTap: () => Navigator.of(context).pop('block'),
-              ),
+    LongPressMenuAction<String> entry(
+      String value,
+      IconData icon,
+      String label, {
+      bool red = false,
+    }) => LongPressMenuAction(
+      value: value,
+      key: ValueKey('twitch-chat-action-$value'),
+      icon: icon,
+      label: label,
+      destructive: red,
+    );
+    final picked = await showLongPressMenu<String>(
+      context,
+      label: name,
+      sectionTitles: [name],
+      sections: [
+        [
+          if (canMention) ...[
+            entry('reply', Icons.reply_rounded, l.twitchChatUxReply),
+            entry(
+              'mention',
+              Icons.alternate_email_rounded,
+              l.twitchChatUxMention,
+            ),
           ],
-        ),
-      ),
+          if (hasThread)
+            entry('thread', Icons.forum_outlined, l.twitchChatThreadOpen),
+        ],
+        [
+          if (canBlock)
+            entry(
+              'block',
+              Icons.block_rounded,
+              l.twitchChatBlockUser(name),
+              red: true,
+            ),
+        ],
+      ],
     );
     if (!mounted) return;
     switch (picked) {
@@ -441,8 +458,14 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     final paused =
         widget.pauseAnimations ?? MediaQuery.disableAnimationsOf(context);
     final toggle = widget.onPauseAnimationsChanged;
+    final style = ChatStyle.of(context);
     final header = Padding(
-      padding: EdgeInsets.fromLTRB(d.gap / 2, d.gap / 4, d.gap / 4, d.gap / 4),
+      padding: EdgeInsets.fromLTRB(
+        style.padding.left,
+        d.gap / 3,
+        style.padding.right - 6,
+        d.gap / 4,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -454,15 +477,13 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                   widget.title ?? l.twitchChatTitle(widget.feed.channel),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: d.type.headline,
-                    fontWeight: FontWeight.w600,
-                    color: KColors.textPrimary,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (widget.subtitle != null || !widget.feed.canSend)
                   Text(
                     widget.subtitle ?? l.twitchChatReadOnly,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: d.type.caption,
                       color: KColors.textSecondary,
@@ -472,22 +493,23 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
             ),
           ),
           ...widget.actions,
-          if (widget.onSettingsChanged != null)
-            IconButton(
-              key: const ValueKey('twitch-chat-settings'),
-              tooltip: l.twitchChatSettings,
-              icon: const Icon(Icons.tune_rounded),
-              onPressed: _openSettings,
-            ),
           if (toggle != null)
-            IconButton(
-              tooltip: paused
+            RowButton(
+              key: const ValueKey('twitch-chat-pause'),
+              label: paused
                   ? l.twitchChatPlayAnimations
                   : l.twitchChatPauseAnimations,
-              isSelected: paused,
-              icon: const Icon(Icons.motion_photos_on_outlined),
-              selectedIcon: const Icon(Icons.motion_photos_paused_outlined),
+              icon: paused
+                  ? Icons.motion_photos_paused_outlined
+                  : Icons.motion_photos_on_outlined,
               onPressed: () => toggle(!paused),
+            ),
+          if (widget.onSettingsChanged != null)
+            RowButton(
+              key: const ValueKey('twitch-chat-settings'),
+              label: l.twitchChatSettings,
+              icon: Icons.tune_rounded,
+              onPressed: _openSettings,
             ),
         ],
       ),
@@ -509,12 +531,18 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         ListenableBuilder(
           listenable: c,
           builder: (context, _) {
-            final show =
+            final mentions =
                 widget.feed.ownLogin != null ||
                 c.settings.highlightKeywords.isNotEmpty ||
                 c.mentions.isNotEmpty;
-            return show
-                ? _Tabs(tab: _tab, unread: c.unreadMentions, onChanged: _setTab)
+            return mentions || widget.links != null
+                ? _Tabs(
+                    tab: _tab,
+                    mentions: mentions,
+                    unread: c.unreadMentions,
+                    links: widget.links == null ? null : widget.linkCount,
+                    onChanged: _setTab,
+                  )
                 : const SizedBox.shrink();
           },
         ),
@@ -523,7 +551,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
             children: [
               // The chat keeps its place and pause under the mentions.
               Positioned.fill(
-                child: Offstage(offstage: _tab == 1, child: chat),
+                child: Offstage(offstage: _tab != 0, child: chat),
               ),
               if (_tab == 1)
                 Positioned.fill(
@@ -537,10 +565,23 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                     onThreadTap: _thread,
                   ),
                 ),
+              if (_tab == 2)
+                Positioned.fill(
+                  child: SingleChildScrollView(
+                    key: const ValueKey('twitch-side-links'),
+                    padding: EdgeInsets.fromLTRB(
+                      style.padding.left - 6,
+                      4,
+                      style.padding.right - 6,
+                      24,
+                    ),
+                    child: widget.links,
+                  ),
+                ),
             ],
           ),
         ),
-        if (widget.showInput)
+        if (widget.showInput && _tab != 2)
           TwitchChatInput(
             key: _input,
             controller: _controller!,
@@ -554,45 +595,63 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
   }
 }
 
-/// "Chat" and "Mentions (N)" above the list (TWI-049).
+/// "Chat", "Mentions (N)" (TWI-049) and the links of the channel over the
+/// list.
 class _Tabs extends StatelessWidget {
   const _Tabs({
     required this.tab,
+    required this.mentions,
     required this.unread,
+    required this.links,
     required this.onChanged,
   });
 
   final int tab;
+  final bool mentions;
   final int unread;
+
+  /// How many links the channel has; null: no such list.
+  final int? links;
   final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final d = KDensity.of(context);
-    Widget item(int i, String text, Key key) => Padding(
-      padding: EdgeInsetsDirectional.only(end: d.gap / 4),
-      child: ChoiceChip(
-        key: key,
-        label: Text(text),
-        selected: tab == i,
-        showCheckmark: false,
-        visualDensity: VisualDensity.compact,
-        onSelected: (_) => onChanged(i),
-      ),
+    final style = ChatStyle.of(context);
+    Widget item(int i, String text, Key key, {String? said}) => FilterPill(
+      key: key,
+      label: text,
+      semanticLabel: said,
+      selected: tab == i,
+      onTap: () => onChanged(i),
     );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(d.gap / 2, 0, d.gap / 2, d.gap / 4),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.fromLTRB(
+        style.padding.left,
+        2,
+        style.padding.right,
+        8,
+      ),
       child: Row(
+        spacing: 6,
         children: [
           item(0, l.twitchChatUxTabChat, const ValueKey('twitch-chat-tab-all')),
-          item(
-            1,
-            unread > 0
-                ? l.twitchChatUxTabMentionsUnread(unread)
-                : l.twitchChatUxTabMentions,
-            const ValueKey('twitch-chat-tab-mentions'),
-          ),
+          if (mentions)
+            item(
+              1,
+              unread > 0
+                  ? l.twitchChatUxTabMentionsUnread(unread)
+                  : l.twitchChatUxTabMentions,
+              const ValueKey('twitch-chat-tab-mentions'),
+            ),
+          if (links case final n?)
+            item(
+              2,
+              n > 0 ? '${l.twitchLinksTab} · $n' : l.twitchLinksTab,
+              const ValueKey('twitch-side-tab-links'),
+              said: l.twitchLinksTabCount(n),
+            ),
         ],
       ),
     );
@@ -662,21 +721,64 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
   @override
   Widget build(BuildContext context) {
     final feed = _feed;
+    final d = KDensity.of(context);
+    final twitch = Services.of(context).twitch;
+    final live = twitch.liveOf(twitch.channelOf(widget.channel));
+    final barBack = BarBack.maybeOf(context) != null;
+    final page = Padding(
+      padding: EdgeInsets.only(
+        // «Back» of a phone floats in the corner over the page.
+        top: MediaQuery.paddingOf(context).top + (barBack || d.isTv ? 8 : 58),
+        bottom: MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          // A line of the chat stays readable on a wide window.
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: feed != null
+              ? TwitchAppChatPanel(
+                  key: ObjectKey(feed),
+                  feed: feed,
+                  onReopen: widget.demoRate == null ? _reopen : null,
+                )
+              : Center(
+                  child: _error == null
+                      ? const KWaiting(size: 40)
+                      : Text(
+                          context.l10n.twitchChatDisconnected,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                ),
+        ),
+      ),
+    );
     return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        top: false,
-        child: feed != null
-            ? TwitchAppChatPanel(
-                key: ObjectKey(feed),
-                feed: feed,
-                onReopen: widget.demoRate == null ? _reopen : null,
-              )
-            : Center(
-                child: _error == null
-                    ? const CircularProgressIndicator()
-                    : Text(context.l10n.twitchChatDisconnected),
-              ),
+      body: FocusScope(
+        child: DetailPageBody(
+          child: ChatOnPage(
+            child: live == null
+                ? page
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // The stream lights its chat.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: -MediaQuery.sizeOf(context).height * .3,
+                        height: MediaQuery.sizeOf(context).height * .45,
+                        child: ArtRoomSource(
+                          backdropUrl: live.preview(640, 360),
+                          posterUrl: null,
+                          seed: 'live-${live.login}',
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                      page,
+                    ],
+                  ),
+          ),
+        ),
       ),
     );
   }

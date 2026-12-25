@@ -32,7 +32,6 @@ import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_native.dart' show playbackChapters;
 import 'twitch_player_screen.dart'
     show
-        KColorsChat,
         TwitchChatLayout,
         TwitchChatResizeHandle,
         kTwitchChatMaxWidth,
@@ -245,12 +244,15 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     if (_chat == null) return const [];
     final on = _chatShown;
     return [
-      IconButton(
-        key: const ValueKey('twitch-saved-chat-toggle'),
-        color: KColors.onArt,
-        tooltip: on ? l.twitchPlayerHideChat : l.twitchPlayerShowChat,
-        icon: Icon(on ? Icons.speaker_notes_off_outlined : Icons.chat_outlined),
-        onPressed: toggleChat,
+      OnGlass(
+        child: DetailRoundButton(
+          key: const ValueKey('twitch-saved-chat-toggle'),
+          label: on ? l.twitchPlayerHideChat : l.twitchPlayerShowChat,
+          icon: Icons.chat_bubble_outline_rounded,
+          selectedIcon: Icons.chat_bubble_rounded,
+          selected: on,
+          onPressed: toggleChat,
+        ),
       ),
     ];
   }
@@ -287,7 +289,16 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final video = KeyedSubtree(key: _videoKey, child: _player(context));
+    // The cover of the saved stream lights its chat.
+    final video = KeyedSubtree(
+      key: _videoKey,
+      child: ArtRoomSource(
+        backdropUrl: _file.thumbnailPath,
+        posterUrl: null,
+        seed: 'stream-${_file.assetId}',
+        child: ColoredBox(color: KColors.sunken, child: _player(context)),
+      ),
+    );
     final feed = _chat;
     if (feed == null) {
       return Stack(fit: StackFit.expand, children: [video]);
@@ -295,7 +306,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     final f = FormFactorScope.of(context);
     final chat = KeyedSubtree(
       key: _chatKey,
-      child: KeyedSubtree(
+      child: ChatOnPage(
         key: ObjectKey(feed),
         child: TwitchReplayChatPanel(
           key: const ValueKey('twitch-saved-chat'),
@@ -303,33 +314,33 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
         ),
       ),
     );
-    return LayoutBuilder(
-      builder: (context, c) {
-        var layout = twitchChatLayout(
-          size: c.biggest,
-          formFactor: f,
-          chatOn: _chatOn ?? true,
-          theater: false,
-        );
-        // Over the video only when asked: it would hide the controls.
-        if (layout == TwitchChatLayout.overlay && _chatOn == null) {
-          layout = TwitchChatLayout.none;
-        }
-        _chatShown = layout != TwitchChatLayout.none;
-        switch (layout) {
-          case TwitchChatLayout.none:
-            // Hidden, not removed: it keeps its lines.
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                video,
-                Offstage(child: chat),
-              ],
-            );
-          case TwitchChatLayout.below:
-            return ColoredBox(
-              color: Colors.black, // color-ignore: video letterbox
-              child: Column(
+    return KRoomBackdrop(
+      base: KColors.bgBase,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          var layout = twitchChatLayout(
+            size: c.biggest,
+            formFactor: f,
+            chatOn: _chatOn ?? true,
+            theater: false,
+          );
+          // Over the video only when asked: it would hide the controls.
+          if (layout == TwitchChatLayout.overlay && _chatOn == null) {
+            layout = TwitchChatLayout.none;
+          }
+          _chatShown = layout != TwitchChatLayout.none;
+          switch (layout) {
+            case TwitchChatLayout.none:
+              // Hidden, not removed: it keeps its lines.
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  video,
+                  Offstage(child: chat),
+                ],
+              );
+            case TwitchChatLayout.below:
+              return Column(
                 children: [
                   SafeArea(
                     bottom: false,
@@ -341,57 +352,50 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
                       child: video,
                     ),
                   ),
-                  Expanded(
-                    child: ColoredBox(color: KColorsChat.bg, child: chat),
+                  Expanded(child: chat),
+                ],
+              );
+            case TwitchChatLayout.side:
+              final tv = f == FormFactor.tv;
+              final width = tv
+                  ? c.maxWidth * 0.28
+                  : twitchSideChatWidth(_chatWidth, c.maxWidth);
+              return Row(
+                children: [
+                  Expanded(child: video),
+                  if (!tv)
+                    TwitchChatResizeHandle(
+                      onDrag: (dx) => _setChatWidth((_chatWidth ?? width) - dx),
+                      onEnd: () =>
+                          _setChatWidth(_chatWidth ?? width, save: true),
+                    ),
+                  SizedBox(
+                    width: width,
+                    child: SafeArea(left: false, child: chat),
                   ),
                 ],
-              ),
-            );
-          case TwitchChatLayout.side:
-            final tv = f == FormFactor.tv;
-            final width = tv
-                ? c.maxWidth * 0.28
-                : twitchSideChatWidth(_chatWidth, c.maxWidth);
-            return Row(
-              children: [
-                Expanded(child: video),
-                if (!tv)
-                  TwitchChatResizeHandle(
-                    onDrag: (dx) => _setChatWidth((_chatWidth ?? width) - dx),
-                    onEnd: () => _setChatWidth(_chatWidth ?? width, save: true),
+              );
+            case TwitchChatLayout.overlay:
+              final width = f == FormFactor.phone
+                  ? c.maxWidth * 0.38
+                  : (c.maxWidth * 0.3).clamp(300.0, 420.0);
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  video,
+                  Positioned(
+                    key: const ValueKey('twitch-saved-chat-overlay'),
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                    width: width,
+                    child: ChatShade(width: width, child: chat),
                   ),
-                SizedBox(
-                  width: width,
-                  child: ColoredBox(
-                    color: KColorsChat.bg,
-                    child: SafeArea(left: false, child: chat),
-                  ),
-                ),
-              ],
-            );
-          case TwitchChatLayout.overlay:
-            final width = f == FormFactor.phone
-                ? c.maxWidth * 0.38
-                : (c.maxWidth * 0.3).clamp(300.0, 420.0);
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                video,
-                Positioned(
-                  key: const ValueKey('twitch-saved-chat-overlay'),
-                  top: 0,
-                  right: 0,
-                  bottom: 0,
-                  width: width,
-                  child: ColoredBox(
-                    color: KColorsChat.overlay,
-                    child: SafeArea(left: false, child: chat),
-                  ),
-                ),
-              ],
-            );
-        }
-      },
+                ],
+              );
+          }
+        },
+      ),
     );
   }
 }

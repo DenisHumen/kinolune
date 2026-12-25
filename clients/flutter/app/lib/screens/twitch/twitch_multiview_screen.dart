@@ -28,6 +28,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_player/pa_player.dart';
 
 import '../../achievements/foreign_player.dart';
@@ -47,7 +48,17 @@ import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
 import 'twitch_embed_screen.dart'
     show TwitchEmbedSurfaceFactory, WebViewTwitchSurface, TwitchEmbedSurface;
+import '../../features/twitch/chat/chat_view.dart' show ChatOnPage;
+import '../../theme/room.dart' show KRoomBackdrop;
+import '../../widgets/focusable.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/k_waiting.dart';
+import '../../widgets/k_window.dart';
+import '../../widgets/thing_row.dart';
+import '../detail_actions.dart';
+import 'stream_parts.dart';
+import 'twitch_browse.dart' show openTwitchChannel;
+import 'twitch_widgets.dart' show TwitchAvatar;
 import 'twitch_player_screen.dart'
     show TwitchChatFactory, TwitchEngineFactory, defaultTwitchChat;
 
@@ -506,83 +517,69 @@ class _PickerState extends State<_Picker> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final full = _picked.length >= widget.max;
-    return AlertDialog(
+    final twitch = Services.read(context).twitch;
+    return KWindow(
       key: const ValueKey('twitch-multiview-picker'),
-      title: Text(l.twitchMultiviewPickTitle),
-      content: SizedBox(
-        width: 420,
-        child: widget.live.isEmpty
-            ? Text(l.twitchMultiviewPickEmpty)
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l.twitchMultiviewPickLimit(widget.max),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final (i, s) in widget.live.indexed)
-                          CheckboxListTile(
-                            key: ValueKey('twitch-multiview-pick-${s.login}'),
-                            autofocus: i == 0,
-                            value: _picked.contains(s.login),
-                            onChanged: full && !_picked.contains(s.login)
-                                ? null
-                                : (on) => setState(() {
-                                    if (on ?? false) {
-                                      _picked.add(s.login);
-                                    } else {
-                                      _picked.remove(s.login);
-                                    }
-                                  }),
-                            title: Text(
-                              s.displayName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              s.gameName == null || s.gameName!.isEmpty
-                                  ? s.title
-                                  : '${s.gameName} · ${s.title}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-      ),
+      title: l.twitchMultiviewPickTitle,
+      message: widget.live.isEmpty
+          ? l.twitchMultiviewPickEmpty
+          : '${l.twitchMultiviewCard} ${l.twitchMultiviewPickLimit(widget.max)}',
+      maxWidth: 480,
       actions: [
-        TextButton(
+        KButton(
           onPressed: () => Navigator.of(context).pop(const <String>[]),
-          child: Text(l.commonCancel),
+          label: l.commonCancel,
         ),
-        FilledButton(
+        KButton(
           key: const ValueKey('twitch-multiview-pick-done'),
+          primary: _picked.isNotEmpty,
           onPressed: _picked.isEmpty
               ? null
               : () => Navigator.of(context).pop(List.of(_picked)),
-          child: Text(l.twitchMultiviewWatch),
+          label: l.twitchMultiviewWatch,
         ),
       ],
+      child: widget.live.isEmpty
+          ? null
+          : Column(
+              children: [
+                for (final (i, s) in widget.live.indexed)
+                  ThingRow(
+                    key: ValueKey('twitch-multiview-pick-${s.login}'),
+                    autofocus: i == 0,
+                    toggled: _picked.contains(s.login),
+                    enabled: !full || _picked.contains(s.login),
+                    picture: TwitchAvatar(
+                      channel: twitch.channelOf(s.login),
+                      size: 44,
+                      dim: full && !_picked.contains(s.login),
+                    ),
+                    title: s.displayName,
+                    detail: s.gameName == null || s.gameName!.isEmpty
+                        ? s.title
+                        : '${s.gameName} · ${s.title}',
+                    detailLines: 1,
+                    trailing: RowTick(on: _picked.contains(s.login)),
+                    onTap: () => setState(() {
+                      if (!_picked.remove(s.login)) _picked.add(s.login);
+                    }),
+                  ),
+              ],
+            ),
     );
   }
 }
 
 // ----- Screen ----------------------------------------------------------------
 
-/// Height of the bar above each tile (name, sound, ×): nothing is drawn
-/// over an embedded Twitch player.
-const _tileBar = 30.0;
+/// Height of the bar above each embedded tile (name, sound, ×): nothing is
+/// drawn over an embedded Twitch player. Our own player has the name on the
+/// picture.
+const _tileBar = 34.0;
+
+/// Between the tiles.
+const _tileGap = 8.0;
 
 /// Width of the chat beside the tiles.
 const _chatWidth = 340.0;
@@ -776,26 +773,29 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
   Future<void> _tileMenu(String login) async {
     final l = context.l10n;
     final name = Services.read(context).twitch.channelOf(login).displayName;
-    final remove = await showKDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('twitch-multiview-tile-menu'),
-        title: Text(name),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
+    await showDetailMenu(
+      context,
+      label: l.commonCardMenuLabel(name),
+      sections: [
+        DetailMenuSection(title: name, [
+          DetailMenuEntry(
+            key: const ValueKey('twitch-multiview-open-channel'),
+            icon: Icons.person_outline_rounded,
+            label: l.twitchStreamOpenChannel,
+            onPick: () => openTwitchChannel(
+              context,
+              Services.read(context).twitch.channelOf(login),
+            ),
           ),
-          FilledButton(
+          DetailMenuEntry(
             key: const ValueKey('twitch-multiview-remove'),
-            autofocus: true,
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l.twitchMultiviewRemove),
+            icon: Icons.remove_circle_outline_rounded,
+            label: l.twitchMultiviewRemove,
+            onPick: () => removeStream(login),
           ),
-        ],
-      ),
+        ]),
+      ],
     );
-    if (remove ?? false) removeStream(login);
   }
 
   /// Removes [login]; the last one closes the screen.
@@ -839,7 +839,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
       _ => null,
     };
     if (direction != null) {
-      final slots = multiviewSlots(controller.layout, controller.count, area);
+      final slots = _slots(area);
       final next = multiviewNeighbor(slots, slot, direction);
       if (next != null) {
         _slotFocus[next].requestFocus();
@@ -902,65 +902,89 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
       child: Scaffold(
         key: const ValueKey('twitch-multiview'),
         backgroundColor: KColors.sunken,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Toolbar(
-                focusNode: _toolbarFocus,
-                title: l.twitchMultiviewTitle,
-                hint: l.twitchMultiviewHint,
-                onAdd: controller.canAdd ? addStreams : null,
-                layoutLabel: multiviewLayoutsFor(controller.count).length > 1
-                    ? _layoutName(context, controller.layout)
-                    : null,
-                onLayout: controller.nextLayout,
-                chatLabel: chatAllowed
-                    ? (_chatOn
-                          ? l.twitchPlayerHideChat
-                          : l.twitchPlayerShowChat)
-                    : null,
-                onChat: toggleChat,
-                onClose: _close,
+        // Who is heard lights the room.
+        body: KRoomBackdrop(
+          base: KColors.bgBase,
+          child: SafeArea(
+            child: Padding(
+              padding: EdgeInsets.all(
+                FormFactorScope.of(context) == FormFactor.tv ? 20 : _tileGap,
               ),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, box) => _grid(context, box.biggest),
-                      ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Toolbar(
+                    focusNode: _toolbarFocus,
+                    title: l.twitchMultiviewTitle,
+                    hint: l.twitchMultiviewHint,
+                    onAdd: controller.canAdd ? addStreams : null,
+                    layoutLabel:
+                        multiviewLayoutsFor(controller.count).length > 1
+                        ? _layoutName(context, controller.layout)
+                        : null,
+                    onLayout: controller.nextLayout,
+                    chatLabel: chatAllowed
+                        ? (_chatOn
+                              ? l.twitchPlayerHideChat
+                              : l.twitchPlayerShowChat)
+                        : null,
+                    onChat: toggleChat,
+                    onClose: _close,
+                  ),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, box) =>
+                                _grid(context, box.biggest),
+                          ),
+                        ),
+                        if (showChat)
+                          SizedBox(
+                            key: const ValueKey('twitch-multiview-chat'),
+                            width: _chatWidth,
+                            child: chat == null
+                                ? const StreamWaiting()
+                                : Builder(
+                                    builder: (context) {
+                                      _shownChat = chat;
+                                      return ChatOnPage(
+                                        child: TwitchChatPanel(
+                                          key: ValueKey<String?>(_chatLogin),
+                                          feed: chat,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                      ],
                     ),
-                    if (showChat)
-                      SizedBox(
-                        key: const ValueKey('twitch-multiview-chat'),
-                        width: _chatWidth,
-                        child: chat == null
-                            ? const Center(child: CircularProgressIndicator())
-                            : Builder(
-                                builder: (context) {
-                                  _shownChat = chat;
-                                  return TwitchChatPanel(
-                                    key: ValueKey<String?>(_chatLogin),
-                                    feed: chat,
-                                  );
-                                },
-                              ),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
+  /// The heard one is larger; an embed keeps the size Twitch asks for.
+  List<Rect> _slots(Size area) => multiviewSlots(
+    controller.layout,
+    controller.count,
+    area,
+    gap: _tileGap,
+    heard: widget.embed || controller.count < 2
+        ? null
+        : controller.slotOf(controller.audio),
+  );
+
   Widget _grid(BuildContext context, Size area) {
-    final layout = controller.layout;
-    final slots = multiviewSlots(layout, controller.count, area);
+    final slots = _slots(area);
+    final motion = PaMotion.of(context);
     if (widget.embed &&
         !multiviewFitsEmbed([
           for (final r in slots)
@@ -968,7 +992,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
         ])) {
       return _Message(
         key: const ValueKey('twitch-multiview-too-small'),
-        icon: Icons.aspect_ratio,
+        icon: Icons.aspect_ratio_rounded,
         text: context.l10n.twitchMultiviewTooSmall,
       );
     }
@@ -978,7 +1002,10 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
     return Stack(
       children: [
         for (final (slot, rect) in slots.indexed)
-          Positioned.fromRect(
+          AnimatedPositioned.fromRect(
+            // A web view is not resized frame by frame.
+            duration: widget.embed ? Duration.zero : motion.normal * 1.4,
+            curve: motion.emphasized,
             // A tile keeps its player when it moves to another slot.
             key: tiles[slot] == null
                 ? ValueKey<int>(slot)
@@ -1003,6 +1030,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
                           .displayName,
                       stream: _streams[logins[tiles[slot]!]]!,
                       heard: tiles[slot] == audio,
+                      over: !widget.embed,
                       focusNode: _slotFocus[slot],
                       onTap: () => unawaited(hear(tiles[slot]!)),
                       onRemove: () => removeStream(logins[tiles[slot]!]),
@@ -1047,73 +1075,102 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final theme = Theme.of(context).textTheme;
+    final tv = KDensity.of(context).isTv;
     final layout = layoutLabel;
     final chat = chatLabel;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-      child: Row(
-        children: [
-          Flexible(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: KColors.onArt,
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          spacing: 8,
+          children: [
+            // Leaving stands where it does on every page.
+            if (!tv)
+              RowButton(
+                key: const ValueKey('twitch-multiview-close'),
+                label: l.twitchClose,
+                filled: true,
+                onPressed: onClose,
+                icon: Icons.arrow_back_rounded,
+              ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.titleMedium,
+                  ),
+                  Text(
+                    hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.bodySmall?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              hint,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: KColors.textTertiary,
+            KButton(
+              key: const ValueKey('twitch-multiview-add'),
+              focusNode: focusNode,
+              onPressed: onAdd,
+              icon: Icons.add_rounded,
+              label: l.twitchMultiviewAdd,
+            ),
+            if (layout != null && box.maxWidth > 620)
+              KButton(
+                key: const ValueKey('twitch-multiview-layout'),
+                onPressed: onLayout,
+                icon: Icons.grid_view_rounded,
+                label: layout,
               ),
-            ),
-          ),
-          TextButton.icon(
-            key: const ValueKey('twitch-multiview-add'),
-            focusNode: focusNode,
-            onPressed: onAdd,
-            icon: const Icon(Icons.add),
-            label: Text(l.twitchMultiviewAdd),
-          ),
-          if (layout != null)
-            TextButton.icon(
-              key: const ValueKey('twitch-multiview-layout'),
-              onPressed: onLayout,
-              icon: const Icon(Icons.grid_view),
-              label: Text(layout),
-            ),
-          if (chat != null)
-            TextButton.icon(
-              key: const ValueKey('twitch-multiview-chat-toggle'),
-              onPressed: onChat,
-              icon: const Icon(Icons.chat_bubble_outline),
-              label: Text(chat),
-            ),
-          IconButton(
-            key: const ValueKey('twitch-multiview-close'),
-            tooltip: l.twitchClose,
-            onPressed: onClose,
-            icon: const Icon(Icons.close, color: KColors.onArt),
-          ),
-        ],
+            if (layout != null && box.maxWidth <= 620)
+              RowButton(
+                key: const ValueKey('twitch-multiview-layout'),
+                filled: true,
+                onPressed: onLayout,
+                icon: Icons.grid_view_rounded,
+                label: layout,
+              ),
+            if (chat != null)
+              RowButton(
+                key: const ValueKey('twitch-multiview-chat-toggle'),
+                filled: true,
+                onPressed: onChat,
+                icon: Icons.chat_bubble_outline_rounded,
+                label: chat,
+              ),
+            if (tv)
+              RowButton(
+                key: const ValueKey('twitch-multiview-close'),
+                label: l.twitchClose,
+                filled: true,
+                onPressed: onClose,
+                icon: Icons.close_rounded,
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _Tile extends StatelessWidget {
+/// A stream of the screen: the heard one is lit, the others are a step into
+/// the dark; the white line is the focus only (DSN-054).
+class _Tile extends StatefulWidget {
   const _Tile({
     super.key,
     required this.name,
     required this.stream,
     required this.heard,
+    required this.over,
     required this.focusNode,
     required this.onTap,
     required this.onRemove,
@@ -1122,104 +1179,151 @@ class _Tile extends StatelessWidget {
   final String name;
   final MultiviewStream stream;
   final bool heard;
+
+  /// The name stands on the picture; else (an embed) in a bar over it.
+  final bool over;
   final FocusNode focusNode;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
   @override
+  State<_Tile> createState() => _TileState();
+}
+
+class _TileState extends State<_Tile> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
-    return ListenableBuilder(
-      listenable: focusNode,
-      builder: (context, _) {
-        final focused = focusNode.hasFocus;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              border: Border.all(
-                width: focused ? 3 : 1,
-                color: focused
-                    ? KColors.accent
-                    : heard
-                    ? KColors.live
-                    : KColors.onArt.withValues(alpha: .24),
+    final d = KDensity.of(context);
+    final heard = widget.heard, over = widget.over, stream = widget.stream;
+    final motion = PaMotion.of(context);
+    final radius = BorderRadius.circular(d.cardRadius + 2);
+    final sign = Icon(
+      heard ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+      size: d.isTv ? 18 : 16,
+      semanticLabel: heard ? l.twitchMultiviewHeard : l.twitchMultiviewMuted,
+      color: KColors.onArt.withValues(alpha: heard ? 1 : .72),
+    );
+    final name = Text(
+      widget.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        color: KColors.onArt,
+        fontWeight: heard ? FontWeight.w600 : FontWeight.w500,
+      ),
+    );
+    final remove = ExcludeFocus(
+      child: RowButton(
+        key: ValueKey('twitch-multiview-remove-${widget.name}'),
+        label: l.twitchMultiviewRemove,
+        filled: over,
+        onPressed: widget.onRemove,
+        icon: Icons.close_rounded,
+      ),
+    );
+    final picture = ValueListenableBuilder<MultiviewStreamStatus>(
+      valueListenable: stream.status,
+      builder: (context, status, _) => switch (status) {
+        MultiviewStreamStatus.playing => stream.build(context),
+        MultiviewStreamStatus.loading => Stack(
+          fit: StackFit.expand,
+          children: [
+            // The embed loads inside its WebView: keep it.
+            stream.build(context),
+            const Center(child: KWaiting(size: 40)),
+          ],
+        ),
+        MultiviewStreamStatus.offline => _Message(
+          icon: Icons.sensors_off_outlined,
+          text: l.twitchMultiviewOffline,
+        ),
+        MultiviewStreamStatus.failed => _Message(
+          icon: Icons.error_outline_rounded,
+          text: l.twitchMultiviewFailed,
+        ),
+      },
+    );
+    final body = over
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: KColors.sunken, child: picture),
+              IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: heard ? 0 : 1,
+                  duration: motion.normal,
+                  child: ColoredBox(
+                    color: KColors.sunken.withValues(alpha: .42),
+                  ),
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: _tileBar,
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 8),
-                      Icon(
-                        heard ? Icons.volume_up : Icons.volume_off,
-                        size: 16,
-                        semanticLabel: heard
-                            ? l.twitchMultiviewHeard
-                            : l.twitchMultiviewMuted,
-                        color: heard ? KColors.live : KColors.textTertiary,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: KColors.onArt,
-                          ),
-                        ),
-                      ),
-                      ExcludeFocus(
-                        child: IconButton(
-                          tooltip: l.twitchMultiviewRemove,
-                          iconSize: 16,
-                          visualDensity: VisualDensity.compact,
-                          onPressed: onRemove,
-                          icon: Icon(
-                            Icons.close,
-                            color: KColors.onArt.withValues(alpha: .7),
-                          ),
-                        ),
-                      ),
-                    ],
+              Positioned(
+                left: 10,
+                bottom: 10,
+                right: 10,
+                child: Align(
+                  alignment: AlignmentDirectional.bottomStart,
+                  child: ArtMark(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        sign,
+                        const SizedBox(width: 6),
+                        Flexible(child: name),
+                      ],
+                    ),
                   ),
                 ),
-                Expanded(
-                  child: ValueListenableBuilder<MultiviewStreamStatus>(
-                    valueListenable: stream.status,
-                    builder: (context, status, _) => switch (status) {
-                      MultiviewStreamStatus.playing => stream.build(context),
-                      MultiviewStreamStatus.loading => Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // The embed loads inside its WebView: keep it.
-                          stream.build(context),
-                          const Center(child: CircularProgressIndicator()),
-                        ],
-                      ),
-                      MultiviewStreamStatus.offline => _Message(
-                        icon: Icons.sensors_off_outlined,
-                        text: l.twitchMultiviewOffline,
-                      ),
-                      MultiviewStreamStatus.failed => _Message(
-                        icon: Icons.error_outline,
-                        text: l.twitchMultiviewFailed,
-                      ),
-                    },
-                  ),
+              ),
+              if (_hover) Positioned(top: 6, right: 6, child: remove),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: _tileBar,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 10),
+                    sign,
+                    const SizedBox(width: 8),
+                    Expanded(child: name),
+                    FittedBox(child: remove),
+                  ],
                 ),
-              ],
+              ),
+              Expanded(child: picture),
+            ],
+          );
+    return ListenableBuilder(
+      listenable: widget.focusNode,
+      builder: (context, child) {
+        final focused =
+            widget.focusNode.hasFocus && (d.isTv || KFocusLook.of(context));
+        return MouseRegion(
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: over ? radius : null,
+                border: focused
+                    ? Border.all(width: 3, color: KColors.focusRing)
+                    : null,
+              ),
+              child: child,
             ),
           ),
         );
       },
+      child: over ? ClipRRect(borderRadius: radius, child: body) : body,
     );
   }
 }
@@ -1240,11 +1344,13 @@ class _FreeSlot extends StatelessWidget {
         onTap: onTap,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            border: Border.all(
-              width: focusNode.hasFocus ? 3 : 1,
-              color: focusNode.hasFocus ? KColors.accent : KColors.overlay(.12),
+            color: KColors.overlay(.06),
+            borderRadius: BorderRadius.circular(
+              KDensity.of(context).cardRadius + 2,
             ),
+            border: focusNode.hasFocus
+                ? Border.all(width: 3, color: KColors.focusRing)
+                : null,
           ),
           child: onTap == null
               ? const SizedBox.expand()
@@ -1252,7 +1358,11 @@ class _FreeSlot extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.add, color: KColors.textSecondary, size: 32),
+                      Icon(
+                        Icons.add_rounded,
+                        color: KColors.textPrimary,
+                        size: 32,
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         l.twitchMultiviewAdd,

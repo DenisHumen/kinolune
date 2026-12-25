@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaCrescent;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../../l10n/l10n.dart';
@@ -33,7 +34,8 @@ import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/long_press_menu.dart';
-import '../../widgets/liquid_tabs.dart';
+import '../../widgets/k_waiting.dart';
+import 'stream_parts.dart';
 import 'twitch_channel_screen.dart';
 import 'twitch_follow.dart';
 import 'twitch_play.dart';
@@ -111,15 +113,19 @@ class TwitchBrowseSignIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return TwitchInfoCard(
+    return EmptyState(
       key: const ValueKey('twitch-browse-sign-in'),
       icon: Icons.explore_outlined,
-      text: twitch.canSignIn ? l.twitchBrowseSignIn : l.twitchBrowseUnavailable,
+      picture: PaCrescent(size: KDensity.of(context).isTv ? 96 : 120),
+      title: l.twitchBrowseTopCategories,
+      message: twitch.canSignIn
+          ? l.twitchBrowseSignIn
+          : l.twitchBrowseUnavailable,
       action: twitch.canSignIn
           ? KButton(
               key: const ValueKey('twitch-browse-sign-in-button'),
               label: l.twitchSignIn,
-              icon: Icons.login,
+              icon: Icons.login_rounded,
               primary: true,
               onPressed: () => showTwitchSignIn(context),
             )
@@ -143,19 +149,14 @@ class TwitchPagerFooter extends StatelessWidget {
     final error = pager.error;
     final Widget child;
     if (pager.loading) {
-      child = const Center(
-        child: SizedBox.square(
-          dimension: 28,
-          child: CircularProgressIndicator(strokeWidth: 3),
-        ),
-      );
+      child = const Center(child: KWaiting(size: 32));
     } else if (error != null) {
       final awaiting = _awaitingSync(error);
-      return TwitchInfoCard(
+      return StreamNote(
         key: ValueKey(
           awaiting ? 'twitch-list-awaiting-sync' : 'twitch-list-error',
         ),
-        icon: awaiting ? Icons.devices_outlined : Icons.cloud_off_outlined,
+        icon: awaiting ? Icons.devices_rounded : Icons.cloud_off_rounded,
         text: twitchListError(l, error),
         action: _needsSignIn(error)
             ? KButton(
@@ -163,7 +164,7 @@ class TwitchPagerFooter extends StatelessWidget {
                     ? const ValueKey('twitch-list-sign-in-again')
                     : null,
                 label: awaiting ? l.twitchSignInAgain : l.twitchSignIn,
-                icon: Icons.login,
+                icon: Icons.login_rounded,
                 onPressed: () async {
                   final account = await showTwitchSignIn(context);
                   if (account != null) unawaited(pager.loadMore());
@@ -172,7 +173,7 @@ class TwitchPagerFooter extends StatelessWidget {
             : KButton(
                 key: const ValueKey('twitch-list-retry'),
                 label: l.commonScreenErrorRetry,
-                icon: Icons.refresh,
+                icon: Icons.refresh_rounded,
                 onPressed: pager.loadMore,
               ),
       );
@@ -181,7 +182,7 @@ class TwitchPagerFooter extends StatelessWidget {
         child: KButton(
           key: const ValueKey('twitch-list-more'),
           label: l.twitchBrowseLoadMore,
-          icon: Icons.expand_more,
+          icon: Icons.expand_more_rounded,
           onPressed: pager.loadMore,
         ),
       );
@@ -198,6 +199,13 @@ class TwitchPagerFooter extends StatelessWidget {
   }
 }
 
+/// The cover of [category].
+String? twitchCover(TwitchCategory category) => twitchImage(
+  category.boxArtUrl ?? twitchBoxArtTemplate(category.id),
+  285,
+  380,
+);
+
 /// A category: box art (from the image cache), name and place in the top.
 class TwitchCategoryCard extends StatelessWidget {
   const TwitchCategoryCard({
@@ -206,7 +214,11 @@ class TwitchCategoryCard extends StatelessWidget {
     required this.onTap,
     this.rank,
     this.width,
+    this.onHighlight,
   });
+
+  /// The cover is looked at, or no longer: it lights the page (DSN-054).
+  final ValueChanged<bool>? onHighlight;
 
   final TwitchCategory category;
   final VoidCallback onTap;
@@ -228,15 +240,13 @@ class TwitchCategoryCard extends StatelessWidget {
         children: [
           KFocusable(
             onActivate: onTap,
+            onHighlightChange: onHighlight,
+            lift: true,
             semanticLabel: category.name,
             builder: (context, focused) => AspectRatio(
               aspectRatio: 3 / 4,
               child: Artwork(
-                url: twitchImage(
-                  category.boxArtUrl ?? twitchBoxArtTemplate(category.id),
-                  285,
-                  380,
-                ),
+                url: twitchCover(category),
                 seed: 'category-${category.id}',
                 style: ArtStyle.poster,
               ),
@@ -362,6 +372,7 @@ class _TwitchBrowseTabState extends State<TwitchBrowseTab> {
   @override
   void dispose() {
     widget.scrollEnd.removeListener(_onScrollEnd);
+    _debounce.dispose();
     _pager?.dispose();
     super.dispose();
   }
@@ -392,6 +403,17 @@ class _TwitchBrowseTabState extends State<TwitchBrowseTab> {
     if (p != null && !p.initial && p.error == null) unawaited(p.loadMore());
   }
 
+  /// The cover that is looked at lights the page; at first the top one.
+  TwitchCategory? _lamp;
+  late final _debounce = Debouncer(const Duration(milliseconds: 200));
+
+  void _look(TwitchCategory c, bool on) {
+    if (!on) return;
+    _debounce(() {
+      if (mounted && c.id != _lamp?.id) setState(() => _lamp = c);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
@@ -402,10 +424,10 @@ class _TwitchBrowseTabState extends State<TwitchBrowseTab> {
       if (pager.error != null) {
         return TwitchPagerFooter(pager: pager);
       }
-      return const Padding(
-        key: ValueKey('twitch-browse-loading'),
-        padding: EdgeInsets.all(48),
-        child: Center(child: CircularProgressIndicator()),
+      return StreamShapes(
+        key: const ValueKey('twitch-browse-loading'),
+        aspect: 3 / 4,
+        width: d.isPhone ? 110 : d.posterWidth,
       );
     }
     final items = pager.items;
@@ -415,31 +437,38 @@ class _TwitchBrowseTabState extends State<TwitchBrowseTab> {
         child: EmptyState(
           key: const ValueKey('twitch-browse-empty'),
           icon: Icons.explore_outlined,
+          picture: PaCrescent(size: d.isTv ? 96 : 120),
           title: l.twitchBrowseEmpty,
           message: l.twitchBrowseEmptyMessage,
         ),
       );
     }
-    return Column(
-      key: const ValueKey('twitch-browse'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TwitchRowTitle(l.twitchBrowseTopCategories),
-        twitchGrid(
-          context,
-          count: items.length,
-          // A phone gets three columns, wider screens as many as fit.
-          minItemWidth: d.isPhone ? 100 : d.posterWidth,
-          artAspect: 4 / 3,
-          item: (i) => TwitchCategoryCard(
-            key: ValueKey('twitch-top-category-${items[i].id}'),
-            category: items[i],
-            rank: i + 1,
-            onTap: () => openTwitchCategory(context, items[i]),
+    final lamp = _lamp ?? items.first;
+    return StreamLight(
+      poster: twitchCover(lamp),
+      seed: 'category-${lamp.id}',
+      child: Column(
+        key: const ValueKey('twitch-browse'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TwitchRowTitle(l.twitchBrowseTopCategories),
+          twitchGrid(
+            context,
+            count: items.length,
+            // A phone gets three columns, wider screens as many as fit.
+            minItemWidth: d.isPhone ? 100 : d.posterWidth,
+            artAspect: 4 / 3,
+            item: (i) => TwitchCategoryCard(
+              key: ValueKey('twitch-top-category-${items[i].id}'),
+              category: items[i],
+              rank: i + 1,
+              onHighlight: (on) => _look(items[i], on),
+              onTap: () => openTwitchCategory(context, items[i]),
+            ),
           ),
-        ),
-        TwitchPagerFooter(pager: pager),
-      ],
+          TwitchPagerFooter(pager: pager),
+        ],
+      ),
     );
   }
 }
@@ -544,80 +573,38 @@ class _TwitchCategoryStreamsState extends State<TwitchCategoryStreams> {
   }
 
   Widget _languages(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
     final ui = _uiLanguage;
     final current = _language;
-    final other = current != null && current != ui ? current : null;
-    return Padding(
-      padding: EdgeInsets.only(bottom: d.isTv ? 10 : 14),
-      child: FocusTraversalGroup(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-          child: Row(
-            children: [
-              // One language at a time: the liquid tabs (DSN-039); «Другой
-              // язык» next to them is a menu, not a tab.
-              LiquidTabs(
-                children: [
-                  LiquidTab(
-                    key: ValueKey('twitch-language-$ui'),
-                    label: twitchLanguageName(ui),
-                    icon: Icons.translate,
-                    selected: current == ui,
-                    onTap: () => _setLanguage(ui),
-                  ),
-                  LiquidTab(
-                    key: const ValueKey('twitch-language-all'),
-                    label: l.twitchLanguageAll,
-                    icon: Icons.public,
-                    selected: current == null,
-                    onTap: () => _setLanguage(null),
-                  ),
-                  if (other != null)
-                    LiquidTab(
-                      key: ValueKey('twitch-language-$other'),
-                      label: twitchLanguageName(other),
-                      selected: true,
-                      onTap: () {},
-                    ),
-                ],
-              ),
-              const SizedBox(width: 8),
-              PopupMenuButton<String>(
-                key: const ValueKey('twitch-language-other'),
-                tooltip: l.twitchLanguageOther,
-                onSelected: _setLanguage,
-                itemBuilder: (_) => [
-                  for (final code in twitchBrowseLanguages)
-                    if (code != ui)
-                      CheckedPopupMenuItem(
-                        key: ValueKey('twitch-language-pick-$code'),
-                        value: code,
-                        checked: code == current,
-                        child: Text(twitchLanguageName(code)),
-                      ),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l.twitchLanguageOther),
-                      const Icon(Icons.arrow_drop_down),
-                    ],
-                  ),
+    return ChipRow(
+      children: [
+        ChoicePill<String?>(
+          key: const ValueKey('twitch-language'),
+          name: l.twitchLanguageName,
+          icon: Icons.language_rounded,
+          value: current,
+          choices: [
+            (
+              value: ui,
+              label: twitchLanguageName(ui),
+              key: ValueKey('twitch-language-$ui'),
+            ),
+            (
+              value: null,
+              label: l.twitchLanguageAll,
+              key: const ValueKey('twitch-language-all'),
+            ),
+            for (final code in twitchBrowseLanguages)
+              if (code != ui)
+                (
+                  value: code,
+                  label: twitchLanguageName(code),
+                  key: ValueKey('twitch-language-pick-$code'),
                 ),
-              ),
-            ],
-          ),
+          ],
+          onPicked: _setLanguage,
         ),
-      ),
+      ],
     );
   }
 
@@ -627,7 +614,7 @@ class _TwitchCategoryStreamsState extends State<TwitchCategoryStreams> {
     final l = context.l10n;
     final twitch = _twitch!;
     final pager = _pager;
-    final children = <Widget>[TwitchRowTitle(l.twitchLiveNow)];
+    final children = <Widget>[];
     if (pager == null) {
       children.add(TwitchBrowseSignIn(twitch: twitch));
     } else {
@@ -635,18 +622,13 @@ class _TwitchCategoryStreamsState extends State<TwitchCategoryStreams> {
       final items = pager.items;
       if (pager.initial && pager.error == null) {
         children.add(
-          const Padding(
-            key: ValueKey('twitch-category-streams-loading'),
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          const StreamShapes(key: ValueKey('twitch-category-streams-loading')),
         );
       } else if (pager.isEmpty) {
         final lang = _language;
         children.add(
-          TwitchInfoCard(
+          StreamNote(
             key: const ValueKey('twitch-category-streams-empty'),
-            icon: Icons.sensors_off_outlined,
             text: lang == null
                 ? l.twitchCategoryNoLive
                 : l.twitchCategoryNoLiveInLanguage(twitchLanguageName(lang)),
@@ -655,7 +637,7 @@ class _TwitchCategoryStreamsState extends State<TwitchCategoryStreams> {
                 : KButton(
                     key: const ValueKey('twitch-category-streams-all'),
                     label: l.twitchLanguageAll,
-                    icon: Icons.public,
+                    icon: Icons.public_rounded,
                     onPressed: () => _setLanguage(null),
                   ),
           ),
@@ -743,19 +725,18 @@ Future<void> showTwitchStreamMenu(
         seed: 'live-${stream.login}',
         style: ArtStyle.backdrop,
       ),
-      overlays: const [Positioned(left: 10, top: 10, child: LiveBadge())],
+      overlays: [
+        Positioned(
+          left: 10,
+          bottom: 10,
+          child: LiveMark(
+            word: true,
+            viewers: LiveViewerCount(stream: stream, compact: true),
+          ),
+        ),
+      ],
       title: stream.displayName,
       subtitle: [stream.title, ?game].join(' · '),
-      footer: Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Row(
-          children: [
-            TwitchAvatar(channel: channel, size: 24, live: true),
-            const SizedBox(width: 8),
-            LiveViewerCount(stream: stream),
-          ],
-        ),
-      ),
     ),
     quick: [
       entry(
@@ -767,7 +748,7 @@ Future<void> showTwitchStreamMenu(
       entry(
         _StreamAction.channel,
         const ValueKey('twitch-stream-menu-channel'),
-        Icons.account_circle_outlined,
+        Icons.person_outline_rounded,
         l.twitchStreamOpenChannel,
       ),
       entry(
@@ -780,7 +761,7 @@ Future<void> showTwitchStreamMenu(
         entry(
           _StreamAction.follow,
           const ValueKey('twitch-stream-menu-follow'),
-          follows ? Icons.favorite : Icons.favorite_border,
+          follows ? Icons.favorite_rounded : Icons.favorite_border_rounded,
           follows ? l.twitchUnfollow : l.twitchFollow,
         ),
     ],

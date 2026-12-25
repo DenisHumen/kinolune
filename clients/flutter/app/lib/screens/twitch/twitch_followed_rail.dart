@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The followed-channels rail of the Streams section (TWI-047), like the
-// left column of Twitch on a computer: the channels the user follows (or
-// the favourites without a sign-in), live ones first by viewers with a red
-// dot and a rolling viewer count, then the offline ones. On a computer and
-// a tablet it is a side panel: collapsible to avatars with a tooltip, its
-// width dragged at the edge; width and collapsed state are remembered. On
-// a phone the same list is a tab of the section.
+// The followed channels beside the Streams section (TWI-047) on a computer
+// and a tablet: the channels the user follows (or the favourites without a
+// sign-in), live ones first by viewers, then the offline ones. A piece of
+// glass over the page (DSN-054): folded it holds their pictures, the ones on
+// air bright with the red dot, the others stepped back; opened, their names,
+// what is on and a rolling viewer count. Folded or open and the width dragged
+// at the edge are remembered. A phone has the same people in «Channels».
 //
 // Live data comes only from the shared LiveStats poll (TWI-044): the rail
 // subscribes its channels while it is on screen and makes no Helix
@@ -16,7 +16,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
@@ -28,8 +30,8 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/rolling_count.dart';
-import 'twitch_browse.dart' show showTwitchStreamMenu;
-import 'twitch_channel_screen.dart';
+import '../../widgets/thing_row.dart' show RowButton;
+import 'twitch_browse.dart' show openTwitchChannel, showTwitchStreamMenu;
 import 'twitch_play.dart';
 import 'twitch_widgets.dart';
 
@@ -39,22 +41,16 @@ const twitchRailWidthPref = 'twitch_rail_width';
 /// Preference: 'true' while the rail is collapsed to avatars.
 const twitchRailCollapsedPref = 'twitch_rail_collapsed';
 
+/// How long the rail takes to open and to fold.
+const twitchRailMove = Duration(milliseconds: 260);
+
 const twitchRailMinWidth = 200.0;
 const twitchRailMaxWidth = 360.0;
 const twitchRailDefaultWidth = 248.0;
-const twitchRailCollapsedWidth = 64.0;
+const twitchRailCollapsedWidth = 60.0;
 
 /// Channels shown before "Show more", and added by each press.
 const twitchRailPage = 10;
-
-/// Where the rail is drawn.
-enum TwitchRailMode {
-  /// The side panel of a computer or a tablet.
-  side,
-
-  /// A tab of the section on a phone: full width, no collapse or resize.
-  tab,
-}
 
 /// A channel of the rail with its live stream (null: offline or unknown).
 typedef TwitchRailItem = ({TwitchChannel channel, TwitchStream? live});
@@ -80,13 +76,16 @@ class TwitchFollowedRail extends StatefulWidget {
     required this.channels,
     this.seeds = const {},
     this.following = true,
-    this.mode = TwitchRailMode.side,
     this.liveKnown = true,
     this.forceCollapsed = false,
     this.preferences,
     this.onWatch,
     this.onChannel,
+    this.onWidth,
   });
+
+  /// How wide the rail stands: the page beside it moves over.
+  final ValueChanged<double>? onWidth;
 
   /// Followed channels (or favourites) in their own order.
   final List<TwitchChannel> channels;
@@ -98,7 +97,6 @@ class TwitchFollowedRail extends StatefulWidget {
 
   /// The list is the follows (true) or the favourites (false): the title.
   final bool following;
-  final TwitchRailMode mode;
 
   /// Helix is reachable (signed in): without it the rail asks nothing and
   /// shows the channels as they are.
@@ -132,7 +130,9 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
   bool _sectionActive = true;
 
   double _width = twitchRailDefaultWidth;
-  bool _collapsed = false;
+
+  /// Folded until the user opens it.
+  bool _collapsed = true;
   bool _dragging = false;
   int _shown = twitchRailPage;
   Preferences? _prefs;
@@ -148,7 +148,7 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
             ?.preferences;
     if (!identical(prefs, _prefs)) {
       _prefs = prefs;
-      if (widget.mode == TwitchRailMode.side) unawaited(_load());
+      unawaited(_load());
     }
     final onScreen = TickerMode.getValuesNotifier(context);
     if (!identical(onScreen, _onScreen)) {
@@ -182,7 +182,7 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
     final prefs = _prefs;
     if (prefs == null) return;
     final width = double.tryParse(await prefs.read(twitchRailWidthPref) ?? '');
-    final collapsed = await prefs.read(twitchRailCollapsedPref) == 'true';
+    final collapsed = await prefs.read(twitchRailCollapsedPref) != 'false';
     if (!mounted) return;
     setState(() {
       if (width != null) {
@@ -190,7 +190,18 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
       }
       _collapsed = collapsed;
     });
+    _tellWidth();
   }
+
+  double? _told;
+  double get _wide => _isCollapsed ? twitchRailCollapsedWidth : _width;
+
+  /// After the frame: the page rebuilds for it.
+  void _tellWidth() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || _told == _wide) return;
+    _told = _wide;
+    widget.onWidth?.call(_wide);
+  });
 
   bool get _isShown => _sectionActive && (_onScreen?.value.enabled ?? true);
 
@@ -264,12 +275,11 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
     return s == null ? fallback : _liveFrom(s.entry, fallback);
   }
 
-  bool get _isCollapsed =>
-      widget.mode == TwitchRailMode.side &&
-      (_collapsed || widget.forceCollapsed);
+  bool get _isCollapsed => _collapsed || widget.forceCollapsed;
 
   void _setCollapsed(bool collapsed) {
     setState(() => _collapsed = collapsed);
+    _tellWidth();
     unawaited(_prefs?.write(twitchRailCollapsedPref, '$collapsed'));
   }
 
@@ -282,13 +292,7 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
   void _channel(TwitchChannel c) {
     final onChannel = widget.onChannel;
     if (onChannel != null) return onChannel(context, c);
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TwitchChannelScreen(channel: c),
-        ),
-      ),
-    );
+    openTwitchChannel(context, c);
   }
 
   @override
@@ -302,16 +306,17 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
     final more = items.length > visible.length;
     final less = !more && _shown > twitchRailPage;
     final title = widget.following ? l.twitchFollowing : l.twitchFavorites;
+    final some = items.any((i) => i.live != null);
+    _tellWidth();
     final rows = <Widget>[
-      if (widget.mode == TwitchRailMode.side) _header(context, title),
+      _header(context, title),
       if (items.isEmpty && !collapsed)
         Padding(
           padding: const EdgeInsets.all(12),
           child: Text(
             l.twitchFavoritesEmptyTitle,
             key: const ValueKey('twitch-rail-empty'),
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: KColors.textSecondary),
+            style: Theme.of(context).textTheme.labelMedium,
           ),
         ),
       for (final i in visible)
@@ -319,63 +324,54 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
             ? _CollapsedRow(
                 key: ValueKey('twitch-rail-${i.channel.login}'),
                 item: i,
+                dim: some && i.live == null,
                 onTap: () => _open(i),
                 onContextMenu: (at) => _menu(i, at),
               )
             : _Row(
                 key: ValueKey('twitch-rail-${i.channel.login}'),
                 item: i,
+                dim: some && i.live == null,
                 onTap: () => _open(i),
                 onContextMenu: (at) => _menu(i, at),
               ),
       if (more || less) _moreButton(context, more: more, collapsed: collapsed),
     ];
-    final list = FocusTraversalGroup(
-      child: widget.mode == TwitchRailMode.side
-          ? ListView(
-              key: const ValueKey('twitch-rail-list'),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              children: rows,
-            )
-          : Column(
-              key: const ValueKey('twitch-rail-list'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: rows,
-            ),
-    );
-    if (widget.mode == TwitchRailMode.tab) {
-      return Semantics(
-        container: true,
-        label: title,
-        child: KeyedSubtree(key: const ValueKey('twitch-rail'), child: list),
-      );
-    }
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final width = collapsed ? twitchRailCollapsedWidth : _width;
+    final width = _wide;
+    final radius = BorderRadius.circular(twitchRailCollapsedWidth / 2);
     return Semantics(
       container: true,
       label: title,
       child: AnimatedContainer(
         key: const ValueKey('twitch-rail'),
-        duration: _dragging || reduceMotion
+        duration: _dragging
             ? Duration.zero
-            : const Duration(milliseconds: 200),
+            : PaMotion.of(context).duration(twitchRailMove),
         curve: Curves.easeOutCubic,
         width: width,
-        clipBehavior: Clip.hardEdge,
-        decoration: BoxDecoration(
-          border: Border(right: BorderSide(color: KColors.stroke)),
-        ),
         child: Stack(
           children: [
-            // Laid out at the target width while the panel animates: the
-            // edge uncovers or clips it, nothing squeezes.
+            // Behind the people, not around them: the focus of a row may
+            // reach over the edge of the glass.
             Positioned.fill(
+              child: PaGlass(level: PaGlassLevel.regular, borderRadius: radius),
+            ),
+            ClipRRect(
+              borderRadius: radius,
+              // As tall as its people, and no taller than the page.
               child: OverflowBox(
+                fit: OverflowBoxFit.deferToChild,
                 alignment: AlignmentDirectional.topStart,
-                minWidth: width - 1,
-                maxWidth: width - 1,
-                child: list,
+                minWidth: width,
+                maxWidth: width,
+                child: FocusTraversalGroup(
+                  child: ListView(
+                    key: const ValueKey('twitch-rail-list'),
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    children: rows,
+                  ),
+                ),
               ),
             ),
             if (!collapsed)
@@ -413,18 +409,19 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
   Widget _header(BuildContext context, String title) {
     final l = context.l10n;
     if (_isCollapsed) {
+      // A narrow window keeps the rail folded.
+      if (widget.forceCollapsed) return const SizedBox.shrink();
       return Center(
-        child: IconButton(
+        child: RowButton(
           key: const ValueKey('twitch-rail-expand'),
-          tooltip: l.twitchRailExpand,
-          // A narrow window keeps the rail collapsed.
-          onPressed: widget.forceCollapsed ? null : () => _setCollapsed(false),
-          icon: const Icon(Icons.keyboard_double_arrow_right_rounded),
+          label: l.twitchRailExpand,
+          onPressed: () => _setCollapsed(false),
+          icon: Icons.keyboard_double_arrow_right_rounded,
         ),
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(left: 12, right: 4),
+      padding: const EdgeInsets.only(left: 18, right: 10, bottom: 2),
       child: Row(
         children: [
           Expanded(
@@ -435,11 +432,11 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
-          IconButton(
+          RowButton(
             key: const ValueKey('twitch-rail-collapse'),
-            tooltip: l.twitchRailCollapse,
+            label: l.twitchRailCollapse,
             onPressed: () => _setCollapsed(true),
-            icon: const Icon(Icons.keyboard_double_arrow_left_rounded),
+            icon: Icons.keyboard_double_arrow_left_rounded,
           ),
         ],
       ),
@@ -459,19 +456,20 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
     final key = ValueKey(more ? 'twitch-rail-more' : 'twitch-rail-less');
     if (collapsed) {
       return Center(
-        child: IconButton(
+        child: RowButton(
           key: key,
-          tooltip: label,
+          label: label,
           onPressed: onPressed,
-          icon: Icon(
-            more ? Icons.expand_more_rounded : Icons.expand_less_rounded,
-          ),
+          icon: more ? Icons.expand_more_rounded : Icons.expand_less_rounded,
         ),
       );
     }
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: TextButton(key: key, onPressed: onPressed, child: Text(label)),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: KButton(key: key, onPressed: onPressed, label: label),
+      ),
     );
   }
 
@@ -496,6 +494,7 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
           }),
           onHorizontalDragEnd: (_) {
             setState(() => _dragging = false);
+            _tellWidth();
             unawaited(
               _prefs?.write(twitchRailWidthPref, _width.toStringAsFixed(0)),
             );
@@ -523,148 +522,142 @@ String _describe(BuildContext context, TwitchRailItem i) {
   ].join(' · ');
 }
 
-/// The red dot of a live channel.
-class _LiveDot extends StatelessWidget {
-  const _LiveDot({this.size = 8});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: DecoratedBox(
-      decoration: BoxDecoration(color: KColors.live, shape: BoxShape.circle),
-    ),
-  );
-}
-
-/// Avatar, name, category (or "Offline"), dot and rolling viewers.
+/// Picture, name, category (or "Offline"), rolling viewers.
 class _Row extends StatelessWidget {
   const _Row({
     super.key,
     required this.item,
+    required this.dim,
     required this.onTap,
     required this.onContextMenu,
   });
 
   final TwitchRailItem item;
+  final bool dim;
   final VoidCallback onTap;
   final ValueChanged<Offset> onContextMenu;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    final theme = Theme.of(context).textTheme;
     final live = item.live;
     final c = item.channel;
-    final secondary = theme.textTheme.labelSmall?.copyWith(
-      color: KColors.textSecondary,
-    );
-    return KFocusable(
-      onActivate: onTap,
-      onContextMenu: onContextMenu,
-      light: false,
-      radius: 8,
-      focusScale: 1,
-      semanticLabel: _describe(context, item),
-      builder: (context, focused) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Row(
-          children: [
-            Opacity(
-              opacity: live == null ? .55 : 1,
-              child: TwitchAvatar(channel: c, size: 32),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: ExcludeSemantics(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      c.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    Text(
-                      live == null
-                          ? l.twitchOffline
-                          : (live.gameName ?? live.title),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: secondary,
-                    ),
-                  ],
+    // Grey does not keep its contrast on glass over a bright picture.
+    final ink = KColors.textPrimary.withValues(alpha: dim ? .72 : 1);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: KFocusable(
+        onActivate: onTap,
+        onContextMenu: onContextMenu,
+        light: false,
+        shadow: false,
+        radius: 22,
+        focusScale: 1,
+        semanticLabel: _describe(context, item),
+        builder: (context, active) => AnimatedContainer(
+          duration: PaMotion.of(context).duration(KMotion.focus),
+          decoration: BoxDecoration(
+            color: KColors.overlay(active ? .12 : 0),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+          child: Row(
+            children: [
+              TwitchAvatar(channel: c, size: 36, live: live != null, dim: dim),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        c.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.labelLarge?.copyWith(color: ink),
+                      ),
+                      Text(
+                        live == null
+                            ? l.twitchOffline
+                            : (live.gameName ?? live.title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.labelSmall?.copyWith(
+                          color: KColors.textPrimary.withValues(
+                            alpha: dim ? .62 : .78,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            if (live != null) ...[
-              const SizedBox(width: 8),
-              const _LiveDot(),
-              const SizedBox(width: 4),
-              ExcludeSemantics(
-                child: RollingCount(
-                  key: ValueKey('twitch-rail-viewers-${c.login}'),
-                  value: live.viewers,
-                  compact: true,
-                  style: theme.textTheme.labelSmall,
+              if (live != null) ...[
+                const SizedBox(width: 8),
+                ExcludeSemantics(
+                  child: RollingCount(
+                    key: ValueKey('twitch-rail-viewers-${c.login}'),
+                    value: live.viewers,
+                    compact: true,
+                    style: theme.labelSmall?.copyWith(
+                      color: KColors.textPrimary,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Collapsed: the avatar with the dot; the rest in a tooltip.
+/// Folded: the picture with the dot; the rest in a tooltip.
 class _CollapsedRow extends StatelessWidget {
   const _CollapsedRow({
     super.key,
     required this.item,
+    required this.dim,
     required this.onTap,
     required this.onContextMenu,
   });
 
   final TwitchRailItem item;
+  final bool dim;
   final VoidCallback onTap;
   final ValueChanged<Offset> onContextMenu;
 
   @override
   Widget build(BuildContext context) {
-    final live = item.live;
     final text = _describe(context, item);
     return Tooltip(
       key: ValueKey('twitch-rail-tip-${item.channel.login}'),
       message: text,
       preferBelow: false,
       waitDuration: const Duration(milliseconds: 300),
-      child: KFocusable(
-        onActivate: onTap,
-        onContextMenu: onContextMenu,
-        light: false,
-        radius: 24,
-        semanticLabel: text,
-        builder: (context, focused) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Center(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Opacity(
-                  opacity: live == null ? .55 : 1,
-                  child: TwitchAvatar(channel: item.channel, size: 36),
-                ),
-                if (live != null)
-                  const Positioned(
-                    right: -1,
-                    bottom: -1,
-                    child: _LiveDot(size: 10),
-                  ),
-              ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Center(
+          child: KFocusable(
+            onActivate: onTap,
+            onContextMenu: onContextMenu,
+            light: false,
+            shadow: false,
+            radius: 24,
+            semanticLabel: text,
+            builder: (context, active) => AnimatedScale(
+              scale: active ? 1.1 : 1,
+              duration: PaMotion.of(context).duration(KMotion.focus),
+              child: TwitchAvatar(
+                channel: item.channel,
+                size: 40,
+                live: item.live != null,
+                // Looked at, anybody is bright.
+                dim: dim && !active,
+              ),
             ),
           ),
         ),
