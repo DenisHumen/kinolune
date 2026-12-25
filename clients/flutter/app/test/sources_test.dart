@@ -546,6 +546,7 @@ void main() {
       expect(_fake(services).sshRsaAllowed, isTrue);
       final tile = find.byKey(const ValueKey('settings-ssh-rsa-keys'));
       await tester.ensureVisible(tile);
+      await settle(tester, 4);
       expect(find.text(en.settingsSshRsaKeysSubtitle), findsOneWidget);
       await tester.tap(
         find.descendant(of: tile, matching: find.byType(Switch)),

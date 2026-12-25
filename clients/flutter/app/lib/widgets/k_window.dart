@@ -8,6 +8,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/kinolune_theme.dart';
+import 'settings_tiles.dart' show settingsLeadStyle;
 
 class KWindow extends StatelessWidget {
   const KWindow({
@@ -56,12 +57,7 @@ class KWindow extends StatelessWidget {
                 ),
                 if (message case final m?) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    m,
-                    style: theme.bodyLarge?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
-                  ),
+                  Text(m, style: settingsLeadStyle(context)),
                 ],
                 if (child case final c?) ...[const SizedBox(height: 18), c],
                 const SizedBox(height: 24),

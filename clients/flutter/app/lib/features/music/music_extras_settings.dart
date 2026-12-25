@@ -12,8 +12,11 @@ import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../services/secure_store.dart';
-import '../../widgets/k_slider.dart';
+import '../../widgets/focusable.dart';
+import '../../widgets/glass_pill.dart';
+import '../../widgets/k_window.dart';
 import '../../widgets/secret_storage_text.dart';
+import '../../widgets/settings_page.dart';
 import '../../widgets/settings_tiles.dart';
 import 'scrobbling.dart';
 import '../../widgets/k_overlays.dart';
@@ -50,8 +53,7 @@ class EqualizerTile extends StatelessWidget {
       key: const ValueKey('settings-music-equalizer'),
       icon: Icons.graphic_eq,
       title: l.eqTitle,
-      subtitle: eq.enabled ? equalizerPresetName(l, eq.preset) : l.eqOff,
-      trailing: const Icon(Icons.chevron_right),
+      value: eq.enabled ? equalizerPresetName(l, eq.preset) : l.eqOff,
       onTap: () => Navigator.of(
         context,
       ).push(MaterialPageRoute<void>(builder: (_) => const EqualizerScreen())),
@@ -69,101 +71,104 @@ class EqualizerScreen extends StatelessWidget {
     final l = context.l10n;
     final eq = services.music.audioProfile.equalizer;
     void set(Equalizer e) => unawaited(services.setMusicEqualizer(e));
-    return Scaffold(
-      appBar: AppBar(title: Text(l.eqTitle)),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        children: [
-          SwitchListTile.adaptive(
-            key: const ValueKey('eq-enabled'),
-            title: Text(l.eqEnabled),
-            subtitle: Text(l.eqBitPerfectNote),
-            value: eq.enabled,
-            onChanged: (v) => set(eq.copyWith(enabled: v)),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+    return SettingsPage(
+      scrollKey: const ValueKey('equalizer-page'),
+      icon: Icons.graphic_eq,
+      title: l.eqTitle,
+      children: [
+        SettingsSection(
+          title: l.eqTitle,
+          subtitle: l.eqBitPerfectNote,
+          children: [
+            SettingsSwitchTile(
+              key: const ValueKey('eq-enabled'),
+              icon: Icons.graphic_eq,
+              title: l.eqEnabled,
+              value: eq.enabled,
+              onChanged: (v) => set(eq.copyWith(enabled: v)),
+            ),
+            if (eq.enabled)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+                child: FocusTraversalGroup(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final p in EqualizerPreset.values)
+                        if (p != EqualizerPreset.custom || eq.preset == p)
+                          FilterPill(
+                            key: ValueKey('eq-preset-${p.name}'),
+                            label: equalizerPresetName(l, p),
+                            selected: eq.preset == p,
+                            onTap: () => set(eq.withPreset(p)),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        // Off, there is nothing to set.
+        if (eq.enabled)
+          SettingsRows(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final p in EqualizerPreset.values)
-                  if (p != EqualizerPreset.custom || eq.preset == p)
-                    ChoiceChip(
-                      key: ValueKey('eq-preset-${p.name}'),
-                      label: Text(equalizerPresetName(l, p)),
-                      selected: eq.preset == p,
-                      onSelected: eq.enabled
-                          ? (_) => set(eq.withPreset(p))
-                          : null,
-                    ),
+                _GainRow(
+                  key: const ValueKey('eq-preamp'),
+                  label: l.eqPreamp,
+                  value: eq.preampDb,
+                  onChanged: (v) => set(eq.copyWith(preampDb: v)),
+                ),
+                for (var i = 0; i < Equalizer.bands.length; i++)
+                  _GainRow(
+                    key: ValueKey('eq-band-$i'),
+                    label: l.eqBandHz(_band(Equalizer.bands[i])),
+                    value: i < eq.gainsDb.length ? eq.gainsDb[i] : 0,
+                    onChanged: (v) => set(eq.withBand(i, v)),
+                  ),
               ],
             ),
           ),
-          _Slider(
-            key: const ValueKey('eq-preamp'),
-            label: l.eqPreamp,
-            value: eq.preampDb,
-            enabled: eq.enabled,
-            onChanged: (v) => set(eq.copyWith(preampDb: v)),
-          ),
-          const Divider(),
-          for (var i = 0; i < Equalizer.bands.length; i++)
-            _Slider(
-              key: ValueKey('eq-band-$i'),
-              label: l.eqBandHz(_band(Equalizer.bands[i])),
-              value: i < eq.gainsDb.length ? eq.gainsDb[i] : 0,
-              enabled: eq.enabled,
-              onChanged: (v) => set(eq.withBand(i, v)),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
 
-class _Slider extends StatelessWidget {
-  const _Slider({
+/// A band in steps of half a decibel.
+class _GainRow extends StatelessWidget {
+  const _GainRow({
     super.key,
     required this.label,
     required this.value,
-    required this.enabled,
     required this.onChanged,
   });
 
   final String label;
   final double value;
-  final bool enabled;
   final ValueChanged<double> onChanged;
+
+  static const _step = .5;
+
+  static String _db(double v) =>
+      '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} dB';
 
   @override
   Widget build(BuildContext context) {
     final v = value.clamp(Equalizer.minGainDb, Equalizer.maxGainDb).toDouble();
-    final db = '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} dB';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          SizedBox(width: 112, child: Text(label)),
-          Expanded(
-            child: KSlider(
-              value: v,
-              min: Equalizer.minGainDb,
-              max: Equalizer.maxGainDb,
-              divisions: 48,
-              semanticLabel: label,
-              semanticFormatterCallback: (v) => '${v.toStringAsFixed(1)} dB',
-              onChanged: enabled ? onChanged : null,
-            ),
-          ),
-          SizedBox(width: 72, child: Text(db, textAlign: TextAlign.end)),
-        ],
-      ),
+    double at(double step) => Equalizer.minGainDb + step * _step;
+    return SettingsSliderTile(
+      title: label,
+      value: _db(v),
+      position: (v - Equalizer.minGainDb) / _step,
+      steps: ((Equalizer.maxGainDb - Equalizer.minGainDb) / _step).round(),
+      say: (step) => _db(at(step)),
+      onChanged: (step) => onChanged(at(step)),
     );
   }
 }
 
-/// «Скробблинг»: Last.fm and ListenBrainz of the active profile.
 class ScrobbleSettingsSection extends StatelessWidget {
   const ScrobbleSettingsSection({super.key});
 
@@ -195,15 +200,13 @@ class ScrobbleSettingsSection extends StatelessWidget {
                     ? l.scrobbleConnectedAs(a.lastfmName ?? '') +
                           pending(st.lastfmPending)
                     : l.scrobbleNotConnected,
-                trailing: TextButton(
+                trailing: KButton(
+                  label: a.lastfmConnected && !st.lastfmNeedsAuth
+                      ? l.scrobbleDisconnect
+                      : l.scrobbleConnect,
                   onPressed: () => a.lastfmConnected && !st.lastfmNeedsAuth
                       ? unawaited(saveSecret(context, s.disconnectLastfm))
                       : unawaited(_connectLastfm(context, s)),
-                  child: Text(
-                    a.lastfmConnected && !st.lastfmNeedsAuth
-                        ? l.scrobbleDisconnect
-                        : l.scrobbleConnect,
-                  ),
                 ),
               ),
               SettingsTile(
@@ -229,16 +232,14 @@ class ScrobbleSettingsSection extends StatelessWidget {
                           pending(st.listenbrainzPending)
                     : l.scrobbleListenbrainzHint,
                 subtitleLines: 2,
-                trailing: TextButton(
+                trailing: KButton(
+                  label: a.listenbrainzConnected && !st.listenbrainzNeedsAuth
+                      ? l.scrobbleDisconnect
+                      : l.scrobbleConnect,
                   onPressed: () =>
                       a.listenbrainzConnected && !st.listenbrainzNeedsAuth
                       ? unawaited(saveSecret(context, s.disconnectListenbrainz))
                       : unawaited(_connectListenbrainz(context, s)),
-                  child: Text(
-                    a.listenbrainzConnected && !st.listenbrainzNeedsAuth
-                        ? l.scrobbleDisconnect
-                        : l.scrobbleConnect,
-                  ),
                 ),
               ),
             ],
@@ -281,24 +282,25 @@ Future<void> _connectLastfm(
   if (!context.mounted) return;
   final done = await showKDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Last.fm'), // l10n-ignore
-      content: SelectableText(
-        opened
-            ? l.scrobbleLastfmAllow
-            : l.scrobbleLastfmOpenManually(start.url),
-      ),
+    builder: (context) => KWindow(
+      title: 'Last.fm', // l10n-ignore
+      message: opened
+          ? l.scrobbleLastfmAllow
+          : l.scrobbleLastfmOpenManually(start.url),
       actions: [
-        TextButton(
+        KButton(
+          label: l.commonCancel,
           onPressed: () => Navigator.pop(context, false),
-          child: Text(l.commonCancel),
         ),
-        FilledButton(
+        KButton(
           key: const ValueKey('scrobble-lastfm-done'),
+          label: l.scrobbleLastfmDone,
+          primary: true,
+          autofocus: true,
           onPressed: () => Navigator.pop(context, true),
-          child: Text(l.scrobbleLastfmDone),
         ),
       ],
+      child: opened ? null : SelectableText(start.url),
     ),
   );
   if (done != true) return;
@@ -321,17 +323,29 @@ Future<void> _editLastfmKey(
   final secret = TextEditingController(text: s.accounts.lastfmSecret);
   final ok = await showKDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l.scrobbleLastfmKey),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
+    builder: (context) => KWindow(
+      title: l.scrobbleLastfmKey,
+      message: l.scrobbleLastfmKeyHint,
+      actions: [
+        KButton(
+          label: l.commonCancel,
+          onPressed: () => Navigator.pop(context, false),
+        ),
+        KButton(
+          label: l.commonSave,
+          primary: true,
+          onPressed: () => Navigator.pop(context, true),
+        ),
+      ],
+      child: Column(
         children: [
-          Text(l.scrobbleLastfmKeyHint),
           TextField(
             key: const ValueKey('scrobble-lastfm-api-key'),
             controller: key,
+            autofocus: true,
             decoration: InputDecoration(labelText: l.scrobbleLastfmApiKey),
           ),
+          const SizedBox(height: 10),
           TextField(
             key: const ValueKey('scrobble-lastfm-secret'),
             controller: secret,
@@ -340,16 +354,6 @@ Future<void> _editLastfmKey(
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(l.commonSave),
-        ),
-      ],
     ),
   );
   final k = key.text;
@@ -368,30 +372,27 @@ Future<void> _connectListenbrainz(
   final token = TextEditingController();
   final ok = await showKDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('ListenBrainz'), // l10n-ignore
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(l.scrobbleListenbrainzHint),
-          TextField(
-            key: const ValueKey('scrobble-listenbrainz-token'),
-            controller: token,
-            obscureText: true,
-            decoration: InputDecoration(labelText: l.scrobbleListenbrainzToken),
-          ),
-        ],
-      ),
+    builder: (context) => KWindow(
+      title: 'ListenBrainz', // l10n-ignore
+      message: l.scrobbleListenbrainzHint,
       actions: [
-        TextButton(
+        KButton(
+          label: l.commonCancel,
           onPressed: () => Navigator.pop(context, false),
-          child: Text(l.commonCancel),
         ),
-        FilledButton(
+        KButton(
+          label: l.scrobbleConnect,
+          primary: true,
           onPressed: () => Navigator.pop(context, true),
-          child: Text(l.scrobbleConnect),
         ),
       ],
+      child: TextField(
+        key: const ValueKey('scrobble-listenbrainz-token'),
+        controller: token,
+        autofocus: true,
+        obscureText: true,
+        decoration: InputDecoration(labelText: l.scrobbleListenbrainzToken),
+      ),
     ),
   );
   final t = token.text;

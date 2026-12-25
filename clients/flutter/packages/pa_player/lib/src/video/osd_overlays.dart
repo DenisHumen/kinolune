@@ -2,7 +2,7 @@
 
 // Small overlays of the player OSD (UI-013): the gesture feedback pill
 // (volume, brightness, double-tap seek, zoom), the "2×" badge while the
-// video is held, the Skip Intro button and the live statistics panel.
+// video is held and the live statistics panel; the names of what is skipped.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -181,77 +181,6 @@ String skipLabel(SkipKind kind, PaPlayerStrings l, {bool anime = false}) =>
       SkipKind.recap => l.skipRecap,
       SkipKind.credits => anime ? l.skipEnding : l.skipCredits,
     };
-
-/// "Skip Intro" / "Skip Credits" at the bottom right while the playhead is
-/// in a [SkipSegment] (the segments come from PLAY-011 through
-/// `PlayRequest.skipSegments`). Shown with or without the OSD.
-class SkipSegmentButton extends StatelessWidget {
-  const SkipSegmentButton({
-    super.key,
-    required this.segment,
-    required this.onSkip,
-    required this.compact,
-    required this.osdVisible,
-    this.barHeight,
-    this.focusNode,
-    this.countdown,
-  });
-
-  final SkipSegment segment;
-
-  /// Seconds until the player skips by itself ([SkipMode.auto]); null:
-  /// it waits for the button.
-  final int? countdown;
-  final VoidCallback onSkip;
-  final bool compact;
-  final bool osdVisible;
-
-  /// The bar with the space under it; null: not laid out yet.
-  final double? barHeight;
-  final FocusNode? focusNode;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = PaPlayerStrings.of(context);
-    // Above the bottom bar while the OSD is up, low in the corner otherwise.
-    final bar = barHeight;
-    final bottom = !osdVisible
-        ? 48.0
-        : bar != null
-        ? bar + 12
-        : (compact ? 200.0 : 150.0);
-    return AnimatedPositioned(
-      duration: MediaQuery.of(context).disableAnimations
-          ? Duration.zero
-          : PaTokens.osdFade,
-      right: compact ? 16 : 48,
-      bottom: bottom,
-      child: SafeArea(
-        child: FilledButton.icon(
-          key: const ValueKey('osd-skip-segment'),
-          focusNode: focusNode,
-          style: FilledButton.styleFrom(
-            backgroundColor: PaTokens.text,
-            foregroundColor: PaTokens.bg,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          onPressed: onSkip,
-          icon: const Icon(Icons.skip_next_rounded),
-          label: Text(
-            countdown == null
-                ? skipLabel(segment.kind, l, anime: segment.anime)
-                : '${skipLabel(segment.kind, l, anime: segment.anime)} '
-                      '($countdown)',
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Live statistics ("stats for nerds") at the top left: the stats model
 /// the engine fills while shown (PLAY-010: input, decoder, output, frames,

@@ -25,6 +25,7 @@ import 'focusable.dart';
 import 'tv_idle.dart';
 import 'watched_art.dart';
 import 'watched_dim.dart';
+import 'whole_words.dart';
 
 export 'empty_art.dart' show EmptyArt;
 
@@ -843,7 +844,7 @@ class PageTitle extends StatelessWidget {
       // The actions move under the title when both do not fit in a line
       // (large text, QA-009).
       child: trailing == null
-          ? Text(text, style: Theme.of(context).textTheme.headlineLarge)
+          ? WholeWords(text, style: Theme.of(context).textTheme.headlineLarge)
           : OverflowBar(
               alignment: MainAxisAlignment.spaceBetween,
               overflowSpacing: 8,

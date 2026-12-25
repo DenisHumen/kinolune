@@ -68,20 +68,19 @@
   "aboutInfoFlavor": "Build flavor",
   "aboutInfoVersion": "Version",
   "aboutLicenses": "Open-source licences",
-  "aboutLicensesSubtitle": "The licences of {appName}, the Flutter and Dart packages, fonts and native libraries.",
-  "@aboutLicensesSubtitle": {
-    "placeholders": {
-      "appName": {
-        "type": "String"
-      }
-    }
-  },
   "aboutLicensesTitle": "Licences",
   "aboutLinkCopied": "Link copied",
   "aboutMusicBrainzHeading": "Music metadata",
   "aboutMusicBrainzNotice": "Album, artist and genre data come from MusicBrainz: core data is in the public domain (CC0), genres are under CC BY-NC-SA 3.0. Album covers come from the Cover Art Archive; their rights stay with their owners.",
   "aboutNativeBody": "Shipped as separate shared libraries that you may replace with your own builds. The corresponding source is attached to every release on GitHub.",
-  "aboutNativeRecipe": "Build recipe",
+  "aboutNativeRecipeOf": "Build recipe of {name}",
+  "@aboutNativeRecipeOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "aboutNativeSource": "Source",
   "aboutNativeTitle": "Libraries under the LGPL",
   "aboutOpenLibraryHeading": "Audiobook descriptions",
@@ -965,26 +964,18 @@
       }
     }
   },
-  "availabilityFolderOutbox": "Waiting for the sync folder: {count}",
+  "availabilityFolderOutbox": "Waiting for the sync folder",
   "@availabilityFolderOutbox": {
-    "description": "UI-053: folder sync outbox size.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+    "description": "UI-053: folder sync outbox size. The number stands at the end of the row."
   },
   "availabilityHistoryEmpty": "No changes yet",
   "@availabilityHistoryEmpty": {
     "description": "UI-053: empty history."
   },
-  "availabilityHistoryLine": "{name}: {from} → {to}",
+  "availabilityHistoryLine": "{from} → {to}",
   "@availabilityHistoryLine": {
     "description": "UI-053: a status change in the history.",
     "placeholders": {
-      "name": {
-        "type": "String"
-      },
       "from": {
         "type": "String"
       },
@@ -1108,14 +1099,9 @@
   "@availabilityOriginSynced": {
     "description": "UI-053: the source arrived by sync."
   },
-  "availabilityOutbox": "Waiting on this device for the other devices: {count}",
+  "availabilityOutbox": "Waiting for the other devices",
   "@availabilityOutbox": {
-    "description": "UI-053: LAN outbox size.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+    "description": "UI-053: LAN outbox size. The number stands at the end of the row."
   },
   "availabilityPassive": "seen in use",
   "@availabilityPassive": {
@@ -1181,10 +1167,6 @@
   "availabilitySectionTargets": "Sources and servers",
   "@availabilitySectionTargets": {
     "description": "UI-053: section of the connection status screen."
-  },
-  "availabilitySettingsSubtitle": "Servers and the state of sources and sync",
-  "@availabilitySettingsSubtitle": {
-    "description": "UI-053: advanced settings section subtitle."
   },
   "availabilitySettingsTile": "Connection status",
   "@availabilitySettingsTile": {
@@ -7927,7 +7909,6 @@
   "settingsAiModeOwnKey": "Your own API key",
   "settingsAiModelHint": "As the server knows it, for example qwen2.5:7b",
   "settingsAiModelLabel": "Model name",
-  "settingsAiSaved": "AI settings saved",
   "settingsAiShareNames": "Send file names to the model",
   "settingsAiShareNamesSubtitle": "The file name and at most two folders above it, never the full path. Without this the helper sends nothing.",
   "settingsAiTitle": "AI recognition helper",
@@ -7954,14 +7935,6 @@
   "settingsAnidbPassword": "AniDB password",
   "@settingsAnidbPassword": {
     "description": "Settings: AniDB password field."
-  },
-  "settingsAnidbRemoved": "AniDB account removed",
-  "@settingsAnidbRemoved": {
-    "description": "Settings: snack bar after clearing the AniDB account."
-  },
-  "settingsAnidbSaved": "AniDB account saved",
-  "@settingsAnidbSaved": {
-    "description": "Settings: snack bar after saving the AniDB account."
   },
   "settingsAnidbTitle": "AniDB account",
   "@settingsAnidbTitle": {
@@ -8012,7 +7985,6 @@
   },
   "settingsAnimeDbFailed": "Could not update; the current database stays in use",
   "settingsAnimeDbFailedNoDb": "Could not download the anime database; try again later",
-  "settingsAnimeDbHint": "Anime is recognised on the device by anime-offline-database, which ships with the app. Once a day the app asks GitHub directly for a new release of it and of the Anime-Lists episode mappings; the request carries no identifiers. A download that fails its checks never replaces the working database. Off: recognition uses what the device already has.",
   "settingsAnimeDbNeverChecked": "Not checked yet",
   "settingsAnimeDbNone": "No database on this device yet: it arrives with the first update.",
   "settingsAnimeDbTitle": "Anime database",
@@ -8022,10 +7994,6 @@
   "settingsAnimeDbUpdatesSubtitle": "Once a day, straight from GitHub, without identifiers.",
   "settingsAnimeFrameSearch": "Recognise anime by its frames",
   "settingsAnimeFrameSearchSubtitle": "Up to 10 frames of an unrecognised episode go to trace.moe",
-  "settingsAppearanceSubtitle": "How panels and the background look",
-  "@settingsAppearanceSubtitle": {
-    "description": "Subtitle of the appearance section."
-  },
   "settingsAppearanceTitle": "Appearance",
   "@settingsAppearanceTitle": {
     "description": "Settings → Interface: title of the appearance section (DSN-030)."
@@ -8206,10 +8174,6 @@
   "@settingsExperimentalTitle": {
     "description": "Experimental features (SUB-023)"
   },
-  "settingsExtraKeysSaved": "Keys saved",
-  "@settingsExtraKeysSaved": {
-    "description": "Settings: snack bar after saving the TheTVDB and Fanart.tv keys."
-  },
   "settingsExtraProvidersHint": "Daily shows by air date, logos and clear art work by themselves. The keys below are optional.",
   "@settingsExtraProvidersHint": {
     "description": "Settings, metadata: what the extra sources do without setup."
@@ -8226,6 +8190,7 @@
   "@settingsFanartKeyLabel": {
     "description": "Settings: text field label for the user's personal Fanart.tv API key."
   },
+  "settingsFieldKept": "Saved",
   "settingsFrameRateAuto": "Auto",
   "@settingsFrameRateAuto": {
     "description": "Frame rate choice: follow the video (PLAY-AND-005)."
@@ -8400,6 +8365,10 @@
   "@settingsInstallCountSubtitle": {
     "description": "SUB-030: switch subtitle"
   },
+  "settingsInterfaceLanguage": "Interface language",
+  "settingsKeysAbout": "Everything works without them. What you type is kept when you leave the field.",
+  "settingsKeysSubtitle": "TMDB, TheTVDB, Fanart.tv, AniDB, OpenSubtitles, AI",
+  "settingsKeysTitle": "Keys and accounts",
   "settingsLanguageBasicSubtitle": "Interface, audio and subtitles. By default the interface follows the system.",
   "settingsLanguageEnglish": "English",
   "@settingsLanguageEnglish": {
@@ -8450,7 +8419,6 @@
   "settingsMusicLyricsOnline": "Look up lyrics online",
   "settingsMusicLyricsOnlineSubtitle": "Lyrics the files do not have are looked up on LRCLIB: the artist, title, album and length of the track are sent.",
   "settingsMusicReplayGain": "Volume levelling (ReplayGain)",
-  "settingsMusicSubtitle": "How albums and tracks play",
   "settingsMusicTitle": "Music",
   "settingsNavSidebar": "Sidebar",
   "@settingsNavSidebar": {
@@ -8465,7 +8433,6 @@
   "settingsNetworkTitle": "Network",
   "settingsNoSources": "No sources yet.",
   "settingsOnboarding": "Setup assistant",
-  "settingsOnboardingSubtitle": "Language, sources on the network and device pairing",
   "settingsPalette": "Palette (comparison)",
   "@settingsPalette": {
     "description": "DSN-036: hidden row in Settings → Appearance (advanced settings on) that switches the colour palette of the whole app to compare palettes."
@@ -8495,7 +8462,6 @@
   "@settingsPaletteOnyx": {
     "description": "Name of the Onyx palette (near-black with a white-silver accent), the owner's choice of 2026-12-18."
   },
-  "settingsPlaybackSubtitle": "Subtitles, the next episode and watching across your devices",
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
   "@settingsPrivacyBody": {
@@ -8662,7 +8628,6 @@
       }
     }
   },
-  "settingsScanNever": "Not scanned in this session",
   "settingsScanNow": "Scan now",
   "settingsScanSource": "Scan this source",
   "settingsScanStepAnime": "Refining anime (AniList, Shikimori)… {processed} of {total}",
@@ -8803,7 +8768,6 @@
   },
   "settingsShowTwitch": "Show Twitch",
   "settingsShowTwitchSubtitle": "Adds the Twitch section to the tab bar and the sidebar.",
-  "settingsShowsSubtitle": "Episodes of TV shows and anime",
   "settingsShowsTitle": "Shows",
   "settingsSkipInterval": "Skip interval",
   "settingsSkipIntervalSubtitle": "How far the skip buttons, arrow keys and a double tap on the video jump.",
@@ -8830,6 +8794,14 @@
     "placeholders": {
       "username": {
         "type": "String"
+      }
+    }
+  },
+  "settingsSourcesCount": "{count, plural, one{{count} source} other{{count} sources}}",
+  "@settingsSourcesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -8884,8 +8856,6 @@
   },
   "settingsTmdbHint": "Get a free key at themoviedb.org: Settings > API.",
   "settingsTmdbKeyLabel": "TMDB API key (v3) or read access token",
-  "settingsTmdbKeyRemoved": "TMDB key removed",
-  "settingsTmdbKeySaved": "TMDB key saved",
   "settingsTmdbSubtitle": "Posters, backdrops and descriptions come from The Movie Database. Without a key {appName} still works with titles recognised from file names.",
   "@settingsTmdbSubtitle": {
     "placeholders": {
@@ -8918,10 +8888,6 @@
   "settingsTrailersNever": "Never",
   "@settingsTrailersNever": {
     "description": "Autoplay option."
-  },
-  "settingsTrailersSubtitle": "Video banner on movie and show pages and above the lists",
-  "@settingsTrailersSubtitle": {
-    "description": "Subtitle of the trailers settings section."
   },
   "settingsTrailersTitle": "Trailers",
   "@settingsTrailersTitle": {
@@ -9015,7 +8981,6 @@
   "@settingsTwitchLiveSignIn": {
     "description": "Subtitle of the live notifications switch when not signed in."
   },
-  "settingsTwitchSubtitle": "Sign-in, followed channels and chat arrive in a later version.",
   "settingsTwitchTitle": "Twitch streams",
   "settingsUiSoundsSubtitle": "Soft, quiet sounds when you move around and press OK with the remote.",
   "settingsUiSoundsSwitch": "Interface sounds",
@@ -10117,10 +10082,6 @@
   "@statusExportButton": {
     "description": "Status screen: one-click button that writes the diagnostic report."
   },
-  "statusExportTitle": "Report for developers",
-  "@statusExportTitle": {
-    "description": "Status screen: heading of the report card."
-  },
   "statusLogAll": "All lines",
   "@statusLogAll": {
     "description": "Status screen: log filter button when errors only are shown."
@@ -10142,6 +10103,7 @@
       }
     }
   },
+  "statusLogOpen": "Log",
   "statusLogRefresh": "Refresh",
   "@statusLogRefresh": {
     "description": "Status screen: reload the log."
@@ -10165,10 +10127,6 @@
   "statusSpeedNoSources": "No sources yet",
   "@statusSpeedNoSources": {
     "description": "Status screen: speed section without sources."
-  },
-  "statusSpeedRun": "Test",
-  "@statusSpeedRun": {
-    "description": "Status screen: action label of a source row."
   },
   "statusSpeedSubtitle": "Reads a file from the source for up to 10 seconds. 4K needs about 10 MB/s.",
   "@statusSpeedSubtitle": {
@@ -10218,6 +10176,7 @@
   "@statusVersionUnknown": {
     "description": "Status screen: value of a version row whose engine is not loaded."
   },
+  "statusVersionsCopy": "Copy versions",
   "statusVersionsTitle": "Versions",
   "@statusVersionsTitle": {
     "description": "Status screen: heading of the versions section."
@@ -10232,6 +10191,7 @@
   "subtitlesColorMagenta": "Magenta",
   "subtitlesColorWhite": "White",
   "subtitlesColorYellow": "Yellow",
+  "subtitlesCustomise": "Customise",
   "subtitlesFont": "Font",
   "subtitlesFontCasual": "Casual",
   "subtitlesFontCondensed": "Condensed",
@@ -10250,9 +10210,15 @@
       }
     }
   },
+  "subtitlesLookCinema": "Yellow",
+  "subtitlesLookClassic": "Classic",
+  "subtitlesLookLarge": "Large",
+  "subtitlesLookPlate": "On a plate",
+  "subtitlesLookSystem": "System",
   "subtitlesOnlineAccountHint": "Without signing in, OpenSubtitles allows a few downloads a day per network address; a free account gets more. The password stays in the device's secure storage and is sent only to OpenSubtitles.",
   "subtitlesOnlineApiKey": "Your own API key (optional)",
   "subtitlesOnlineApiKeyRequired": "OpenSubtitles API key",
+  "subtitlesOnlineCheck": "Check",
   "subtitlesOnlineErrorKey": "OpenSubtitles refused the API key",
   "subtitlesOnlineErrorLogin": "Wrong login or password",
   "subtitlesOnlineErrorNetwork": "Cannot reach OpenSubtitles",
@@ -10275,7 +10241,6 @@
       }
     }
   },
-  "subtitlesOnlineSaveCheck": "Save and check",
   "subtitlesOnlineSaved": "OpenSubtitles settings saved",
   "subtitlesOnlineSignedIn": "Signed in",
   "subtitlesOnlineSubdlKey": "SubDL API key (optional)",
@@ -10300,8 +10265,6 @@
     }
   },
   "subtitlesPosition": "Position",
-  "subtitlesPositionDown": "Move subtitles down",
-  "subtitlesPositionUp": "Move subtitles up",
   "subtitlesPositionValue": "{percent} % above the bottom edge",
   "@subtitlesPositionValue": {
     "placeholders": {
@@ -10419,10 +10382,6 @@
   },
   "traktRateLimited": "Trakt asks to wait a little. Try again in a minute.",
   "@traktRateLimited": {
-    "description": "Trakt (SYNC-011)."
-  },
-  "traktSettingsSubtitle": "What you watch and rate, shared with your Trakt account",
-  "@traktSettingsSubtitle": {
     "description": "Trakt (SYNC-011)."
   },
   "traktSignIn": "Sign in to Trakt",

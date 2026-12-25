@@ -686,6 +686,18 @@ class KeepFocusVisible extends StatefulWidget {
   State<KeepFocusVisible> createState() => _KeepFocusVisibleState();
 }
 
+/// A page opened at a chosen place, not at its start (Settings, DSN-054):
+/// Tab that comes into it goes on there and does not run back to its start.
+class FocusEntersInPlace extends InheritedWidget {
+  const FocusEntersInPlace({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FocusEntersInPlace>() != null;
+
+  @override
+  bool updateShouldNotify(FocusEntersInPlace old) => false;
+}
+
 /// A Tab (or Shift+Tab) move in progress: where it started.
 class _TabMove {
   const _TabMove(this.from, {required this.forward, this.tries = 0});
@@ -801,7 +813,9 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
       list = Scrollable.maybeOf(list.context)
     ) {
       final p = list.position;
-      if (!p.hasContentDimensions) continue;
+      if (!p.hasContentDimensions || FocusEntersInPlace.of(list.context)) {
+        continue;
+      }
       final atMin = _readingStartIsMin(list) == move.forward;
       final target = atMin ? p.minScrollExtent : p.maxScrollExtent;
       if ((p.pixels - target).abs() >= .5) outer = list;
@@ -1207,11 +1221,14 @@ class _KButtonState extends State<KButton> {
                   const SizedBox(width: 8),
                 ],
                 // A long label on a phone (ru/uk) ends with «…» instead of
-                // overflowing the pill (UI-056).
+                // overflowing the pill (UI-056); large text goes on to a
+                // second line first, as in a [lens] button.
                 Flexible(
                   child: Text(
                     widget.label,
-                    maxLines: 1,
+                    maxLines: MediaQuery.textScalerOf(context).scale(10) > 10.5
+                        ? 2
+                        : 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelLarge?.copyWith(color: fg),
                   ),
@@ -1238,9 +1255,16 @@ extension on _KButtonState {
   ) {
     // On a TV only the focused button is lit; elsewhere it always is: the
     // one white thing on the page.
-    final lit = active || !d.isTv;
-    final bg = lit ? KColors.focusFill : KColors.onArt.withValues(alpha: .16);
-    final fg = lit ? KColors.focusLabel : KColors.onArt;
+    // One with nothing to do is not white either; a busy one still is.
+    final off =
+        widget.onPressed == null && widget.onLongPress == null && !widget.busy;
+    final lit = active || !d.isTv && !off;
+    final bg = lit
+        ? KColors.focusFill
+        : KColors.onArt.withValues(alpha: off ? .08 : .16);
+    final fg = (lit ? KColors.focusLabel : KColors.onArt).withValues(
+      alpha: off ? .4 : 1,
+    );
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final disc = _discOf(d);
     const inset = _discInset;
@@ -1274,7 +1298,7 @@ extension on _KButtonState {
             overflow: TextOverflow.ellipsis,
             textAlign: wide ? TextAlign.center : TextAlign.start,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: fg.withValues(alpha: .72),
+              color: fg.withValues(alpha: fg.a * .72),
               height: 1.25,
             ),
           ),
@@ -1313,7 +1337,7 @@ extension on _KButtonState {
                   scale: disc / 40,
                   child: Icon(
                     widget.icon,
-                    color: KColors.onArt,
+                    color: KColors.onArt.withValues(alpha: off ? .4 : 1),
                     size: disc * .54,
                   ),
                 ),

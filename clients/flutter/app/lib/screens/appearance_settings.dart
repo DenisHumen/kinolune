@@ -25,6 +25,11 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/settings_tiles.dart';
 import 'palette_settings.dart';
 
+/// A wide window can keep its sections at its side.
+bool hasSidebarChoice(BuildContext context) =>
+    !KDensity.of(context).isTv &&
+    WindowSize.of(context).index >= WindowSize.expanded.index;
+
 class AppearanceSettingsSection extends StatelessWidget {
   const AppearanceSettingsSection({super.key});
 
@@ -36,7 +41,6 @@ class AppearanceSettingsSection extends StatelessWidget {
       key: const ValueKey('settings-section-appearance'),
       icon: Icons.blur_on_rounded,
       title: l.settingsAppearanceTitle,
-      subtitle: l.settingsAppearanceSubtitle,
       children: [
         ValueListenableBuilder<ReduceTransparencyMode>(
           valueListenable: services.reduceTransparencyMode,
@@ -61,8 +65,7 @@ class AppearanceSettingsSection extends StatelessWidget {
               ),
         ),
         // DSN-053: where a wide window keeps its sections.
-        if (!KDensity.of(context).isTv &&
-            WindowSize.of(context).index >= WindowSize.expanded.index)
+        if (hasSidebarChoice(context))
           ValueListenableBuilder<bool>(
             valueListenable: services.navSidebar,
             builder: (context, on, _) => SettingsSwitchTile(

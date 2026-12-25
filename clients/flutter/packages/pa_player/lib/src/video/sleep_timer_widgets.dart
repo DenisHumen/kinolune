@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../ui/focus_button.dart';
 import '../ui/tokens.dart';
+import 'player_prompts.dart';
 import 'sleep_timer.dart';
 import 'sleep_timer_strings.dart';
 
@@ -178,10 +180,10 @@ class SleepTimerWarning extends StatelessWidget {
             const SizedBox(width: 8),
             Tooltip(
               message: l.extendBy(controller.extension.inMinutes),
-              child: TextButton(
+              child: PromptButton(
                 key: const ValueKey('sleep-extend'),
+                label: l.extend,
                 onPressed: controller.extend,
-                child: Text(l.extend),
               ),
             ),
           ],
@@ -198,9 +200,13 @@ class StillWatchingPrompt extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onPause,
+    this.takesFocus = false,
   });
 
   final SleepTimerController controller;
+
+  /// For a remote: the question is lit as soon as it stands there.
+  final bool takesFocus;
 
   /// «Пауза»: the host pauses now.
   final VoidCallback onPause;
@@ -215,55 +221,58 @@ class StillWatchingPrompt extends StatelessWidget {
         final left = controller.askRemaining ?? Duration.zero;
         final seconds = (left.inMilliseconds / 1000).ceil();
         final width = MediaQuery.sizeOf(context).width;
-        return Container(
+        return SizedBox(
           key: const ValueKey('still-watching'),
-          width: (width - 32).clamp(0.0, 420.0),
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: PaTokens.glassStrong,
-            borderRadius: BorderRadius.circular(PaTokens.radius),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l.stillWatching,
-                style: TextStyle(
-                  color: PaTokens.text,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
+          width: (width - 32).clamp(0.0, 440.0),
+          child: PaGlass(
+            level: PaGlassLevel.thick,
+            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.stillWatching,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: PaTokens.text,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.4,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l.askDetail(l.episodes(controller.autoplaysInRow), seconds),
-                key: const ValueKey('still-watching-detail'),
-                style: TextStyle(color: PaTokens.textSecondary, fontSize: 14),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    key: const ValueKey('still-watching-yes'),
-                    autofocus: true,
-                    onPressed: controller.stillWatching,
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(l.keepWatching),
-                  ),
-                  TextButton(
-                    key: const ValueKey('still-watching-pause'),
-                    onPressed: () {
-                      controller.stillWatching();
-                      onPause();
-                    },
-                    child: Text(l.pauseNow),
-                  ),
-                ],
-              ),
-            ],
+                const SizedBox(height: 8),
+                Text(
+                  l.askDetail(l.episodes(controller.autoplaysInRow), seconds),
+                  key: const ValueKey('still-watching-detail'),
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: PaTokens.textSecondary),
+                ),
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: takesFocus ? 14 : 8,
+                  runSpacing: takesFocus ? 12 : 8,
+                  children: [
+                    PromptButton(
+                      key: const ValueKey('still-watching-yes'),
+                      primary: true,
+                      icon: Icons.play_arrow_rounded,
+                      autofocus: true,
+                      takesFocus: takesFocus,
+                      label: l.keepWatching,
+                      onPressed: controller.stillWatching,
+                    ),
+                    PromptButton(
+                      key: const ValueKey('still-watching-pause'),
+                      label: l.pauseNow,
+                      onPressed: () {
+                        controller.stillWatching();
+                        onPause();
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -277,12 +286,10 @@ class _Pill extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
-    decoration: BoxDecoration(
-      color: PaTokens.glassStrong,
-      borderRadius: BorderRadius.circular(999),
-    ),
+  Widget build(BuildContext context) => PaGlass(
+    level: PaGlassLevel.regular,
+    borderRadius: BorderRadius.circular(999),
+    padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
     child: Row(mainAxisSize: MainAxisSize.min, children: children),
   );
 }

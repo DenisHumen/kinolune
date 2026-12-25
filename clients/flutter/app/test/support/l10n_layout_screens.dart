@@ -321,7 +321,8 @@ final _flows = <String, (Section, _Step?)>{
       await _tap(t, l.devicesShowCode);
     },
   ),
-  // PLAY-007: Settings → Subtitle style with the custom controls shown.
+  // PLAY-007: Settings → Subtitle style with a look of its own chosen, so
+  // every row below the ready looks is there (DSN-054).
   'subtitles': (
     Section.settings,
     (t, l) async {
@@ -330,9 +331,11 @@ final _flows = <String, (Section, _Step?)>{
       await settle(t, 4);
       await t.tap(find.text(l.subtitlesStyleTitle).last);
       await settle(t, 10);
-      await showClear(t, find.text(l.subtitlesSystemStyle).last);
+      final look = find.byKey(const ValueKey('subtitles-look-1'));
+      await showClear(t, look);
       await settle(t, 4);
-      await _tap(t, l.subtitlesSystemStyle);
+      await t.tap(look);
+      await settle(t, 6);
     },
   ),
   'about': (
@@ -344,8 +347,8 @@ final _flows = <String, (Section, _Step?)>{
       await _tap(t, l.settingsAboutApp('Kinolune'));
     },
   ),
-  // UI-016: the lower Settings sections (Storage, Privacy) and About's
-  // licences, LGPL libraries and attributions.
+  // UI-016: the lower Settings sections (Storage, Privacy) and the
+  // licences page of About with the LGPL libraries (DSN-054).
   'settings-storage': (
     Section.settings,
     (t, l) async {
@@ -362,8 +365,12 @@ final _flows = <String, (Section, _Step?)>{
       await showClear(t, find.text(l.settingsAboutApp('Kinolune')));
       await settle(t, 4);
       await _tap(t, l.settingsAboutApp('Kinolune'));
-      await showClear(t, find.text(l.aboutNativeTitle));
+      final row = find.byKey(const ValueKey('about-licences'));
+      await showClear(t, row);
       await settle(t, 4);
+      await t.tap(row);
+      await settle(t, 10);
+      expect(find.text(l.aboutNativeTitle), findsOneWidget);
     },
   ),
 };

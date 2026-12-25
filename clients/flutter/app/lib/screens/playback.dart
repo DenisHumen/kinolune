@@ -22,6 +22,7 @@ import '../shell/film_route.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/dialog_option.dart';
+import '../widgets/watched_art.dart';
 import '../widgets/format.dart';
 import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
@@ -770,9 +771,22 @@ Future<Future<UpNextItem?> Function()?> _nextLoader(
         then: rest?.sublist(1),
       ),
       franchiseTitle: other?.title.title,
+      picture: _nextPicture(services, next),
     );
   };
 }
+
+/// The frame of the «Next» card (DSN-054): the title is seen, not only
+/// named; hidden while spoilers are.
+WidgetBuilder _nextPicture(AppServices services, LibraryItem next) =>
+    (_) => WatchedStill(
+      url: next.backdropUrl ?? next.posterUrl,
+      seed: next.title,
+      dot: false,
+      hiddenLabel: next.kind == ItemKind.episode && services.hideSpoilers.value
+          ? '${next.episode ?? ''}'
+          : null,
+    );
 
 /// A video the user opened from outside the app (UI-079).
 class OpenedFile {
@@ -874,6 +888,7 @@ Future<UpNextItem?> Function()? _openedLoader(
         );
       },
       loadNext: loadNext,
+      picture: _nextPicture(services, item),
     );
   };
 }
