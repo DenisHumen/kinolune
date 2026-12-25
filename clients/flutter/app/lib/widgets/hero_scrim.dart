@@ -38,7 +38,12 @@ class HeroGlare extends InheritedWidget {
 }
 
 class HeroScrim extends StatelessWidget {
-  const HeroScrim({super.key, required this.words});
+  const HeroScrim({super.key, required this.words, this.high = false});
+
+  /// The words stand over the middle of the picture, not at its foot (a show
+  /// with its episodes under them, DSN-054): the pool of shade goes up with
+  /// them.
+  final bool high;
 
   /// How far from the start edge of the page the words reach, logical px:
   /// up to there they keep 4.5:1 over a white picture, beyond the picture is
@@ -95,7 +100,9 @@ class HeroScrim extends StatelessWidget {
               for (final a in const [.0, .02, .1, .26, .5, .72, .84, .88])
                 bg.withValues(alpha: a * strength),
             ],
-            stops: const [0, .2, .32, .43, .53, .64, .8, 1],
+            stops: high
+                ? const [0, .08, .17, .26, .36, .47, .64, 1]
+                : const [0, .2, .32, .43, .53, .64, .8, 1],
           ),
         ),
       );
@@ -106,6 +113,7 @@ class HeroScrim extends StatelessWidget {
         strength: strength,
         start: ShellBleed.startOf(context),
         words: words,
+        high: high,
         rtl: Directionality.of(context) == TextDirection.rtl,
         // The logo stands on the picture itself.
         logo: d.isTv || d.isDesktop,
@@ -124,6 +132,7 @@ class _CornerShade extends CustomPainter {
     required this.strength,
     required this.start,
     required this.words,
+    required this.high,
     required this.rtl,
     required this.logo,
   });
@@ -132,6 +141,7 @@ class _CornerShade extends CustomPainter {
   final double strength;
   final double start;
   final double words;
+  final bool high;
   final bool rtl;
   final bool logo;
 
@@ -162,7 +172,8 @@ class _CornerShade extends CustomPainter {
     // Even under all the words, gone at about twice their width.
     _pool(
       canvas,
-      Offset(start + words * .3, h),
+      // Its foot is as dark either way: the even part reaches down to it.
+      Offset(start + words * .3, high ? h * .66 : h),
       Size(words * 1.62, h * 1.02),
       .7 * strength,
       flat: .46,
@@ -207,6 +218,7 @@ class _CornerShade extends CustomPainter {
       old.strength != strength ||
       old.start != start ||
       old.words != words ||
+      old.high != high ||
       old.rtl != rtl ||
       old.logo != logo;
 }

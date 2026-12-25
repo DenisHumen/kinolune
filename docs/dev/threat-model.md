@@ -196,7 +196,7 @@
 
 ### 10.3. Сервер
 
-- Образ GHCR и `SHA256SUMS` подписаны keyless cosign (identity `server.yml`). Скрипт `install-server.sh` (`curl … | sudo sh`) проверяет SHA-256 по HTTPS и подпись — **только если установлен cosign**. Остаток: без cosign целостность держится на HTTPS к GitHub — принято в ADR-0190.
+- Образ GHCR и `SHA256SUMS` подписаны keyless cosign (identity `server.yml`). Скрипт `install-server.sh` (`curl … | sudo sh`) проверяет SHA-256 по HTTPS и подпись — **только если установлен cosign** (тогда без подписи не ставит, SRV-027). Остаток: без cosign целостность держится на HTTPS к GitHub — принято в ADR-0190.
 
 ### 10.4. NAS-ОС
 

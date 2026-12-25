@@ -16,13 +16,20 @@
 // ([TwitchMiniPlayerHost]); the fullscreen route is pushed on the root
 // navigator as before and popped when the player is minimized.
 //
+// DSN-054: both ways are one movement. Going into the window the picture
+// shrinks from the whole page into its corner, coming back it grows out of the
+// window; the window follows the finger, is thrown towards a corner and
+// settles there on a spring. With «Reduce motion» it is simply there.
+//
 // Only the native player (full builds): the official embed (TWI-005) is a
 // web view that cannot be moved like this, so it has no «Свернуть».
 
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -30,10 +37,11 @@ import 'package:pa_player/pa_player.dart';
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
-import '../screens/twitch/twitch_widgets.dart' show LiveViewerCount;
+import '../screens/twitch/twitch_widgets.dart' show LiveMark, LiveViewerCount;
 import '../screens/video_opening.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
 import 'twitch_service.dart';
 
 /// The corner the mini window sits in.
@@ -121,6 +129,9 @@ class TwitchMiniPlayerController extends ChangeNotifier {
   var _disposed = false;
   TwitchMiniCorner _corner = TwitchMiniCorner.bottomRight;
 
+  /// Where the window stands on the screen, for the way back.
+  Rect? _window;
+
   /// The stream in the player or in the window; null: none.
   TwitchMiniSession? get session => _session;
 
@@ -181,7 +192,7 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     return session.done;
   }
 
-  void _push(TwitchMiniSession session) {
+  void _push(TwitchMiniSession session, {Rect? from}) {
     final nav = _navigator;
     if (nav == null || !nav.mounted) {
       _end(session);
@@ -189,10 +200,11 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     }
     // The stream comes back over the whole window.
     VideoOpening.drop(forVideo: true);
-    final route = MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (_) => _TwitchPlayerSlot(controller: this, session: session),
-    );
+    Widget page(BuildContext _) =>
+        _TwitchPlayerSlot(controller: this, session: session);
+    final route = from == null
+        ? MaterialPageRoute<void>(fullscreenDialog: true, builder: page)
+        : _GrowRoute(from: from, builder: page);
     _route = route;
     unawaited(nav.push(route));
     // Back (or the player's own exit) closes the stream; a pop because
@@ -216,12 +228,12 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     s._playable?.miniChanged(true);
     _systemBars(immersive: false);
     if (route != null && route.isActive) {
-      final nav = route.navigator;
-      if (route.isCurrent) {
-        nav?.pop();
-      } else {
-        nav?.removeRoute(route);
-      }
+      // Without its transition: the window shrinks from the size of the page
+      // in its place. One frame later: the player has left the route by then,
+      // or the tree for screen readers would look for it in both places.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
     }
   }
 
@@ -233,7 +245,7 @@ class TwitchMiniPlayerController extends ChangeNotifier {
     _windowGone();
     // The route takes the player in the frame the window lets it go.
     _notify();
-    _push(s);
+    _push(s, from: _window);
     s._playable?.miniChanged(false);
     _systemBars(immersive: true);
   }
@@ -410,78 +422,230 @@ class _MiniWindow extends StatefulWidget {
   State<_MiniWindow> createState() => _MiniWindowState();
 }
 
-class _MiniWindowState extends State<_MiniWindow> {
+class _MiniWindowState extends State<_MiniWindow>
+    with TickerProviderStateMixin {
   /// Top-left of the window while it is dragged; null: in its corner.
   Offset? _drag;
+
+  /// 0: the whole page, 1: the window.
+  late final _shrink = AnimationController.unbounded(vsync: this);
+
+  /// 0: where it was let go, 1: in its corner.
+  late final _settle = AnimationController.unbounded(vsync: this, value: 1);
+  Offset _from = Offset.zero;
+  var _entered = false;
+
+  static final _spring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 260,
+    ratio: .86,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entered) return;
+    _entered = true;
+    PaMotion.of(context).reduceMotion
+        ? _shrink.value = 1
+        : _shrink.animateWith(SpringSimulation(_spring, 0, 1, 0));
+  }
+
+  @override
+  void dispose() {
+    _shrink.dispose();
+    _settle.dispose();
+    super.dispose();
+  }
 
   Offset _cornerOffset(TwitchMiniCorner c, Size area, Size window) => Offset(
     c.left ? kTwitchMiniMargin : area.width - window.width - kTwitchMiniMargin,
     c.top ? kTwitchMiniMargin : area.height - window.height - kTwitchMiniMargin,
   );
 
+  void _restore() {
+    final box = _frame.currentContext?.findRenderObject();
+    widget.controller._window = box is RenderBox && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    widget.controller.restore();
+  }
+
+  final _frame = GlobalKey(debugLabel: 'twitch-mini-frame');
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, c) {
         final area = c.biggest;
         final width = twitchMiniWidth(area);
         final window = Size(width, width * 9 / 16);
-        final at =
-            _drag ?? _cornerOffset(widget.controller.corner, area, window);
         final login = widget.session.target.login ?? '';
-        return Stack(
-          children: [
-            AnimatedPositioned(
-              key: const ValueKey('twitch-mini-player'),
-              duration: _drag != null || reduceMotion
-                  ? Duration.zero
-                  : KMotion.page,
-              curve: Curves.easeOutCubic,
-              left: at.dx,
-              top: at.dy,
-              width: window.width,
-              height: window.height,
-              child: Semantics(
-                container: true,
-                button: true,
-                label: l.twitchMiniLabel(login),
-                hint: l.twitchMiniExpand,
-                onTap: widget.controller.restore,
-                child: GestureDetector(
-                  key: const ValueKey('twitch-mini-window'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.controller.restore,
-                  onPanStart: (_) => setState(() => _drag = at),
-                  onPanUpdate: (d) => setState(() {
-                    final p = (_drag ?? at) + d.delta;
-                    _drag = Offset(
-                      p.dx.clamp(0, area.width - window.width),
-                      p.dy.clamp(0, area.height - window.height),
-                    );
-                  }),
-                  onPanEnd: (_) => _snap(area, window),
-                  onPanCancel: () => _snap(area, window),
-                  child: _MiniFrame(
-                    controller: widget.controller,
-                    session: widget.session,
-                  ),
+        final corner = _cornerOffset(widget.controller.corner, area, window);
+        return AnimatedBuilder(
+          animation: Listenable.merge([_shrink, _settle]),
+          builder: (context, child) {
+            final at =
+                _drag ?? Offset.lerp(_from, corner, _settle.value) ?? corner;
+            final rect = Rect.lerp(
+              Offset.zero & area,
+              at & window,
+              _shrink.value,
+            )!;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fromRect(
+                  key: const ValueKey('twitch-mini-player'),
+                  rect: rect,
+                  child: child!,
                 ),
+              ],
+            );
+          },
+          child: Semantics(
+            key: _frame,
+            container: true,
+            button: true,
+            label: l.twitchMiniLabel(login),
+            hint: l.twitchMiniExpand,
+            onTap: _restore,
+            child: GestureDetector(
+              key: const ValueKey('twitch-mini-window'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _restore,
+              onPanStart: (_) => setState(() {
+                _shrink.value = 1;
+                _drag = Offset.lerp(_from, corner, _settle.value);
+              }),
+              onPanUpdate: (d) => setState(() {
+                final p = (_drag ?? corner) + d.delta;
+                _drag = Offset(
+                  p.dx.clamp(0, area.width - window.width),
+                  p.dy.clamp(0, area.height - window.height),
+                );
+              }),
+              onPanEnd: (d) => _snap(area, window, d.velocity.pixelsPerSecond),
+              onPanCancel: () => _snap(area, window, Offset.zero),
+              child: _MiniFrame(
+                controller: widget.controller,
+                session: widget.session,
               ),
             ),
-          ],
+          ),
         );
       },
     );
   }
 
-  void _snap(Size area, Size window) {
+  /// To the corner it was thrown at.
+  void _snap(Size area, Size window, Offset velocity) {
     final at = _drag;
     if (at == null) return;
-    final center = at + Offset(window.width / 2, window.height / 2);
-    widget.controller.corner = nearestTwitchMiniCorner(center, area);
+    final center =
+        at + Offset(window.width / 2, window.height / 2) + velocity * .18;
+    final corner = nearestTwitchMiniCorner(center, area);
+    final to = _cornerOffset(corner, area, window);
+    final way = to - at;
+    _from = at;
+    if (PaMotion.of(context).reduceMotion || way.distance < 1) {
+      _settle.value = 1;
+    } else {
+      // The speed of the finger along the way, in ways a second.
+      final along =
+          (velocity.dx * way.dx + velocity.dy * way.dy) /
+          (way.distance * way.distance);
+      _settle.animateWith(
+        SpringSimulation(_spring, 0, 1, along.clamp(-6.0, 14.0)),
+      );
+    }
     setState(() => _drag = null);
+    widget.controller.corner = corner;
+  }
+}
+
+/// The page of the player growing out of its window.
+class _GrowRoute extends PageRoute<void> {
+  _GrowRoute({required this.from, required this.builder})
+    : super(fullscreenDialog: true);
+
+  /// The window on the screen.
+  final Rect from;
+  final WidgetBuilder builder;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 420);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => builder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (PaMotion.of(context).reduceMotion) {
+      return FadeTransition(opacity: animation, child: child);
+    }
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        // Closed for good it fades where it is; it grows only on the way in.
+        final leaving = animation.status == AnimationStatus.reverse;
+        final page = MediaQuery.sizeOf(context);
+        final t = leaving
+            ? 1.0
+            : Curves.easeOutCubic.transform(animation.value);
+        final rect = Rect.lerp(from, Offset.zero & page, t)!;
+        return Opacity(
+          opacity: leaving ? animation.value : 1,
+          child: Stack(
+            children: [
+              Positioned.fromRect(
+                rect: rect,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16 * (1 - t)),
+                  child: OverflowBox(
+                    minWidth: page.width,
+                    maxWidth: page.width,
+                    minHeight: page.height,
+                    maxHeight: page.height,
+                    child: Transform.scale(
+                      // Wide enough to fill the window at every size.
+                      scale: math.max(
+                        rect.width / page.width,
+                        rect.height / page.height,
+                      ),
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -504,7 +668,7 @@ class _MiniFrame extends StatelessWidget {
     final channel = login == null || login.isEmpty
         ? null
         : services.twitch.channelOf(login);
-    final radius = BorderRadius.circular(12);
+    final radius = BorderRadius.circular(16);
     final media = MediaQuery.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -573,49 +737,28 @@ class _MiniFrame extends StatelessWidget {
                 right: 8,
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: KColors.live,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: Text(
-                        l.twitchPlayerLive,
-                        style: const TextStyle(
-                          color: KColors.onArt,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: .2,
-                        ),
-                      ),
+                    // One mark: on air, and by how many it is watched.
+                    LiveMark(
+                      word: true,
+                      viewers: login == null || login.isEmpty
+                          ? null
+                          : LiveViewerCount(
+                              key: const ValueKey('twitch-mini-viewers'),
+                              login: login,
+                              userId: channel?.userId,
+                              stream: channel == null
+                                  ? null
+                                  : services.twitch.liveOf(channel),
+                              compact: true,
+                              icon: false,
+                            ),
                     ),
-                    const SizedBox(width: 6),
-                    if (login != null && login.isNotEmpty)
-                      Flexible(
-                        child: LiveViewerCount(
-                          key: const ValueKey('twitch-mini-viewers'),
-                          login: login,
-                          userId: channel?.userId,
-                          stream: channel == null
-                              ? null
-                              : services.twitch.liveOf(channel),
-                          compact: true,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          color: KColors.onArt,
-                        ),
-                      ),
                   ],
                 ),
               ),
               Positioned(
-                top: 4,
-                right: 4,
+                top: 6,
+                right: 6,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -670,7 +813,8 @@ class _PauseButtonState extends State<_PauseButton> {
   }
 }
 
-/// A round liquid-glass button over the video (DSN-024 material).
+/// A round button over the video, on a dark disc: the window itself is the
+/// one piece that floats.
 class _GlassButton extends StatelessWidget {
   const _GlassButton({
     super.key,
@@ -684,27 +828,24 @@ class _GlassButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        excludeSemantics: true,
-        onTap: onPressed,
-        child: PaGlass(
-          level: PaGlassLevel.thin,
-          borderRadius: BorderRadius.circular(16),
-          child: InkResponse(
-            onTap: onPressed,
-            radius: 18,
-            child: SizedBox.square(
-              dimension: 32,
-              child: Icon(icon, size: 18, color: KColors.onArt),
-            ),
-          ),
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    excludeFromSemantics: true,
+    child: KFocusable(
+      onActivate: onPressed,
+      radius: 999,
+      light: false,
+      semanticLabel: tooltip,
+      builder: (context, active) => DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: KColors.lens.withValues(alpha: active ? .86 : .62),
+        ),
+        child: SizedBox.square(
+          dimension: 34,
+          child: Icon(icon, size: 19, color: KColors.onArt),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

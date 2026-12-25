@@ -64,6 +64,21 @@ class FakeAccountServer {
   /// any JSON value; null: the backend sends none).
   Object? userCode = 'BCDF-GHJK';
 
+  /// SUB-040: `GET v1/auth/providers`; null: a backend that does not know
+  /// the question.
+  List<String>? offered = ['apple', 'google'];
+
+  /// Polls that fail first: an HTTP status, or 0 for a cut connection.
+  final failedPolls = <int>[];
+
+  /// Answers with the session that are lost on the way. The next poll of the
+  /// same sign-in gets that session again, as at the real backend.
+  int lostAnswers = 0;
+  String? _picked;
+
+  /// How long a sign-in waits for the person.
+  int expiresInS = 60;
+
   // --- SUB-033: devices, request proofs, claims, paid services ---------------
 
   /// `purchase_ref` of the account (null: the backend sends none).
@@ -125,6 +140,18 @@ class FakeAccountServer {
           })}\n';
     for (final s in eventStreams) {
       s.write('${changed}data: $writes\n\n');
+      await s.flush();
+    }
+  }
+
+  /// SUB-039: the `peer` each open stream asked with, the bodies posted to
+  /// `v1/sync/remote`, and an [event] sent to every open stream.
+  final peers = <String?>[];
+  final remotePosts = <Map<String, Object?>>[];
+
+  Future<void> send(String event, Object? data) async {
+    for (final s in eventStreams) {
+      s.write('event: $event\ndata: ${jsonEncode(data)}\n\n');
       await s.flush();
     }
   }
@@ -208,7 +235,9 @@ class FakeAccountServer {
         return;
       }
       proofs.add(proof);
-      by = signer(proof, req.method, req.uri.path, body, bearer);
+      final uri = req.uri;
+      final signed = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+      by = signer(proof, req.method, signed, body, bearer);
       if (by == null) {
         json(401, {'error': 'proof_bad_signature'});
         await res.close();
@@ -264,17 +293,41 @@ class FakeAccountServer {
           res.bufferOutput = false;
           res.write(':\n\ndata: $writes\n\n');
           await res.flush();
+          peers.add(req.uri.queryParameters['peer']);
           eventStreams.add(res);
           unawaited(res.done.whenComplete(() => eventStreams.remove(res)));
           return;
         }
+      case ('GET', 'v1/auth/providers') when offered != null:
+        json(200, {'providers': offered});
+      case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser')
+          when !(offered ?? ['apple', 'google']).contains(path.split('/')[2]):
+        json(503, {'error': 'provider_disabled'});
+      case ('POST', 'v1/auth/browser/poll') when failedPolls.isNotEmpty:
+        final status = failedPolls.removeAt(0);
+        if (status == 0) {
+          (await res.detachSocket(writeHeaders: false)).destroy();
+          return;
+        }
+        json(status, {'error': 'unavailable'});
+      case ('POST', 'v1/sync/remote'):
+        if (serviceTokens[bearer] != 'sync') {
+          json(401, {'error': 'invalid_token'});
+        } else if (deviceError() case final error?) {
+          json(401, {'error': error});
+        } else {
+          final post = (jsonDecode(body) as Map).cast<String, Object?>();
+          remotePosts.add(post);
+          json(200, {'delivered': post['to']});
+        }
       case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser'):
+        _picked = null;
         json(200, {
           'request_id': 'req-1',
           'url': 'https://accounts.example.org/sign-in/req-1',
           'user_code': ?userCode,
           'interval_s': 0,
-          'expires_in_s': 60,
+          'expires_in_s': expiresInS,
         });
       case ('POST', 'v1/auth/browser/poll'):
         final id = (jsonDecode(body) as Map)['request_id'];
@@ -286,7 +339,13 @@ class FakeAccountServer {
           pendingPolls--;
           json(202, {'status': 'pending'});
         } else {
-          json(200, _session(_issue()));
+          final session = _picked ??= _issue();
+          if (lostAnswers > 0) {
+            lostAnswers--;
+            (await res.detachSocket(writeHeaders: false)).destroy();
+            return;
+          }
+          json(200, _session(session));
         }
       case ('POST', 'v1/auth/apple' || 'v1/auth/google'):
         final idToken = (jsonDecode(body) as Map)['id_token'] as String?;

@@ -55,7 +55,9 @@ Future<void> _runSmbReal(_Driver t) async {
     await openSources();
     await t.tap(find.text(t.l10n.addSourceTitle));
     await t.idle(1000);
-    await t.tap(find.text(t.l10n.sourcesTypeSmb).last);
+    await t.tap(find.byKey(const ValueKey('source-place-network')));
+    await t.idle(800);
+    await t.tap(find.byKey(const ValueKey('source-kind-smb')));
     await t.idle(1500);
     final server = find.byKey(const ValueKey('smb-server'));
     if (server.evaluate().isNotEmpty) {
@@ -108,7 +110,7 @@ Future<void> _runSmbReal(_Driver t) async {
     expect(await _stand(t, 'stop'), isTrue, reason: 'stand did not stop');
     final st = await t.services.checkSource(source.id);
     await openSources();
-    final offline = find.text(t.l10n.sourcesStatusOffline);
+    final offline = find.textContaining(t.l10n.sourcesStatusOffline);
     final chip = await t.waitUntil(
       () => offline.evaluate().isNotEmpty,
       secs: 30,
@@ -146,7 +148,8 @@ Future<void> _runSmbReal(_Driver t) async {
     final onlineAfter = back.elapsed;
     await openSources();
     await t.waitUntil(
-      () => find.text(t.l10n.sourcesStatusOnline).evaluate().isNotEmpty,
+      () =>
+          find.textContaining(t.l10n.sourcesStatusOnline).evaluate().isNotEmpty,
       secs: 30,
     );
     await t.shot('smb-source-back');

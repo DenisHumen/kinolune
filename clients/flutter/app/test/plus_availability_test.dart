@@ -206,6 +206,27 @@ void main() {
       expect(a.selling, isFalse);
       expect(a.active, isFalse);
     });
+
+    test('SUB-040: accounts need the address alone, a sale needs the mode', () {
+      // The release of the first accounts: one variable, no payment mode.
+      final problems = plusConfigProblems(
+        mode: plusModeOf(''),
+        accountUrl: _backend,
+        releaseBuild: true,
+        modeDefine: '',
+        tokenKeysDefine: '',
+      );
+      expect(problems, isNotEmpty);
+      final a = PlusAvailability(
+        mode: plusModeOf(''),
+        accountUrl: _backend,
+        problems: problems,
+        remoteEnabled: true,
+      );
+      expect(a.active, isTrue);
+      expect(a.selling, isFalse);
+      expect(a.paymentsConfigured, isFalse);
+    });
   });
 
   group('availability', () {
@@ -269,6 +290,24 @@ void main() {
         find.text('Тестовый режим: деньги не списываются.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('SUB-040: an address alone gives the account and no sale', (
+      t,
+    ) async {
+      plusAvailability = PlusAvailability(
+        mode: PlusMode.sandbox,
+        accountUrl: _backend,
+        problems: const ['a sandbox build cannot sell'],
+        remoteEnabled: true,
+      );
+      debugPlusBillingFactory = FakePurchaseBackend.new;
+      await t.pumpWidget(_host(const KinolunePlusAccountSlot()));
+      expect(_account, findsOneWidget);
+      expect(find.text('Аккаунт Kinolune'), findsOneWidget);
+      for (final f in [_open, _get, _badge, _sandbox, _restore]) {
+        expect(f, findsNothing);
+      }
     });
 
     testWidgets('a live build shows no test-mode note', (t) async {

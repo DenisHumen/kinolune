@@ -208,12 +208,12 @@ void main() {
     final (services, helix) = await _open(t, 'pixelheron');
     final l = _l(t);
     expect(_key('twitch-channel-tab-home'), findsOneWidget);
-    expect(_key('twitch-channel-home-live'), findsOneWidget);
-    expect(find.text(l.twitchChannelViewers(18400, '18,400')), findsOneWidget);
-    expect(
-      t.widget<Text>(_key('twitch-channel-status')).data,
-      startsWith(l.twitchChannelViewers(18400, '18,400')),
-    );
+    // One picture of the stream, over the page: what is on, by how many
+    // watched, and the main action.
+    expect(_key('twitch-watch-live'), findsOneWidget);
+    expect(find.text('Grand campaign, day 12'), findsWidgets);
+    expect(find.text('18,400'), findsOneWidget);
+    expect(find.text(l.twitchLiveBadge), findsWidgets);
     // The next stream with «Напомнить».
     expect(_key('twitch-channel-home-next'), findsOneWidget);
     expect(_key('twitch-remind-s4'), findsOneWidget);
@@ -230,7 +230,7 @@ void main() {
     // «Открыть на Twitch»).
     TwitchPlayTarget? played;
     services.twitch.embedPlayer = (_, target) async => played = target;
-    await _tap(t, _key('twitch-channel-home-live'));
+    await _tap(t, _key('twitch-watch-live'));
     expect(played?.login, 'pixelheron');
     expect(played?.isLive, isTrue);
     await _close(t);
@@ -239,8 +239,7 @@ void main() {
   testWidgets('«Главная» offline: last broadcast with «Продолжить»', (t) async {
     final (services, _) = await _open(t, 'embertide');
     final l = _l(t);
-    expect(_key('twitch-channel-home-live'), findsNothing);
-    expect(_key('twitch-channel-home-last'), findsOneWidget);
+    expect(_key('twitch-watch-live'), findsNothing);
     expect(
       t.widget<KButton>(_key('twitch-channel-home-continue')).label,
       l.twitchChannelContinue,
@@ -298,16 +297,19 @@ void main() {
     expect(_key('twitch-vod-9101'), findsOneWidget);
     expect(_key('twitch-vod-9106'), findsNothing);
 
+    await _tap(t, _key('twitch-videos-type'));
     await _tap(t, _key('twitch-videos-type-highlight'));
     expect(_key('twitch-vod-9106'), findsOneWidget);
     expect(_key('twitch-vod-9110'), findsOneWidget);
     double x(String id) => t.getTopLeft(_key('twitch-vod-$id')).dx;
     expect(x('9106'), lessThan(x('9110')), reason: 'newest first');
 
+    await _tap(t, _key('twitch-videos-sort'));
     await _tap(t, _key('twitch-videos-sort-views'));
     expect(helix.videoQueries, contains('7001:highlight:views'));
     expect(x('9110'), lessThan(x('9106')), reason: 'most viewed first');
 
+    await _tap(t, _key('twitch-videos-type'));
     await _tap(t, _key('twitch-videos-type-upload'));
     expect(_key('twitch-vod-9108'), findsOneWidget);
     expect(_key('twitch-vod-9106'), findsNothing);
@@ -340,14 +342,17 @@ void main() {
     expect(_key('twitch-clip-heronlaughsforever'), findsOneWidget);
     expect(_key('twitch-clip-heronmonthlyclutch'), findsNothing);
 
+    await _tap(t, _key('twitch-clips-period'));
     await _tap(t, _key('twitch-clips-period-day'));
     expect(_key('twitch-clip-calmheronsiegewin'), findsOneWidget);
     expect(_key('twitch-clip-heronlaughsforever'), findsNothing);
 
+    await _tap(t, _key('twitch-clips-period'));
     await _tap(t, _key('twitch-clips-period-month'));
     expect(_key('twitch-clip-heronmonthlyclutch'), findsOneWidget);
     expect(_key('twitch-clip-heronfirstcampaign'), findsNothing);
 
+    await _tap(t, _key('twitch-clips-period'));
     await _tap(t, _key('twitch-clips-period-all'));
     expect(_key('twitch-clip-heronfirstcampaign'), findsOneWidget);
     final day = TwitchClipPeriod.day.since(demoNow)!.millisecondsSinceEpoch;

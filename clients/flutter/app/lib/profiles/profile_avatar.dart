@@ -11,12 +11,17 @@
 // the other devices (ADR-0102), each downloads the picture itself; no
 // token ever does.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaEdgeLight, PaMotion, PaSpectralEdge;
 
 import '../integration/library.dart' show LibraryProfile;
 import '../l10n/l10n.dart';
 import '../services/local_profile.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/art_room.dart';
 import '../widgets/focusable.dart';
 import '../widgets/round_photo.dart';
 
@@ -112,6 +117,20 @@ class AvatarRef {
   /// The colour or picture under the Twitch avatar (the one to go back to).
   AvatarRef get base => AvatarRef(color: color, icon: icon);
 
+  /// Its colour.
+  Color get colour =>
+      kProfileAvatarColors[color.clamp(0, kProfileAvatarColors.length - 1)];
+
+  /// The light a person throws on the page (DSN-054): the colour, as bright
+  /// as a lamp of it would be.
+  Color get light {
+    final hsl = HSLColor.fromColor(colour);
+    return hsl
+        .withLightness(math.max(hsl.lightness, .52))
+        .withSaturation((hsl.saturation * 1.35).clamp(0, 1))
+        .toColor();
+  }
+
   /// A colour or picture of one's own: no Twitch avatar any more.
   AvatarRef withColor(int c) => AvatarRef(color: c, icon: icon);
   AvatarRef withIcon(int? i) => AvatarRef(color: color, icon: i);
@@ -142,6 +161,18 @@ bool isStandardAvatar(String? ref) {
 /// The display name of [p]: the first profile has none until named.
 String profileName(AppLocalizations l, LibraryProfile p) =>
     p.name.trim().isEmpty ? l.profilesDefaultName : p.name;
+
+/// A person's disc is lit from the upper left, as all glass is.
+RadialGradient _glassOf(Color c) => RadialGradient(
+  center: const Alignment(-.42, -.62),
+  radius: 1.15,
+  colors: [
+    Color.lerp(c, KColors.onArt, .16)!,
+    c,
+    Color.lerp(c, KColors.scrimStrong, .55)!.withValues(alpha: 1),
+  ],
+  stops: const [0, .42, 1],
+);
 
 /// A round avatar.
 class ProfileAvatar extends StatelessWidget {
@@ -179,34 +210,38 @@ class ProfileAvatar extends StatelessWidget {
     // The letter is a picture: the name beside it is what is read (VoiceOver
     // said «Denis, D»).
     final plain = ExcludeSemantics(
-      child: CircleAvatar(
-        radius: size / 2,
-        backgroundColor:
-            kProfileAvatarColors[avatar.color.clamp(
-              0,
-              kProfileAvatarColors.length - 1,
-            )],
-        child: icon != null
-            ? Icon(
-                kProfileAvatarIcons[icon],
-                size: size * .55,
-                color: KColors.onArt,
-              )
-            : initial.isEmpty
-            ? Icon(Icons.person, size: size * .5, color: KColors.onArt)
-            : Text(
-                initial,
-                style: TextStyle(
-                  fontSize: size * .42,
-                  fontWeight: FontWeight.w600,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: _glassOf(avatar.colour),
+        ),
+        child: Center(
+          child: icon != null
+              ? Icon(
+                  kProfileAvatarIcons[icon],
+                  size: size * .5,
                   color: KColors.onArt,
+                )
+              : initial.isEmpty
+              ? Icon(Icons.person, size: size * .5, color: KColors.onArt)
+              : Text(
+                  initial,
+                  // A picture of a letter: it does not grow with the text.
+                  textScaler: TextScaler.noScaling,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontSize: size * .42,
+                    height: 1.1,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0,
+                    color: KColors.onArt,
+                  ),
                 ),
-              ),
+        ),
       ),
     );
     final twitchId = avatar.twitchUserId;
-    final Widget circle = twitchId == null
-        ? plain
+    Widget circle = twitchId == null
+        ? SizedBox.square(dimension: size, child: plain)
         : RoundPhoto(
             key: const ValueKey('profile-avatar-twitch'),
             url: avatar.twitchUrl,
@@ -214,6 +249,15 @@ class ProfileAvatar extends StatelessWidget {
             size: size,
             fallback: plain,
           );
+    // A large one is a disc of glass: the light runs along its rim. In a row
+    // of settings that would be a hair too much.
+    if (size >= 56) {
+      circle = PaSpectralEdge(
+        radius: size / 2,
+        scale: size >= 100 ? 1.5 : 1.1,
+        child: circle,
+      );
+    }
     if (!kid) return SizedBox.square(dimension: size, child: circle);
     return SizedBox.square(
       dimension: size,
@@ -221,26 +265,38 @@ class ProfileAvatar extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(child: circle),
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: Container(
-              padding: EdgeInsets.all(size * .05),
-              decoration: BoxDecoration(
-                color: KColors.bgBase,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.child_care_rounded,
-                size: size * .28,
-                color: KColors.textPrimary,
-              ),
-            ),
-          ),
+          KidBadge(size: size),
         ],
       ),
     );
   }
+}
+
+/// The sign of a child's profile on a disc of [size], in a [Stack].
+class KidBadge extends StatelessWidget {
+  const KidBadge({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    right: -2,
+    bottom: -2,
+    child: IgnorePointer(
+      child: Container(
+        padding: EdgeInsets.all(size * .05),
+        decoration: BoxDecoration(
+          color: KColors.bgBase,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          Icons.child_care_rounded,
+          size: size * .28,
+          color: KColors.textPrimary,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Colours and pictures to choose from (focusable for the remote).
@@ -262,86 +318,151 @@ class AvatarPicker extends StatelessWidget {
     required String label,
     required VoidCallback onTap,
     required Widget child,
+    bool autofocus = false,
   }) => KFocusable(
     key: key,
+    autofocus: autofocus,
     onActivate: onTap,
     radius: 999,
     light: false,
     semanticLabel: label,
     // BUG-187: screen readers hear which one is chosen.
     selected: selected,
-    builder: (context, focused) => Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: selected || focused ? KColors.textPrimary : Colors.transparent,
-          width: 2,
-        ),
+    // The chosen one stands in a ring of its own light; the white line is
+    // the focus and nothing else (DSN-053).
+    builder: (context, focused) => PaSpectralEdge(
+      radius: 999,
+      light: PaEdgeLight.lit,
+      visible: selected && !focused,
+      scale: 1.2,
+      child: AnimatedPadding(
+        duration: PaMotion.of(context).fast,
+        padding: EdgeInsets.all(selected ? 5 : 2),
+        child: child,
       ),
-      child: child,
     ),
   );
+
+  static const _side = 46.0;
+
+  Widget _row(BuildContext context, String title, List<Widget> children) =>
+      Column(
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: KColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          // On a TV the line of the focus stands clear of the neighbours.
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: KDensity.of(context).isTv ? 14 : 6,
+            runSpacing: KDensity.of(context).isTv ? 14 : 6,
+            children: children,
+          ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
+    Widget disc(AvatarRef a) => SizedBox.square(
+      dimension: _side,
+      child: Center(
+        child: LayoutBuilder(
+          builder: (context, box) => ProfileAvatar(
+            avatar: a,
+            name: name,
+            size: box.biggest.shortestSide,
+          ),
+        ),
+      ),
+    );
+    Widget bare(Color c) => SizedBox.square(
+      dimension: _side,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: _glassOf(c),
+        ),
+      ),
+    );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l.profilesAvatarColor, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var i = 0; i < kProfileAvatarColors.length; i++)
-              _choice(
-                key: ValueKey('profile-avatar-color-$i'),
-                selected: value.color == i,
-                label: l.onboardingProfileAvatarItem(i + 1),
-                onTap: () => onChanged(value.withColor(i)),
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: kProfileAvatarColors[i],
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text(l.profilesAvatarPicture, style: theme.textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
+        _row(context, l.profilesAvatarColor, [
+          for (var i = 0; i < kProfileAvatarColors.length; i++)
             _choice(
-              key: const ValueKey('profile-avatar-icon-none'),
-              selected: value.icon == null,
-              label: l.profilesAvatarInitial,
-              onTap: () => onChanged(value.withIcon(null)),
-              child: ProfileAvatar(
-                avatar: value.withIcon(null),
-                name: name,
-                size: 32,
-              ),
+              key: ValueKey('profile-avatar-color-$i'),
+              selected: value.color == i,
+              // The name field would open the keyboard over the page.
+              autofocus: KDensity.of(context).isTv && value.color == i,
+              label: l.onboardingProfileAvatarItem(i + 1),
+              onTap: () => onChanged(value.withColor(i)),
+              child: bare(kProfileAvatarColors[i]),
             ),
-            for (var i = 0; i < kProfileAvatarIcons.length; i++)
-              _choice(
-                key: ValueKey('profile-avatar-icon-$i'),
-                selected: value.icon == i,
-                label: l.profilesAvatarPictureItem(i + 1),
-                onTap: () => onChanged(value.withIcon(i)),
-                child: ProfileAvatar(
-                  avatar: value.withIcon(i),
-                  name: name,
-                  size: 32,
-                ),
-              ),
-          ],
-        ),
+        ]),
+        const SizedBox(height: 20),
+        _row(context, l.profilesAvatarPicture, [
+          _choice(
+            key: const ValueKey('profile-avatar-icon-none'),
+            selected: value.icon == null,
+            label: l.profilesAvatarInitial,
+            onTap: () => onChanged(value.withIcon(null)),
+            child: disc(value.withIcon(null)),
+          ),
+          for (var i = 0; i < kProfileAvatarIcons.length; i++)
+            _choice(
+              key: ValueKey('profile-avatar-icon-$i'),
+              selected: value.icon == i,
+              label: l.profilesAvatarPictureItem(i + 1),
+              onTap: () => onChanged(value.withIcon(i)),
+              child: disc(value.withIcon(i)),
+            ),
+        ]),
       ],
     );
   }
+}
+
+/// A person as the lamp of the page (DSN-054): [child], the disc, lights the
+/// room round it with the person's colour.
+class PersonLamp extends StatelessWidget {
+  const PersonLamp({
+    super.key,
+    required this.avatar,
+    required this.size,
+    required this.child,
+    this.lit = true,
+  });
+
+  final AvatarRef avatar;
+  final double size;
+  final Widget child;
+
+  /// One lamp to a page: of several people the one that is pointed at.
+  final bool lit;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      // The light is wider than the disc: it stands in it.
+      if (lit)
+        Positioned(
+          left: -size * .6,
+          right: -size * .6,
+          top: -size * .6,
+          bottom: -size * .6,
+          child: IgnorePointer(
+            child: ColourRoomSource(
+              colour: avatar.light,
+              place: key,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      child,
+    ],
+  );
 }

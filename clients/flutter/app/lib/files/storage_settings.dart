@@ -11,6 +11,10 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/source_manager.dart' show ManagedSource;
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import '../widgets/k_window.dart';
+import '../widgets/k_waiting.dart';
 import '../widgets/settings_tiles.dart';
 import 'files_controller.dart';
 import '../widgets/k_overlays.dart';
@@ -91,9 +95,7 @@ class _PersonalStorageSettingsSectionState
           title: _choice is AutoStorage
               ? l.filesStorageAuto
               : (now ?? l.filesStorageChecking),
-          subtitle: now == null
-              ? l.filesStorageChecking
-              : l.filesStorageNow(now),
+          value: now == null ? l.filesStorageChecking : l.filesStorageNow(now),
           onTap: _pick,
         ),
       ],
@@ -137,51 +139,49 @@ class _StorageDialogState extends State<_StorageDialog> {
     final l = context.l10n;
     final sources = _sources;
     Widget option(StorageChoice c, String title, {String? subtitle}) =>
-        ListTile(
+        SettingsTile(
           key: ValueKey('files-storage-${c.value}'),
-          leading: Icon(
-            c == widget.current
-                ? Icons.radio_button_checked
-                : Icons.radio_button_unchecked,
+          icon: Icons.folder_outlined,
+          // A tick at the chosen one, nothing at the others.
+          leading: SizedBox.square(
+            dimension: 24,
+            child: c == widget.current
+                ? Icon(Icons.check_rounded, color: KColors.textPrimary)
+                : null,
           ),
-          title: Text(title),
-          subtitle: subtitle == null ? null : Text(subtitle),
+          title: title,
+          subtitle: subtitle,
+          subtitleLines: 3,
+          selected: c == widget.current,
+          autofocus: c == widget.current,
+          trailing: const SizedBox.shrink(),
           onTap: () => Navigator.pop(context, c),
         );
-    return AlertDialog(
+    return KWindow(
       key: const ValueKey('files-storage-dialog'),
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      title: Text(l.filesStorageTitle),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              option(
-                const AutoStorage(),
-                l.filesStorageAuto,
-                subtitle: l.filesStorageAutoHint,
-              ),
-              if (sources == null)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator(),
-                )
-              else
-                for (final s in sources)
-                  option(SourceStorage(int.parse(s.id)), s.name),
-              option(const DeviceStorage(), l.filesStorageDevice),
-            ],
-          ),
-        ),
-      ),
+      title: l.filesStorageTitle,
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
-        ),
+        KButton(label: l.commonCancel, onPressed: () => Navigator.pop(context)),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          option(
+            const AutoStorage(),
+            l.filesStorageAuto,
+            subtitle: l.filesStorageAutoHint,
+          ),
+          if (sources == null)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: KWaiting(size: 26)),
+            )
+          else
+            for (final s in sources)
+              option(SourceStorage(int.parse(s.id)), s.name),
+          option(const DeviceStorage(), l.filesStorageDevice),
+        ],
+      ),
     );
   }
 }

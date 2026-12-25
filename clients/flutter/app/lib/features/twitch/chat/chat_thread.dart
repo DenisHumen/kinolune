@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../widgets/focusable.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../widgets/k_overlays.dart';
@@ -112,7 +113,7 @@ class _ChatThreadState extends State<ChatThread> {
         key: const ValueKey('twitch-chat-thread'),
         constraints: BoxConstraints(maxHeight: height * .7),
         child: Padding(
-          padding: EdgeInsets.all(d.gap / 2),
+          padding: EdgeInsets.fromLTRB(20, d.isTv ? 24 : 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -139,43 +140,46 @@ class _ChatThreadState extends State<ChatThread> {
                 child: Focus(
                   autofocus: true,
                   onKeyEvent: _key,
-                  child: TwitchChatView(
-                    controller: widget.controller,
-                    thread: widget.line,
-                    scrollController: _scroll,
-                    pauseAnimations: widget.pauseAnimations,
+                  // The sheet is its ground.
+                  child: ChatOnPage(
+                    child: TwitchChatView(
+                      controller: widget.controller,
+                      thread: widget.line,
+                      scrollController: _scroll,
+                      pauseAnimations: widget.pauseAnimations,
+                    ),
                   ),
                 ),
               ),
               SizedBox(height: d.gap / 4),
               Wrap(
-                spacing: d.gap / 2,
+                spacing: 12,
+                runSpacing: 10,
                 alignment: WrapAlignment.end,
                 children: [
                   if (widget.onHistory case final open?)
-                    TextButton.icon(
+                    KButton(
                       key: const ValueKey('twitch-chat-thread-history'),
                       onPressed: () {
                         Navigator.of(context).pop();
                         open();
                       },
-                      icon: const Icon(Icons.history_rounded),
-                      label: Text(
-                        l.twitchHistoryWith(widget.historyName ?? ''),
-                      ),
+                      icon: Icons.history_rounded,
+                      label: l.twitchHistoryWith(widget.historyName ?? ''),
                     ),
-                  TextButton(
+                  KButton(
                     key: const ValueKey('twitch-chat-thread-close'),
                     onPressed: () => Navigator.of(context).pop(),
-                    child: Text(l.twitchClose),
+                    label: l.twitchClose,
                   ),
                   if (widget.canSend)
-                    FilledButton.icon(
+                    KButton(
                       key: const ValueKey('twitch-chat-thread-reply'),
+                      primary: true,
                       onPressed: () => Navigator.of(context)
                           .pop(widget.controller.threadOf(widget.line).first),
-                      icon: const Icon(Icons.reply_rounded),
-                      label: Text(l.twitchChatUxReply),
+                      icon: Icons.reply_rounded,
+                      label: l.twitchChatUxReply,
                     ),
                 ],
               ),

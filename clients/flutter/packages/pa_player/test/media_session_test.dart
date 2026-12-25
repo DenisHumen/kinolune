@@ -126,6 +126,72 @@ void main() {
       expect(s.session.last.method, 'clear');
     });
 
+    test('BUG-267: a covered film has no name, picture or id outside', () {
+      final s = _System();
+      String? name = 'App';
+      s.media.coverVideo = () => name;
+      final commands = <MediaSessionCommand>[];
+      final film = s.media.claim((c, _) => commands.add(c));
+      const info = MediaSessionInfo(
+        kind: MediaSessionKind.video,
+        id: '/films/Harbor Lights.mkv',
+        title: 'Harbor Lights',
+        subtitle: 'A show',
+        album: 'Season 1',
+        artworkUri: 'https://img.example/p.jpg',
+        duration: Duration(minutes: 90),
+        position: Duration(minutes: 5),
+        playing: true,
+        hasNext: true,
+      );
+      film.update(info);
+      expect(s.lastUpdate, {
+        ...info.toMap(),
+        'id': 'App',
+        'title': 'App',
+        'subtitle': null,
+        'album': null,
+        'artworkUri': null,
+      });
+      // The app's own menu knows what plays, and the keys work.
+      expect(s.media.active!.info!.title, 'Harbor Lights');
+      s.media.dispatch(MediaSessionCommand.pause);
+      expect(commands, [MediaSessionCommand.pause]);
+
+      // The lock is taken off while it is paused: no tick comes then.
+      name = null;
+      s.media.coverChanged();
+      expect(s.lastUpdate, info.toMap());
+      name = 'App';
+      s.media.coverChanged();
+      expect(s.lastUpdate['title'], 'App');
+      final sent = s.updates.length;
+      s.media.coverChanged();
+      expect(s.updates, hasLength(sent), reason: 'nothing changed');
+
+      // Music keeps its names.
+      s.media.claim((_, _) {}).update(_info('Song'));
+      expect(s.lastUpdate['title'], 'Song');
+    });
+
+    test('BUG-267: an item may keep its name inside without a cover', () {
+      final s = _System();
+      final video = s.media.claim((_, _) {});
+      video.update(
+        const MediaSessionInfo(
+          kind: MediaSessionKind.video,
+          id: '/private/First steps.mp4',
+          title: 'First steps',
+          artworkUri: '/private/first.jpg',
+          outsideName: 'App',
+        ),
+      );
+      expect(s.lastUpdate['title'], 'App');
+      expect(s.lastUpdate['id'], 'App');
+      expect(s.lastUpdate['artworkUri'], isNull);
+      expect(video.info!.title, 'First steps', reason: 'the app knows');
+    });
+
     test('UI-081: changes tell of the state, not of the playhead', () async {
       final s = _System();
       var told = 0;

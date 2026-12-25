@@ -17,6 +17,9 @@ distro/scripts/build-image.sh --desktop                # издание Desktop 
 distro/desktop/tests/session-test.sh                   # правила сеанса Desktop, секунды, без VM
 distro/tests/vm-desktop.sh                             # ~90 мин: Desktop с экраном: режим ТВ, переключение, падения, вход, обновление, три сломанных обновления
 distro/tests/vm-switch-rollback.sh                     # ~10 мин: switch → rollback → upgrade → digest-пин
+distro/tests/boot-splash.sh IMAGE                      # DIST-043: заставка в образе (тема, initramfs, параметры ядра), минута, без VM
+distro/tests/update-screen-test.sh                     # DIST-043: полоса и слова обновления на заглушках, секунды
+distro/tests/vm-boot-screen.sh desktop                 # ~25 мин: съёмка экрана от включения (desktop или server), время загрузки
 distro/tests/vm-greenboot.sh                           # ~30 мин: проверки greenboot и автооткат плохого обновления (DIST-011)
 distro/tests/vm-os-update.sh                           # ~15 мин: обновление и откат ОС через API медиасервера (DIST-035, DIST-019)
 (cd distro/admin && go vet ./... && go test -race ./...) # alpha-admin: нужен dbus-daemon (иначе D-Bus-тесты пропускаются)

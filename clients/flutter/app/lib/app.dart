@@ -43,6 +43,7 @@ import 'platform/device_fold.dart';
 import 'platform/form_factor.dart';
 import 'platform/outside_start.dart' show RootRoutes;
 import 'platform/reduce_motion.dart';
+import 'platform/session_cover.dart';
 import 'platform/system_bars.dart';
 import 'platform/system_index.dart';
 import 'platform/system_shortcuts.dart';
@@ -51,6 +52,7 @@ import 'platform/window_controls.dart';
 import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
+import 'screens/music/player_covers.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
@@ -160,6 +162,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// the demo.
   late final TitleHandoff _titleHandoff = TitleHandoff(widget.services);
 
+  /// BUG-267: the lock screen of a phone is seen without the app's PIN.
+  late final SessionCover _sessionCover = SessionCover(
+    widget.services.profileControl,
+  );
+
   /// App Lock and Settings/Search locks follow the app to the background
   /// and back (UI-015).
   DateTime? _hiddenAt;
@@ -199,8 +206,10 @@ class _KinoluneAppState extends State<KinoluneApp> {
     super.initState();
     _gamepad?.start();
     registerAppLicenses();
+    usePlayerCovers();
     _lifecycle;
     _noticeFeeds.start();
+    _sessionCover.start();
     _continueWidget.start().ignore();
     if (!AppConfig.demo) {
       _systemIndex.start().ignore();
@@ -374,6 +383,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
   void dispose() {
     NotificationTaps.instance.unlisten(_onNotificationTap);
     _noticeFeeds.dispose();
+    _sessionCover.dispose();
     _continueWidget.dispose();
     _systemIndex.dispose();
     _titleHandoff.dispose();

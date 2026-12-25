@@ -5,6 +5,8 @@
 etc/greenboot/greenboot.conf
 etc/ssh/sshd_config.d/40-kinolune.conf
 etc/xdg/fastfetch/config.jsonc
+usr/lib/bootc/kargs.d/20-kinolune-splash.toml
+usr/lib/bootupd/grub2-static/configs.d/13_kinolune_quiet.cfg
 usr/lib/greenboot/check/required.d/40_kinolune_var_writable.sh
 usr/lib/greenboot/check/required.d/41_kinolune_network.sh
 usr/lib/greenboot/red.d/40_kinolune_failed_update.sh
@@ -15,6 +17,8 @@ usr/lib/systemd/system/alpha-updated.socket
 usr/lib/systemd/system/alpha-var-restore.service
 usr/lib/systemd/system/emergency.service.d/50-kinolune.conf
 usr/lib/systemd/system/rescue.service.d/50-kinolune.conf
+usr/lib/systemd/system/kinolune-boot-progress.service
+usr/lib/systemd/system/kinolune-update-screen.service
 usr/lib/sysusers.d/alpha.conf
 usr/lib/sysusers.d/kinolune.conf
 usr/libexec/alpha/alpha-branding
@@ -22,6 +26,7 @@ usr/libexec/alpha/alpha-health-lib.sh
 usr/libexec/alpha/alpha-rescue-login
 usr/libexec/alpha/alpha-signature-policy
 usr/libexec/alpha/alpha-ssh-firstboot
+usr/libexec/alpha/kinolune-update-screen
 usr/share/alpha/containers
 usr/share/icons/hicolor
 usr/share/kinolune-os

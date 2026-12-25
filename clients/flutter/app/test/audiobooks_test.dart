@@ -10,14 +10,18 @@
 
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/audiobooks/book_player_screen.dart'
+    show openBookPlayer;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -159,7 +163,11 @@ void main() {
       await settle(t, 8);
       expect(_key('audiobooks-screen'), findsOneWidget);
       // Started first, then all books.
-      expect(_key('audiobooks-continue'), findsOneWidget);
+      // The book listened to last stands large on top (DSN-054); with one
+      // started there is no row of the others.
+      expect(_key('audiobooks-hero'), findsOneWidget);
+      expect(find.text(ru.audiobookContinue), findsOneWidget);
+      expect(_key('audiobooks-continue'), findsNothing);
       expect(find.text('Дом у маяка'), findsWidgets);
       expect(find.text('Часовщик'), findsOneWidget);
       expect(
@@ -308,6 +316,39 @@ void main() {
     s.audiobooks.player.play();
     await settle(t, 2);
     expect(s.music.playing, isFalse);
+    await _close(t);
+  });
+
+  testWidgets('TV: the remote starts at the speed that is set', (t) async {
+    final (s, _, _) = await _open(
+      t,
+      size: const Size(960, 540),
+      formFactor: FormFactor.tv,
+      section: Section.audiobooks,
+      dpr: 2,
+    );
+    await s.audiobooks.setSpeed(1.3);
+    await s.audiobooks.play(s.audiobooks.books.last);
+    await settle(t, 4);
+    openBookPlayer(t.element(find.byType(Navigator).last));
+    await settle(t, 20);
+    await _tapKey(t, 'book-speed');
+    await settle(t, 20);
+    // The nearest to 1.3 is 1.25; one step to the right is 1.5.
+    await pressKey(t, LogicalKeyboardKey.arrowRight);
+    await pressKey(t, LogicalKeyboardKey.select);
+    expect(s.audiobooks.player.speed, 1.5);
+    await settle(t, 20);
+    // The row under the remote is a white plate, the chosen one is not.
+    await _tapKey(t, 'book-sleep');
+    await settle(t, 20);
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    ListTile row(String k) => t.widget<ListTile>(
+      find.descendant(of: _key(k), matching: find.byType(ListTile)),
+    );
+    expect(row('book-sleep-end-of-chapter').tileColor, KColors.focusFill);
+    expect(row('book-sleep-off').selected, isTrue);
+    expect(row('book-sleep-off').selectedTileColor, isNot(KColors.focusFill));
     await _close(t);
   });
 

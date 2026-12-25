@@ -56,7 +56,31 @@ struct ServiceToken: Equatable, Sendable {
     var expires: Date
 }
 
-/// Signs one request with this device's key: method, path as sent, body,
+/// What the backend says on the event stream.
+enum CloudEvent: Equatable, Sendable {
+    /// How many times the other devices wrote to the cloud.
+    case writes(Int64)
+    /// SUB-039: the family ids of the other devices that listen now.
+    case here([String])
+    /// SUB-039: a sealed frame of the remote for this device, its JSON.
+    case remote(String)
+
+    /// nil: an event of a newer backend, or a broken one.
+    init?(name: String, data: String) {
+        switch name {
+        case "":
+            guard let number = Int64(data) else { return nil }
+            self = .writes(number)
+        case "here":
+            guard let ids = try? JSONDecoder().decode([String].self, from: Data(data.utf8)) else { return nil }
+            self = .here(ids)
+        case "remote": self = .remote(data)
+        default: return nil
+        }
+    }
+}
+
+/// Signs one request with this device's key: method, path and query as sent, body,
 /// the bearer token it carries.
 typealias RequestProof = @Sendable (String, String, Data, String?) throws -> String
 
@@ -69,9 +93,15 @@ protocol AccountBackend: Sendable {
     func plus(_ token: String, proof: RequestProof?) async throws -> PlusStatus
     func registerDevice(_ token: String, publicKey: String, proof: @escaping RequestProof) async throws
     func serviceToken(_ token: String, audience: String, proof: @escaping RequestProof) async throws -> ServiceToken
-    /// Numbers that grow when another device wrote to the cloud, the first
-    /// one at once.
-    func syncEvents(_ serviceToken: String, proof: @escaping RequestProof) async throws -> AsyncThrowingStream<Int64, Error>
+    /// Tells when another device wrote to the cloud, the first number at
+    /// once. With `peer`, this device's id in its family, also who else
+    /// listens and the frames of the remote for it (SUB-039).
+    func syncEvents(
+        _ serviceToken: String, peer: String?, proof: @escaping RequestProof
+    ) async throws -> AsyncThrowingStream<CloudEvent, Error>
+    /// A sealed frame of the remote for devices away from home; `body` goes
+    /// as it is.
+    func postRemote(_ serviceToken: String, body: Data, proof: @escaping RequestProof) async throws
     func signOut(_ token: String) async throws
     /// Returns whether a store subscription may still run: only the user can
     /// cancel it there.
@@ -118,19 +148,22 @@ struct HTTPAccountBackend: AccountBackend {
     // MARK: Requests
 
     private func request(
-        _ method: String, _ path: String, token: String?, body: [String: String]?, proof: RequestProof?
+        _ method: String, _ path: String, query: [URLQueryItem] = [], token: String?, body: Data?,
+        proof: RequestProof?
     ) throws -> URLRequest {
-        let url = baseURL.appending(path: path)
+        var url = baseURL.appending(path: path)
+        if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let proof {
-            let signed = try proof(method, url.path(percentEncoded: true), request.httpBody ?? Data(), token)
+            let target = url.path(percentEncoded: true) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+            let signed = try proof(method, target, body ?? Data(), token)
             request.setValue(signed, forHTTPHeaderField: "Kinolune-Proof")
         }
         return request
@@ -140,7 +173,11 @@ struct HTTPAccountBackend: AccountBackend {
         _ method: String, _ path: String, token: String? = nil, body: [String: String]? = nil,
         proof: RequestProof? = nil
     ) async throws -> (Int, [String: Any]) {
-        let request = try request(method, path, token: token, body: body, proof: proof)
+        let body = try body.map { try JSONSerialization.data(withJSONObject: $0) }
+        return try await send(request(method, path, token: token, body: body, proof: proof))
+    }
+
+    private func send(_ request: URLRequest) async throws -> (Int, [String: Any]) {
         let (data, response): (Data, URLResponse)
         do { (data, response) = try await session.data(for: request) } catch { throw Self.network(error) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -241,8 +278,13 @@ struct HTTPAccountBackend: AccountBackend {
         return try ServiceToken(token: Self.text(j["token"]), expires: expires)
     }
 
-    func syncEvents(_ serviceToken: String, proof: @escaping RequestProof) async throws -> AsyncThrowingStream<Int64, Error> {
-        var request = try request("GET", "v1/sync/events", token: serviceToken, body: nil, proof: proof)
+    func syncEvents(
+        _ serviceToken: String, peer: String?, proof: @escaping RequestProof
+    ) async throws -> AsyncThrowingStream<CloudEvent, Error> {
+        var request = try request(
+            "GET", "v1/sync/events", query: peer.map { [URLQueryItem(name: "peer", value: $0)] } ?? [],
+            token: serviceToken, body: nil, proof: proof
+        )
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.timeoutInterval = Self.silence
         let (bytes, response): (URLSession.AsyncBytes, URLResponse)
@@ -257,14 +299,29 @@ struct HTTPAccountBackend: AccountBackend {
         return AsyncThrowingStream { out in
             let reading = Task {
                 do {
-                    for try await line in bytes.lines where line.hasPrefix("data: ") {
-                        if let number = Int64(line.dropFirst(6)) { out.yield(number) }
+                    // `lines` leaves out the empty ones: an event is over
+                    // after its only line of data.
+                    var name = ""
+                    for try await line in bytes.lines {
+                        if line.hasPrefix("event: ") {
+                            name = String(line.dropFirst(7))
+                        } else if line.hasPrefix("data: ") {
+                            if let event = CloudEvent(name: name, data: String(line.dropFirst(6))) { out.yield(event) }
+                            name = ""
+                        }
                     }
                     out.finish()
                 } catch { out.finish(throwing: Self.network(error)) }
             }
             out.onTermination = { _ in reading.cancel() }
         }
+    }
+
+    func postRemote(_ serviceToken: String, body: Data, proof: @escaping RequestProof) async throws {
+        var request = try request("POST", "v1/sync/remote", token: serviceToken, body: body, proof: proof)
+        // Later the other device would not take it.
+        request.timeoutInterval = 8
+        _ = try await send(request)
     }
 
     func signOut(_ token: String) async throws {
