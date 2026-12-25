@@ -576,16 +576,21 @@ Future<void> precacheScreen(WidgetTester tester) async {
           (image, e),
     ];
     if (pending.isEmpty) return;
-    await tester.runAsync(() async {
-      for (final (image, e) in pending) {
-        // An image that never loads (a network URL) must not hang the shot.
-        await precacheImage(
-          image,
-          e,
-          onError: (_, _) {},
-        ).timeout(const Duration(seconds: 3), onTimeout: () {});
-      }
-    });
+    var left = pending.length;
+    for (final (image, e) in pending) {
+      unawaited(
+        precacheImage(image, e, onError: (_, _) {}).whenComplete(() => left--),
+      );
+    }
+    // The disk and the decoder answer in real time, what waits for them goes
+    // on with a pump: a picture read from a file takes a few turns. One that
+    // never loads (a network URL) must not hang the shot: 3 s for all.
+    for (var i = 0; i < 100 && left > 0; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump();
+    }
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
