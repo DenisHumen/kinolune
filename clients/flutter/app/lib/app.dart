@@ -58,6 +58,7 @@ import 'twitch/twitch_models.dart';
 import 'twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
+import 'widgets/k_message.dart';
 import 'widgets/popup_route_watch.dart';
 import 'widgets/semantics_restart.dart';
 import 'tv_mode/gamepad_input.dart';
@@ -638,9 +639,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
           ),
         ),
       );
+      // DSN-054: every short message of the app is the same capsule.
+      final app = KMessenger(child: page);
       return _services.tvMode.supported
-          ? TvModeScale(enabled: _services.tvMode.on, child: page)
-          : page;
+          ? TvModeScale(enabled: _services.tvMode.on, child: app)
+          : app;
     },
     home: ListenableBuilder(
       listenable: _services,
