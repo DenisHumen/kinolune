@@ -18,6 +18,12 @@ import '../services/app_services.dart';
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/form_window.dart';
+import '../widgets/glass_pill.dart';
+import '../widgets/k_switch.dart';
+import '../widgets/k_waiting.dart';
+import '../widgets/thing_row.dart';
+import '../widgets/work_page.dart' show WorkNotice;
 import 'network_backend.dart';
 import 'network_controller.dart';
 import 'uplink_probe.dart';
@@ -139,7 +145,7 @@ Future<void> showNetworkPanel(BuildContext context, NetworkController net) {
   final narrow = MediaQuery.sizeOf(context).width < 600;
   net.panelOpened();
   final Future<void> f;
-  if (d.isPhone || narrow) {
+  if (d.isCompact(context) || narrow) {
     f = showKSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -159,7 +165,7 @@ Future<void> showNetworkPanel(BuildContext context, NetworkController net) {
             : const EdgeInsets.fromLTRB(24, 64, 24, 24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: d.isTv ? 620 : 440,
+            maxWidth: d.isTv ? 660 : 440,
             maxHeight: MediaQuery.sizeOf(context).height - 96,
           ),
           child: NetworkPanel(controller: net),
@@ -229,14 +235,16 @@ class _NetworkPanelState extends State<NetworkPanel> {
   }
 
   Future<String?> _askPassword(String ssid, {bool wrong = false}) =>
-      showKDialog<String>(
+      showKForm<String>(
         context: context,
+        maxWidth: 440,
         builder: (_) => _PasswordDialog(ssid: ssid, wrong: wrong),
       );
 
   Future<void> _hidden() async {
-    final r = await showKDialog<_HiddenRequest>(
+    final r = await showKForm<_HiddenRequest>(
       context: context,
+      maxWidth: 460,
       builder: (_) => const _HiddenDialog(),
     );
     if (r == null) return;
@@ -249,8 +257,9 @@ class _NetworkPanelState extends State<NetworkPanel> {
   }
 
   Future<void> _details(WifiNetwork n) async {
-    final forget = await showKDialog<bool>(
+    final forget = await showKForm<bool>(
       context: context,
+      maxWidth: 440,
       builder: (_) => _DetailsDialog(net: net, ssid: n.ssid),
     );
     if (forget == true && mounted) {
@@ -281,7 +290,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 8, 4),
+                padding: const EdgeInsets.fromLTRB(20, 14, 14, 8),
                 child: Row(
                   children: [
                     Expanded(
@@ -289,15 +298,16 @@ class _NetworkPanelState extends State<NetworkPanel> {
                         header: true,
                         child: Text(
                           l.networkTitle,
-                          style: theme.textTheme.titleLarge,
+                          style: theme.textTheme.headlineSmall,
                         ),
                       ),
                     ),
-                    IconButton(
+                    RowButton(
                       key: const ValueKey('network-close'),
-                      tooltip: l.networkClose,
+                      icon: Icons.close_rounded,
+                      label: l.networkClose,
+                      filled: true,
                       onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.close_rounded),
                     ),
                   ],
                 ),
@@ -310,6 +320,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
                     _Row(
                       key: const ValueKey('network-status'),
                       icon: st.icon,
+                      lit: s.online,
                       title: st.label,
                       subtitle: switch (s.address) {
                         final a? => l.networkAddress(a),
@@ -334,6 +345,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
                     _Row(
                       key: const ValueKey('network-check'),
                       icon: Icons.public_rounded,
+                      busy: net.checking,
                       title: net.checking
                           ? l.networkChecking
                           : l.networkCheckInternet,
@@ -353,17 +365,14 @@ class _NetworkPanelState extends State<NetworkPanel> {
                         onTap: () => openExternalLink(Uri.parse(s.portalUrl!)),
                       ),
                     if (_message case (final text, final problem))
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-                        child: Text(
-                          text,
-                          key: const ValueKey('network-message'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: problem
-                                ? KColors.statusWarning
-                                : KColors.statusOk,
-                          ),
-                        ),
+                      WorkNotice(
+                        icon: problem
+                            ? Icons.error_outline_rounded
+                            : Icons.check_rounded,
+                        tone: problem ? KColors.statusWarning : null,
+                        text: text,
+                        textKey: const ValueKey('network-message'),
+                        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                       ),
                     const SizedBox(height: 10),
                     _Row(
@@ -374,38 +383,19 @@ class _NetworkPanelState extends State<NetworkPanel> {
                       title: s.wifiEnabled ? l.networkWifi : l.networkWifiOff,
                       onTap: () => net.setWifiEnabled(!s.wifiEnabled),
                       toggled: s.wifiEnabled,
-                      trailing: ExcludeFocus(
-                        child: ExcludeSemantics(
-                          child: Switch.adaptive(
-                            value: s.wifiEnabled,
-                            onChanged: net.setWifiEnabled,
-                          ),
-                        ),
-                      ),
+                      trailing: _switch(s.wifiEnabled, net.setWifiEnabled),
                     ),
                     if (s.wifiEnabled) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 0, 2),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                net.scanning
-                                    ? l.networkScanning
-                                    : l.networkNetworks,
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: KColors.textSecondary,
-                                ),
+                      RowsHeading(
+                        net.scanning ? l.networkScanning : l.networkNetworks,
+                        trailing: net.scanning
+                            ? const KWaiting(size: 24)
+                            : RowButton(
+                                key: const ValueKey('network-scan'),
+                                icon: Icons.refresh_rounded,
+                                label: l.networkScan,
+                                onPressed: net.scan,
                               ),
-                            ),
-                            IconButton(
-                              key: const ValueKey('network-scan'),
-                              tooltip: l.networkScan,
-                              onPressed: net.scanning ? null : net.scan,
-                              icon: const Icon(Icons.refresh_rounded),
-                            ),
-                          ],
-                        ),
                       ),
                       if (s.networks.isEmpty)
                         Padding(
@@ -448,7 +438,13 @@ String _internetText(AppLocalizations l, NetConnectivity c) => switch (c) {
   NetConnectivity.unknown => l.networkInternetUnknown,
 };
 
-/// A focusable row of the panel.
+Widget _switch(bool value, ValueChanged<bool> onChanged) => ExcludeFocus(
+  child: ExcludeSemantics(
+    child: KSwitch(value: value, onChanged: onChanged),
+  ),
+);
+
+/// A row of the panel.
 class _Row extends StatelessWidget {
   const _Row({
     super.key,
@@ -458,6 +454,10 @@ class _Row extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.toggled,
+    this.busy = false,
+    this.lit = false,
+    this.destructive = false,
+    this.actions = const [],
   });
 
   final IconData icon;
@@ -466,54 +466,35 @@ class _Row extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool? toggled;
+  final bool busy;
+
+  /// The connection that works: its sign is bright.
+  final bool lit;
+  final bool destructive;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final body = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      child: Row(
-        children: [
-          Icon(icon, color: KColors.textSecondary),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: theme.textTheme.titleMedium),
-                if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    style: theme.textTheme.labelSmall,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-              ],
-            ),
-          ),
-          ?trailing,
-        ],
+    final row = ThingRow(
+      picture: ThingPicture(
+        icon: icon,
+        busy: busy,
+        size: 38,
+        tone: destructive
+            ? KColors.statusProblem
+            : onTap == null && !lit
+            ? KColors.textSecondary
+            : null,
       ),
-    );
-    if (onTap == null) return Semantics(container: true, child: body);
-    return Semantics(
+      title: title,
+      detail: subtitle,
+      onTap: onTap,
       toggled: toggled,
-      child: KFocusable(
-        onActivate: onTap,
-        focusScale: 1.0,
-        light: false,
-        radius: 12,
-        semanticLabel: title,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
-          decoration: BoxDecoration(
-            color: focused ? KColors.overlay(.09) : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: body,
-        ),
-      ),
+      trailing: trailing,
+      actions: actions,
     );
+    // Its own buttons keep names of their own.
+    return actions.isEmpty ? MergeSemantics(child: row) : row;
   }
 }
 
@@ -546,43 +527,37 @@ class _NetworkTile extends StatelessWidget {
         : n.saved
         ? l.networkSaved
         : null;
-    return Row(
-      children: [
-        Expanded(
-          child: _Row(
-            key: ValueKey('network-ap-${n.ssid}'),
-            icon: wifiSignalIcon(n.strength),
-            title: n.ssid,
-            subtitle: [?state, kind, l.networkSignal(n.strength)].join(' · '),
-            onTap: n.active || joining ? (onDetails ?? () {}) : onJoin,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (joining)
-                  const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else if (n.active)
-                  Icon(Icons.check_rounded, color: KColors.statusOk),
-                if (n.security != WifiSecurity.open) ...[
-                  const SizedBox(width: 6),
-                  Icon(
-                    Icons.lock_rounded,
-                    size: 16,
-                    color: KColors.textTertiary,
-                  ),
-                ],
-              ],
-            ),
-          ),
+    return _Row(
+      key: ValueKey('network-ap-${n.ssid}'),
+      icon: wifiSignalIcon(n.strength),
+      busy: joining,
+      lit: n.active,
+      title: n.ssid,
+      subtitle: [?state, kind, l.networkSignal(n.strength)].join(' · '),
+      onTap: n.active || joining ? (onDetails ?? () {}) : onJoin,
+      trailing: Builder(
+        builder: (context) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (n.active) const RowTick(on: true),
+            if (n.security != WifiSecurity.open) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.lock_rounded,
+                size: 16,
+                color: RowInk.of(context) ?? KColors.textTertiary,
+              ),
+            ],
+          ],
         ),
+      ),
+      actions: [
         if (onDetails != null)
-          IconButton(
+          RowButton(
             key: ValueKey('network-details-${n.ssid}'),
-            tooltip: l.networkDetails,
+            icon: Icons.more_horiz_rounded,
+            label: l.networkDetails,
             onPressed: onDetails,
-            icon: const Icon(Icons.tune_rounded),
           ),
       ],
     );
@@ -602,7 +577,6 @@ class _PasswordDialog extends StatefulWidget {
 
 class _PasswordDialogState extends State<_PasswordDialog> {
   final _text = TextEditingController();
-  bool _show = false;
 
   @override
   void dispose() {
@@ -618,55 +592,29 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
-      title: Text(
-        l.networkPasswordTitle(widget.ssid),
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey('network-password'),
-            controller: _text,
-            autofocus: true,
-            obscureText: !_show,
-            enableSuggestions: false,
-            autocorrect: false,
-            autofillHints: const [AutofillHints.password],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _done(),
-            decoration: InputDecoration(
-              labelText: l.networkPassword,
-              errorText: widget.wrong ? l.networkWrongPassword : null,
-              suffixIcon: IconButton(
-                tooltip: _show ? l.commonHide : l.commonShow,
-                onPressed: () => setState(() => _show = !_show),
-                icon: Icon(
-                  _show
-                      ? Icons.visibility_off_rounded
-                      : Icons.visibility_rounded,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            l.networkPasswordNote,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
+    return FormWindow(
+      title: l.networkPasswordTitle(widget.ssid),
+      main: ListenableBuilder(
+        listenable: _text,
+        builder: (context, _) => FormAction(
           key: const ValueKey('network-password-connect'),
-          onPressed: _done,
-          child: Text(l.networkConnect),
+          icon: Icons.wifi_rounded,
+          label: l.networkConnect,
+          onPressed: _text.text.isEmpty ? null : _done,
+        ),
+      ),
+      children: [
+        KField(
+          fieldKey: const ValueKey('network-password'),
+          label: l.networkPassword,
+          controller: _text,
+          autofocus: true,
+          secret: true,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _done(),
+          error: widget.wrong ? l.networkWrongPassword : null,
+          help: l.networkPasswordNote,
+          gap: 4,
         ),
       ],
     );
@@ -717,79 +665,60 @@ class _HiddenDialogState extends State<_HiddenDialog> {
       WifiSecurity.wpa3 => l.networkSecurityWpa3,
       _ => l.networkSecurityWpa,
     };
-    return AlertDialog(
-      title: Text(
-        l.networkHiddenTitle,
-        style: Theme.of(context).textTheme.titleLarge,
+    return FormWindow(
+      title: l.networkHiddenTitle,
+      main: ListenableBuilder(
+        listenable: Listenable.merge([_ssid, _password]),
+        builder: (context, _) => FormAction(
+          key: const ValueKey('network-hidden-connect'),
+          icon: Icons.wifi_rounded,
+          label: l.networkConnect,
+          onPressed:
+              _ssid.text.trim().isEmpty ||
+                  _security.needsPassword && _password.text.isEmpty
+              ? null
+              : _done,
+        ),
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KField(
+          fieldKey: const ValueKey('network-hidden-ssid'),
+          label: l.networkHiddenName,
+          controller: _ssid,
+          autofocus: true,
+          textInputAction: TextInputAction.next,
+        ),
+        FormHeading(l.networkSecurity),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            TextField(
-              key: const ValueKey('network-hidden-ssid'),
-              controller: _ssid,
-              autofocus: true,
-              autocorrect: false,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(labelText: l.networkHiddenName),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              l.networkSecurity,
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final s in const [
-                  WifiSecurity.wpaPersonal,
-                  WifiSecurity.wpa3,
-                  WifiSecurity.open,
-                ])
-                  ChoiceChip(
-                    key: ValueKey('network-hidden-security-${s.name}'),
-                    label: Text(label(s)),
-                    selected: _security == s,
-                    onSelected: (_) => setState(() => _security = s),
-                  ),
-              ],
-            ),
-            if (_security.needsPassword) ...[
-              const SizedBox(height: 14),
-              TextField(
-                key: const ValueKey('network-hidden-password'),
-                controller: _password,
-                obscureText: true,
-                enableSuggestions: false,
-                autocorrect: false,
-                autofillHints: const [AutofillHints.password],
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _done(),
-                decoration: InputDecoration(labelText: l.networkPassword),
+            for (final s in const [
+              WifiSecurity.wpaPersonal,
+              WifiSecurity.wpa3,
+              WifiSecurity.open,
+            ])
+              FilterPill(
+                key: ValueKey('network-hidden-security-${s.name}'),
+                label: label(s),
+                selected: _security == s,
+                onTap: () => setState(() => _security = s),
               ),
-              const SizedBox(height: 10),
-              Text(
-                l.networkPasswordNote,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
           ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.commonCancel),
-        ),
-        FilledButton(
-          key: const ValueKey('network-hidden-connect'),
-          onPressed: _done,
-          child: Text(l.networkConnect),
-        ),
+        const SizedBox(height: 18),
+        if (_security.needsPassword)
+          KField(
+            fieldKey: const ValueKey('network-hidden-password'),
+            label: l.networkPassword,
+            controller: _password,
+            secret: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _done(),
+            help: l.networkPasswordNote,
+            gap: 4,
+          ),
       ],
     );
   }
@@ -812,41 +741,27 @@ class _DetailsDialog extends StatelessWidget {
             .where((n) => n.ssid == ssid)
             .firstOrNull;
         final auto = n?.autoconnect ?? true;
-        return AlertDialog(
-          title: Text(ssid, style: Theme.of(context).textTheme.titleLarge),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Row(
-                key: const ValueKey('network-autoconnect'),
-                icon: Icons.autorenew_rounded,
-                title: l.networkAutoconnect,
-                toggled: auto,
-                onTap: () => unawaited(net.setAutoconnect(ssid, !auto)),
-                trailing: ExcludeFocus(
-                  child: ExcludeSemantics(
-                    child: Switch.adaptive(
-                      value: auto,
-                      onChanged: (v) => net.setAutoconnect(ssid, v),
-                    ),
-                  ),
-                ),
-              ),
-              _Row(
-                key: const ValueKey('network-forget'),
-                icon: Icons.delete_outline_rounded,
-                title: l.networkForget,
-                subtitle: l.networkForgetConfirm(ssid),
-                onTap: () => Navigator.of(context).pop(true),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              autofocus: true,
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l.networkClose),
+        return FormWindow(
+          title: ssid,
+          padded: false,
+          cancelLabel: l.networkClose,
+          onCancel: () => Navigator.of(context).pop(false),
+          children: [
+            _Row(
+              key: const ValueKey('network-autoconnect'),
+              icon: Icons.autorenew_rounded,
+              title: l.networkAutoconnect,
+              toggled: auto,
+              onTap: () => unawaited(net.setAutoconnect(ssid, !auto)),
+              trailing: _switch(auto, (v) => net.setAutoconnect(ssid, v)),
+            ),
+            _Row(
+              key: const ValueKey('network-forget'),
+              icon: Icons.delete_outline_rounded,
+              title: l.networkForget,
+              subtitle: l.networkForgetConfirm(ssid),
+              destructive: true,
+              onTap: () => Navigator.of(context).pop(true),
             ),
           ],
         );

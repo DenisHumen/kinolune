@@ -20,7 +20,10 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/k_window.dart';
+import '../widgets/thing_row.dart' show rowDetailStyle;
 
 /// Keys of the confirmation (tests, docs/qa/test-catalog.md).
 const detailDeleteKey = ValueKey('detail-delete');
@@ -182,23 +185,23 @@ class _InUseDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    return AlertDialog(
+    return KWindow(
       key: mediaDeleteInUseKey,
-      title: Text(l.libraryDeleteInUseTitle),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Text(l.libraryDeleteInUse),
-      ),
+      title: l.libraryDeleteInUseTitle,
+      message: l.libraryDeleteInUse,
+      maxWidth: 480,
       actions: [
-        TextButton(
+        KButton(
+          label: l.commonCancel,
           onPressed: () => Navigator.pop(context, false),
-          child: Text(l.commonCancel),
         ),
-        FilledButton(
+        KButton(
           key: mediaDeleteRetryKey,
+          primary: true,
           autofocus: true,
+          icon: Icons.refresh_rounded,
+          label: l.errorFixRetry,
           onPressed: () => Navigator.pop(context, true),
-          child: Text(l.errorFixRetry),
         ),
       ],
     );
@@ -245,90 +248,93 @@ class _DeleteDialog extends StatelessWidget {
       ),
       (DeleteReason.folder, l.libraryDeleteFolders, of(DeleteReason.folder)),
     ];
-    return AlertDialog(
+    final quiet = rowDetailStyle(context);
+    // What goes away for good is red, on a TV and on a phone alike; the way
+    // out comes first, and the remote starts there.
+    return KWindow(
       key: mediaDeleteDialogKey,
-      title: Text(l.libraryDeleteTitle(title)),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 420),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (plan.isEmpty) Text(l.libraryDeleteNothing),
-              for (final (reason, label, entries) in groups)
-                if (entries.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 4),
-                    child: Text(
-                      '$label · ${entries.length}',
-                      key: ValueKey('media-delete-group-${reason.name}'),
-                      style: theme.textTheme.titleSmall,
-                    ),
-                  ),
-                  for (final e in entries.take(_shownPerGroup))
-                    Text(
-                      _line(e),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  if (entries.length > _shownPerGroup)
-                    Text(
-                      l.libraryDeleteMore(entries.length - _shownPerGroup),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                ],
-              if (size > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    l.libraryDeleteSize(
-                      fileSize(l, Localizations.localeOf(context), size),
-                    ),
-                    key: mediaDeleteSizeKey,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                ),
-              if (plan.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(l.libraryDeleteTrashNote),
-              ],
-            ],
-          ),
-        ),
-      ),
+      title: l.libraryDeleteTitle(title),
+      message: plan.isEmpty ? l.libraryDeleteNothing : l.libraryDeleteTrashNote,
+      maxWidth: 560,
       actions: [
-        TextButton(
+        KButton(
           key: mediaDeleteCancelKey,
           autofocus: tv,
+          label: l.commonCancel,
           onPressed: () => Navigator.pop(context),
-          child: Text(l.commonCancel),
         ),
         // BUG-135: another device deleted the files before us. Nothing goes
         // to the trash; the delete only makes the library forget them.
         if (plan.isEmpty)
-          FilledButton(
+          KButton(
             key: mediaDeleteForgetKey,
+            label: l.libraryDeleteForget,
             onPressed: () => Navigator.pop(context, false),
-            child: Text(l.libraryDeleteForget),
           )
         else ...[
-          TextButton(
+          KButton(
             key: mediaDeletePermanentKey,
-            style: TextButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
-            ),
+            destructive: true,
+            label: l.libraryDeletePermanent,
             onPressed: () => Navigator.pop(context, true),
-            child: Text(l.libraryDeletePermanent),
           ),
-          FilledButton(
+          KButton(
             key: mediaDeleteTrashKey,
+            icon: Icons.delete_outline_rounded,
+            label: l.libraryDeleteToTrash,
             onPressed: () => Navigator.pop(context, false),
-            child: Text(l.libraryDeleteToTrash),
           ),
         ],
       ],
+      child: plan.isEmpty
+          ? null
+          : Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: KColors.overlay(.06),
+                borderRadius: BorderRadius.circular(
+                  KDensity.of(context).controlRadius,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, (reason, label, entries))
+                      in groups.where((g) => g.$3.isNotEmpty).indexed) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    Text(
+                      '$label · ${entries.length}',
+                      key: ValueKey('media-delete-group-${reason.name}'),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    for (final e in entries.take(_shownPerGroup))
+                      Text(
+                        _line(e),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: quiet,
+                      ),
+                    if (entries.length > _shownPerGroup)
+                      Text(
+                        l.libraryDeleteMore(entries.length - _shownPerGroup),
+                        style: quiet,
+                      ),
+                  ],
+                  if (size > 0) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      l.libraryDeleteSize(
+                        fileSize(l, Localizations.localeOf(context), size),
+                      ),
+                      key: mediaDeleteSizeKey,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }
