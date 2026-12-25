@@ -19,6 +19,7 @@ import 'package:pa_design/pa_design.dart' show PaMoonRing;
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
+import '../screens/devices_screen.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
@@ -26,10 +27,11 @@ import '../widgets/focusable.dart';
 import '../widgets/k_panel.dart';
 import '../widgets/long_press_menu.dart' show confirmDestructive;
 import '../widgets/moon.dart';
-import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
+import 'sign_in_page.dart';
+import 'sign_in_ways.dart';
 import '../sync/cloud_sync_controller.dart';
 import '../sync/device_sync.dart';
 import '../widgets/k_overlays.dart';
@@ -87,32 +89,67 @@ class _AccountScreenState extends State<AccountScreen> {
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
 
-  /// The page opens on this very screen: show the code first, with a button
-  /// that copies it and goes on.
-  bool get _codeFirst =>
-      FormFactorScope.of(context) == FormFactor.phone && _c.pendingCode != null;
+  /// The way whose page is being opened.
+  AccountProvider? _opening;
 
+  /// The sign-in page was opened on this device.
+  bool _opened = false;
+
+  /// One moon for the whole way in: it travels ([MoonFlight]).
+  final _moonKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_c.loadSignInWays());
+  }
+
+  Future<bool> _browse(Uri url) => (widget.openUrl ?? openExternalLink)(url);
+
+  /// On a phone the browser covers the code it asks for: the code goes to
+  /// the clipboard first (BUG-157).
   Future<void> _openPage(Uri url) async {
-    if (_c.pendingCode case final code? when _codeFirst) {
+    if (_c.pendingCode case final code?
+        when FormFactorScope.of(context) == FormFactor.phone) {
       await Clipboard.setData(ClipboardData(text: code));
     }
-    await (widget.openUrl ?? openExternalLink)(url);
+    await _browse(url);
+    if (mounted) setState(() => _opened = true);
   }
 
   Future<void> _signIn(AccountProvider provider) async {
+    setState(() {
+      _opening = provider;
+      _opened = false;
+    });
     final ok = await _c.signIn(provider, (url) async {
-      // BUG-157: on a phone the browser would cover the code it asks for.
-      if (_codeFirst) return true;
-      return (widget.openUrl ?? openExternalLink)(url);
+      if (!mounted) return false;
+      // A phone shows the code first, a TV is signed in from a phone.
+      final byHand =
+          KDensity.of(context).isTv ||
+          FormFactorScope.of(context) == FormFactor.phone &&
+              _c.pendingCode != null;
+      if (byHand) return true;
+      _opened = true;
+      return _browse(url);
     });
     if (!mounted) return;
-    if (ok) {
-      final l = context.l10n;
-      _say(_c.notSaved ? l.secretsNotSaved : l.accountSignedInDone);
-    } else if (_c.error != null) {
-      _say(accountErrorText(context.l10n, _c.error!));
-    }
+    setState(() => _opening = null);
+    // What went wrong stands on the page itself ([SignInChoice]).
+    if (!ok) return;
+    final l = context.l10n;
+    _say(_c.notSaved ? l.secretsNotSaved : l.accountSignedInDone);
   }
+
+  Widget _moon(double size) => MoonFlight(
+    key: _moonKey,
+    leg: _c.phase,
+    child: MoonLamp(
+      size: size,
+      rise: true,
+      seeking: _c.phase == AccountPhase.waitingForBrowser,
+    ),
+  );
 
   Future<void> _signOut() async {
     await _c.signOut();
@@ -252,237 +289,60 @@ class _AccountScreenState extends State<AccountScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    return Scaffold(
-      appBar: kLargeTitleBar(context, l.accountTitle, centerTitle: true),
-      body: ListenableBuilder(
-        listenable: _c,
-        builder: (context, _) => ListView(
-          padding: EdgeInsets.fromLTRB(
-            d.pageInsets.left,
-            8,
-            d.pageInsets.right,
-            d.bottomOf(context) + 24,
+    return ListenableBuilder(
+      listenable: _c,
+      builder: (context, _) => Scaffold(
+        // Before there is a person the moon and one sentence are the title.
+        appBar: kLargeTitleBar(
+          context,
+          _c.phase == AccountPhase.signedIn ? l.signInPageAccount : '',
+          centerTitle: true,
+        ),
+        body: switch (_c.phase) {
+          AccountPhase.unavailable => MoonPage(
+            key: const ValueKey('account-unavailable'),
+            title: l.accountUnavailable,
+            message: l.accountFreeWithout,
           ),
-          children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: _c.phase == AccountPhase.waitingForBrowser
-                      ? 900
-                      : 680,
+          AccountPhase.signedOut => SignInChoice(
+            controller: _c,
+            moon: _moon,
+            onSignIn: _signIn,
+            openingWith: _c.busy ? _opening : null,
+            errorText: switch (_c.error) {
+              null => null,
+              final e => accountErrorText(l, e),
+            },
+            onSkip: Navigator.of(context).canPop()
+                ? () => Navigator.of(context).pop()
+                : null,
+          ),
+          AccountPhase.waitingForBrowser => SignInWaiting(
+            controller: _c,
+            moon: _moon,
+            opened: _opened,
+            onOpen: (url) => unawaited(_openPage(url)),
+            onCopied: () => _say(l.signInPageCopied),
+          ),
+          AccountPhase.signedIn => ListView(
+            padding: EdgeInsets.fromLTRB(
+              d.pageInsets.left,
+              8,
+              d.pageInsets.right,
+              d.bottomOf(context) + 24,
+            ),
+            children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: _signedIn(l),
                 ),
-                child: switch (_c.phase) {
-                  AccountPhase.unavailable => _message(
-                    key: const ValueKey('account-unavailable'),
-                    title: l.accountUnavailable,
-                    text: l.accountFreeWithout,
-                  ),
-                  AccountPhase.signedOut => _signedOut(l),
-                  AccountPhase.waitingForBrowser => _waiting(l),
-                  AccountPhase.signedIn => _signedIn(l),
-                },
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        },
       ),
-    );
-  }
-
-  /// The moon over a page without a person: one sentence and what it means.
-  Widget _message({Key? key, required String title, required String text}) {
-    final theme = Theme.of(context).textTheme;
-    final d = KDensity.of(context);
-    return Column(
-      key: key,
-      children: [
-        MoonLamp(size: d.isTv ? 130 : 190, rise: true),
-        const SizedBox(height: 4),
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: theme.headlineLarge,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
-        ),
-        const SizedBox(height: 24),
-      ],
-    );
-  }
-
-  Widget _signedOut(AppLocalizations l) => Column(
-    key: const ValueKey('account-signed-out'),
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _message(title: l.accountSignInTitle, text: l.accountSignInHint),
-      _Rows([
-        SettingsTile(
-          key: const ValueKey('account-sign-in-apple'),
-          autofocus: KDensity.of(context).isTv,
-          icon: Icons.apple,
-          title: l.accountSignInApple,
-          onTap: _c.busy ? null : () => _signIn(AccountProvider.apple),
-        ),
-        SettingsTile(
-          key: const ValueKey('account-sign-in-google'),
-          icon: Icons.g_mobiledata,
-          title: l.accountSignInGoogle,
-          onTap: _c.busy ? null : () => _signIn(AccountProvider.google),
-        ),
-      ]),
-      Text(
-        l.accountFreeWithout,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: KColors.textSecondary),
-      ),
-    ],
-  );
-
-  /// The confirmation code, large, with what to do with it (and what not).
-  Widget _code(AppLocalizations l, String code, {required bool centred}) {
-    final theme = Theme.of(context).textTheme;
-    final align = centred ? TextAlign.center : TextAlign.start;
-    final quiet = KColors.textSecondary;
-    return Column(
-      key: const ValueKey('account-sign-in-code'),
-      crossAxisAlignment: centred
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Text(
-          l.accountSignInCode,
-          style: theme.titleSmall?.copyWith(color: quiet),
-          textAlign: align,
-        ),
-        const SizedBox(height: 2),
-        // Read out letter by letter by screen readers. Never broken in two:
-        // large text on a narrow phone makes it smaller.
-        Semantics(
-          label: code.split('').join(' '),
-          excludeSemantics: true,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              code,
-              maxLines: 1,
-              style: theme.displayMedium?.copyWith(
-                letterSpacing: 4,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          l.accountSignInCodeHint,
-          style: theme.bodySmall?.copyWith(color: quiet),
-          textAlign: align,
-        ),
-      ],
-    );
-  }
-
-  /// The way through the browser: the moon waits with the user, the code is
-  /// the largest thing, one action. Where there is room the QR code for
-  /// another device stands beside it.
-  Widget _waiting(AppLocalizations l) {
-    final d = KDensity.of(context);
-    final theme = Theme.of(context).textTheme;
-    final url = _c.pendingUrl;
-    final code = _c.pendingCode;
-    final codeFirst = _codeFirst;
-    final qr = url != null && !codeFirst;
-    final room = MediaQuery.sizeOf(context).width - d.pageInsets.horizontal;
-    final wide = qr && room >= 640;
-    final centred = !wide;
-    final align = centred ? TextAlign.center : TextAlign.start;
-    // Large text takes the room of the moon, not of the code.
-    final large = MediaQuery.textScalerOf(context).scale(16) / 16 > 1.35;
-    final moon = (d.isTv ? 96.0 : (wide ? 170.0 : 150.0)) * (large ? .6 : 1);
-    final picture = url == null || !qr
-        ? null
-        : QrCodeView(data: url.toString(), size: d.isTv ? 210 : 220);
-    final words = Column(
-      crossAxisAlignment: centred
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Transform.translate(
-          offset: Offset(centred ? 0 : -moon * .08, 0),
-          child: MoonLamp(size: moon, seeking: true),
-        ),
-        SizedBox(height: d.isTv ? 0 : 6),
-        Semantics(
-          header: true,
-          child: Text(
-            l.accountWaitingBrowser,
-            textAlign: align,
-            style: theme.headlineLarge,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          codeFirst ? l.accountCodeFirstHint : l.accountWaitingHint,
-          textAlign: align,
-          style: theme.bodyLarge?.copyWith(color: KColors.textSecondary),
-        ),
-        if (code != null) ...[
-          SizedBox(height: d.isTv ? 14 : 26),
-          _code(l, code, centred: centred),
-        ],
-        SizedBox(height: d.isTv ? 16 : 26),
-        Wrap(
-          alignment: centred ? WrapAlignment.center : WrapAlignment.start,
-          spacing: d.isTv ? 20 : 12,
-          runSpacing: 12,
-          children: [
-            if (url != null)
-              KButton(
-                key: const ValueKey('account-open-browser'),
-                autofocus: d.isTv,
-                lens: true,
-                icon: codeFirst
-                    ? Icons.copy_rounded
-                    : Icons.open_in_new_rounded,
-                label: codeFirst ? l.accountCopyCodeOpen : l.accountOpenBrowser,
-                onPressed: () => unawaited(_openPage(url)),
-              ),
-            KButton(
-              key: const ValueKey('account-cancel-sign-in'),
-              tall: true,
-              label: l.commonCancel,
-              onPressed: _c.cancelSignIn,
-            ),
-          ],
-        ),
-        // Under the action: it is for another device.
-        if (centred && picture != null) ...[
-          const SizedBox(height: 26),
-          picture,
-        ],
-      ],
-    );
-    return Padding(
-      key: const ValueKey('account-waiting'),
-      padding: EdgeInsets.only(top: d.isTv || !wide ? 0 : 40),
-      child: wide && picture != null
-          ? Row(
-              children: [
-                Expanded(child: words),
-                SizedBox(width: d.isTv ? 48 : 72),
-                picture,
-              ],
-            )
-          : words,
     );
   }
 
@@ -591,6 +451,19 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ]),
         _Rows([
+          if (Services.maybeOf(context)?.sync case final sync?
+              when sync.available)
+            SettingsTile(
+              key: const ValueKey('account-devices'),
+              icon: Icons.devices_rounded,
+              title: l.settingsDevicesTitle,
+              subtitle: l.settingsDevicesCount(
+                sync.devices().where((d) => !d.thisDevice).length,
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const DevicesScreen()),
+              ),
+            ),
           if (widget.cloudSync case final cloud?)
             ListenableBuilder(
               listenable: cloud,

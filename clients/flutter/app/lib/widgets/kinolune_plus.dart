@@ -14,8 +14,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_purchases/pa_purchases.dart';
 
-import '../account/account_controller.dart';
-import '../account/account_screen.dart';
+import '../account/account_entry.dart';
 import '../billing/plus_checkout.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -29,8 +28,6 @@ import '../services/external_links.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
 import 'k_panel.dart';
-import 'settings_tiles.dart';
-import '../sync/cloud_sync_controller.dart';
 
 /// Test override of Kinolune+ being on sale ([PlusAvailability.selling]
 /// and [PlusAvailability.active] both); null — the build and remote config.
@@ -144,22 +141,8 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     final selling = _launched;
     if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
-    final account = SettingsTile(
-      icon: Icons.account_circle_outlined,
-      title: context.l10n.accountTitle,
+    final account = AccountEntry(
       trailing: invite ? null : const KinolunePlusBadge(),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) {
-            final services = Services.read(context);
-            final account = sharedAccountController(services.secureStore);
-            return AccountScreen(
-              controller: account,
-              cloudSync: sharedCloudSyncController(services.sync, account),
-            );
-          },
-        ),
-      ),
     );
     final side = invite ? Alignment.center : Alignment.centerLeft;
     final buttons = Align(

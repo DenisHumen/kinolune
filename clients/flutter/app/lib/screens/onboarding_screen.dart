@@ -19,6 +19,7 @@
 // sources; the library (empty home and grids, Sources) and Settings →
 // About open it again.
 
+import '../account/account_entry.dart';
 import '../widgets/local_pictures.dart';
 
 import 'dart:async';
@@ -1541,6 +1542,12 @@ class _DoneStep extends StatelessWidget {
                         ),
                       ),
               ),
+              // Never in the way: «Открыть главную» goes on without it.
+              if (accountOffered)
+                const AccountEntry(
+                  key: ValueKey('onboarding-account'),
+                  firstRun: true,
+                ),
             ],
           ),
         ),
