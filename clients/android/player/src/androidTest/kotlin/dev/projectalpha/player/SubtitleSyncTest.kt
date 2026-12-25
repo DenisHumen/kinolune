@@ -230,6 +230,67 @@ class SubtitleSyncTest {
         return Math.round(green / square).toInt()
     }
 
+    /** Diagnosis of BUG-359, not for the final version: where the time of a picture goes, by thread priority. */
+    @Test
+    fun whereTheTimeOfAPictureGoes() {
+        assumeTrue("libass (libmpv.so) must be in the test APK", LibAss.available)
+        for (priority in listOf(0, -4, -10)) EngineUnderTest().use { under ->
+            val engine = under.engine
+            engine.openMedia(OpenRequest(listOf(MediaSource(Fixtures.uri("karaoke.mkv"), null)), 0u, 0uL, false))
+            under.advance(0)
+            val overlay = under.activity.video.subtitles
+            val lead = java.util.Collections.synchronizedList(ArrayList<Long>())
+            val arrived = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+            onMain {
+                engine.exoPlayer.setVideoFrameMetadataListener { ptsUs, releaseNs, format, mediaFormat ->
+                    val now = System.nanoTime()
+                    arrived[ptsUs / 1000] = now
+                    lead.add((releaseNs - now) / 1_000_000)
+                    overlay.ass.frameListener.onVideoFrameAboutToBeRendered(ptsUs, releaseNs, format, mediaFormat)
+                }
+            }
+            engine.setSubtitleTrack(engine.state().subtitleTracks.single { it.codec == "ass" }.id)
+            under.advance(300)
+            val starts = java.util.Collections.synchronizedList(ArrayList<Long>())
+            val cpu = java.util.Collections.synchronizedList(ArrayList<Long>())
+            overlay.ass.beforeRender = {
+                if (starts.isEmpty()) android.os.Process.setThreadPriority(priority)
+                starts.add(System.nanoTime())
+                cpu.add(android.os.Debug.threadCpuTimeNanos())
+            }
+            // When each picture's time is first seen on the main thread, against its frame's arrival.
+            val shownAfter = java.util.Collections.synchronizedList(ArrayList<Long>())
+            val vsyncs = java.util.Collections.synchronizedList(ArrayList<Long>())
+            val running = java.util.concurrent.atomic.AtomicBoolean(true)
+            var last = Long.MIN_VALUE
+            val tick = object : Choreographer.FrameCallback {
+                override fun doFrame(t: Long) {
+                    vsyncs.add(System.nanoTime())
+                    val shown = overlay.ass.shownMediaTimeMs
+                    if (shown != last) {
+                        last = shown
+                        arrived[shown]?.let { shownAfter.add((System.nanoTime() - it) / 1_000_000) }
+                    }
+                    if (running.get()) Choreographer.getInstance().postFrameCallback(this)
+                }
+            }
+            onMain { Choreographer.getInstance().postFrameCallback(tick) }
+            engine.play()
+            Thread.sleep(8_000)
+            running.set(false)
+            fun stats(v: List<Long>): String {
+                val o = ArrayList(v).sorted()
+                return if (o.isEmpty()) "none" else "n=${o.size} p10=${o[o.size / 10]} p50=${o[o.size / 2]} p90=${o[o.size * 9 / 10]}"
+            }
+            fun steps(v: List<Long>) = ArrayList(v).zipWithNext { a, b -> (b - a) / 1_000_000 }
+            Log.i(
+                TAG,
+                "priority $priority, ms: lead ${stats(lead)}; between pictures ${stats(steps(starts))}; " +
+                    "CPU per picture ${stats(steps(cpu))}; arrival to shown ${stats(shownAfter)}; vsync ${stats(steps(vsyncs))}",
+            )
+        }
+    }
+
     /** BUG-255: when a picture takes longer than a frame, frames are skipped and the lag does not grow. */
     @Test
     fun aSlowDeviceSkipsPicturesInsteadOfFallingBehind() {
