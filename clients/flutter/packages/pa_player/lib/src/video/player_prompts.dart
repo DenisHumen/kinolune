@@ -461,7 +461,12 @@ class NextPrompt extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         FocusTraversalGroup(
-          child: Wrap(spacing: 8, runSpacing: 8, children: [play, ...others]),
+          child: Wrap(
+            // The line of the focus does not touch the next button.
+            spacing: wide ? 14 : 8,
+            runSpacing: wide ? 12 : 8,
+            children: [play, ...others],
+          ),
         ),
       ],
     );
@@ -574,8 +579,8 @@ class PlayerMessage extends StatelessWidget {
                 const SizedBox(height: 26),
                 Wrap(
                   alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 12,
+                  spacing: 16,
+                  runSpacing: 14,
                   children: actions,
                 ),
                 if (below case final b?) ...[const SizedBox(height: 14), b],

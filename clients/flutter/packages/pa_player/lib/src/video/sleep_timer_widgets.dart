@@ -250,8 +250,8 @@ class StillWatchingPrompt extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: takesFocus ? 14 : 8,
+                  runSpacing: takesFocus ? 12 : 8,
                   children: [
                     PromptButton(
                       key: const ValueKey('still-watching-yes'),
