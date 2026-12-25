@@ -157,6 +157,26 @@ final class SetupModelTests: XCTestCase {
         XCTAssertNil(setup.progress)
     }
 
+    /// EXT-005: who asked for a title sees its state before «playing».
+    func testAnswersKeepTheirPlaceAmongTheStates() async throws {
+        let setup = SetupModel()
+        let service = FixtureSetup(hasPhone: false)
+        await setup.open(service: service)
+        let ask = FamilyAsk(device: "phone", id: "a")
+        let answer = try XCTUnwrap(RemoteLink.shared.answer)
+        let tell = try XCTUnwrap(RemoteLink.shared.tell)
+        answer(ask, .opening)
+        tell(nil)
+        tell(FamilyPlaying(
+            title: "Sample", subtitle: nil, posterUrl: nil, positionMs: 0, durationMs: 0,
+            playing: true, rate: 1, volume: 100, next: false
+        ))
+        answer(ask, .playing)
+        answer(ask, .no(why: "failed"))
+        try await until("all frames left") { service.told.count >= 5 }
+        XCTAssertEqual(service.told, ["a:opening", "ended", "state", "a:playing", "a:no/failed"])
+    }
+
     func testTheProgressSaysWhatHappens() {
         let reading = FillCard.title(FillProgress(stage: .reading, files: 9, done: 3, total: 9))
         XCTAssertTrue(reading.contains("3") && reading.contains("9"), reading)

@@ -10,15 +10,19 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use pa_discovery::{DeviceClass, Discovery, Interfaces, MdnsBackend, MdnsConfig, ServiceKind};
+use pa_discovery::{
+    DeviceClass, Discovery, Interfaces, MdnsBackend, MdnsConfig, PlatformAdvertiser,
+    PlatformBrowser, PlatformService, PlatformSink, ServiceKind,
+};
 use pa_library::progress::{self, PositionReport, Thresholds};
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_secrets::{Backend, MemoryStore, SecretKey, SecretStore, SecretString};
 use pa_sync::input::{InputAction, InputField};
 use pa_sync::lan::service::{
-    ALONE_FILE, InputRequest, RemoteControl, RemoteInput, RemoteMusic, RemoteTwitchWatch,
-    ServiceConfig, ServiceEvent, SyncLibrary, SyncService, TXT_SOURCES, source_mark,
+    ALONE_FILE, InputRequest, PlatformBonjour, RemoteControl, RemoteInput, RemoteMusic,
+    RemoteTwitchWatch, ServiceConfig, ServiceEvent, SyncLibrary, SyncService, TXT_SOURCES,
+    source_mark,
 };
 use pa_sync::music::MusicAction;
 use pa_sync::remote::RemoteAction;
@@ -1590,4 +1594,82 @@ fn a_phone_controls_the_tv() {
             "ephemeral"
         );
     }
+}
+
+/// The Bonjour of a system whose network the test plays.
+#[derive(Default)]
+struct FakeBonjour(Mutex<Option<Arc<PlatformSink>>>);
+
+impl PlatformBrowser for FakeBonjour {
+    fn start_browse(&self, service_type: String, sink: Arc<PlatformSink>) -> Result<(), String> {
+        if service_type == ServiceKind::SyncPeer.service_type() {
+            *self.0.lock().unwrap() = Some(sink);
+        }
+        Ok(())
+    }
+    fn stop_browse(&self, _service_type: String) {}
+}
+
+impl PlatformAdvertiser for FakeBonjour {
+    fn announce(
+        &self,
+        _service_type: String,
+        _instance: String,
+        _port: u16,
+        _txt: Vec<(String, String)>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+    fn withdraw(&self, _service_type: String, _instance: String) {}
+}
+
+/// EXT-005: a device that left the network while this app slept is not
+/// "online" after it wakes.
+#[test]
+fn a_stopped_device_forgets_who_was_visible() {
+    let bonjour = Arc::new(FakeBonjour::default());
+    let dir = tempfile::tempdir().unwrap();
+    let config = ServiceConfig {
+        bind_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
+        mdns: None,
+        platform: Some(PlatformBonjour {
+            browser: bonjour.clone(),
+            advertiser: bonjour.clone(),
+        }),
+        flush_interval: Duration::from_millis(200),
+        ..ServiceConfig::new(dir.path(), "Phone", DeviceClass::Mobile)
+    };
+    let library = TestLibrary::new();
+    let phone = SyncService::open(config, Arc::new(MemoryStore::new()), library).unwrap();
+    let tv = app("TV", DeviceClass::Tv, None);
+    tv.service.join(&phone.invite().unwrap().qr).unwrap();
+    wait("phone running", Duration::from_secs(5), || {
+        phone.is_running()
+    });
+    // No link: only the network tells about the TV.
+    tv.service.stop();
+    let tv_online = || {
+        let devices = phone.devices();
+        let tv = devices.iter().find(|d| !d.this_device);
+        tv.expect("the TV is in the family").online
+    };
+    wait("no link to the TV", Duration::from_secs(15), || {
+        !tv_online()
+    });
+    let sink = bonjour.0.lock().unwrap().clone().expect("browsing");
+    // Without an address nobody connects to it.
+    let id = tv.service.device_id().as_bytes().to_vec();
+    sink.service_found(PlatformService {
+        instance: "TV".into(),
+        txt: vec![("id".into(), Some(id))],
+        ..PlatformService::default()
+    });
+    wait("the TV is visible", Duration::from_secs(5), &tv_online);
+
+    phone.stop();
+    assert!(!tv_online());
+    sink.service_lost("TV".into());
+    assert!(phone.start().unwrap());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!tv_online(), "it left while the phone slept");
 }

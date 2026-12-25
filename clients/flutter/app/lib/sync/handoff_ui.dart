@@ -28,12 +28,16 @@ class HandoffScope extends StatefulWidget {
     super.key,
     required this.controller,
     required this.child,
+    this.player,
     this.offerTimeout = const Duration(seconds: 12),
     this.noticeTimeout = const Duration(seconds: 4),
   });
 
   final HandoffController controller;
   final Widget child;
+
+  /// What [HandoffController.begin] returned: only its session ends here.
+  final Object? player;
 
   /// The offer hides by itself after this long (without declining it).
   final Duration offerTimeout;
@@ -94,7 +98,7 @@ class _HandoffScopeState extends State<HandoffScope>
     _c.pausedFor.removeListener(_onNotice);
     WidgetsBinding.instance.removeObserver(this);
     // The player (a child) has made its last progress report already.
-    _c.end();
+    _c.end(player: widget.player);
     super.dispose();
   }
 

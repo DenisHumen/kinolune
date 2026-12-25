@@ -3,8 +3,9 @@
 # tvOS Simulator, macOS universal) + SwiftPM package PACore; XCTest calls
 # coreVersion() on macOS and on iOS and tvOS simulators.
 # TV-001: the tvOS app skeleton (job `tvapp`).
-# EXT-002: the Apple Watch app (job `watchapp`): tests of WatchRemoteKit and
-# an unsigned simulator build.
+# EXT-002, EXT-005: the Apple Watch app (job `watchapp`): tests of
+# WatchRemoteKit, an unsigned simulator build and the tests of the app itself
+# on a watch simulator.
 # PLAY-APL-001: AlphaPlayerKit on top of that xcframework: PlayerEngine
 # contract suite and QA-002 MKVs on iOS and tvOS simulators (job `player`).
 # PLAY-APL-013: AlphaPlayerKit links our LGPL-2.1 libmpv + FFmpeg (package
@@ -254,15 +255,16 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # EXT-002: the Apple Watch app (clients/apple/WatchApp): tests of its package
-  # without a simulator, then an unsigned simulator build.
+  # EXT-002, EXT-005: the Apple Watch app (clients/apple/WatchApp): tests of its
+  # package without a simulator, an unsigned build for every simulator, then
+  # WatchAppTests inside the app on one of them.
   watchapp:
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.watchapp != 'false'))) }}
     name: WatchApp tests and build
     needs: plan
     # The image of the iOS job of flutter.yml.
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       XCODEGEN_VERSION: "2.45.4"
       XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
@@ -286,6 +288,24 @@ jobs:
           xcodegen generate
           xcodebuild build -project WatchApp.xcodeproj -scheme WatchApp \
             -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/watch" CODE_SIGNING_ALLOWED=NO
+      - name: Pick watchOS simulator
+        run: |
+          # Newest watchOS runtime, first available device on it (as in tvapp).
+          read -r udid name < <(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[]
+              | select(.key | test("SimRuntime\\.watchOS-"))
+              | select(.value | length > 0)]
+            | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
+            | last | .value[0] | "\(.udid) \(.name)"')
+          [ -n "$udid" ] && [ "$udid" != null ] || { echo "::error::no watchOS simulator"; exit 1; }
+          echo "watchOS simulator: $name ($udid)"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+      - name: Tests of the app (WatchAppTests)
+        working-directory: clients/apple/WatchApp
+        run: |
+          xcodebuild test -project WatchApp.xcodeproj -scheme WatchApp \
+            -destination "id=$SIM_UDID" \
             -derivedDataPath "$RUNNER_TEMP/watch" CODE_SIGNING_ALLOWED=NO
 
   # TV-001: tvOS app (clients/apple/TVApp). Builds its own tvOS-simulator slice

@@ -14,6 +14,7 @@
 | Crash-отчёты сохраняются локально только по opt-in и отправляются вручную пользователем (через issue на GitHub) | CORE-008, UI-017 |
 | Секреты лежат в Keychain и Android Keystore | CORE-007 |
 | Приложение само (своим кодом, не через SDK) обращается к TMDB, AniList, Shikimori, OpenSubtitles, SubDL, MusicBrainz, LRCLIB, Twitch и др.; Trakt и AcoustID — только по opt-in; trace.moe (кадры нераспознанного аниме и похожего на аниме, META-031, META-042) — включено по умолчанию, но первые кадры уходят только после одноразового уведомления в приложении, выключается в настройках | privacy-policy §4 |
+| Приложение на Apple Watch получает медиатеку только от iPhone пользователя (WatchConnectivity) и само в сеть не ходит; копия на часах — кэш, без App Lock и PIN. На ответы анкеты не влияет: разработчик ничего не получает | privacy-policy §3, EXT-005 |
 | Синхронизация — LAN, папка пользователя или сервер пользователя; iroh шифрует соединение от устройства до сервера | S §2 |
 
 ## 1. App Store — App Privacy («nutrition label»)
@@ -79,6 +80,7 @@ Apple относит запуски приложения к *Product Interaction
 
 Дополнительно для App Store:
 - **Privacy manifest** (`PrivacyInfo.xcprivacy`): `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` пусто, `NSPrivacyCollectedDataTypes` пусто (или как в консервативном варианте). Причины **Required Reason API** указаны по факту кода (PKG-013), сверяет `python3 tools/legal/privacy_manifests.py check`, а собранное приложение — `check-binary`. Для `statfs` в SQLite и libmpv (тип файловой системы) точной причины у Apple нет, указана ближайшая — E174.1 **[проверить при первой загрузке]**.
+- **Манифест часов** — свой: `clients/apple/WatchApp/Resources/PrivacyInfo.xcprivacy`, данных не собирает, причин Required Reason API нет (EXT-005: возраст картинок хранится в своём файле, даты файлов и `UserDefaults` не читаются). Попал ли он в собранное приложение, ещё не проверено **[проверить при первой сборке]**.
 - Строки разрешений: `NSLocalNetworkUsageDescription` и `NSBonjourServices` (mDNS, SMB, наш сервер) — объяснить, что приложение ищет медиасерверы и устройства в домашней сети.
 
 ## 2. Google Play — Data safety

@@ -1,7 +1,56 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* EXT-002 */
+/* EXT-002, EXT-005: the words of docs/design/watch/contract.md. */
+
+/* The library */
+"Movies" = "Movies";
+"Shows" = "Shows";
+"New" = "New";
+"Favorites" = "Favorites";
+"Playing now" = "Playing now";
+"Nothing here yet" = "Nothing here yet";
+"Search" = "Search";
+"Nothing found" = "Nothing found";
+"Movie" = "Movie";
+"Show" = "Show";
+
+/* A title */
+"Watch" = "Watch";
+"Episodes" = "Episodes";
+"Seasons" = "Seasons";
+"Season %lld" = "Season %lld";
+"Specials" = "Specials";
+"Episode %lld" = "Episode %lld";
+"Season %lld, episode %lld" = "Season %lld, episode %lld";
+"%@ left" = "%@ left";
+"Watched" = "Watched";
+
+/* Where to play */
+"Play on" = "Play on";
+"Playing" = "Playing";
+"At home" = "At home";
+"Away" = "Away";
+"No devices" = "No devices";
+"Open Kinolune on the TV" = "Open Kinolune on the TV";
+
+/* The start */
+"Turning on" = "Turning on";
+"Close" = "Close";
+"Another device" = "Another device";
+"%@ does not have this file" = "%@ does not have this file";
+"%@ cannot open the file" = "%@ cannot open the file";
+"Open Kinolune on %@ and choose your profile" = "Open Kinolune on %@ and choose your profile";
+"Control is turned off on %@" = "Control is turned off on %@";
+"%@ does not answer" = "%@ does not answer";
+
+/* The iPhone */
 "iPhone is not nearby" = "iPhone is not nearby";
+"Open Kinolune on iPhone" = "Open Kinolune on iPhone";
+"Update Kinolune on iPhone" = "Update Kinolune on iPhone";
+"Add films in Kinolune on iPhone" = "Add films in Kinolune on iPhone";
+"The library is locked" = "The library is locked";
 "Try again" = "Try again";
+
+/* The remote */
 "Nothing is playing" = "Nothing is playing";
 "Back 10 seconds" = "Back 10 seconds";
 "Forward 10 seconds" = "Forward 10 seconds";
@@ -10,5 +59,6 @@
 "Next episode" = "Next episode";
 "Playing on %@" = "Playing on %@";
 "Volume" = "Volume";
-"Play on" = "Play on";
+"Louder" = "Louder";
+"Quieter" = "Quieter";
 "Did not work" = "Did not work";
