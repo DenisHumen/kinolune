@@ -48,6 +48,13 @@ Color kDialogGlassFill(BuildContext context) {
   );
 }
 
+/// UI-080: on a half-open iPhone Duo a window and a sheet take the half in the
+/// hand, below the fold or right of it; also when they were open before the
+/// fold.
+Offset? get _inTheHand => defaultTargetPlatform == TargetPlatform.iOS
+    ? const Offset(double.maxFinite, double.maxFinite)
+    : null;
+
 /// Shows a dialog in the v2 glass style. Same arguments as [showDialog].
 Future<T?> showKDialog<T>({
   required BuildContext context,
@@ -70,7 +77,7 @@ Future<T?> showKDialog<T>({
     useSafeArea: useSafeArea,
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
-    anchorPoint: anchorPoint,
+    anchorPoint: anchorPoint ?? _inTheHand,
     traversalEdgeBehavior: traversalEdgeBehavior,
     animationStyle: PaMotion.of(context).reduceMotion
         ? null
@@ -323,11 +330,7 @@ Future<T?> showKSheet<T>({
     constraints: constraints,
     barrierColor: barrierColor,
     routeSettings: routeSettings,
-    // UI-080: on a half-open iPhone Duo the sheet takes the half in the hand,
-    // below the fold or right of it; also when it was open before the fold.
-    anchorPoint: defaultTargetPlatform == TargetPlatform.iOS
-        ? const Offset(double.maxFinite, double.maxFinite)
-        : null,
+    anchorPoint: _inTheHand,
     // BUG-134: the sheet appears in place instead of sliding up.
     sheetAnimationStyle: PaMotion.of(context).reduceMotion
         ? AnimationStyle.noAnimation

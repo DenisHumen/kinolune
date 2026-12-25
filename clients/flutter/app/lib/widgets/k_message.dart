@@ -54,7 +54,7 @@ SnackBar dressMessage(BuildContext context, SnackBar message) {
     backgroundColor: Colors.transparent,
     elevation: 0,
     padding: EdgeInsets.zero,
-    margin: EdgeInsets.fromLTRB(16, 0, 16, KDensity.of(context).isTv ? 32 : 14),
+    margin: EdgeInsets.fromLTRB(16, 0, 16, KDensity.of(context).isTv ? 32 : 10),
     shape: const RoundedRectangleBorder(),
     clipBehavior: Clip.none,
     behavior: SnackBarBehavior.floating,
