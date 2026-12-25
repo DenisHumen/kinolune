@@ -1506,6 +1506,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// field beside it (the Twitch chat input), so the player's keys work
   /// again (BUG-066).
   void _onPointerDown(PointerDownEvent _) {
+    _byKeys.value = false;
     sleepTimer.userInput();
     if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
   }
@@ -1524,6 +1525,7 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
+    _byKeys.dispose();
     _playFocus.dispose();
     super.dispose();
   }
@@ -1579,6 +1581,7 @@ class PlayerScreenState extends State<PlayerScreen>
     osd.dispose();
     _rootFocus.dispose();
     _scrubberFocus.dispose();
+    _byKeys.dispose();
     _playFocus.dispose();
     unawaited(_hdr.dispose());
     engine.dispose();
@@ -2091,7 +2094,12 @@ class PlayerScreenState extends State<PlayerScreen>
     return !osd.visible || p == _rootFocus || p == _scrubberFocus;
   }
 
+  /// Whether a key was the last to lead, or a remote: the focus is drawn
+  /// then (DSN-053). The controls the mouse brought up show no frame.
+  late final ValueNotifier<bool> _byKeys = ValueNotifier(widget.tvLayout);
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyDownEvent) _byKeys.value = true;
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     // BUG-066: a text field's keys are text; Esc still closes and goes back.
     if (_typing() && e.logicalKey != LogicalKeyboardKey.escape) {
@@ -2437,7 +2445,10 @@ class PlayerScreenState extends State<PlayerScreen>
                   listenable: osd,
                   builder: (context, child) => MouseRegion(
                     key: const ValueKey('player-cursor'),
-                    onHover: (_) => osd.show(),
+                    onHover: (_) {
+                      _byKeys.value = false;
+                      osd.show();
+                    },
                     cursor: osd.visible
                         ? SystemMouseCursors.basic
                         : SystemMouseCursors.none,
@@ -3624,21 +3635,25 @@ class _BottomBar extends StatelessWidget {
                         padding: EdgeInsets.symmetric(
                           horizontal: phone ? 8 : 4,
                         ),
-                        child: ValueListenableBuilder<double?>(
-                          valueListenable: state.barHeight,
-                          builder: (context, height, _) => Scrubber(
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([
+                            state.barHeight,
+                            state._byKeys,
+                          ]),
+                          builder: (context, _) => Scrubber(
                             key: const ValueKey('osd-scrubber'),
                             inline: true,
                             scale: layout.scale,
                             // Above the whole bar, not over its buttons.
-                            previewBottom: height == null
+                            previewBottom: state.barHeight.value == null
                                 ? null
-                                : height -
+                                : state.barHeight.value! -
                                       layout
                                           .margin(MediaQuery.sizeOf(context))
                                           .bottom +
                                       8,
                             focusNode: state._scrubberFocus,
+                            showFocus: state._byKeys.value,
                             position: s.position,
                             duration: s.duration,
                             buffer: s.buffer,

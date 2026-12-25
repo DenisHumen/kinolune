@@ -189,6 +189,30 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('DSN-053: controls the mouse brought up show no focus', (
+    t,
+  ) async {
+    double knob() => t
+        .widget<AnimatedScale>(find.byKey(const ValueKey('scrubber-knob')))
+        .scale;
+    await _open(t);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(_osdOpacity(t), 0);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(10, 10));
+    await mouse.moveTo(const Offset(40, 40));
+    await t.pumpAndSettle();
+    expect(_osdOpacity(t), 1);
+    expect(knob(), lessThan(1));
+    // A key leads now: the line it moves is marked.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pumpAndSettle();
+    expect(knob(), 1);
+    await mouse.removePointer();
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('tap toggles OSD; play button pauses', (t) async {
     final h = await _open(t);
     await t.tap(find.byKey(const ValueKey('osd-play')));

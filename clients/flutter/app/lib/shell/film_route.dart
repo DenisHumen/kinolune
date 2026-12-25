@@ -117,7 +117,12 @@ class FilmRoute<T> extends PageRoute<T> {
     if (_from == null) {
       final nav = navigator?.context.findRenderObject();
       if (nav is! RenderBox || !nav.hasSize) return null;
-      _from = origin.rect.shift(-nav.localToGlobal(Offset.zero));
+      // In the points of the navigator: «TV mode» of a computer draws them
+      // larger than those of the screen.
+      _from = Rect.fromPoints(
+        nav.globalToLocal(origin.rect.topLeft),
+        nav.globalToLocal(origin.rect.bottomRight),
+      );
       _size = box.biggest;
     }
     return _size == box.biggest ? _from : null;
@@ -233,7 +238,7 @@ class FilmRoute<T> extends PageRoute<T> {
                             alignment: const Alignment(0, -.4),
                             clipBehavior: Clip.hardEdge,
                             child: SizedBox.fromSize(
-                              size: origin.rect.size,
+                              size: from!.size,
                               child: Builder(builder: origin.art),
                             ),
                           ),

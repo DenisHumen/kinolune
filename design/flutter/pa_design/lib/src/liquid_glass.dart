@@ -271,7 +271,7 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
         blurSigma: blurSigma,
         saturation: saturation,
         tint: tint,
-        devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
+        devicePixelRatio: _pixelRatio(context),
       )
         ..drops = drops
         ..blend = blend
@@ -290,7 +290,16 @@ class PaLiquidBackdrop extends SingleChildRenderObjectWidget {
       ..blend = blend
       ..bleed = bleed
       ..light = PaLightScope.maybeOf(context)
-      ..devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+      ..devicePixelRatio = _pixelRatio(context);
+  }
+
+  /// The one of the window. A canvas that is drawn enlarged («TV mode» of a
+  /// computer) gives its pages a larger one, for the pictures they decode;
+  /// the lens finds that enlargement in its place on the screen, and counted
+  /// twice it read outside the window and drew black.
+  static double _pixelRatio(BuildContext context) {
+    final page = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    return View.maybeOf(context)?.devicePixelRatio ?? page;
   }
 }
 

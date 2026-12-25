@@ -34,6 +34,7 @@ class Scrubber extends StatefulWidget {
     this.inline = false,
     this.scale = 1,
     this.previewBottom,
+    this.showFocus = true,
   });
 
   final Duration position;
@@ -41,6 +42,10 @@ class Scrubber extends StatefulWidget {
   final Duration buffer;
   final ValueChanged<Duration> onSeek;
   final FocusNode? focusNode;
+
+  /// Whether the focus is drawn: not while the mouse or a finger leads
+  /// (DSN-053), the line has the focus then only for the arrow keys.
+  final bool showFocus;
   final double height;
   final bool showTimes;
 
@@ -74,7 +79,8 @@ class Scrubber extends StatefulWidget {
 class _ScrubberState extends State<Scrubber> {
   double? _drag; // 0..1 while dragging
   double? _hover; // 0..1 while the mouse is over the bar
-  bool _focused = false;
+  bool _hasFocus = false;
+  bool get _focused => _hasFocus && widget.showFocus;
   bool _hovered = false;
   TrickplayLoader? _loader;
 
@@ -368,7 +374,7 @@ class _ScrubberState extends State<Scrubber> {
     );
     return Focus(
       focusNode: widget.focusNode,
-      onFocusChange: (v) => setState(() => _focused = v),
+      onFocusChange: (v) => setState(() => _hasFocus = v),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
