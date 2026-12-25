@@ -218,6 +218,9 @@ func (m *Model) poolPage(name string) *page {
 		rows := []row{m.state(lv, m.word(lv))}
 		switch {
 		case len(lost) > 0:
+			if x.Health.Interrupted {
+				rows = append(rows, m.indented(m.t("pool.replace_interrupted"))...)
+			}
 			rows = append(rows, m.indented(m.t("notice.raid_degraded.text"))...)
 		case x.Health != nil && x.Health.State == "rebuilding":
 			text := m.t("pool.health_rebuilding")
