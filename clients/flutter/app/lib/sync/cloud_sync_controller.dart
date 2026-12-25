@@ -20,7 +20,13 @@
 // asked less often.
 //
 // Without Kinolune+ (or its read-only month) not one request goes out.
+//
+// SUB-039: the same open request carries the remote for devices away from
+// home: who else listens and the sealed frames go to the core, what the core
+// made ready is posted. That needs no cloud sync, only Kinolune+, a family
+// and the app in front, or awake for a moment because the watch woke it.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -40,13 +46,16 @@ class CloudSyncController extends ChangeNotifier {
     required this.syncToken,
     required this.baseUrl,
     this.allowed = _always,
-    this.remoteWrites,
+    this.events,
+    this.remoteAllowed = _never,
+    this.postRemote,
     this.refused,
     this.account,
     this.every = const Duration(minutes: 5),
     this.settle = const Duration(milliseconds: 300),
     this.gap = const Duration(milliseconds: 1500),
     this.retry = const Duration(seconds: 5),
+    this.awakeFor = const Duration(seconds: 30),
     this.retryMax = const Duration(minutes: 1),
     this.retryMaxReachable = const Duration(seconds: 15),
     Duration Function()? elapsed,
@@ -58,6 +67,11 @@ class CloudSyncController extends ChangeNotifier {
         // The family's key came: what waited for it can go.
         case SyncEventKind.paired || SyncEventKind.devicesChanged:
           if (_state.error == FolderSyncError.unpaired) _changed();
+          _listen();
+        case SyncEventKind.remoteAway:
+          if (e.payload case final body?) _post(body);
+        case SyncEventKind.reconnecting:
+          _awake();
         default:
       }
     });
@@ -75,7 +89,14 @@ class CloudSyncController extends ChangeNotifier {
     syncToken: () async => (await account.serviceToken('sync')).token,
     baseUrl: () => account.backendUrl,
     allowed: () => account.cloudAllowed,
-    remoteWrites: account.syncEvents,
+    events: account.syncEvents,
+    remoteAllowed: () => account.remoteAwayAllowed,
+    postRemote: (body) => account.paidRequest(
+      'sync',
+      method: 'POST',
+      path: 'v1/sync/remote',
+      body: utf8.encode(body),
+    ),
     refused: () {
       account.dropServiceToken('sync');
       unawaited(account.refresh());
@@ -85,6 +106,7 @@ class CloudSyncController extends ChangeNotifier {
   );
 
   static bool _always() => true;
+  static bool _never() => false;
 
   /// Time that never jumps.
   static Duration _uptime() => _clock.elapsed;
@@ -105,9 +127,15 @@ class CloudSyncController extends ChangeNotifier {
   /// Whether the account may use the cloud now; asked before any request.
   final bool Function() allowed;
 
-  /// Numbers that grow when another device wrote, with the files; null: only
-  /// the rounds every [every].
-  final Stream<SyncSignal> Function()? remoteWrites;
+  /// The event stream of the account; with `peer`, this device's id in its
+  /// family, also the remote (SUB-039). Null: only the rounds every [every].
+  final Stream<CloudEvent> Function({String? peer})? events;
+
+  /// Whether the remote may reach devices away from home now.
+  final bool Function() remoteAllowed;
+
+  /// Posts a sealed frame of the remote; throws [AccountException].
+  final Future<void> Function(String body)? postRemote;
 
   /// The backend refused the account (a ban, Kinolune+ ended): ask it what
   /// happened.
@@ -132,6 +160,9 @@ class CloudSyncController extends ChangeNotifier {
   final Duration retry;
   final Duration retryMax;
   final Duration retryMaxReachable;
+
+  /// How long the stream stays open for a phone that the watch woke.
+  final Duration awakeFor;
 
   CloudSyncState _state = CloudSyncState.off;
   CloudSyncState get state => _state;
@@ -181,13 +212,18 @@ class CloudSyncController extends ChangeNotifier {
   bool _disposed = false;
   bool _foreground = true;
 
+  StreamSubscription<CloudEvent>? _remote;
+
+  /// Whom the open stream takes the remote's frames for, null: nobody.
+  String? _peer;
+  Timer? _sleep;
+
   /// When the app left the front, and how long after it a change may be the
   /// last thing it gets to send: the pace does not count then. An app that
   /// still runs later (a film in a minimized window) keeps the pace.
   Duration _left = Duration.zero;
   static const _leaving = Duration(seconds: 5);
 
-  StreamSubscription<SyncSignal>? _remote;
   Timer? _reconnect;
   int _lost = 0;
   int? _seen;
@@ -211,9 +247,26 @@ class CloudSyncController extends ChangeNotifier {
       accountId() != null &&
       allowed();
 
+  /// This device's id in its family while the remote reaches it here.
+  String? get _remotePeer {
+    if (_disposed ||
+        postRemote == null ||
+        baseUrl() == null ||
+        accountId() == null ||
+        !remoteAllowed() ||
+        !sync.paired) {
+      return null;
+    }
+    for (final d in sync.devices()) {
+      if (d.thisDevice) return d.id;
+    }
+    return null;
+  }
+
   /// Reads the state the core keeps.
   Future<void> load() async {
     _state = await sync.cloudSync();
+    _could = _can;
     _schedule();
     _listen();
     _notify();
@@ -222,6 +275,7 @@ class CloudSyncController extends ChangeNotifier {
   /// Turns cloud sync on (and runs a round) or off.
   Future<void> setEnabled(bool on) async {
     _state = await sync.setCloudSync(on);
+    _could = _can;
     _blocked = null;
     _failures = 0;
     _notify();
@@ -378,12 +432,14 @@ class CloudSyncController extends ChangeNotifier {
     _due = Timer(at - now, () => unawaited(_round()));
   }
 
+  /// What [_can] said when a round was last started for it. Only what starts
+  /// a round sets it: else an account that came back would get none.
   bool _could = false;
 
   /// Signed in or out, Kinolune+ came or went.
   void _accountChanged() {
     final can = _can;
-    if (can == _could) return;
+    if (can == _could) return _listen();
     _could = can;
     if (can) {
       _blocked = null;
@@ -398,17 +454,21 @@ class CloudSyncController extends ChangeNotifier {
   /// Opens the event stream when there is a reason to have one, closes it
   /// when there is none.
   void _listen() {
-    final open = remoteWrites;
-    _could = _can;
-    final want = open != null && _foreground && _could && !_state.readOnly;
+    final open = events;
+    final can = _can;
+    if (!can) _could = false;
+    final peer = _foreground || _sleep != null ? _remotePeer : null;
+    final want =
+        open != null &&
+        (peer != null || (_foreground && can && !_state.readOnly));
     if (!want) {
       _reconnect?.cancel();
       _reconnect = null;
-      unawaited(_remote?.cancel());
-      _remote = null;
-      _heard = null;
+      _close();
       return;
     }
+    // Paired or bought just now, or no longer: another request.
+    if (_remote != null && peer != _peer) _close();
     if (_remote != null || (_reconnect?.isActive ?? false)) return;
     // Opening it is a request like any other: not while the server is busy.
     final left = _busyUntil - _elapsed();
@@ -417,23 +477,18 @@ class CloudSyncController extends ChangeNotifier {
       return;
     }
     var passing = true;
-    _remote = open().listen(
-      (signal) {
-        final n = signal.writes;
-        _named(signal);
-        // The stream is open again after rounds failed: the server is back,
-        // what waits here goes now and not when its pause is over.
-        final back = _heard == null && _failures > 0 && _passing;
-        _heard = n;
+    _peer = peer;
+    _remote = open(peer: peer).listen(
+      (event) {
         _lost = 0;
-        if (back) {
-          _failures = 0;
-          _full = true;
-        } else if (n == _seen) {
-          return;
+        switch (event) {
+          case SyncSignal():
+            if (_can) _wrote(event);
+          case CloudHere(:final devices):
+            if (_peer != null) sync.remoteHere(devices);
+          case CloudRemoteFrame(:final json):
+            if (_peer != null) sync.remoteFrame(json);
         }
-        _seen = n;
-        _wake(Duration.zero);
       },
       onError: (Object e) {
         _lost++;
@@ -447,6 +502,7 @@ class CloudSyncController extends ChangeNotifier {
       },
       onDone: () {
         _remote = null;
+        _nobodyHere();
         _heard = null;
         // Closed in good order (the token ran out, a deploy): at once, a
         // little apart from everybody else's.
@@ -460,6 +516,49 @@ class CloudSyncController extends ChangeNotifier {
       },
       cancelOnError: false,
     );
+  }
+
+  void _close() {
+    unawaited(_remote?.cancel());
+    _remote = null;
+    _heard = null;
+    _nobodyHere();
+  }
+
+  /// Without the stream nobody can be reached away from home.
+  void _nobodyHere() {
+    if (_peer == null) return;
+    _peer = null;
+    sync.remoteHere(const []);
+  }
+
+  /// The watch woke the phone: it listens for a moment without the front.
+  void _awake() {
+    if (_foreground || _disposed) return;
+    _sleep?.cancel();
+    _sleep = Timer(awakeFor, () {
+      _sleep = null;
+      _listen();
+    });
+    _reopen();
+  }
+
+  /// Another device wrote to the cloud.
+  void _wrote(SyncSignal signal) {
+    final n = signal.writes;
+    _named(signal);
+    // The stream is open again after rounds failed: the server is back,
+    // what waits here goes now and not when its pause is over.
+    final back = _heard == null && _failures > 0 && _passing;
+    _heard = n;
+    if (back) {
+      _failures = 0;
+      _full = true;
+    } else if (n == _seen) {
+      return;
+    }
+    _seen = n;
+    _wake(Duration.zero);
   }
 
   /// Keeps what the numbers so far named. Files count together only without
@@ -476,10 +575,38 @@ class CloudSyncController extends ChangeNotifier {
     _names |= next != null;
   }
 
+  Future<void> _posting = Future.value();
+
+  /// Frames go one after another, as the keys were pressed. One that waited
+  /// too long is old: the other device would not take it.
+  void _post(String body) {
+    final post = postRemote;
+    if (post == null) return;
+    final since = DateTime.now();
+    _posting = _posting.then((_) async {
+      if (_disposed || DateTime.now().difference(since) > _frameLife) return;
+      try {
+        await post(body).timeout(_frameLife);
+      } on TimeoutException {
+        // Late anyway.
+      } on AccountException catch (e) {
+        if (_refusals.contains(e.code)) refused?.call();
+      } on Object {
+        // One lost frame does not hold the next ones.
+      }
+    });
+  }
+
+  /// A little less than the core gives a command.
+  static const _frameLife = Duration(seconds: 8);
+
   /// The app came to the front.
   void onResume() {
     _foreground = true;
+    _sleep?.cancel();
+    _sleep = null;
     _failures = 0;
+    _could = _can;
     _reopen();
     unawaited(runNow());
   }
@@ -488,9 +615,8 @@ class CloudSyncController extends ChangeNotifier {
   /// the stream of the old network is dead whether it knows it or not.
   void onNetwork() {
     _failures = 0;
-    unawaited(_remote?.cancel());
-    _remote = null;
-    _heard = null;
+    _close();
+    _could = _can;
     _reopen();
     unawaited(runNow());
   }
@@ -528,7 +654,7 @@ class CloudSyncController extends ChangeNotifier {
     account?.removeListener(_accountChanged);
     unawaited(_changes.cancel());
     unawaited(_remote?.cancel());
-    for (final t in [_timer, _due, _retrying, _reconnect]) {
+    for (final t in [_timer, _due, _retrying, _reconnect, _sleep]) {
       t?.cancel();
     }
     super.dispose();

@@ -22,7 +22,7 @@ use pa_catalog::pa_metadata::key_source::ApiKeySource;
 use pa_catalog::pa_metadata::proxy::{ProxyRoute, ProxySender, ProxyTrouble};
 use pa_sources::pa_cloud::kinolune::{ProxyHttp, proxy_query};
 
-use super::remote_access::AppEntitlements;
+use super::entitlements::AppEntitlements;
 use super::secrets::block_on_timeout;
 
 /// How long the app may take for a service token (a request of its own).
