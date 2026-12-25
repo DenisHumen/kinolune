@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:pa_design/pa_design.dart' show PaMoonRing, PaMotion;
 
+import 'focus_look.dart';
 import 'min_tap_target.dart';
 import 'player_glyphs.dart';
 import 'tokens.dart';
@@ -155,15 +158,25 @@ class FocusListRow extends StatefulWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.value,
     this.leading,
     this.trailing,
     this.selected = false,
+    this.toggled,
     this.autofocus = false,
     required this.onPressed,
   });
 
+  /// A setting that is on or off: a small switch stands at the end of the
+  /// row, so it does not read as a command while it is off. Null: no switch.
+  final bool? toggled;
+
   final String title;
   final String? subtitle;
+
+  /// What is set now, at the end of the row before [trailing] (a row that
+  /// opens a page of its own).
+  final String? value;
   final Widget? leading;
   final Widget? trailing;
   final bool selected;
@@ -178,9 +191,120 @@ class _FocusListRowState extends State<FocusListRow> {
   bool _focused = false;
   bool _hovered = false;
 
+  /// The title over its second line, and what is set now at the end of the
+  /// row: the title keeps its words, the value takes what is left.
+  Widget _words(Color fg, bool lit) {
+    Widget heading([TextScaler? scaler]) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textScaler: scaler,
+          style: TextStyle(
+            color: widget.selected && !lit ? PaTokens.accent : fg,
+            fontSize: 16,
+            fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+        if (widget.subtitle != null)
+          Text(
+            widget.subtitle!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: lit
+                  ? PaTokens.focusLabel.withValues(alpha: .7)
+                  : PaTokens.textSecondary,
+              fontSize: 13,
+            ),
+          ),
+      ],
+    );
+    final value = widget.value;
+    if (value == null) return heading();
+    final base = DefaultTextStyle.of(context).style;
+    double wide(String text, TextStyle style) {
+      final p = TextPainter(
+        text: TextSpan(text: text, style: base.merge(style)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final w = p.width.ceilToDouble() + 1;
+      p.dispose();
+      return w;
+    }
+
+    const style = TextStyle(fontSize: 15);
+    final needs =
+        wide(widget.title, const TextStyle(fontSize: 16)) +
+        16 +
+        wide(value, style);
+    Widget set(TextAlign align) => Text(
+      value,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: align,
+      style: style.copyWith(
+        color: lit
+            ? PaTokens.focusLabel.withValues(alpha: .7)
+            : PaTokens.textSecondary,
+      ),
+    );
+    return LayoutBuilder(
+      // Beside each other while both fit whole, else one under the other
+      // (large text): neither loses its end.
+      builder: (context, box) => needs <= box.maxWidth
+          ? Row(
+              children: [
+                Flexible(flex: 0, child: heading()),
+                const SizedBox(width: 12),
+                Expanded(child: set(TextAlign.end)),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                heading(_whole(box.maxWidth, wide)),
+                set(TextAlign.start),
+              ],
+            ),
+    );
+  }
+
+  /// Large text gives way as far as the longest word of the title needs to
+  /// stay whole («воспроизведения» at 200 % on a phone), never below its
+  /// ordinary size. Null: it fits as it is.
+  TextScaler? _whole(double room, double Function(String, TextStyle) wide) {
+    var longest = 0.0;
+    for (final word in widget.title.split(' ')) {
+      longest = math.max(longest, wide(word, const TextStyle(fontSize: 16)));
+    }
+    if (longest <= room) return null;
+    final asked = MediaQuery.textScalerOf(context).scale(16) / 16;
+    if (asked <= 1) return null;
+    return TextScaler.linear((asked * room / longest).clamp(1.0, asked));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final fg = _focused ? PaTokens.focusLabel : PaTokens.text;
+    // White is the focus of a remote or a keyboard, never «chosen».
+    final lit = _focused && PlayerFocusLook.of(context);
+    final fg = lit ? PaTokens.focusLabel : PaTokens.text;
+    final toggled = widget.toggled;
+    final row = _row(context, lit, fg);
+    return toggled == null
+        ? row
+        : MergeSemantics(
+            child: Semantics(toggled: toggled, child: row),
+          );
+  }
+
+  Widget _row(BuildContext context, bool lit, Color fg) {
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
@@ -213,12 +337,12 @@ class _FocusListRowState extends State<FocusListRow> {
           margin: const EdgeInsets.symmetric(vertical: 2),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: _focused
+            color: lit
                 ? PaTokens.focusRing
                 : _hovered
                 ? PaTokens.text.withValues(alpha: .12)
                 : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
@@ -229,52 +353,75 @@ class _FocusListRowState extends State<FocusListRow> {
                 ),
                 const SizedBox(width: 12),
               ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: widget.selected && !_focused
-                            ? PaTokens.accent
-                            : fg,
-                        fontSize: 16,
-                        fontWeight: widget.selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                    if (widget.subtitle != null)
-                      Text(
-                        widget.subtitle!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _focused
-                              ? PaTokens.focusLabel.withValues(alpha: .7)
-                              : PaTokens.textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (widget.trailing != null)
-                IconTheme(
-                  data: IconThemeData(color: fg, size: 20),
-                  child: widget.trailing!,
+              Expanded(child: _words(fg, lit)),
+              if (widget.toggled case final on?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: _RowSwitch(on: on, colour: fg, lit: lit),
+                )
+              else if (widget.trailing != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: IconTheme(
+                    data: IconThemeData(color: fg, size: 20),
+                    child: widget.trailing!,
+                  ),
                 )
               else if (widget.selected)
                 Icon(
                   Icons.check_rounded,
-                  color: _focused ? PaTokens.focusLabel : PaTokens.accent,
+                  color: lit ? PaTokens.focusLabel : PaTokens.accent,
                   size: 20,
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The switch of a [FocusListRow] (the look of the app's own switch): on, a
+/// capsule full of light with the dark lens at its end; off, an empty one.
+/// The row works it.
+class _RowSwitch extends StatelessWidget {
+  const _RowSwitch({required this.on, required this.colour, required this.lit});
+
+  final bool on;
+
+  /// The words of the row.
+  final Color colour;
+
+  /// The row is white under the focus.
+  final bool lit;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = PaMotion.of(context);
+    return AnimatedContainer(
+      duration: motion.duration(const Duration(milliseconds: 160)),
+      width: 42,
+      height: 26,
+      padding: const EdgeInsets.all(3),
+      alignment: on
+          ? AlignmentDirectional.centerEnd
+          : AlignmentDirectional.centerStart,
+      decoration: BoxDecoration(
+        color: on ? colour : colour.withValues(alpha: .08),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(
+          color: on ? colour : colour.withValues(alpha: .55),
+          width: 1.5,
+        ),
+      ),
+      child: SizedBox.square(
+        dimension: 17,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: on
+                ? (lit ? PaTokens.focusRing : PaTokens.sunken)
+                : colour.withValues(alpha: .7),
           ),
         ),
       ),

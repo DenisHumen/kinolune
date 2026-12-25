@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../engine/playback_error.dart';
 import '../engine/player_engine.dart';
+import '../subtitles/languages.dart' show ownLanguageName;
 
 /// User-facing strings of the player (OSD, side panels, mini player, Now
 /// Playing). The package carries its own English, Russian and Ukrainian
@@ -473,9 +474,14 @@ class PaPlayerStrings {
   /// [MediaTrack.label] with the fixed words translated.
   String trackLabel(MediaTrack t) {
     if (t.isOff) return off;
+    final title = t.title ?? '';
+    // «Українська», not «ukr» (DSN-054); once, when the title says it too.
+    final language = ownLanguageName(t.language ?? '');
     final parts = <String>[
-      if (t.title != null && t.title!.isNotEmpty) t.title!,
-      if (t.language != null && t.language!.isNotEmpty) t.language!,
+      if (title.isNotEmpty) title,
+      if (language.isNotEmpty &&
+          !title.toLowerCase().contains(language.toLowerCase()))
+        language,
     ];
     final head = parts.isEmpty ? _track(t.id) : parts.join(' · ');
     return t.codec == null ? head : '$head (${t.codec})';

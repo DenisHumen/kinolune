@@ -35,6 +35,8 @@ import '../system/pip.dart';
 import '../system/window_fullscreen.dart';
 import '../tracks/track_policy.dart';
 import '../ui/focus_button.dart';
+import '../ui/player_button.dart';
+import '../ui/focus_look.dart';
 import '../ui/player_glyphs.dart';
 import '../ui/scrubber.dart';
 import '../ui/tokens.dart';
@@ -881,7 +883,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Where panels open on this screen (UI-014).
   OsdPanelPlacement panelPlacement(Size size) {
-    if (widget.tvLayout) return OsdPanelPlacement.top;
+    if (widget.tvLayout) return OsdPanelPlacement.corner;
     return size.shortestSide < 600
         ? OsdPanelPlacement.bottom
         : OsdPanelPlacement.side;
@@ -2224,98 +2226,96 @@ class PlayerScreenState extends State<PlayerScreen>
         reduceTransparency: glass?.reduceTransparency ?? false,
         child: Theme(
           data: PaTokens.theme,
-          child: Focus(
-            focusNode: _rootFocus,
-            autofocus: true,
-            onKeyEvent: _onKey,
-            child: Scaffold(
-              backgroundColor: const Color(0xFF000000),
-              body: Listener(
-                // PLAY-022: a click or a tap counts as someone watching.
-                // BUG-066: and takes focus back to the player.
-                onPointerDown: _onPointerDown,
-                // BUG-085: the mouse cursor hides with the OSD and comes back
-                // with it when the mouse moves.
-                child: ListenableBuilder(
-                  listenable: osd,
-                  builder: (context, child) => MouseRegion(
-                    key: const ValueKey('player-cursor'),
-                    onHover: (_) => osd.show(),
-                    cursor: osd.visible
-                        ? SystemMouseCursors.basic
-                        : SystemMouseCursors.none,
-                    child: child,
-                  ),
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: pip.active,
-                    builder: (context, inPip, _) => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Semantics(
-                          label: PaPlayerStrings.of(context).toggleControls,
-                          onTap: osd.toggle,
-                          child: GestureDetector(
-                            key: const ValueKey('osd-video'),
-                            excludeFromSemantics: true,
-                            behavior: HitTestBehavior.opaque,
+          child: PlayerFocusLook(
+            always: widget.tvLayout,
+            child: Focus(
+              focusNode: _rootFocus,
+              autofocus: true,
+              onKeyEvent: _onKey,
+              child: Scaffold(
+                backgroundColor: const Color(0xFF000000),
+                body: Listener(
+                  // PLAY-022: a click or a tap counts as someone watching.
+                  // BUG-066: and takes focus back to the player.
+                  onPointerDown: _onPointerDown,
+                  // BUG-085: the mouse cursor hides with the OSD and comes back
+                  // with it when the mouse moves.
+                  child: ListenableBuilder(
+                    listenable: osd,
+                    builder: (context, child) => MouseRegion(
+                      key: const ValueKey('player-cursor'),
+                      onHover: (_) => osd.show(),
+                      cursor: osd.visible
+                          ? SystemMouseCursors.basic
+                          : SystemMouseCursors.none,
+                      child: child,
+                    ),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: pip.active,
+                      builder: (context, inPip, _) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Semantics(
+                            label: PaPlayerStrings.of(context).toggleControls,
                             onTap: osd.toggle,
-                            onDoubleTapDown: (d) =>
-                                _doubleTapAt = d.localPosition,
-                            onDoubleTap: _onDoubleTap,
-                            onLongPressStart: (_) => startHold(),
-                            onLongPressEnd: (_) => endHold(),
-                            onLongPressCancel: endHold,
-                            onScaleStart: _onScaleStart,
-                            onScaleUpdate: _onScaleUpdate,
-                            onScaleEnd: _onScaleEnd,
-                            child: _ZoomedVideo(state: this),
-                          ),
-                        ),
-                        _DimLayer(state: this),
-                        ValueListenableBuilder<EngineState>(
-                          valueListenable: engine.state,
-                          builder: (context, s, _) => SubtitleOverlay(
-                            // Styled ASS and bitmaps are in the video (PLAY-006).
-                            lines:
-                                s.subtitleTrack?.isOff == true ||
-                                    s.subtitleRenderer ==
-                                        SubtitleRenderer.engine
-                                ? const []
-                                : s.subtitleLines,
-                            appearance: subtitleAppearance,
-                          ),
-                        ),
-                        _BufferingIndicator(engine: engine),
-                        // In a PiP window: the picture and subtitles only.
-                        if (!inPip) ...[
-                          ValueListenableBuilder<bool>(
-                            valueListenable: statsVisible,
-                            builder: (context, on, _) => on
-                                ? StatsOverlay(engine: engine, zoom: zoom)
-                                : const SizedBox.shrink(),
-                          ),
-                          OsdFeedbackPill(feedback: feedback),
-                          HoldSpeedBadge(holding: holding),
-                          ListenableBuilder(
-                            listenable: osd,
-                            builder: (context, _) => _Osd(
-                              state: this,
-                              visible: osd.visible,
-                              panel: osd.panel,
+                            child: GestureDetector(
+                              key: const ValueKey('osd-video'),
+                              excludeFromSemantics: true,
+                              behavior: HitTestBehavior.opaque,
+                              onTap: osd.toggle,
+                              onDoubleTapDown: (d) =>
+                                  _doubleTapAt = d.localPosition,
+                              onDoubleTap: _onDoubleTap,
+                              onLongPressStart: (_) => startHold(),
+                              onLongPressEnd: (_) => endHold(),
+                              onLongPressCancel: endHold,
+                              onScaleStart: _onScaleStart,
+                              onScaleUpdate: _onScaleUpdate,
+                              onScaleEnd: _onScaleEnd,
+                              child: _ZoomedVideo(state: this),
                             ),
                           ),
-                          _SkipButtonLayer(state: this),
-                          ListenableBuilder(
-                            listenable: upNext,
-                            builder: (context, _) => upNext.visible
-                                ? _UpNextCard(state: this)
-                                : const SizedBox.shrink(),
+                          _DimLayer(state: this),
+                          ValueListenableBuilder<EngineState>(
+                            valueListenable: engine.state,
+                            builder: (context, s, _) => SubtitleOverlay(
+                              // Styled ASS and bitmaps are in the video (PLAY-006).
+                              lines:
+                                  s.subtitleTrack?.isOff == true ||
+                                      s.subtitleRenderer ==
+                                          SubtitleRenderer.engine
+                                  ? const []
+                                  : s.subtitleLines,
+                              appearance: subtitleAppearance,
+                            ),
                           ),
-                          _SleepTimerLayer(state: this),
-                          _PlaybackErrorLayer(state: this),
-                        ] else if (pip.window)
-                          _MiniWindowControls(state: this),
-                      ],
+                          _BufferingIndicator(engine: engine),
+                          // In a PiP window: the picture and subtitles only.
+                          if (!inPip) ...[
+                            OsdFeedbackPill(feedback: feedback),
+                            HoldSpeedBadge(holding: holding),
+                            ListenableBuilder(
+                              listenable: Listenable.merge([osd, statsVisible]),
+                              builder: (context, _) => _Osd(
+                                state: this,
+                                visible: osd.visible,
+                                panel: osd.panel,
+                                statsOn: statsVisible.value,
+                              ),
+                            ),
+                            _SkipButtonLayer(state: this),
+                            ListenableBuilder(
+                              listenable: upNext,
+                              builder: (context, _) => upNext.visible
+                                  ? _UpNextCard(state: this)
+                                  : const SizedBox.shrink(),
+                            ),
+                            _SleepTimerLayer(state: this),
+                            _PlaybackErrorLayer(state: this),
+                          ] else if (pip.window)
+                            _MiniWindowControls(state: this),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2598,24 +2598,27 @@ class _UpNextCard extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    FilledButton.icon(
+                    PlayerButton(
                       key: const ValueKey('up-next-play'),
+                      main: true,
                       onPressed: controller.playNow,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(credits == null ? l.playNow : l.nextEpisode),
+                      icon: Icons.play_arrow_rounded,
+                      label: credits == null ? l.playNow : l.nextEpisode,
                     ),
                     if (afterCredits)
-                      TextButton(
+                      PlayerButton(
                         key: const ValueKey('up-next-skip-credits'),
                         onPressed: state.skipOfferedCredits,
-                        child: Text(
-                          skipLabel(SkipKind.credits, l, anime: credits.anime),
+                        label: skipLabel(
+                          SkipKind.credits,
+                          l,
+                          anime: credits.anime,
                         ),
                       ),
-                    TextButton(
+                    PlayerButton(
                       key: const ValueKey('up-next-cancel'),
                       onPressed: controller.hide,
-                      child: Text(l.cancel),
+                      label: l.cancel,
                     ),
                   ],
                 ),
@@ -2823,11 +2826,19 @@ class _BufferingIndicator extends StatelessWidget {
 }
 
 class _Osd extends StatelessWidget {
-  const _Osd({required this.state, required this.visible, required this.panel});
+  const _Osd({
+    required this.state,
+    required this.visible,
+    required this.panel,
+    required this.statsOn,
+  });
 
   final PlayerScreenState state;
   final bool visible;
   final OsdPanel panel;
+
+  /// The live statistics are shown.
+  final bool statsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -2905,8 +2916,13 @@ class _Osd extends StatelessWidget {
             ),
           ),
         ),
-        // A TV panel across the top covers the title bar.
-        if (placement != OsdPanelPlacement.top || panel == OsdPanel.none)
+        // Over the shade, under the controls: their first lines were dimmed
+        // together with the picture. A panel of a TV stands in their place.
+        if (statsOn &&
+            (placement != OsdPanelPlacement.corner || panel == OsdPanel.none))
+          StatsOverlay(engine: engine, zoom: state.zoom),
+        // A tall TV panel reaches the title bar.
+        if (placement != OsdPanelPlacement.corner || panel == OsdPanel.none)
           Positioned(
             left: compact ? 12 : 24,
             right: compact ? 12 : 24,
@@ -3024,7 +3040,7 @@ class _Osd extends StatelessWidget {
                 alignment: switch (placement) {
                   OsdPanelPlacement.side => Alignment.bottomRight,
                   OsdPanelPlacement.bottom => Alignment.bottomCenter,
-                  OsdPanelPlacement.top => Alignment.topCenter,
+                  OsdPanelPlacement.corner => Alignment.bottomLeft,
                 },
                 child: OsdSidePanel(
                   panel: panel,

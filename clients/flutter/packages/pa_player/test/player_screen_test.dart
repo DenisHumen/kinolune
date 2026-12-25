@@ -253,7 +253,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('osd-audio')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('panel-audio')), findsOneWidget);
-    await t.tap(find.text('rus (aac)'));
+    await t.tap(find.text('Русский (aac)'));
     await t.pumpAndSettle();
     expect(h.engine.calls, contains('audio:2'));
     expect(find.byKey(const ValueKey('panel-audio')), findsNothing);
