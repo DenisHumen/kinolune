@@ -1,7 +1,56 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* EXT-002 */
+/* EXT-002, EXT-005: the words of docs/design/watch/contract.md. */
+
+/* The library */
+"Movies" = "Фильмы";
+"Shows" = "Сериалы";
+"New" = "Новое";
+"Favorites" = "Избранное";
+"Playing now" = "Сейчас играет";
+"Nothing here yet" = "Здесь пока пусто";
+"Search" = "Поиск";
+"Nothing found" = "Ничего не найдено";
+"Movie" = "Фильм";
+"Show" = "Сериал";
+
+/* A title */
+"Watch" = "Смотреть";
+"Episodes" = "Серии";
+"Seasons" = "Сезоны";
+"Season %lld" = "Сезон %lld";
+"Specials" = "Спецвыпуски";
+"Episode %lld" = "%lld серия";
+"Season %lld, episode %lld" = "%1$lld сезон, %2$lld серия";
+"%@ left" = "осталось %@";
+"Watched" = "просмотрено";
+
+/* Where to play */
+"Play on" = "Где играть";
+"Playing" = "Играет";
+"At home" = "Дома";
+"Away" = "Не дома";
+"No devices" = "Нет устройств";
+"Open Kinolune on the TV" = "Откройте Kinolune на телевизоре";
+
+/* The start */
+"Turning on" = "Включаю";
+"Close" = "Закрыть";
+"Another device" = "Другое устройство";
+"%@ does not have this file" = "На «%@» нет этого файла";
+"%@ cannot open the file" = "«%@» не открывает файл";
+"Open Kinolune on %@ and choose your profile" = "Откройте Kinolune на «%@» и выберите профиль";
+"Control is turned off on %@" = "На «%@» выключено управление";
+"%@ does not answer" = "«%@» не отвечает";
+
+/* The iPhone */
 "iPhone is not nearby" = "iPhone не рядом";
+"Open Kinolune on iPhone" = "Откройте Kinolune на iPhone";
+"Update Kinolune on iPhone" = "Обновите Kinolune на iPhone";
+"Add films in Kinolune on iPhone" = "Добавьте фильмы в Kinolune на iPhone";
+"The library is locked" = "Медиатека под замком";
 "Try again" = "Повторить";
+
+/* The remote */
 "Nothing is playing" = "Ничего не играет";
 "Back 10 seconds" = "Назад на 10 секунд";
 "Forward 10 seconds" = "Вперёд на 10 секунд";
@@ -10,5 +59,6 @@
 "Next episode" = "Следующая серия";
 "Playing on %@" = "Играет на %@";
 "Volume" = "Громкость";
-"Play on" = "Где играть";
+"Louder" = "Громче";
+"Quieter" = "Тише";
 "Did not work" = "Не получилось";

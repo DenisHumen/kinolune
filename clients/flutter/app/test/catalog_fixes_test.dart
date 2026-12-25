@@ -113,6 +113,18 @@ void main() {
         expect(_key('updates-store'), findsNothing);
       }
     });
+
+    testWidgets('a full build on an iPhone says nothing of Flatpak', (t) async {
+      await t.pumpWidget(
+        _bare(
+          ListView(
+            children: const [NoSelfUpdateSection(storeBuild: false, os: 'ios')],
+          ),
+        ),
+      );
+      await settle(t, 2);
+      expect(_key('about-updates'), findsNothing);
+    });
   });
 
   group('a tap on "X is live"', () {

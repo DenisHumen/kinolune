@@ -15,6 +15,10 @@ import '../widgets/settings_tiles.dart';
 class ExperimentalSettingsSection extends StatelessWidget {
   const ExperimentalSettingsSection({super.key});
 
+  /// Whether there is anything in the section.
+  static bool offered(AppServices services) =>
+      services.achievements.available || AppleEngine.available.value;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -26,17 +30,18 @@ class ExperimentalSettingsSection extends StatelessWidget {
       title: l.settingsExperimentalTitle,
       subtitle: l.settingsExperimentalSubtitle,
       children: [
-        ValueListenableBuilder<bool>(
-          valueListenable: achievements.enabled,
-          builder: (context, on, _) => SettingsSwitchTile(
-            key: const ValueKey('settings-experimental-achievements'),
-            icon: Icons.workspace_premium_outlined,
-            title: l.achievementsTitle,
-            subtitle: l.settingsExperimentalAchievements,
-            value: on,
-            onChanged: achievements.setEnabled,
+        if (achievements.available)
+          ValueListenableBuilder<bool>(
+            valueListenable: achievements.enabled,
+            builder: (context, on, _) => SettingsSwitchTile(
+              key: const ValueKey('settings-experimental-achievements'),
+              icon: Icons.workspace_premium_outlined,
+              title: l.achievementsTitle,
+              subtitle: l.settingsExperimentalAchievements,
+              value: on,
+              onChanged: achievements.setEnabled,
+            ),
           ),
-        ),
         // Only in a build that has the engine.
         ListenableBuilder(
           listenable: Listenable.merge([

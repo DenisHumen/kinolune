@@ -169,6 +169,200 @@ final class RemoteLinkTests: XCTestCase {
         model.stop()
     }
 
+    // MARK: EXT-005: a title another device asks for
+
+    /// Frames in the order they leave: `state`, `ended`, `<id>:<answer>`.
+    private var frames: [String] = []
+
+    private func asked(limit: Duration = .seconds(45)) -> RemoteLink {
+        let link = RemoteLink(defaults: defaults, openLimit: limit) { [unowned self] in clock }
+        link.tell = { [unowned self] in frames.append($0 == nil ? "ended" : "state") }
+        link.answer = { [unowned self] ask, answer in
+            let word = switch answer {
+            case .opening: "opening"
+            case .playing: "playing"
+            case let .no(why): "no/" + why
+            }
+            frames.append(ask.id + ":" + word)
+        }
+        link.openTitle = { [unowned self] id, _ in opened.append(id) }
+        return link
+    }
+
+    private var opened: [String] = []
+    private var answers: [String] { frames.filter { $0.contains(":") } }
+
+    private func ask(_ id: String, _ item: String?, profile: Bool = true) -> FamilyRemoteCommand {
+        .open(ask: FamilyAsk(device: "phone-" + id, id: id), profileOk: profile, itemId: item)
+    }
+
+    private func player(_ id: String, _ link: RemoteLink, _ library: FakePlaybackLibrary = .init()) -> PlayerModel {
+        PlayerModel(itemID: id, library: library, makeBackend: { [backend] _ in backend }, remote: link)
+    }
+
+    /// A locked TV does not say what it has.
+    func testTheReasonsComeInTheirOrder() {
+        let link = asked()
+        var gate: String? = "locked"
+        link.gate = { gate }
+        defaults.set(false, forKey: RemoteLink.allowedKey)
+        link.run(ask("a", nil, profile: false))
+        defaults.set(true, forKey: RemoteLink.allowedKey)
+        link.run(ask("b", nil, profile: false))
+        gate = nil
+        link.run(ask("c", nil, profile: false))
+        link.run(ask("d", nil))
+        link.run(ask("e", "m1"))
+        XCTAssertEqual(frames, ["a:no/disabled", "b:no/locked", "c:no/profile", "d:no/not_found", "e:opening"])
+        XCTAssertEqual(opened, ["m1"])
+        link.openTitle = nil
+        link.run(ask("f", "m1"))
+        XCTAssertEqual(frames.last, "f:no/not_ready", "the library is not open yet")
+    }
+
+    func testTheStateGoesBeforePlayingAndPlayingIsSaidOnce() async throws {
+        let link = asked()
+        link.run(ask("a", "m1"))
+        let library = FakePlaybackLibrary()
+        library.resumeMs = 90000
+        let model = player("m1", link, library)
+        await model.start()
+        await settle()
+        let state = try XCTUnwrap(frames.firstIndex(of: "state"))
+        let playing = try XCTUnwrap(frames.firstIndex(of: "a:playing"))
+        XCTAssertLessThan(state, playing)
+        XCTAssertEqual(backend.opened.last?.startPositionMs, 90000, "from the saved place")
+        backend.emit(.loaded(durationMs: 3_000_000, videoWidth: 1920, videoHeight: 1080))
+        backend.emit(.error(error: .Unsupported(details: "later")))
+        await settle()
+        XCTAssertEqual(answers, ["a:opening", "a:playing"])
+        model.stop()
+    }
+
+    /// Some files do not know how long they are.
+    func testAFileWithoutADurationPlaysToo() async {
+        let link = asked()
+        backend.durationMs = 0
+        let library = FakePlaybackLibrary()
+        library.durationMs = 0
+        link.run(ask("a", "m1"))
+        let model = player("m1", link, library)
+        await model.start()
+        await settle()
+        XCTAssertEqual(Array(frames.prefix(3)), ["a:opening", "state", "a:playing"])
+        link.run(.pause)
+        let before = frames.count
+        await settle()
+        XCTAssertGreaterThan(frames.count, before, "the phone sees the pause")
+        model.stop()
+    }
+
+    func testAFailureIsSaidOnceWithItsReason() async {
+        let refusals: [(PlayCheck, String)] = [
+            (.unreachable(details: "x"), "source_off"), (.notFound(details: "x"), "not_found"),
+            (.passwordNeeded(sourceId: 7, sourceName: "NAS", username: nil), "password"), (.failed(details: "x"), "failed"),
+        ]
+        for (check, why) in refusals {
+            frames = []
+            let link = asked()
+            link.run(ask("a", "m1"))
+            let library = FakePlaybackLibrary()
+            library.check = check
+            let model = player("m1", link, library)
+            await model.start()
+            model.stop()
+            XCTAssertEqual(frames, ["a:opening", "a:no/" + why])
+        }
+    }
+
+    /// The second engine takes the file: the first one's error is not news.
+    func testAFallbackEngineIsNotAFailure() async {
+        let link = asked()
+        let second = FakePlayerBackend()
+        backend.refuses = "not this file"
+        backend.fallback = { second }
+        link.run(ask("a", "m1"))
+        let model = player("m1", link)
+        await model.start()
+        await settle()
+        XCTAssertEqual(answers, ["a:opening", "a:playing"])
+        model.stop()
+
+        frames = []
+        backend.fallback = nil
+        link.run(ask("b", "m2"))
+        let other = player("m2", link)
+        await other.start()
+        await settle()
+        other.stop()
+        XCTAssertEqual(answers, ["b:opening", "b:no/failed"])
+    }
+
+    func testTheOpenTitlePlaysOnInsteadOfOpeningAgain() async {
+        let link = asked()
+        let model = player("m1", link)
+        await model.start()
+        await settle()
+        link.run(.pause)
+        await settle()
+        link.run(ask("a", "m1"))
+        XCTAssertTrue(backend.playing)
+        XCTAssertEqual(answers, ["a:opening", "a:playing"])
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertEqual(backend.opened.count, 1)
+        model.stop()
+    }
+
+    func testTwoWhoAskForOneTitleGetOnePlayer() async {
+        let link = asked()
+        link.run(ask("a", "m1"))
+        link.run(ask("b", "m1"))
+        XCTAssertEqual(opened, ["m1"])
+        let model = player("m1", link)
+        await model.start()
+        await settle()
+        XCTAssertEqual(answers, ["a:opening", "b:opening", "a:playing", "b:playing"])
+        model.stop()
+    }
+
+    func testTheNewestWins() {
+        let link = asked()
+        link.open = { _, _ in true }
+        link.run(ask("a", "m1"))
+        let turn = link.turn
+        link.run(ask("b", "m2"))
+        XCTAssertEqual(answers, ["a:opening", "b:opening", "a:no/failed"])
+        XCTAssertNotEqual(link.turn, turn)
+        // «Play it there» is newer than «open this», and the other way round.
+        link.run(.take(itemId: "m3", positionMs: 1))
+        XCTAssertEqual(frames.last, "b:no/failed")
+        link.run(ask("c", "m1"))
+        XCTAssertEqual(Array(frames.suffix(2)), ["c:opening", "ended"])
+    }
+
+    func testWhoAskedHearsAnEndInAnyCase() async {
+        let link = asked(limit: .milliseconds(50))
+        link.run(ask("a", "m1"))
+        let turn = link.turn
+        await settle()
+        XCTAssertEqual(answers, ["a:opening", "a:no/failed"])
+        XCTAssertNotEqual(link.turn, turn, "nobody waits: nothing opens later")
+        // The user closes the player before the file opened.
+        let patient = asked()
+        frames = []
+        patient.run(ask("b", "m1"))
+        let model = player("m1", patient)
+        patient.preparing(model)
+        model.stop()
+        XCTAssertEqual(answers, ["b:opening", "b:no/failed"])
+        // A PIN pad came up meanwhile.
+        frames = []
+        patient.run(ask("c", "m1"))
+        patient.gate = { "locked" }
+        patient.covered()
+        XCTAssertEqual(answers, ["c:opening", "c:no/locked"])
+    }
+
     /// After the player closed no key does anything.
     func testNoKeysWithoutAPlayer() async {
         let (model, link) = await start("m1")
