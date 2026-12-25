@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // The card of an in-app notice (UI-026, ADR-0090) over the whole app: in
-// the top right corner on TV and desktop, across the top on phones. It never
+// the corner under the bar on TV and desktop, across the top on phones. It is
+// a capsule first (DSN-054): a picture or a sign, one line, one action; a
+// tap, the pointer or the focus opens it into the whole card. It never
 // takes focus by itself. Up from the top edge of a screen (or F6) moves the
 // remote's focus onto its buttons, Down or Back returns it where it was;
 // Back on the card closes it. It hides by itself after a few seconds, but
@@ -20,7 +22,8 @@ import 'package:pa_design/pa_design.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/focusable.dart';
+import '../widgets/artwork.dart';
+import '../widgets/notice_capsule.dart';
 import 'in_app_notices.dart';
 import 'new_media_banner.dart';
 
@@ -326,14 +329,15 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
             ),
           )
         : Positioned(
-            top: tv ? 32 : 16,
-            right: tv ? 48 : 16,
+            // Under the bar: the menu stays free.
+            top: tv ? 92 : 78,
+            right: tv ? 48 : 20,
             child: SafeArea(
               left: false,
               bottom: false,
               child: SizedBox(
                 // DSN-032: a banner of new titles is a little wider.
-                width: (tv ? 460.0 : (media ? 420.0 : 380.0)).clamp(
+                width: (tv ? 460.0 : (media ? 420.0 : kNoticeWidth)).clamp(
                   0,
                   width - 32,
                 ),
@@ -439,15 +443,25 @@ class _NoticeCardState extends State<_NoticeCard> {
 
   void _onFocus(bool v) {
     widget.onFocusChange(v);
-    if (_focusIn != v) setState(() => _focusIn = v);
+    if (_focusIn == v) return;
+    setState(() {
+      _focusIn = v;
+      // The remote went back to the page: a capsule again.
+      if (!v) _touched = false;
+    });
   }
 
+  /// The capsule opens first: what the focus goes to is in the whole card.
   void focusFirst() {
-    if (_media != null) {
-      _page.requestFocus();
-    } else {
+    if (_media == null) {
       (_openAction != null ? _action : _close).requestFocus();
+      return;
     }
+    if (_page.context != null) return _page.requestFocus();
+    setState(() => _touched = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _page.context != null) _page.requestFocus();
+    });
   }
 
   @override
@@ -491,153 +505,142 @@ class _NoticeCardState extends State<_NoticeCard> {
     return KeyEventResult.ignored;
   }
 
+  /// Opened by a tap on a touch screen.
+  bool _touched = false;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final theme = Theme.of(context);
     final n = widget.notice;
     final title = n.title(l);
     final body = n.body?.call(l);
-    final pad = widget.tv ? 18.0 : 14.0;
-    final buttons = Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        KButton(
-          key: const ValueKey('notice-dismiss'),
-          focusNode: _close,
-          label: n.dismissLabel?.call(l) ?? l.commonDismiss,
-          onPressed: widget.onDismiss,
-        ),
-        if (_openAction != null)
-          KButton(
+    final media = n.media;
+    final film = _media;
+    // A screen reader gets all of it at once.
+    final open =
+        _touched ||
+        _focusIn ||
+        _hoverIn ||
+        (MediaQuery.maybeAccessibleNavigationOf(context) ?? false);
+    final openAction = _openAction;
+    final action = openAction == null
+        ? null
+        : NoticeButton(
             key: const ValueKey('notice-action'),
             focusNode: _action,
-            primary: true,
+            main: true,
             label: n.actionLabel?.call(l) ?? l.noticeOpen,
-            onPressed: () => widget.onActivate(_openAction),
-          ),
-      ],
+            name: n.actionLabel?.call(l) ?? l.noticeOpen,
+            onPressed: () => widget.onActivate(openAction),
+          );
+    final dismissWords = n.dismissLabel?.call(l);
+    final dismiss = NoticeButton(
+      key: const ValueKey('notice-dismiss'),
+      focusNode: _close,
+      label: open ? dismissWords ?? l.commonDismiss : null,
+      icon: open ? null : Icons.close_rounded,
+      name: dismissWords ?? l.commonDismiss,
+      onPressed: widget.onDismiss,
     );
-    final media = n.media;
-    final Widget content;
-    if (media.isNotEmpty) {
+    final Widget card;
+    if (open && film != null) {
       // DSN-032: the new titles as a banner, the buttons under it.
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          NoticeMediaBanner(
-            media: media,
-            compact: widget.compact,
-            tv: widget.tv,
-            pageFocus: _page,
-            paused: _focusIn || _hoverIn,
-            onPage: (i) => setState(() => _shownId = media[i].item.id),
-            onOpen: (m) => widget.onActivate(m.onOpen),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(pad, widget.tv ? 6 : 4, pad, pad),
-            child: Row(
-              children: [
-                if (media.length > 1)
-                  NoticeMediaDots(index: _mediaIndex, count: media.length),
-                if (widget.more > 0) ...[
-                  if (media.length > 1) const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      l.noticeMore(widget.more),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: KColors.textTertiary,
+      final pad = widget.tv ? 18.0 : 14.0;
+      card = PaGlass(
+        key: const ValueKey('in-app-notice-glass'),
+        level: PaGlassLevel.thick,
+        borderRadius: BorderRadius.circular(28),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(28),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              NoticeMediaBanner(
+                media: media,
+                compact: widget.compact,
+                tv: widget.tv,
+                pageFocus: _page,
+                paused: _focusIn || _hoverIn || _touched,
+                onPage: (i) => setState(() => _shownId = media[i].item.id),
+                onOpen: (m) => widget.onActivate(m.onOpen),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(pad, 4, pad, pad),
+                child: Row(
+                  children: [
+                    if (media.length > 1)
+                      NoticeMediaDots(index: _mediaIndex, count: media.length),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [dismiss, ?action],
                       ),
                     ),
-                  ),
-                ],
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: buttons,
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     } else {
-      content = Padding(
-        padding: EdgeInsets.all(pad),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _KindIcon(kind: n.kind, tv: widget.tv),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (body != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          body,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: KColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                      if (widget.more > 0) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          l.noticeMore(widget.more),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: KColors.textTertiary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+      card = NoticeCapsule(
+        glassKey: const ValueKey('in-app-notice-glass'),
+        leading: film == null
+            ? NoticeSign(_icon(n.kind).$1, tone: _icon(n.kind).$2)
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Artwork(
+                  url: film.item.posterUrl ?? film.item.backdropUrl,
+                  seed: film.item.id,
+                  style: ArtStyle.poster,
                 ),
-              ],
-            ),
-            SizedBox(height: widget.tv ? 14 : 10),
-            buttons,
-          ],
+              ),
+        title: film == null ? title : film.item.title,
+        detail: film == null
+            ? body
+            : media.length > 1
+            ? '${l.noticeNewInLibrary} · '
+                  '${l.noticeMediaPosition(_mediaIndex + 1, media.length)}'
+            : l.noticeNewInLibrary,
+        detailLines: film == null ? 2 : 1,
+        open: open,
+        // A film opens into its picture, words into their whole length.
+        onTap: open ? null : () => setState(() => _touched = true),
+        tapKey: const ValueKey('notice-more'),
+        actions: [
+          if (!open) ?action,
+          // A finger swipes it away; a mouse and a remote have the cross.
+          if (!open && (!widget.compact || action == null)) dismiss,
+        ],
+        below: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [dismiss, ?action],
+          ),
         ),
       );
     }
-    // DSN-030: a thick glass plaque (shadow and rim from the glass tokens).
-    final card = PaGlass(
-      key: const ValueKey('in-app-notice-glass'),
-      level: PaGlassLevel.thick,
-      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-      child: content,
-    );
     Widget out = Semantics(
       key: const ValueKey('in-app-notice'),
       container: true,
       liveRegion: true,
       explicitChildNodes: true,
       onDismiss: widget.onDismiss,
-      child: Material(type: MaterialType.transparency, child: card),
+      child: NoticeStackEdge(
+        more: widget.more,
+        label: l.noticeMore(widget.more),
+        child: card,
+      ),
     );
     if (widget.compact) {
       // Swipe up to close, like a system notification.
@@ -664,42 +667,18 @@ class _NoticeCardState extends State<_NoticeCard> {
   }
 }
 
-class _KindIcon extends StatelessWidget {
-  const _KindIcon({required this.kind, required this.tv});
-
-  final InAppNoticeKind kind;
-  final bool tv;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, color) = switch (kind) {
-      InAppNoticeKind.library => (Icons.video_library_outlined, KColors.accent),
-      InAppNoticeKind.handoff => (Icons.devices, KColors.accentSoft),
-      InAppNoticeKind.download => (
-        Icons.download_done_rounded,
-        KColors.accentSoft,
-      ),
-      InAppNoticeKind.live => (Icons.sensors, KColors.live),
-      InAppNoticeKind.update => (Icons.system_update_alt, KColors.accentSoft),
-      InAppNoticeKind.remoteInput => (Icons.phonelink, KColors.accent),
-      InAppNoticeKind.twitchChat => (Icons.forum_outlined, KColors.live),
-      InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
-      InAppNoticeKind.availability => (
-        Icons.cloud_off_outlined,
-        KColors.statusWarning,
-      ),
-    };
-    final size = tv ? 44.0 : 38.0;
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .16),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: color, size: size * .58),
-      ),
-    );
-  }
-}
+/// The sign of a notice; a colour only where something is wrong or on air.
+(IconData, Color?) _icon(InAppNoticeKind kind) => switch (kind) {
+  InAppNoticeKind.library => (Icons.video_library_outlined, null),
+  InAppNoticeKind.handoff => (Icons.devices_rounded, null),
+  InAppNoticeKind.download => (Icons.download_done_rounded, null),
+  InAppNoticeKind.live => (Icons.sensors_rounded, KColors.live),
+  InAppNoticeKind.update => (Icons.system_update_alt_rounded, null),
+  InAppNoticeKind.remoteInput => (Icons.phonelink_rounded, null),
+  InAppNoticeKind.twitchChat => (Icons.forum_outlined, null),
+  InAppNoticeKind.repair => (Icons.healing_outlined, KColors.statusWarning),
+  InAppNoticeKind.availability => (
+    Icons.cloud_off_outlined,
+    KColors.statusWarning,
+  ),
+};
