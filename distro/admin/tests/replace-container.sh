@@ -54,11 +54,15 @@ sed -e "s|^ExecStart=.*|ExecStart=/var/lab/storage.test -test.v -test.run ^TestR
 systemctl daemon-reload
 state() { ALPHA_REPLACE_TEST="/var/lab ${uuid} ${loops[2]}" /var/lab/storage.test -test.v -test.run '^TestStatusOnRealBtrfs$' | grep -o 'STATE=.*'; }
 
+# Between the replacement and the second copy the state is "degraded" for a moment (one_copy).
+whole() { for _ in $(seq 1 120); do s="$(state)"; [[ "$s" == STATE=ok* ]] && return; sleep 0.5; done
+    ALPHA_REPLACE_TEST="/var/lab ${uuid} x" ./storage.test -test.v -test.run '^TestStatusOnRealBtrfs$'; }
+
 echo "before: $(state)"
 systemctl start --wait helper.service || { journalctl -u helper.service -u kinolune-replace-mirror.service --no-pager | tail -30; echo "FAIL: the helper"; exit 1; }
 [[ "$(systemctl show -p Result --value helper.service)" == success ]]
 echo "the helper has ended: $(state)"
-for _ in $(seq 1 60); do s="$(state)"; [[ "$s" == STATE=rebuilding* ]] || break; sleep 1; done
+whole
 [[ "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" ]] || { echo "FAIL: the pool is not whole: $s"; btrfs replace status -1 pools/mirror; exit 1; }
 [[ "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: the file changed"; exit 1; }
 btrfs scrub start -B pools/mirror | grep -q 'no errors found' || { echo "FAIL: scrub"; exit 1; }
@@ -82,7 +86,7 @@ for _ in $(seq 1 10); do s="$(state)"; [[ "$s" == "STATE=degraded INTERRUPTED=tr
 echo "OK a cut-off replacement is said to be one"
 sed -i "s|${loops[2]}\"|${loops[0]}\"|" /run/systemd/system/helper.service
 systemctl daemon-reload; systemctl start --wait helper.service || { journalctl -u helper.service --no-pager | tail -20; echo "FAIL: not started again"; exit 1; }
-for _ in $(seq 1 60); do s="$(state)"; [[ "$s" == STATE=rebuilding* ]] || break; sleep 1; done
+whole
 [[ "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" && "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: second time: $s"; exit 1; }
 echo "OK started again, the pool is whole"
 
@@ -99,12 +103,23 @@ before="$(btrfs filesystem show pools | grep devid)"
 truncate -s 1500M d4; new="$(losetup -f --show d4)"; loops+=("${new}")
 sed -i "s|${loops[0]}\"|${new}\"|" /run/systemd/system/helper.service
 systemctl daemon-reload; systemctl start --wait helper.service || { journalctl -u helper.service -u kinolune-replace-mirror.service --no-pager | tail -20; bad=1; }
-for _ in $(seq 1 60); do s="$(state)"; [[ "$s" == STATE=rebuilding* ]] || break; sleep 1; done
+whole
 [[ "$(btrfs filesystem show pools | grep devid)" == "${before}" && "$(sha256sum < pools/system)" == "${system}" ]] \
     || { echo "FAIL: the disk of the system was replaced:"; echo "${before}"; btrfs filesystem show pools; exit 1; }
 [[ -z "${bad:-}" && "$s" == "STATE=ok INTERRUPTED=false MEMBERS=2" ]] || { echo "FAIL: a pool that was not mounted: $s"; exit 1; }
 mountpoint -q pools/mirror || { echo "FAIL: the pool is mounted for the helper only"; exit 1; }
 [[ "$(sha256sum < pools/mirror/film)" == "${want}" ]] || { echo "FAIL: the file after the third time"; exit 1; }
 echo "OK a pool that was not mounted: mounted for everybody and whole, the system disk untouched"
+
+# Everything the script of the unit has to refuse.
+free="$(losetup -f --show d2)"; loops+=("${free}"); wipefs -aq "${free}"
+mkdir -p pools/mirror/folder /sysroot; mount "${sys}" /sysroot
+all() { btrfs filesystem show pools/mirror; btrfs filesystem show pools; }
+before="$(all | grep devid)"
+ALPHA_REFUSE_TEST="/var/lab/pools/mirror ${uuid} /var/lab/pools $(blkid -s UUID -o value "${sys}") ${free}" \
+    ./storage.test -test.v -test.run '^TestPoolScriptRefuses$' | tee /tmp/refuse; grep -q '^--- PASS' /tmp/refuse || { echo "FAIL: not refused"; exit 1; }
+[[ "$(all | grep devid)" == "${before}" && -z "$(blkid "${free}")" ]] || { echo "FAIL: a refusal changed something"; exit 1; }
+umount /sysroot
+echo "OK refused: a plain folder, another filesystem, that of the system, a disk the pool has not"
 EOS
 log "ALL CHECKS PASSED"

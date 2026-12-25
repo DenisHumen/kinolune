@@ -198,7 +198,9 @@ VM_DISK_SIZE="${INSTALLER_DISK_SIZE:-20G}" MAKE_DISK_CONTAINER="${CONTAINER_PREF
         "docker://${LOCAL_REPO}:dev" "${VM_REPO}:dev" "${W}/installer.raw" "${KEY}.pub"
 rm -f "${W}/target.raw" "${W}"/hdd*.raw
 truncate -s "${TARGET_SIZE}" "${W}/target.raw"
-for i in $(seq 1 "${HDDS}"); do truncate -s 8G "${W}/hdd${i}.raw"; done
+# The disks of the mirror (step 11) are larger than the system disk: btrfs would not refuse
+# by their size to replace that one (BUG-396).
+for i in $(seq 1 "${HDDS}"); do truncate -s "$( ((i < 5)) && echo 8G || echo 30G)" "${W}/hdd${i}.raw"; done
 "${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}/swtpm.sock"
 "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
 
@@ -641,6 +643,9 @@ if (( HDDS >= 7 )); then
     vm "head -c 300M /dev/urandom > /var/srv/media/mirror/big.bin && sync && cd /var/srv/media/mirror && sha256sum big.bin > /root/mirror.sha"
     # BUG-396: five times in a row, each time files are written while a disk is missing. The
     # disk that is taken out comes back empty and is the new one two rounds later.
+    # Round 2: the pool is not mounted. Round 3: nor does udev call its disk ready, as after a
+    # start without the other one. The system disk stays what it is in every round.
+    system_disk="$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
     present=(5 6) spare=7
     for round in 1 2 3 4 5; do
         out="${present[0]}"
@@ -648,10 +653,19 @@ if (( HDDS >= 7 )); then
         vm "echo 1 > /sys/block/${victim}/device/delete"
         wait_pool mirror degraded 120
         vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
+        check "round ${round}: what is written without a disk is in the pool, not on the system disk" \
+            vm "test -s /var/srv/pools/mirror/media/without-${round}.bin && mountpoint -q /var/srv/pools/mirror"
+        if ((round == 2 || round == 3)); then
+            vm "systemctl stop var-srv-pools-mirror.mount && ! mountpoint -q /var/srv/pools/mirror"
+            ((round == 2)) || vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block; ! mountpoint -q /var/srv/pools/mirror"
+        fi
         admin POST /api/v1/storage/pools/mirror/replace \
             "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
             || die "FAILED: replace in RAID 1, round ${round} (see ${W}/admin.log)"
         wait_pool mirror ok 600
+        check "round ${round}: the system disk was not touched" test "${system_disk}" = \
+            "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
+        check "round ${round}: the pool is mounted for everybody" vm "mountpoint -q /var/srv/pools/mirror && mountpoint -q /var/srv/media/mirror"
         check "round ${round}: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
         check "round ${round}: everything has its second copy" test -z \
             "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', RAID1: ' | grep -v 'total=0.00B' || true")"

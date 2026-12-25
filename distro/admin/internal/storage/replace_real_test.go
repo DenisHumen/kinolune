@@ -56,3 +56,34 @@ func TestStatusOnRealBtrfs(t *testing.T) {
 	t.Logf("%+v", h)
 	t.Logf("STATE=%s INTERRUPTED=%v MEMBERS=%d", h.State, h.Interrupted, len(h.Members))
 }
+
+// TestPoolScriptRefuses runs the script of the unit on wrong pools; nothing may
+// be changed. ALPHA_REFUSE_TEST: "<mounted pool> <its uuid> <mounted at /sysroot too> <its uuid> <new disk>".
+func TestPoolScriptRefuses(t *testing.T) {
+	env := strings.Fields(os.Getenv("ALPHA_REFUSE_TEST"))
+	if len(env) != 5 {
+		t.Skip("ALPHA_REFUSE_TEST is not set")
+	}
+	pool, uuid, system, systemUUID, disk := env[0], env[1], env[2], env[3], env[4]
+	x := func(uuid string) Pool { return Pool{UUID: uuid, Layout: "btrfs raid1/raid1"} }
+	for _, tc := range []struct {
+		name, mnt, uuid, devid, want string
+	}{
+		{"a folder, not a mount", pool + "/folder", uuid, "1", "is not mounted"},
+		{"another filesystem", pool, systemUUID, "1", "is not the pool"},
+		{"the filesystem of the system", system, systemUUID, "1", "is the filesystem of /sysroot"},
+		{"a disk the pool has not", pool, uuid, "9", "has no disk 9"},
+		{"no uuid", pool, "", "1", "is unknown"},
+		{"no folder", pool + "/nothing", uuid, "1", "no folder"},
+		{"a second copy in a folder", pool + "/folder", uuid, "", "is not mounted"},
+	} {
+		args := poolCommand(x(tc.uuid), tc.mnt)
+		if tc.devid != "" {
+			args = poolCommand(x(tc.uuid), tc.mnt, tc.devid, disk)
+		}
+		out, err := realRun{}.Run(context.Background(), "", args[0], args[1:]...)
+		if err == nil || !strings.Contains(out, "refused, nothing was changed") || !strings.Contains(out, tc.want) {
+			t.Errorf("%s: %v: %s", tc.name, err, out)
+		}
+	}
+}
