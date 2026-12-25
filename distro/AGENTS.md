@@ -28,6 +28,7 @@ distro/admin/tests/pam-container.sh                    # alpha-admin с наст
 distro/admin/tests/samba-container.sh                  # DIST-018: alpha-admin-priv + smbd + smbclient в контейнере Fedora
 distro/admin/tests/backup-container.sh                 # 15–40 мин: версии файлов и резервные копии на настоящих btrfs, restic, S3 и Samba, без VM (DIST-027)
 distro/admin/tests/vm-backup-e2e.sh                    # ~25 мин: «Предыдущие версии» по SMB, копии на диск и в S3, восстановление на чистой VM (DIST-027; нужен smbclient)
+distro/admin/tests/replace-container.sh                # BUG-396: замена диска в зеркале на настоящем btrfs под systemd, обрыв, смерть второго диска, ~3 мин
 distro/admin/tests/address-container.sh                # DIST-039: смена адреса, настоящие NetworkManager и systemd-resolved в контейнере, ~4 мин
 distro/admin/tests/vm-admin-e2e.sh                     # ~20 мин: alpha-admin в QEMU против настоящих systemd/NM/firewalld/UDisks2/logind, Samba по SMB снаружи VM (нужен smbclient)
 (cd distro/console && go vet ./... && go test -race ./...) # kinolune-console: экраны и сценарии на поддельном API (DIST-039)

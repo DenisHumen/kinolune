@@ -198,7 +198,9 @@ VM_DISK_SIZE="${INSTALLER_DISK_SIZE:-20G}" MAKE_DISK_CONTAINER="${CONTAINER_PREF
         "docker://${LOCAL_REPO}:dev" "${VM_REPO}:dev" "${W}/installer.raw" "${KEY}.pub"
 rm -f "${W}/target.raw" "${W}"/hdd*.raw
 truncate -s "${TARGET_SIZE}" "${W}/target.raw"
-for i in $(seq 1 "${HDDS}"); do truncate -s 8G "${W}/hdd${i}.raw"; done
+# The disks of the mirror (step 11) are larger than the system disk: btrfs would not refuse
+# by their size to replace that one (BUG-396).
+for i in $(seq 1 "${HDDS}"); do truncate -s "$( ((i < 5)) && echo 8G || echo 30G)" "${W}/hdd${i}.raw"; done
 "${QEMU_EXEC_ARR[@]}" rm -rf "${W}/tpm" "${W}/swtpm.sock"
 "${QEMU_EXEC_ARR[@]}" cp "${OVMF_VARS}" "${W}/OVMF_VARS.fd"
 
@@ -638,16 +640,44 @@ if (( HDDS >= 7 )); then
     admin GET /api/v1/storage > "${W}/storage-mirror.json"
     check "mirror is btrfs raid1" grep -q 'btrfs raid1/raid1' "${W}/storage-mirror.json"
     check "the mirror's disks are not offered for a new pool" sh -c "! grep -q 'kinolunehdd6' '${W}/storage-mirror.json'"
-    vm "head -c 50M /dev/urandom > /var/srv/media/mirror/big.bin && sha256sum /var/srv/media/mirror/big.bin | cut -d' ' -f1 > /root/big.sha && sync"
-    victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd5/ {print \$1}'")"
-    vm "echo 1 > /sys/block/${victim}/device/delete"
-    wait_pool mirror degraded 120
-    admin POST /api/v1/storage/pools/mirror/replace \
-        '{"disk":"QEMU-HARDDISK-kinolunehdd7","admin_password":"kinolune-test-pw"}' | tee -a "${W}/admin.log" \
-        || die "FAILED: replace in RAID 1 (see ${W}/admin.log)"
-    wait_pool mirror ok 600
-    check "btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
-    check "the file on the mirror is intact" test "$(vm "sha256sum /var/srv/media/mirror/big.bin | cut -d' ' -f1")" = "$(vm cat /root/big.sha)"
+    vm "head -c 300M /dev/urandom > /var/srv/media/mirror/big.bin && sync && cd /var/srv/media/mirror && sha256sum big.bin > /root/mirror.sha"
+    # BUG-396: five times in a row, each time files are written while a disk is missing. The
+    # disk that is taken out comes back empty and is the new one two rounds later.
+    # Round 2: the pool is not mounted. Round 3: nor does udev call its disk ready, as after a
+    # start without the other one. The system disk stays what it is in every round.
+    system_disk="$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
+    present=(5 6) spare=7
+    for round in 1 2 3 4 5; do
+        out="${present[0]}"
+        victim="$(vm "lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'")"
+        # What systemd does with the mounts then, and why, goes into the journal (BUG-398).
+        vm "systemctl log-level debug; echo 1 > /sys/block/${victim}/device/delete; udevadm settle; sleep 3; systemctl log-level info"
+        wait_pool mirror degraded 120
+        if ! vm "mountpoint -q /var/srv/media/mirror && mountpoint -q /var/srv/pools/mirror"; then
+            log "NOTE round ${round}: systemd took the pool down with its disk (BUG-398)"
+        else
+            vm "cd /var/srv/media/mirror && head -c 60M /dev/urandom > without-${round}.bin && sync && sha256sum without-${round}.bin >> /root/mirror.sha"
+        fi
+        if ((round == 2 || round == 3)); then
+            vm "systemctl stop var-srv-media-mirror.mount var-srv-pools-mirror.mount && ! mountpoint -q /var/srv/pools/mirror"
+            ((round == 2)) || vm "btrfs device scan --forget; udevadm trigger --settle --action=change --subsystem-match=block; ! mountpoint -q /var/srv/pools/mirror"
+        fi
+        admin POST /api/v1/storage/pools/mirror/replace \
+            "{\"disk\":\"QEMU-HARDDISK-kinolunehdd${spare}\",\"admin_password\":\"kinolune-test-pw\"}" | tee -a "${W}/admin.log" \
+            || die "FAILED: replace in RAID 1, round ${round} (see ${W}/admin.log)"
+        wait_pool mirror ok 600
+        check "round ${round}: the system disk was not touched" test "${system_disk}" = \
+            "$(vm "btrfs filesystem show /var | grep -E 'uuid|devid.*path'  | sed 's/ FS bytes.*//; s/used .* path/path/'")"
+        check "round ${round}: the pool is mounted for everybody" vm "mountpoint -q /var/srv/pools/mirror && mountpoint -q /var/srv/media/mirror"
+        check "round ${round}: btrfs lists two present devices" test "$(vm "btrfs filesystem show /var/srv/pools/mirror | grep -c 'devid .* path /dev/'")" = 2
+        check "round ${round}: everything has its second copy" test -z \
+            "$(vm "btrfs filesystem df /var/srv/pools/mirror 2>/dev/null | grep -v '^GlobalReserve' | grep -v ', RAID1: ' | grep -v 'total=0.00B' || true")"
+        check "round ${round}: the files on the mirror are intact" vm "cd /var/srv/media/mirror && sha256sum --quiet -c /root/mirror.sha"
+        # The old disk is plugged in again; what is left on it must not come back to life.
+        vm "for h in /sys/class/scsi_host/host*/scan; do echo '- - -' > \$h; done; udevadm settle; \
+            d=\$(lsblk -dno NAME,SERIAL | awk '/kinolunehdd${out}/ {print \$1}'); test -n \"\$d\" && wipefs -aq /dev/\$d"
+        present=("${present[1]}" "${spare}") spare="${out}"
+    done
 fi
 
 log "ALL CHECKS PASSED"
