@@ -21,10 +21,57 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show immutable;
+
 import '../sync/remote_input.dart' show RemoteInputNotifier;
 import '../twitch/live_notifications.dart'
     show LiveAlertInfo, LiveNotice, LiveNotifier, RichLiveNotifier;
 import 'in_app_notices.dart';
+
+/// The buttons of a [TitleNotice].
+enum TitleButtons {
+  none,
+
+  /// «In an hour»: no TV in the family.
+  later,
+
+  /// «On the TV» and «In an hour».
+  tvAndLater,
+}
+
+/// A notification about titles of the library (EXT-003): a download that is
+/// ready, the next episode of a show.
+@immutable
+class TitleNotice {
+  const TitleNotice({
+    required this.id,
+    required this.title,
+    this.body,
+    required this.payload,
+    this.buttons = TitleButtons.none,
+    this.quiet = false,
+  });
+
+  /// A new notice with the id of an older one takes its place.
+  final int id;
+  final String title;
+  final String? body;
+
+  /// The link a tap opens.
+  final String payload;
+  final TitleButtons buttons;
+
+  /// The quiet hours: no sound, the screen stays off.
+  final bool quiet;
+}
+
+/// A platform that shows [TitleNotice]s (iOS).
+abstract interface class TitleNotifier {
+  /// The user has allowed notifications; never asks.
+  Future<bool> mayShow();
+
+  Future<void> showTitle(TitleNotice notice);
+}
 
 /// A notification outside the app (the system tray or notification
 /// centre). A tap opens [target]'s channel.
@@ -35,6 +82,7 @@ class SystemNotice {
     required this.title,
     this.body,
     this.live,
+    this.item,
   });
 
   /// What it is about.
@@ -51,6 +99,9 @@ class SystemNotice {
   /// hours) for a platform that can show it; others get [title] and
   /// [body].
   final LiveNotice? live;
+
+  /// The whole notice about a title (EXT-003); only for a [TitleNotifier].
+  final TitleNotice? item;
 }
 
 /// Delivers notifications to the user.
@@ -106,6 +157,12 @@ class LocalNotifier implements Notifier {
     }
     final platform = system?.call();
     if (platform == null) return;
+    if (notice.item case final item?) {
+      if (platform case final TitleNotifier titles) {
+        if (await titles.mayShow()) await titles.showTitle(item);
+      }
+      return;
+    }
     if (notice.live case final live? when platform is RichLiveNotifier) {
       await platform.showNotice(live);
       return;

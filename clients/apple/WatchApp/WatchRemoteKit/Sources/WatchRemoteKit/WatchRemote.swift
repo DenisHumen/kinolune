@@ -4,13 +4,22 @@
 // way before the key does not undo it.
 import Foundation
 
+/// What became of a request. The reason matters: a too large answer is asked
+/// for again in a smaller size, and an unknown outcome is not a refusal.
+public enum PhoneAnswer: Equatable, Sendable {
+    case reply(WatchReply)
+    case timedOut
+    case unreachable
+    /// The code of a `WCError`.
+    case failed(Int)
+}
+
 /// The way to the iPhone (WatchLink.swift; a fake in tests).
 @MainActor
 public protocol PhoneLink: AnyObject {
     /// The iPhone is near and its app can be woken.
     var reachable: Bool { get }
-    /// Nil: no answer.
-    func ask(_ request: WatchRequest) async -> WatchReply?
+    func ask(_ request: WatchRequest, limit: TimeInterval) async -> PhoneAnswer
 }
 
 @MainActor
@@ -38,11 +47,17 @@ public final class WatchRemote: ObservableObject {
     /// The last key or choice did nothing; goes with the next one.
     @Published public private(set) var failed = false
 
+    /// Every answer, before the remote reads it: the privacy in its state goes
+    /// to `WatchLibrary`.
+    var onReply: (@MainActor (WatchReply) -> Void)?
+
     private let link: PhoneLink
     private let now: () -> Date
     private var state: WatchState?
     /// Requests on their way; their answer is newer than any other state.
     private var asking = 0
+    /// What is shown came with an answer, and not from an earlier state.
+    private var told = false
     private var pressedAt: Date?
     private var crownSteps = 0
     private var crownTask: Task<Void, Never>?
@@ -56,6 +71,9 @@ public final class WatchRemote: ObservableObject {
         if case let .playing(p) = screen { p } else { nil }
     }
 
+    /// When the iPhone knew what is shown.
+    var shownAt: Date? { state?.at }
+
     /// The position now: it runs on between two states.
     public func positionMs(at date: Date) -> Int {
         guard let state, let p = player else { return 0 }
@@ -68,10 +86,21 @@ public final class WatchRemote: ObservableObject {
 
     /// A state it sent by itself, or the one it left while the app was shut.
     public func received(_ new: WatchState) {
+        // Not known is not «nothing plays».
+        guard new.known else { return }
         if let state, new.at < state.at { return }
         guard now().timeIntervalSince(new.at) < Self.freshFor || state != nil else { return }
         if asking > 0 || crownSteps != 0 { return }
         if let pressedAt, new.at.timeIntervalSince(pressedAt) < Self.settle, differs(new) { return }
+        show(new)
+    }
+
+    /// A film was turned on from the watch: this is its player. Nil: the
+    /// iPhone has not heard from it yet.
+    public func started(_ new: WatchState?) {
+        failed = false
+        guard let new, new.known else { return }
+        pressedAt = nil
         show(new)
     }
 
@@ -99,11 +128,19 @@ public final class WatchRemote: ObservableObject {
 
     // MARK: To the iPhone
 
-    public func refresh() async {
-        guard link.reachable else { return away() }
+    /// True: the iPhone has just said what plays, or that nothing does. A
+    /// state it left earlier may be out of date.
+    @discardableResult
+    public func refresh() async -> Bool {
+        guard link.reachable else {
+            away()
+            return false
+        }
         if screen == .phoneAway { screen = .connecting }
-        guard asking == 0 else { return }
+        guard asking == 0 else { return false }
+        told = false
         _ = await ask(.refresh)
+        return told
     }
 
     public func togglePlay() async {
@@ -153,15 +190,19 @@ public final class WatchRemote: ObservableObject {
 
     private func ask(_ request: WatchRequest) async -> Bool {
         asking += 1
-        let reply = await link.ask(request)
+        let answer = await link.ask(request, limit: WatchWire.replyTimeout)
         asking -= 1
-        guard let reply else {
+        guard case let .reply(reply) = answer else {
             // Out of reach, or an iPhone app too old to answer.
             if !link.reachable || state == nil { away() }
             return false
         }
+        onReply?(reply)
         // While another key is on its way its answer is the newer one.
-        if asking == 0, crownSteps == 0, let new = reply.state { show(new) }
+        if asking == 0, crownSteps == 0, let new = reply.state, new.known {
+            show(new)
+            told = reply.ok
+        }
         return reply.ok
     }
 
@@ -181,7 +222,7 @@ public final class WatchRemote: ObservableObject {
         case .volumeDown: p.volume = max(0, p.volume - Self.volumeStep * times)
         case .next: break // The title is not known here.
         }
-        self.state = WatchState(player: p, devices: state.devices, at: t)
+        self.state = WatchState(player: p, devices: state.devices, privacy: state.privacy, at: t)
         screen = .playing(p)
     }
 }

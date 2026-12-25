@@ -20,6 +20,9 @@ abstract class Preferences {
   static const remoteAllowed = 'remote_allowed';
   static const remotePanel = 'remote_panel';
 
+  /// EXT-005: id of the device the watch started a title on last.
+  static const watchLastDevice = 'watch_last_device';
+
   /// BUG-072: milliseconds since the epoch until which the Home banner
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';

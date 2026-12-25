@@ -9,10 +9,11 @@ private final class FakePhone: PhoneLink {
     var reply: WatchReply? = WatchReply(ok: true, state: nil)
     var during: (() -> Void)?
 
-    func ask(_ request: WatchRequest) async -> WatchReply? {
+    func ask(_ request: WatchRequest, limit _: TimeInterval) async -> PhoneAnswer {
         asked.append(request)
         during?()
-        return reply
+        guard let reply else { return reachable ? .timedOut : .unreachable }
+        return .reply(reply)
     }
 }
 
@@ -68,6 +69,50 @@ final class WatchRemoteTests: XCTestCase {
         clock += 3600
         remote.received(old)
         XCTAssertEqual(remote.screen, .connecting)
+    }
+
+    func testOnlyAnAnswerIsSure() async {
+        // The iPhone left it before the film began.
+        remote.received(WatchState(player: nil, at: clock))
+        XCTAssertEqual(remote.screen, .idle)
+        let replies: [(WatchReply?, Bool)] = [
+            (nil, false),
+            (WatchReply(ok: true, state: nil), false),
+            (WatchReply(ok: true, state: WatchState(player: nil, known: false, at: clock)), false),
+            (WatchReply(ok: false, state: WatchState(player: nil, at: clock)), false),
+            (WatchReply(ok: true, state: WatchState(player: nil, at: clock)), true),
+            (WatchReply(ok: true, state: playing()), true),
+        ]
+        for (i, (reply, sure)) in replies.enumerated() {
+            phone.reply = reply
+            let answer = await remote.refresh()
+            XCTAssertEqual(answer, sure, "\(i)")
+        }
+        XCTAssertNotNil(remote.player)
+        phone.reachable = false
+        let away = await remote.refresh()
+        XCTAssertFalse(away)
+    }
+
+    func testNotKnownIsNotNothing() async {
+        remote.received(playing())
+        clock += 1
+        remote.received(WatchState(player: nil, known: false, at: clock))
+        XCTAssertNotNil(remote.player)
+        phone.reply = WatchReply(ok: true, state: WatchState(player: nil, known: false, at: clock))
+        await remote.refresh()
+        XCTAssertNotNil(remote.player)
+        remote.received(WatchState(player: nil, at: clock))
+        XCTAssertEqual(remote.screen, .idle)
+    }
+
+    func testAFilmTurnedOnFromTheWatch() {
+        remote.received(playing())
+        remote.started(nil)
+        XCTAssertEqual(remote.player?.device, "ktv")
+        clock += 1
+        remote.started(playing(device: "kpc"))
+        XCTAssertEqual(remote.player?.device, "kpc")
     }
 
     func testTheClockRunsOnUntilTheEnd() {

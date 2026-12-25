@@ -30,8 +30,65 @@ final class WatchWireTests: XCTestCase {
         let state = try XCTUnwrap(WatchState(dart: ["idle": true], at: at))
         XCTAssertNil(state.player)
         XCTAssertEqual(WatchState(message: state.message), state)
+        let devices = try XCTUnwrap(WatchState(dart: ["idle": true, "devices": dart["devices"]!], at: at))
+        XCTAssertEqual(devices.devices.map(\.id), ["ktv", "kpc"])
+        XCTAssertEqual(WatchState(message: devices.message), devices)
         XCTAssertNil(WatchState(dart: [:], at: at))
         XCTAssertNil(WatchState(message: ["idle": true]), "no time, no state")
+    }
+
+    func testNotKnownYetAndThePrivacy() throws {
+        let rules: [String: Any] = ["unknown": true, "keep": false, "locked": true, "scope": "00ff"]
+        let state = try XCTUnwrap(WatchState(dart: rules, at: at))
+        XCTAssertFalse(state.known)
+        XCTAssertEqual(state.privacy, WatchPrivacy(scope: "00ff", keep: false, locked: true))
+        XCTAssertNil(state.message["idle"])
+        XCTAssertEqual(WatchState(message: state.message), state)
+        // With a player too; and an older iPhone app says nothing about it.
+        let both = try XCTUnwrap(WatchState(dart: dart.merging(["keep": true, "locked": false]) { a, _ in a }, at: at))
+        XCTAssertEqual(both.privacy, WatchPrivacy(keep: true, locked: false))
+        XCTAssertEqual(WatchState(message: both.message), both)
+        XCTAssertNil(WatchState(dart: dart, at: at)?.privacy)
+        // Half of it is read as the stricter one.
+        XCTAssertEqual(WatchPrivacy(["locked": false]), WatchPrivacy(keep: false, locked: false))
+    }
+
+    /// EXT-003: which news are worth a wake-up of the watch.
+    func testWhatWakesTheWatchFace() {
+        let open = WatchPrivacy(scope: "aa", keep: true, locked: false)
+        func state(
+            _ title: String? = "Harbor Lights", device: String = "ktv", playing: Bool = true, position: Int = 0,
+            volume: Int = 50, known: Bool = true, _ privacy: WatchPrivacy? = nil
+        ) -> WatchState {
+            WatchState(
+                player: title.map {
+                    WatchPlayer(
+                        device: device, name: "Big TV", title: $0, positionMs: position, playing: playing,
+                        volume: volume)
+                }, known: known, privacy: privacy ?? open, at: at)
+        }
+        let shown = state()
+        XCTAssertFalse(state(position: 60000, volume: 80).wakes(after: shown, left: 50))
+        XCTAssertTrue(state(playing: false).wakes(after: shown, left: 50))
+        XCTAssertTrue(state("Salt Wind").wakes(after: shown, left: 50))
+        XCTAssertTrue(state(device: "kpc").wakes(after: shown, left: 50))
+        XCTAssertTrue(state(nil).wakes(after: shown, left: 50))
+        XCTAssertFalse(state(nil, known: false).wakes(after: shown, left: 50), "not known is no news")
+        // A new process of the iPhone app.
+        XCTAssertTrue(shown.wakes(after: nil, left: 50))
+        XCTAssertFalse(state(nil).wakes(after: nil, left: 50))
+
+        // The last ones are for hiding.
+        let locked = state(nil, known: false, WatchPrivacy(scope: "aa", keep: false, locked: true))
+        let other = state(nil, known: false, WatchPrivacy(scope: "bb", keep: true, locked: false))
+        XCTAssertFalse(state(playing: false).wakes(after: shown, left: 5))
+        XCTAssertTrue(locked.wakes(after: shown, left: 5))
+        XCTAssertTrue(locked.wakes(after: nil, left: 1))
+        XCTAssertTrue(other.wakes(after: shown, left: 1))
+        XCTAssertFalse(other.wakes(after: other, left: 50), "sent already")
+        XCTAssertFalse(locked.wakes(after: shown, left: 0))
+        XCTAssertFalse(locked.wakes(after: locked, left: 50), "hidden already")
+        XCTAssertTrue(shown.wakes(after: locked, left: 50))
     }
 
     func testRequestsSurviveTheWay() {
@@ -51,6 +108,12 @@ final class WatchWireTests: XCTestCase {
     func testAReply() {
         let reply = WatchReply(ok: true, state: WatchState(dart: dart, at: at))
         XCTAssertEqual(WatchReply(message: reply.message), reply)
-        XCTAssertEqual(WatchReply(message: [:]), WatchReply(ok: false, state: nil))
+        XCTAssertEqual(reply.version, 2)
+        // An iPhone app that knows no library.
+        let old = WatchReply(message: ["v": 1, "ok": false], to: .home)
+        XCTAssertEqual(old.version, 1)
+        XCTAssertEqual(WatchReply(message: [:]).version, 1)
+        XCTAssertFalse(old.ok)
+        XCTAssertNil(old.no)
     }
 }

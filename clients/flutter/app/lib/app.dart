@@ -34,6 +34,8 @@ import 'achievements/foreign_player.dart';
 import 'notices/notice_feeds.dart';
 import 'notices/notice_host.dart';
 import 'personal/personal_screen.dart' show PersonalPrivacy;
+import 'platform/app_links.dart'
+    show AppLink, AppLinkQueue, DownloadsLink, ItemLink;
 import 'platform/app_menu.dart';
 import 'platform/carplay.dart';
 import 'platform/continue_widget.dart';
@@ -244,6 +246,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
       _onFamilyNotice(payload);
       return;
     }
+    // EXT-003: a download that is ready, a new episode. The link waits for
+    // the shell, and so for a lock or the profile picker.
+    final link = AppLink.parse(payload);
+    if (link is ItemLink || link is DownloadsLink) {
+      AppLinkQueue.instance.add(link!);
+      return;
+    }
     final login = twitchChannelOfPayload(payload);
     // SRV-023: «Найден новый сервер» shown by the app itself (a push).
     final serverId = serverIdOfSetupLink(payload);
@@ -392,6 +401,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
       secureStore: own.secureStore,
       preferences: own.preferences,
       playerEngineFactory: own.playerEngineFactory,
+      // BUG-347: About speaks of this build, not of the demo.
+      buildInfo: own.buildInfo,
+      updates: own.updates,
       personal: clips == null ? FakePersonalMedia.demo() : null,
       reviewInbox: clips == null ? FakeReviewInbox.demo() : null,
     );

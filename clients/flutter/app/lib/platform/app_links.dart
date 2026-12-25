@@ -14,7 +14,8 @@
 // * `kinolune://twitch/live/<login>` — a channel's live stream (BUG-028:
 //   opens the player without a Twitch sign-in, as the VOD link does);
 // * `kinolune://search?q=<text>` — Search with the query;
-// * `kinolune://downloads` — «Downloads» (UI-078, the menu of the app's icon);
+// * `kinolune://downloads` — «Downloads» (the menu of the app's icon,
+//   UI-078; a notification, EXT-003);
 // * `kinolune://remote/<device>` — the remote of a device that plays
 //   (UI-050, a tap on the Dynamic Island);
 // * `kinolune://oauth?code=…&state=…` — a cloud sign-in coming back
@@ -264,7 +265,7 @@ class RemoteLink extends AppLink {
   final String deviceId;
 }
 
-/// «Downloads» (UI-078).
+/// «Downloads» (UI-078, EXT-003).
 class DownloadsLink extends AppLink {
   const DownloadsLink();
 }
@@ -526,6 +527,12 @@ Future<void> _openInShell(AppShellState shell, AppLink link) async {
       final item = await services.library.item(id);
       if (item == null) {
         debugPrint('Link to an unknown item');
+        return;
+      }
+      // A track has no page of its own (EXT-003: its download is ready).
+      if (link is ItemLink && item.kind == ItemKind.track) {
+        final ctx = homeNav()?.context;
+        if (ctx != null && ctx.mounted) openDownloadsScreen(ctx);
         return;
       }
       final showId = item.showId;

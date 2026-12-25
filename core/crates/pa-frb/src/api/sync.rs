@@ -95,6 +95,15 @@ impl From<CoreDeviceClass> for DeviceClass {
     }
 }
 
+/// How the devices of a family name one film or episode (EXT-005).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreItemKeys {
+    /// The key progress is synced under (`tmdb:movie:1`, `file:...`).
+    pub key: String,
+    /// Its other keys, best first.
+    pub aliases: Vec<String>,
+}
+
 /// Settings of [`CoreSync::open`].
 #[derive(Debug, Clone)]
 pub struct CoreSyncConfig {
@@ -1549,6 +1558,39 @@ impl CoreSync {
         self.catalog.sync_profile().map_err(io)
     }
 
+    /// The synced key and the aliases of a film or an episode (EXT-005):
+    /// another device finds its own copy by them ([`Self::item_by_keys`]).
+    /// `None`: a show, a track, a Twitch video, or no key yet (the file is
+    /// not fingerprinted).
+    pub fn item_keys(&self, item_id: String) -> SyncResult<Option<CoreItemKeys>> {
+        let Ok(item @ (ItemRef::Movie(_) | ItemRef::Episode(_))) = item_id.parse::<ItemRef>()
+        else {
+            return Ok(None);
+        };
+        let keys = self.catalog.sync_keys(item).map_err(io)?;
+        Ok(keys.map(|k| CoreItemKeys {
+            key: k.key.to_string(),
+            aliases: k.alias_texts(),
+        }))
+    }
+
+    /// The film or episode of this library that another device named by its
+    /// keys (EXT-005); `None` when it is not here, its file is missing or
+    /// the active profile may not see it.
+    pub fn item_by_keys(&self, key: String, aliases: Vec<String>) -> SyncResult<Option<String>> {
+        let Ok(key) = key.parse::<MediaKey>() else {
+            return Ok(None);
+        };
+        let item = self.catalog.title_for_keys(&key, &aliases).map_err(io)?;
+        Ok(item.map(|i| i.to_string()))
+    }
+
+    /// Changes when the library file is made anew (EXT-005): whoever keeps
+    /// item ids outside the app drops them then.
+    pub fn library_id(&self) -> SyncResult<String> {
+        self.catalog.library_id().map_err(io)
+    }
+
     /// A remote for another device (UI-050): `State` and `Ended` tell the
     /// family what this device's player does (`to`: `None`), `Command` goes
     /// to the device `to`. `body` is the app's JSON, sealed with the family
@@ -1888,6 +1930,51 @@ mod tests {
         assert_eq!(b.set_folder_sync(Some(9999)).unwrap_err().code, "not_found");
         let auto = b.set_folder_sync_auto().unwrap();
         assert_eq!((auto.mode.as_str(), auto.source_id), ("auto", None));
+    }
+
+    /// EXT-005: the key of a film on one device names it on another one,
+    /// where it has another id; only films and episodes travel.
+    #[test]
+    fn a_film_is_found_by_the_keys_of_another_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let film = |folder: &str, name: &str, seed: u8| {
+            let path = dir.path().join(folder).join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, vec![seed; 150_000]).unwrap();
+        };
+        film("nas-a", "Birch Lane (2002)/Birch Lane (2002).mkv", 7);
+        film("nas-b", "Amber Road (2001)/Amber Road (2001).mkv", 8);
+        film("nas-b", "Films/Birch Lane (2002).mkv", 7);
+        let (_la, a, _) = device(dir.path(), &dir.path().join("nas-a"), "a");
+        let (_lb, b, _) = device(dir.path(), &dir.path().join("nas-b"), "b");
+        let find = |sync: &CoreSync, title: &str| {
+            let movies = sync.catalog.movies().unwrap();
+            let found = movies.iter().find(|m| m.title == title);
+            found.expect("scanned").id.to_string()
+        };
+        for sync in [&a, &b] {
+            sync.catalog
+                .scan(None, &pa_catalog::CancelToken::new(), &mut |_| {})
+                .unwrap();
+        }
+        let keys = a.item_keys(find(&a, "Birch Lane")).unwrap().expect("a key");
+        assert_eq!(
+            b.item_by_keys(keys.key.clone(), keys.aliases.clone())
+                .unwrap(),
+            Some(find(&b, "Birch Lane"))
+        );
+        let other = b.item_keys(find(&b, "Amber Road")).unwrap().expect("a key");
+        assert_eq!(a.item_by_keys(other.key, other.aliases).unwrap(), None);
+
+        for id in ["s1", "t1", VOD, "m999999", "", "junk"] {
+            assert_eq!(a.item_keys(id.into()).unwrap(), None, "{id}");
+        }
+        for key in [VOD, "", "junk", "tmdb:movie:x"] {
+            assert_eq!(a.item_by_keys(key.into(), vec![]).unwrap(), None, "{key}");
+        }
+        let id = a.library_id().unwrap();
+        assert!(!id.is_empty());
+        assert_eq!(a.library_id().unwrap(), id);
     }
 
     const VOD: &str = "twitch:vod:14014";
