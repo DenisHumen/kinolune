@@ -27,9 +27,9 @@ void main() {
   late List<LibraryItem> movies;
   // The journal forgets by the real clock. At noon: ten minutes late in the
   // evening are somebody who fell asleep.
-  var now = DateUtils.dateOnly(
-    DateTime.now(),
-  ).subtract(const Duration(days: 10)).add(const Duration(hours: 12));
+  var now = DateUtils.dateOnly(DateTime.now())
+      .subtract(const Duration(days: 10))
+      .add(const Duration(hours: 12));
 
   setUpAll(
     () =>
