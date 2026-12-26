@@ -36964,15 +36964,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreSidecarSubtitle dco_decode_core_sidecar_subtitle(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return CoreSidecarSubtitle(
-      relPath: dco_decode_String(arr[0]),
-      localPath: dco_decode_opt_String(arr[1]),
-      lang: dco_decode_opt_String(arr[2]),
-      forced: dco_decode_bool(arr[3]),
-      hearingImpaired: dco_decode_bool(arr[4]),
-      isDefault: dco_decode_bool(arr[5]),
+      sourceId: dco_decode_i_64(arr[0]),
+      relPath: dco_decode_String(arr[1]),
+      localPath: dco_decode_opt_String(arr[2]),
+      lang: dco_decode_opt_String(arr[3]),
+      forced: dco_decode_bool(arr[4]),
+      hearingImpaired: dco_decode_bool(arr[5]),
+      isDefault: dco_decode_bool(arr[6]),
     );
   }
 
@@ -46734,6 +46735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sourceId = sse_decode_i_64(deserializer);
     var var_relPath = sse_decode_String(deserializer);
     var var_localPath = sse_decode_opt_String(deserializer);
     var var_lang = sse_decode_opt_String(deserializer);
@@ -46741,6 +46743,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_hearingImpaired = sse_decode_bool(deserializer);
     var var_isDefault = sse_decode_bool(deserializer);
     return CoreSidecarSubtitle(
+      sourceId: var_sourceId,
       relPath: var_relPath,
       localPath: var_localPath,
       lang: var_lang,
@@ -57646,6 +57649,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.sourceId, serializer);
     sse_encode_String(self.relPath, serializer);
     sse_encode_opt_String(self.localPath, serializer);
     sse_encode_opt_String(self.lang, serializer);

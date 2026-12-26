@@ -42605,6 +42605,7 @@ impl SseDecode for crate::api::episodes::CoreShowRuntime {
 impl SseDecode for crate::api::subtitles::CoreSidecarSubtitle {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_sourceId = <i64>::sse_decode(deserializer);
         let mut var_relPath = <String>::sse_decode(deserializer);
         let mut var_localPath = <Option<String>>::sse_decode(deserializer);
         let mut var_lang = <Option<String>>::sse_decode(deserializer);
@@ -42612,6 +42613,7 @@ impl SseDecode for crate::api::subtitles::CoreSidecarSubtitle {
         let mut var_hearingImpaired = <bool>::sse_decode(deserializer);
         let mut var_isDefault = <bool>::sse_decode(deserializer);
         return crate::api::subtitles::CoreSidecarSubtitle {
+            source_id: var_sourceId,
             rel_path: var_relPath,
             local_path: var_localPath,
             lang: var_lang,
@@ -57945,6 +57947,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::episodes::CoreShowRuntime>
 impl flutter_rust_bridge::IntoDart for crate::api::subtitles::CoreSidecarSubtitle {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.source_id.into_into_dart().into_dart(),
             self.rel_path.into_into_dart().into_dart(),
             self.local_path.into_into_dart().into_dart(),
             self.lang.into_into_dart().into_dart(),
@@ -65092,6 +65095,7 @@ impl SseEncode for crate::api::episodes::CoreShowRuntime {
 impl SseEncode for crate::api::subtitles::CoreSidecarSubtitle {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.source_id, serializer);
         <String>::sse_encode(self.rel_path, serializer);
         <Option<String>>::sse_encode(self.local_path, serializer);
         <Option<String>>::sse_encode(self.lang, serializer);
