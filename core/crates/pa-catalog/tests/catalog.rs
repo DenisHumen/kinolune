@@ -222,6 +222,41 @@ fn remove_source_drops_its_catalog() {
     assert!(cat.search("dune", 10).unwrap().is_empty());
 }
 
+/// BUG-411: a scan, a sync or the server write to the library at the same
+/// time: removing a source waits for its turn instead of failing at once.
+#[test]
+fn remove_source_waits_for_other_writers() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (dir, cat) = setup();
+    let db = dir.path().join("db/library.db");
+    let stop = AtomicBool::new(false);
+    let failed = std::thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| {
+                let c = pa_library::open(&db).unwrap();
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = c.execute("UPDATE profiles SET name = name", []);
+                }
+            });
+        }
+        let mut failed = Vec::new();
+        for i in 0..100 {
+            let root = dir.path().join(format!("extra{i}"));
+            std::fs::create_dir_all(&root).unwrap();
+            let r = cat
+                .add_source(None, "local", "Extra", &root.to_string_lossy(), None)
+                .and_then(|src| cat.remove_source(src.id));
+            if let Err(e) = r {
+                failed.push(format!("{i}: {e}"));
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        failed
+    });
+    assert!(failed.is_empty(), "{failed:?}");
+    assert_eq!(cat.sources().unwrap().len(), 1);
+}
+
 #[test]
 fn offline_source_keeps_items() {
     let (dir, cat) = setup();

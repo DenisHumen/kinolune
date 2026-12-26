@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use pa_library::rusqlite::{Connection, OptionalExtension, Row, params};
+use pa_library::rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use pa_vfs::VfsPath;
 
 use crate::{Catalog, Error, uri};
@@ -268,7 +268,10 @@ impl Catalog {
     /// episodes and music entities left without files.
     pub fn remove_source(&self, id: i64) -> Result<(), Error> {
         let mut conn = self.lock();
-        let tx = conn.transaction()?;
+        // BUG-411: it reads before it writes, and a read that turns into a
+        // write while another connection wrote is refused at once, without
+        // the busy timeout. Taking the write lock first makes it wait.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let local: Option<String> = tx
             .query_row(
                 "SELECT uri FROM sources WHERE id = ?1 AND kind = 'local'",
