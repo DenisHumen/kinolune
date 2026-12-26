@@ -60,16 +60,15 @@ services:
       # Key of the secrets file, made on the first start (BUG-044).
       ALPHA_MEDIA_SECRETS_KEY_FILE: /var/lib/kinolune-keys/secrets.key
       ALPHA_MEDIA_SECRETS_KEY_CREATE: "on"
-      # The server gives up the right to change files anywhere but in its own
-      # volumes (Landlock, Linux 6.2+): a disk plugged in later cannot be
-      # changed either.
-      ALPHA_MEDIA_READ_ONLY: "on"
       # Whole computer (SRV-028): choose any folder in the app instead of
       # /media. Uncomment these three lines with your home folder, and the
       # folders under «volumes» below.
       # ALPHA_MEDIA_WHOLE_COMPUTER: "on"
       # ALPHA_MEDIA_ROOTS: /home:/mnt:/media:/srv
       # ALPHA_MEDIA_HOME: /home/you
+      # Only with «rslave» below, on Linux 6.2 or newer: the server gives up the
+      # right to change files anywhere but in its own volumes.
+      # ALPHA_MEDIA_READ_ONLY: "on"
     volumes:
       # Server state: library database, settings, TLS certificate, secrets.
       - kinolune-data:/var/lib/kinolune-server
@@ -78,14 +77,17 @@ services:
       # Your media, read-only. Add more lines for more folders.
       - ${KINOLUNE_MEDIA:-/srv/media}:/media:ro
       # Whole computer: remove the line above and mount the folders at their own
-      # paths. «rslave» shows disks that are plugged in later. The server (user
-      # 10001) reads what other users of the computer may read; a home folder
+      # paths. A disk that is plugged in later shows up after a restart of the
+      # server; «:ro,rslave» shows it at once, but «ro» does not hold for it, so
+      # only on Linux 6.2 or newer and with ALPHA_MEDIA_READ_ONLY above. Check:
+      #   docker run --rm ghcr.io/denishumen/kinolune-server can-lock
+      # The server (user 10001) reads what other users of the computer may read; a home folder
       # closed to them needs one pass, which opens nothing private inside:
       #   sudo setfacl -m u:10001:rx /home/you
-      # - /home:/home:ro,rslave
-      # - /mnt:/mnt:ro,rslave
-      # - /media:/media:ro,rslave
-      # - /srv:/srv:ro,rslave
+      # - /home:/home:ro
+      # - /mnt:/mnt:ro
+      # - /media:/media:ro
+      # - /srv:/srv:ro
     # Intel/AMD hardware video (VA-API): uncomment to pass the GPU and let the
     # server user into the host groups that own /dev/dri (`ls -ln /dev/dri`).
     # Off by default: Compose refuses to start when /dev/dri does not exist

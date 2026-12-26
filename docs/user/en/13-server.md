@@ -48,12 +48,14 @@ A new server shows you the folders of its computer, up to the root of the disk. 
 
 - **It reads what other users of that computer may read, and changes nothing.** Your home folder is often closed to others (Fedora does that). The script says so before it starts and gives the server a pass to that folder, one line in its list of rights.
 - **Private things stay closed.** `.ssh`, `.gnupg`, browser profiles and files marked "only me" cannot be read by the server. Hidden and system folders are not shown and cannot be chosen. A password in an ordinary file with ordinary rights can be read, as by any other user of the computer.
-- **A lock next to a folder** means that the server is not allowed to read it. Tap it: the app shows one command. Run it in a terminal on the server's computer and try again. The same command appears at a library whose folder was closed later.
+- **A lock next to a folder** means that the server is not allowed to read it. Tap it: the app shows one command. Run it in a terminal on the server's computer and try again. The same command appears at a library whose folder was closed later, and at a film marked "only me".
+- **A disk with FAT, exFAT or NTFS and a network folder** know no rights for a single server. If they are closed, connect them so that others may read them: for a disk that is the mount option `umask=022`. Network folders opened in the file manager are not seen by the server at all (they are in `/run/user`): connect them in `/mnt` through `/etc/fstab`.
+- **Number 10001 is taken?** The server in Docker works under this number. If it belongs to another user of your computer, the script does not open closed folders and offers ` --service`.
 - **A disk that you plug in later** shows up by itself. On systems with an old kernel (before Linux 6.2) restart the server first; the script says when that is needed.
 - **You do not want that?** End the command with ` --media /path/to/films`: the server gets only the folders that you name.
-- **Your folder is not in the list?** A new folder right in `/` appears after you run the command again. A folder inside `/var` or another system folder: ` --whole-computer --media /var/films`.
+- **Your folder is not in the list?** A new folder right in `/` appears after you run the command again. (If you delete such a folder, Docker makes an empty one in its place after a restart.) A folder inside `/var` or another system folder: ` --whole-computer --media /var/films`.
 - **Installed earlier?** An update does not show the server more than before. It asks first, or you end the command with ` --whole-computer`.
-- **` --uninstall`** takes the pass to your home folder back.
+- **` --uninstall`** takes the pass to your home folder back; the rights on it are as they were.
 
 The rest of this page is for those who want the details.
 
