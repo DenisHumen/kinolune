@@ -713,7 +713,7 @@ async fn a_library_that_became_a_link_is_not_followed() {
     let linked = tmp.path().join("linked");
     media(tmp.path(), "real/Alien (1979)/Alien.1979.mkv", 3);
     std::os::unix::fs::symlink(tmp.path().join("real"), &linked).unwrap();
-    let library = LibraryConfig {
+    let library = pa_server::config::LibraryConfig {
         name: "Linked".to_owned(),
         path: linked,
     };

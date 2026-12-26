@@ -84,7 +84,7 @@ pub struct Media {
 }
 
 /// Which library folders may be served from (SRV-028).
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Roots {
     /// Folders of the config file: the word of the owner, links and all.
     config: Arc<std::sync::OnceLock<Vec<PathBuf>>>,
@@ -112,6 +112,20 @@ impl Roots {
     }
 }
 
+/// Scans, the watcher and hashing reach the folders through this: one that is
+/// a link to elsewhere now is not read, like a disk that is not here.
+impl pa_catalog::Connector for Roots {
+    fn connect(
+        &self,
+        source: &pa_catalog::Source,
+    ) -> Result<Arc<dyn pa_vfs::Vfs>, pa_catalog::Error> {
+        if self.moved(source) {
+            return Err(pa_catalog::Error::Io(crate::libraries::MOVED.to_owned()));
+        }
+        pa_catalog::LocalConnector.connect(source)
+    }
+}
+
 impl Media {
     /// Opens the catalog on the library database at `library_path` and the
     /// image cache in `data_dir/cache/images`.
@@ -128,13 +142,15 @@ impl Media {
             fetcher,
         )
         .map_err(|e| Error::Media(format!("image cache: {e}")))?;
+        let chosen = Roots::default();
+        catalog.set_connector(Arc::new(chosen.clone()));
         Ok(Self {
             catalog: Arc::new(catalog),
             images: Arc::new(images),
             server_id: Arc::from(""),
             streams: crate::stream::Streams::new(),
             closed: crate::places::Closed::default(),
-            chosen: Roots::default(),
+            chosen,
         })
     }
 

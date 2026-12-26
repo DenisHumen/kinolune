@@ -850,13 +850,6 @@ impl Libraries {
     }
 
     /// Scans what is queued, one library after another.
-    /// Libraries whose folder is a link to elsewhere now: not read.
-    fn moved(&self) -> Vec<i64> {
-        let sources = self.inner.catalog.sources().unwrap_or_default();
-        let moved = sources.iter().filter(|s| self.inner.chosen.moved(s));
-        moved.map(|s| s.id).collect()
-    }
-
     fn scan_pending(&self) {
         // The watcher is stopped while scans run: the sources may change
         // and its own rescans would only wait for the scan lock.
@@ -871,25 +864,6 @@ impl Libraries {
                 next
             };
             let Some(id) = next else { break };
-            let moved = self.moved();
-            if !moved.is_empty() {
-                if let Some(id) = id.filter(|id| moved.contains(id)) {
-                    tracing::warn!(library = id, "{MOVED}");
-                    self.emit(LibraryEvent::ScanDone {
-                        library_id: Some(id),
-                        changes: None,
-                        error: Some(MOVED.to_owned()),
-                    });
-                    continue;
-                }
-                if id.is_none() {
-                    // One by one, without those.
-                    let all = self.inner.catalog.sources().unwrap_or_default();
-                    let rest = all.iter().map(|s| s.id).filter(|id| !moved.contains(id));
-                    lock(&self.inner.pending).extend(rest.map(Some));
-                    continue;
-                }
-            }
             if self.inner.cancel.is_cancelled() {
                 break;
             }
@@ -1463,7 +1437,7 @@ struct ScanRow {
 /// A folder without the rights to read it.
 const CLOSED: &str = "the folder cannot be read";
 /// The folder of a library is not where it was, see [`places::is_moved`].
-const MOVED: &str = "the folder of this library is a link to another place now: \
+pub(crate) const MOVED: &str = "the folder of this library is a link to another place now: \
                      remove the library and choose its folder again";
 /// The root of the disk is no library.
 const WHOLE_DISK: AuthError =
@@ -1766,7 +1740,11 @@ pub struct FolderEntry {
 impl FolderEntry {
     fn new(name: String, path: &Path) -> Self {
         let closed = places::is_closed(path);
-        let how = closed.then(|| places::opening(path)).unwrap_or_default();
+        let how = if closed {
+            places::opening(path)
+        } else {
+            places::Opening::default()
+        };
         Self {
             name,
             path: path.to_string_lossy().into_owned(),

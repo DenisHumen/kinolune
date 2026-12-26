@@ -122,7 +122,7 @@ def call(method, path, body=None, key=None):
     try:
         with u.urlopen(r, context=tls, timeout=60) as a:
             raw = a.read()
-            return a.status, json.loads(raw) if raw[:1] in b"{[" else raw
+            return a.status, json.loads(raw) if raw[:1] in (b"{", b"[") else raw
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()
 code, j = call("POST", "/api/v1/auth/login", who)

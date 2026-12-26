@@ -233,7 +233,9 @@ fn rights(_: &Path) -> Option<Vec<Entry>> {
 fn entries(raw: &[u8]) -> Vec<Entry> {
     raw.get(4..)
         .unwrap_or_default()
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|e| {
             (
                 u16::from_le_bytes([e[0], e[1]]),

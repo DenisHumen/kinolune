@@ -7031,12 +7031,17 @@
         "required": [
           "name",
           "path",
-          "closed"
+          "closed",
+          "closed_disk"
         ],
         "properties": {
           "closed": {
             "type": "boolean",
             "description": "The server has no rights to read it (SRV-028)."
+          },
+          "closed_disk": {
+            "type": "boolean",
+            "description": "Closed, and its disk has no lists of rights (FAT, a network folder):\nit has to be mounted so that others may read it."
           },
           "name": {
             "type": "string",
@@ -7102,6 +7107,13 @@
               "null"
             ],
             "description": "System account the server reads folders as, to give it access to a\nfolder it cannot open (Linux)."
+          },
+          "install_command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command that installed this server, to be run again with\n`--media` or `--whole-computer` at its end; absent when it was\ninstalled another way."
           },
           "limited": {
             "type": "boolean",
@@ -7697,7 +7709,8 @@
         "required": [
           "libraries",
           "queued_scans",
-          "metadata_enabled"
+          "metadata_enabled",
+          "may_change_files"
         ],
         "properties": {
           "last_metadata": {
@@ -7717,6 +7730,10 @@
               "$ref": "#/components/schemas/LibraryInfo"
             },
             "description": "The libraries."
+          },
+          "may_change_files": {
+            "type": "boolean",
+            "description": "The installer asked the server to give up the right to change files,\nand this system does not let it (an older kernel was started): files on\na disk plugged in later are not protected from it."
           },
           "metadata": {
             "oneOf": [
@@ -7805,9 +7822,14 @@
           "content",
           "managed",
           "files",
-          "closed_folders"
+          "closed_folders",
+          "closed_disk"
         ],
         "properties": {
+          "closed_disk": {
+            "type": "boolean",
+            "description": "Its disk has no lists of rights (FAT, a network folder), so no command\nhelps: it has to be mounted so that others may read it."
+          },
           "closed_folder": {
             "type": [
               "string",
@@ -7818,7 +7840,7 @@
           "closed_folders": {
             "type": "integer",
             "format": "int64",
-            "description": "Folders in it that the server has no rights to read (SRV-028): what\nis in them is missing.",
+            "description": "Folders in it that the server has no rights to read (SRV-028): what\nis in them is missing. If there are none, such files: they are in the\nlibrary and cannot be played.",
             "minimum": 0
           },
           "content": {
