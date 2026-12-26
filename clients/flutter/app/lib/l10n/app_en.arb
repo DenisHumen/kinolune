@@ -1781,6 +1781,10 @@
   "detailTechVersion": "Version",
   "detailTechVideo": "Video",
   "detailTrailer": "Trailer",
+  "detailTrailerLanguage": "Trailer language",
+  "@detailTrailerLanguage": {
+    "description": "Movie or show page, «•••» menu: opens the list of languages the trailer from the internet exists in; also the title of that list."
+  },
   "detailTrailerTitle": "{title}: trailer",
   "@detailTrailerTitle": {
     "description": "Title of the full-screen trailer of a movie or show.",

@@ -5,6 +5,8 @@
 // videos on YouTube or Vimeo) are used at all. Both are device settings in
 // [Preferences]; defaults: autoplay always, internet trailers on.
 
+import 'dart:convert';
+
 import '../services/preferences.dart';
 
 /// When the banner plays the trailer by itself (muted). The «Трейлер»
@@ -51,4 +53,35 @@ class TrailerSettings {
 
   static Future<void> writeInternet(Preferences prefs, bool on) =>
       prefs.write(internetKey, on ? null : 'false');
+
+  /// `Preferences` key of the languages chosen on the pages of titles
+  /// (DSN-019): a JSON object, item id → ISO 639-1.
+  static const languagesKey = 'trailers_languages';
+
+  static Future<Map<String, String>> _languages(Preferences prefs) async {
+    final raw = await prefs.read(languagesKey);
+    if (raw == null) return {};
+    try {
+      return {
+        for (final MapEntry(:key, :value) in (jsonDecode(raw) as Map).entries)
+          if (key is String && value is String) key: value,
+      };
+    } catch (_) {
+      return {}; // Not ours: as if nothing was chosen.
+    }
+  }
+
+  /// The language chosen for the trailer of [itemId]; null: by itself.
+  static Future<String?> readLanguage(Preferences prefs, String itemId) async =>
+      (await _languages(prefs))[itemId];
+
+  static Future<void> writeLanguage(
+    Preferences prefs,
+    String itemId,
+    String? language,
+  ) async {
+    final all = await _languages(prefs);
+    language == null ? all.remove(itemId) : all[itemId] = language;
+    await prefs.write(languagesKey, all.isEmpty ? null : jsonEncode(all));
+  }
 }

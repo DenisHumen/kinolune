@@ -439,6 +439,7 @@
   "detailTechVersion": "Версія",
   "detailTechVideo": "Відео",
   "detailTrailer": "Трейлер",
+  "detailTrailerLanguage": "Мова трейлера",
   "detailTrailerTitle": "{title}: трейлер",
   "detailTrailerUnavailable": "Цей трейлер не відтворюється",
   "detailTranscode1080": "1080p · 8 Мбіт/с",
