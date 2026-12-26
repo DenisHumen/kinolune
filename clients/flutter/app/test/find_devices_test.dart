@@ -540,11 +540,12 @@ void main() {
     await settle(t);
     expect(find.text(en.familyLeftSource('NAS')), findsOneWidget);
     await capture(t, 'sub-043-left-desktop');
-    await t.ensureVisible(_key('home-left-keep'));
+    await showClearOfBar(t, _key('home-left-keep'));
     await t.tap(_key('home-left-keep'));
     await settle(t);
     expect(pc.kept, [ids.first]);
     expect(find.text(en.familyLeftSource('Old disk')), findsOneWidget);
+    await showClearOfBar(t, _key('home-left-remove'));
     await t.tap(_key('home-left-remove'));
     pc.left.clear();
     await settle(t);

@@ -796,6 +796,7 @@ fn join_family_without_a_code_after_one_tap() {
     let shown = tv.service.join_ask(&family).unwrap();
     assert_eq!(shown.short_code, None);
     assert_eq!(tv.service.join_ask_code(), None);
+    assert_eq!(tv.service.join_ask_pictures(), None);
     let txt = tv.service.join_ask_txt().unwrap();
     assert!(!phone.service.note_join_request("Living room TV abc", &txt));
     assert!(phone.service.join_requests().is_empty());
@@ -805,12 +806,15 @@ fn join_family_without_a_code_after_one_tap() {
     assert!(!tv.service.note_join_ack(&acks[0]));
     let code = tv.service.join_ask_code().expect("code after the answer");
     assert_eq!(code.len(), 9);
+    // SUB-043: and the same four pictures.
+    let pictures = tv.service.join_ask_pictures().expect("both know them");
     let txt = tv.service.join_ask_txt().unwrap();
     assert!(phone.service.note_join_request("Living room TV abc", &txt));
     assert!(!phone.service.note_join_request("Living room TV abc", &txt));
     saw(&phone_events, "JoinRequestsChanged", |e| {
         matches!(e, ServiceEvent::JoinRequestsChanged)
     });
+    assert_eq!(phone.service.join_requests()[0].pictures, Some(pictures));
     let requests = phone.service.join_requests();
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
