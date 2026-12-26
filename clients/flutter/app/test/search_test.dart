@@ -32,6 +32,11 @@ Future<AppServices> _services(Preferences prefs) async {
   return s;
 }
 
+/// The words over a button that says them itself: `find.byTooltip` does not see
+/// a tooltip that is kept from the screen readers (BUG-402).
+Finder _tip(String message) =>
+    find.byWidgetPredicate((w) => w is Tooltip && w.message == message);
+
 void main() {
   group('LibrarySearch', () {
     testWidgets('searches once, after the debounce of the last edit', (
@@ -255,7 +260,7 @@ void main() {
           find.byKey(const ValueKey('search-history-$long')),
         );
         expect(chip.right, lessThanOrEqualTo(390));
-        final remove = find.byTooltip('Remove “$long” from history');
+        final remove = _tip('Remove “$long” from history');
         expect(remove, findsOneWidget);
         expect(tester.getRect(remove).right, lessThanOrEqualTo(chip.right));
         expect(tester.takeException(), isNull);
@@ -289,7 +294,7 @@ void main() {
         for (final q in ['moonlit', 'orbit', 'lunar'])
           find.byKey(ValueKey('search-history-$q')),
       ];
-      await tester.tap(find.byTooltip('Remove “orbit” from history'));
+      await tester.tap(_tip('Remove “orbit” from history'));
       await settle(tester, 2);
       expect([for (final e in entry) e.evaluate().length], [1, 0, 1]);
       // Enter takes the one after it, then the one before, then the field.

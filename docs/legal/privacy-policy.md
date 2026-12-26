@@ -105,7 +105,7 @@
 Больше в отметке ничего нет: ни имени устройства, ни аккаунта, ни сведений о медиатеке, источниках и просмотрах. Как при любом запросе, сервер видит IP-адрес, но в статистику он не записывается. Хэш дневного идентификатора удаляется через два дня, остаются только суммы по дням, платформам и версиям.
 
 - Счётчик включён по умолчанию, но **до первой отправки** приложение показывает на Главной карточку «Счётчик установок» с кнопками «Понятно» и «Выключить». Если на карточку не ответить, отметки начнутся со следующего запуска.
-- Выключить его можно в любой момент: «Настройки → Конфиденциальность → Учитывать эту установку». После этого ничего не отправляется.
+- Выключить его можно в любой момент: «Настройки → Профиль → Конфиденциальность → Учитывать эту установку». После этого ничего не отправляется.
 - **Медиасервер** ничего не отправляет, пока его администратор не ответит на веб-странице сервера, в мастере настройки или на главной: там написано, что уходит, и стоит галочка «Учитывать этот сервер» (по умолчанию включена). Если сервер настроен только через приложение и веб-страницу никто не открывал, отметок нет.
 - Выключить счётчик сервера можно той же галочкой, переменной `ALPHA_MEDIA_INSTALL_COUNT=off` или строкой `install_count = false` в разделе `[stats]` файла настроек.
 - В сборках без адреса нашего сервера счётчика нет вовсе, как и этих пунктов в приложении и на странице сервера.
@@ -269,7 +269,7 @@ To know how many people use Kinolune and on which platforms, the app and the med
 There is nothing else in it: no device name, no account, nothing about your library, sources or viewing. As with any request, the server sees an IP address, but it is not written to the statistics. The hash of the daily identifier is deleted after two days; only totals by day, platform and version remain.
 
 - The count is on by default, but **before the first mark is sent** the app shows a "Counting installs" card on Home with "Got it" and "Turn off". If you leave it unanswered, marks start with the next launch.
-- You can turn it off at any time: Settings → Privacy → "Count this install". Nothing is sent after that.
+- You can turn it off at any time: Settings → Profile → Privacy → "Count this install". Nothing is sent after that.
 - The **media server** sends nothing until its administrator answers on the server's web page, in the setup or on the home page: it says what is sent and has a "Count this server" box (on by default). If the server was set up only through the app and nobody opened its web page, no marks are sent.
 - You can turn the server's count off with the same box, with `ALPHA_MEDIA_INSTALL_COUNT=off`, or with `install_count = false` in the `[stats]` section of its configuration file.
 - Builds without our server's address have no counter at all, and no such setting in the app or on the server's page.
@@ -347,5 +347,5 @@ This policy changes only through a public pull request in the repository, and it
 - **Kinolune+.** Хмарна синхронізація вмикається лише вами, її дані зашифровані ключем, якого в нас немає. Своїми пристроями можна керувати й поза домом: сервер знає, які з них зараз на зв'язку, передає їм зашифровані команди й не зберігає їх. Адреса для сповіщень є на сервері, лише поки діє Kinolune+; коли вона закінчується, адресу видаляють протягом години.
 - **Вивантажити й видалити:** «Налаштування → Обліковий запис Kinolune». Видалення стирає все із сервера одразу, з резервних копій — не пізніше ніж за 31 день. Дані на ваших пристроях залишаються. Відбиток входу заблокованого облікового запису залишається до кінця блокування. Сервер орендовано в Європейському Союзі.
 - **Журнал команди.** Ми записуємо, хто з нас і коли відкривав картку облікового запису або щось у ньому змінював. До вивантаження журнал не входить; після видалення облікового запису його номер із журналу стирається.
-- **Лічильник установок.** Раз на день застосунок і медіасервер повідомляють: тип, платформа, версія, випадкове число на один день і чи це перша позначка. Застосунок попереджає про це до першого надсилання; вимкнути — «Налаштування → Конфіденційність».
+- **Лічильник установок.** Раз на день застосунок і медіасервер повідомляють: тип, платформа, версія, випадкове число на один день і чи це перша позначка. Застосунок попереджає про це до першого надсилання; вимкнути — «Налаштування → Профіль → Конфіденційність».
 - У збірках, які ви зібрали самі, та у збірках F-Droid немає ні облікового запису, ні лічильника.

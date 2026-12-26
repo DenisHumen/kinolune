@@ -8,7 +8,7 @@ Your library, progress, passwords and settings stay on your devices. There are n
 
 A Kinolune account is free and optional: everything on your devices works without one. Sign in under Settings → Kinolune account, with Google in your browser; Apple comes later. Kinolune+ gift codes are added to the account. The server keeps your email, an account number, the dates of signing in and the list of your devices, and nothing about your library. You can export your data and delete the account in the same place.
 
-Once a day the app tells the project that it is installed: the platform, the version and a random number for one day. A card on Home says so before the first time. To turn it off: Settings → Privacy → Count this install.
+Once a day the app tells the project that it is installed: the platform, the version and a random number for one day. A card on Home says so before the first time. To turn it off: Settings → Profile → Privacy → Count this install.
 
 F-Droid builds and builds you made yourself have neither the account nor the count.
 
@@ -20,7 +20,7 @@ Until an administrator is created on the server, it can be managed only from the
 
 ## Where passwords are kept
 
-Network folder passwords, media server keys, and your Twitch and OpenSubtitles sign-ins are kept in the system's secure storage: Keychain (macOS), Android Keystore, Windows Credential Manager, Secret Service (Linux). If Linux has no such storage, Kinolune uses an encrypted file and tells you once. Settings → Privacy → Where passwords are stored shows which one is used.
+Network folder passwords, media server keys, and your Twitch and OpenSubtitles sign-ins are kept in the system's secure storage: Keychain (macOS), Android Keystore, Windows Credential Manager, Secret Service (Linux). If Linux has no such storage, Kinolune uses an encrypted file and tells you once. Settings → Profile → Privacy → Where passwords are stored shows which one is used.
 
 ## Which services the app contacts
 
@@ -44,7 +44,7 @@ Your network sources (NAS, Jellyfin, Emby, Subsonic) and sync between devices st
 ## What else you can do
 
 - Settings → Profile → Personal picks — turn [For you now](15-for-you.md) off or clear its history. It is kept on this device only.
-- Settings → Privacy → Clear search history.
+- Settings → Profile → Privacy → Clear search history.
 - Settings → Storage → Clear image cache.
 - Settings → Diagnostics → Keep logs and crash reports — turn it off and the logs are deleted. Logs are never sent anywhere (see [Troubleshooting](12-troubleshooting.md)).
 - Keep private videos in [Personal](05-personal-and-files.md) behind a PIN or password.

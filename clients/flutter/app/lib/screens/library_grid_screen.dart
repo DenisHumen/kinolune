@@ -1179,7 +1179,6 @@ class _Toolbar extends StatelessWidget {
                   key: const ValueKey('library-open-search'),
                   icon: Icons.search,
                   label: l.navSearch,
-                  selected: false,
                   onTap: search,
                 ),
               ],
@@ -1204,26 +1203,32 @@ class _IconPill extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
-    required this.selected,
+    this.selected,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
-  final bool selected;
+
+  /// Null: a button that is not one of a choice.
+  final bool? selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final selected = this.selected ?? false;
     return Tooltip(
       message: label,
+      // The button says it itself (BUG-402).
+      excludeFromSemantics: true,
       child: KFocusable(
         onActivate: onTap,
         radius: 999,
         light: false,
         focusScale: d.focusScaleButton,
         semanticLabel: label,
+        selected: this.selected,
         builder: (context, focused) => GlassPillSurface(
           focused: focused,
           selected: selected,
