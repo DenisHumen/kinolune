@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use pa_probe::{Ffmpeg, Grab, GrabOptions};
@@ -148,6 +148,156 @@ fn mpeg_ts_gives_the_last_keyframe_before_the_time() {
             );
         }
     }
+}
+
+/// Counts the bytes read from a file.
+#[derive(Debug)]
+struct Counting {
+    inner: Arc<dyn ByteSource>,
+    bytes: AtomicU64,
+}
+
+impl Counting {
+    fn new(inner: Arc<dyn ByteSource>) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            bytes: AtomicU64::new(0),
+        })
+    }
+
+    /// The bytes read since the last call, in percent of the file.
+    fn take_percent(&self) -> u64 {
+        self.bytes.swap(0, Ordering::Relaxed) * 100 / self.inner.size()
+    }
+}
+
+impl ByteSource for Counting {
+    fn size(&self) -> u64 {
+        self.inner.size()
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> pa_vfs::Result<usize> {
+        let n = self.inner.read_at(offset, buf)?;
+        self.bytes.fetch_add(n as u64, Ordering::Relaxed);
+        Ok(n)
+    }
+}
+
+/// BUG-408: with 10 s between keyframes (what x264 does by default) and no
+/// index, the previews of a whole MPEG-TS read less than the file once, and
+/// no stretch of it again for each picture.
+#[test]
+fn previews_of_mpeg_ts_with_distant_keyframes_read_little() {
+    let Some((ffmpeg, root)) = setup() else {
+        return;
+    };
+    let rel = "video/h264-long-gop.ts";
+    if !root.join(rel).is_file() {
+        return skip(&format!("there is no {rel}"));
+    }
+    const GOP: u64 = 10_000;
+    const END: u64 = 119_000;
+    let source = Counting::new(open(&root, rel));
+    let open = || {
+        ffmpeg
+            .frame_grabber(source.clone(), GrabOptions::default())
+            .expect(rel)
+    };
+    let check = |what: &str, position_ms: u64, at: u64| {
+        let want = at / GOP * GOP;
+        assert!(
+            position_ms.abs_diff(want) <= 1,
+            "{what} at {at}: keyframe {position_ms}, want {want}"
+        );
+    };
+
+    // One picture for about each keyframe, in order and coarse to fine as
+    // the generator asks for them.
+    let times: Vec<u64> = (0..END).step_by(9_300).collect();
+    let coarse = generate::coarse_to_fine(times.len());
+    let orders = [
+        ("in order", times.clone()),
+        ("coarse", coarse.iter().map(|&i| times[i]).collect()),
+    ];
+    for (what, order) in orders {
+        let mut grabber = open();
+        source.take_percent();
+        for at in order {
+            let Ok(Grab::Frame(frame)) = grabber.grab(at, |_| false) else {
+                panic!("{what} at {at}: no frame");
+            };
+            check(what, frame.position_ms, at);
+        }
+        let percent = source.take_percent();
+        eprintln!("{what}: {percent} % of the file");
+        assert!(percent <= 90, "{what}: read {percent} % of the file");
+    }
+
+    // Four pictures for each keyframe: the later ones know it already.
+    let mut grabber = open();
+    let mut last = None;
+    source.take_percent();
+    for at in (0..END).step_by(2_470) {
+        let position = match grabber.grab(at, |ms| last == Some(ms)) {
+            Ok(Grab::Frame(frame)) => frame.position_ms,
+            Ok(Grab::Same(ms)) => ms,
+            other => panic!("dense at {at}: {other:?}"),
+        };
+        check("dense", position, at);
+        last = Some(position);
+    }
+    let percent = source.take_percent();
+    eprintln!("dense: {percent} % of the file");
+    assert!(percent <= 120, "dense: read {percent} % of the file");
+
+    // The exact frame has to be decoded from its keyframe on, about 5 s for
+    // each 2.47 s: twice the file is the least there is.
+    let mut grabber = open();
+    source.take_percent();
+    for at in (0..END).step_by(2_470) {
+        let Ok(Grab::Frame(frame)) = grabber.grab_exact(at) else {
+            panic!("exact at {at}: no frame");
+        };
+        assert!(
+            (at..at + 41).contains(&frame.position_ms),
+            "exact at {at}: {}",
+            frame.position_ms
+        );
+    }
+    let percent = source.take_percent();
+    eprintln!("exact: {percent} % of the file");
+    assert!(percent <= 400, "exact: read {percent} % of the file");
+}
+
+/// BUG-408: the picture starts 1.5 s after the sound. Before it the first
+/// keyframe is shown, not the second.
+#[test]
+fn a_late_picture_starts_with_its_first_keyframe() {
+    let Some((ffmpeg, root)) = setup() else {
+        return;
+    };
+    let rel = "video/h264-late-video.mkv";
+    if !root.join(rel).is_file() {
+        return skip(&format!("there is no {rel}"));
+    }
+    let mut grabber = ffmpeg
+        .frame_grabber(open(&root, rel), GrabOptions::default())
+        .expect(rel);
+    let mut position = |at: u64| match grabber.grab(at, |_| false) {
+        Ok(Grab::Frame(frame)) => frame.position_ms,
+        other => panic!("{rel} at {at}: {other:?}"),
+    };
+    // From the end back: the keyframes are 2 s apart. Whether the times
+    // count from the sound or from the picture is up to libavformat.
+    let second = position(3_600);
+    let first = second - 2_000;
+    for at in [0, 500, 970, first, first + 1_900] {
+        assert_eq!(position(at), first, "{rel} at {at}");
+    }
+    let Ok(Grab::Frame(frame)) = grabber.grab_exact(0) else {
+        panic!("{rel}: no exact frame");
+    };
+    assert_eq!(frame.position_ms, first, "{rel}: exact frame at 0");
 }
 
 #[test]

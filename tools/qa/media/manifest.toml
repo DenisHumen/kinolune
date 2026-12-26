@@ -153,6 +153,28 @@ streams = [
 ]
 
 [[file]]
+id = "v-h264-long-gop-ts"
+path = "synthetic/video/h264-long-gop.ts"
+what = "H.264 в MPEG-TS, 10 с между ключевыми кадрами, ровно 1,5 Мбит/с: сколько читает картинка перемотки"
+used_by = ["PLAY-009"]
+expect = { format = "mpegts", duration = 120.0 }
+streams = [
+  { type = "video", codec = "h264", fps = "25/1" },
+  { type = "audio", codec = "aac", channels = 2 },
+]
+
+[[file]]
+id = "v-h264-late-video-mkv"
+path = "synthetic/video/h264-late-video.mkv"
+what = "H.264 + AC-3 в MKV: звук с нуля, картинка с 1,5 с"
+used_by = ["PLAY-009"]
+expect = { format = "matroska,webm", duration = 8.0 }
+streams = [
+  { type = "video", codec = "h264", fps = "24/1" },
+  { type = "audio", codec = "ac3", channels = 2 },
+]
+
+[[file]]
 id = "v-mpeg4asp-avi"
 path = "synthetic/video/mpeg4-asp-mp3.avi"
 what = "MPEG-4 ASP (тег XVID) + MP3 в AVI: fallback-путь Android"
