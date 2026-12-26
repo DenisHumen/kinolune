@@ -33,6 +33,7 @@ import '../branding.dart';
 import '../integration/library.dart';
 import '../integration/player.dart' show ScrollFade;
 import '../l10n/l10n.dart';
+import '../profiles/profile_flows.dart' show ensureSourcesAllowed;
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/source_manager.dart';
@@ -798,6 +799,24 @@ ManagedSource? _sourceOf(List<ManagedSource> sources, DiscoveredSource found) {
       .firstOrNull;
 }
 
+/// Whether the last scan of source [id] failed and no other is on its way.
+bool _failedSource(AppServices services, String id) =>
+    services.sessionScans[id]?.error != null &&
+    !services.scanningSources.contains(id);
+
+/// «Исправить» on a source that failed (BUG-405): its own form as it was
+/// filled in, then the scan again.
+Future<void> _fixSource(BuildContext context, String id) async {
+  // BUG-337: a restricted profile needs the parent PIN for this.
+  if (!await ensureSourcesAllowed(context) || !context.mounted) return;
+  final services = Services.read(context);
+  final source = services.managedSource(id);
+  if (source == null) return;
+  final saved = await showEditSourceDialog(context, source);
+  if (saved == null || !saved.scanIntoLibrary) return;
+  await services.scan(sourceId: id);
+}
+
 /// What was found on the network with a one-tap «Добавить», the two other
 /// ways (a folder on this device, an address), and the sources added so
 /// far with their scan.
@@ -1236,7 +1255,8 @@ class _SourceDisc extends StatelessWidget {
 }
 
 /// One source found on the network: its kind, name and host, and «Добавить»
-/// («Добавлено» once it is one of the user's sources).
+/// («Добавлено» once it is one of the user's sources, «Исправить» when it
+/// did not open).
 class _FoundRow extends StatelessWidget {
   const _FoundRow({
     super.key,
@@ -1272,6 +1292,11 @@ class _FoundRow extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final added = this.added;
+    final services = Services.of(context);
+    final failed =
+        added != null &&
+        services.sourceManager.canEdit &&
+        _failedSource(services, added.id);
     return _SourceRow(
       disc: _SourceDisc(type: source.type, busy: busy, id: added?.id),
       name: source.name,
@@ -1290,11 +1315,21 @@ class _FoundRow extends StatelessWidget {
         // On a phone and on a TV the name of the source needs the room.
         icon: d.isTv || d.isCompact(context)
             ? null
+            : failed
+            ? Icons.edit_outlined
             : added != null
             ? Icons.check_rounded
             : Icons.add_rounded,
-        label: added != null ? l.onboardingFindAdded : l.onboardingFindAdd,
-        onPressed: added != null || busy ? null : onAdd,
+        label: failed
+            ? l.errorFix
+            : added != null
+            ? l.onboardingFindAdded
+            : l.onboardingFindAdd,
+        onPressed: failed
+            ? () => unawaited(_fixSource(context, added.id))
+            : added != null || busy
+            ? null
+            : onAdd,
       ),
     );
   }
@@ -1333,6 +1368,12 @@ class _AddedRow extends StatelessWidget {
                 size: 22,
                 color: KColors.textPrimary,
               ),
+            )
+          : services.sourceManager.canEdit && _failedSource(services, id)
+          ? KButton(
+              key: ValueKey('onboarding-fix-$id'),
+              label: l.errorFix,
+              onPressed: () => unawaited(_fixSource(context, id)),
             )
           : null,
     );
@@ -1394,7 +1435,7 @@ class _SourceRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (id != null && services.sessionScans[id]?.error != null)
+              if (id != null && _failedSource(services, id))
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
                   child: Icon(
